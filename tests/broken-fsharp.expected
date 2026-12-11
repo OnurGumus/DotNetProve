@@ -1,4 +1,5 @@
 ok   positiveIsPositive (nint 64): fails, as it must: returns false at Records::positiveIsPositive when s = Positive { _p = 0 }
+ok   readingHeld (nint 64): fails, as it must: new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001
 FAIL readingMaker (nint 64): skipped: a value of type Microsoft.FSharp.Core.Unit
 FAIL readingShifted (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when by = 536870911 (0x1FFFFFFF), d = -1610612994 (0x9FFFFEFE)
 ok   countOk (nint 64): fails, as it must: returns false at Records::countOk when c = { _n = -2147483648 }

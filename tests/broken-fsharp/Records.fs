@@ -64,6 +64,15 @@ module Readings =
     let private degrees d = Reading.Make d
     let makeVia (d: int) = degrees d
 
+// A case made in the constructor of an internal class, which a public
+// function calls: nothing checks that constructor at `new`, so the
+// function is proved (and fails).
+type internal ReadingHolder(d: int) =
+    member val Held = Degrees d
+
+[<ProveFails("breaks its invariant")>]
+let readingHeld () = ReadingHolder(-500).Held
+
 // A case made in a closure: code outside calls it with anything. The
 // closure's Invoke is proved, and reported.
 let readingMaker () : int -> Reading = Degrees

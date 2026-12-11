@@ -130,3 +130,57 @@ public sealed record Steps
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+
+// A constructor that runs its own methods on the object it is making,
+// through an interface and through a function: those methods may see it
+// half built (Hi still 0), so they don't take its invariant on trust:
+// copying the object fails.
+public interface IHalfMaker { HalfBuilt Make(); }
+
+public sealed record HalfBuilt : IHalfMaker
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private HalfBuilt(int lo, int hi) { Lo = lo; Hi = hi; }
+    private HalfBuilt(int x)
+    {
+        if (x > 1)
+        {
+            ((IHalfMaker)this).Make();
+            System.Func<HalfBuilt> f = Copy;
+            f();
+        }
+        Lo = x;
+        Hi = x;
+    }
+    public static HalfBuilt One() => new HalfBuilt(1);
+
+    [ProveFails("new HalfBuilt breaks its invariant")]
+    HalfBuilt IHalfMaker.Make() => new HalfBuilt(Lo, Hi);
+    [ProveFails("new HalfBuilt breaks its invariant")]
+    HalfBuilt Copy() => new HalfBuilt(Lo, Hi);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi && Hi >= 1);
+}
+
+// A static constructor that reads its own field after a call that sets it
+// (a call to a method with a contract runs only the contract): reported
+// skipped, not proved with the value it saw last.
+public static class Seeder
+{
+    public static void Init() { Contract.Ensures(true); Seeded.s_x = 10; }
+}
+
+public sealed record Seeded
+{
+    internal static int s_x;
+    public int Lo { get; }
+    public int Hi { get; }
+    private Seeded(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static readonly Seeded Full;
+    static Seeded() { Seeder.Init(); Full = new Seeded(s_x, 3); }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}

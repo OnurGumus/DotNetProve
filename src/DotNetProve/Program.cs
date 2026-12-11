@@ -216,7 +216,7 @@ bool HasContract(MethodDefinitionHandle h)
 }
 // The methods of the specs made into functions (ldftn: a method group, a
 // local function): any code may call those.
-var functions = Proof.FunctionTargets(world, specs);
+var functions = world.FunctionTargetsOf(specs);
 // Only one callable from outside, or a lambda's or closure's body, or a
 // method made into a function (any code may call the function it becomes): a caller in the assembly runs
 // it inline and checks the `new` with what it knows. One that can't be
@@ -609,6 +609,11 @@ sealed class World
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
+
+    // The methods each module makes into functions (Proof.FunctionTargets).
+    readonly Dictionary<Module, HashSet<MethodDefinitionHandle>> _functionTargets = new();
+    public HashSet<MethodDefinitionHandle> FunctionTargetsOf(Module m)
+        => _functionTargets.TryGetValue(m, out var known) ? known : _functionTargets[m] = Proof.FunctionTargets(this, m);
 
     // Classes some method other than a static constructor makes with new.
     // One made only by static constructors (F#'s union case without fields)
@@ -1971,10 +1976,11 @@ sealed class Proof(World world, int nativeWidth)
         if (world.Types.TryGetValue(type, out var d) && d is var (m, h))
         {
             var td = m.R.GetTypeDefinition(h);
-            // The compiler's has one field, the case (Value): a hand-written
-            // one with more isn't read as a union.
+            // The compiler's has one field, the case (Value, an object): a
+            // hand-written one with more, or another, isn't read as a union.
             if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.UnionAttribute")
-                && td.GetFields().Count(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0) == 1)
+                && td.GetFields().Where(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0).ToList() is [var holder]
+                && Primitive(m.R.GetFieldDefinition(holder).DecodeSignature(new TypeText(m), null)) == "Object")
             {
                 cases = [];
                 foreach (var mh in td.GetMethods())
@@ -3149,17 +3155,88 @@ sealed class Proof(World world, int nativeWidth)
 
     // A private method that runs only on a finished object: a lambda's
     // body, a method made into a function, an explicit implementation.
-    readonly Dictionary<Module, HashSet<MethodDefinitionHandle>> _functionTargets = [];
+    // Unless its type's constructors may run it on the object they are
+    // making: one that makes a function or a closure, or calls through an
+    // interface or virtually, there or in a method of the type it calls.
     bool RunsFinished(MethodRef method)
     {
-        if (FunctionBody(method))
-            return true;
         var md = method.M.R.GetMethodDefinition(method.H);
-        if ((md.Attributes & MethodAttributes.Virtual) != 0)
-            return true;
-        if (!_functionTargets.TryGetValue(method.M, out var targets))
-            _functionTargets[method.M] = targets = FunctionTargets(world, method.M);
-        return targets.Contains(method.H);
+        if (!(FunctionBody(method) || (md.Attributes & MethodAttributes.Virtual) != 0
+            || world.FunctionTargetsOf(method.M).Contains(method.H)))
+            return false;
+        return !ConstructorsLetOut(method.M, md.GetDeclaringType());
+    }
+
+    readonly Dictionary<(Module, TypeDefinitionHandle), bool> _letsOut = new();
+    bool ConstructorsLetOut(Module m, TypeDefinitionHandle type)
+    {
+        if (_letsOut.TryGetValue((m, type), out bool known))
+            return known;
+        var seen = new HashSet<MethodDefinitionHandle>();
+        var work = new Stack<MethodDefinitionHandle>(m.R.GetTypeDefinition(type).GetMethods()
+            .Where(mh => m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".ctor"));
+        bool lets = false;
+        while (!lets && work.Count > 0)
+        {
+            var h = work.Pop();
+            if (!seen.Add(h))
+                continue;
+            var md = m.R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0)
+                continue;
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            while (!lets && il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn or ILOpCode.Callvirt)
+                {
+                    lets = true;
+                    break;
+                }
+                if (code is ILOpCode.Call or ILOpCode.Newobj)
+                {
+                    var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                    if (t.Kind != HandleKind.MethodDefinition)
+                    {
+                        // Another assembly's, or a generic one: it may be
+                        // passed `this` and call back. Only object's
+                        // constructor and the contract calls are known not to.
+                        string parent = t.Kind == HandleKind.MemberReference
+                            && m.R.GetMemberReference((MemberReferenceHandle)t) is var mr && mr.Parent.Kind == HandleKind.TypeReference
+                            ? m.R.GetString(m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).Name) + "::" + m.R.GetString(mr.Name) : "";
+                        lets = !(parent == "Object::.ctor" || parent.StartsWith("Contract::", StringComparison.Ordinal)
+                            || parent.StartsWith("Prove::", StringComparison.Ordinal));
+                        continue;
+                    }
+                    var callee = m.R.GetMethodDefinition((MethodDefinitionHandle)t);
+                    var ct = callee.GetDeclaringType();
+                    string cn = m.R.GetString(m.R.GetTypeDefinition(ct).Name);
+                    // A closure made here may hold `this`.
+                    if (code == ILOpCode.Newobj && (cn.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || cn.Contains('@')))
+                        lets = true;
+                    // A method of the type, or a base constructor's chain.
+                    else if (ct == type || code == ILOpCode.Call && m.R.GetString(callee.Name) == ".ctor")
+                        work.Push((MethodDefinitionHandle)t);
+                    else
+                        // Another type's method or constructor of this
+                        // assembly may be passed `this`.
+                        lets = code == ILOpCode.Call && (callee.Attributes & MethodAttributes.Static) == 0
+                            || callee.GetParameters().Count > 0;
+                    continue;
+                }
+                if (code == ILOpCode.Switch)
+                {
+                    int targets = (int)il.ReadUInt32();
+                    il.Offset += 4 * targets;
+                    continue;
+                }
+                il.Offset += OperandSize(code);
+            }
+        }
+        return _letsOut[(m, type)] = lets;
     }
 
     // C#'s local function (<M>g__Local|0_0): made into a function, it is
@@ -3311,8 +3388,15 @@ sealed class Proof(World world, int nativeWidth)
                 try
                 {
                     var callee = world.Resolve(method.M, token);
-                    if (callee.Def is not null && NewObjectNeedsCheck(callee.Def, out _))
-                        return true;
+                    if (callee.Def is { } c)
+                    {
+                        if (NewObjectNeedsCheck(c, out _))
+                            return true;
+                        // One that isn't checked at `new` (an internal
+                        // class's) runs what it makes inline, unproved.
+                        if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
+                            return true;
+                    }
                 }
                 catch (Unsupported) { }  // not known here: the rest is still read
                 continue;
@@ -5231,6 +5315,10 @@ sealed class Proof(World world, int nativeWidth)
                 r.ReadInt32();
                 if (!_cctorStraight)
                     throw new Unsupported("a static constructor with branches that reads its own field " + own);
+                // Another method may set it, one called on the way among them
+                // (a call to a method with a contract runs only its contract).
+                if (world.StoredStatics.Contains(own))
+                    throw new Unsupported("static field " + own + ", which a method may set");
                 var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(ownToken));
                 Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
                 Push(_cctorStores.TryGetValue(own, out Val stored) ? stored
