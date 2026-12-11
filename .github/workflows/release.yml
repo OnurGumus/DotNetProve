@@ -1,0 +1,29 @@
+name: release
+# Pushing a tag v<version> (the <Version> in DotNetProve.csproj) packs every
+# package and pushes it to nuget.org. Needs the NUGET_API_KEY secret.
+on:
+  push:
+    tags: ['v*']
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: tag matches the project's version
+        run: |
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, project $v"; exit 1; }
+      - run: scripts/fetch-z3.sh
+      - run: dotnet pack src/DotNetProve -c Release -o packages
+      # The platform packages first: the top-level one points at them.
+      - run: |
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)
+          top="packages/DotNetProve.$v.nupkg"
+          for p in packages/*.nupkg; do
+            [ "$p" = "$top" ] && continue
+            dotnet nuget push "$p" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+          dotnet nuget push "$top" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate

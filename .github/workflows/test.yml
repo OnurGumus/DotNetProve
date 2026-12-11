@@ -18,3 +18,48 @@ jobs:
       # Pinned: counterexamples in tests/*.expected are the ones this Z3 finds.
       - run: pip install z3-solver==5.5.0.0
       - run: tests/run.sh
+
+  # The tool packages: one per platform with its z3, "any", and the one
+  # that points at them.
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: scripts/fetch-z3.sh
+      - run: dotnet pack src/DotNetProve -c Release -o packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/*.nupkg
+
+  # Each platform's package, installed as users do, proves a spec with the
+  # z3 it ships: no z3 on PATH.
+  installed:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      - run: dotnet tool install --tool-path tool --add-source packages DotNetProve --version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)"
+      - run: dotnet build tests/csharp -c Release -o specs
+      - name: prove with the bundled z3
+        run: |
+          if command -v z3; then echo "z3 is on PATH: this job must not use it"; exit 1; fi
+          tool/dotnet-prove specs/Specs.dll --only ClampInRange
+          tool/dotnet-prove specs/Specs.dll --only DiscountNeverExceedsTotal

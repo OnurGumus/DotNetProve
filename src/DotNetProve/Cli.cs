@@ -13,7 +13,8 @@
 //                      mode) instead of the runtime's
 //   --no-neighbours    only the specs, --ref and the CoreLib
 //   -v, --verbose      list the assemblies read (on stderr)
-//   --z3 <path>        the z3 binary (default: $Z3, then z3 on PATH)
+//   --z3 <path>        the z3 binary (default: $Z3, then the one the tool's
+//                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
 //   --widths <32,64>   native int widths to prove for (default: this
 //                      process's)
@@ -104,7 +105,7 @@ static class Cli
         if (!HasIL(specs))
             return Fail($"{specs} cannot be read, or is not a .NET assembly with code (a reference assembly, a native file or an apphost?)");
 
-        z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
+        z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : Bundled() ?? FindOnPath("z3");
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
         // A self-contained build has its CoreLib beside it: that one runs.
@@ -282,6 +283,26 @@ static class Cli
         {
             return false;
         }
+    }
+
+    // The z3 a platform's tool package ships, in z3/ beside the tool. NuGet
+    // doesn't keep a file's execute bit, so it is set back here.
+    static string Bundled()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "z3", OperatingSystem.IsWindows() ? "z3.exe" : "z3");
+        if (!File.Exists(path))
+            return null;
+        if (!OperatingSystem.IsWindows())
+        {
+            var mode = File.GetUnixFileMode(path);
+            const UnixFileMode exec = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
+            if ((mode & UnixFileMode.UserExecute) == 0)
+            {
+                try { File.SetUnixFileMode(path, mode | exec); }
+                catch (UnauthorizedAccessException) { return null; }  // a read-only install: PATH's then
+            }
+        }
+        return path;
     }
 
     static string FindOnPath(string name)
