@@ -5189,15 +5189,6 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldc_i8: Push(Smt.Const((ulong)r.ReadInt64(), 64)); Next(); return;
             case ILOpCode.Ldstr: Push(StringConstant(m, r.ReadInt32())); Next(); return;
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
-            case ILOpCode.Box:
-            {
-                // Of a reference (F#'s isNull boxes its argument): the same
-                // reference, as IL defines it. A value type isn't modelled.
-                string boxed = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(boxed) is not ({ Type: "array" } or { Kind: 'r' or 't' or 'c' }))
-                    throw new Unsupported("IL Box of " + boxed);
-                Next(); return;
-            }
             case ILOpCode.Ldftn:
             {
                 var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
@@ -5448,14 +5439,15 @@ sealed class Proof(World world, int nativeWidth)
             }
             case ILOpCode.Box:
             {
-                // A struct boxed: a new object holding its bytes (a class's
-                // reference is boxed as itself).
+                // A struct boxed: a new object holding its bytes. A reference
+                // (F#'s isNull boxes its argument) is boxed as itself, as IL
+                // defines it.
                 string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                Slot slot = SlotOf(type);
-                if (slot.Kind == 'r')
+                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' })
                 {
                     Next(); return;
                 }
+                Slot slot = SlotOf(type);
                 if (slot.Type is null || !world.Types.ContainsKey(slot.Type) || world.Enums.ContainsKey(slot.Type))
                     throw new Unsupported("boxing a " + type);
                 Layout l = LayoutOf(type);

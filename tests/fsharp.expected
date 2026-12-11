@@ -1,18 +1,3 @@
-ok   first (nint 64): proved
-ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
-ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
-ok   sum (nint 64): proved (with the contracts of Recursion::sum)
-ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
-ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)
-ok   nullIsZero (nint 64): proved
-ok   checkedFirst (nint 64): proved
-ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null
-ok   fieldMayBeNull (nint 64): fails, as it must: returns false at Nullable::fieldMayBeNull when r = { B = null }
-ok   rangeOk (nint 64): proved
-ok   made (nint 64): proved (with the contracts of Records/Range::Create)
-ok   Create (nint 64): proved
-ok   WithHi (nint 64): proved
-ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   squareOfTwo (nint 64): proved
 ok   everyShape (nint 64): proved
 ok   alwaysRound (nint 64): fails, as it must: returns false at Unions::alwaysRound when s = Point
@@ -34,6 +19,9 @@ ok   aheadIsPositive (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved
+ok   first (nint 64): proved
+ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
+ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
 ok   sum (nint 64): proved (with the contracts of Recursion::sum)
 ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
 ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)
