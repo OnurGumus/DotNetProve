@@ -239,7 +239,7 @@ languages and the prover reads them the same way.
 ### Options
 
 ```text
-dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [--z3 path]
+dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
                          [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
 ```
 
@@ -256,8 +256,10 @@ A broken invariant or `Ensures` points at its own line, a broken `Requires` at t
 returns false or is skipped at the method. A missing z3 is `error PROVE002`; nothing to prove (no spec,
 no contract: was `CONTRACTS_FULL` defined?) is `error PROVE003`.
 
-By default it reads every assembly beside the specs that has IL, plus the CoreLib of the runtime the
-tool runs on. Exit code 0 if every spec holds, 1 if any fails or is skipped.
+By default it reads every assembly beside the specs that has IL, plus the `System.Private.CoreLib` of
+the .NET version the specs target (the newest installed patch of it: a `net8.0` library is proved
+against 8.0.x's CoreLib). A .NET Standard library, or a version that isn't installed, gets the CoreLib
+the tool runs on, with a note on stderr. `-v` lists the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipped.
 
 ## What it covers
 

@@ -5,12 +5,14 @@
 // The specs assembly is the one whose [Prove] methods and contracts are
 // proved. The engine also needs the IL of everything they call: by default
 // every assembly beside it that has IL, and the System.Private.CoreLib.dll
-// of the runtime the tool runs on.
+// of the runtime the specs target (their TargetFramework, the newest
+// installed patch of it), else of the runtime the tool runs on.
 //
 //   --ref <a.dll>      another assembly to read (more than once)
 //   --corelib <p.dll>  this CoreLib (zerocore's System.Runtime.dll in zero
 //                      mode) instead of the runtime's
 //   --no-neighbours    only the specs, --ref and the CoreLib
+//   -v, --verbose      list the assemblies read (on stderr)
 //   --z3 <path>        the z3 binary (default: $Z3, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
 //   --widths <32,64>   native int widths to prove for (default: this
@@ -32,7 +34,8 @@ sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Wid
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
+"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>";
 
     static bool s_msbuild;
@@ -54,7 +57,7 @@ static class Cli
 
         string specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
-        bool neighbours = true;
+        bool neighbours = true, verbose = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -66,6 +69,7 @@ static class Cli
                 case "--ref": refs.Add(Next()); break;
                 case "--corelib": corelib = Next(); break;
                 case "--no-neighbours": neighbours = false; break;
+                case "-v" or "--verbose": verbose = true; break;
                 case "--z3": z3 = Next(); break;
                 case "--only": only = Next(); break;
                 case "--report":
@@ -102,7 +106,7 @@ static class Cli
         z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
-        corelib ??= typeof(object).Assembly.Location;
+        corelib ??= TargetCoreLib(specs);
         var list = new List<string> { Path.GetFullPath(corelib) };
         foreach (string r in refs)
         {
@@ -118,6 +122,9 @@ static class Cli
         // ambiguous, and so not followed.
         list = list.Distinct(StringComparer.Ordinal).Where(f => f != specs).ToList();
         list.Add(specs);
+        if (verbose)
+            foreach (string f in list)
+                Console.Error.WriteLine("reading " + f);
         return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString());
     }
 
@@ -141,6 +148,56 @@ static class Cli
         if (widths.Count == 0)
             return Fail("no native int width given");
         return new(z3, assemblies, only, widths.ToArray(), s_msbuild);
+    }
+
+    // The CoreLib of the shared runtime the assembly targets: for
+    // ".NETCoreApp,Version=v8.0", the newest 8.0.x installed beside the
+    // runtime this tool runs on. One built for .NET Standard or .NET
+    // Framework, or a version not installed, gets this runtime's, with a
+    // note (on stderr, so the report stays the same).
+    static string TargetCoreLib(string assembly)
+    {
+        string own = typeof(object).Assembly.Location;
+        string framework = TargetFramework(assembly);
+        if (framework is null || !framework.StartsWith(".NETCoreApp,Version=v", StringComparison.Ordinal)
+            || !Version.TryParse(framework[".NETCoreApp,Version=v".Length..], out var wanted))
+        {
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets {framework ?? "no framework it names"}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
+            return own;
+        }
+        // .../shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll
+        string shared = Path.GetDirectoryName(Path.GetDirectoryName(own));
+        var best = Directory.EnumerateDirectories(shared)
+            .Select(d => (Dir: d, V: Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) ? v : null, Pre: Path.GetFileName(d).Contains('-')))
+            .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor == wanted.Minor
+                        && File.Exists(Path.Combine(x.Dir, "System.Private.CoreLib.dll")))
+            .OrderBy(x => x.Pre ? 0 : 1).ThenBy(x => x.V).ThenBy(x => x.Dir, StringComparer.Ordinal)
+            .LastOrDefault();
+        if (best.Dir is null)
+        {
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets .NET {wanted}, which isn't installed in {shared}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
+            return own;
+        }
+        return Path.Combine(best.Dir, "System.Private.CoreLib.dll");
+    }
+
+    // The assembly's [TargetFramework] name, or null.
+    static string TargetFramework(string path)
+    {
+        using var pe = new PEReader(File.OpenRead(path));
+        var r = pe.GetMetadataReader();
+        foreach (var ca in r.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var a = r.GetCustomAttribute(ca);
+            if (a.Constructor.Kind != HandleKind.MemberReference
+                || r.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent is not { Kind: HandleKind.TypeReference } t
+                || r.GetString(r.GetTypeReference((TypeReferenceHandle)t).Name) != "TargetFrameworkAttribute")
+                continue;
+            var blob = r.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            return blob.ReadSerializedString();
+        }
+        return null;
     }
 
     // An assembly with code: not a native library, nor a reference
