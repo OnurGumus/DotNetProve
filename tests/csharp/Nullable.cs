@@ -65,4 +65,7 @@ public static class NullableEdges
     public static Cell Pick(bool c, Cell a, Cell? x) { Contract.Requires(true); return c ? a : x!; }
 
     [Prove] static bool TwoArrays(int[] a, int[] b) => (long)a.Length + b.Length >= 0;
+
+    // a and b may be one array: then it is b, which isn't null.
+    [Prove] static bool OneMaybeNull(int[]? a, int[] b) { if (a is { Length: > 0 }) a[0] = 1; return b.Length >= 0; }
 }

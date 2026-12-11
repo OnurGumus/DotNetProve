@@ -1137,7 +1137,11 @@ sealed class Proof(World world, int nativeWidth)
                         ownerLen = _s.Fresh(on + "_len", 32);
                         _s.Defs.Append($"(assert (bvsge {ownerLen.Smt} (_ bv0 32)))\n");
                         size = _s.Binary("bvmul", _s.Resize(ownerLen, 64, false), Smt.Const((ulong)slots[ownerIndex].ElemBytes, 64));
-                        ownerNull = DeclaredNonNull(self, ownerIndex - (instance ? 1 : 0) + 1, "array") ? null : NullInput(on);
+                        // The arrays of a block are one array here: non-null
+                        // if any of them is declared so.
+                        bool anyNonNull = Enumerable.Range(0, args.Length).Any(k => block[k] == b && slots[k].Type == "array"
+                            && DeclaredNonNull(self, k - (instance ? 1 : 0) + 1, "array"));
+                        ownerNull = anyNonNull ? null : NullInput(on);
                     }
                     else
                         size = _s.Fresh(first + "_size", 64);
@@ -3348,9 +3352,12 @@ sealed class Proof(World world, int nativeWidth)
     // the one in the signature: an annotation says nothing of a type
     // parameter (`T` may be `string?`), F#'s unit (passed as null) or a
     // struct (a span of a null array is empty, not null).
+    // An explicit `T | null` (2) wins over F#'s rule.
     bool DeclaredNonNull(MethodRef method, int seq, string type, string declared = null)
-        => NeverNullInFSharp(method.M, type)
-           || (MayCarryAnnotation(declared ?? type) && method.M.Nullness(method.H, seq) == 1);
+    {
+        byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
+        return nullness == 1 || (nullness != 2 && NeverNullInFSharp(method.M, type));
+    }
 
     bool MayCarryAnnotation(string type)
     {
