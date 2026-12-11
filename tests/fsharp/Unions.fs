@@ -89,8 +89,10 @@ let builtTree (a: int) =
     | _ -> false
 
 // A union with an invariant: each case is checked where it is made, and
-// the invariant runs on each case.
+// the invariant runs on each case. Its cases are private: only this
+// module's code makes one, all of it proved.
 type Temp =
+    private
     | Celsius of c: int
     | Kelvin of k: int
     | Unknown
@@ -134,6 +136,7 @@ let madeKelvin (k: int) =
 // Its field-less case breaks the invariant: the object the static
 // constructor makes for it does, so nothing may take the invariant on trust.
 type Odd =
+    private
     | Fine of n: int
     | Broken
     [<ContractInvariantMethod>]
@@ -148,3 +151,21 @@ let neverBroken (o: Odd) =
     match o with
     | Broken -> false
     | Fine _ -> true
+
+// Its cases are public: code not proved may make `Positive -5`, so the
+// invariant isn't taken on trust (nor checked).
+type Signed =
+    | Positive of p: int
+    | Negative of n: int
+    [<ContractInvariantMethod>]
+    member private s.ObjectInvariant() =
+        Contract.Invariant(
+            match s with
+            | Positive p -> p > 0
+            | Negative n -> n < 0)
+
+[<ProveFails("returns false")>]
+let positiveIsPositive (s: Signed) =
+    match s with
+    | Positive p -> p > 0
+    | Negative _ -> true

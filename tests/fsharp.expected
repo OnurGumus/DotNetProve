@@ -25,6 +25,7 @@ ok   builtTree (nint 64): proved
 ok   kelvinOk (nint 64): proved
 ok   madeKelvin (nint 64): proved
 ok   neverBroken (nint 64): fails, as it must: skipped: the static constructor of Unions/Odd
+ok   positiveIsPositive (nint 64): fails, as it must: returns false at Unions::positiveIsPositive when s = Positive { _p = 0 }
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved

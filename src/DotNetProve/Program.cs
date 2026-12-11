@@ -2738,6 +2738,16 @@ sealed class Proof(World world, int nativeWidth)
         // An F# union's case: the union's invariant.
         if (found is null && FSharpUnion(type) is string union && union != type)
             found = InvariantOf(union);
+        // An F# union whose cases any code can make (its NewX public): one
+        // made outside what is proved may break the invariant, so it isn't
+        // taken on trust, nor checked: it has none here. `type T = private
+        // | ...` keeps them in.
+        if (found is not null && FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+            && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
+                && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
+                && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute")
+                && (um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal) || um.R.GetString(nd.Name).StartsWith("get_", StringComparison.Ordinal))))
+            found = null;
         return _invariants[type] = found;
     }
 
