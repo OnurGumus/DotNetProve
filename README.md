@@ -232,9 +232,9 @@ method that calls itself forever would otherwise "prove" any `Ensures` (`Forever
 [`tests/csharp/Recursion.cs`](tests/csharp/Recursion.cs) returns 42 by induction). Not yet checked:
 mutual recursion (A calls B calls A, each with a contract), orders other than one number (a
 measure of two arguments is their sum, not a lexicographic pair), and F# tail calls: F# turns a
-call to itself in tail position into a jump back to the start, which the prover runs as a loop
-(unrolled), not as a call, so neither the `Requires` nor the measure is checked there. Write the
-call so it isn't the last thing done (`1 + f (n - 1)`), or put the recursion in C#.
+call to itself in tail position into a jump back to the start, which the prover refuses (`a branch
+from the body back into the contract block`). Write the call so it isn't the last thing done
+(`1 + f (n - 1)`), or put the recursion in C#.
 
 #### Quantified contracts: `Contract.ForAll`, `Contract.Exists` (C# and F#)
 
@@ -267,7 +267,8 @@ can't settle is asked again with the real quantifiers; "unknown" fails the proof
 taken as proved.
 
 As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reported. Limits: the
-lambda must not write memory; it captures arrays and values (not spans, which C#
+lambda must capture something (one that captures nothing is cached in a static field, which the
+prover refuses); it must not write memory; it captures arrays and values (not spans, which C#
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
 index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
 `ForAll<T>(IEnumerable<T>, ...)` isn't read.
@@ -284,8 +285,10 @@ and a spec needs no `Prove.Assume(x is not null)`:
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
 - a field typed `Interval` is read as non-null, and a store of what may be null into it fails
-  (`stores null in ...`). A constructor that never sets it leaves it null: C# warns about that
-  (CS8618), the prover doesn't check it.
+  (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
+  doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
+  stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
+  `this` to another method before setting it.
 
 Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
 F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See

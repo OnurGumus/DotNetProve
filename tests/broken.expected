@@ -2,8 +2,11 @@ ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
 FAIL Backwards (nint 64): calls Contract.ForAll with fromInclusive > toExclusive, which throws at QuantifierTraps::Backwards IL_0037 when a = 0 items []
-       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 1879048192 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 6 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL Bump (nint 64): skipped: a contract block that sets a captured variable (IL_003e): for a value from before the body, use Contract.OldValue
+FAIL StillZero (nint 64): skipped: a call on something not an object
+FAIL Make (nint 64): skipped: a ref from something else
+ok   Unchanged (nint 64): fails, as it must: returns false at Writers::Unchanged when a = 1 items [00 00 00 00]
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
@@ -17,6 +20,8 @@ FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor wh
 FAIL MaxIsFive (nint 64): skipped: static field Settings::Max, which another assembly may set
 FAIL Of (nint 64): skipped: new Pair`1::.ctor
 FAIL Make (nint 64): skipped: new Pair`1::.ctor
+ok   .ctor (nint 64): proved
+FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gauge::Drain when g = { N = 0 }
 FAIL .cctor (nint 64): new Span breaks its invariant (IL_0011) at Span::.cctor IL_0002
 ok   One (nint 64): proved
 ok   IHalfMaker.Make (nint 64): fails, as it must: new HalfBuilt breaks its invariant (IL_001d) at HalfBuilt::IHalfMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
@@ -25,6 +30,12 @@ FAIL Init (nint 64): skipped: IL Stsfld in Seeder::Init
 FAIL .cctor (nint 64): skipped: static field Seeded::s_x, which a method may set
 FAIL One (nint 64): skipped: IL Stsfld in Stored::.ctor
 ok   IStoredMaker.Make (nint 64): fails, as it must: new Stored breaks its invariant (IL_001d) at Stored::IStoredMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
+ok   .ctor (nint 64): proved
+ok   Log (nint 64): proved
+FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
+ok   .ctor (nint 64): proved
+FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
+FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__11_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__11_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)

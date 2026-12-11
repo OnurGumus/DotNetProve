@@ -45,6 +45,9 @@ ok   Get (nint 64): proved
 ok   Spare (nint 64): fails, as it must: returns null, but its return type Holder says it can't at Buf::Spare when this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
 ok   Drop (nint 64): fails, as it must: stores null in Buf::_kept, which its type says can't be at Buf::Drop IL_0008 when h = null, this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
 ok   Of (nint 64): proved
+ok   set_H (nint 64): proved
+ok   get_P (nint 64): proved
+ok   SetNull (nint 64): proved (with the contracts of Slots::set_H)
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }
@@ -117,6 +120,8 @@ ok   .ctor (nint 64): proved
 ok   Dec (nint 64): fails, as it must: breaks the invariant of Ticker (IL_000c) at Ticker::Dec when this = { N = 0 }
 ok   .cctor (nint 64): proved
 ok   .cctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   Take (nint 64): proved
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)
@@ -126,6 +131,8 @@ ok   Steps (nint 64): proved (with the contracts of Recursion::Steps)
 ok   ForeverLate (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::ForeverLate IL_0022 when n = 0 (0x0)
 ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
+ok   .ctor (nint 64): proved
+ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
 ok   Abs (nint 64): proved
 ok   BadgeIsLevelOne (nint 64): proved
 ok   LabelIsLevelOne (nint 64): fails, as it must: returns false at Unions::LabelIsLevelOne when h = { Badge = null, Label = Label#1 }, Label#1 = { Level = 0 }

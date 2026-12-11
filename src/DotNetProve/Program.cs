@@ -485,6 +485,17 @@ sealed class Module
         var md = R.GetMethodDefinition(h);
         if (!Annotated((int)(md.Attributes & MethodAttributes.MemberAccessMask), md.GetDeclaringType()))
             return 0;
+        // C# keeps [AllowNull] / [MaybeNull] written on a property on the
+        // property's row: the setter's value, the getter's result.
+        if ((md.Attributes & MethodAttributes.SpecialName) != 0 && PropertyOf(h) is { } prop)
+        {
+            var pa = prop.GetCustomAttributes();
+            bool setter = prop.GetAccessors().Setter == h;  // also IFoo.set_X
+            int last = md.DecodeSignature(new TypeText(this), null).ParameterTypes.Length;
+            if (setter && seq > 0 && seq == last && Has(pa, "AllowNullAttribute")
+                || !setter && seq == 0 && Has(pa, "MaybeNullAttribute"))
+                return 2;
+        }
         foreach (var ph in md.GetParameters())
         {
             var p = R.GetParameter(ph);
@@ -502,6 +513,23 @@ sealed class Module
             if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
                 return t;
         return 0;
+    }
+
+    // The property an accessor belongs to.
+    Dictionary<MethodDefinitionHandle, PropertyDefinitionHandle> _propertyOf;
+    PropertyDefinition? PropertyOf(MethodDefinitionHandle accessor)
+    {
+        if (_propertyOf is null)
+        {
+            _propertyOf = new();
+            foreach (var ph in R.PropertyDefinitions)
+            {
+                var acc = R.GetPropertyDefinition(ph).GetAccessors();
+                if (!acc.Getter.IsNil) _propertyOf[acc.Getter] = ph;
+                if (!acc.Setter.IsNil) _propertyOf[acc.Setter] = ph;
+            }
+        }
+        return _propertyOf.TryGetValue(accessor, out var found) ? R.GetPropertyDefinition(found) : null;
     }
 
     // A field's declared nullness, as Nullness reads a parameter's: 1 never
@@ -1477,11 +1505,20 @@ sealed class Proof(World world, int nativeWidth)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
-            // invariant (Invoke): one it made must. One that existed before
-            // (an argument, `this`, one read from a field) is taken to hold
-            // it, as at entry: checking that would fail correct getters.
+            // invariant (Invoke): one it made must, and so must an argument
+            // when the method may write memory (it may have changed it; its
+            // invariant was assumed at entry). A contracted call that writes
+            // other memory havocs the argument too, so a correct method can
+            // fail here (#24): a false failure, not a false proof.
+            // One read from a field isn't checked: its invariant isn't
+            // assumed when it is read, so correct getters would fail (a
+            // method that changes such an object and returns it is a gap,
+            // #24).
             if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
-                && ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting))
+                && (ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting)
+                    || WritesMemory(self) && ObjectRegions(ret.Value).Any(k => args.Any(a => a is not null && ObjectRegions(a).Contains(k))))
+                // `this` returned is checked by `keeps` already, once.
+                && !(keeps && args[0].Ref is { } self0 && ObjectRegions(ret.Value).All(k => k == self0.Mem)))
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
                     RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
@@ -2300,7 +2337,28 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // A constructed generic type's name without its type arguments.
-    static string OpenName(string type) => type.IndexOf('<') is >= 0 and int lt ? type[..lt] : type;
+    // A generic instance's type, without its arguments (C#'s <>c__ names
+    // kept whole: see GenericArgsAt).
+    static string OpenName(string type) => World.GenericArgsAt(type) is >= 0 and int lt ? type[..lt] : type;
+
+    // A delegate type's constructor (Object, IntPtr): of a type that derives
+    // from MulticastDelegate, not any class with that signature.
+    bool IsDelegateCtor(string key, bool strict = false)
+    {
+        if (!key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
+            return false;
+        // A type not read (the BCL's Func or Predicate when no CoreLib is,
+        // in --raw): taken as a delegate where one is made (a constructor
+        // given no ldftn pointer is refused there anyway); in the memory
+        // analysis (strict) only the BCL's own delegate names, the rest may
+        // write.
+        string type = OpenName(key[..key.LastIndexOf("::", StringComparison.Ordinal)]);
+        if (!world.Types.TryGetValue(type, out var def))
+            return !strict || type.StartsWith("System.Func`", StringComparison.Ordinal) || type.StartsWith("System.Action", StringComparison.Ordinal)
+                || type is "System.Predicate`1" or "System.Comparison`1" or "System.Converter`2" or "System.EventHandler" or "System.EventHandler`1";
+        return def is var (dm, dh)
+            && dm.R.GetTypeDefinition(dh).BaseType is { IsNil: false } bt && dm.TypeName(bt) == "System.MulticastDelegate";
+    }
 
     static string MethodName(string key)
         => key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
@@ -2590,6 +2648,27 @@ sealed class Proof(World world, int nativeWidth)
     // nothing else. An F# object expression (also named x@line) whose base
     // does more isn't one.
     readonly Dictionary<MethodRef, bool> _plainClosureCtor = new();
+    // A closure type the prover models as a Closure value: a compiler's
+    // closure (IsClosureType) whose every constructor is plain. Others
+    // (an F# object expression, a seq state machine) are ordinary objects.
+    readonly Dictionary<string, bool> _closureModelled = new();
+    bool ClosureModelled(string type)
+    {
+        if (!IsClosureType(type))
+            return false;
+        if (_closureModelled.TryGetValue(type, out bool known))
+            return known;
+        bool all = false;
+        if (world.Types.TryGetValue(OpenName(type), out var def) && def is var (dm, dh))
+        {
+            all = true;
+            foreach (var ch in dm.R.GetTypeDefinition(dh).GetMethods())
+                if (dm.R.GetString(dm.R.GetMethodDefinition(ch).Name) == ".ctor" && !PlainClosureCtor(new MethodRef(dm, ch, type + "::.ctor")))
+                    all = false;
+        }
+        return _closureModelled[type] = all;
+    }
+
     bool PlainClosureCtor(MethodRef ctor)
     {
         if (_plainClosureCtor.TryGetValue(ctor, out bool known))
@@ -2935,7 +3014,7 @@ sealed class Proof(World world, int nativeWidth)
         // One that must keep its type's invariant is proved on its own too,
         // and callers take its contract (and the invariant) for its body.
         if (!result.Has && KeepsInvariant(method, out _))
-            result = (true, 0);
+            result = (true, result.BlockEnd);
         return _contracts[method] = result;
     }
 
@@ -2959,7 +3038,7 @@ sealed class Proof(World world, int nativeWidth)
                 else if (key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
                     blockEnd = end;
         }
-        return has ? (true, blockEnd) : (false, 0);
+        return (has, blockEnd);
     }
 
     // Object invariants, as Code Contracts had them: a type's method marked
@@ -3355,7 +3434,8 @@ sealed class Proof(World world, int nativeWidth)
             if (m.R.GetString(cd.Name) != ".ctor" || m.Has(cd.GetCustomAttributes(), "CompilerGeneratedAttribute"))
                 continue;
             var sig = cd.DecodeSignature(new TypeText(m), null);
-            if (sig.ParameterTypes.Length == 1 && sig.ParameterTypes[0] == self)
+            // A generic record's parameter is its own instantiation (R`1<!0>).
+            if (sig.ParameterTypes.Length == 1 && OpenName(sig.ParameterTypes[0]) == OpenName(self))
                 return true;
         }
         return false;
@@ -3569,7 +3649,7 @@ sealed class Proof(World world, int nativeWidth)
         var il = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader();
         int end = 0;
         if (il.RemainingBytes > 5 && il.ReadByte() == (byte)ILOpCode.Newobj
-            && IsClosureType(world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key))
+            && world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Def is { } made0 && ClosureModelled(DeclaringType(made0)))
         {
             static bool Local(ref BlobReader r, bool store)
             {
@@ -3590,7 +3670,7 @@ sealed class Proof(World world, int nativeWidth)
                     if (op is >= 0x02 and <= 0x05) { }                     // ldarg.n
                     else if (op == 0x0e) r.ReadByte();                     // ldarg.s
                     else break;
-                    if (r.ReadByte() != (byte)ILOpCode.Stfld || !IsClosureType(FieldName(m, r.ReadInt32())))
+                    if (r.ReadByte() != (byte)ILOpCode.Stfld || !ClosureModelled(FieldOwner(FieldName(m, r.ReadInt32()))))
                         break;
                     il = r;
                     end = il.Offset;
@@ -3665,7 +3745,7 @@ sealed class Proof(World world, int nativeWidth)
                     targets = [il.Offset + delta];
                 }
                 else if (code == ILOpCode.Stfld)
-                    closureField = IsClosureType(FieldName(m, il.ReadInt32()));
+                    closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
                 else
                     il.Offset += OperandSize(code);
                 if (pops < 0 || pushes < 0)
@@ -3717,7 +3797,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (code == ILOpCode.Newobj)
                 {
                     var made = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                    afterClosure = IsClosureType(made.Key);
+                    afterClosure = made.Def is not null && ClosureModelled(DeclaringType(made.Def));
                     continue;
                 }
                 int? local = code switch
@@ -3954,7 +4034,10 @@ sealed class Proof(World world, int nativeWidth)
                     // A lambda's closure is no memory (Closure): filling it
                     // writes nothing anyone else sees.
                     case ILOpCode.Stfld:
-                        writes = !IsClosureType(FieldName(m, il.ReadInt32()));
+                    {
+                        string written = FieldName(m, il.ReadInt32());
+                        writes = !ClosureModelled(written[..written.LastIndexOf("::", StringComparison.Ordinal)]);
+                    }
                         continue;
                     case ILOpCode.Callvirt:
                     {
@@ -3975,8 +4058,8 @@ sealed class Proof(World world, int nativeWidth)
                         if (callee.Def is not null && RecordEquality(callee.Def) && (afterNull || !RecordFieldsWrite(callee.Def)))
                             continue;
                         // A lambda's closure and its delegate: no memory.
-                        if (code == ILOpCode.Newobj && (callee.Def is not null && IsClosureType(callee.Key) && PlainClosureCtor(callee.Def)
-                                                        || callee.Key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal)))
+                        if (code == ILOpCode.Newobj && (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def))
+                                                        || IsDelegateCtor(callee.Key, strict: true)))
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
@@ -4064,7 +4147,14 @@ sealed class Proof(World world, int nativeWidth)
     // Contract.EndContractBlock. In the method's own proof the throw's path
     // is one its Requires rules out; at a call site it is the caller's
     // failure, reported as any throw.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd;
+    // Only in a method that states a contract: a block that only Decreases
+    // ends (a method keeping its type's invariant) has no if-throw Requires.
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    readonly Dictionary<MethodRef, bool> _stated = new();
+    bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
+
+    // "Type::field" -> "Type".
+    static string FieldOwner(string field) => field[..field.LastIndexOf("::", StringComparison.Ordinal)];
 
     // Contract.ForAll(lo, hi, i => p(i)): the lambda's body is run once, on a
     // fresh index q, giving p(q) as definitions that mention q. Those (and
@@ -4200,9 +4290,8 @@ sealed class Proof(World world, int nativeWidth)
     Cond _measuredWhen = Cond.False;
     void Decreases(Val m, State st, Frame f, int pc)
     {
-        // Outside a contract block (a method run inline, or one whose only
-        // contract is its type's invariant) it says nothing: a call to
-        // itself is then reported as having no measure.
+        // Outside a contract block (a method run inline) it says nothing: a
+        // call to itself is then reported as having no measure.
         if (f.Pass is not { } pass || pc >= Contracts(f.Method).BlockEnd)
             return;
         if (pass.After || f.Method != _self)
@@ -4637,7 +4726,7 @@ sealed class Proof(World world, int nativeWidth)
                 : SlotOf(ft);
             // A class's field holding an object: its id, 32 bits.
             if (slot.Kind == 'r' && slot.Type is not null && !ft.EndsWith('&') && !isValue)
-                slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = m.FieldNullness(fh) };
+                slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = MayCarryAnnotation(ft) ? m.FieldNullness(fh) : (byte)0 };
             if (slot.Kind is not ('s' or 'o'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             fields.Add((m.R.GetString(fd.Name), size, slot));
@@ -4827,10 +4916,14 @@ sealed class Proof(World world, int nativeWidth)
         if (type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
-        if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1")
+        if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
+            // F#'s option: None is null, whatever a byte says.
+            or "Microsoft.FSharp.Core.FSharpOption`1" or "FSharpOption`1")
             return false;
-        if (world.Types.TryGetValue(type, out var def) && def is var (dm, dh))
-            return !IsValueType(dm, dm.R.GetTypeDefinition(dh));
+        if (world.Types.TryGetValue(OpenName(type), out var def) && def is var (dm, dh))
+            // A union with UseNullAsTrueValue (Option-like) is null for a case.
+            return !IsValueType(dm, dm.R.GetTypeDefinition(dh))
+                && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "CompilationRepresentationAttribute");
         // One it can't place (a struct of the BCL's, say) carries none: a
         // generic struct's first byte would be its type argument's.
         try { return SlotOf(type) is { Kind: 'r' or 't' } or { Type: "array" }; }
@@ -4865,7 +4958,7 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
-        if (IsClosureType(type))
+        if (ClosureModelled(type))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
             return new(0, 0, false, 't', 2);
@@ -5205,6 +5298,13 @@ sealed class Proof(World world, int nativeWidth)
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
                 // block after (Ensures).
+                // A closure (or a delegate on one) given to it: what it does to
+                // the captured variables isn't followed (they are values here,
+                // not memory a havoc would reach), so refused. (Telling the
+                // closures no lambda writes apart misses nested and generic
+                // display classes; a delegate can't be an argument yet anyway.)
+                if (cargs.Any(a => a?.Clo is not null || a?.Del?.Target?.Clo is not null))
+                    throw new Unsupported($"a lambda's captured variables passed to {Short(callee.Key)}, which has a contract");
                 Relies.Add(callee.Def);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
@@ -5660,7 +5760,7 @@ sealed class Proof(World world, int nativeWidth)
                     Next(); return;
                 }
                 // A delegate: what ldftn gave, on its target (a lambda's closure).
-                if (key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
+                if (IsDelegateCtor(key))
                 {
                     Val fn = Pop(), target = Pop();
                     if (fn.Del is null)
@@ -5668,7 +5768,7 @@ sealed class Proof(World world, int nativeWidth)
                     Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fn.Del.Fn)));
                     Next(); return;
                 }
-                if (IsClosureType(key) && callee.Def is not null && PlainClosureCtor(callee.Def))
+                if (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def)))
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
@@ -5841,7 +5941,7 @@ sealed class Proof(World world, int nativeWidth)
             {
                 int fieldToken = r.ReadInt32();
                 string fieldName = FieldName(m, fieldToken);
-                if (IsClosureType(fieldName[..fieldName.LastIndexOf("::", StringComparison.Ordinal)]))
+                if (ClosureModelled(fieldName[..fieldName.LastIndexOf("::", StringComparison.Ordinal)]))
                 {
                     if (code == ILOpCode.Ldflda)
                         throw new Unsupported("the address of a captured variable");
@@ -6399,7 +6499,11 @@ sealed class Proof(World world, int nativeWidth)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
         {
-            var again = answers.Where(a => a.Value.Answer != "unsat").Select(a => a.Key).ToList();
+            // A sat whose question reaches no quantifier's Boolean is the real
+            // question's: kept. Only the others are asked again.
+            var reaches = QuantifierReach();
+            var again = answers.Where(a => a.Value.Answer != "unsat"
+                && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
                 string real = _s.Defs.ToString();
@@ -6408,13 +6512,11 @@ sealed class Proof(World world, int nativeWidth)
                 var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
-                // Round 1's counterexample stands when the quantifiers' solver
-                // only says unknown (it is genuine where no quantifier's
-                // Boolean was in the question, and the weaker question's sat
-                // is no proof either way otherwise: kept, not taken as proved).
+                // Round 2's answer is the one for these: round 1's sat may be
+                // an artifact of its weaker question (a quantifier's Boolean
+                // held only at a few indices), so it is no counterexample.
                 foreach (var a in second)
-                    if (!(a.Value.Answer == "unknown" && answers[a.Key].Answer == "sat"))
-                        answers[a.Key] = a.Value;
+                    answers[a.Key] = a.Value;
             }
         }
         var problems = new List<string>();
@@ -6436,6 +6538,35 @@ sealed class Proof(World world, int nativeWidth)
         }
         Refuted = sat;
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
+    }
+
+    // Whether an obligation's question (its path, its property, and every
+    // assertion made for all questions) reaches a quantifier's Boolean
+    // through the definitions.
+    Func<Obligation, bool> QuantifierReach()
+    {
+        // Each definition uses only names defined before it: one pass in
+        // order gives every name's answer (no recursion: chains of memory
+        // versions run thousands long).
+        var quantified = _s.Quantifiers.Select(x => x.Name).ToHashSet();
+        var reaches = new HashSet<string>();
+        bool global = false;
+        bool Uses(string text)
+        {
+            foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
+                if (quantified.Contains(mt.Value) || reaches.Contains(mt.Value))
+                    return true;
+            return false;
+        }
+        foreach (string line in _s.Defs.ToString().Split('\n'))
+            if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
+            {
+                if (Uses(line[(12 + name.Length)..]))
+                    reaches.Add(name.Value);
+            }
+            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global)
+                global = Uses(line);
+        return o => global || Uses(o.Path.Smt) || Uses(o.Prop.Smt);
     }
 
     // Asks z3 each of the given obligations on these definitions: its
