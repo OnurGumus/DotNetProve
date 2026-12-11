@@ -79,8 +79,9 @@ static bool DiscountNeverExceedsTotal(int total, Tier t)
 static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
 ```
 
-Write `o is not null` rather than `o != null` for a record: `!=` runs the record's generated equality,
-which the prover can't yet see through (issue #3).
+`o != null` on a record is a null test when its equality is the generated one, along its whole base
+chain; with an `Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
+as the compiler's.
 
 #### Classes and object invariants (C#)
 
