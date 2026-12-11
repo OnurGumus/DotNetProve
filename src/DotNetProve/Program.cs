@@ -2873,6 +2873,13 @@ sealed class Proof(World world, int nativeWidth)
         var md = method.M.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0 || (IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))))
             return false;
+        // What F# writes for a union: its cases' NewX and singleton getters
+        // ([CompilationMapping(UnionCase)]) and its static constructor. A
+        // case is checked where NewX is called, not in NewX, which takes
+        // anything.
+        if (FSharpUnion(DeclaringType(method)) is not null
+            && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute")))
+            return false;
         var il = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
         while (il.RemainingBytes > 0)
         {
