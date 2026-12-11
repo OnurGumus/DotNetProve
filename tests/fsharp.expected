@@ -33,6 +33,9 @@ ok   levelOk (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved
+ok   sum (nint 64): proved (with the contracts of Recursion::sum)
+ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
+ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)
 ok   nullIsZero (nint 64): proved
 ok   checkedFirst (nint 64): proved
 ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null

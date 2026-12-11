@@ -59,3 +59,15 @@ public static class SettingsSpecs
     [Prove]
     public static bool MaxIsFive() => Settings.Max == 5;
 }
+
+// A generic record with an invariant, made by a public method: what the
+// prover can't read (generic types) is reported skipped, not left out.
+public sealed record Pair<T>
+{
+    public int N { get; }
+    private Pair(int n) { N = n; }
+    public static Pair<T> Of(int n) => new Pair<T>(n);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
