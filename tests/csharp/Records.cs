@@ -86,3 +86,15 @@ public sealed class Bin
     int _c;
     public Meter Take() { Contract.Requires(true); _c++; return _m; }
 }
+
+// Returns an argument after a contracted call that writes other memory:
+// nothing here changes the Dial, so it isn't checked (and is proved).
+public sealed class Dial
+{
+    public int N { get; private set; }
+    public Dial() { N = 0; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+    public static void Log(int[] a) { Contract.Requires(a != null && a.Length > 0); a[0] = 1; }
+    public static Dial Touch(Dial d, int[] a) { Contract.Requires(d != null && a != null && a.Length > 0); Log(a); return d; }
+}
