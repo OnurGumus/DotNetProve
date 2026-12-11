@@ -3,6 +3,9 @@
 
 using System.Diagnostics.Contracts;
 
+public class Node { public int Tag; }
+public sealed class Chain : Node { public Chain N; public Node Any; }
+
 public sealed record Basket(int Total, bool Coupon);
 
 // Its own Equals says a null is equal: == runs it, so != null isn't a
@@ -246,5 +249,34 @@ public static class Objects
     {
         var x = new Link { Value = 3 };
         return Same(x).Value == 1;
+    }
+
+    // A contract's result is never an object the caller made and kept.
+    static Link Fresh()
+    {
+        Contract.Ensures(Contract.Result<Link>() != null);
+        return new Link();
+    }
+
+    [Prove]
+    static bool FreshIsNotKept()
+    {
+        var x = new Link { Value = 3 };
+        var r = Fresh();
+        r.Value = 5;
+        return x.Value == 3;
+    }
+
+    // The fifth Chain is past the pool: read again through a Node field it
+    // is still one that may be none of the first four.
+    [ProveFails("returns false")]
+    static bool FifthReadAsNode(Chain a)
+    {
+        if (a?.N?.N?.N?.N is not { } e || e.N is not { } f)
+            return true;
+        Chain b = a.N, c = b.N, d = c.N;
+        a.Any = f;
+        Node g = a.Any;
+        return f == a || f == b || f == c || f == d || f == e;
     }
 }

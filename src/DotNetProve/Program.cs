@@ -565,7 +565,9 @@ sealed record RefV(int Mem, Val Offset);
 // of a type than Proof.PoolLimit), which fails the path that reaches it.
 // A Val with Ref set as well is one of those paths: that object, Smt the
 // id it was told apart by.
-sealed record ObjV(int[] Regions, string Beyond = null);
+// Type: the declared type it was read as (a class derived from it, or one
+// that implements it, at run time).
+sealed record ObjV(int[] Regions, string Beyond = null, string Type = null);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -1262,8 +1264,6 @@ sealed class Proof(World world, int nativeWidth)
     // makes from 2^30: a field's first contents are below that, so they
     // can't be an object made later.
     const ulong NewIds = 1UL << 30;
-    // Objects past the pool's limit, from 2^29: above every region's id.
-    const ulong BeyondIds = 1UL << 29;
     Val IdOf(int region) => Smt.Const(_regions[region].PreExisting ? (ulong)region + 1 : NewIds + (ulong)region, 32);
 
     // An object reference's id (null as 0), or null for what isn't one.
@@ -1282,6 +1282,11 @@ sealed class Proof(World world, int nativeWidth)
         Cond isNull = Smt.NullOf(v);
         return isNull.K == false ? IdOf(at.Mem) : _s.Ite(isNull, Smt.Const(0, 32), IdOf(at.Mem));
     }
+
+    // The type a reference was declared as, or null when not known.
+    string DeclaredType(Val v)
+        => v.Obj is not null && v.Ref is null ? v.Obj.Type
+         : v.Ref is { } at && at.Mem != EmptyRegion() && _regions[at.Mem].IsObject ? _regions[at.Mem].Fields?.Type : null;
 
     int[] ObjectRegions(Val v)
         => v.Obj is not null && v.Ref is null ? v.Obj.Regions
@@ -1346,16 +1351,17 @@ sealed class Proof(World world, int nativeWidth)
     // A reference read from a field of type `type`: null, an object already
     // modelled that can be one, or one not seen yet (of each type it can
     // be, while there are fewer than PoolLimit of that type).
-    // A method's result (anyMade) may also be an object the caller made and
-    // passed it, which no field holds.
-    Val ObjectFrom(Val id, string type, string where, bool anyMade = false)
+    // A method's result may also be one of the objects the caller made and
+    // passed it (made), which no field holds.
+    Val ObjectFrom(Val id, string type, string where, IEnumerable<int> made = null)
     {
         string key = where + " " + type;
         if (_loaded.TryGetValue(key, out Val known))
             return known;
+        var madeHere = made?.ToHashSet() ?? [];
         var regions = new List<int>();
         for (int k = 0; k < _regions.Count; k++)
-            if (_regions[k].IsObject && (anyMade || _regions[k].PreExisting || _escapedAll || _escaped.Contains(k)) && CanBe(k, type))
+            if (_regions[k].IsObject && (madeHere.Contains(k) || _regions[k].PreExisting || _escapedAll || _escaped.Contains(k)) && CanBe(k, type))
                 regions.Add(k);
         string beyond = null;
         var types = ConcreteTypes(type);
@@ -1370,14 +1376,7 @@ sealed class Proof(World world, int nativeWidth)
             _pooled[t] = n + 1;
             regions.Add(MakeObject($"{TypeShort(t)}#{n + 1}", t, types is not null));
         }
-        // The id is one of them, or null: a comparison of references knows
-        // that too, not only a use that splits the path. One not modelled
-        // (beyond) has an id no region has.
-        var ids = regions.Select(k => $"(= {id.Smt} {IdOf(k).Smt})").Prepend($"(= {id.Smt} (_ bv0 32))");
-        if (beyond is not null)
-            ids = ids.Append($"(and (bvuge {id.Smt} (_ bv{BeyondIds} 32)) (bvult {id.Smt} (_ bv{NewIds} 32)))");
-        _s.Defs.Append($"(assert (or {string.Join(" ", ids)}))\n");
-        Val v = new(id.Smt, 0, id.K, Null: _s.Compare("=", id, Smt.Const(0, 32)), Obj: new(regions.ToArray(), beyond));
+        Val v = new(id.Smt, 0, id.K, Null: _s.Compare("=", id, Smt.Const(0, 32)), Obj: new(regions.ToArray(), beyond, type));
         _loaded[key] = v;
         return v;
     }
@@ -1434,7 +1433,15 @@ sealed class Proof(World world, int nativeWidth)
     // known: sealed, or a closed hierarchy (only its own assembly can derive
     // from it: not visible outside it, or no constructor it can call), each
     // class of it that isn't abstract. Null for an open one.
+    readonly Dictionary<string, List<string>> _concrete = new();
     List<string> ConcreteTypes(string type)
+    {
+        if (!_concrete.TryGetValue(type, out var list))
+            _concrete[type] = list = FindConcreteTypes(type);
+        return list;
+    }
+
+    List<string> FindConcreteTypes(string type)
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             return null;
@@ -1487,8 +1494,9 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (_friendsRead.TryGetValue(m, out bool known))
             return known;
+        // A module without a manifest (a netmodule) has no friends of its own.
         bool all = true;
-        foreach (var ca in m.R.GetAssemblyDefinition().GetCustomAttributes())
+        foreach (var ca in m.R.IsAssembly ? m.R.GetAssemblyDefinition().GetCustomAttributes() : [])
         {
             var a = m.R.GetCustomAttribute(ca);
             string attr = a.Constructor.Kind switch
@@ -1502,7 +1510,7 @@ sealed class Proof(World world, int nativeWidth)
             var blob = m.R.GetBlobReader(a.Value);
             blob.ReadUInt16();  // prolog
             string friend = blob.ReadSerializedString()?.Split(',')[0].Trim();
-            if (!world.Modules.Any(x => x.R.IsAssembly && x.R.GetString(x.R.GetAssemblyDefinition().Name) == friend))
+            if (!world.Modules.Any(x => x.R.IsAssembly && string.Equals(x.R.GetString(x.R.GetAssemblyDefinition().Name), friend, StringComparison.OrdinalIgnoreCase)))
                 all = false;
         }
         return _friendsRead[m] = all;
@@ -2248,14 +2256,18 @@ sealed class Proof(World world, int nativeWidth)
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
-    Val FreshResult(string type)
+    Val FreshResult(string type, Val[] passed = null)
     {
         if (type != "Void" && TrySlotOf(type) is { Kind: 'r', Type: not null } obj && !type.EndsWith('&') && obj.Type != "array")
         {
             // An object: any the caller can know of, or one it can't (one
-            // not seen yet stands for it).
+            // not seen yet stands for it). Of those the caller made, the
+            // ones passed in; one passed in may lead to any it made.
+            var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => !_regions[k].PreExisting).ToList();
+            if (made.Count > 0)
+                made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
             Val id = _s.Fresh($"result{_results++}", 32);
-            return ObjectFrom(id, type, id.Smt, anyMade: true);
+            return ObjectFrom(id, type, id.Smt, made);
         }
         if (type == "Void" || TrySlotOf(type) is not { Kind: 's' } slot)
             return null;
@@ -3037,10 +3049,16 @@ sealed class Proof(World world, int nativeWidth)
             }
             if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null)
             {
-                // A reference that is one of several objects: by id.
+                // A reference that is one of several objects: by id. Of two
+                // types no object can be both (classes neither derived from
+                // the other, say), only when both are null.
                 Val ia = ObjectId(a) ?? throw new Unsupported("comparing an object reference with something else");
                 Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
-                return op == "=" ? _s.Compare("=", ia, ib) : throw new Unsupported("comparing references by " + op);
+                if (op != "=")
+                    throw new Unsupported("comparing references by " + op);
+                if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && !Related(ta, tb) && !Related(tb, ta))
+                    return _s.And(_s.Compare("=", ia, Smt.Const(0, 32)), _s.Compare("=", ib, Smt.Const(0, 32)));
+                return _s.Compare("=", ia, ib);
             }
             if (a.Ref is not null && b.Ref is not null)
             {
@@ -3191,7 +3209,7 @@ sealed class Proof(World world, int nativeWidth)
                             }
                 }
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
-                var pass = new Pass { CallSite = Where(method, pc), Result = FreshResult(returns) };
+                var pass = new Pass { CallSite = Where(method, pc), Result = FreshResult(returns, cargs) };
                 if (pass.Result is null && returns != "Void")
                     throw new Unsupported($"the result of {Short(callee.Def.Key)}, which has a contract, of type {returns}");
                 // One that keeps its type's invariant: the object must hold it
@@ -4327,7 +4345,8 @@ sealed class Proof(World world, int nativeWidth)
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
         // not shown here gets the model as Z3 wrote it.
-        return parts.Count > 0 ? string.Join(", ", parts) : model.Contains("in_") ? model.Trim() : "";
+        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
+        return parts.Count > 0 ? string.Join(", ", parts) : inputs ? model.Trim() : "";
     }
 
     // A span input's k-th byte as SMT: in its own memory, or from its start
