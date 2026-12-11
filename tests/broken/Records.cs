@@ -113,3 +113,20 @@ public sealed record Span
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+
+// An iterator that makes one: its body is the state machine's MoveNext,
+// whose fields the iterator method set. Reported skipped.
+public sealed record Steps
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Steps(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static System.Collections.Generic.IEnumerable<Steps> Two(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        yield return new Steps(lo, hi);
+    }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}

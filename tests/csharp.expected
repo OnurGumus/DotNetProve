@@ -106,12 +106,14 @@ ok   get_Width (nint 64): proved
 ok   LoNotAboveHi (nint 64): proved
 ok   CopyKeeps (nint 64): proved
 ok   Made (nint 64): proved (with the contracts of Interval::Create)
-ok   <Diagonal>g__Make|12_0 (nint 64): proved
+ok   <Same>b__12_0 (nint 64): proved
+ok   <Diagonal>g__Make|13_0 (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   get_Bounds (nint 64): proved
 ok   Point (nint 64): proved (with the contracts of Interval::Create)
 ok   .ctor (nint 64): proved
 ok   Dec (nint 64): fails, as it must: breaks the invariant of Ticker (IL_000c) at Ticker::Dec when this = { N = 0 }
+ok   .cctor (nint 64): proved
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)

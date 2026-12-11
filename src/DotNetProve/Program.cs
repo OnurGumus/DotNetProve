@@ -1211,11 +1211,19 @@ sealed class Proof(World world, int nativeWidth)
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).Def;
         _self = self;
+        // A static constructor proved as a spec: its type's statics are
+        // what it sets, not modelled before it runs.
+        if (m.R.GetString(md.Name) == ".cctor")
+            (_cctorOf, _cctorModule) = (md.GetDeclaringType(), m);
         // A closure's body proved on its own (it makes a checked object)
         // would take what it captured as anything: the code that made it
         // knew more. It is reported, with the way out.
         if ((FunctionBody(self) || LocalFunction(self)) && Captures(self) && !Contracts(self).Has)
             throw new Unsupported("a closure that makes a checked object from what it captured (call a factory with a contract instead)");
+        // An iterator's or async method's body: its fields are the method's
+        // locals and arguments, which the method that made it knew.
+        if (StateMachine(self))
+            throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
         bool contracted = Contracts(self).Has;
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
@@ -1424,7 +1432,9 @@ sealed class Proof(World world, int nativeWidth)
         {
             if (slots[i].Kind != 'r' || slots[i].Type is null || InvariantOf(slots[i].Type) is not { } inv)
                 continue;
-            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) || inv == self))
+            // (A lambda's body on the object's own type is private, but it
+            // runs when the function is called, on a finished object.)
+            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) && !FunctionBody(self) || inv == self))
                 continue;
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
@@ -1476,7 +1486,8 @@ sealed class Proof(World world, int nativeWidth)
         // A static constructor runs before the method and could throw; it
         // isn't modeled, so the method isn't either (but the static
         // constructor itself, proved as a spec).
-        if (m.R.GetString(md.Name) != ".cctor" && Statics(m, md.GetDeclaringType()) is null)
+        if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
+            && Statics(m, md.GetDeclaringType()) is null)
             throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
@@ -2873,8 +2884,14 @@ sealed class Proof(World world, int nativeWidth)
         // Made by the type's own, its bases' or the types it is nested in
         // (F# nests a union's case classes in it).
         var owners = new List<TypeDefinitionHandle>();
+        // (Up to the F# union: a module around it needn't be modelled.)
+        string union = FSharpUnion(type);
         for (var t = h; !t.IsNil; t = m.R.GetTypeDefinition(t).GetDeclaringType())
+        {
             owners.Add(t);
+            if (union is not null && m.TypeName(t) == union)
+                break;
+        }
         for (var b = m.R.GetTypeDefinition(h).BaseType; !b.IsNil && b.Kind == HandleKind.TypeDefinition; b = m.R.GetTypeDefinition((TypeDefinitionHandle)b).BaseType)
             owners.Add((TypeDefinitionHandle)b);
         foreach (var th in owners)
@@ -3076,12 +3093,13 @@ sealed class Proof(World world, int nativeWidth)
         // explicit interface implementation, an override in an internal
         // type reached through a public base or interface), and the static
         // constructor of a type with a field others read.
+        // (A compiler's state machine's MoveNext too: RunSpec reports it.)
         if ((md.Attributes & MethodAttributes.Virtual) != 0)
             return true;
+        // Any code that touches the type runs it, and what it makes may
+        // leave through any member.
         if (r.GetString(md.Name) == ".cctor")
-            return r.GetTypeDefinition(md.GetDeclaringType()).GetFields().Any(fh => r.GetFieldDefinition(fh) is var fd
-                && (fd.Attributes & FieldAttributes.Static) != 0
-                && (fd.Attributes & FieldAttributes.FieldAccessMask) != FieldAttributes.Private);
+            return true;
         if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
             return false;
         for (var th = md.GetDeclaringType(); !th.IsNil; )
@@ -3095,6 +3113,19 @@ sealed class Proof(World world, int nativeWidth)
         }
         return true;
     }
+
+    // A method of a compiler's state machine (<M>d__0: an iterator's or
+    // async method's MoveNext).
+    static bool StateMachine(MethodRef method)
+    {
+        var r = method.M.R;
+        string tn = r.GetString(r.GetTypeDefinition(r.GetMethodDefinition(method.H).GetDeclaringType()).Name);
+        return tn.StartsWith('<') && tn.Contains(">d__", StringComparison.Ordinal);
+    }
+
+    // The type whose static constructor is the spec, if it is one.
+    TypeDefinitionHandle _cctorOf;
+    Module _cctorModule;
 
     // C#'s local function (<M>g__Local|0_0): made into a function, it is
     // proved as a lambda's body is.
@@ -3113,6 +3144,10 @@ sealed class Proof(World world, int nativeWidth)
         if ((md.Attributes & MethodAttributes.Static) != 0)
             return false;
         var td = r.GetTypeDefinition(md.GetDeclaringType());
+        // A lambda on the user's own type captures only `this`.
+        string tn = r.GetString(td.Name);
+        if (!(tn.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || tn.Contains('@')))
+            return false;
         return td.GetFields().Any(fh => (r.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
     }
 
@@ -3151,7 +3186,8 @@ sealed class Proof(World world, int nativeWidth)
                 }
                 if (code == ILOpCode.Switch)
                 {
-                    il.Offset += 4 * (int)il.ReadUInt32();
+                    int targets = (int)il.ReadUInt32();  // before Offset is read
+                    il.Offset += 4 * targets;
                     continue;
                 }
                 il.Offset += OperandSize(code);
@@ -3279,7 +3315,8 @@ sealed class Proof(World world, int nativeWidth)
             }
             if (code == ILOpCode.Switch)
             {
-                il.Offset += 4 * (int)il.ReadUInt32();
+                int targets = (int)il.ReadUInt32();  // before Offset is read
+                il.Offset += 4 * targets;
                 continue;
             }
             il.Offset += OperandSize(code);
@@ -5164,6 +5201,15 @@ sealed class Proof(World world, int nativeWidth)
                     Push(slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
                         : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
                         : throw new Unsupported("a static field that isn't a number"));
+                Next(); return;
+            }
+            case ILOpCode.Stsfld when m.R.GetString(m.R.GetMethodDefinition(method.H).Name) == ".cctor"
+                && _cctorOf == m.R.GetMethodDefinition(method.H).GetDeclaringType() && _cctorModule == m:
+            {
+                // The static constructor under proof setting its own field:
+                // nothing after it reads it here.
+                r.ReadInt32();
+                Pop();
                 Next(); return;
             }
             case ILOpCode.Ldsflda:

@@ -16,6 +16,9 @@ public sealed record Interval
     // A method made into a function: the same.
     public static System.Func<int, Interval> PointsOf() => Point;
     static Interval Point(int x) => new Interval(x, x);
+    // A lambda that captures only `this` is a method of the record: proved,
+    // `this` holding the invariant.
+    public System.Func<Interval> Same() => () => new Interval(Lo, Hi);
     // A static local function captures nothing: proved as any method.
     public static System.Func<int, Interval> Diagonal()
     {
@@ -81,4 +84,18 @@ public sealed class Ticker
     public Ticker Dec() { N--; return this; }
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
+
+// A static field set to a new object: the static constructor is proved.
+public sealed record Unit
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Unit(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static readonly Unit One = new Unit(0, 1);
+    private static readonly Unit Zero = new Unit(0, 0);
+    public static Unit GetZero() => Zero;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }

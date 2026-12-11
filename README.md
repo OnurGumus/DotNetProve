@@ -390,8 +390,10 @@ What differs from C#:
   that breaks it makes every spec that reaches the union skipped. A lambda, closure or method made into
   a function that makes a case is proved on its own, as any code may call it; a function made of
   `NewX` itself (`let make : int -> Temp = Kelvin`) is reported. C#'s lambdas and local functions
-  that capture values are reported skipped: alone they would take those as anything, so call a
-  factory with a contract from them. (F# often compiles a closure that captures into one method
+  that capture values, and iterators and async methods, are reported skipped when they make such an
+  object: alone their bodies would take what the method knew as anything, so call a factory with a
+  contract from them. A static constructor that makes one is proved, as is any virtual method
+  (explicit interface implementations too). (F# often compiles a closure that captures into one method
   taking the captured values first, which is then proved as any method.) A `[<Struct>]` union's invariant is neither checked nor
   taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too: when
   it isn't among those read, the invariant is never taken on trust.
