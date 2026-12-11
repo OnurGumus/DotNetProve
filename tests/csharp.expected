@@ -136,6 +136,7 @@ ok   LevelIsOne (nint 64): fails, as it must: returns false at Unions::LevelIsOn
 ok   HasAValue (nint 64): fails, as it must: returns false at Unions::HasAValue when s = { Outer = null, Level = null, Maybe = Maybe#1 }, Maybe#1 = { HasValue = false }
 ok   PosIsOne (nint 64): fails, as it must: returns false at Unions::PosIsOne when o = { Value = Pos#1 }, Pos#1 = { V = 0 }
 ok   NotRed (nint 64): skipped, as it must: the static constructor of Color
+ok   NoHolder (nint 64): fails, as it must: returns false at Unions::NoHolder when b = { X = an object not modelled }
 ok   NotMine (nint 64): proved
 ok   MaxIsFive (nint 64): proved
 ok   OkIsntOutcome (nint 64): proved

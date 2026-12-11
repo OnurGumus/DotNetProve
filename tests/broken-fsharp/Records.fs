@@ -63,3 +63,10 @@ type Reading =
 module Readings =
     let private degrees d = Reading.Make d
     let makeVia (d: int) = degrees d
+
+// A case made in a closure: code outside calls it with anything. The
+// closure's Invoke is proved, and reported.
+let readingMaker () : int -> Reading = Degrees
+
+// The same in a closure of its own (a class with an Invoke).
+let readingShifted (by: int) : int -> Reading = fun d -> Degrees (d + by)

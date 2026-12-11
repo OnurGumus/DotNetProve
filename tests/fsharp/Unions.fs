@@ -193,3 +193,21 @@ let neverRedByCase (l: Light) =
     match l with
     | Red -> false
     | _ -> true
+
+// An internal union: its NewX are public, but only this assembly sees
+// them, and every case it makes is checked there. Its invariant holds.
+type internal Gauge =
+    | Level of l: int
+    | Off
+    [<ContractInvariantMethod>]
+    member private g.ObjectInvariant() =
+        Contract.Invariant(
+            match g with
+            | Level l -> l >= 0
+            | Off -> true)
+
+[<Prove>]
+let internal levelOk (g: Gauge) =
+    match g with
+    | Level l -> l >= 0
+    | Off -> true

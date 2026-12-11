@@ -82,6 +82,11 @@ union PosOrCash(Pos, Cash);
 // spec ran.
 sealed class OutcomeBox { public Outcome O; }
 
+// A readonly union field set by the constructor: its object is one there
+// before the spec ran, not the box the constructor made.
+sealed class HoldsOutcome { public readonly Outcome O = new Outcome(new Ok(1)); }
+sealed class HoldsBox { public HoldsOutcome X; }
+
 // A class whose static constructor makes one: any code may make others,
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
@@ -158,6 +163,9 @@ static class Unions
 
     [ProveFails("skipped: the static constructor of Color")]
     static bool NotRed(Color c) => c != Color.Red;
+
+    [ProveFails("returns false")]
+    static bool NoHolder(HoldsBox b) => b?.X is null;
 
     [Prove]
     static bool NotMine(OutcomeBox h, OutcomeBox mine, int x)

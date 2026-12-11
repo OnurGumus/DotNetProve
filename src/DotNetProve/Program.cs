@@ -214,15 +214,16 @@ bool HasContract(MethodDefinitionHandle h)
     try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
     catch (Unsupported) { return true; }
 }
-// Only one callable from outside: a caller in the assembly runs it inline
-// and checks the `new` with what it knows. One that can't be read isn't a
-// factory anyone relies on.
+// Only one callable from outside, or a lambda's or closure's body (any
+// code may call the function it becomes): a caller in the assembly runs
+// it inline and checks the `new` with what it knows. One that can't be
+// read isn't a factory anyone relies on.
 bool MakesChecked(MethodDefinitionHandle h)
 {
     try
     {
         var method = world.Resolve(specs, h).Def;
-        return Proof.CallableOutside(method) && probe.MakesCheckedObject(method);
+        return (Proof.CallableOutside(method) || Proof.FunctionBody(method)) && probe.MakesCheckedObject(method);
     }
     catch (Unsupported) { return false; }
 }
@@ -1738,7 +1739,7 @@ sealed class Proof(World world, int nativeWidth)
                     // An object it stores may be one the constructor made,
                     // while the input's holds one there before the spec ran
                     // (FirstIds): nothing is said of it.
-                    if (slot.Kind == 'o')
+                    if (slot.Kind == 'o' || slot.Type is not null && HoldsObjects(slot.Type))
                         continue;
                     int bytes = slot.Bits / 8;
                     Val mine = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), bytes);
@@ -1751,6 +1752,11 @@ sealed class Proof(World world, int nativeWidth)
         if (ways.Count > 0)
             _s.Defs.Append($"(assert (or {string.Join(" ", ways)}))\n");
     }
+
+    // A struct with an object in it (a union's case), at any depth.
+    bool HoldsObjects(string type, int depth = 0)
+        => depth < 16 && !world.Enums.ContainsKey(type) && world.Types.ContainsKey(type)
+           && LayoutOf(type).Fields.Any(f => f.Slot.Kind == 'o' || f.Slot.Kind == 's' && f.Slot.Type is not null && HoldsObjects(f.Slot.Type, depth + 1));
 
     // For each field of a class's layout (Lay's order): whether only a
     // constructor sets it (readonly). Null for a type not read.
@@ -2596,6 +2602,18 @@ sealed class Proof(World world, int nativeWidth)
         return SlotOf(fd.DecodeSignature(new TypeText(m), null));
     }
 
+    // A type and every type it is nested in public (or protected).
+    static bool SeenOutside(Module m, TypeDefinitionHandle type)
+    {
+        for (var th = type; !th.IsNil; th = m.R.GetTypeDefinition(th).GetDeclaringType())
+        {
+            var vis = m.R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask;
+            if (vis is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
+                return false;
+        }
+        return true;
+    }
+
     // Whether code in an assembly not read can store to the field: it is
     // public or protected in a type seen from outside, or internal with a
     // friend not read.
@@ -2606,15 +2624,8 @@ sealed class Proof(World world, int nativeWidth)
             return false;
         if (!FriendsRead(m))
             return true;
-        if (access is not (FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem))
-            return false;
-        for (var th = fd.GetDeclaringType(); !th.IsNil; th = m.R.GetTypeDefinition(th).GetDeclaringType())
-        {
-            var vis = m.R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask;
-            if (vis is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
-                return false;
-        }
-        return true;
+        return access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem
+            && SeenOutside(m, fd.GetDeclaringType());
     }
 
     // A static constructor that only stores numbers and new objects in its
@@ -2973,6 +2984,24 @@ sealed class Proof(World world, int nativeWidth)
         return true;
     }
 
+    // A lambda's body (C#'s <M>b__0_0, in <>c or a display class) or an F#
+    // closure's (a method of a class named f@12): what a function value
+    // runs when called, by any code it is passed to.
+    public static bool FunctionBody(MethodRef method)
+    {
+        var r = method.M.R;
+        var md = r.GetMethodDefinition(method.H);
+        string name = r.GetString(md.Name);
+        if (name is ".ctor" or ".cctor")
+            return false;
+        if (name.StartsWith('<') && name.Contains(">b__", StringComparison.Ordinal))
+            return true;
+        for (var th = md.GetDeclaringType(); !th.IsNil; th = r.GetTypeDefinition(th).GetDeclaringType())
+            if (r.GetString(r.GetTypeDefinition(th).Name).Contains('@'))
+                return true;
+        return false;
+    }
+
     // A record's constructor that takes one of its own type, not generated.
     static bool HasHandWrittenCopyCtor(MethodRef method)
     {
@@ -3011,7 +3040,10 @@ sealed class Proof(World world, int nativeWidth)
             && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
-        return Makes(method, new HashSet<string> { method.Key });
+        // One that can't be read (a call that can't be resolved, say) is
+        // proved, so that it is reported skipped, not left out.
+        try { return Makes(method, new HashSet<string> { method.Key }); }
+        catch (Unsupported) { return true; }
     }
 
     bool Makes(MethodRef method, HashSet<string> seen)
@@ -3038,12 +3070,17 @@ sealed class Proof(World world, int nativeWidth)
                 var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
                 if (callee.Def is not { } c)
                     continue;
-                var cd = c.M.R.GetMethodDefinition(c.H);
-                if (FSharpUnion(DeclaringType(c)) is string union && union == DeclaringType(c) && !PublicCases(union)
-                    && InvariantOf(union) is not null && c.M.R.GetString(cd.Name).StartsWith("New", StringComparison.Ordinal)
-                    && c.M.Has(cd.GetCustomAttributes(), "CompilationMappingAttribute"))
+                if (UncheckedMaker(c))
                     return true;
                 if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
+                    return true;
+                continue;
+            }
+            if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+            {
+                // A function made of a union's NewX takes anything.
+                var target = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
+                if (target.Def is { } t && UncheckedMaker(t))
                     return true;
                 continue;
             }
@@ -3055,6 +3092,16 @@ sealed class Proof(World world, int nativeWidth)
             il.Offset += OperandSize(code);
         }
         return false;
+    }
+
+    // An F# union's NewX for a case checked where it is called (private
+    // cases, an invariant): it takes anything itself.
+    bool UncheckedMaker(MethodRef c)
+    {
+        var cd = c.M.R.GetMethodDefinition(c.H);
+        return FSharpUnion(DeclaringType(c)) is string union && union == DeclaringType(c) && !PublicCases(union)
+            && InvariantOf(union) is not null && c.M.R.GetString(cd.Name).StartsWith("New", StringComparison.Ordinal)
+            && c.M.Has(cd.GetCustomAttributes(), "CompilationMappingAttribute");
     }
 
     static bool IsPublic(MethodRef method)
@@ -3078,6 +3125,7 @@ sealed class Proof(World world, int nativeWidth)
     // `type T = private | ...` keeps the cases to the module's own code.
     bool PublicCases(string type)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+           && (SeenOutside(um, uh) || !FriendsRead(um))
            && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
                && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
                && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)

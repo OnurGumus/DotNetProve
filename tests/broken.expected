@@ -12,4 +12,5 @@ ok   .ctor (nint 64): proved
 FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<Clone>$ when this = { N = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
 FAIL MaxIsFive (nint 64): skipped: static field Settings::Max, which another assembly may set
+FAIL <Maker>b__10_0 (nint 64): skipped: the static constructor of Interval/<>c
 exit 1

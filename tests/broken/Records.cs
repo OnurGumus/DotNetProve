@@ -20,6 +20,8 @@ public sealed record Interval
     public int Hi { get; }
     private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
     public static Interval CreateUnchecked(int lo, int hi) => new Interval(lo, hi);
+    // A lambda's body is what the function runs, for any caller: proved.
+    public static System.Func<int, int, Interval> Maker() => (lo, hi) => new Interval(lo, hi);
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
