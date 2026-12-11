@@ -1324,7 +1324,7 @@ sealed class Proof(World world, int nativeWidth)
                 bool mayBeNull = !(instance && i == 0) && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
-                var concrete = instance && i == 0 ? null : ConcreteTypes(slot.Type);
+                var concrete = instance && i == 0 && FSharpUnion(slot.Type) != slot.Type ? null : ConcreteTypes(slot.Type);
                 if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type))
                 {
                     if (Shared(i))
@@ -1872,6 +1872,48 @@ sealed class Proof(World world, int nativeWidth)
             }
         }
         return _unionCases[type] = cases;
+    }
+
+    // The F# union a type is ([CompilationMapping(SumType)]) or is a case
+    // class of (nested in it, derived from it); null for another type.
+    readonly Dictionary<string, string> _fsharpUnions = new();
+    string FSharpUnion(string type)
+    {
+        if (type is null)
+            return null;
+        if (_fsharpUnions.TryGetValue(type, out var known))
+            return known;
+        string found = null;
+        if (world.Types.TryGetValue(type, out var d) && d is var (m, h) && m.IsFSharp)
+        {
+            var td = m.R.GetTypeDefinition(h);
+            if (IsSumType(m, td))
+                found = type;
+            else if (!td.GetDeclaringType().IsNil && !td.BaseType.IsNil
+                && m.TypeName(td.BaseType) == m.TypeName(td.GetDeclaringType())
+                && IsSumType(m, m.R.GetTypeDefinition(td.GetDeclaringType())))
+                found = m.TypeName(td.GetDeclaringType());
+        }
+        return _fsharpUnions[type] = found;
+    }
+
+    static bool IsSumType(Module m, TypeDefinition td)
+    {
+        foreach (var ca in td.GetCustomAttributes())
+        {
+            var a = m.R.GetCustomAttribute(ca);
+            if (a.Constructor.Kind != HandleKind.MemberReference)
+                continue;
+            var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
+            if (!m.TypeName(mr.Parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
+                continue;
+            var blob = m.R.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            // SourceConstructFlags, its low bits the kind: SumType is 1.
+            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == 1)
+                return true;
+        }
+        return false;
     }
 
     // Is every object of `type` also one of `of`? Null when a type on the
@@ -2550,6 +2592,12 @@ sealed class Proof(World world, int nativeWidth)
                         var rets = Run(callee.Def, args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(region, ZeroMem()));
                         if (rets is not [{ Path.K: true } ret] || !ret.Mem.TryGetValue(region, out string mem))
                             return _statics[(m, th)] = null;
+                        // One made with a constructor checked at `new` (an F#
+                        // union's field-less case) must hold its invariant
+                        // for certain: anything else may take it on trust.
+                        if (NewObjectNeedsCheck(callee.Def, out MethodRef invariant)
+                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is not { K: true })
+                            return _statics[(m, th)] = null;
                         _constantMem[region] = mem;
                         stack.Add(args[0]);
                         break;
@@ -2687,6 +2735,9 @@ sealed class Proof(World world, int nativeWidth)
                         throw new Unsupported($"two [ContractInvariantMethod] methods in {type}");
                     found = world.Resolve(td.M, h).Def;
                 }
+        // An F# union's case: the union's invariant.
+        if (found is null && FSharpUnion(type) is string union && union != type)
+            found = InvariantOf(union);
         return _invariants[type] = found;
     }
 
@@ -2709,8 +2760,9 @@ sealed class Proof(World world, int nativeWidth)
         if (inv is null || inv == method)
             return false;
         // A constructor checked where `new` calls it (NewObjectNeedsCheck)
-        // isn't proved on its own.
-        if (CheckedAtNew(method))
+        // isn't proved on its own; nor an F# union's own, which only its
+        // cases' constructors call: the case made is checked.
+        if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method))
             return false;
         // What the compiler writes for a record or union (Equals, GetHashCode,
         // ToString, CompareTo, <Clone>$, ...) changes no object but a new
@@ -2747,6 +2799,11 @@ sealed class Proof(World world, int nativeWidth)
         var td = method.M.R.GetTypeDefinition(md.GetDeclaringType());
         if (IsValueType(method.M, td))
             return false;
+        // An F# union's case: made only by the union's NewX and its static
+        // constructor.
+        string type = method.M.TypeName(md.GetDeclaringType());
+        if (FSharpUnion(type) is string union && union != type)
+            return true;
         return (td.Attributes & TypeAttributes.Sealed) != 0
             || (IsPrivate(method) && !NestedDerives(method.M, md.GetDeclaringType(), td));
     }

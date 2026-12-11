@@ -378,6 +378,11 @@ What differs from C#:
       area s >= 0
   ```
 
+  A union can have an invariant (`[<ContractInvariantMethod>]`, matching on `this`): a case is
+  checked where it is made (`Temp.Kelvin k`), and an input or `this` comes with it, as one of the
+  cases ([`tests/fsharp/Unions.fs`](tests/fsharp/Unions.fs)). A field-less case that breaks it
+  makes every spec that reaches the union skipped.
+
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.
 

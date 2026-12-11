@@ -22,6 +22,17 @@ ok   speedOf (nint 64): proved
 ok   neverBeeps (nint 64): fails, as it must: returns false at Unions::neverBeeps when c = Beep
 ok   addOfLits (nint 64): proved
 ok   builtTree (nint 64): proved
+ok   kelvinOk (nint 64): proved
+ok   madeKelvin (nint 64): proved
+ok   neverBroken (nint 64): fails, as it must: skipped: the static constructor of Unions/Odd
+ok   FromKelvin (nint 64): proved
+ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
+ok   AboveAbsoluteZero (nint 64): proved
+ok   rangeOk (nint 64): proved
+ok   made (nint 64): proved (with the contracts of Records/Range::Create)
+ok   Create (nint 64): proved
+ok   WithHi (nint 64): proved
+ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
