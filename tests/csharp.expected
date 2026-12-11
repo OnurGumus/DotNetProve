@@ -33,6 +33,9 @@ ok   StepThrough (nint 64): proved
 ok   StepKept (nint 64): fails, as it must: returns false at Objects::StepKept when t = { N = 0 }
 ok   HitOf (nint 64): proved
 ok   HitKept (nint 64): fails, as it must: returns false at Objects::HitKept when t = { N = 0 }
+ok   Weigh (nint 64): proved
+ok   WeighKeepsLink (nint 64): proved (with the contracts of Objects::Weigh)
+ok   CountedNullTest (nint 64): fails, as it must: skipped: the static constructor of Counted
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

@@ -8,6 +8,17 @@ public sealed class Chain : Node { public Chain N; public Node Any; }
 
 public sealed record Basket(int Total, bool Coupon);
 
+// A record whose fields hold objects: its == with null is still only a
+// null test, which writes nothing.
+public sealed record Parcel(Link Item);
+
+// A record with a static constructor, which runs before its == and may
+// throw: not taken as a null test.
+public sealed record Counted(int X)
+{
+    public static readonly int Start = System.Environment.TickCount;
+}
+
 // Its own Equals says a null is equal: == runs it, so != null isn't a
 // null test.
 public sealed record Odd(int X)
@@ -350,4 +361,24 @@ public static class Objects
         HitOf(new Clash(), t);
         return t.N == n;
     }
+
+    static int Weigh(Parcel p)
+    {
+        Contract.Requires(p != null);
+        return 1;
+    }
+
+    // Weigh writes nothing: the link keeps its value.
+    [Prove]
+    static bool WeighKeepsLink(Link l)
+    {
+        if (l == null)
+            return true;
+        int v = l.Value;
+        Weigh(new Parcel(l));
+        return l.Value == v;
+    }
+
+    [ProveFails("skipped: the static constructor of Counted")]
+    static bool CountedNullTest(Counted c) => (c == null) == (c is null);
 }
