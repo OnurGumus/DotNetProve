@@ -260,7 +260,9 @@ foreach (var d in done)
     if (result.StartsWith("proved") && d.Relies.Count > 0)
         result += " (with the contracts of " + string.Join(", ", d.Relies.Select(r => r.Key[..r.Key.IndexOf('(')]).Order()) + ")";
     if (d.MustFail)
-        result = ok ? "fails, as it must: " + result : "should fail but " + result;
+        result = !ok ? "should fail but " + result
+               : result.StartsWith("skipped: ", StringComparison.Ordinal) ? "skipped, as it must: " + result["skipped: ".Length..]
+               : "fails, as it must: " + result;
     if (!ok)
         failures++;
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
@@ -407,6 +409,8 @@ sealed class World
 
     // Every type the assemblies define, by name; null for a name two define.
     public readonly Dictionary<string, (Module M, TypeDefinitionHandle H)?> Types = new();
+    // ConcreteTypes' answers: they depend only on the assemblies read.
+    public readonly Dictionary<string, List<string>> ConcreteTypes = new();
 
     public World(List<Module> modules)
     {
@@ -1459,11 +1463,11 @@ sealed class Proof(World world, int nativeWidth)
     // known: sealed, or a closed hierarchy (only its own assembly can derive
     // from it: not visible outside it, or no constructor it can call), each
     // class of it that isn't abstract. Null for an open one.
-    readonly Dictionary<string, List<string>> _concrete = new();
+
     List<string> ConcreteTypes(string type)
     {
-        if (!_concrete.TryGetValue(type, out var list))
-            _concrete[type] = list = FindConcreteTypes(type);
+        if (!world.ConcreteTypes.TryGetValue(type, out var list))
+            world.ConcreteTypes[type] = list = FindConcreteTypes(type);
         return list;
     }
 
@@ -1557,6 +1561,9 @@ sealed class Proof(World world, int nativeWidth)
         return false;
     }
 
+    // (An assembly not read with [IgnoresAccessChecksTo] naming this one
+    // could derive from its internal types too: such generated proxies are
+    // assumed away.)
     // Are all the assemblies this one shows its internals to
     // ([InternalsVisibleTo]) among those read? One that isn't could derive
     // from its internal types or call its internal constructors.
