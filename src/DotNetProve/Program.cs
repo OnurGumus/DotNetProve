@@ -2122,14 +2122,24 @@ sealed class Proof(World world, int nativeWidth)
         foreach (var ca in td.GetCustomAttributes())
         {
             var a = m.R.GetCustomAttribute(ca);
-            if (a.Constructor.Kind != HandleKind.MemberReference)
-                continue;
-            var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
-            if (!m.TypeName(mr.Parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
+            // Another assembly's attribute, or FSharp.Core's own (its unions).
+            EntityHandle parent;
+            MethodSignature<string> sig;
+            if (a.Constructor.Kind == HandleKind.MemberReference)
+            {
+                var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
+                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(m), null));
+            }
+            else
+            {
+                var cd = m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
+                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(m), null));
+            }
+            if (!m.TypeName(parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
                 continue;
             // Only the constructors that start with SourceConstructFlags (one
             // takes a resource name first).
-            if (mr.DecodeMethodSignature(new TypeText(m), null) is not { ParameterTypes: [var first, ..] }
+            if (sig is not { ParameterTypes: [var first, ..] }
                 || !first.EndsWith("SourceConstructFlags", StringComparison.Ordinal))
                 continue;
             var blob = m.R.GetBlobReader(a.Value);
@@ -2175,7 +2185,7 @@ sealed class Proof(World world, int nativeWidth)
             if (t == of)
                 return true;
             if (ofClass && t == "System.Object")
-                return false;
+                return unknown ? null : false;
             // The same generic type with other arguments (IOut<string> for
             // IOut<object>): variance isn't modelled, so it may be.
             if (of.Contains('<') && OpenName(t) == OpenName(of))
@@ -3378,7 +3388,11 @@ sealed class Proof(World world, int nativeWidth)
                     lets = true;
                     break;
                 }
-                (prev2, prev) = (prev, code);
+                // ldarg.s 0 / ldarg 0: `this` too.
+                var peek = il;
+                ILOpCode loaded = code == ILOpCode.Ldarg_s && peek.ReadByte() == 0
+                    || code == ILOpCode.Ldarg && peek.ReadUInt16() == 0 ? ILOpCode.Ldarg_0 : code;
+                (prev2, prev) = (prev, loaded);
                 if (code is ILOpCode.Call or ILOpCode.Newobj)
                 {
                     var t = MetadataTokens.EntityHandle(il.ReadInt32());
@@ -3545,8 +3559,11 @@ sealed class Proof(World world, int nativeWidth)
         // case is checked where NewX is called, not in NewX, which takes
         // anything.
         // With public cases, NewX is proved: any code may call it.
+        // Its static constructor only when Statics models it (checking the
+        // cases it makes); one that does more is proved as any.
         if (FSharpUnion(DeclaringType(method)) is string union
-            && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
+            && (method.M.R.GetString(md.Name) == ".cctor" && PlainStatics(method.M, md)
+                || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
         if (_makes.TryGetValue(method.Key, out bool known))
@@ -3554,6 +3571,45 @@ sealed class Proof(World world, int nativeWidth)
         return _makes[method.Key] = Makes(method, new HashSet<string> { method.Key });
     }
     readonly Dictionary<string, bool> _makes = new();
+
+    // A static constructor of the shape Statics models: constants, null,
+    // objects made and its own fields set, nothing else (read without z3).
+    static bool PlainStatics(Module m, MethodDefinition cctor)
+    {
+        if (cctor.RelativeVirtualAddress == 0)
+            return true;
+        string own = m.TypeName(cctor.GetDeclaringType()) + "::";
+        var il = m.Pe.GetMethodBody(cctor.RelativeVirtualAddress).GetILReader();
+        while (il.RemainingBytes > 0)
+        {
+            var code = (ILOpCode)il.ReadByte();
+            switch (code)
+            {
+                case ILOpCode.Nop or ILOpCode.Ldnull or (>= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8):
+                    break;
+                case ILOpCode.Ldc_i4_s:
+                    il.ReadSByte();
+                    break;
+                case ILOpCode.Ldc_i4 or ILOpCode.Newobj:
+                    il.ReadInt32();
+                    break;
+                case ILOpCode.Stsfld:
+                    if (!FieldName(m, il.ReadInt32()).StartsWith(own, StringComparison.Ordinal))
+                        return false;
+                    break;
+                case ILOpCode.Ret:
+                    return il.RemainingBytes == 0;
+                default:
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Proved on its own when it makes a checked object (the driver's
+    // choice): a caller needn't count what it makes.
+    bool ProvedAlone(MethodRef method)
+        => CallableOutside(method) || FunctionBody(method) || world.FunctionTargetsOf(method.M).Contains(method.H);
 
     bool Makes(MethodRef method, HashSet<string> seen)
     {
@@ -3579,7 +3635,7 @@ sealed class Proof(World world, int nativeWidth)
                             return true;
                         // One that isn't checked at `new` (an internal
                         // class's) runs what it makes inline, unproved.
-                        if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
+                        if (c.M == method.M && !StatedContract(c).Has && !ProvedAlone(c) && seen.Add(c.Key) && Makes(c, seen))
                             return true;
                     }
                 }
@@ -3599,7 +3655,7 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     if (UncheckedMaker(c))
                         return true;
-                    if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
+                    if (c.M == method.M && !StatedContract(c).Has && !ProvedAlone(c) && seen.Add(c.Key) && Makes(c, seen))
                         return true;
                 }
                 catch (Unsupported) { }
@@ -5125,8 +5181,28 @@ sealed class Proof(World world, int nativeWidth)
             return false;
         var md = d.M.R.GetMethodDefinition(d.H);
         var td = d.M.R.GetTypeDefinition(md.GetDeclaringType());
-        return d.M.R.GetString(td.Name) == "<PrivateImplementationDetails>"
-            && d.M.R.GetString(md.Name).StartsWith("Throw", StringComparison.Ordinal);
+        if (d.M.R.GetString(td.Name) != "<PrivateImplementationDetails>"
+            || !d.M.R.GetString(md.Name).StartsWith("Throw", StringComparison.Ordinal) || md.RelativeVirtualAddress == 0)
+            return false;
+        // One that always throws: no ret in its body.
+        var il = d.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code == ILOpCode.Ret)
+                return false;
+            if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+                continue;
+            }
+            il.Offset += OperandSize(code);
+        }
+        return true;
     }
 
     static string Short(string key) => key.IndexOf('(') is >= 0 and int i ? key[..i] : key;

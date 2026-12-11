@@ -89,6 +89,22 @@ let readingShifted (by: int) : int -> Reading = fun d -> Degrees (d + by)
 let readingClosures () : (int -> Reading) list = [ fun d -> Degrees d ]
 let readingClosuresBy (by: int) : (int -> Reading) list = [ fun d -> Degrees (d + by) ]
 
+// A union whose static constructor does more than make its field-less
+// cases (a static let making a case): proved as any, and Degrees -500
+// fails.
+type Thermo =
+    private
+    | Temp of d: int
+    | Off
+    static let bad = Temp -500
+    static member Bad = bad
+    [<ContractInvariantMethod>]
+    member private t.ObjectInvariant() =
+        Contract.Invariant(
+            match t with
+            | Temp d -> d >= -273
+            | Off -> true)
+
 // A struct union: no `new` checks it (default(Count) is a case too), so
 // its invariant is never taken on trust (countOk fails).
 [<Struct>]

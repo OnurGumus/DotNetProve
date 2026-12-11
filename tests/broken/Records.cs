@@ -22,6 +22,13 @@ public sealed record Interval
     public int Hi { get; }
     private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
     public static Interval CreateUnchecked(int lo, int hi) => new Interval(lo, hi);
+    // A closure that only calls a public factory, which is proved (and
+    // reported) on its own: not a spec, nor reported a second time.
+    public static System.Func<Interval> Deferred(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        return () => CreateUnchecked(lo, hi);
+    }
     // An explicit interface implementation is private in metadata, but any
     // code holding an IIntervalMaker calls it: proved.
     public sealed class ByInterface : IIntervalMaker

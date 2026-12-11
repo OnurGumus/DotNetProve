@@ -11,6 +11,7 @@ FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
 FAIL CreateUnchecked (nint 64): new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   Deferred (nint 64): proved
 FAIL Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval::Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   Lazy (nint 64): proved
 ok   LazyLocal (nint 64): proved
@@ -47,7 +48,7 @@ ok   .ctor (nint 64): proved
 ok   IDrain.Drain (nint 64): fails, as it must: breaks the invariant of Drained (IL_000c) at Drained::IDrain.Drain when this = { _n = 0 }
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
-FAIL <Maker>b__11_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__11_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL <LazyLocal>g__Make|0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL MoveNext (nint 64): skipped: an iterator or async method that makes a checked object (call a factory with a contract instead)
