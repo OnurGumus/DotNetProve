@@ -301,7 +301,8 @@ proves its own core library with it, at the state of zero-csharp PR #538. It is 
 ## Releasing
 
 Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<version>`. The release
-workflow packs every package and pushes it to nuget.org (secret `NUGET_API_KEY`).
+workflow runs the tests, packs every package and pushes it to nuget.org through trusted publishing:
+the nuget.org policy names this repository and `release.yml`, so no API key is stored.
 
 ## Tests
 
