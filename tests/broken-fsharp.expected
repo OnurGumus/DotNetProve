@@ -11,6 +11,8 @@ FAIL Find (nint 64): returns null, but its return type Tag says it can't at Reco
 FAIL NewPositive (nint 64): new Positive breaks its invariant (IL_002f) at Records/Signed::NewPositive IL_0001 when _p = 0 (0x0)
 FAIL NewNegative (nint 64): new Negative breaks its invariant (IL_002f) at Records/Signed::NewNegative IL_0001 when _n = 0 (0x0)
 FAIL Make (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+FAIL Invoke (nint 64): skipped: a value of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Records/Reading>
+FAIL Invoke (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL NewScored (nint 64): skipped: the static constructor of Records/Mark
 FAIL makeVia (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
 exit 1

@@ -430,6 +430,24 @@ sealed class Module
         => Attribute(h, attributeName, out _);
 
     // Whether any of these attributes is of the named type (by simple name).
+    // [CompilerFeatureRequired(feature)] among the attributes.
+    public bool RequiresFeature(CustomAttributeHandleCollection attributes, string feature)
+    {
+        foreach (var ca in attributes)
+        {
+            var a = R.GetCustomAttribute(ca);
+            EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
+                ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
+                : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
+            if (TypeName(type) is not ("System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute" or "CompilerFeatureRequiredAttribute"))
+                continue;
+            var blob = R.GetBlobReader(a.Value);
+            if (blob.Length >= 3 && blob.ReadUInt16() == 1 && blob.ReadSerializedString() == feature)
+                return true;
+        }
+        return false;
+    }
+
     public bool Has(CustomAttributeHandleCollection attributes, string attributeName)
     {
         foreach (var ca in attributes)
@@ -1162,10 +1180,14 @@ sealed class State
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
+    // What the static constructor under proof stored in its own fields on
+    // this path (null: paths that stored differently met).
+    public ImmutableDictionary<string, Val> CctorStores = ImmutableDictionary<string, Val>.Empty;
 
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
+        CctorStores = CctorStores,
     };
 }
 
@@ -2299,7 +2321,8 @@ sealed class Proof(World world, int nativeWidth)
     {
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
-        // Its constructors carry [CompilerFeatureRequired], so a compiler
+        // Its constructors carry [CompilerFeatureRequired("ClosedClasses")]
+        // (not another feature's, which a compiler may know), so a compiler
         // that doesn't know `closed` but honours that (C# 11 on, VB) can't
         // call them; one a derived class could call without it opens it.
         // (Older compilers and IL are outside what is checked: README.)
@@ -2307,7 +2330,7 @@ sealed class Proof(World world, int nativeWidth)
             && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
                 && (m.R.GetString(cd.Name) != ".ctor"
                     || (cd.Attributes & MethodAttributes.MemberAccessMask) is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem)
-                    || m.Has(cd.GetCustomAttributes(), "System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute"))))
+                    || m.RequiresFeature(cd.GetCustomAttributes(), "ClosedClasses"))))
             return true;
         // Seen from outside its assembly: it and every type it is nested in
         // public.
@@ -3228,7 +3251,6 @@ sealed class Proof(World world, int nativeWidth)
     TypeDefinitionHandle _cctorOf;
     Module _cctorModule;
     bool _cctorStraight;
-    readonly Dictionary<string, Val> _cctorStores = new();
 
     static int PeekToken(BlobReader r) => r.ReadInt32();
 
@@ -4514,6 +4536,8 @@ sealed class Proof(World world, int nativeWidth)
             for (int j = 0; j < r.Locals.Length; j++) r.Locals[j] = _s.Ite(c, o.Locals[j], r.Locals[j]);
             for (int j = 0; j < r.Stack.Count; j++) r.Stack[j] = MergeVal(c, o.Stack[j], r.Stack[j]);
             r.Mem = MergeMem(c, o.Mem, r.Mem);
+            if (o.CctorStores != r.CctorStores)
+                r.CctorStores = null;
             r.Path = _s.Or(r.Path, o.Path);
         }
         return r;
@@ -5438,7 +5462,9 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported("static field " + own + ", which a method may set");
                 var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(ownToken));
                 Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
-                Push(_cctorStores.TryGetValue(own, out Val stored) ? stored
+                if (st.CctorStores is null)
+                    throw new Unsupported("a static constructor's field " + own + ", which paths that met set differently");
+                Push(st.CctorStores.TryGetValue(own, out Val stored) ? stored
                     : slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
                     : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
                     : throw new Unsupported("a static field that isn't a number"));
@@ -5464,7 +5490,9 @@ sealed class Proof(World world, int nativeWidth)
                 string name = FieldName(m, r.ReadInt32());
                 if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal))
                     throw new Unsupported("a static constructor that sets another type's field " + name);
-                _cctorStores[name] = Pop();
+                Val value = Pop();
+                if (st.CctorStores is not null)
+                    st.CctorStores = st.CctorStores.SetItem(name, value);
                 Next(); return;
             }
             case ILOpCode.Ldsflda:

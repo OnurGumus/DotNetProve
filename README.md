@@ -449,7 +449,7 @@ whose fields hold those or other objects, C# and F# unions, null, contracts and 
 closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
 
 A `closed class` is taken as closed because C# 15 marks its constructors
-`[CompilerFeatureRequired]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
+`[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
 
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by

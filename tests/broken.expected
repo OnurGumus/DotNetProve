@@ -35,6 +35,8 @@ ok   Log (nint 64): proved
 FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
 ok   .ctor (nint 64): proved
 FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
+ok   Make (nint 64): proved
+FAIL .cctor (nint 64): new Sized breaks its invariant (IL_0011) at Sized::.cctor IL_0016
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__11_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__11_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }

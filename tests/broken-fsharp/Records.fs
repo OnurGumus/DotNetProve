@@ -73,12 +73,21 @@ type internal ReadingHolder(d: int) =
 [<ProveFails("breaks its invariant")>]
 let readingHeld () = ReadingHolder(-500).Held
 
-// A case made in a closure: code outside calls it with anything. The
-// closure's Invoke is proved, and reported.
+// A case made in a closure: code outside calls it with anything. F#
+// compiles this one into a method taking the closure's argument after
+// unit, which is proved as any method (skipped: a unit argument).
 let readingMaker () : int -> Reading = Degrees
 
-// The same in a closure of its own (a class with an Invoke).
+// The same capturing `by`: F# compiles it into a method taking `by` and
+// then the closure's argument, proved as any method, and reported.
 let readingShifted (by: int) : int -> Reading = fun d -> Degrees (d + by)
+
+// Closures F# can't compile into methods (kept in a list): classes with an
+// Invoke. Both are reported skipped: one that captures nothing as its
+// FSharpFunc `this` isn't read yet, one that captures `by` as alone `by`
+// would be anything.
+let readingClosures () : (int -> Reading) list = [ fun d -> Degrees d ]
+let readingClosuresBy (by: int) : (int -> Reading) list = [ fun d -> Degrees (d + by) ]
 
 // A struct union: no `new` checks it (default(Count) is a case too), so
 // its invariant is never taken on trust (countOk fails).

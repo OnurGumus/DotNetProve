@@ -248,3 +248,31 @@ public sealed class Shrinker2
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
+
+// A static constructor that splits (a virtual call on what a factory with
+// a contract returns: a Circle or a Square) before it stores a field and
+// reads it back: each path reads its own store, so the Circle's -1 fails.
+public abstract class Figure
+{
+    private Figure() { }
+    public abstract int Size { get; }
+    public sealed class Circle : Figure { public override int Size => -1; }
+    public sealed class Square : Figure { public override int Size => 1; }
+    public static Figure Make(int k)
+    {
+        Contract.Ensures(Contract.Result<Figure>() != null);
+        return k > 0 ? new Circle() : new Square();
+    }
+}
+
+public sealed record Sized
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Sized(int lo, int hi) { Lo = lo; Hi = hi; }
+    static readonly int A = Figure.Make(1).Size;
+    public static readonly Sized I = new Sized(0, A);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
