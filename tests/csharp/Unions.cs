@@ -273,3 +273,30 @@ static class Wrapping
         return c.N == 0;
     }
 }
+
+// A union whose case is another union holds that union boxed, never one of
+// its cases: proved.
+union Nested(Outcome, Cash);
+
+static class NestedUnions
+{
+    [Prove]
+    static bool OuterHoldsBoxed(Outcome x, Nested o) => x.Value == null || o.Value is null or Outcome or Cash;
+}
+
+// A hand-written [Union] struct that writes its holder through its address:
+// not read as a union, so the spec is skipped.
+[System.Runtime.CompilerServices.Union]
+struct Leaky : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public Leaky(Ok o) { _v = o; }
+    public void Corrupt() => System.Runtime.CompilerServices.Unsafe.AsRef(in _v) = new Cash();
+    public object Value => _v;
+}
+
+static class LeakyUnions
+{
+    [ProveFails("skipped: field _v of Leaky")]
+    static bool OnlyOk(Leaky u) => u.Value is null or Ok;
+}

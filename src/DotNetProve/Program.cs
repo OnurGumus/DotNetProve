@@ -2021,16 +2021,15 @@ sealed class Proof(World world, int nativeWidth)
     // Can this object be one of `type`? One of an open type (its own type
     // or one derived from it) as `type`, derived from its own, can't be
     // laid out here.
-    bool CanBe(int region, string type, int depth = 0)
+    bool CanBe(int region, string type, bool cases = true)
     {
-        // A union holds one of its cases: one of those it can be. (Unions
-        // that hold each other end here.)
-        if (UnionCases(type) is { } cases)
-            return depth > 32 ? throw new Unsupported($"a union {type} that holds itself through its cases")
-                : cases.Any(c => CanBe(region, c, depth + 1));
+        // A union holds one of its cases, boxed: one of those it can be (a
+        // case that is a union is that union's boxed value, not its cases).
+        if (cases && UnionCases(type) is { } unionCases)
+            return unionCases.Any(c => CanBe(region, c, cases: false));
         Region r = _regions[region];
         string own = r.Fields.Type;
-        if (IsA(own, type) != false)
+        if (IsA(own, type, cases: cases) != false)
             return true;
         if (!r.Exact && Related(own, type))
             throw new Unsupported($"a reference of type {type} that may be {r.Name}, of type {own}");
@@ -2069,9 +2068,11 @@ sealed class Proof(World world, int nativeWidth)
             if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.UnionAttribute")
                 && td.GetFields().Where(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0).ToList() is [var holder]
                 && Primitive(m.R.GetFieldDefinition(holder).DecodeSignature(new TypeText(m), null)) == "Object"
-                // private and readonly: only its constructors set it
+                // private and readonly: only its constructors set it (and
+                // no method writes it through its address, Unsafe.AsRef)
                 && (m.R.GetFieldDefinition(holder).Attributes & (FieldAttributes.FieldAccessMask | FieldAttributes.InitOnly))
-                    == (FieldAttributes.Private | FieldAttributes.InitOnly))
+                    == (FieldAttributes.Private | FieldAttributes.InitOnly)
+                && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(m.R.GetFieldDefinition(holder).Name)))
             {
                 cases = [];
                 int holderToken = MetadataTokens.GetToken(holder);

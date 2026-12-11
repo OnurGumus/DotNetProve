@@ -467,7 +467,8 @@ than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static cons
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an
-assembly not read could set (public, or internal with a friend). CoreLib's
+assembly not read could set (public, or protected in a type seen from outside, or internal when the
+assembly has a friend that isn't read). CoreLib's
 throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 

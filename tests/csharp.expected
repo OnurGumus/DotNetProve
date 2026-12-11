@@ -163,5 +163,7 @@ ok   MaxIsFive (nint 64): proved
 ok   OkIsntOutcome (nint 64): proved
 ok   Wrap (nint 64): proved
 ok   StillZero (nint 64): fails, as it must: returns false at Wrapping::StillZero
+ok   OuterHoldsBoxed (nint 64): proved
+ok   OnlyOk (nint 64): skipped, as it must: field _v of Leaky, of type Object
 ok   <Points>b__9_0 (nint 64): proved
 exit 0
