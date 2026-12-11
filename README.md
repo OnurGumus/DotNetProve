@@ -183,6 +183,8 @@ that method's proof), and callers rely on it. The members the compiler writes fo
 (`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
 
 ```csharp
+#nullable enable   // `Interval`, not `Interval?`: see Nullable annotations below
+
 public sealed record Interval
 {
     public int Lo { get; }

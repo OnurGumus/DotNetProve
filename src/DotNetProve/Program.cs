@@ -461,13 +461,24 @@ sealed class Module
     // null when it says nothing (nullable-oblivious code). Read from the
     // parameter's NullableAttribute, else the NullableContextAttribute of
     // the method, its type or the types around that.
+    // [AllowNull], [MaybeNull], [MaybeNullWhen] and [NotNullIfNotNull]
+    // make it maybe null. In an assembly built with nullablePublicOnly, a
+    // member not visible outside it has no annotations of its own, so it says
+    // nothing (the type's context would be wrong for it).
     public byte Nullness(MethodDefinitionHandle h, int seq)
     {
         var md = R.GetMethodDefinition(h);
+        if (Has(R.GetModuleDefinition().GetCustomAttributes(), "NullablePublicOnlyAttribute") && !VisibleOutside(md))
+            return 0;
         foreach (var ph in md.GetParameters())
         {
             var p = R.GetParameter(ph);
-            if (p.SequenceNumber == seq && FirstByte(p.GetCustomAttributes(), "NullableAttribute") is byte b)
+            if (p.SequenceNumber != seq)
+                continue;
+            var attrs = p.GetCustomAttributes();
+            if (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute") || Has(attrs, "MaybeNullWhenAttribute") || Has(attrs, "NotNullIfNotNullAttribute"))
+                return 2;
+            if (FirstByte(attrs, "NullableAttribute") is byte b)
                 return b;
         }
         if (FirstByte(md.GetCustomAttributes(), "NullableContextAttribute") is byte m)
@@ -476,6 +487,17 @@ sealed class Module
             if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
                 return t;
         return 0;
+    }
+
+    bool VisibleOutside(MethodDefinition md)
+    {
+        var access = md.Attributes & MethodAttributes.MemberAccessMask;
+        if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
+            return false;
+        for (var th = md.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
+            if ((R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask) is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
+                return false;
+        return true;
     }
 
     // An F# assembly: its own code can't make an array or an F# type null
@@ -1115,7 +1137,7 @@ sealed class Proof(World world, int nativeWidth)
                         ownerLen = _s.Fresh(on + "_len", 32);
                         _s.Defs.Append($"(assert (bvsge {ownerLen.Smt} (_ bv0 32)))\n");
                         size = _s.Binary("bvmul", _s.Resize(ownerLen, 64, false), Smt.Const((ulong)slots[ownerIndex].ElemBytes, 64));
-                        ownerNull = NullInput(on);
+                        ownerNull = DeclaredNonNull(self, ownerIndex - (instance ? 1 : 0) + 1, "array") ? null : NullInput(on);
                     }
                     else
                         size = _s.Fresh(first + "_size", 64);
@@ -1275,7 +1297,7 @@ sealed class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -3316,18 +3338,38 @@ sealed class Proof(World world, int nativeWidth)
     // LayoutOf, with no padding.
     bool IsStruct(Slot slot) => slot.Kind == 's' && slot.Type is not null && slot.Type != "Boolean" && !world.Enums.ContainsKey(slot.Type);
 
-    // F# code can't make null of a type F# defined (a record, union or
-    // class) unless it is marked [<AllowNullLiteral>]; arrays and types from
-    // C# it can.
     // Whether a method's return (seq 0) or parameter (seq 1..) of this
     // reference type is never null: F#'s rule (NeverNullInFSharp), or a
     // nullable annotation without `?` (`Order`, not `Order?`). The method's
     // proof assumes it of a parameter and checks it of what it returns; a
     // caller must pass one and may rely on the other. A nullable-oblivious
     // method (no annotations) says nothing.
-    bool DeclaredNonNull(MethodRef method, int seq, string type)
-        => NeverNullInFSharp(method.M, type) || method.M.Nullness(method.H, seq) == 1;
+    // `type` is the type at the call (generic arguments put in), `declared`
+    // the one in the signature: an annotation says nothing of a type
+    // parameter (`T` may be `string?`), F#'s unit (passed as null) or a
+    // struct (a span of a null array is empty, not null).
+    bool DeclaredNonNull(MethodRef method, int seq, string type, string declared = null)
+        => NeverNullInFSharp(method.M, type)
+           || (MayCarryAnnotation(declared ?? type) && method.M.Nullness(method.H, seq) == 1);
 
+    bool MayCarryAnnotation(string type)
+    {
+        if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
+            return false;
+        if (type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+            return true;
+        string name = type.Split('<')[0];
+        if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1")
+            return false;
+        if (world.Types.TryGetValue(type, out var def) && def is var (dm, dh))
+            return !IsValueType(dm, dm.R.GetTypeDefinition(dh));
+        try { return SlotOf(type) is { Kind: 'r' or 't' } or { Type: "array" }; }
+        catch (Unsupported) { return true; }
+    }
+
+    // F# code can't make null of a type F# defined (a record, union or
+    // class) unless it is marked [<AllowNullLiteral>]; arrays and types from
+    // C# it can.
     bool NeverNullInFSharp(Module m, string type)
         => m.IsFSharp && world.Types.TryGetValue(type, out var def) && def is var (dm, dh) && dm.IsFSharp
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "AllowNullLiteralAttribute")
@@ -3684,7 +3726,7 @@ sealed class Proof(World world, int nativeWidth)
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
                     if (arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
-                        if (DeclaredNonNull(callee.Def, p + 1, pt))
+                        if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
                 // Proved for spans in separate memory: they must be.
@@ -3736,7 +3778,7 @@ sealed class Proof(World world, int nativeWidth)
                 // the invariant of what it made).
                 // One declared non-null (an F# type, C#'s `T` without `?`)
                 // isn't: its proof checked that.
-                if (DeclaredNonNull(callee.Def, 0, returns))
+                if (DeclaredNonNull(callee.Def, 0, returns, callee.Sig.ReturnType))
                     crets = crets.Select(r => r.Value?.Null is Cond n ? r with { Path = _s.And(r.Path, _s.Not(n)) } : r).ToList();
                 if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();

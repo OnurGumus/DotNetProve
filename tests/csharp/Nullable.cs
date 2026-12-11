@@ -1,5 +1,7 @@
 // Nullable annotations: a non-null type is a promise the prover checks and uses.
 #nullable enable
+using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Contracts;
 
 public sealed record Range
@@ -44,4 +46,23 @@ public sealed record Range
     [ProveFails("of null")] static bool MaybeNull(int a, int b) => TryCreate(a, b)!.Lo >= int.MinValue;
     [Prove] static bool Checked(int a, int b) => TryCreate(a, b) is not { } i || i.Lo <= i.Hi;
     [ProveFails("passes null")] static bool PassesNull(int a) => Width(null!) == a;
+}
+
+// What an annotation doesn't make non-null: a span (one of a null array is
+// empty), [AllowNull] and [MaybeNull].
+public sealed class Cell { public int V; }
+public static class NullableEdges
+{
+    public static int Count(ReadOnlySpan<int> s) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return s.Length; }
+    [Prove] static bool SpanOfNullArray(int[]? a) => Count(a) >= 0;
+
+    public static int Set([AllowNull] Cell b) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return b is null ? 0 : 1; }
+    [Prove] static bool AllowNullTakesNull() => Set(null) >= 0;
+
+    [return: MaybeNull] public static Cell Find(int k) { Contract.Requires(true); return k > 0 ? new Cell() : null!; }
+
+    [ProveFails("returns null")]
+    public static Cell Pick(bool c, Cell a, Cell? x) { Contract.Requires(true); return c ? a : x!; }
+
+    [Prove] static bool TwoArrays(int[] a, int[] b) => (long)a.Length + b.Length >= 0;
 }
