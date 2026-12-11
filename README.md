@@ -233,6 +233,42 @@ call to itself in tail position into a jump back to the start, which the prover 
 (unrolled), not as a call, so neither the `Requires` nor the measure is checked there. Write the
 call so it isn't the last thing done (`1 + f (n - 1)`), or put the recursion in C#.
 
+#### Quantified contracts: `Contract.ForAll`, `Contract.Exists` (C# and F#)
+
+`Contract.ForAll(lo, hi, i => p(i))` says p holds for every index from lo up to hi; `Exists`, for
+one. In a contract they are proved and used like any condition, for every length, with no loop
+unrolled:
+
+```csharp
+public static bool Sorted(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.Result<bool>()
+        == Contract.ForAll(from, a.Length, i => i == a.Length - 1 || a[i] <= a[i + 1]));
+    if (from >= a.Length - 1) return true;
+    return a[from] <= a[from + 1] && Sorted(a, from + 1);
+}
+```
+
+`Sorted` is proved for arrays of any length: by induction (`Prove.Decreases`), with its own
+`Ensures` at the recursive call. Nested ones state sortedness (`ForAll(0, n, i => ForAll(i, n, j =>
+a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
+[`tests/csharp/ForAll.cs`](tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](tests/fsharp/ForAll.fs).
+
+How: the lambda's body is run once on a fresh index, and the result is a quantifier over it. Z3 is
+asked first with each quantifier replaced by a Boolean that is held only by its instances at the
+indices in play (every bound, and each quantifier's witness): a weaker question, so its "no
+counterexample" holds for the real one, and the fast bit-vector solver settles it. What that
+can't settle is asked again with the real quantifiers; "unknown" fails the proof, it is never
+taken as proved.
+
+As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reported. Limits: the
+lambda must not write memory; it captures arrays and values (not spans, which C#
+can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
+index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
+`ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
 #### Nullable annotations
 
 With `<Nullable>enable</Nullable>` (or `#nullable enable`), a type without `?` is a promise the

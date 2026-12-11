@@ -1,3 +1,6 @@
+ok   first (nint 64): proved
+ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
+ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
 ok   sum (nint 64): proved (with the contracts of Recursion::sum)
 ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
 ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)
