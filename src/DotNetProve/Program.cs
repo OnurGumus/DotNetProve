@@ -1604,28 +1604,45 @@ sealed class Proof(World world, int nativeWidth)
             }
             return current;
         }
-        // An interface's method: the class's (or a base's) that implements it.
+        // An interface's method: the nearest class (from `type` up) that
+        // lists the interface maps it, to its explicit implementation or to
+        // its (or a base's) virtual method of that name. A class below that
+        // reaches the method through its slot: an override takes it over, a
+        // `new virtual` method doesn't, as above.
         for (string t = type; t is not null;)
         {
             if (!world.Types.TryGetValue(t, out var d) || d is not var (dm, dh))
                 break;
             var td = dm.R.GetTypeDefinition(dh);
-            // An interface's method implemented by name (explicitly).
             foreach (var ih in td.GetMethodImplementations())
             {
                 var impl = dm.R.GetMethodImplementation(ih);
                 if (world.Resolve(dm, impl.MethodDeclaration).Key == callee.Key)
-                {
-                    var body = world.Resolve(dm, impl.MethodBody);
-                    return body with { MethodArgs = callee.MethodArgs };
-                }
+                    return Slot(world.Resolve(dm, impl.MethodBody) with { MethodArgs = callee.MethodArgs });
             }
-            if (world.ByKey(World.Key(t, name, callee.Sig)) is { } own
-                && (own.M.R.GetMethodDefinition(own.H).Attributes & MethodAttributes.Virtual) != 0)
-                return new(own, own.Key, [], callee.MethodArgs, callee.Sig, true);
+            if (td.GetInterfaceImplementations().Any(ii => dm.TypeName(dm.R.GetInterfaceImplementation(ii).Interface) == declared))
+            {
+                for (string b = t; b is not null;)
+                {
+                    if (!world.Types.TryGetValue(b, out var bd) || bd is not var (bm, bh))
+                        break;
+                    if (world.ByKey(World.Key(b, name, callee.Sig)) is { } own
+                        && (own.M.R.GetMethodDefinition(own.H).Attributes & MethodAttributes.Virtual) != 0)
+                        return Slot(new(own, own.Key, [], callee.MethodArgs, callee.Sig, true));
+                    var bb = bm.R.GetTypeDefinition(bh).BaseType;
+                    b = bb.IsNil ? null : bm.TypeName(bb);
+                }
+                break;
+            }
             t = td.BaseType.IsNil ? null : dm.TypeName(td.BaseType);
         }
         throw new Unsupported($"which method a virtual call to {Short(callee.Key)} on a {type} runs");
+
+        // The method found runs unless a class below overrides its slot.
+        Callee Slot(Callee found)
+            => found.Key[..found.Key.IndexOf("::", StringComparison.Ordinal)] == type
+               || (found.Def.M.R.GetMethodDefinition(found.Def.H).Attributes & MethodAttributes.Final) != 0
+                ? found : Override(found, type);
     }
 
     // A string literal: its UTF-16 code units in memory of their own.
@@ -4266,6 +4283,7 @@ sealed class Proof(World world, int nativeWidth)
         _mentioned.Clear();
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
+        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         foreach (string n in nulls)
             parts.Add($"{n[3..]} = null");
@@ -4309,10 +4327,11 @@ sealed class Proof(World world, int nativeWidth)
             parts.Add($"{name[3..]} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
         }
         // No input to show: the objects the proof met anyway (a contract's
-        // result, a static's), as they were.
-        if (parts.Count == 0)
+        // result, say) that the model names by their id, as they were.
+        if (!inputs)
             foreach (int k in _shownObjects)
-                _mentioned.Add(k);
+                if (model.Contains($"#x{(_regions[k].PreExisting ? (ulong)k + 1 : NewIds + (ulong)k):x8})", StringComparison.Ordinal))
+                    _mentioned.Add(k);
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
         while (_mentioned.FirstOrDefault(k => !described.Contains(k) && _poolMem.ContainsKey(k), -1) is int obj and >= 0)
@@ -4345,7 +4364,6 @@ sealed class Proof(World world, int nativeWidth)
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
         // not shown here gets the model as Z3 wrote it.
-        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
         return parts.Count > 0 ? string.Join(", ", parts) : inputs ? model.Trim() : "";
     }
 

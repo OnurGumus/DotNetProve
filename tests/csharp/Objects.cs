@@ -42,6 +42,25 @@ public sealed class Quiet : IBump
     void IBump.Bump(Tally t) { }
 }
 
+// IStep reaches StepA.Step: StepB's `new virtual` method has a slot of its
+// own, which the interface doesn't map.
+internal interface IStep
+{
+    void Step(Tally t);
+}
+
+public abstract class StepA : IStep
+{
+    internal StepA() { }
+    public virtual void Step(Tally t) => t.N++;
+}
+
+internal class StepB : StepA
+{
+    internal StepB() { }
+    public new virtual void Step(Tally t) { }
+}
+
 public struct Noisy : IBump
 {
     void IBump.Bump(Tally t) => t.N++;
@@ -278,5 +297,22 @@ public static class Objects
         a.Any = f;
         Node g = a.Any;
         return f == a || f == b || f == c || f == d || f == e;
+    }
+
+    static void StepThrough(IStep s, Tally t)
+    {
+        Contract.Requires(s != null && t != null);
+        s.Step(t);
+    }
+
+    // The only IStep is a StepB, whose Step through IStep is StepA's.
+    [ProveFails("returns false")]
+    static bool StepKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        StepThrough(new StepB(), t);
+        return t.N == n;
     }
 }
