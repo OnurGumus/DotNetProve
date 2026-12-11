@@ -1337,7 +1337,7 @@ sealed class Proof(World world, int nativeWidth)
             slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner } : SlotOf(sig.ParameterTypes[i - (instance ? 1 : 0)]);
             // In SMT the inputs are in_<name>: a spec's parameter could be called
             // t0 (a name made here) or "and".
-            inNames[i] = "in_" + (i < names.Count ? names[i] : "a" + i);
+            inNames[i] = "in_" + SmtName(i < names.Count ? names[i] : "a" + i);
         }
         // Inputs that a caller could make one: the same object twice, one
         // array twice, spans over the same memory. This run proves one way
@@ -1351,12 +1351,12 @@ sealed class Proof(World world, int nativeWidth)
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
         int spanOnly = Array.FindIndex(slots, sl => sl.Kind == 'S' && sl.Type != "array");
         if (spanOnly >= 0 && objects.Count > 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self))
-            throw new Unsupported($"span {inNames[spanOnly][3..]} may be over a field of {inNames[objects[0]][3..]}: mark the spec [SeparateInputs] if what it calls requires it isn't");
+            throw new Unsupported($"span {InputName(inNames[spanOnly])} may be over a field of {InputName(inNames[objects[0]])}: mark the spec [SeparateInputs] if what it calls requires it isn't");
         foreach (int x in objects)
             foreach (int y in objects)
                 if (x < y && (block[x] < 0 || block[x] != block[y])
                     && (Holds(LayoutOf(slots[x].Type), slots[y].Type) || Holds(LayoutOf(slots[y].Type), slots[x].Type)))
-                    throw new Unsupported($"input {inNames[x][3..]} or {inNames[y][3..]} may be a struct inside the other");
+                    throw new Unsupported($"input {InputName(inNames[x])} or {InputName(inNames[y])} may be a struct inside the other");
         for (int i = 0; i < args.Length; i++)
         {
             Slot slot = slots[i];
@@ -1399,7 +1399,7 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     // One array: the same length, the same null.
                     if (i != ownerIndex)
-                        _aliases.Add($"{name[3..]} is {inNames[ownerIndex][3..]}");
+                        _aliases.Add($"{InputName(name)} is {InputName(inNames[ownerIndex])}");
                     args[i] = new("span", 0, null, Span: new(shared.Region, Smt.Const(0, 64), shared.OwnerLen, slot.ElemBytes), Null: shared.OwnerNull);
                     continue;
                 }
@@ -1409,7 +1409,7 @@ sealed class Proof(World world, int nativeWidth)
                 _s.Defs.Append($"(assert (and (bvule {start.Smt} {shared.Size.Smt}) (bvule {bytes.Smt} (bvsub {shared.Size.Smt} {start.Smt}))))\n");
                 _spanInputs.Add((name, slot.ElemBytes, inNames[First(i)] + "_mem", start.Smt));
                 if (First(i) != i)
-                    _aliases.Add($"{name[3..]} shares memory with {inNames[First(i)][3..]}");
+                    _aliases.Add($"{InputName(name)} shares memory with {InputName(inNames[First(i)])}");
                 args[i] = new("span", 0, null, Span: new(shared.Region, start, len, slot.ElemBytes));
                 continue;
             }
@@ -1444,14 +1444,14 @@ sealed class Proof(World world, int nativeWidth)
                 if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type && Singletons(slot.Type) is null))
                 {
                     if (Shared(i))
-                        throw new Unsupported($"input {name[3..]}, of several types, that may be another input");
+                        throw new Unsupported($"input {InputName(name)}, of several types, that may be another input");
                     Val id = _s.Fresh(name, 32);
                     var cases = new List<int>();
                     foreach (string t in concrete)
                         if (Singletons(t) is { } singles)
                             cases.AddRange(singles);
                         else
-                            cases.Add(MakeObject($"{name[3..]} as {TypeShort(t)}", t, true));
+                            cases.Add(MakeObject($"{InputName(name)} as {TypeShort(t)}", t, true));
                     string one = string.Join(" ", cases.Select(k => $"(= {id.Smt} {IdOf(k).Smt})"));
                     _s.Defs.Append($"(assert (or {(mayBeNull ? $"(= {id.Smt} (_ bv0 32)) " : "")}{one}))\n");
                     _choiceInputs.Add((name, id.Smt));
@@ -1477,7 +1477,7 @@ sealed class Proof(World world, int nativeWidth)
                             if (block[k] == block[i])
                                 args[k] = args[k] with { Null = null };
                     args[i] = args[j];
-                    _aliases.Add($"{name[3..]} is {inNames[j][3..]}");
+                    _aliases.Add($"{InputName(name)} is {InputName(inNames[j])}");
                     continue;
                 }
                 _regions.Add(new(name, Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l,
@@ -7087,6 +7087,20 @@ sealed class Proof(World world, int nativeWidth)
     // in a field: Link#1); those named are shown after the inputs.
     readonly HashSet<int> _mentioned = new();
     // An object that can't be of the field's type is one the model left
+    // A name as an SMT symbol: letters, digits and _ as they are, any other
+    // character (F#'s to', ``two words``, non-ASCII) as $hex$.
+    static string SmtName(string name)
+    {
+        var sb = new StringBuilder();
+        foreach (char c in name)
+            sb.Append(c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' ? c.ToString() : $"${(int)c:x}$");
+        return sb.ToString();
+    }
+
+    // An input's name (in_<SmtName>) as written in the source.
+    static string InputName(string inName)
+        => System.Text.RegularExpressions.Regex.Replace(inName[3..], @"\$([0-9a-f]+)\$", g => ((char)Convert.ToInt32(g.Groups[1].Value, 16)).ToString());
+
     // free (a field never read), not that one.
     string ObjectName(BigInteger id, string type)
     {
@@ -7096,7 +7110,7 @@ sealed class Proof(World world, int nativeWidth)
             if (_regions[k].IsObject && IdOf(k).K == (ulong)id && (type is null || IsA(_regions[k].Fields.Type, type) != false))
             {
                 _mentioned.Add(k);
-                return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? _regions[k].Name[3..] : _regions[k].Name;
+                return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? InputName(_regions[k].Name) : _regions[k].Name;
             }
         return "an object not modelled";
     }
@@ -7121,7 +7135,7 @@ sealed class Proof(World world, int nativeWidth)
         bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         foreach (string n in nulls)
-            parts.Add($"{n[3..]} = null");
+            parts.Add($"{InputName(n)} = null");
         foreach (var (name, slot, bits) in _inputs)
         {
             int at = model.IndexOf("(" + name + " ", StringComparison.Ordinal);
@@ -7130,9 +7144,9 @@ sealed class Proof(World world, int nativeWidth)
             string lit = model[start..end].Trim();
             // z3 writes #x.. or #b..; (_ bvN W) is valid SMT-LIB too. Anything
             // else is shown as z3 wrote it rather than guessed.
-            if (Literal(lit) is not BigInteger k) { parts.Add($"{name[3..]} = {lit}"); continue; }
+            if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
             string shown = slot.Type is null ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
-            parts.Add($"{name[3..]} = {shown}");
+            parts.Add($"{InputName(name)} = {shown}");
         }
         foreach (var (name, layout) in _objectInputs)
         {
@@ -7144,7 +7158,7 @@ sealed class Proof(World world, int nativeWidth)
                 var b = System.Text.RegularExpressions.Regex.Match(model, $@"\(\({name}_mem (?:\(_ bv{k} 64\)|#x{k:x16})\) #x([0-9a-f]+)\)"); // z3 writes the index either way
                 v = (v << 8) | (b.Success ? Convert.ToByte(b.Groups[1].Value, 16) : 0);
             }
-            parts.Add($"{name[3..]} = {Shown(v, new Slot(0, 8 * layout.Size, false) { Type = layout.Type })}");
+            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, 8 * layout.Size, false) { Type = layout.Type })}");
         }
         // An input of several types: the one it is, and its fields.
         foreach (var (name, id) in _choiceInputs)
@@ -7155,17 +7169,17 @@ sealed class Proof(World world, int nativeWidth)
             int region = Enumerable.Range(0, _regions.Count).FirstOrDefault(r => _regions[r].IsObject && IdOf(r).K == (ulong)k, -1);
             if (region < 0)
             {
-                parts.Add($"{name[3..]} = null");
+                parts.Add($"{InputName(name)} = null");
                 continue;
             }
             Layout l = _regions[region].Fields;
             // One a static constructor made (an F# case without fields): its name.
             if (!_poolMem.ContainsKey(region))
             {
-                parts.Add($"{name[3..]} = {_regions[region].Name}");
+                parts.Add($"{InputName(name)} = {_regions[region].Name}");
                 continue;
             }
-            parts.Add($"{name[3..]} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
+            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
         }
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
@@ -7194,7 +7208,7 @@ sealed class Proof(World world, int nativeWidth)
             string from = "";
             if (spanStart is not null && System.Text.RegularExpressions.Regex.Match(model, $@"\({spanStart} #x([0-9a-f]+)\)") is { Success: true } st)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
-            parts.Add($"{name[3..]} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
+            parts.Add($"{InputName(name)} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind

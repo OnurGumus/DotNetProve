@@ -66,3 +66,13 @@ type Ledger =
     val Total: int
     [<ProveFails("divides by zero")>]
     new(c: Customer, d: int) = { Buyer = c; Total = 100 / d }
+
+// Names z3 can't take as they are (a prime, spaces): encoded in SMT, shown
+// as written (z3 failed with "unexpected character" before).
+[<Prove>]
+let primedNames (x': int) (``two words``: int) =
+    Prove.Assume(x' > 0 && x' < 100)
+    x' + ``two words`` <> ``two words``
+
+[<ProveFails("x' = 5")>]
+let primedFails (x': int) = x' <> 5
