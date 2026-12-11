@@ -695,6 +695,9 @@ sealed class World
     // Instance fields some method other than their class's constructors
     // stores to ("Type::field"): a C# init accessor sets a readonly one.
     public readonly HashSet<string> StoredOutsideCtors = new();
+    // The type arguments of calls to Unsafe's and MemoryMarshal's generic
+    // methods: types whose bytes may be written as another's.
+    public readonly HashSet<string> Reinterpreted = new();
 
     // Enum types by name, with their underlying type ("Int32"), and the
     // names of their values (for counterexamples).
@@ -767,6 +770,7 @@ sealed class World
                 foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                         StoredOutsideCtors.Add(field);
+                Reinterpreted.UnionWith(Proof.Reinterpreted(m, m.Pe.GetMethodBody(body0).GetILReader()));
             }
         foreach (Module m in modules)
             foreach (var h in m.R.MethodDefinitions)
@@ -1901,8 +1905,9 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // A struct with an object in it (a union's case), at any depth.
+    // Past the depth limit: taken to hold them (the safe answer).
     bool HoldsObjects(string type, int depth = 0)
-        => depth < 16 && !world.Enums.ContainsKey(type) && world.Types.ContainsKey(type)
+        => depth >= 16 || !world.Enums.ContainsKey(type) && world.Types.ContainsKey(type)
            && LayoutOf(type).Fields.Any(f => f.Slot.Kind == 'o' || f.Slot.Kind == 's' && f.Slot.Type is not null && HoldsObjects(f.Slot.Type, depth + 1));
 
     // For each field of a class's layout (Lay's order): whether only a
@@ -2078,7 +2083,7 @@ sealed class Proof(World world, int nativeWidth)
     // A C# 15 union (`union Outcome(Ok, Err)`, a struct marked [Union]):
     // the types of its cases, one per constructor; null for another type.
     readonly Dictionary<string, List<string>> _unionCases = new();
-    static bool StoresItsArgument(Module m, MethodDefinition md, int field)
+    static bool StoresItsArgument(Module m, MethodDefinition md, int field, string param)
     {
         if (md.RelativeVirtualAddress == 0)
             return false;
@@ -2086,12 +2091,25 @@ sealed class Proof(World world, int nativeWidth)
         if (il.ReadByte() != 0x02 || il.ReadByte() != 0x03)  // ldarg.0, ldarg.1
             return false;
         int op = il.ReadByte();
-        if (op == 0x8C)  // box T
+        if (op == 0x8C)  // box T: of the argument's type (not `(E2)e`)
         {
-            il.ReadInt32();
+            if (m.TypeName(MetadataTokens.EntityHandle(il.ReadInt32())) != param)
+                return false;
             op = il.ReadByte();
         }
         return op == 0x7D && il.RemainingBytes == 5 && il.ReadInt32() == field && il.ReadByte() == 0x2A;  // stfld field, ret
+    }
+
+    // Is `inner` the struct `outer`, or among its fields at any depth?
+    bool Holds(string outer, string inner, int depth = 0)
+    {
+        if (outer == inner || depth >= 16)
+            return true;
+        if (!world.Types.TryGetValue(outer, out var d) || d is not var (m, h))
+            return false;
+        var td = m.R.GetTypeDefinition(h);
+        return IsValueType(m, td) && td.GetFields().Select(m.R.GetFieldDefinition)
+            .Any(fd => (fd.Attributes & FieldAttributes.Static) == 0 && Holds(fd.DecodeSignature(new TypeText(m), null), inner, depth + 1));
     }
 
     List<string> UnionCases(string type)
@@ -2111,7 +2129,11 @@ sealed class Proof(World world, int nativeWidth)
                 // no method writes it through its address, Unsafe.AsRef)
                 && (m.R.GetFieldDefinition(holder).Attributes & (FieldAttributes.FieldAccessMask | FieldAttributes.InitOnly))
                     == (FieldAttributes.Private | FieldAttributes.InitOnly)
-                && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(m.R.GetFieldDefinition(holder).Name)))
+                && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(m.R.GetFieldDefinition(holder).Name))
+                // nor through Unsafe.As<U, object>(ref u) or MemoryMarshal,
+                // on it or on a struct holding it (a type parameter there
+                // may be it)
+                && !world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type)))
             {
                 cases = [];
                 int holderToken = MetadataTokens.GetToken(holder);
@@ -2124,7 +2146,7 @@ sealed class Proof(World world, int nativeWidth)
                     // else (the compiler's: ldarg.0, ldarg.1, box T?, stfld,
                     // ret); a hand-written one may store anything.
                     if (md.DecodeSignature(new TypeText(m), null) is not { ParameterTypes: [var c] }
-                        || !StoresItsArgument(m, md, holderToken))
+                        || !StoresItsArgument(m, md, holderToken, c))
                     {
                         cases = null;
                         break;
@@ -2664,6 +2686,37 @@ sealed class Proof(World world, int nativeWidth)
             var code = (ILOpCode)op;
             if (code is ILOpCode.Stfld or ILOpCode.Ldflda)
                 found.Add(FieldName(m, il.ReadInt32()));
+            else if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+            }
+            else
+                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+        }
+        return found;
+    }
+
+    // The type arguments of the Unsafe and MemoryMarshal methods it calls
+    // (or takes the address of).
+    public static List<string> Reinterpreted(Module m, BlobReader il)
+    {
+        var found = new List<string>();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Ldftn or ILOpCode.Newobj)
+            {
+                var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                string name = CalleeName(m, t);
+                if (t.Kind == HandleKind.MethodSpecification
+                    && (name.StartsWith("System.Runtime.CompilerServices.Unsafe::", StringComparison.Ordinal)
+                        || name.StartsWith("System.Runtime.InteropServices.MemoryMarshal::", StringComparison.Ordinal)))
+                    found.AddRange(m.R.GetMethodSpecification((MethodSpecificationHandle)t).DecodeSignature(new TypeText(m), null));
+            }
             else if (code == ILOpCode.Switch)
             {
                 int targets = (int)il.ReadUInt32();
@@ -5524,7 +5577,9 @@ sealed class Proof(World world, int nativeWidth)
                 Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
                 if (op != "=")
                     throw new Unsupported("comparing references by " + op);
-                if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && !Related(ta, tb) && !Related(tb, ta))
+                if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && !Related(ta, tb) && !Related(tb, ta)
+                    // (a union's holder is typed as the union: it is one of its cases)
+                    && UnionCases(ta) is null && UnionCases(tb) is null)
                     return _s.And(_s.Compare("=", ia, Smt.Const(0, 32)), _s.Compare("=", ib, Smt.Const(0, 32)));
                 return _s.Compare("=", ia, ib);
             }
@@ -6296,7 +6351,10 @@ sealed class Proof(World world, int nativeWidth)
                         Oblige(st, Cond.False, $"unboxes {TypeShort(boxed)} as {TypeShort(target)}", method, pc);
                         return;
                     }
-                    Push(LoadMem(st.Mem, boxAt, LayoutOf(target).Size));
+                    // widened as a load is (a byte enum's 255 isn't -1)
+                    Slot ts = SlotOf(target);
+                    Val raw = LoadMem(st.Mem, boxAt, LayoutOf(target).Size);
+                    Push(ts.Kind == 's' && ts.Type is null || world.Enums.ContainsKey(target) ? _s.Resize(raw, ts.StackWidth, ts.Signed) : raw);
                     Next(); return;
                 }
                 Val v = Pop();

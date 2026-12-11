@@ -310,3 +310,47 @@ static class EnumUnions
     [Prove]
     static bool SameNumber(TintOrCash u) => u.Value is not Tint t || (int)u.Value == (int)t;
 }
+
+// A hand-written [Union] struct whose constructor boxes its argument as
+// another enum (`(Shade)h`, the same instructions but box Shade): not read
+// as a union (proved before: its Value was taken to be a Hot).
+enum Hot { Low, High }
+enum Shade { Pale, Deep }
+[System.Runtime.CompilerServices.Union]
+struct Recast : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public Recast(Hot h) { _v = (Shade)h; }
+    public object Value => _v;
+}
+
+// A hand-written [Union] struct that writes itself whole as an object
+// (Unsafe.As, no stfld or ldflda): not read as a union.
+[System.Runtime.CompilerServices.Union]
+struct Overlaid : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public Overlaid(Ok o) { _v = o; }
+    public void Corrupt() => System.Runtime.CompilerServices.Unsafe.As<Overlaid, object>(ref this) = new Cash();
+    public object Value => _v;
+}
+
+// A byte enum's high values read as unsigned.
+enum Grade : byte { Low, Top = 255 }
+union GradeOrCash(Grade, Cash);
+
+static class RecastUnions
+{
+    [ProveFails("skipped: field _v of Recast")]
+    static bool OnlyHot(Recast u) => u.Value is null or Hot;
+
+    [ProveFails("skipped: field _v of Overlaid")]
+    static bool OnlyOk(Overlaid u) => u.Value is null or Ok;
+
+    // The union may hold c itself.
+    [ProveFails("returns false")]
+    static bool NotHeld(Payment u, Cash c) => c == null || (object)c != u.Value;
+
+    [ProveFails("returns false")]
+    static bool Small(GradeOrCash u) => u.Value is not Grade || (byte)u.Value <= 127;
+}
