@@ -1,0 +1,5 @@
+ok   discount (nint 64): proved
+ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::discount)
+ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
+ok   clampInRange (nint 64): proved
+exit 0

@@ -125,9 +125,8 @@
 // Span<T>). A spec that reaches one is reported as skipped, with what
 // stopped it.
 //
-// Usage: dotnet Prove.dll <z3> <assembly.dll> ...   (the last one holds the
-// specs). Exit code 1 if a spec fails or is skipped. PROVE_ONLY names one
-// spec (and the contracts it relies on).
+// Usage: see Cli.cs. Exit code 1 if a spec fails or is skipped, 2 if the
+// command line is wrong.
 
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -138,21 +137,18 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
-if (args.Length < 2)
-{
-    Console.Error.WriteLine("usage: <z3> <assembly.dll> ... <specs.dll>");
+if (Cli.Parse(args) is not { } options)
     return 2;
-}
 
-string z3 = args[0];
-var modules = args.Skip(1).Select(p => new Module(p)).ToList();
+string z3 = options.Z3;
+var modules = options.Assemblies.Select(p => new Module(p)).ToList();
 var world = new World(modules);
 Module specs = modules[^1];
-string only = Environment.GetEnvironmentVariable("PROVE_ONLY");
+string only = options.Only;
 
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
-var widths = (Environment.GetEnvironmentVariable("PROVE_WIDTHS") ?? "32,64").Split(',').Select(int.Parse).ToArray();
+var widths = options.Widths;
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
 var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms)>();

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RollForward>Major</RollForward>
+    <NoWarn>$(NoWarn);CS0642</NoWarn>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dotnet-prove</ToolCommandName>
+    <PackageId>DotNetProve</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Onur Gumus</Authors>
+    <Description>Proves properties and Code Contracts-style Requires/Ensures of C# and F# assemblies for every input, with the Z3 theorem prover.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/OnurGumus/DotNetProve</RepositoryUrl>
+    <PackageTags>z3;smt;verification;contracts;fsharp;csharp</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
