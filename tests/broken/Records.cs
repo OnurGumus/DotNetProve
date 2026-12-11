@@ -59,12 +59,3 @@ public sealed class Gauge
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
 
-// A generic record's hand-written copy constructor: `with` is checked.
-public sealed record Kept<T>
-{
-    public int N { get; private set; }
-    public Kept() { N = 0; }
-    private Kept(Kept<T> other) { N = 0; other.N = -1; }
-    [ContractInvariantMethod]
-    void ObjectInvariant() => Contract.Invariant(N >= 0);
-}

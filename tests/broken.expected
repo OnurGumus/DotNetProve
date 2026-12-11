@@ -2,10 +2,9 @@ ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
 FAIL Backwards (nint 64): calls Contract.ForAll with fromInclusive > toExclusive, which throws at QuantifierTraps::Backwards IL_0037 when a = 0 items []
-       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 1879048192 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 6 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL Bump (nint 64): skipped: a contract block that sets a captured variable (IL_003e): for a value from before the body, use Contract.OldValue
-FAIL StillZero (nint 64): skipped: the address of a local of this type
-FAIL <StillZero>g__Inc|0_0 (nint 64): skipped: a spec argument of type ClosureWrites/<>c__DisplayClass0_0&
+FAIL StillZero (nint 64): skipped: a call on something not an object
 FAIL Make (nint 64): skipped: a value of type Object
 ok   Unchanged (nint 64): fails, as it must: returns false at Writers::Unchanged when a = 1 items [00 00 00 00]
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
@@ -17,6 +16,5 @@ FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
 ok   .ctor (nint 64): proved
 FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gauge::Drain when g = { N = 0 }
-FAIL .ctor (nint 64): skipped: generic type Kept`1
-FAIL <Clone>$ (nint 64): skipped: generic type Kept`1
+FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 exit 1

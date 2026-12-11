@@ -477,7 +477,7 @@ sealed class Module
         {
             var pa = prop.GetCustomAttributes();
             bool setter = R.GetString(md.Name).StartsWith("set_", StringComparison.Ordinal);
-            int last = md.GetParameters().Select(ph => (int)R.GetParameter(ph).SequenceNumber).DefaultIfEmpty(0).Max();
+            int last = md.DecodeSignature(new TypeText(this), null).ParameterTypes.Length;
             if (setter && seq > 0 && seq == last && Has(pa, "AllowNullAttribute")
                 || !setter && seq == 0 && Has(pa, "MaybeNullAttribute"))
                 return 2;
@@ -502,17 +502,20 @@ sealed class Module
     }
 
     // The property an accessor belongs to.
+    Dictionary<MethodDefinitionHandle, PropertyDefinitionHandle> _propertyOf;
     PropertyDefinition? PropertyOf(MethodDefinitionHandle accessor)
     {
-        var td = R.GetTypeDefinition(R.GetMethodDefinition(accessor).GetDeclaringType());
-        foreach (var ph in td.GetProperties())
+        if (_propertyOf is null)
         {
-            var pd = R.GetPropertyDefinition(ph);
-            var acc = pd.GetAccessors();
-            if (acc.Getter == accessor || acc.Setter == accessor)
-                return pd;
+            _propertyOf = new();
+            foreach (var ph in R.PropertyDefinitions)
+            {
+                var acc = R.GetPropertyDefinition(ph).GetAccessors();
+                if (!acc.Getter.IsNil) _propertyOf[acc.Getter] = ph;
+                if (!acc.Setter.IsNil) _propertyOf[acc.Setter] = ph;
+            }
         }
-        return null;
+        return _propertyOf.TryGetValue(accessor, out var found) ? R.GetPropertyDefinition(found) : null;
     }
 
     // A field's declared nullness, as Nullness reads a parameter's: 1 never
@@ -1425,13 +1428,16 @@ sealed class Proof(World world, int nativeWidth)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
-            // invariant (Invoke): one it made must, and so must one that
-            // existed before (an argument, one read from a field) when the
-            // method may write memory (it may have changed it). One that
-            // existed, of a method that writes nothing, holds it as at entry:
-            // checking that would fail correct getters.
+            // invariant (Invoke): one it made must, and so must an argument
+            // when the method may write memory (it may have changed it; its
+            // invariant was assumed at entry, so a correct method passes).
+            // One read from a field isn't checked: its invariant isn't
+            // assumed when it is read, so correct getters would fail (a
+            // method that changes such an object and returns it is a gap,
+            // #24).
             if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
-                && (ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting) || WritesMemory(self))
+                && (ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting)
+                    || WritesMemory(self) && ObjectRegions(ret.Value).Any(k => args.Any(a => a is not null && ObjectRegions(a).Contains(k))))
                 // `this` returned is checked by `keeps` already, once.
                 && !(keeps && args[0].Ref is { } self0 && ObjectRegions(ret.Value).All(k => k == self0.Mem)))
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
@@ -1948,8 +1954,12 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (!key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
             return false;
+        // A type not read (the BCL's Func or Predicate when no CoreLib is,
+        // in --raw) can't be the user's class: taken as a delegate.
         string type = OpenName(key[..key.LastIndexOf("::", StringComparison.Ordinal)]);
-        return world.Types.TryGetValue(type, out var def) && def is var (dm, dh)
+        if (!world.Types.TryGetValue(type, out var def))
+            return true;
+        return def is var (dm, dh)
             && dm.R.GetTypeDefinition(dh).BaseType is { IsNil: false } bt && dm.TypeName(bt) == "System.MulticastDelegate";
     }
 
@@ -3008,7 +3018,7 @@ sealed class Proof(World world, int nativeWidth)
                         if (callee.Def is not null && RecordEquality(callee.Def) && (afterNull || !RecordFieldsWrite(callee.Def)))
                             continue;
                         // A lambda's closure and its delegate: no memory.
-                        if (code == ILOpCode.Newobj && (callee.Def is not null && IsClosureType(callee.Key) && PlainClosureCtor(callee.Def)
+                        if (code == ILOpCode.Newobj && (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def))
                                                         || IsDelegateCtor(callee.Key)))
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
@@ -4646,7 +4656,7 @@ sealed class Proof(World world, int nativeWidth)
                     Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fn.Del.Fn)));
                     Next(); return;
                 }
-                if (IsClosureType(key) && callee.Def is not null && PlainClosureCtor(callee.Def))
+                if (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def)))
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
@@ -5326,7 +5336,11 @@ sealed class Proof(World world, int nativeWidth)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
         {
-            var again = answers.Where(a => a.Value.Answer != "unsat").Select(a => a.Key).ToList();
+            // A sat whose question reaches no quantifier's Boolean is the real
+            // question's: kept. Only the others are asked again.
+            var reaches = QuantifierReach();
+            var again = answers.Where(a => a.Value.Answer != "unsat"
+                && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
                 string real = _s.Defs.ToString();
@@ -5335,9 +5349,9 @@ sealed class Proof(World world, int nativeWidth)
                 var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
-                // Round 2's answer is the one: round 1's sat may be an artifact
-                // of its weaker question (a quantifier's Boolean held only at
-                // a few indices), so it is no counterexample on its own.
+                // Round 2's answer is the one for these: round 1's sat may be
+                // an artifact of its weaker question (a quantifier's Boolean
+                // held only at a few indices), so it is no counterexample.
                 foreach (var a in second)
                     answers[a.Key] = a.Value;
             }
@@ -5361,6 +5375,38 @@ sealed class Proof(World world, int nativeWidth)
         }
         Refuted = sat;
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
+    }
+
+    // Whether an obligation's question (its path, its property, and every
+    // assertion made for all questions) reaches a quantifier's Boolean
+    // through the definitions.
+    Func<Obligation, bool> QuantifierReach()
+    {
+        var bodies = new Dictionary<string, string>();
+        var asserted = new List<string>();
+        foreach (string line in _s.Defs.ToString().Split('\n'))
+            if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
+                bodies[name.Value] = line;
+            else if (line.StartsWith("(assert ", StringComparison.Ordinal))
+                asserted.Add(line);
+        var quantified = _s.Quantifiers.Select(x => x.Name).ToHashSet();
+        var memo = new Dictionary<string, bool>();
+        bool Reaches(string text, HashSet<string> seen)
+        {
+            foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
+            {
+                string n = mt.Value;
+                if (quantified.Contains(n))
+                    return true;
+                if (!bodies.TryGetValue(n, out string body) || !seen.Add(n))
+                    continue;
+                if (memo.TryGetValue(n, out bool known) ? known : memo[n] = Reaches(body[(12 + n.Length)..], seen))
+                    return true;
+            }
+            return false;
+        }
+        bool global = asserted.Any(a => Reaches(a, []));
+        return o => global || Reaches(o.Path.Smt + " " + o.Prop.Smt, []);
     }
 
     // Asks z3 each of the given obligations on these definitions: its

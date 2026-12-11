@@ -47,7 +47,8 @@ public static class QuantifierTraps
 }
 
 // A local function that changes a captured variable, called through its
-// contract: refused (its writes to the closure aren't followed).
+// contract on the lambda's closure: refused (its writes to the closure
+// aren't followed). The ForAll's lambda makes the closure a class.
 public static class ClosureWrites
 {
     [Prove]
@@ -56,7 +57,7 @@ public static class ClosureWrites
         int count = 0;
         void Inc() { Contract.Ensures(true); count++; }
         Inc();
-        return count == 0;
+        return Contract.ForAll(0, 1, i => count == 0);
     }
 }
 

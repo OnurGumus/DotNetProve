@@ -70,3 +70,19 @@ public sealed class Ticker
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
+
+// A method that writes memory and returns an object it holds: that object
+// isn't checked (its invariant isn't assumed when read), so this is proved.
+public sealed class Meter
+{
+    public int N { get; private set; }
+    public Meter() { N = 0; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
+public sealed class Bin
+{
+    readonly Meter _m = new Meter();
+    int _c;
+    public Meter Take() { Contract.Requires(true); _c++; return _m; }
+}
