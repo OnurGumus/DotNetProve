@@ -72,5 +72,7 @@ jobs:
       - name: prove with the bundled z3
         run: |
           if command -v z3; then echo "z3 is on PATH: this job must not use it"; exit 1; fi
-          tool/dotnet-prove specs/Specs.dll --only ClampInRange
-          tool/dotnet-prove specs/Specs.dll --only DiscountNeverExceedsTotal
+          prove=tool/dotnet-prove
+          [ -e "$prove.exe" ] && prove="$prove.exe"   # Git Bash on Windows doesn't add .exe to a path
+          "$prove" specs/Specs.dll --only ClampInRange
+          "$prove" specs/Specs.dll --only DiscountNeverExceedsTotal
