@@ -5,12 +5,14 @@
 // The specs assembly is the one whose [Prove] methods and contracts are
 // proved. The engine also needs the IL of everything they call: by default
 // every assembly beside it that has IL, and the System.Private.CoreLib.dll
-// of the runtime the tool runs on.
+// of the runtime the specs target (their TargetFramework, the newest
+// installed patch of it), else of the runtime the tool runs on.
 //
 //   --ref <a.dll>      another assembly to read (more than once)
 //   --corelib <p.dll>  this CoreLib (zerocore's System.Runtime.dll in zero
 //                      mode) instead of the runtime's
 //   --no-neighbours    only the specs, --ref and the CoreLib
+//   -v, --verbose      list the assemblies read (on stderr)
 //   --z3 <path>        the z3 binary (default: $Z3, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
 //   --widths <32,64>   native int widths to prove for (default: this
@@ -32,7 +34,7 @@ sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Wid
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>";
 
     static bool s_msbuild;
@@ -54,7 +56,7 @@ static class Cli
 
         string specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
-        bool neighbours = true;
+        bool neighbours = true, verbose = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -66,6 +68,7 @@ static class Cli
                 case "--ref": refs.Add(Next()); break;
                 case "--corelib": corelib = Next(); break;
                 case "--no-neighbours": neighbours = false; break;
+                case "-v" or "--verbose": verbose = true; break;
                 case "--z3": z3 = Next(); break;
                 case "--only": only = Next(); break;
                 case "--report":
@@ -98,11 +101,17 @@ static class Cli
         if (!File.Exists(specs))
             return Fail($"no file {specs}");
         specs = Path.GetFullPath(specs);
+        if (!HasIL(specs))
+            return Fail($"{specs} cannot be read, or is not a .NET assembly with code (a reference assembly, a native file or an apphost?)");
 
         z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
-        corelib ??= typeof(object).Assembly.Location;
+        // A self-contained build has its CoreLib beside it: that one runs.
+        string besideCoreLib = Path.Combine(Path.GetDirectoryName(specs), "System.Private.CoreLib.dll");
+        corelib ??= File.Exists(besideCoreLib) ? besideCoreLib : TargetCoreLib(specs);
+        if (corelib is null)
+            return Fail("this tool runs without a CoreLib file to read (a single-file build?): pass --corelib");
         var list = new List<string> { Path.GetFullPath(corelib) };
         foreach (string r in refs)
         {
@@ -112,12 +121,15 @@ static class Cli
         }
         if (neighbours)
             foreach (string f in Directory.EnumerateFiles(Path.GetDirectoryName(specs), "*.dll").Order())
-                if (f != specs && HasIL(f))
+                if (f != specs && Path.GetFileName(f) != "System.Private.CoreLib.dll" && HasIL(f))
                     list.Add(f);
         // One copy of each: a name given twice would make every method in it
         // ambiguous, and so not followed.
         list = list.Distinct(StringComparer.Ordinal).Where(f => f != specs).ToList();
         list.Add(specs);
+        if (verbose)
+            foreach (string f in list)
+                Console.Error.WriteLine("reading " + f);
         return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString());
     }
 
@@ -143,6 +155,107 @@ static class Cli
         return new(z3, assemblies, only, widths.ToArray(), s_msbuild);
     }
 
+    // The CoreLib of the shared runtime the assembly targets: for
+    // ".NETCoreApp,Version=v8.0", the newest 8.0.x installed beside the
+    // runtime this tool runs on. One built for .NET Standard or .NET
+    // Framework, or a version not installed, gets this runtime's, with a
+    // note (on stderr, so the report stays the same).
+    static string TargetCoreLib(string assembly)
+    {
+        string own = typeof(object).Assembly.Location;
+        // A single-file or self-contained tool has no shared runtime folder
+        // to look in (and, single-file, no CoreLib path at all).
+        string shared = own.Length > 0 ? Path.GetDirectoryName(Path.GetDirectoryName(own)) : null;
+        string framework = TargetFramework(assembly);
+        if (shared is null || Path.GetFileName(shared) != "Microsoft.NETCore.App")
+        {
+            string mine = $".NETCoreApp,Version=v{Environment.Version.Major}.{Environment.Version.Minor}";
+            if (own.Length > 0 && framework != mine)
+                Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets {framework ?? "no framework it names"}, and this tool has no shared runtime to find its CoreLib in; proving against the tool's own (.NET {Environment.Version})");
+            return own.Length > 0 ? own : null;
+        }
+        if (framework is null || !framework.StartsWith(".NETCoreApp,Version=v", StringComparison.Ordinal)
+            || !Version.TryParse(framework[".NETCoreApp,Version=v".Length..], out var wanted))
+        {
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets {framework ?? "no framework it names"}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
+            return own;
+        }
+        // .../shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll,
+        // chosen as the host's default roll-forward (Minor) does: the target's
+        // major.minor, else the lowest higher minor of the same major; in it,
+        // the newest release by SemVer, or the newest preview (preview.10
+        // after preview.9) only when no release is installed. A runtimeconfig's
+        // rollForward or DOTNET_ROLL_FORWARD isn't followed.
+        var sameMajor = Directory.EnumerateDirectories(shared)
+            .Select(d => (Dir: d, Name: Path.GetFileName(d), V: Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) ? v : null))
+            .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor >= wanted.Minor
+                        && File.Exists(Path.Combine(x.Dir, "System.Private.CoreLib.dll")))
+            .ToList();
+        int minor = sameMajor.Count == 0 ? wanted.Minor : sameMajor.Min(x => x.V.Minor);
+        var best = sameMajor.Where(x => x.V.Minor == minor)
+            .OrderBy(x => !x.Name.Contains('-'))
+            .ThenBy(x => x.Name, Comparer<string>.Create(CompareRuntimeVersions))
+            .LastOrDefault();
+        if (best.Dir is null)
+        {
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets .NET {wanted}, which isn't installed in {shared}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
+            return own;
+        }
+        if (minor != wanted.Minor)
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets .NET {wanted}, which isn't installed; proving against {best.Name}'s CoreLib, as the host rolls forward");
+        return Path.Combine(best.Dir, "System.Private.CoreLib.dll");
+    }
+
+    // SemVer order of runtime folder names ("8.0.10", "11.0.0-preview.9.1"):
+    // the version, then a release after any prerelease, then the prerelease
+    // labels part by part, numbers as numbers.
+    static int CompareRuntimeVersions(string a, string b)
+    {
+        string[] pa = a.Split('-', 2), pb = b.Split('-', 2);
+        int c = Version.Parse(pa[0]).CompareTo(Version.Parse(pb[0]));
+        if (c != 0)
+            return c;
+        if (pa.Length != pb.Length)
+            return pa.Length == 1 ? 1 : -1;
+        if (pa.Length == 1)
+            return 0;
+        string[] la = pa[1].Split('.'), lb = pb[1].Split('.');
+        for (int i = 0; i < Math.Min(la.Length, lb.Length); i++)
+        {
+            bool na = long.TryParse(la[i], out long x), nb = long.TryParse(lb[i], out long y);
+            c = na && nb ? x.CompareTo(y) : na != nb ? (na ? -1 : 1) : string.CompareOrdinal(la[i], lb[i]);
+            if (c != 0)
+                return c;
+        }
+        return la.Length.CompareTo(lb.Length);
+    }
+
+    // The assembly's [System.Runtime.Versioning.TargetFramework] name, or
+    // null (none, or not readable).
+    static string TargetFramework(string path)
+    {
+        try
+        {
+            using var pe = new PEReader(File.OpenRead(path));
+            var r = pe.GetMetadataReader();
+            foreach (var ca in r.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var a = r.GetCustomAttribute(ca);
+                if (a.Constructor.Kind != HandleKind.MemberReference
+                    || r.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent is not { Kind: HandleKind.TypeReference } t)
+                    continue;
+                var tr = r.GetTypeReference((TypeReferenceHandle)t);
+                if (r.GetString(tr.Name) != "TargetFrameworkAttribute" || r.GetString(tr.Namespace) != "System.Runtime.Versioning")
+                    continue;
+                var blob = r.GetBlobReader(a.Value);
+                blob.ReadUInt16();  // prolog
+                return blob.ReadSerializedString();
+            }
+        }
+        catch (Exception e) when (e is BadImageFormatException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
     // An assembly with code: not a native library, nor a reference
     // assembly (its bodies are throw null) nor a facade of type forwards.
     static bool HasIL(string path)
@@ -165,7 +278,7 @@ static class Cli
             }
             return true;
         }
-        catch (BadImageFormatException)
+        catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
         {
             return false;
         }
