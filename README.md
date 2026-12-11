@@ -81,6 +81,82 @@ static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >=
 Write `o is not null` rather than `o != null` for a record: `!=` runs the record's generated equality,
 which the prover can't yet see through (issue #3).
 
+#### Classes and object invariants (C#)
+
+An ordinary class with state works the same way. `[ContractInvariantMethod]` with `Contract.Invariant`
+(as in Code Contracts) states what holds of every object between calls:
+
+```csharp
+public sealed class Account
+{
+    public int Balance { get; private set; }
+    public int Limit { get; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant()
+    {
+        Contract.Invariant(Balance >= 0);
+        Contract.Invariant(Balance <= Limit);
+    }
+
+    public Account(int limit)
+    {
+        Contract.Requires(limit >= 0);
+        Contract.Ensures(Balance == 0 && Limit == limit);
+        Limit = limit;
+    }
+
+    public void Withdraw(int amount)
+    {
+        Contract.Requires(amount > 0 && amount <= Balance);
+        Contract.Ensures(Balance == Contract.OldValue(Balance) - amount);
+        Balance -= amount;
+    }
+
+    public bool TryWithdraw(int amount)   // the invariant is all it needs
+    {
+        Contract.Requires(amount > 0);
+        if (amount > Balance)
+            return false;
+        Withdraw(amount);
+        return true;
+    }
+
+    [Prove]                               // any account anyone passes in
+    static bool NeverNegative(Account acc, int amount)
+    {
+        Prove.Assume(acc != null && amount > 0);
+        acc.TryWithdraw(amount);
+        return acc.Balance >= 0 && acc.Balance <= acc.Limit;
+    }
+}
+```
+
+What the prover does with an invariant:
+
+- **The constructor must establish it.** A method that isn't private and changes the object assumes
+  it on entry and must leave it true on every return. A method that forgets the limit fails with
+  `breaks the invariant of Account ... this = { Balance = 519, Limit = 262144 }`.
+- **Calls:** a call to such a method must find the invariant true. A method of the class that broke it
+  for a while and then calls `Deposit` fails with `breaks the invariant of Account before calling
+  Account::Deposit`. After the call the caller may rely on the invariant again.
+- **Inputs:** an argument of the class comes with its invariant, so a spec about "any account" needs
+  no `Assume` about its fields. So does `this` of a method that isn't private. A private method may
+  run while the invariant is broken, so its `this` doesn't.
+
+Two things change once a class has an invariant:
+
+- **Callers see only contracts.** Each method that isn't private and changes the object is proved on
+  its own, and its callers no longer read its code. They learn only its `Ensures` and the invariant.
+  A method without an `Ensures` tells its callers nothing about what it changed, so specs that
+  passed before you added an invariant can start failing. Give such methods an `Ensures` that says
+  what they change. Methods that change nothing, such as getters, are still read as before.
+- **Only the class changes its fields.** The prover assumes, as Code Contracts did, that no other code
+  writes the fields. Use private setters or private fields. A private method that passes a
+  half-updated `this` to other code isn't caught.
+
+An invariant isn't inherited from a base class yet.
+
 #### F#
 
 Copy [`annotations/Prove.fs`](annotations/Prove.fs) into the project, first in the compile order.
@@ -131,6 +207,11 @@ What differs from C#:
   the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
   the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
   the prover would try to prove it.
+- **Classes and invariants** work as in C#, with an explicit constructor for now
+  ([`tests/fsharp/Account.fs`](tests/fsharp/Account.fs)). A primary constructor stores its arguments
+  in fields before `do Contract.Requires`, and the prover doesn't yet allow writes inside a contract
+  block (issue #9). Inside `Contract.Ensures(...)` write `((a = b))`: F# reads `f(a = b)` as a named
+  argument `a`.
 - **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
   with the case's fields as inputs:
 
@@ -165,8 +246,8 @@ tool runs on. Exit code 0 if every spec holds, 1 if any fails or is skipped.
 ## What it covers
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
-whose fields hold those or other objects, F# unions, null, contracts, closed class hierarchies, and
-loops with a bound.
+whose fields hold those or other objects, F# unions, null, contracts and object invariants, closed
+class hierarchies, and loops with a bound.
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor. CoreLib's

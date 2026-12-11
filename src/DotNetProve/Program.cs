@@ -61,8 +61,9 @@
 // proved, and every one a proof called: a proof that relied on a contract
 // which isn't proved isn't proved either. Memory after such a call is
 // anything (but what its Ensures say), unless its IL and everything it
-// calls write none. Contract.Assert is checked, Assume assumed; Invariant,
-// ForAll and the rest are skipped.
+// calls write none. Contract.Assert is checked, Assume assumed; object
+// invariants ([ContractInvariantMethod] + Contract.Invariant) as InvariantOf
+// says; ForAll and the rest are refused.
 //
 // So a contract replaces a method's body for everything that calls it:
 // adding one to a zerocore method that proofs already call (through
@@ -854,6 +855,9 @@ sealed class Pass
 {
     public bool After;
     public string CallSite, Where;
+    // A run of a [ContractInvariantMethod]: "" assumes its Contract.Invariant
+    // calls, any other text checks them and is what a failure says.
+    public string Invariant;
     public Val Result;  // Contract.Result<T>(): the value returned
     public readonly Dictionary<int, Val> Old = new();
     public bool BlockOnly => CallSite is not null || After;
@@ -1075,7 +1079,20 @@ sealed class Proof(World world, int nativeWidth)
             args[i] = v;
         }
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
-        var rets = Run(self, args, [], Cond.True, mem, pass);
+        // Objects given in hold their type's invariant (see InvariantOf):
+        // every argument, and `this` but in a constructor or a private
+        // method (which may run while its object's invariant is broken).
+        Cond entry = Cond.True;
+        bool keeps = KeepsInvariant(self, out MethodRef ownInvariant);
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (slots[i].Kind != 'r' || slots[i].Type is null || InvariantOf(slots[i].Type) is not { } inv)
+                continue;
+            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) || inv == self))
+                continue;
+            entry = RunInvariant(inv, args[i], entry, mem, null, where);
+        }
+        var rets = Run(self, args, [], entry, mem, pass);
         bool objectResult = pass?.Result?.Obj is not null;
         foreach (var ret in rets)
         {
@@ -1092,6 +1109,8 @@ sealed class Proof(World world, int nativeWidth)
                 pass.Result = ret.Value;
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.Value));
             Run(self, args, [], path, ret.Mem, pass);
+            if (keeps)
+                RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
         }
     }
 
@@ -1630,7 +1649,85 @@ sealed class Proof(World world, int nativeWidth)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
                     result = (true, end);
         }
+        // One that must keep its type's invariant is proved on its own too,
+        // and callers take its contract (and the invariant) for its body.
+        if (!result.Item1 && KeepsInvariant(method, out _))
+            result = (true, 0);
         return _contracts[method] = result;
+    }
+
+    // Object invariants, as Code Contracts had them: a type's method marked
+    // [ContractInvariantMethod] calls Contract.Invariant(c) for each. They
+    // hold of every object of the type between calls to it from outside:
+    //
+    //   a constructor must leave them true;
+    //   a method that isn't private and may change memory assumes them of
+    //   `this` on entry and must leave them true on each return; a call to
+    //   one must meet them before (a method of the type itself may have
+    //   broken them for a while) and gives them back after;
+    //   an argument of the type comes with them, and so does `this` of a
+    //   method that isn't private (a private one may run while they are
+    //   broken; passing such an object on as an argument isn't caught).
+    //
+    // Methods that change nothing (getters) are read as before. The invariant
+    // of a base type isn't inherited yet; fields must be changed only by the
+    // type's own methods, as Code Contracts also took for granted.
+    readonly Dictionary<string, MethodRef> _invariants = new();
+    MethodRef InvariantOf(string type)
+    {
+        if (type is null)
+            return null;
+        if (_invariants.TryGetValue(type, out var known))
+            return known;
+        MethodRef found = null;
+        if (world.Types.TryGetValue(type, out var t) && t is { } td)
+            foreach (var h in td.M.R.GetTypeDefinition(td.H).GetMethods())
+                if (td.M.HasAttribute(h, "ContractInvariantMethodAttribute"))
+                {
+                    var md = td.M.R.GetMethodDefinition(h);
+                    if (md.Attributes.HasFlag(MethodAttributes.Static) || md.GetParameters().Count > 0 && md.DecodeSignature(new TypeText(td.M), null).ParameterTypes.Length > 0)
+                        throw new Unsupported($"[ContractInvariantMethod] {td.M.R.GetString(md.Name)} of {type}: an instance method with no parameters");
+                    if (found is not null)
+                        throw new Unsupported($"two [ContractInvariantMethod] methods in {type}");
+                    found = world.Resolve(td.M, h).Def;
+                }
+        return _invariants[type] = found;
+    }
+
+    static bool IsCtor(MethodRef method) => method.M.R.GetString(method.M.R.GetMethodDefinition(method.H).Name) == ".ctor";
+
+    static string DeclaringType(MethodRef method) => method.M.TypeName(method.M.R.GetMethodDefinition(method.H).GetDeclaringType());
+
+    static bool IsPrivate(MethodRef method)
+        => (method.M.R.GetMethodDefinition(method.H).Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Private;
+
+    // Whether the method must leave its type's invariant true: a
+    // constructor, or a method that isn't private and may change memory.
+    bool KeepsInvariant(MethodRef method, out MethodRef invariant)
+    {
+        invariant = null;
+        var md = method.M.R.GetMethodDefinition(method.H);
+        if (md.Attributes.HasFlag(MethodAttributes.Static) || md.RelativeVirtualAddress == 0)
+            return false;
+        var inv = InvariantOf(DeclaringType(method));
+        if (inv is null || inv == method)
+            return false;
+        if (!IsCtor(method) && (IsPrivate(method) || !WritesMemory(method)))
+            return false;
+        invariant = inv;
+        return true;
+    }
+
+    // Runs the invariant method on obj: checks its Invariant calls (check
+    // is what a failure says) or, with check null, assumes them. Returns the
+    // path on which they hold; a null obj has none to hold.
+    Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where)
+    {
+        Cond isNull = obj.Null ?? Cond.False;
+        var pass = new Pass { Invariant = check ?? "", Where = where };
+        var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
+        Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
+        return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
     }
 
     // The parts of a contract block a pass skips. The block runs once
@@ -2142,6 +2239,16 @@ sealed class Proof(World world, int nativeWidth)
             }
             case "EndContractBlock":
                 return true;
+            case "Invariant":
+            {
+                string message = count > 1 ? TextOf(Pop()) : null;
+                Cond c = _s.NonZero(Pop());
+                string check = f.Pass?.Invariant ?? throw new Unsupported("Contract.Invariant outside a [ContractInvariantMethod] method");
+                if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
+                    _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where));
+                st.Path = _s.And(st.Path, c);
+                return true;
+            }
         }
         throw new Unsupported("Contract." + name);
     }
@@ -2959,7 +3066,14 @@ sealed class Proof(World world, int nativeWidth)
                 var pass = new Pass { CallSite = Where(method, pc), Result = FreshResult(returns) };
                 if (pass.Result is null && returns != "Void")
                     throw new Unsupported($"the result of {Short(callee.Def.Key)}, which has a contract, of type {returns}");
-                var before = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, pass);
+                // One that keeps its type's invariant: the object must hold it
+                // when called (a constructor's is new), and holds it after.
+                bool keeps = KeepsInvariant(callee.Def, out MethodRef invariant);
+                Cond entry = st.Path;
+                if (keeps && !IsCtor(callee.Def))
+                    entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
+                        $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite);
+                var before = Run(callee.Def, cargs, methodArgs, entry, st.Mem, pass);
                 if (before.Count == 0)
                 {
                     result = null;
@@ -2974,6 +3088,8 @@ sealed class Proof(World world, int nativeWidth)
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? Havoc(mem0) : mem0, pass); }
                 finally { _quiet--; }
+                if (keeps)
+                    crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
             }
             else
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem);

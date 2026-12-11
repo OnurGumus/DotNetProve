@@ -1,3 +1,13 @@
+ok   .ctor (nint 64): proved
+ok   Deposit (nint 64): proved
+ok   Withdraw (nint 64): proved
+ok   TryWithdraw (nint 64): proved (with the contracts of Account::Withdraw)
+ok   DepositUnchecked (nint 64): fails, as it must: breaks the invariant of Account (IL_000c) at Account::DepositUnchecked when amount = 2147483417 (0x7FFFFF19), this = { Balance = 519, Limit = 262144 }
+       breaks the invariant of Account (IL_0022) at Account::DepositUnchecked when amount = 1073709052 (0x3FFF7FFC), this = { Balance = 65541, Limit = 1073774591 }
+ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before calling Account::Deposit (IL_000c) at Account::Refill IL_0021 when amount = 1 (0x1), this = { Balance = 0, Limit = 2147483391 }
+ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
+ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
+ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
