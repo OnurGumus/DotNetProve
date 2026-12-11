@@ -36,3 +36,14 @@ public sealed record Counter
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
+
+// A private constructor a nested class calls as its base, with `call`
+// (no `new` check runs): proved on its own, and reported.
+public class Outer
+{
+    int a, b;
+    private Outer(int x, int y) { a = x; b = y; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(a <= b);
+    public sealed class Inner : Outer { public Inner() : base(1, 0) { } }
+}

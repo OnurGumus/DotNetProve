@@ -34,3 +34,39 @@ public sealed record Interval
     [Prove] static bool CopyKeeps(Interval i) { Prove.Assume(i is not null); var j = i with { }; return j.Lo <= j.Hi; }
     [Prove] static bool Made(int a) { Prove.Assume(a < int.MaxValue); var i = Create(a, a + 1); return i.Lo <= i.Hi; }
 }
+
+// What the second review of #14 found reported wrongly: a getter returning
+// an Interval it holds, a private helper that makes one (its callers check
+// the `new`), and a method that breaks its own object and returns it
+// (reported once, as breaking it).
+public sealed class Shape
+{
+    readonly Interval _iv;
+    public Shape(Interval iv) { Contract.Requires(iv != null); _iv = iv; }
+    public Interval Bounds
+    {
+        get { Contract.Ensures(Contract.Result<Interval>() != null); return _iv; }
+    }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_iv != null);
+}
+
+public static class Intervals
+{
+    static Interval Make(int lo, int hi) => Interval.Create(lo, hi);
+    public static Interval Point(int x)
+    {
+        Contract.Ensures(Contract.Result<Interval>() != null);
+        return Make(x, x);
+    }
+}
+
+public sealed class Ticker
+{
+    public int N { get; private set; }
+    public Ticker() { N = 0; }
+    [ProveFails("breaks the invariant of Ticker")]
+    public Ticker Dec() { N--; return this; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}

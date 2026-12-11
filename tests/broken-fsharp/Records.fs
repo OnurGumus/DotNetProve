@@ -14,3 +14,12 @@ type Gauge =
     { mutable Level: int }
     [<ContractInvariantMethod>]
     member private g.ObjectInvariant() = Contract.Invariant(g.Level >= 0)
+
+// A contracted method returning null of an F# type: F# callers take its
+// result as never null, so it is reported.
+type Tag = { Id: int }
+
+type Tags =
+    static member Find(k: int) : Tag =
+        Contract.Requires(k >= 0)
+        if k = 0 then Unchecked.defaultof<Tag> else { Id = k }

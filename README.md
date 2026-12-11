@@ -273,8 +273,8 @@ What differs from C#:
   ```
 
   A record F# code returns through a contract is taken as not null, the same rule as F# inputs, so
-  `Create` needs no `Ensures` for that. Like that rule, it trusts F# code: a null made through
-  interop or `Unchecked.defaultof` isn't caught. A public record (`{ Lo: int; Hi: int }`) can't keep an invariant:
+  `Create` needs no `Ensures` for that. The method is checked for it: one that returns
+  `Unchecked.defaultof<Range>` is reported. A public record (`{ Lo: int; Hi: int }`) can't keep an invariant:
   anyone can write `{ Lo = 1; Hi = 0 }`.
 - **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
   with the case's fields as inputs:

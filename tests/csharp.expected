@@ -68,4 +68,9 @@ ok   get_Width (nint 64): proved
 ok   LoNotAboveHi (nint 64): proved
 ok   CopyKeeps (nint 64): proved
 ok   Made (nint 64): proved (with the contracts of Interval::Create)
+ok   .ctor (nint 64): proved
+ok   get_Bounds (nint 64): proved
+ok   Point (nint 64): proved (with the contracts of Interval::Create)
+ok   .ctor (nint 64): proved
+ok   Dec (nint 64): fails, as it must: breaks the invariant of Ticker (IL_000c) at Ticker::Dec when this = { N = 0 }
 exit 0

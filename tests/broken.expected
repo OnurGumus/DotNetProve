@@ -4,4 +4,5 @@ FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positiona
 FAIL CreateUnchecked (nint 64): new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   .ctor (nint 64): proved
 FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<Clone>$ when this = { N = 0 }
+FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
 exit 1

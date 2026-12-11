@@ -203,16 +203,24 @@ bool HasContract(MethodDefinitionHandle h)
     try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
     catch (Unsupported) { return true; }
 }
+// Only one callable from outside: a caller in the assembly runs it inline
+// and checks the `new` with what it knows. One that can't be read isn't a
+// factory anyone relies on.
 bool MakesChecked(MethodDefinitionHandle h)
 {
-    try { return probe.MakesCheckedObject(world.Resolve(specs, h).Def); }
-    catch (Unsupported) { return true; }
+    try
+    {
+        var method = world.Resolve(specs, h).Def;
+        return Proof.CallableOutside(method) && probe.MakesCheckedObject(method);
+    }
+    catch (Unsupported) { return false; }
 }
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
     // A [Prove] spec, any method of the specs that states a contract, and
-    // any that makes an object whose invariant is checked at `new` (a
-    // factory without a contract: no caller may ever check it).
+    // any callable from outside that makes an object whose invariant is
+    // checked at `new` (a factory without a contract: no caller outside
+    // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
         && !HasContract(h) && !MakesChecked(h))
         continue;
@@ -1217,9 +1225,16 @@ sealed class Proof(World world, int nativeWidth)
             Run(self, args, [], path, ret.Mem, pass);
             if (keeps)
                 RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
+            // Callers take a result of an F# type from F# code as never null
+            // (Invoke), as F# inputs are: it mustn't be.
+            if ((ret.Value?.IsNullLiteral == true ? Cond.True : ret.Value?.Null) is Cond retNull && NeverNullInFSharp(self.M, sig.ReturnType))
+                _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns a null {TypeShort(sig.ReturnType)}, which F# callers take as never null", where, self, -1));
             // Callers take an object it returns as holding its type's
-            // invariant (Invoke): it must.
-            if (ret.Value?.Obj is not null || ret.Value?.Ref is not null)
+            // invariant (Invoke): one it made must. One that existed before
+            // (an argument, `this`, one read from a field) is taken to hold
+            // it, as at entry: checking that would fail correct getters.
+            if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
+                && ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting))
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
                     RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
@@ -2106,7 +2121,8 @@ sealed class Proof(World world, int nativeWidth)
     // what that caller knows: one a factory or a record's `with` calls. That
     // is a class's constructor that states no contract (one that does keeps
     // the invariant itself, so callers can use its contract) and that no
-    // derived class can call as its base: private, or of a sealed class.
+    // derived class can call as its base: of a sealed class, or private in a
+    // class no nested class derives from (a nested one may call it).
     // Struct constructors, often run on a local by `call`, are proved on
     // their own.
     bool CheckedAtNew(MethodRef method)
@@ -2117,7 +2133,47 @@ sealed class Proof(World world, int nativeWidth)
         var td = method.M.R.GetTypeDefinition(md.GetDeclaringType());
         if (IsValueType(method.M, td))
             return false;
-        return IsPrivate(method) || (td.Attributes & TypeAttributes.Sealed) != 0;
+        return (td.Attributes & TypeAttributes.Sealed) != 0
+            || (IsPrivate(method) && !NestedDerives(method.M, md.GetDeclaringType(), td));
+    }
+
+    static bool NestedDerives(Module m, TypeDefinitionHandle type, TypeDefinition within)
+    {
+        foreach (var nh in within.GetNestedTypes())
+        {
+            var nested = m.R.GetTypeDefinition(nh);
+            if (nested.BaseType.Kind == HandleKind.TypeDefinition && (TypeDefinitionHandle)nested.BaseType == type)
+                return true;
+            // Generic bases (TypeSpecification) aren't decoded: assume one.
+            if (nested.BaseType.Kind == HandleKind.TypeSpecification)
+                return true;
+            if (NestedDerives(m, type, nested))
+                return true;
+        }
+        return false;
+    }
+
+    // Whether code outside the assembly can call the method: it and every
+    // type it is in are public (or protected), and it isn't generated.
+    public static bool CallableOutside(MethodRef method)
+    {
+        var r = method.M.R;
+        var md = r.GetMethodDefinition(method.H);
+        if (IsGenerated(method) || r.GetString(md.Name).StartsWith('<'))
+            return false;
+        var access = md.Attributes & MethodAttributes.MemberAccessMask;
+        if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
+            return false;
+        for (var th = md.GetDeclaringType(); !th.IsNil; )
+        {
+            var td = r.GetTypeDefinition(th);
+            var vis = td.Attributes & TypeAttributes.VisibilityMask;
+            if (vis is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem)
+                || method.M.Has(td.GetCustomAttributes(), "CompilerGeneratedAttribute"))
+                return false;
+            th = td.GetDeclaringType();
+        }
+        return true;
     }
 
     // A record's constructor that takes one of its own type, not generated.
