@@ -8,9 +8,13 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
-ok   Discount (nint 64): proved
-ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Objects::Discount)
+ok   BasketDiscount (nint 64): proved
+ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }
+ok   TaggedNeIsNullTest (nint 64): fails, as it must: skipped: a member of a generic type: System.Collections.Generic.EqualityComparer`1::get_Default
+ok   BumpThrough (nint 64): fails, as it must: skipped: a virtual call to IBump::Bump
+ok   TallyKept (nint 64): fails, as it must: returns false at Objects::TallyKept when t = { N = 0 }
+ok   CovariantSlot (nint 64): proved
 ok   GetP (nint 64): proved
 ok   NewCell (nint 64): proved (with the contracts of Objects::GetP)
 ok   CornersOf (nint 64): proved

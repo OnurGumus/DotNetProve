@@ -251,7 +251,8 @@ foreach (var d in done)
     // must be skipped for it, never proved.
     bool ok = d.MustFail
         ? d.Reason is { } why && why.StartsWith("skipped: ", StringComparison.Ordinal)
-          ? d.Result.StartsWith("skipped: ", StringComparison.Ordinal) && d.Result.Contains(why["skipped: ".Length..])
+          ? d.Result.StartsWith("skipped: ", StringComparison.Ordinal)
+            && why["skipped: ".Length..].Split('|').Any(r => r.Trim().Length > 0 && d.Result.Contains(r))
           : (d.Refuted || d.Reason is not null && d.Result.StartsWith("relies on")) && !d.Result.Contains("z3 says unknown")
             && (d.Reason is null || d.Result.Split("\n       ").All(p => d.Reason.Split('|').Any(p.Contains)))
         : d.Result.StartsWith("proved");
@@ -1440,9 +1441,17 @@ sealed class Proof(World world, int nativeWidth)
         foreach (var th in m.R.TypeDefinitions)
         {
             var t = m.R.GetTypeDefinition(th);
-            if ((t.Attributes & TypeAttributes.Interface) != 0 || t.BaseType.IsNil || IsValueType(m, t))
+            if ((t.Attributes & TypeAttributes.Interface) != 0 || t.BaseType.IsNil)
                 continue;
             string name = m.TypeName(th);
+            // A struct that implements it is one too, boxed: not laid out
+            // as the hierarchy's classes are.
+            if (IsValueType(m, t))
+            {
+                if (IsA(name, type) == true)
+                    return null;
+                continue;
+            }
             // A class whose bases leave the assemblies read derives from a
             // type of another assembly, so not from this closed one.
             if (th == h || IsA(name, type) != true)
@@ -1518,13 +1527,19 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported($"which method a virtual call to {Short(callee.Key)} on a {type} runs");
                 var td = dm.R.GetTypeDefinition(dh);
                 Callee next = null;
+                // An explicit .override names the slot by the method that
+                // filled it: the declared one, or one since (a covariant
+                // override names its base's).
                 foreach (var ih in td.GetMethodImplementations())
                 {
                     var impl = dm.R.GetMethodImplementation(ih);
-                    if (world.Resolve(dm, impl.MethodDeclaration).Key == current.Key)
+                    string slot = world.Resolve(dm, impl.MethodDeclaration).Key;
+                    if (slot == current.Key || slot == callee.Key)
                         next = world.Resolve(dm, impl.MethodBody) with { MethodArgs = callee.MethodArgs };
                 }
-                if (next is null && !hidden && world.ByKey(World.Key(chain[i], name, callee.Sig)) is { } own)
+                // An override by name has the signature of the method it
+                // overrides, return type and all.
+                if (next is null && !hidden && world.ByKey(World.Key(chain[i], name, current.Sig)) is { } own)
                 {
                     var attrs = own.M.R.GetMethodDefinition(own.H).Attributes;
                     if ((attrs & MethodAttributes.Virtual) == 0)
@@ -1534,7 +1549,7 @@ sealed class Proof(World world, int nativeWidth)
                         hidden = true;
                         continue;
                     }
-                    next = new(own, own.Key, [], callee.MethodArgs, callee.Sig, true);
+                    next = new(own, own.Key, [], callee.MethodArgs, current.Sig, true);
                 }
                 if (next is not null)
                     current = next;
@@ -3702,23 +3717,31 @@ sealed class Proof(World world, int nativeWidth)
                 return null;
             var list = new List<MethodRef>();
             foreach (string t in types)
-                if (Override(callee, t).Def is { } d && !list.Contains(d))
+            {
+                // One whose body isn't in the assemblies read may do anything.
+                if (Override(callee, t).Def is not { } d)
+                    return null;
+                if (!list.Contains(d))
                     list.Add(d);
+            }
             return list;
         }
         catch (Unsupported) { return null; }
     }
 
-    // C#'s generated == and != of a record (class or struct): `o != null`
-    // is a null test, and the comparison reads only. Only when every class
-    // the record can be (sealed, or each of a closed hierarchy) has the
-    // Equals the compiler wrote: `left.Equals(right)` runs the actual
-    // class's, and one written by hand may answer or do anything.
+    // C#'s generated == and != of a record class: `o != null` is a null
+    // test, and the comparison reads only. Only when every class the record
+    // can be (sealed, or each of a closed hierarchy), and each record it
+    // derives from, has the Equals and EqualityContract the compiler wrote:
+    // `left.Equals(right)` runs the actual class's, which runs its bases',
+    // and one written by hand may answer or do anything. (A record struct
+    // has neither <Clone>$ nor EqualityContract: not recognized, so its ==
+    // runs as written.)
     bool RecordEquality(MethodRef method) => RecordClasses(method) is not null;
 
-    // The record classes (with their bases up to the operator's own) whose
-    // generated Equals a record's == or != can run; null when it isn't one,
-    // or a hand-written or unknown Equals could run.
+    // The record classes (with every base record) whose generated Equals a
+    // record's == or != can run; null when it isn't one, or a hand-written
+    // or unknown Equals or EqualityContract could run.
     List<(Module M, TypeDefinition T)> RecordClasses(MethodRef method)
     {
         var md = method.M.R.GetMethodDefinition(method.H);
@@ -3729,12 +3752,12 @@ sealed class Proof(World world, int nativeWidth)
         if (!own.GetMethods().Any(h => method.M.R.GetString(method.M.R.GetMethodDefinition(h).Name) is "<Clone>$" or "get_EqualityContract"))
             return null;
         string owner = method.M.TypeName(md.GetDeclaringType());
-        if ((own.Attributes & TypeAttributes.Sealed) == 0 && !IsValueType(method.M, own) && ConcreteTypes(owner) is null)
+        if (IsValueType(method.M, own) || ConcreteTypes(owner) is not { } classes)
             return null;
         var list = new List<(Module, TypeDefinition)>();
-        foreach (string t in IsValueType(method.M, own) ? [owner] : ConcreteTypes(owner))
+        foreach (string t in classes)
         {
-            for (string n = t; n is not null; )
+            for (string n = t; n is not null and not "System.Object"; )
             {
                 if (!world.Types.TryGetValue(n, out var d) || d is not var (m, h))
                     return null;
@@ -3742,12 +3765,12 @@ sealed class Proof(World world, int nativeWidth)
                 foreach (var mh in td.GetMethods())
                 {
                     var e = m.R.GetMethodDefinition(mh);
-                    if (m.R.GetString(e.Name) == "Equals" && !m.Has(e.GetCustomAttributes(), "CompilerGeneratedAttribute"))
+                    if (m.R.GetString(e.Name) is "Equals" or "get_EqualityContract" && !m.Has(e.GetCustomAttributes(), "CompilerGeneratedAttribute"))
                         return null;
                 }
                 if (!list.Contains((m, td)))
                     list.Add((m, td));
-                n = n == owner || td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
+                n = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
             }
         }
         return list;

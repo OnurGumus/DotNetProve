@@ -13,6 +13,59 @@ public sealed record Odd(int X)
     public override int GetHashCode() => X;
 }
 
+// A base record's own Equals runs too: Tagged's generated one calls it.
+public record Tag(int X)
+{
+    public virtual bool Equals(Tag other) => true;
+    public override int GetHashCode() => X;
+}
+
+public sealed record Tagged(int Y) : Tag(0);
+
+// A struct can implement an internal interface too: a call through it may
+// run the struct's method, which writes.
+public sealed class Tally
+{
+    public int N;
+}
+
+internal interface IBump
+{
+    void Bump(Tally t);
+}
+
+public sealed class Quiet : IBump
+{
+    void IBump.Bump(Tally t) { }
+}
+
+public struct Noisy : IBump
+{
+    void IBump.Bump(Tally t) => t.N++;
+}
+
+// Covariant returns: Maker3's Make overrides Maker2's, which fills
+// Maker's slot.
+public class Maker
+{
+    internal Maker() { }
+    public virtual Maker Make() => new Maker();
+    public virtual int Id => 1;
+}
+
+public class Maker2 : Maker
+{
+    internal Maker2() { }
+    public override Maker2 Make() => new Maker2();
+    public override int Id => 2;
+}
+
+public sealed class Maker3 : Maker2
+{
+    public override Maker2 Make() => new Maker3();
+    public override int Id => 3;
+}
+
 public sealed class Cell
 {
     public int V;
@@ -83,7 +136,7 @@ public static class Objects
 {
     // A record's `o != null` only reads, so what the caller knows of o
     // survives the call.
-    static int Discount(Basket o)
+    static int BasketDiscount(Basket o)
     {
         Contract.Requires(o != null && o.Total >= 0);
         Contract.Ensures(Contract.Result<int>() >= 0);
@@ -92,16 +145,43 @@ public static class Objects
     }
 
     [Prove]
-    static bool DiscountNeverExceedsTotal(Basket o)
+    static bool BasketDiscountAtMostTotal(Basket o)
     {
         if (o == null || o.Total < 0)
             return true;
         int total = o.Total;
-        return Discount(o) <= total;
+        return BasketDiscount(o) <= total;
     }
 
     [ProveFails("returns false")]
     static bool OddNeIsNullTest(Odd o) => (o != null) == (o is not null);
+
+    // Tagged != null runs Tag's Equals, which says null is equal: not a
+    // null test, so the generated code runs (and its comparer is skipped).
+    [ProveFails("skipped: a member of a generic type")]
+    static bool TaggedNeIsNullTest(Tagged t) => (t != null) == (t is not null);
+
+    // Its own proof can't tell which Bump runs.
+    [ProveFails("skipped: a virtual call to IBump::Bump")]
+    static void BumpThrough(IBump b, Tally t)
+    {
+        Contract.Requires(b != null && t != null);
+        b.Bump(t);
+    }
+
+    // Quiet doesn't write, but Noisy may be the one passed.
+    [ProveFails("returns false")]
+    static bool TallyKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        BumpThrough(new Quiet(), t);
+        return t.N == n;
+    }
+
+    [Prove]
+    static bool CovariantSlot() => ((Maker)new Maker3()).Make().Id == 3;
 
     // A property on a sealed class is called with callvirt: it only reads.
     static int GetP(Cell c)
