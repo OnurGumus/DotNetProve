@@ -240,8 +240,21 @@ languages and the prover reads them the same way.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [--z3 path]
-                         [--only name] [--widths 32,64] [--timeout s]
+                         [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
 ```
+
+`--report msbuild` also prints each problem as a compiler error at its source line, read from the
+portable PDB (beside the assembly or embedded), so an editor's error list and `dotnet build` output
+show it:
+
+```text
+Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
+Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
+```
+
+A broken invariant or `Ensures` points at its own line, a broken `Requires` at the call, a spec that
+returns false or is skipped at the method. A missing z3 is `error PROVE002`; nothing to prove (no spec,
+no contract: was `CONTRACTS_FULL` defined?) is `error PROVE003`.
 
 By default it reads every assembly beside the specs that has IL, plus the CoreLib of the runtime the
 tool runs on. Exit code 0 if every spec holds, 1 if any fails or is skipped.

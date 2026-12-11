@@ -153,6 +153,8 @@ var probe = new Proof(world, 64);
 var widths = options.Widths;
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
+// Per entry of done: each problem and where it is (--report msbuild).
+var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
 var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms)>();
 void Prove(Module m, MethodDefinitionHandle h, int width)
 {
@@ -189,6 +191,9 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
     }
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     done.Add((name, width, world.Resolve(m, h).Def, mustFail, reason, proof.Refuted, result, relies, sw.ElapsedMilliseconds));
+    // With the way inputs coincided, as the result says it.
+    doneFound.Add(result.StartsWith("proved") ? []
+        : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList());
 }
 // Finding a contract reads only the calls to Contract (one the check
 // can't resolve is no such call). Should reading the method fail anyway,
@@ -238,8 +243,9 @@ for (bool changed = true; changed;)
         changed = true;
     }
 }
-foreach (var d in done)
+for (int di = 0; di < done.Count; di++)
 {
+    var d = done[di];
     // A [ProveFails] spec checks the check: Z3 must find its counterexample
     // (a timeout or a z3 that didn't run doesn't count), or, when its reason
     // says so, it must rely on a contract that isn't proved. With a reason,
@@ -266,8 +272,32 @@ foreach (var d in done)
     if (!ok)
         failures++;
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
+    if (!ok && options.Msbuild)
+    {
+        // As a compiler's errors, at the line each problem is at (or the
+        // method's first), for an editor's error list. A spec that should
+        // have failed, was skipped or relied on an unproved contract has
+        // only its own line.
+        // One error per line: an editor reads one line as one error.
+        var found = d.MustFail || doneFound[di].Count == 0
+            ? (result.StartsWith("z3 failed", StringComparison.Ordinal) ? [result.Split('\n')[0]] : result.Split('\n'))
+                .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1)).ToList()
+            : doneFound[di];
+        foreach (var (text, at, atPc) in found)
+        {
+            var src = at?.M.SourceAt(at.H, Math.Max(atPc, 0)) ?? d.Ref.M.SourceAt(d.Ref.H, 0);
+            string place = src is var (file, line, column) ? $"{file}({line},{column})" : d.Ref.M.Name;
+            Console.WriteLine($"{place}: error PROVE001: {d.Name} (nint {d.Width}): {text}");
+        }
+    }
 }
-// A misspelled or renamed spec must not pass by checking nothing.
+// A misspelled or renamed spec must not pass by checking nothing, nor a
+// build whose contracts compiled away (no CONTRACTS_FULL).
+if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
+{
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec or contract to prove (is CONTRACTS_FULL defined?)");
+    return 1;
+}
 if (ran == 0)
 {
     Console.WriteLine($"FAIL no spec{(only is { Length: > 0 } ? " named " + only : "")}");
@@ -290,6 +320,52 @@ sealed class Module
         Pe = new PEReader(File.OpenRead(path));
         R = Pe.GetMetadataReader();
         Name = Path.GetFileNameWithoutExtension(path);
+        _path = path;
+    }
+
+    readonly string _path;
+    MetadataReader _pdb;
+    bool _pdbRead;
+
+    // Where in the source an IL offset of a method is: the sequence point
+    // at or before it (the first, for an offset before them all), from the
+    // portable PDB beside the assembly or embedded in it. Null without one.
+    // (From zero-csharp's sdk-prove work.)
+    public (string File, int Line, int Column)? SourceAt(MethodDefinitionHandle h, int offset)
+    {
+        if (!_pdbRead)
+        {
+            _pdbRead = true;
+            // Embedded, or the one beside it whose id matches this build's
+            // (a stale PDB would give other lines, or none).
+            try
+            {
+                if (Pe.TryOpenAssociatedPortablePdb(_path, f => File.Exists(f) ? File.OpenRead(f) : null, out var provider, out _) && provider is not null)
+                    _pdb = provider.GetMetadataReader();
+            }
+            catch (BadImageFormatException) { }  // a Windows PDB: no lines
+            // Unreadable (permissions, locked): no lines, not a crash after
+            // every proof has run.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+        }
+        if (_pdb is null)
+            return null;
+        SequencePoint? best = null;
+        try
+        {
+            var info = _pdb.GetMethodDebugInformation(h.ToDebugInformationHandle());
+            foreach (var sp in info.GetSequencePoints())
+            {
+                if (sp.IsHidden)
+                    continue;
+                if (best is null || sp.Offset <= offset && (best.Value.Offset > offset || sp.Offset >= best.Value.Offset))
+                    best = sp;
+            }
+        }
+        catch (BadImageFormatException) { return null; }
+        if (best is not { } b)
+            return null;
+        return (_pdb.GetString(_pdb.GetDocument(b.Document).Name), b.StartLine, b.StartColumn);
     }
 
     public string TypeName(EntityHandle h) => h.Kind switch
@@ -867,6 +943,8 @@ sealed class Pass
 {
     public bool After;
     public string CallSite, Where;
+    public MethodRef CallSiteMethod;  // where CallSite is, for its source line
+    public int CallSitePc;
     // A run of a [ContractInvariantMethod]: "" assumes its Contract.Invariant
     // calls, any other text checks them and is what a failure says.
     public string Invariant;
@@ -877,7 +955,9 @@ sealed class Pass
 
 sealed record Return(Cond Path, Val Value, ImmutableDictionary<int, string> Mem);
 
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where);
+// At: the method and IL offset the problem is at (-1: the method as a
+// whole), for its source line.
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc);
 
 sealed class Proof(World world, int nativeWidth)
 {
@@ -1116,7 +1196,7 @@ sealed class Proof(World world, int nativeWidth)
         foreach (var ret in rets)
         {
             if (returnsBool)
-                _obligations.Add(new(ret.Path, _s.NonZero(ret.Value), "returns false", where));
+                _obligations.Add(new(ret.Path, _s.NonZero(ret.Value), "returns false", where, self, -1));
             if (!contracted)
                 continue;
             // The contract block again, after this return: its Ensures, of
@@ -1232,7 +1312,7 @@ sealed class Proof(World world, int nativeWidth)
             }
             if (n > Limit)
             {
-                _obligations.Add(new(st.Path, Cond.False, $"a loop still runs after {Limit} rounds", Where(method, pc)));
+                _obligations.Add(new(st.Path, Cond.False, $"a loop still runs after {Limit} rounds", Where(method, pc), method, pc));
                 return;
             }
             // A contract pass skips the parts of the block that speak of the
@@ -1985,10 +2065,13 @@ sealed class Proof(World world, int nativeWidth)
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
     // path on which they hold; a null obj has none to hold.
-    Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where)
+    // A check before a call (atMethod set) is reported at the call: the
+    // caller passed an object that doesn't hold it.
+    Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where,
+        MethodRef atMethod = null, int atPc = -1)
     {
         Cond isNull = obj.Null ?? Cond.False;
-        var pass = new Pass { Invariant = check ?? "", Where = where };
+        var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
         Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
@@ -2437,7 +2520,7 @@ sealed class Proof(World world, int nativeWidth)
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
         if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
-            _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site));
+            _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));
         st.Path = _s.And(st.Path, c);
     }
 
@@ -2476,7 +2559,7 @@ sealed class Proof(World world, int nativeWidth)
                     // Checked where it is called, against what the caller knows.
                     if (st.Path.K != false && c.K != true)
                         if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
-                            _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), pass.CallSite));
+                            _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
                     // Reported once: the Requires after it may rely on it,
                     // as the callee's own proof does.
                     st.Path = _s.And(st.Path, c);
@@ -2495,7 +2578,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (pass.CallSite is not null)
                     st.Path = _s.And(st.Path, c);  // the caller may rely on it
                 else if (st.Path.K != false && c.K != true)
-                    _obligations.Add(new(st.Path, c, $"breaks its Ensures{(message is null ? "" : ": " + message)} (IL_{pc:x4})", pass.Where));
+                    _obligations.Add(new(st.Path, c, $"breaks its Ensures{(message is null ? "" : ": " + message)} (IL_{pc:x4})", pass.Where, f.Method, pc));
                 return true;
             }
             case "Result":
@@ -2523,7 +2606,8 @@ sealed class Proof(World world, int nativeWidth)
                 Cond c = _s.NonZero(Pop());
                 string check = f.Pass?.Invariant ?? throw new Unsupported("Contract.Invariant outside a [ContractInvariantMethod] method");
                 if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
-                    _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where));
+                    _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where,
+                        f.Pass.CallSiteMethod ?? f.Method, f.Pass.CallSiteMethod is null ? pc : f.Pass.CallSitePc));
                 st.Path = _s.And(st.Path, c);
                 return true;
             }
@@ -3103,7 +3187,7 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (prop.K == true || st.Path.K == false || _quiet > 0)
             return;
-        _obligations.Add(new(st.Path, prop, what, Where(m, pc)));
+        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -3382,7 +3466,7 @@ sealed class Proof(World world, int nativeWidth)
                             }
                 }
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
-                var pass = new Pass { CallSite = Where(method, pc), Result = FreshResult(returns, cargs) };
+                var pass = new Pass { CallSite = Where(method, pc), CallSiteMethod = method, CallSitePc = pc, Result = FreshResult(returns, cargs) };
                 if (pass.Result is null && returns != "Void")
                     throw new Unsupported($"the result of {Short(callee.Def.Key)}, which has a contract, of type {returns}");
                 // One that keeps its type's invariant: the object must hold it
@@ -3391,7 +3475,8 @@ sealed class Proof(World world, int nativeWidth)
                 Cond entry = st.Path;
                 if (keeps && !IsCtor(callee.Def))
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
-                        $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite);
+                        $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
+                        pass.CallSiteMethod, pass.CallSitePc);
                 var before = Run(callee.Def, cargs, methodArgs, entry, st.Mem, pass);
                 if (before.Count == 0)
                 {
@@ -3934,7 +4019,7 @@ sealed class Proof(World world, int nativeWidth)
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
         if (o.Obj.Beyond is string why && st.Path.K != false)
-            _obligations.Add(new(st.Path, _s.Or(any, isNull), why, Where(method, pc)));
+            _obligations.Add(new(st.Path, _s.Or(any, isNull), why, Where(method, pc), method, pc));
     }
 
     // The methods a virtual call can run: the one named when nothing can
@@ -4343,6 +4428,9 @@ sealed class Proof(World world, int nativeWidth)
     // True once Check has found a counterexample, with every question answered.
     public bool Refuted { get; private set; }
 
+    // Each problem Check found, with where it is (for --report msbuild).
+    public readonly List<(string Text, MethodRef At, int Pc)> Found = new();
+
     public string Check(string z3)
     {
         if (_obligations.Count == 0)
@@ -4406,9 +4494,15 @@ sealed class Proof(World world, int nativeWidth)
                 int j = i + 2;
                 while (j < lines.Length && !lines[j].StartsWith('#')) model += lines[j++].Trim() + " ";
                 problems.Add($"{o.What} at {o.Where}" + (Describe(model) is { Length: > 0 } shown ? $" when {shown}" : ""));
+                if (!Found.Any(x => x.Text == problems[^1]))
+                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
             }
             else
+            {
                 problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
+                if (!Found.Any(x => x.Text == problems[^1]))
+                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
+            }
         }
         // Every question must have its answer, or z3 stopped partway (killed,
         // out of memory) and the ones it never reached would pass unchecked.
@@ -4416,7 +4510,12 @@ sealed class Proof(World world, int nativeWidth)
         // available"), so that is the one error allowed.
         string odd = string.Join("\n", lines.Where(l => l.StartsWith("(error") && !l.Contains("model is not available")));
         if (answered.Count != _obligations.Count || odd.Length > 0)
+        {
+            // The answers read so far aren't the problems: the report gives
+            // z3's failure instead.
+            Found.Clear();
             return $"z3 failed: {answered.Count} of {_obligations.Count} answered\n{odd}\n{errors.Result}".TrimEnd();
+        }
         Refuted = sat;
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }

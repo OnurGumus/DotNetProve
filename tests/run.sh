@@ -14,12 +14,16 @@ dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo
     || { cat "$work/build.log"; exit 2; }
 
 status=0
-for name in csharp fsharp; do
+for name in csharp fsharp diagnostics; do
     dotnet build "$root/tests/$name" -c Release -o "$work/$name" -v quiet -nologo > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
     code=0
-    dotnet "$work/tool/DotNetProve.dll" "$work/$name/Specs.dll" > "$work/$name.out" 2>&1 || code=$?
-    sed -E 's/ \[[0-9]+ ms\]$//' "$work/$name.out" > "$work/$name.txt"
+    # diagnostics: every spec fails, each also as file(line,col): error.
+    report=text
+    [ "$name" = diagnostics ] && report=msbuild
+    dotnet "$work/tool/DotNetProve.dll" "$work/$name/Specs.dll" --report $report > "$work/$name.out" 2>&1 || code=$?
+    # The checkout's path as literal text, whatever characters it has.
+    ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$work/$name.out" > "$work/$name.txt"
     echo "exit $code" >> "$work/$name.txt"
     if [ "$update" = "--update" ]; then
         cp "$work/$name.txt" "$root/tests/$name.expected"
