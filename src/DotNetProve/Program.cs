@@ -5603,6 +5603,9 @@ sealed class Proof(World world, int nativeWidth)
                 if (world.StoredStatics.Contains(own))
                     throw new Unsupported("static field " + own + ", which a method may set");
                 var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(ownToken));
+                // Nor may code of an assembly not read have set it.
+                if ((fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd))
+                    throw new Unsupported("static field " + own + ", which another assembly may set");
                 Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
                 if (st.CctorStores is null)
                     throw new Unsupported("a static constructor's field " + own + ", which paths that met set differently");
@@ -5631,6 +5634,13 @@ sealed class Proof(World world, int nativeWidth)
                 // own type, read back below.
                 int storeToken = r.ReadInt32();
                 string name = FieldName(m, storeToken);
+                // F#'s file-initialization flag (static let): it makes the
+                // file's code run, which is proved where it is.
+                if (name.StartsWith("<StartupCode$", StringComparison.Ordinal) && name.EndsWith("::init@", StringComparison.Ordinal))
+                {
+                    Pop();
+                    Next(); return;
+                }
                 if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal))
                     throw new Unsupported("a static constructor that sets another type's field " + name);
                 Val value = Pop();

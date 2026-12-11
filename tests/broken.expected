@@ -46,6 +46,7 @@ ok   IBump.Bump (nint 64): fails, as it must: breaks the invariant of Bumped (IL
 ok   Get (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   IDrain.Drain (nint 64): fails, as it must: breaks the invariant of Drained (IL_000c) at Drained::IDrain.Drain when this = { _n = 0 }
+FAIL .cctor (nint 64): skipped: static field Opened::s_x, which another assembly may set
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }

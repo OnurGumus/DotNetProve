@@ -90,8 +90,8 @@ let readingClosures () : (int -> Reading) list = [ fun d -> Degrees d ]
 let readingClosuresBy (by: int) : (int -> Reading) list = [ fun d -> Degrees (d + by) ]
 
 // A union whose static constructor does more than make its field-less
-// cases (a static let making a case): proved as any, and Degrees -500
-// fails.
+// cases (a static let making a case, which F#'s file startup code runs):
+// reported skipped, valid or not (not modelled yet: issue on GitHub).
 type Thermo =
     private
     | Temp of d: int

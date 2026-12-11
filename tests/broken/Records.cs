@@ -332,3 +332,18 @@ public sealed class Drained : IDrain
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(_n >= 0);
 }
+
+// A public field another assembly could set before it is read: reported
+// skipped, not proved with the value stored last.
+public sealed record Opened
+{
+    public static int s_x;
+    public int Lo { get; }
+    public int Hi { get; }
+    private Opened(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static readonly Opened Full;
+    static Opened() { s_x = 1; Seeder.Init(); Full = new Opened(s_x, 3); }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
