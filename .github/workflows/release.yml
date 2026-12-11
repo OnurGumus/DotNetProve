@@ -1,0 +1,67 @@
+name: release
+# Pushing a tag v<version> (the <Version> in DotNetProve.csproj) runs the
+# tests, packs every package and pushes it to nuget.org through trusted
+# publishing: nuget.org's policy for owner ReverseBlade names this repository
+# and this file, and NuGet/login trades the job's OIDC token for an API key
+# that lasts an hour. No secret is kept.
+on:
+  push:
+    tags: ['v*']
+jobs:
+  tests:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: tests
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # for NuGet/login
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: tag matches the project's version
+        run: |
+          v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, project $v"; exit 1; }
+          # As NuGet writes it in file names and nuget.org's URLs: three
+          # parts, lower case (1.0 would be 1.0.0, Beta beta).
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.]+)?$' || { echo "version $v: use major.minor.patch[-lowercase]"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - run: scripts/fetch-z3.sh
+      - run: dotnet pack src/DotNetProve -c Release -o packages
+
+      - uses: NuGet/login@v1
+        id: login
+        with:
+          user: ReverseBlade
+      # The platform packages first.
+      - env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          for p in packages/*.nupkg; do
+            [ "$p" = "packages/DotNetProve.$VERSION.nupkg" ] && continue
+            dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+      # The top-level one points at them: push it only once nuget.org serves
+      # them all, or an install in between finds it and not them.
+      - run: |
+          for p in packages/*.nupkg; do
+            [ "$p" = "packages/DotNetProve.$VERSION.nupkg" ] && continue
+            id=$(basename "$p" ".$VERSION.nupkg" | tr '[:upper:]' '[:lower:]')
+            for i in $(seq 1 90); do
+              curl -fsI "https://api.nuget.org/v3-flatcontainer/$id/$VERSION/$id.$VERSION.nupkg" > /dev/null && break
+              [ "$i" = 90 ] && { echo "$id $VERSION not served after 90 minutes"; exit 1; }
+              sleep 60
+            done
+          done
+      # A fresh key: the first may have run out while waiting.
+      - uses: NuGet/login@v1
+        id: login2
+        with:
+          user: ReverseBlade
+      - env:
+          NUGET_API_KEY: ${{ steps.login2.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "packages/DotNetProve.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

@@ -29,14 +29,28 @@ formulas for Z3. Integers are exact: overflow, `MinValue / -1` and shifts are mo
 
 ## Use
 
-Needs the .NET 10 SDK or newer and a `z3` binary (`pip install z3-solver`, `brew install z3`, or
-`apt install z3`).
+Needs the .NET 10 SDK or newer.
 
 ```sh
-dotnet run -c Release --project src/DotNetProve -- path/to/bin/Release/net10.0/MySpecs.dll
+dotnet tool install -g DotNetProve      # once it is on nuget.org (first release)
+dotnet prove path/to/bin/Release/net10.0/MySpecs.dll
 ```
 
-(No NuGet package yet: `dotnet tool install -g DotNetProve` comes with the first release.)
+The package for each platform (macOS arm64/x64, Linux x64/arm64, Windows x64/arm64) ships its own z3,
+taken from the `z3-solver` wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (arm64). On other
+platforms the tool uses a `z3` on PATH (`pip install z3-solver`, `brew install z3`, `apt install z3`).
+`--z3` or `Z3=` picks another one. z3 is MIT-licensed; its licence is in the package as
+`z3/z3-LICENSE.txt`, and the Windows packages carry the Visual C++ runtime DLLs z3.exe needs.
+
+From source:
+
+```sh
+scripts/fetch-z3.sh                     # z3 for every platform, into z3/<rid>/
+dotnet pack src/DotNetProve -c Release -o packages
+dotnet tool install -g --add-source packages DotNetProve
+```
+
+or `dotnet run -c Release --project src/DotNetProve -- MySpecs.dll` with z3 on PATH.
 
 ### Write a spec
 
@@ -283,6 +297,12 @@ not the AVX/NEON one your machine runs.
 
 The engine started as `scripts/prove` in [zero-csharp](https://github.com/OnurGumus/zero-csharp), which
 proves its own core library with it, at the state of zero-csharp PR #538. It is developed here from now on.
+
+## Releasing
+
+Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<version>`. The release
+workflow runs the tests, packs every package and pushes it to nuget.org through trusted publishing:
+the nuget.org policy names this repository and `release.yml`, so no API key is stored.
 
 ## Tests
 

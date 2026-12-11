@@ -16,8 +16,24 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/OnurGumus/DotNetProve</RepositoryUrl>
     <PackageTags>z3;smt;verification;contracts;fsharp;csharp</PackageTags>
+    <!-- One package per platform, each with its z3 (scripts/fetch-z3.sh puts
+         them in z3/<rid>/), and "any" for the rest, which uses z3 from PATH. -->
+    <ToolPackageRuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
+    <RuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64;any</RuntimeIdentifiers>
+    <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(RuntimeIdentifier)/</Z3Dir>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+    <None Include="$(Z3Dir)**" Link="z3/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- A platform package without its z3 would install and then fail on
+       first use: refuse to pack it. -->
+  <Target Name="RequireBundledZ3" BeforeTargets="Publish"
+          Condition="'$(PackAsTool)' == 'true' and '$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+    <Error Condition="!Exists('$(Z3Dir)z3') and !Exists('$(Z3Dir)z3.exe')"
+           Text="No z3 for $(RuntimeIdentifier) in $(Z3Dir): run scripts/fetch-z3.sh first." />
+  </Target>
 </Project>

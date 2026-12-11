@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:  # release.yml runs it before publishing
 jobs:
   test:
     strategy:
@@ -18,3 +19,65 @@ jobs:
       # Pinned: counterexamples in tests/*.expected are the ones this Z3 finds.
       - run: pip install z3-solver==5.5.0.0
       - run: tests/run.sh
+
+  # The tool packages: one per platform with its z3, "any", and the one
+  # that points at them.
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: scripts/fetch-z3.sh
+      - run: dotnet pack src/DotNetProve -c Release -o packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages/*.nupkg
+
+  # Each platform's package, installed as users do, proves a spec with the
+  # z3 it ships: no z3 on PATH.
+  installed:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
+      # Only the packages just made: nuget.org may hold one of this version.
+      - run: |
+          cat > local.config <<'XML'
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="packages" />
+            </packageSources>
+          </configuration>
+          XML
+          dotnet tool install --tool-path tool --configfile local.config DotNetProve --version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)"
+      - run: dotnet build tests/csharp -c Release -o specs
+      # By name on PATH, as a user runs it. PowerShell, because the Windows
+      # shim is dotnet-prove.cmd, which Git Bash can't run by name.
+      - name: prove with the bundled z3
+        shell: pwsh
+        run: |
+          if (Get-Command z3 -ErrorAction SilentlyContinue) { "z3 is on PATH: this job must not use it"; exit 1 }
+          Get-ChildItem tool | Select-Object -ExpandProperty Name
+          $env:PATH = (Join-Path $PWD tool) + [IO.Path]::PathSeparator + $env:PATH
+          foreach ($spec in 'ClampInRange', 'DiscountNeverExceedsTotal') {
+            dotnet-prove specs/Specs.dll --only $spec
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

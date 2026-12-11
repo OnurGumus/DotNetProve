@@ -13,7 +13,8 @@
 //                      mode) instead of the runtime's
 //   --no-neighbours    only the specs, --ref and the CoreLib
 //   -v, --verbose      list the assemblies read (on stderr)
-//   --z3 <path>        the z3 binary (default: $Z3, then z3 on PATH)
+//   --z3 <path>        the z3 binary (default: $Z3, then the one the tool's
+//                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
 //   --widths <32,64>   native int widths to prove for (default: this
 //                      process's)
@@ -104,7 +105,7 @@ static class Cli
         if (!HasIL(specs))
             return Fail($"{specs} cannot be read, or is not a .NET assembly with code (a reference assembly, a native file or an apphost?)");
 
-        z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
+        z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : Bundled() ?? FindOnPath("z3");
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
         // A self-contained build has its CoreLib beside it: that one runs.
@@ -142,7 +143,8 @@ static class Cli
     static Options Make(string z3, List<string> assemblies, string only, string widthText)
     {
         if (z3 is null)
-            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3");
+            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
+                + (s_bundledProblem is null ? "" : $" ({s_bundledProblem})"));
         var widths = new List<int>();
         foreach (string w in widthText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -282,6 +284,55 @@ static class Cli
         {
             return false;
         }
+    }
+
+    // The z3 a platform's tool package ships, in z3/ beside the tool, if it
+    // runs here: the Linux builds need glibc 2.27 (x64) or 2.38 (arm64), the
+    // macOS ones macOS 13. One that doesn't run leaves the choice to PATH,
+    // and s_bundledProblem says why, for the error when PATH has none.
+    // NuGet doesn't always keep a file's execute bit: it is set back here.
+    static string s_bundledProblem;
+
+    static string Bundled()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "z3", OperatingSystem.IsWindows() ? "z3.exe" : "z3");
+        if (!File.Exists(path))
+            return null;
+        try
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                var mode = File.GetUnixFileMode(path);
+                if ((mode & UnixFileMode.UserExecute) == 0)
+                    File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+            }
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, ["-version"])
+                { RedirectStandardOutput = true, RedirectStandardError = true });
+            // Both read in the background: one that hangs with its output
+            // open mustn't hang us past the wait.
+            var error = p.StandardError.ReadToEndAsync();
+            var outputRead = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(30_000))
+            {
+                p.Kill(entireProcessTree: true);
+                s_bundledProblem = $"the bundled {path} didn't answer -version in 30 s";
+                return null;
+            }
+            if (!outputRead.Wait(5_000))
+            {
+                s_bundledProblem = $"the bundled {path} exited, but something it started keeps its output open";
+                return null;
+            }
+            string output = outputRead.Result;
+            if (p.ExitCode == 0 && output.Contains("Z3 version", StringComparison.Ordinal))
+                return path;
+            s_bundledProblem = $"the bundled {path} doesn't run here (exit {p.ExitCode}): {(error.Wait(5_000) ? error.Result.Trim() : "")}";
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception or AggregateException)
+        {
+            s_bundledProblem = $"the bundled {path} can't be run: {(e as AggregateException)?.InnerException?.Message ?? e.Message}";
+        }
+        return null;
     }
 
     static string FindOnPath(string name)
