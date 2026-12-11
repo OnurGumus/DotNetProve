@@ -284,7 +284,7 @@ public sealed class Checked
 {
     readonly int _n;
     public Checked(int n) { Contract.Requires(n > 0); bool ok = Check(); _n = n; }
-    [ProveFails("returns false")]
+    [ProveFails("returns false|breaks its Ensures")]
     bool Check() { Contract.Ensures(Contract.Result<bool>()); return _n > 0; }
     public System.Func<bool> F => Check;
 

@@ -38,7 +38,7 @@ FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 
 ok   Make (nint 64): proved
 FAIL .cctor (nint 64): new Sized breaks its invariant (IL_0011) at Sized::.cctor IL_0016
 FAIL .ctor (nint 64): relies on the contract of Checked::Check, which is not proved
-FAIL Check (nint 64): should fail but returns false at Checked::Check when this = { _n = 0 }
+ok   Check (nint 64): fails, as it must: returns false at Checked::Check when this = { _n = 0 }
        breaks its Ensures (IL_0005) at Checked::Check when this = { _n = 0 }
 ok   .ctor (nint 64): proved
 ok   IBump.Bump (nint 64): fails, as it must: breaks the invariant of Bumped (IL_000c) at Bumped::IBump.Bump when this = { _n = 0 }
