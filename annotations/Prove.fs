@@ -1,4 +1,5 @@
-// The marks dotnet-prove looks for, by name (see annotations/Prove.cs). In
+// The marks dotnet-prove looks for, by name: copy this file first in the
+// compile order of the project that holds your F# specs. In
 // the global namespace: Prove.Assume is found as "Prove::Assume", so Prove
 // can't be nested in a module.
 namespace global

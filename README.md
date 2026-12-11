@@ -40,15 +40,24 @@ dotnet run -c Release --project src/DotNetProve -- path/to/bin/Release/net10.0/M
 
 ### Write a spec
 
-Copy [`annotations/Prove.cs`](annotations/Prove.cs) into the project. Define `CONTRACTS_FULL`, or
-`Contract.Requires`/`Ensures` compile to nothing (they are `[Conditional("CONTRACTS_FULL")]`, so normal
-builds pay nothing for them):
+A spec is a static method marked `[Prove]` that returns `bool`; it must be true for every input.
+`Prove.Assume(c)` limits the inputs, and `[ProveFails]` marks a spec that must fail, which checks the
+checker. Every method in the specs assembly that has a contract is proved too.
+
+Contracts are `System.Diagnostics.Contracts`. `Contract.Requires`/`Ensures` are
+`[Conditional("CONTRACTS_FULL")]`, so define that symbol in the project you prove; builds without it
+contain no trace of them:
 
 ```xml
 <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 ```
 
+#### C#
+
+Copy [`annotations/Prove.cs`](annotations/Prove.cs) into the project.
+
 ```csharp
+public enum Tier { Basic, Silver, Gold }
 public sealed record Order(int Total, Tier Tier);
 
 public static int Discount(Order o)
@@ -61,14 +70,87 @@ public static int Discount(Order o)
 [Prove]
 static bool DiscountNeverExceedsTotal(int total, Tier t)
 {
-    Prove.Assume(total >= 0);                       // a precondition of the spec
+    Prove.Assume(total >= 0);
     return Discount(new Order(total, t)) <= total;
 }
+
+[ProveFails("breaks the Requires of")]   // the caller forgot the precondition
+static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
 ```
 
-Every method with a contract is proved too. `[ProveFails]` marks a spec that must fail, which checks the
-checker. F#: see [`tests/fsharp`](tests/fsharp). `Prove` must be in the global namespace, and
-`Prove.Assume` must be `NoInlining`, because fsc inlines an empty method and the call is the mark.
+Write `o is not null` rather than `o != null` for a record: `!=` runs the record's generated equality,
+which the prover can't yet see through (issue #3).
+
+#### F#
+
+Copy [`annotations/Prove.fs`](annotations/Prove.fs) into the project, first in the compile order.
+
+```xml
+<Compile Include="Prove.fs" />
+<Compile Include="Specs.fs" />
+```
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Tier =
+    | Basic = 0
+    | Silver = 1
+    | Gold = 2
+
+type Order = { Total: int; Tier: Tier }
+
+let discount (o: Order) =
+    Contract.Requires(o.Total >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total)
+    match o.Tier with
+    | Tier.Gold -> o.Total / 5
+    | Tier.Silver -> o.Total / 10
+    | _ -> 0
+
+[<Prove>]
+let discountNeverExceedsTotal (total: int) (t: Tier) =
+    Prove.Assume(total >= 0)
+    discount { Total = total; Tier = t } <= total
+
+[<ProveFails("breaks the Requires of")>]
+let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >= 0
+```
+
+What differs from C#:
+
+- **No null checks on F# types.** F# code can't make a record, union or F# class null (but with
+  `Unchecked.defaultof`), so the prover takes arguments of those types as non-null. Arrays and
+  `[<AllowNullLiteral>]` classes may still be null.
+- **`Prove` is in the global namespace** in `annotations/Prove.fs`. The prover finds `Prove.Assume` by
+  that name, so the type can't sit inside a module or namespace.
+- **`Prove.Assume` is `[<MethodImpl(MethodImplOptions.NoInlining)>]`.** fsc inlines an empty method,
+  and then the call the prover looks for is gone.
+- **Contract helpers: `inline`, in a project of their own.** If you wrap `Contract.Requires`
+  (`let inline requires c = Contract.Requires c`), keep it `inline`, so the `Contract` call lands in
+  the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
+  the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
+  the prover would try to prove it.
+- **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
+  with the case's fields as inputs:
+
+  ```fsharp
+  type Shape =
+      | Square of side: int
+      | Rect of w: int * h: int
+
+  let area s = match s with Square a -> a * a | Rect (w, h) -> w * h
+
+  [<ProveFails("returns false")>]          // a big Rect overflows w * h
+  let anyAreaNonNegative (s: Shape) =
+      match s with
+      | Square a -> Prove.Assume(a >= 0 && a <= 46340)
+      | Rect (w, h) -> Prove.Assume(w >= 0 && h >= 0)
+      area s >= 0
+  ```
+
+The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
+languages and the prover reads them the same way.
 
 ### Options
 
@@ -82,8 +164,9 @@ tool runs on. Exit code 0 if every spec holds, 1 if any fails or is skipped.
 
 ## What it covers
 
-Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (records too) whose
-fields hold those or other objects, null, contracts, closed class hierarchies, and loops with a bound.
+Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
+whose fields hold those or other objects, F# unions, null, contracts, closed class hierarchies, and
+loops with a bound.
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor. CoreLib's

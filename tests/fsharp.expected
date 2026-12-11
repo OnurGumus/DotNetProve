@@ -2,4 +2,6 @@ ok   discount (nint 64): proved
 ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::discount)
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
+ok   squareAreaNonNegative (nint 64): proved
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1073754112, _h = 49154 }
 exit 0

@@ -4,7 +4,7 @@
     <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="Prove.fs" />
+    <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
   </ItemGroup>
 </Project>

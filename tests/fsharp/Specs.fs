@@ -29,3 +29,30 @@ let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >=
 
 [<Prove>]
 let clampInRange (x: int) = let c = System.Math.Clamp(x, 3, 5) in c >= 3 && c <= 5
+
+// Unions: each case is a class of a closed hierarchy, so a match is proved
+// case by case.
+type Shape =
+    | Square of side: int
+    | Rect of w: int * h: int
+
+let area s =
+    match s with
+    | Square a -> a * a
+    | Rect (w, h) -> w * h
+
+[<Prove>]
+let squareAreaNonNegative (s: Shape) =
+    match s with
+    | Square a ->
+        Prove.Assume(a >= 0 && a <= 46340)
+        area s >= 0
+    | Rect _ -> true
+
+// Rectangles overflow: 46341 * 46341 doesn't fit an int.
+[<ProveFails("returns false")>]
+let anyAreaNonNegative (s: Shape) =
+    match s with
+    | Square a -> Prove.Assume(a >= 0 && a <= 46340)
+    | Rect (w, h) -> Prove.Assume(w >= 0 && h >= 0)
+    area s >= 0
