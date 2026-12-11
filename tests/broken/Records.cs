@@ -77,6 +77,10 @@ public sealed record Pair<T>
     public int N { get; }
     private Pair(int n) { N = n; }
     public static Pair<T> Of(int n) => new Pair<T>(n);
+    // A method group of a generic type's method: the method is proved
+    // (skipped, as generic types are).
+    static Pair<T> Make(int n) => new Pair<T>(n);
+    public static System.Func<int, Pair<T>> MakerOf() => Make;
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);

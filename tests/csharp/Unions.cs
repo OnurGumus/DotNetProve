@@ -95,6 +95,9 @@ struct Sq : IShape { public int W; }
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
 
+// A thread-static field: its static constructor sets it on one thread.
+static class PerThread { [ThreadStatic] static int s_count = 5; public static int Count => s_count; }
+
 // A static readonly int, set by the static constructor.
 static class Limits { public static readonly int Max = 5; }
 
@@ -188,6 +191,9 @@ static class Unions
         Sq q = (Sq)s;
         return q.W == q.W;
     }
+
+    [ProveFails("skipped: the static constructor of PerThread")]
+    static bool CountIsFive() => PerThread.Count == 5;
 
     // What a static constructor stores is the field's value.
     [Prove]

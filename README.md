@@ -389,9 +389,9 @@ What differs from C#:
   that breaks it makes every spec that reaches the union skipped. A lambda or closure that makes a
   case is proved on its own, as any code may call it; a function made of `NewX` itself (`= Kelvin`)
   is reported. One that captures values is reported skipped: alone it would take them as anything,
-  so call a factory with a contract from it. A `[<Struct>]` union's invariant is never taken on
-  trust: `default` makes a case no code checked. Assemblies the cases' assembly names in `[InternalsVisibleTo]` are trusted to keep
-  invariants too.
+  so call a factory with a contract from it. A `[<Struct>]` union's invariant is neither checked nor
+  taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too: when
+  it isn't among those read, the invariant is never taken on trust.
 
   Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
   set readonly fields by reflection) are outside what is checked: an invariant, a readonly field's

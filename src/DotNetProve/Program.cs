@@ -216,7 +216,7 @@ bool HasContract(MethodDefinitionHandle h)
 }
 // The methods of the specs made into functions (ldftn: a method group, a
 // local function): any code may call those.
-var functions = Proof.FunctionTargets(specs);
+var functions = Proof.FunctionTargets(world, specs);
 // Only one callable from outside, or a lambda's or closure's body, or a
 // method made into a function (any code may call the function it becomes): a caller in the assembly runs
 // it inline and checks the `new` with what it knows. One that can't be
@@ -1708,6 +1708,7 @@ sealed class Proof(World world, int nativeWidth)
             args[0] = new("object", 0, null, Ref: new(made, Smt.Const(0, 64)), Null: Cond.False);
             List<Return> rets;
             int doubts = _quietDoubts;
+            int before = _regions.Count;
             // What the replay escapes isn't the spec's.
             var escaped = _escaped.ToHashSet();
             bool escapedAll = _escapedAll;
@@ -1740,9 +1741,13 @@ sealed class Proof(World world, int nativeWidth)
                 _escaped.Clear();
                 _escaped.UnionWith(escaped);
                 _escapedAll = escapedAll;
-                // The replay's object is no object of the spec's: no field
-                // holds it, and no counterexample names it.
+                // The replay's objects are no objects of the spec's: no field
+                // holds one, and no counterexample names one (but what a
+                // static constructor made on the way, which is).
                 _regions[made] = _regions[made] with { IsObject = false };
+                for (int k = before; k < _regions.Count; k++)
+                    if (_regions[k].IsObject && !_staticObjects.Contains(k))
+                        _regions[k] = _regions[k] with { IsObject = false };
             }
             if (_quietDoubts != doubts)
                 return;
@@ -2677,7 +2682,8 @@ sealed class Proof(World world, int nativeWidth)
     // or one met in a field) that the singleton's type can be.
     bool MayBeSingleton(Val x, Val y)
         => ObjectRegions(x).Any(s => _staticObjects.Contains(s)
-            && ObjectRegions(y).Any(k => k != s && _regions[k].IsObject && _regions[k].Fields is not null && !_regions[k].Exact && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
+            && ObjectRegions(y).Any(k => k != s && !_staticObjects.Contains(k) && _regions[k].IsObject && _regions[k].Fields is not null
+                && (!_regions[k].Exact || Singletons(_regions[k].Fields.Type) is null) && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
     Dictionary<string, Val> Statics(Module m, TypeDefinitionHandle th)
     {
         if (_statics.TryGetValue((m, th), out var known))
@@ -2809,8 +2815,14 @@ sealed class Proof(World world, int nativeWidth)
                     }
                     case ILOpCode.Stsfld:
                     {
-                        string name = FieldName(m, il.ReadInt32());
+                        int fieldToken = il.ReadInt32();
+                        string name = FieldName(m, fieldToken);
                         if (!name.StartsWith(own, StringComparison.Ordinal))
+                            return _statics[(m, th)] = null;
+                        // Set on the thread that ran it only: others see zero.
+                        var fth = MetadataTokens.EntityHandle(fieldToken);
+                        if (fth.Kind != HandleKind.FieldDefinition
+                            || m.Has(m.R.GetFieldDefinition((FieldDefinitionHandle)fth).GetCustomAttributes(), "System.ThreadStaticAttribute"))
                             return _statics[(m, th)] = null;
                         Val v = stack[^1];
                         stack.RemoveAt(stack.Count - 1);
@@ -3070,7 +3082,7 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // The methods of a module that it makes into functions (ldftn).
-    public static HashSet<MethodDefinitionHandle> FunctionTargets(Module m)
+    public static HashSet<MethodDefinitionHandle> FunctionTargets(World world, Module m)
     {
         var found = new HashSet<MethodDefinitionHandle>();
         foreach (var h in m.R.MethodDefinitions)
@@ -3090,6 +3102,16 @@ sealed class Proof(World world, int nativeWidth)
                     var t = MetadataTokens.EntityHandle(il.ReadInt32());
                     if (t.Kind == HandleKind.MethodDefinition)
                         found.Add((MethodDefinitionHandle)t);
+                    else
+                    {
+                        // Of a generic type or method: a reference to it.
+                        try
+                        {
+                            if (world.Resolve(m, t).Def is { } d && d.M == m)
+                                found.Add(d.H);
+                        }
+                        catch (Unsupported) { }
+                    }
                     continue;
                 }
                 if (code == ILOpCode.Switch)
@@ -3176,9 +3198,14 @@ sealed class Proof(World world, int nativeWidth)
             var code = (ILOpCode)op;
             if (code == ILOpCode.Newobj)
             {
-                var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
-                if (callee.Def is not null && NewObjectNeedsCheck(callee.Def, out _))
-                    return true;
+                var token = MetadataTokens.EntityHandle(il.ReadInt32());
+                try
+                {
+                    var callee = world.Resolve(method.M, token);
+                    if (callee.Def is not null && NewObjectNeedsCheck(callee.Def, out _))
+                        return true;
+                }
+                catch (Unsupported) { }  // not known here: the rest is still read
                 continue;
             }
             if (code is ILOpCode.Call or ILOpCode.Callvirt)
@@ -3190,18 +3217,26 @@ sealed class Proof(World world, int nativeWidth)
                 catch (Unsupported) { continue; }
                 if (callee.Def is not { } c)
                     continue;
-                if (UncheckedMaker(c))
-                    return true;
-                if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
-                    return true;
+                try
+                {
+                    if (UncheckedMaker(c))
+                        return true;
+                    if (c.M == method.M && !StatedContract(c).Has && seen.Add(c.Key) && Makes(c, seen))
+                        return true;
+                }
+                catch (Unsupported) { }
                 continue;
             }
             if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
             {
                 // A function made of a union's NewX takes anything.
-                var target = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
-                if (target.Def is { } t && UncheckedMaker(t))
-                    return true;
+                var fnToken = MetadataTokens.EntityHandle(il.ReadInt32());
+                try
+                {
+                    if (world.Resolve(method.M, fnToken).Def is { } t && UncheckedMaker(t))
+                        return true;
+                }
+                catch (Unsupported) { }
                 continue;
             }
             if (code == ILOpCode.Switch)
@@ -3219,7 +3254,7 @@ sealed class Proof(World world, int nativeWidth)
     bool UncheckedMaker(MethodRef c)
     {
         var cd = c.M.R.GetMethodDefinition(c.H);
-        return FSharpUnion(DeclaringType(c)) is string union && union == DeclaringType(c) && !PublicCases(union)
+        return FSharpUnion(DeclaringType(c)) is string union && union == DeclaringType(c) && !PublicCases(union) && !StructUnion(union)
             && InvariantOf(union) is not null && c.M.R.GetString(cd.Name).StartsWith("New", StringComparison.Ordinal)
             && c.M.Has(cd.GetCustomAttributes(), "CompilationMappingAttribute");
     }
@@ -3245,11 +3280,10 @@ sealed class Proof(World world, int nativeWidth)
     // `type T = private | ...` keeps the cases to the module's own code.
     bool PublicCases(string type)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
-           && (SeenOutside(um, uh) || !FriendsRead(um))
-           && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
+           && (!FriendsRead(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
                && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
                && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)
-               && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute"));
+               && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute")));
 
     // An F# struct union: a case is a struct, made without `new` checks
     // (default(T) too), so its invariant is never taken on trust.
