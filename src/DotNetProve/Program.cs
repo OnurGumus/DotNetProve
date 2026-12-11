@@ -4651,7 +4651,7 @@ sealed class Proof(World world, int nativeWidth)
         {
             return types.All(t => world.Types.TryGetValue(t, out var d) && d is var (m, h) && !IsValueType(m, m.R.GetTypeDefinition(h))
                 && InitOnly(t) is { } ro && ro.All(x => x)
-                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type))
+                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null or "Boolean" || world.Enums.ContainsKey(f.Slot.Type))
                                               || f.Slot.Kind == 'o' && f.Slot.Type is not null && Unchangeable(f.Slot.Type, depth + 1)));
         }
         catch (Unsupported) { return false; }

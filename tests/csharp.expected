@@ -92,7 +92,7 @@ ok   Take (nint 64): proved
 ok   Take (nint 64): proved
 ok   TakeBoth (nint 64): proved
 ok   OtherPocketKept (nint 64): proved (with the contracts of Pocket::Take)
-ok   OtherWalletKept (nint 64): fails, as it must: returns false at Frames::OtherWalletKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
+ok   OtherPurseKept (nint 64): fails, as it must: returns false at Frames::OtherPurseKept when a = { Coins = 2147482640 }, b = { Coins = 0 }
 ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
 ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, which may be of a type derived from Coin
 ok   Pay (nint 64): skipped, as it must: the static constructor of Rates

@@ -562,13 +562,12 @@ class Pocket
     }
 }
 
-// One that can reach another through a static or a field: every object's
-// fields are anything after it.
-class Wallet
+// One that can reach another through a static: every object's fields are
+// anything after it. (Numbers alone in it: the static is what reaches.)
+class Purse
 {
     public int Coins;
-    public static Wallet Last;
-    public Wallet Twin;
+    public static Purse Last;
     public void Take()
     {
         Contract.Requires(Coins > 0);
@@ -577,6 +576,13 @@ class Wallet
         if (Last != null && Last != this)
             Last.Coins = 0;
     }
+}
+
+// One that can reach another through a field.
+class Wallet
+{
+    public int Coins;
+    public Wallet Twin;
     public void TakeBoth()
     {
         Contract.Requires(Coins > 0);
@@ -598,10 +604,10 @@ static class Frames
         return b.Coins == b0;
     }
 
-    // Take can reach Wallet.Last, a static, which may be b: b's coins may
+    // Take can reach Purse.Last, a static, which may be b: b's coins may
     // change, so the spec must fail.
     [ProveFails("returns false")]
-    static bool OtherWalletKept(Wallet a, Wallet b)
+    static bool OtherPurseKept(Purse a, Purse b)
     {
         Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
         int b0 = b.Coins;
