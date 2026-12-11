@@ -95,6 +95,20 @@ struct Sq : IShape { public int W; }
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
 
+// A constructor that calls a method with a Requires: what it passes isn't
+// checked (no one proves the constructor), so nothing is taken from it.
+static class Mth
+{
+    public static int Abs(int x)
+    {
+        Contract.Requires(x != int.MinValue);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return x < 0 ? -x : x;
+    }
+}
+sealed class AbsBox { public readonly int V; public AbsBox(int x) { V = Mth.Abs(x); } }
+sealed class AbsHolder { public AbsBox B; }
+
 // A thread-static field: its static constructor sets it on one thread.
 static class PerThread { [ThreadStatic] static int s_count = 5; public static int Count => s_count; }
 
@@ -191,6 +205,9 @@ static class Unions
         Sq q = (Sq)s;
         return q.W == q.W;
     }
+
+    [ProveFails("returns false")]
+    static bool AbsNonNegative(AbsHolder h) => h?.B is null || h.B.V >= 0;
 
     [ProveFails("skipped: the static constructor of PerThread")]
     static bool CountIsFive() => PerThread.Count == 5;

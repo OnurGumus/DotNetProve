@@ -1214,7 +1214,7 @@ sealed class Proof(World world, int nativeWidth)
         // A closure's body proved on its own (it makes a checked object)
         // would take what it captured as anything: the code that made it
         // knew more. It is reported, with the way out.
-        if (FunctionBody(self) && Captures(self) && !Contracts(self).Has)
+        if ((FunctionBody(self) || LocalFunction(self)) && Captures(self) && !Contracts(self).Has)
             throw new Unsupported("a closure that makes a checked object from what it captured (call a factory with a contract instead)");
         bool contracted = Contracts(self).Has;
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
@@ -2232,7 +2232,14 @@ sealed class Proof(World world, int nativeWidth)
     {
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
-        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute"))
+        // Its constructors carry [CompilerFeatureRequired], so a compiler
+        // that doesn't know `closed` (F#'s, VB's, an older C#) can't call
+        // them; one that a derived class could call without it opens it.
+        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
+            && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
+                && (m.R.GetString(cd.Name) != ".ctor"
+                    || (cd.Attributes & MethodAttributes.MemberAccessMask) is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem)
+                    || m.Has(cd.GetCustomAttributes(), "System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute"))))
             return true;
         // Seen from outside its assembly: it and every type it is nested in
         // public.
@@ -2716,7 +2723,7 @@ sealed class Proof(World world, int nativeWidth)
             foreach (int k in made)
             {
                 _staticObjects.Remove(k);
-                _regions[k] = _regions[k] with { PreExisting = false };
+                _regions[k] = _regions[k] with { PreExisting = false, IsObject = false };
             }
         return values;
     }
@@ -3070,6 +3077,14 @@ sealed class Proof(World world, int nativeWidth)
             th = td.GetDeclaringType();
         }
         return true;
+    }
+
+    // C#'s local function (<M>g__Local|0_0): made into a function, it is
+    // proved as a lambda's body is.
+    static bool LocalFunction(MethodRef method)
+    {
+        string name = method.M.R.GetString(method.M.R.GetMethodDefinition(method.H).Name);
+        return name.StartsWith('<') && name.Contains(">g__", StringComparison.Ordinal);
     }
 
     // Whether the method's type holds what a closure captured (instance
@@ -3842,7 +3857,9 @@ sealed class Proof(World world, int nativeWidth)
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
-        if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
+        if (f.Pass?.CallSite is not null && st.Path.K != false && c.K != true && _constructing > 0)
+            _quietDoubts++;  // a replay may not narrow on what no one checked
+        else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));
         st.Path = _s.And(st.Path, c);
     }
@@ -4034,7 +4051,9 @@ sealed class Proof(World world, int nativeWidth)
                 else if (pass.CallSite is not null)
                 {
                     // Checked where it is called, against what the caller knows.
-                    if (st.Path.K != false && c.K != true)
+                    if (st.Path.K != false && c.K != true && _constructing > 0)
+                        _quietDoubts++;  // a replay: what the caller passes isn't checked
+                    else if (st.Path.K != false && c.K != true)
                         if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
                             _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
                     // Reported once: the Requires after it may rely on it,
@@ -4099,7 +4118,9 @@ sealed class Proof(World world, int nativeWidth)
                 string message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
                 string check = f.Pass?.Invariant ?? throw new Unsupported("Contract.Invariant outside a [ContractInvariantMethod] method");
-                if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
+                if (check.Length > 0 && _constructing > 0 && st.Path.K != false && c.K != true)
+                    _quietDoubts++;
+                else if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
                     _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where,
                         f.Pass.CallSiteMethod ?? f.Method, f.Pass.CallSiteMethod is null ? pc : f.Pass.CallSitePc));
                 st.Path = _s.And(st.Path, c);

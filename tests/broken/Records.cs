@@ -32,6 +32,13 @@ public sealed record Interval
         Contract.Requires(lo <= hi);
         return () => new Interval(lo, hi);
     }
+    // The same with a local function made into a function.
+    public static System.Func<Interval> LazyLocal(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        Interval Make() => new Interval(lo, hi);
+        return Make;
+    }
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
