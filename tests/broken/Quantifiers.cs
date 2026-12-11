@@ -47,8 +47,10 @@ public static class QuantifierTraps
 }
 
 // A local function that changes a captured variable, called through its
-// contract on the lambda's closure: refused (its writes to the closure
-// aren't followed). The ForAll's lambda makes the closure a class.
+// contract on the lambda's closure: refused, today already where the call
+// is made on the closure (a call on something not an object). Invoke's own
+// refusal of closures passed to a contracted call can't be reached yet: a
+// delegate can't be an argument.
 public static class ClosureWrites
 {
     [Prove]

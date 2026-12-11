@@ -115,9 +115,6 @@ ok   .ctor (nint 64): proved
 ok   Dec (nint 64): fails, as it must: breaks the invariant of Ticker (IL_000c) at Ticker::Dec when this = { N = 0 }
 ok   .ctor (nint 64): proved
 ok   Take (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   Log (nint 64): proved
-ok   Touch (nint 64): proved (with the contracts of Dial::Log)
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)

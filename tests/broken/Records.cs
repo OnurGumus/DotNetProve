@@ -59,3 +59,16 @@ public sealed class Gauge
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
 
+
+// A false failure, kept on purpose (#24): Touch returns an argument after a
+// contracted call that writes other memory, which havocs the Dial too, so
+// its invariant can't be shown again. Correct, but reported.
+public sealed class Dial
+{
+    public int N { get; private set; }
+    public Dial() { N = 0; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+    public static void Log(int[] a) { Contract.Requires(a != null && a.Length > 0); a[0] = 1; }
+    public static Dial Touch(Dial d, int[] a) { Contract.Requires(d != null && a != null && a.Length > 0); Log(a); return d; }
+}

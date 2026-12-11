@@ -16,5 +16,8 @@ FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
 ok   .ctor (nint 64): proved
 FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gauge::Drain when g = { N = 0 }
+ok   .ctor (nint 64): proved
+ok   Log (nint 64): proved
+FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 exit 1

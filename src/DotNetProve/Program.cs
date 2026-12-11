@@ -799,7 +799,6 @@ sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes);
 sealed class Closure
 {
     public readonly Dictionary<string, Val> Fields = new();
-    public string Type;  // the closure class
 }
 
 // A delegate (a lambda): the method it calls and its target (the closure
@@ -1430,18 +1429,17 @@ sealed class Proof(World world, int nativeWidth)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
             // invariant (Invoke): one it made must, and so must an argument
-            // when the method itself changes objects of that type (a field
-            // store, or a call to one of the type's methods that doesn't keep
-            // its invariant; its invariant was assumed at entry). A call that
-            // only havocs memory doesn't count: the type's own methods keep
-            // the invariant, and checking after the havoc would fail.
+            // when the method may write memory (it may have changed it; its
+            // invariant was assumed at entry). A contracted call that writes
+            // other memory havocs the argument too, so a correct method can
+            // fail here (#24): a false failure, not a false proof.
             // One read from a field isn't checked: its invariant isn't
             // assumed when it is read, so correct getters would fail (a
             // method that changes such an object and returns it is a gap,
             // #24).
             if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
                 && (ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting)
-                    || ChangesObjectsOf(self, sig.ReturnType) && ObjectRegions(ret.Value).Any(k => args.Any(a => a is not null && ObjectRegions(a).Contains(k))))
+                    || WritesMemory(self) && ObjectRegions(ret.Value).Any(k => args.Any(a => a is not null && ObjectRegions(a).Contains(k))))
                 // `this` returned is checked by `keeps` already, once.
                 && !(keeps && args[0].Ref is { } self0 && ObjectRegions(ret.Value).All(k => k == self0.Mem)))
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
@@ -1954,16 +1952,19 @@ sealed class Proof(World world, int nativeWidth)
 
     // A delegate type's constructor (Object, IntPtr): of a type that derives
     // from MulticastDelegate, not any class with that signature.
-    bool IsDelegateCtor(string key)
+    bool IsDelegateCtor(string key, bool strict = false)
     {
         if (!key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
             return false;
         // A type not read (the BCL's Func or Predicate when no CoreLib is,
-        // in --raw): only the BCL's own delegate names.
+        // in --raw): taken as a delegate where one is made (a constructor
+        // given no ldftn pointer is refused there anyway); in the memory
+        // analysis (strict) only the BCL's own delegate names, the rest may
+        // write.
         string type = OpenName(key[..key.LastIndexOf("::", StringComparison.Ordinal)]);
         if (!world.Types.TryGetValue(type, out var def))
-            return type.StartsWith("System.Func`", StringComparison.Ordinal) || type.StartsWith("System.Action", StringComparison.Ordinal)
-                || type is "System.Predicate`1" or "System.Comparison`1" or "System.Converter`2";
+            return !strict || type.StartsWith("System.Func`", StringComparison.Ordinal) || type.StartsWith("System.Action", StringComparison.Ordinal)
+                || type is "System.Predicate`1" or "System.Comparison`1" or "System.Converter`2" or "System.EventHandler" or "System.EventHandler`1";
         return def is var (dm, dh)
             && dm.R.GetTypeDefinition(dh).BaseType is { IsNil: false } bt && dm.TypeName(bt) == "System.MulticastDelegate";
     }
@@ -2222,92 +2223,6 @@ sealed class Proof(World world, int nativeWidth)
                     all = false;
         }
         return _closureModelled[type] = all;
-    }
-
-    // Whether the method's own code changes objects of this type: a field of
-    // it stored (or its address taken), or a call to a method of the type
-    // that doesn't keep its invariant (private or static) and changes them
-    // in turn. (Other code reaches them only through members that keep it.)
-    bool ChangesObjectsOf(MethodRef method, string type, HashSet<MethodRef> seen = null)
-    {
-        seen ??= [];
-        if (!seen.Add(method))
-            return false;
-        Module m = method.M;
-        var md = m.R.GetMethodDefinition(method.H);
-        if (md.RelativeVirtualAddress == 0)
-            return true;
-        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
-        while (il.RemainingBytes > 0)
-        {
-            int op = il.ReadByte();
-            if (op == 0xFE)
-                op = 0xFE00 | il.ReadByte();
-            var code = (ILOpCode)op;
-            if (code is ILOpCode.Stfld or ILOpCode.Ldflda)
-            {
-                string f = FieldName(m, il.ReadInt32());
-                if (f.StartsWith(type + "::", StringComparison.Ordinal))
-                    return true;
-            }
-            else if (code is ILOpCode.Call or ILOpCode.Callvirt)
-            {
-                Callee c;
-                try { c = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())); }
-                catch (Unsupported) { return true; }
-                if (c.Def is { } d && DeclaringType(d) == type
-                    && (IsPrivate(d) || d.M.R.GetMethodDefinition(d.H).Attributes.HasFlag(MethodAttributes.Static))
-                    && ChangesObjectsOf(d, type, seen))
-                    return true;
-            }
-            else if (code == ILOpCode.Switch)
-                il.Offset += 4 * il.ReadInt32();
-            else
-                il.Offset += OperandSize(code);
-        }
-        return false;
-    }
-
-    // Whether a method of a closure class (a lambda's or local function's
-    // body) stores to a field of this closure type: one that changes a
-    // captured variable. Unknown (a type not read) counts as yes.
-    readonly Dictionary<string, bool> _closureWritten = new();
-    bool ClosureWritten(string type)
-    {
-        if (type is null || !world.Types.TryGetValue(OpenName(type), out var def) || def is not var (m, _))
-            return true;
-        if (_closureWritten.TryGetValue(type, out bool known))
-            return known;
-        bool written = false;
-        foreach (var th in m.R.TypeDefinitions)
-        {
-            if (written || !IsClosureType(m.TypeName(th)))
-                continue;
-            foreach (var mh in m.R.GetTypeDefinition(th).GetMethods())
-            {
-                var md = m.R.GetMethodDefinition(mh);
-                if (md.RelativeVirtualAddress == 0 || m.R.GetString(md.Name) == ".ctor")
-                    continue;
-                var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
-                while (il.RemainingBytes > 0 && !written)
-                {
-                    int op = il.ReadByte();
-                    if (op == 0xFE)
-                        op = 0xFE00 | il.ReadByte();
-                    var code = (ILOpCode)op;
-                    if (code is ILOpCode.Stfld or ILOpCode.Ldflda)
-                    {
-                        string f = FieldName(m, il.ReadInt32());
-                        written = f.StartsWith(type + "::", StringComparison.Ordinal);
-                    }
-                    else if (code == ILOpCode.Switch)
-                        il.Offset += 4 * il.ReadInt32();
-                    else
-                        il.Offset += OperandSize(code);
-                }
-            }
-        }
-        return _closureWritten[type] = written;
     }
 
     bool PlainClosureCtor(MethodRef ctor)
@@ -3110,7 +3025,7 @@ sealed class Proof(World world, int nativeWidth)
                             continue;
                         // A lambda's closure and its delegate: no memory.
                         if (code == ILOpCode.Newobj && (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def))
-                                                        || IsDelegateCtor(callee.Key)))
+                                                        || IsDelegateCtor(callee.Key, strict: true)))
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
@@ -4308,13 +4223,13 @@ sealed class Proof(World world, int nativeWidth)
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
                 // block after (Ensures).
-                // A closure (or a delegate on one) given to it, of a type
-                // some lambda or local function writes: what it does to the
-                // captured variables isn't followed (they are values here,
-                // not memory a havoc would reach), so refused. One only read
-                // (most; F#'s mutables are ref cells, memory) is fine.
-                if (cargs.Any(a => (a?.Clo ?? a?.Del?.Target?.Clo) is { } clo && ClosureWritten(clo.Type)))
-                    throw new Unsupported($"a lambda's captured variables, which a lambda changes, passed to {Short(callee.Key)}, which has a contract");
+                // A closure (or a delegate on one) given to it: what it does to
+                // the captured variables isn't followed (they are values here,
+                // not memory a havoc would reach), so refused. (Telling the
+                // closures no lambda writes apart misses nested and generic
+                // display classes; a delegate can't be an argument yet anyway.)
+                if (cargs.Any(a => a?.Clo is not null || a?.Del?.Target?.Clo is not null))
+                    throw new Unsupported($"a lambda's captured variables passed to {Short(callee.Key)}, which has a contract");
                 Relies.Add(callee.Def);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
@@ -4752,7 +4667,7 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
-                    var closure = new Val("closure", 0, null, Clo: new() { Type = DeclaringType(callee.Def) });
+                    var closure = new Val("closure", 0, null, Clo: new());
                     if (callee.Sig.ParameterTypes.Length > 0)
                     {
                         var fargs = PopArgs(callee, [], 1);
