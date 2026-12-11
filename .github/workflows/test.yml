@@ -69,11 +69,15 @@ jobs:
           XML
           dotnet tool install --tool-path tool --configfile local.config DotNetProve --version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)"
       - run: dotnet build tests/csharp -c Release -o specs
+      # By name on PATH, as a user runs it. PowerShell, because the Windows
+      # shim is dotnet-prove.cmd, which Git Bash can't run by name.
       - name: prove with the bundled z3
+        shell: pwsh
         run: |
-          if command -v z3; then echo "z3 is on PATH: this job must not use it"; exit 1; fi
-          ls tool
-          # By name on PATH, as a user runs it: Git Bash finds dotnet-prove.exe.
-          export PATH="$PWD/tool:$PATH"
-          dotnet-prove specs/Specs.dll --only ClampInRange
-          dotnet-prove specs/Specs.dll --only DiscountNeverExceedsTotal
+          if (Get-Command z3 -ErrorAction SilentlyContinue) { "z3 is on PATH: this job must not use it"; exit 1 }
+          Get-ChildItem tool | Select-Object -ExpandProperty Name
+          $env:PATH = (Join-Path $PWD tool) + [IO.Path]::PathSeparator + $env:PATH
+          foreach ($spec in 'ClampInRange', 'DiscountNeverExceedsTotal') {
+            dotnet-prove specs/Specs.dll --only $spec
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
