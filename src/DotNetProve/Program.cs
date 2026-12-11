@@ -1972,10 +1972,23 @@ sealed class Proof(World world, int nativeWidth)
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Stelem or ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
                         or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 or ILOpCode.Stelem_r4 or ILOpCode.Stelem_r8
-                        or ILOpCode.Stelem_ref or ILOpCode.Stfld or ILOpCode.Callvirt or ILOpCode.Calli
+                        or ILOpCode.Stelem_ref or ILOpCode.Stfld or ILOpCode.Calli
                         or ILOpCode.Initobj or ILOpCode.Cpobj:
                         writes = true;
                         continue;
+                    case ILOpCode.Callvirt:
+                    {
+                        // C# calls every instance method with callvirt (for
+                        // its null check): one no override can replace is
+                        // followed like a call.
+                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        var cd = callee.Def is null ? default : callee.Def.M.R.GetMethodDefinition(callee.Def.H);
+                        bool fixedTarget = callee.Def is not null
+                            && ((cd.Attributes & MethodAttributes.Virtual) == 0 || (cd.Attributes & MethodAttributes.Final) != 0
+                                || (callee.Def.M.R.GetTypeDefinition(cd.GetDeclaringType()).Attributes & TypeAttributes.Sealed) != 0);
+                        writes = !fixedTarget || WritesMemory(callee.Def, depth + 1);
+                        continue;
+                    }
                     case ILOpCode.Call or ILOpCode.Newobj:
                     {
                         // A constructor writes its new object, which is no
