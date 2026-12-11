@@ -42,7 +42,8 @@ dotnet run -c Release --project src/DotNetProve -- path/to/bin/Release/net10.0/M
 
 A spec is a static method marked `[Prove]` that returns `bool`; it must be true for every input.
 `Prove.Assume(c)` limits the inputs, and `[ProveFails]` marks a spec that must fail, which checks the
-checker. Every method in the specs assembly that has a contract is proved too.
+checker. `[ProveFails("skipped: ...")]` marks one the checker can't decide: it must be skipped for
+that reason, never proved. Every method in the specs assembly that has a contract is proved too.
 
 Contracts are `System.Diagnostics.Contracts`. `Contract.Requires`/`Ensures` are
 `[Conditional("CONTRACTS_FULL")]`, so define that symbol in the project you prove; builds without it
@@ -78,8 +79,10 @@ static bool DiscountNeverExceedsTotal(int total, Tier t)
 static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
 ```
 
-Write `o is not null` rather than `o != null` for a record: `!=` runs the record's generated equality,
-which the prover can't yet see through (issue #3).
+`o != null` on a record is a null test when the record is sealed (or internal, a closed hierarchy),
+has no static constructor, and its equality is the generated one along its whole base chain; with an
+`Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
+as the compiler's.
 
 #### Classes and object invariants (C#)
 

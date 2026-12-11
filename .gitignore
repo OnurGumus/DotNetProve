@@ -4,3 +4,4 @@ out/
 *.nupkg
 .vs/
 .idea/
+*.orig

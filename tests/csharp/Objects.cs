@@ -1,0 +1,550 @@
+// Objects: calls that can't be overridden, records compared with null,
+// virtual slots, contract results and references compared.
+
+using System.Diagnostics.Contracts;
+
+public class Node { public int Tag; }
+public sealed class Chain : Node { public Chain N; public Node Any; }
+
+public sealed record Basket(int Total, bool Coupon);
+
+// A record whose fields hold objects: its == with null is still only a
+// null test, which writes nothing.
+public sealed record Parcel(Link Item);
+
+// A field whose Equals writes: a record's == of two non-null ones runs it.
+public sealed class Clicker
+{
+    public int N;
+    public override bool Equals(object o) { N++; return false; }
+    public override int GetHashCode() => 0;
+}
+
+public sealed record Wrap(Clicker X);
+
+// A record named like its operator: `!=` is still not `==`.
+public sealed record op_EqualityRecord(int X);
+
+// The interface reaches GetBase.Get: GetHider's protected `new virtual`
+// method implements nothing.
+internal interface IGet
+{
+    int Get();
+}
+
+public class GetBase : IGet
+{
+    internal GetBase() { }
+    public virtual int Get() => 1;
+}
+
+internal class GetHider : GetBase, IGet
+{
+    internal GetHider() { }
+    protected new virtual int Get() => 2;
+}
+
+// Covariant: a VC, an IOut<string>, is an IOut<object> too.
+public interface IOut<out T>
+{
+    T Get();
+}
+
+public abstract class VBase
+{
+    internal VBase() { }
+}
+
+public sealed class VC : VBase, IOut<string>
+{
+    public string Get() => null;
+}
+
+// IM on a CM runs BM's explicit IM.M, not AM's public M: the base that
+// lists the interface maps it explicitly before any method by name.
+internal interface IM
+{
+    int M();
+}
+
+public class AM
+{
+    internal AM() { }
+    public virtual int M() => 1;
+}
+
+internal abstract class BM : AM, IM
+{
+    int IM.M() => 2;
+}
+
+internal sealed class CM : BM, IM
+{
+}
+
+// An override below a generic base: GC's F, through GB<int>.
+public class GA
+{
+    public virtual int F() => 1;
+}
+
+public class GB<T> : GA
+{
+}
+
+public sealed class GC : GB<int>
+{
+    public override int F() => 3;
+}
+
+// A record with a static constructor, which runs before its == and may
+// throw: not taken as a null test.
+public sealed record Counted(int X)
+{
+    public static readonly int Start = System.Environment.TickCount;
+}
+
+// Its own Equals says a null is equal: == runs it, so != null isn't a
+// null test.
+public sealed record Odd(int X)
+{
+    public bool Equals(Odd other) => true;
+    public override int GetHashCode() => X;
+}
+
+// A base record's own Equals runs too: Tagged's generated one calls it.
+public record Tag(int X)
+{
+    public virtual bool Equals(Tag other) => true;
+    public override int GetHashCode() => X;
+}
+
+public sealed record Tagged(int Y) : Tag(0);
+
+// A struct can implement an internal interface too: a call through it may
+// run the struct's method, which writes.
+public sealed class Tally
+{
+    public int N;
+}
+
+internal interface IBump
+{
+    void Bump(Tally t);
+}
+
+public sealed class Quiet : IBump
+{
+    void IBump.Bump(Tally t) { }
+}
+
+// IStep reaches StepA.Step: StepB's `new virtual` method has a slot of its
+// own, which the interface doesn't map.
+internal interface IStep
+{
+    void Step(Tally t);
+}
+
+public abstract class StepA : IStep
+{
+    internal StepA() { }
+    public virtual void Step(Tally t) => t.N++;
+}
+
+internal class StepB : StepA
+{
+    internal StepB() { }
+    public new virtual void Step(Tally t) { }
+}
+
+// A closed hierarchy whose classes' names another assembly read may also
+// define (tests/run.sh doesn't, a check by hand did).
+public abstract class Hitter
+{
+    internal Hitter() { }
+    internal abstract void Hit(Tally t);
+}
+
+public sealed class Clash : Hitter
+{
+    internal override void Hit(Tally t) => t.N++;
+}
+
+public sealed class Calm : Hitter
+{
+    internal override void Hit(Tally t) { }
+}
+
+public struct Noisy : IBump
+{
+    void IBump.Bump(Tally t) => t.N++;
+}
+
+// Covariant returns: Maker3's Make overrides Maker2's, which fills
+// Maker's slot.
+public class Maker
+{
+    internal Maker() { }
+    public virtual Maker Make() => new Maker();
+    public virtual int Id => 1;
+}
+
+public class Maker2 : Maker
+{
+    internal Maker2() { }
+    public override Maker2 Make() => new Maker2();
+    public override int Id => 2;
+}
+
+public sealed class Maker3 : Maker2
+{
+    public override Maker2 Make() => new Maker3();
+    public override int Id => 3;
+}
+
+public sealed class Cell
+{
+    public int V;
+    public Cell(int v) => V = v;
+    public int P => V;
+}
+
+public sealed class Link
+{
+    public int Value;
+    public Link Next;
+}
+
+public sealed class Square
+{
+    public int Side;
+}
+
+// Closed: only this assembly can derive from it.
+public abstract class Figure
+{
+    internal Figure() { }
+    public abstract int Corners();
+}
+
+public sealed class Rect : Figure
+{
+    public override int Corners() => 4;
+}
+
+public sealed class Dot : Figure
+{
+    public override int Corners() => 0;
+}
+
+public sealed class Frame
+{
+    public Figure Content;
+}
+
+// A `new virtual` method starts a slot of its own.
+public class Speaker
+{
+    internal Speaker() { }
+    public virtual int Say() => 1;
+}
+
+public class Loud : Speaker
+{
+    internal Loud() { }
+    public new virtual int Say() => 2;
+}
+
+public sealed class Louder : Loud
+{
+    public override int Say() => 3;
+}
+
+// Open: another assembly may derive from either.
+public class Vehicle
+{
+    public int Wheels;
+}
+
+public class Car : Vehicle { }
+
+public static class Objects
+{
+    // A record's `o != null` only reads, so what the caller knows of o
+    // survives the call.
+    static int BasketDiscount(Basket o)
+    {
+        Contract.Requires(o != null && o.Total >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        Contract.Ensures(Contract.Result<int>() <= o.Total);
+        return o.Total / 10;
+    }
+
+    [Prove]
+    static bool BasketDiscountAtMostTotal(Basket o)
+    {
+        if (o == null || o.Total < 0)
+            return true;
+        int total = o.Total;
+        return BasketDiscount(o) <= total;
+    }
+
+    [ProveFails("returns false")]
+    static bool OddNeIsNullTest(Odd o) => (o != null) == (o is not null);
+
+    // Tagged != null runs Tag's Equals, which says null is equal: not a
+    // null test, so the generated code runs (and its comparer is skipped).
+    [ProveFails("skipped: a member of a generic type")]
+    static bool TaggedNeIsNullTest(Tagged t) => (t != null) == (t is not null);
+
+    // Its own proof can't tell which Bump runs.
+    [ProveFails("skipped: a virtual call to IBump::Bump")]
+    static void BumpThrough(IBump b, Tally t)
+    {
+        Contract.Requires(b != null && t != null);
+        b.Bump(t);
+    }
+
+    // Quiet doesn't write, but Noisy may be the one passed.
+    [ProveFails("returns false")]
+    static bool TallyKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        BumpThrough(new Quiet(), t);
+        return t.N == n;
+    }
+
+    [Prove]
+    static bool CovariantSlot() => ((Maker)new Maker3()).Make().Id == 3;
+
+    // A property on a sealed class is called with callvirt: it only reads.
+    static int GetP(Cell c)
+    {
+        Contract.Requires(c != null);
+        Contract.Ensures(Contract.Result<int>() == c.V);
+        return c.P;
+    }
+
+    [Prove]
+    static bool NewCell(int v) => GetP(new Cell(v)) == v;
+
+    // A virtual call on a closed hierarchy runs one of its overrides, and
+    // none of them writes.
+    static int CornersOf(Figure f)
+    {
+        Contract.Requires(f != null);
+        return f.Corners();
+    }
+
+    [Prove]
+    static bool CornersKeepsContent(Frame b)
+    {
+        if (b == null || b.Content == null)
+            return true;
+        Figure c = b.Content;
+        CornersOf(c);
+        return b.Content == c;
+    }
+
+    [Prove]
+    static bool BaseSlot() => ((Speaker)new Louder()).Say() == 1;
+
+    [Prove]
+    static bool NewSlot() => ((Loud)new Louder()).Say() == 3;
+
+    // A Vehicle may be a Car, or a class derived from it the proof can't see.
+    [ProveFails("skipped: a type test (Car)")]
+    static bool NotACar(Vehicle v) => v is not Car;
+
+    // A field holding a Link can't hold the Square: a comparison knows it.
+    [Prove]
+    static bool NextIsNotASquare(Link a, Square s) => a == null || s == null || (object)a.Next != s;
+
+    // A contract's result can be an object the caller made and passed it.
+    static Link Same(Link a)
+    {
+        Contract.Requires(a != null);
+        Contract.Ensures(Contract.Result<Link>() == a);
+        return a;
+    }
+
+    [Prove]
+    static bool SameOfNew()
+    {
+        var x = new Link { Value = 3 };
+        return Same(x).Value == 3;
+    }
+
+    [ProveFails("returns false")]
+    static bool SameOfNewWrong()
+    {
+        var x = new Link { Value = 3 };
+        return Same(x).Value == 1;
+    }
+
+    // A contract's result is never an object the caller made and kept.
+    static Link Fresh()
+    {
+        Contract.Ensures(Contract.Result<Link>() != null);
+        return new Link();
+    }
+
+    [Prove]
+    static bool FreshIsNotKept()
+    {
+        var x = new Link { Value = 3 };
+        var r = Fresh();
+        r.Value = 5;
+        return x.Value == 3;
+    }
+
+    // The fifth Chain is past the pool: read again through a Node field it
+    // is still one that may be none of the first four.
+    [ProveFails("returns false")]
+    static bool FifthReadAsNode(Chain a)
+    {
+        if (a?.N?.N?.N?.N is not { } e || e.N is not { } f)
+            return true;
+        Chain b = a.N, c = b.N, d = c.N;
+        a.Any = f;
+        Node g = a.Any;
+        return g == a || g == b || g == c || g == d || g == e;
+    }
+
+    static void StepThrough(IStep s, Tally t)
+    {
+        Contract.Requires(s != null && t != null);
+        s.Step(t);
+    }
+
+    // The only IStep is a StepB, whose Step through IStep is StepA's.
+    [ProveFails("returns false")]
+    static bool StepKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        StepThrough(new StepB(), t);
+        return t.N == n;
+    }
+
+    static void HitOf(Hitter h, Tally t)
+    {
+        Contract.Requires(h != null && t != null);
+        h.Hit(t);
+    }
+
+    // A Clash writes.
+    [ProveFails("returns false")]
+    static bool HitKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        HitOf(new Clash(), t);
+        return t.N == n;
+    }
+
+    static int Weigh(Parcel p)
+    {
+        Contract.Requires(p != null);
+        return 1;
+    }
+
+    // Weigh writes nothing: the link keeps its value.
+    [Prove]
+    static bool WeighKeepsLink(Link l)
+    {
+        if (l == null)
+            return true;
+        int v = l.Value;
+        Weigh(new Parcel(l));
+        return l.Value == v;
+    }
+
+    [ProveFails("skipped: the static constructor of Counted")]
+    static bool CountedNullTest(Counted c) => (c == null) == (c is null);
+
+    // `a == (c ? null : b)`: null only on one way to the call. Its own
+    // proof stops at the record's EqualityContract (typeof).
+    [ProveFails("skipped: IL Ldtoken")]
+    static bool SameWrap(Wrap a, Wrap b, bool c)
+    {
+        Contract.Requires(a != null && b != null);
+        return a == (c ? null : b);
+    }
+
+    [ProveFails("returns false")]
+    static bool SameKeepsClicks(Wrap a, Wrap b)
+    {
+        if (a == null || b == null || a.X is not { } x || b.X == null)
+            return true;
+        int n = x.N;
+        SameWrap(a, b, false);
+        return x.N == n;
+    }
+
+    [Prove]
+    static bool NamedLikeOperator(op_EqualityRecord r) => (r != null) == (r is not null);
+
+    [Prove]
+    static bool HiddenIsNotTheInterfaces() => ((IGet)new GetHider()).Get() == 1;
+
+    // Its Ensures reads the sixth Chain, past the pool.
+    [ProveFails("reaches more Chain objects")]
+    static int SixthTag(Chain a)
+    {
+        Contract.Requires(a?.N?.N?.N?.N?.N != null);
+        Contract.Ensures(Contract.Result<int>() == a.N.N.N.N.N.Tag);
+        return a.N.N.N.N.N.Tag;
+    }
+
+    // Five Chains with tags 0 to 4, so five different ones: the sixth may be
+    // a new one, of any tag. Not the caller's to prove from what the pool
+    // models.
+    [ProveFails("reaches more Chain objects")]
+    static bool SixthIsOneOfFive(Chain a)
+    {
+        if (a?.N?.N?.N?.N?.N is not { } f)
+            return true;
+        Chain b = a.N, c = b.N, d = c.N, e = d.N;
+        if (a.Tag != 0 || b.Tag != 1 || c.Tag != 2 || d.Tag != 3 || e.Tag != 4)
+            return true;
+        return SixthTag(a) < 5;
+    }
+
+    // Variance isn't modelled: the type test can't say no.
+    [ProveFails("skipped: a type test (IOut")]
+    static bool NotAnOutOfObject(VBase b) => b is not IOut<object>;
+
+    [Prove]
+    static bool ExplicitInBase() => ((IM)new CM()).M() == 2;
+
+    // `null != p`: null loaded first, still only a null test.
+    static int WeighReversed(Parcel p)
+    {
+        Contract.Requires(null != p);
+        return 1;
+    }
+
+    [Prove]
+    static bool WeighReversedKeepsLink(Link l)
+    {
+        if (l == null)
+            return true;
+        int v = l.Value;
+        WeighReversed(new Parcel(l));
+        return l.Value == v;
+    }
+
+    // Override finds GC.F, but an object with a generic base isn't laid
+    // out yet.
+    [ProveFails("skipped: a value of type GB`1<Int32>")]
+    static bool OverrideBelowGenericBase() => ((GA)new GC()).F() == 3;
+
+    // A Link implements no IOut<...>: it isn't one, variance or not.
+    [Prove]
+    static bool LinkIsNoOut(Link l) => (object)l is not IOut<object>;
+}
