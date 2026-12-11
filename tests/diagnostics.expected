@@ -1,0 +1,16 @@
+FAIL Add (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Add when n = 2144337920 (0x7FD00000), this = { Count = 3759104 }
+tests/diagnostics/Failures.cs(15,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Add when n = 2144337920 (0x7FD00000), this = { Count = 3759104 }
+FAIL Sub (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Sub when n = 131074 (0x20002), this = { Count = 131070 }
+tests/diagnostics/Failures.cs(15,9): error PROVE001: Sub (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Sub when n = 131074 (0x20002), this = { Count = 131070 }
+ok   .ctor (nint 64): proved
+FAIL Half (nint 64): breaks its Ensures (IL_0016) at D::Half when x = 1440954945 (0x55E33A41)
+tests/diagnostics/Failures.cs(36,9): error PROVE001: Half (nint 64): breaks its Ensures (IL_0016) at D::Half when x = 1440954945 (0x55E33A41)
+FAIL CallsBadly (nint 64): breaks the Requires of D::Half at D::CallsBadly IL_0003 when x = 0 (0x0)
+       returns false at D::CallsBadly when x = 1 (0x1)
+tests/diagnostics/Failures.cs(41,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half at D::CallsBadly IL_0003 when x = 0 (0x0)
+tests/diagnostics/Failures.cs(41,38): error PROVE001: CallsBadly (nint 64): returns false at D::CallsBadly when x = 1 (0x1)
+FAIL Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
+tests/diagnostics/Failures.cs(46,9): error PROVE001: Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
+FAIL Skipped (nint 64): skipped: a value of type Double
+tests/diagnostics/Failures.cs(51,38): error PROVE001: Skipped (nint 64): skipped: a value of type Double
+exit 1

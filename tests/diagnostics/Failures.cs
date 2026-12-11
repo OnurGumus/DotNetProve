@@ -1,0 +1,52 @@
+// Specs that fail in each way the report places at a source line, for
+// --report msbuild: an invariant, an Ensures, a Requires at a call site, a
+// return, a skip.
+
+using System;
+using System.Diagnostics.Contracts;
+
+public sealed class Counter
+{
+    public int Count { get; private set; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant()
+    {
+        Contract.Invariant(Count >= 0);
+    }
+
+    public void Add(int n)
+    {
+        Contract.Requires(n > 0);
+        Count += n;
+    }
+
+    public void Sub(int n)
+    {
+        Contract.Requires(n > 0);
+        Count -= n;
+    }
+}
+
+public static class D
+{
+    public static int Half(int x)
+    {
+        Contract.Requires(x >= 0);
+        Contract.Ensures(Contract.Result<int>() * 2 == x);
+        return x / 2;
+    }
+
+    [Prove]
+    static bool CallsBadly(int x) => Half(x - 1) >= 0;
+
+    [Prove]
+    static bool Wrong(int a)
+    {
+        int b = a + 1;
+        return b > a;
+    }
+
+    [Prove]
+    static bool Skipped(double d) => d == d;
+}
