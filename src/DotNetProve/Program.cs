@@ -2053,10 +2053,13 @@ sealed class Proof(World world, int nativeWidth)
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
     // path on which they hold; a null obj has none to hold.
-    Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where)
+    // A check before a call (atMethod set) is reported at the call: the
+    // caller passed an object that doesn't hold it.
+    Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where,
+        MethodRef atMethod = null, int atPc = -1)
     {
         Cond isNull = obj.Null ?? Cond.False;
-        var pass = new Pass { Invariant = check ?? "", Where = where };
+        var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
         Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
@@ -2591,7 +2594,8 @@ sealed class Proof(World world, int nativeWidth)
                 Cond c = _s.NonZero(Pop());
                 string check = f.Pass?.Invariant ?? throw new Unsupported("Contract.Invariant outside a [ContractInvariantMethod] method");
                 if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
-                    _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where, f.Method, pc));
+                    _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where,
+                        f.Pass.CallSiteMethod ?? f.Method, f.Pass.CallSiteMethod is null ? pc : f.Pass.CallSitePc));
                 st.Path = _s.And(st.Path, c);
                 return true;
             }
@@ -3459,7 +3463,8 @@ sealed class Proof(World world, int nativeWidth)
                 Cond entry = st.Path;
                 if (keeps && !IsCtor(callee.Def))
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
-                        $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite);
+                        $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
+                        pass.CallSiteMethod, pass.CallSitePc);
                 var before = Run(callee.Def, cargs, methodArgs, entry, st.Mem, pass);
                 if (before.Count == 0)
                 {

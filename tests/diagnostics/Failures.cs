@@ -1,5 +1,6 @@
 // Specs that fail in each way the report places at a source line, for
-// --report msbuild: an invariant, an Ensures, a Requires at a call site, a
+// --report msbuild: an invariant (at its line, and before a call at the
+// call), an Ensures, a Requires at a call site, a
 // return, a skip.
 
 using System;
@@ -25,6 +26,15 @@ public sealed class Counter
     {
         Contract.Requires(n > 0);
         Count -= n;
+    }
+
+    // Breaks the invariant, then calls a method that relies on it: reported
+    // at the call.
+    public void Restart(int n)
+    {
+        Contract.Requires(n > 0);
+        Count = -1;
+        Add(n);
     }
 }
 
