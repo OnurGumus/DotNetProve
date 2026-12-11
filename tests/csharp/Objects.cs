@@ -598,7 +598,8 @@ static class Frames
         return b.Coins == b0;
     }
 
-    // Last may be b (proved before? no: every call forgot everything).
+    // Take can reach Wallet.Last, a static, which may be b: b's coins may
+    // change, so the spec must fail.
     [ProveFails("returns false")]
     static bool OtherWalletKept(Wallet a, Wallet b)
     {
@@ -608,7 +609,7 @@ static class Frames
         return b.Coins == b0;
     }
 
-    // a.Twin may be b.
+    // TakeBoth can reach a.Twin, which may be b: the spec must fail.
     [ProveFails("returns false")]
     static bool TwinKept(Wallet a, Wallet b)
     {

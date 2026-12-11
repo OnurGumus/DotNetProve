@@ -4468,6 +4468,19 @@ sealed class Proof(World world, int nativeWidth)
     // rest is as it was (a frame condition). Otherwise, Havoc.
     ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
     {
+        // A struct passed by value is its bytes (a number here): one that
+        // holds an object leads to it. So does a type parameter's.
+        var md = callee.M.R.GetMethodDefinition(callee.H);
+        foreach (string pt in md.DecodeSignature(new TypeText(callee.M), null).ParameterTypes)
+        {
+            if (pt.Contains('!'))
+                return Havoc(mem);
+            Slot ps;
+            try { ps = SlotOf(pt); }
+            catch (Unsupported) { return Havoc(mem); }
+            if (ps.Kind == 's' && ps.Type is not null && !world.Enums.ContainsKey(ps.Type) && HoldsObjects(ps.Type))
+                return Havoc(mem);
+        }
         var reached = new HashSet<int>();
         foreach (Val a in args)
         {

@@ -34,7 +34,7 @@ for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
     echo "exit $code" >> "$out.txt"
     if [ "$update" = "--update" ]; then
         cp "$out.txt" "$dir.expected"
-        echo "updated ${dir#$root/}.expected"
+        echo "updated ${dir#"$root"/}.expected"
     elif diff -u "$dir.expected" "$out.txt"; then
         echo "ok   $name"
     else

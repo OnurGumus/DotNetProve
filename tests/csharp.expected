@@ -184,5 +184,7 @@ ok   OnlyHot (nint 64): skipped, as it must: field _v of Recast, of type Object
 ok   OnlyOk (nint 64): skipped, as it must: field _v of Overlaid, of type Object
 ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHeld when u = { Value = c }, c = { Cents = 0 }
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
+ok   Clear (nint 64): proved
+ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 8 }
 ok   <Points>b__9_0 (nint 64): proved
 exit 0
