@@ -60,6 +60,28 @@ public sealed class VC : VBase, IOut<string>
     public string Get() => null;
 }
 
+// IM on a CM runs BM's explicit IM.M, not AM's public M: the base that
+// lists the interface maps it explicitly before any method by name.
+internal interface IM
+{
+    int M();
+}
+
+public class AM
+{
+    internal AM() { }
+    public virtual int M() => 1;
+}
+
+internal abstract class BM : AM, IM
+{
+    int IM.M() => 2;
+}
+
+internal sealed class CM : BM, IM
+{
+}
+
 // A record with a static constructor, which runs before its == and may
 // throw: not taken as a null test.
 public sealed record Counted(int X)
@@ -481,4 +503,24 @@ public static class Objects
     // Variance isn't modelled: the type test can't say no.
     [ProveFails("skipped: a type test (IOut")]
     static bool NotAnOutOfObject(VBase b) => b is not IOut<object>;
+
+    [Prove]
+    static bool ExplicitInBase() => ((IM)new CM()).M() == 2;
+
+    // `null != p`: null loaded first, still only a null test.
+    static int WeighReversed(Parcel p)
+    {
+        Contract.Requires(null != p);
+        return 1;
+    }
+
+    [Prove]
+    static bool WeighReversedKeepsLink(Link l)
+    {
+        if (l == null)
+            return true;
+        int v = l.Value;
+        WeighReversed(new Parcel(l));
+        return l.Value == v;
+    }
 }
