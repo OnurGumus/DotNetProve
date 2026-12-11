@@ -4487,8 +4487,10 @@ sealed class Proof(World world, int nativeWidth)
         // A struct passed by value is its bytes (a number here): one that
         // holds an object leads to it. So does a type parameter's.
         var md = callee.M.R.GetMethodDefinition(callee.H);
+        // A pointer or native int may be an address of anything.
         foreach (string pt in md.DecodeSignature(new TypeText(callee.M), null).ParameterTypes)
-            if (pt.Contains('!') || SlotOf(pt) is { Kind: 's', Type: not null } ps && !world.Enums.ContainsKey(ps.Type) && HoldsObjects(ps.Type))
+            if (pt.Contains('!') || pt.EndsWith('*') || Primitive(pt) is "IntPtr" or "UIntPtr"
+                || SlotOf(pt) is { Kind: 's', Type: not null } ps && !world.Enums.ContainsKey(ps.Type) && HoldsObjects(ps.Type))
                 return null;
         // An object leads to no other when its type has only number fields.
         // (A derived class's fields are reached only through a cast to it,
@@ -4558,9 +4560,11 @@ sealed class Proof(World world, int nativeWidth)
         if (only)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            var landings = BranchTargets(il);
             int prev = 0;
             while (only && il.RemainingBytes > 0)
             {
+                int at = il.Offset;
                 int op = il.ReadByte();
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
@@ -4581,17 +4585,23 @@ sealed class Proof(World world, int nativeWidth)
                         // init@, which nothing reads: no write.)
                         only = Own(field) && code != ILOpCode.Ldsflda
                             || code != ILOpCode.Ldsflda && field.StartsWith("<StartupCode$", StringComparison.Ordinal) && field.EndsWith("::init@", StringComparison.Ordinal)
+                               && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)])
                             || code == ILOpCode.Ldsfld && t is not null && Unchangeable(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
                         continue;
                     }
                     case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
-                        or ILOpCode.Calli or ILOpCode.Localloc:
+                        or ILOpCode.Calli or ILOpCode.Localloc
+                        // a number made an address
+                        or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
+                        or ILOpCode.Conv_ovf_i_un or ILOpCode.Conv_ovf_u_un:
                         only = false;
                         continue;
+                    // A local's address on every way here (no branch lands
+                    // on it).
                     case ILOpCode.Initobj:
-                        only = before is (int)ILOpCode.Ldloca_s or (int)ILOpCode.Ldloca;
+                        only = before is (int)ILOpCode.Ldloca_s or (int)ILOpCode.Ldloca && !landings.Contains(at);
                         il.Offset += 4;
                         continue;
                     // A cast may reach a derived class's fields: only to a
@@ -4606,7 +4616,9 @@ sealed class Proof(World world, int nativeWidth)
                     case ILOpCode.Callvirt:
                     {
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        only = callee.Def is not null && Targets(callee) is { } targets && targets.All(t => ReachesOnlyArguments(t, depth + 1))
+                        // One an override may replace runs code whose
+                        // object's fields the caller can't see: no.
+                        only = callee.Def is not null && !Overridable(callee.Def) && ReachesOnlyArguments(callee.Def, depth + 1)
                             && Touches(DeclaringType(callee.Def));
                         continue;
                     }
