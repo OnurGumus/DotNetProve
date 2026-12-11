@@ -227,8 +227,11 @@ public static int Sum(int n)
 Without it the prover reports `calls itself, with no Prove.Decreases to show the recursion ends`: a
 method that calls itself forever would otherwise "prove" any `Ensures` (`Forever` in
 [`tests/csharp/Recursion.cs`](tests/csharp/Recursion.cs) returns 42 by induction). Not yet checked:
-mutual recursion (A calls B calls A, each with a contract), and orders other than one number (a
-measure of two arguments is their sum, not a lexicographic pair).
+mutual recursion (A calls B calls A, each with a contract), orders other than one number (a
+measure of two arguments is their sum, not a lexicographic pair), and F# tail calls: F# turns a
+call to itself in tail position into a jump back to the start, which the prover runs as a loop
+(unrolled), not as a call, so neither the `Requires` nor the measure is checked there. Write the
+call so it isn't the last thing done (`1 + f (n - 1)`), or put the recursion in C#.
 
 #### Nullable annotations
 

@@ -51,5 +51,21 @@ public static class Recursion
         return 0;
     }
 
+    // The measure after the Ensures is still part of the contract block:
+    // checked at the call to itself, not taken as given.
+    [ProveFails("doesn't go down|breaks the Requires")]
+    public static int ForeverLate(int n)
+    {
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() == 42);
+        Prove.Decreases(n);
+        return ForeverLate(n);
+    }
+
+    // No contract but a measure: run inline (unrolled), the measure says
+    // nothing there, and its callers are proved as before.
+    static int Count(int n) { Prove.Decreases(n); return n <= 0 ? 0 : 1 + Count(n - 1); }
+    [Prove] static bool CountsThree() => Count(3) == 3;
+
     [Prove] static bool UsesSum(int k) { Prove.Assume(k >= 0 && k <= 1000); return Sum(k) == k * (k + 1) / 2; }
 }

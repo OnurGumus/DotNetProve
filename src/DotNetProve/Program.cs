@@ -2130,10 +2130,13 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // Whether the method itself calls Contract.Requires, Ensures or
-    // EndContractBlock, and where that block ends.
+    // EndContractBlock, and where that block ends: after the last of them or
+    // of Prove.Decreases (which is part of the block, but alone is no
+    // contract: a method with only it is run inline, where it says nothing).
     (bool Has, int BlockEnd) StatedContract(MethodRef method)
     {
-        var result = (false, 0);
+        bool has = false;
+        int blockEnd = 0;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress != 0)
@@ -2142,9 +2145,11 @@ sealed class Proof(World world, int nativeWidth)
             foreach (var (key, end) in Calls(m, il))
                 if (key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
-                    result = (true, end);
+                    (has, blockEnd) = (true, end);
+                else if (key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
+                    blockEnd = end;
         }
-        return result;
+        return has ? (true, blockEnd) : (false, 0);
     }
 
     // Object invariants, as Code Contracts had them: a type's method marked
@@ -2829,18 +2834,25 @@ sealed class Proof(World world, int nativeWidth)
     // callee's m must be smaller, and never below 0. Its proof assumes its
     // Ensures for the recursive call, which is induction on m: sound only if
     // m goes down. A method calling itself without one is reported.
+    // The entry measure is per entry state (states the engine keeps apart,
+    // one per concrete type of an input, each run Decreases): an ite over
+    // their paths, and _measuredWhen is where one was given.
     MethodRef _self;
     Val _measure;
-    bool _measured;
+    Cond _measuredWhen = Cond.False;
     void Decreases(Val m, State st, Frame f, int pc)
     {
-        Pass pass = f.Pass ?? throw new Unsupported("Prove.Decreases outside a contract block");
+        // Outside a contract block (a method run inline, or one whose only
+        // contract is its type's invariant) it says nothing: a call to
+        // itself is then reported as having no measure.
+        if (f.Pass is not { } pass || pc >= Contracts(f.Method).BlockEnd)
+            return;
         if (pass.After || f.Method != _self)
             return;  // another method's: says nothing here
         if (pass.CallSite is null)
         {
-            _measure = m;
-            _measured = true;
+            _measure = _measure is null ? m : _s.Ite(st.Path, m, _measure);
+            _measuredWhen = _s.Or(_measuredWhen, st.Path);
             return;
         }
         if (_measure is null || _quiet != 0 || st.Path.K == false)
@@ -3436,8 +3448,10 @@ sealed class Proof(World world, int nativeWidth)
             return false;
         if (world.Types.TryGetValue(type, out var def) && def is var (dm, dh))
             return !IsValueType(dm, dm.R.GetTypeDefinition(dh));
+        // One it can't place (a struct of the BCL's, say) carries none: a
+        // generic struct's first byte would be its type argument's.
         try { return SlotOf(type) is { Kind: 'r' or 't' } or { Type: "array" }; }
-        catch (Unsupported) { return true; }
+        catch (Unsupported) { return false; }
     }
 
     // F# code can't make null of a type F# defined (a record, union or
@@ -3785,8 +3799,8 @@ sealed class Proof(World world, int nativeWidth)
                 Relies.Add(callee.Def);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
-                if (callee.Def == _self && !_measured && st.Path.K != false)
-                    Oblige(st, Cond.False, $"calls itself, with no Prove.Decreases to show the recursion ends", method, pc);
+                if (callee.Def == _self && st.Path.K != false && _measuredWhen.K != true)
+                    Oblige(st, _measuredWhen, $"calls itself, with no Prove.Decreases to show the recursion ends", method, pc);
                 // Its proof took `this` as never null; a `call` (not callvirt)
                 // doesn't check, so this caller must.
                 // Its proof took `this` as a whole object or struct of its
