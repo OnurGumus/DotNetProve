@@ -174,6 +174,36 @@ Two things change once a class has an invariant:
 
 An invariant isn't inherited from a base class yet.
 
+**Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
+make one. A private constructor (or any non-public one of a sealed class) that states no contract of
+its own is checked where `new` calls it, so a factory with a `Requires` is what establishes the
+invariant. A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
+is checked the same way. An object a contracted method returns must hold its invariant (checked in
+that method's proof), and callers rely on it. The members the compiler writes for records and unions
+(`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
+
+```csharp
+public sealed record Interval
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
+
+    public static Interval Create(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        Contract.Ensures(Contract.Result<Interval>() != null);
+        return new Interval(lo, hi);
+    }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+```
+
+A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
+its properties are `init`, so the prover reports `.ctor` and `set_Lo`. Union invariants aren't checked yet.
+
 #### F#
 
 Copy [`annotations/Prove.fs`](annotations/Prove.fs) into the project, first in the compile order.
@@ -229,6 +259,23 @@ What differs from C#:
   in fields before `do Contract.Requires`, and the prover doesn't yet allow writes inside a contract
   block (issue #9). Inside `Contract.Ensures(...)` write `((a = b))`: F# reads `f(a = b)` as a named
   argument `a`.
+- **Records with an invariant** use a private representation and a checked creator
+  ([`tests/fsharp/Records.fs`](tests/fsharp/Records.fs)):
+
+  ```fsharp
+  type Range =
+      private { lo: int; hi: int }
+      [<ContractInvariantMethod>]
+      member private r.ObjectInvariant() = Contract.Invariant(r.lo <= r.hi)
+      static member Create(lo: int, hi: int) =
+          Contract.Requires(lo <= hi)
+          { lo = lo; hi = hi }
+  ```
+
+  A record F# code returns through a contract is taken as not null, the same rule as F# inputs, so
+  `Create` needs no `Ensures` for that. The method is checked for it: one that returns
+  `Unchecked.defaultof<Range>` is reported. A public record (`{ Lo: int; Hi: int }`) can't keep an invariant:
+  anyone can write `{ Lo = 1; Hi = 0 }`.
 - **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
   with the case's fields as inputs:
 

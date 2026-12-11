@@ -14,7 +14,9 @@ dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo
     || { cat "$work/build.log"; exit 2; }
 
 status=0
-for name in csharp fsharp diagnostics; do
+# broken and broken-fsharp hold what must be reported: their expected
+# reports have failures and exit 1.
+for name in csharp fsharp broken broken-fsharp diagnostics; do
     dotnet build "$root/tests/$name" -c Release -o "$work/$name" -v quiet -nologo > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
     code=0

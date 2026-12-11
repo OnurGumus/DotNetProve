@@ -1,3 +1,8 @@
+ok   rangeOk (nint 64): proved
+ok   made (nint 64): proved (with the contracts of Records/Range::Create)
+ok   Create (nint 64): proved
+ok   WithHi (nint 64): proved
+ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
