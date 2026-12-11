@@ -4535,9 +4535,10 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     case ILOpCode.Ldsfld:
                     {
+                        // A number, or an object no one can change (F#'s
+                        // union case without fields, a shared singleton).
                         string t = FieldTypeOf(m, il.ReadInt32());
-                        only = t is not null && (world.Enums.ContainsKey(t) || Primitive(t) is "Boolean" or "Char" or "Byte" or "SByte"
-                            or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double");
+                        only = t is not null && Unchangeable(t);
                         continue;
                     }
                     case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
@@ -4581,6 +4582,26 @@ sealed class Proof(World world, int nativeWidth)
         if (_onlyArgsWorking.Count == 0 || !only)
             _onlyArgs[method] = only;
         return only;
+    }
+
+    // A number, or a class every object of which (each concrete type) has
+    // only readonly fields of such types: reading one reaches no memory
+    // that can be written.
+    bool Unchangeable(string type, int depth = 0)
+    {
+        if (world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
+                or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double")
+            return true;
+        if (depth > 4 || ConcreteTypes(type) is not { } types)
+            return false;
+        try
+        {
+            return types.All(t => world.Types.TryGetValue(t, out var d) && d is var (m, h) && !IsValueType(m, m.R.GetTypeDefinition(h))
+                && InitOnly(t) is { } ro && ro.All(x => x)
+                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type))
+                                              || f.Slot.Kind == 'o' && f.Slot.Type is not null && Unchangeable(f.Slot.Type, depth + 1)));
+        }
+        catch (Unsupported) { return false; }
     }
 
     static string FieldTypeOf(Module m, int token)

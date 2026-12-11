@@ -37,6 +37,8 @@ ok   WithHi (nint 64): proved
 ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   withdrawLeavesOther (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
+ok   withdrawIfCan (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
+ok   withdrawIfCanLeavesOther (nint 64): proved (with the contracts of Accounts::withdrawIfCan)
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
 ok   Withdraw (nint 64): proved
