@@ -388,7 +388,9 @@ What differs from C#:
   trust ([`tests/broken-fsharp/Records.fs`](tests/broken-fsharp/Records.fs)). A field-less case
   that breaks it makes every spec that reaches the union skipped. A lambda or closure that makes a
   case is proved on its own, as any code may call it; a function made of `NewX` itself (`= Kelvin`)
-  is reported. Assemblies the cases' assembly names in `[InternalsVisibleTo]` are trusted to keep
+  is reported. One that captures values is reported skipped: alone it would take them as anything,
+  so call a factory with a contract from it. A `[<Struct>]` union's invariant is never taken on
+  trust: `default` makes a case no code checked. Assemblies the cases' assembly names in `[InternalsVisibleTo]` are trusted to keep
   invariants too.
 
   Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that

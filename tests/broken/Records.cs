@@ -25,6 +25,13 @@ public sealed record Interval
     // A method group: the method it names is proved.
     public static System.Func<int, int, Interval> MakerOf() => Make;
     static Interval Make(int lo, int hi) => new Interval(lo, hi);
+    // A closure that captures what its maker checked: its body alone can't
+    // be proved, and is reported (Interval.Create would be proved).
+    public static System.Func<Interval> Lazy(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        return () => new Interval(lo, hi);
+    }
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);

@@ -139,6 +139,7 @@ ok   PosIsOne (nint 64): fails, as it must: returns false at Unions::PosIsOne wh
 ok   NotRed (nint 64): skipped, as it must: the static constructor of Color
 ok   NoHolder (nint 64): fails, as it must: returns false at Unions::NoHolder when b = { X = an object not modelled }
 ok   NotMine (nint 64): proved
+ok   SquareOf (nint 64): skipped, as it must: unboxing in_s, which may be a Sq, as one
 ok   MaxIsFive (nint 64): proved
 ok   OkIsntOutcome (nint 64): proved
 ok   <Points>b__9_0 (nint 64): proved

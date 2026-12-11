@@ -87,6 +87,10 @@ sealed class OutcomeBox { public Outcome O; }
 sealed class HoldsOutcome { public readonly Outcome O = new Outcome(new Ok(1)); }
 sealed class HoldsBox { public HoldsOutcome X; }
 
+// A struct behind an interface: an input of the interface may be one.
+interface IShape { }
+struct Sq : IShape { public int W; }
+
 // A class whose static constructor makes one: any code may make others,
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
@@ -174,6 +178,15 @@ static class Unions
             return true;
         mine.O = new Outcome(new Ok(x));
         return h.O.Value != mine.O.Value || h.O.Value == null;
+    }
+
+    [ProveFails("skipped: unboxing")]
+    static bool SquareOf(IShape s)
+    {
+        if (s is null)
+            return true;
+        Sq q = (Sq)s;
+        return q.W == q.W;
     }
 
     // What a static constructor stores is the field's value.

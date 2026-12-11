@@ -9,10 +9,12 @@ FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positiona
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
 FAIL CreateUnchecked (nint 64): new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 FAIL Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval::Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   Lazy (nint 64): proved
 ok   .ctor (nint 64): proved
 FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<Clone>$ when this = { N = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
 FAIL MaxIsFive (nint 64): skipped: static field Settings::Max, which another assembly may set
 FAIL Of (nint 64): skipped: new Pair`1::.ctor
 FAIL <Maker>b__10_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__10_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 exit 1

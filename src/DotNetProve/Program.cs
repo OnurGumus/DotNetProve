@@ -1211,6 +1211,11 @@ sealed class Proof(World world, int nativeWidth)
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).Def;
         _self = self;
+        // A closure's body proved on its own (it makes a checked object)
+        // would take what it captured as anything: the code that made it
+        // knew more. It is reported, with the way out.
+        if (FunctionBody(self) && Captures(self) && !Contracts(self).Has)
+            throw new Unsupported("a closure that makes a checked object from what it captured (call a factory with a contract instead)");
         bool contracted = Contracts(self).Has;
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
@@ -2680,7 +2685,27 @@ sealed class Proof(World world, int nativeWidth)
         // One it gave up on partway made no objects: those it modelled so
         // far are no field's or input's.
         var made = new List<int>();
-        var values = StaticsRun(m, th, made);
+        // Run in a context of its own: what fails in it makes the type
+        // unread (null), not a doubt of a replay or a failure of the spec.
+        int quiet = _quiet, constructing = _constructing, doubts = _quietDoubts, obligations = _obligations.Count;
+        _quiet = 0;
+        _constructing = 0;
+        Dictionary<string, Val> values;
+        try { values = StaticsRun(m, th, made); }
+        finally
+        {
+            // Each check it made must hold for certain.
+            bool failed = _quietDoubts != doubts
+                || _obligations.Skip(obligations).Any(o => o.Prop.K != true && Feasible(_s.And(o.Path, _s.Not(o.Prop))));
+            if (_obligations.Count > obligations)
+                _obligations.RemoveRange(obligations, _obligations.Count - obligations);
+            _quiet = quiet;
+            _constructing = constructing;
+            _quietDoubts = doubts;
+            if (failed)
+                _statics[(m, th)] = null;
+        }
+        values = _statics[(m, th)];
         if (values is null)
             foreach (int k in made)
             {
@@ -2944,7 +2969,10 @@ sealed class Proof(World world, int nativeWidth)
         // A constructor checked where `new` calls it (NewObjectNeedsCheck)
         // isn't proved on its own; nor an F# union's own, which only its
         // cases' constructors call: the case made is checked.
-        if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method))
+        // (A struct union's constructor is proved on its own, as any
+        // struct's: nothing checks it at `new`.)
+        if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method)
+            && !IsValueType(method.M, method.M.R.GetTypeDefinition(method.M.R.GetMethodDefinition(method.H).GetDeclaringType())))
             return false;
         // What the compiler writes for a record or union (Equals, GetHashCode,
         // ToString, CompareTo, <Clone>$, ...) changes no object but a new
@@ -3030,6 +3058,15 @@ sealed class Proof(World world, int nativeWidth)
             th = td.GetDeclaringType();
         }
         return true;
+    }
+
+    // Whether the method's type holds what a closure captured (instance
+    // fields: a display class, an F# closure with fields).
+    static bool Captures(MethodRef method)
+    {
+        var r = method.M.R;
+        var td = r.GetTypeDefinition(r.GetMethodDefinition(method.H).GetDeclaringType());
+        return td.GetFields().Any(fh => (r.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
     }
 
     // The methods of a module that it makes into functions (ldftn).
@@ -3122,10 +3159,7 @@ sealed class Proof(World world, int nativeWidth)
             && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
-        // One that can't be read (a call that can't be resolved, say) is
-        // proved, so that it is reported skipped, not left out.
-        try { return Makes(method, new HashSet<string> { method.Key }); }
-        catch (Unsupported) { return true; }
+        return Makes(method, new HashSet<string> { method.Key });
     }
 
     bool Makes(MethodRef method, HashSet<string> seen)
@@ -3149,7 +3183,11 @@ sealed class Proof(World world, int nativeWidth)
             }
             if (code is ILOpCode.Call or ILOpCode.Callvirt)
             {
-                var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
+                // A call that can't be resolved (a name two assemblies
+                // define) is passed over: what it runs isn't known here.
+                Callee callee;
+                try { callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32())); }
+                catch (Unsupported) { continue; }
                 if (callee.Def is not { } c)
                     continue;
                 if (UncheckedMaker(c))
@@ -3213,6 +3251,12 @@ sealed class Proof(World world, int nativeWidth)
                && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)
                && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute"));
 
+    // An F# struct union: a case is a struct, made without `new` checks
+    // (default(T) too), so its invariant is never taken on trust.
+    bool StructUnion(string type)
+        => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+           && IsValueType(um, um.R.GetTypeDefinition(uh));
+
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
     // path on which they hold; a null obj has none to hold.
@@ -3221,7 +3265,7 @@ sealed class Proof(World world, int nativeWidth)
     Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where,
         MethodRef atMethod = null, int atPc = -1)
     {
-        if (check is null && PublicCases(DeclaringType(invariant)))
+        if (check is null && (PublicCases(DeclaringType(invariant)) || StructUnion(DeclaringType(invariant))))
             return path;
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
@@ -5473,6 +5517,9 @@ sealed class Proof(World world, int nativeWidth)
                     if (box.Ref is not { } boxAt || !_regions[boxAt.Mem].IsObject || !world.Types.ContainsKey(target))
                         throw new Unsupported("unboxing a " + target);
                     string boxed = _regions[boxAt.Mem].Fields.Type;
+                    // One of an open type (an interface's) may hold the target.
+                    if (boxed != target && !_regions[boxAt.Mem].Exact)
+                        throw new Unsupported($"unboxing {_regions[boxAt.Mem].Name}, which may be a {TypeShort(target)}, as one");
                     if (boxed != target)
                     {
                         Oblige(st, Cond.False, $"unboxes {TypeShort(boxed)} as {TypeShort(target)}", method, pc);

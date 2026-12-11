@@ -70,3 +70,22 @@ let readingMaker () : int -> Reading = Degrees
 
 // The same in a closure of its own (a class with an Invoke).
 let readingShifted (by: int) : int -> Reading = fun d -> Degrees (d + by)
+
+// A struct union: no `new` checks it (default(Count) is a case too), so
+// its invariant is never taken on trust (countOk fails).
+[<Struct>]
+type Count =
+    private
+    | Count of n: int
+    [<ContractInvariantMethod>]
+    member private c.ObjectInvariant() =
+        Contract.Invariant(
+            match c with
+            | Count n -> n >= 0)
+
+    static member Of(n: int) = Count n
+
+[<ProveFails("returns false")>]
+let countOk (c: Count) =
+    match c with
+    | Count n -> n >= 0
