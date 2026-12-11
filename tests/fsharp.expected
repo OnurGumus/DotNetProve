@@ -1,3 +1,7 @@
+ok   nullIsZero (nint 64): proved
+ok   checkedFirst (nint 64): proved
+ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null
+ok   fieldMayBeNull (nint 64): fails, as it must: returns false at Nullable::fieldMayBeNull when r = { B = null }
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   Create (nint 64): proved

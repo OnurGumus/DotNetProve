@@ -183,6 +183,8 @@ that method's proof), and callers rely on it. The members the compiler writes fo
 (`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
 
 ```csharp
+#nullable enable   // `Interval`, not `Interval?`: see Nullable annotations below
+
 public sealed record Interval
 {
     public int Lo { get; }
@@ -192,7 +194,6 @@ public sealed record Interval
     public static Interval Create(int lo, int hi)
     {
         Contract.Requires(lo <= hi);
-        Contract.Ensures(Contract.Result<Interval>() != null);
         return new Interval(lo, hi);
     }
 
@@ -203,6 +204,25 @@ public sealed record Interval
 
 A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
 its properties are `init`, so the prover reports `.ctor` and `set_Lo`. Union invariants aren't checked yet.
+
+#### Nullable annotations
+
+With `<Nullable>enable</Nullable>` (or `#nullable enable`), a type without `?` is a promise the
+prover keeps both ways. With it, `Create` above needs no `Contract.Ensures(Contract.Result<Interval>() != null)`,
+and a spec needs no `Prove.Assume(x is not null)`:
+
+- a parameter typed `Interval` is taken as non-null, and so is a contracted call's `Interval` result;
+- a call that may pass null to such a parameter fails (`passes null to ...`), and so does a contracted
+  method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
+  included;
+- an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
+- a field typed `Interval` is read as non-null, and a store of what may be null into it fails
+  (`stores null in ...`). A constructor that never sets it leaves it null: C# warns about that
+  (CS8618), the prover doesn't check it.
+
+Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
+F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See
+[`tests/csharp/Nullable.cs`](tests/csharp/Nullable.cs).
 
 #### F#
 
