@@ -429,7 +429,6 @@ sealed class Module
     public bool HasAttribute(MethodDefinitionHandle h, string attributeName)
         => Attribute(h, attributeName, out _);
 
-    // Whether any of these attributes is of the named type (by simple name).
     // [CompilerFeatureRequired(feature)] among the attributes.
     public bool RequiresFeature(CustomAttributeHandleCollection attributes, string feature)
     {
@@ -448,6 +447,7 @@ sealed class Module
         return false;
     }
 
+    // Whether any of these attributes is of the named type (by simple name).
     public bool Has(CustomAttributeHandleCollection attributes, string attributeName)
     {
         foreach (var ca in attributes)
@@ -2027,6 +2027,22 @@ sealed class Proof(World world, int nativeWidth)
     // A C# 15 union (`union Outcome(Ok, Err)`, a struct marked [Union]):
     // the types of its cases, one per constructor; null for another type.
     readonly Dictionary<string, List<string>> _unionCases = new();
+    static bool StoresItsArgument(Module m, MethodDefinition md, int field)
+    {
+        if (md.RelativeVirtualAddress == 0)
+            return false;
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        if (il.ReadByte() != 0x02 || il.ReadByte() != 0x03)  // ldarg.0, ldarg.1
+            return false;
+        int op = il.ReadByte();
+        if (op == 0x8C)  // box T
+        {
+            il.ReadInt32();
+            op = il.ReadByte();
+        }
+        return op == 0x7D && il.RemainingBytes == 5 && il.ReadInt32() == field && il.ReadByte() == 0x2A;  // stfld field, ret
+    }
+
     List<string> UnionCases(string type)
     {
         if (_unionCases.TryGetValue(type, out var known))
@@ -2039,14 +2055,28 @@ sealed class Proof(World world, int nativeWidth)
             // hand-written one with more, or another, isn't read as a union.
             if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.UnionAttribute")
                 && td.GetFields().Where(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0).ToList() is [var holder]
-                && Primitive(m.R.GetFieldDefinition(holder).DecodeSignature(new TypeText(m), null)) == "Object")
+                && Primitive(m.R.GetFieldDefinition(holder).DecodeSignature(new TypeText(m), null)) == "Object"
+                // private and readonly: only its constructors set it
+                && (m.R.GetFieldDefinition(holder).Attributes & (FieldAttributes.FieldAccessMask | FieldAttributes.InitOnly))
+                    == (FieldAttributes.Private | FieldAttributes.InitOnly))
             {
                 cases = [];
+                int holderToken = MetadataTokens.GetToken(holder);
                 foreach (var mh in td.GetMethods())
                 {
                     var md = m.R.GetMethodDefinition(mh);
-                    if (m.R.GetString(md.Name) == ".ctor" && md.DecodeSignature(new TypeText(m), null) is { ParameterTypes: [var c] })
-                        cases.Add(c);
+                    if (m.R.GetString(md.Name) != ".ctor")
+                        continue;
+                    // Each constructor stores its one argument and nothing
+                    // else (the compiler's: ldarg.0, ldarg.1, box T?, stfld,
+                    // ret); a hand-written one may store anything.
+                    if (md.DecodeSignature(new TypeText(m), null) is not { ParameterTypes: [var c] }
+                        || !StoresItsArgument(m, md, holderToken))
+                    {
+                        cases = null;
+                        break;
+                    }
+                    cases.Add(c);
                 }
             }
         }
@@ -2873,6 +2903,9 @@ sealed class Proof(World world, int nativeWidth)
         var values = new Dictionary<string, Val>();
         _statics[(m, th)] = values;
         var stack = new List<Val>();
+        // Invariants of the objects it made, checked once every field is set
+        // (one may read another case's field).
+        var pending = new List<(MethodRef Invariant, Val Obj, ImmutableDictionary<int, string> Mem, string Type)>();
         var cmd = m.R.GetMethodDefinition(cctor);
         var il = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress).GetILReader();
         try
@@ -2946,10 +2979,8 @@ sealed class Proof(World world, int nativeWidth)
                         // Asked of Z3: F#'s match on _tag needn't fold.
                         // Checked (not assumed): public cases would skip an
                         // assumption, and the check must still run.
-                        if (InvariantOf(type) is { } invariant
-                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, $"{TypeShort(type)} breaks its invariant", "") is var holds
-                            && holds.K != true && (holds.K == false || Feasible(_s.Not(holds))))
-                            return _statics[(m, th)] = null;
+                        if (InvariantOf(type) is { } invariant)
+                            pending.Add((invariant, args[0], ret.Mem, type));
                         _constantMem[region] = mem;
                         _staticObjects.Add(region);
                         stack.Add(args[0]);
@@ -2968,6 +2999,10 @@ sealed class Proof(World world, int nativeWidth)
                             return _statics[(m, th)] = null;
                         Val v = stack[^1];
                         stack.RemoveAt(stack.Count - 1);
+                        // A number is cut to the field's width, as a store does.
+                        Slot fslot = SlotOf(m.R.GetFieldDefinition((FieldDefinitionHandle)fth).DecodeSignature(new TypeText(m), null));
+                        if (fslot.Kind == 's' && v.Ref is null && fslot.Bits < v.Width)
+                            v = _s.Resize(_s.Resize(v, fslot.Bits, false), fslot.StackWidth, fslot.Signed);
                         values[name] = v;
                         // The object's name: the field's ("_unique_Beep": Beep).
                         if (v.Ref is { } at)
@@ -2978,6 +3013,10 @@ sealed class Proof(World world, int nativeWidth)
                         break;
                     }
                     case ILOpCode.Ret when stack.Count == 0:
+                        foreach (var (invariant, obj, mem, type) in pending)
+                            if (RunInvariant(invariant, obj, Cond.True, mem, $"{TypeShort(type)} breaks its invariant", "") is var holds
+                                && holds.K != true && (holds.K == false || Feasible(_s.Not(holds))))
+                                return _statics[(m, th)] = null;
                         return values;
                     default:
                         return _statics[(m, th)] = null;
@@ -5487,10 +5526,17 @@ sealed class Proof(World world, int nativeWidth)
             {
                 // The static constructor under proof setting a field: of its
                 // own type, read back below.
-                string name = FieldName(m, r.ReadInt32());
+                int storeToken = r.ReadInt32();
+                string name = FieldName(m, storeToken);
                 if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal))
                     throw new Unsupported("a static constructor that sets another type's field " + name);
                 Val value = Pop();
+                {
+                    var sfd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(storeToken));
+                    Slot fslot = SlotOf(sfd.DecodeSignature(new TypeText(m), null));
+                    if (fslot.Kind == 's' && value.Ref is null && fslot.Bits < value.Width)
+                        value = _s.Resize(_s.Resize(value, fslot.Bits, false), fslot.StackWidth, fslot.Signed);
+                }
                 if (st.CctorStores is not null)
                     st.CctorStores = st.CctorStores.SetItem(name, value);
                 Next(); return;

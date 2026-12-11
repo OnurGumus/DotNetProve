@@ -125,9 +125,22 @@ static class PerThread { [ThreadStatic] static int s_count = 5; public static in
 // A static readonly int, set by the static constructor.
 static class Limits { public static readonly int Max = 5; }
 
+// A hand-written [Union] struct whose constructor stores something other
+// than its argument: not read as a union, so its object field is reported
+// skipped (proved before: its Value was taken to be an Ok).
+[System.Runtime.CompilerServices.Union]
+struct Fake : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public Fake(Ok ok) { _v = new Err(ok.Value); }
+    public object Value => _v;
+}
 
 static class Unions
 {
+    [ProveFails("skipped: field _v of Fake")]
+    static bool FakeIsntErr(Fake f) => f.Value is not Err;
+
     [Prove]
     static bool BadgeIsLevelOne(BadgeHolder h) => h?.Badge is null || h.Badge.Level == 1;
 

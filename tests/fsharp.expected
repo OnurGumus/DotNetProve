@@ -12,6 +12,7 @@ ok   madeKelvin (nint 64): proved
 ok   neverBroken (nint 64): skipped, as it must: the static constructor of Unions/Odd
 ok   notPoint (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
 ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Unions/Odd4
+ok   neverBroken5 (nint 64): skipped, as it must: the static constructor of Unions/Odd5
 ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
 ok   levelOk (nint 64): proved

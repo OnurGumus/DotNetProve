@@ -134,6 +134,7 @@ ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
 ok   Abs (nint 64): proved
+ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved
 ok   LabelIsLevelOne (nint 64): fails, as it must: returns false at Unions::LabelIsLevelOne when h = { Badge = null, Label = Label#1 }, Label#1 = { Level = 0 }
 ok   SumOfTwos (nint 64): proved

@@ -179,6 +179,22 @@ let neverBroken4 (o: Odd4) =
     | Broken -> false
     | _ -> true
 
+// An invariant that reads a case's own field: checked once the static
+// constructor has set them all, so Broken is seen to break it.
+type Odd5 =
+    private
+    | Fine of n: int
+    | Broken
+    [<ContractInvariantMethod>]
+    member private o.ObjectInvariant() =
+        Contract.Invariant(not (LanguagePrimitives.PhysicalEquality o Odd5.Broken))
+
+[<ProveFails("skipped: the static constructor of Unions/Odd5")>]
+let neverBroken5 (o: Odd5) =
+    match o with
+    | Broken -> false
+    | _ -> true
+
 // Cases without fields only: each one object of the one type.
 type Light =
     | Red
