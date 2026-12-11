@@ -20,7 +20,9 @@ status=0
 for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
     dir="$root/tests/$name"
     [ -d "$dir" ] || dir="$root/$name"
-    proj=$(ls "$dir"/*.?sproj)
+    projs=("$dir"/*.?sproj)
+    [ ${#projs[@]} -eq 1 ] && [ -f "${projs[0]}" ] || { echo "$name: needs exactly one project"; exit 2; }
+    proj=${projs[0]}
     out="$work/${name//\//_}"
     dotnet build "$dir" -c Release -o "$out" -v quiet -nologo > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }

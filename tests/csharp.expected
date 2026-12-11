@@ -94,6 +94,12 @@ ok   TakeBoth (nint 64): proved
 ok   OtherPocketKept (nint 64): proved (with the contracts of Pocket::Take)
 ok   OtherWalletKept (nint 64): fails, as it must: returns false at Frames::OtherWalletKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
 ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
+ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, which may be of a type derived from Coin
+ok   Pay (nint 64): skipped, as it must: the static constructor of Rates
+ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::OtherCoinKept when a = { Value = 0 }, b = { Value = 0 }
+ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorKept when f = { Paid = -1 }, b = { Value = 0 }
+ok   ZeroFirst (nint 64): proved
+ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

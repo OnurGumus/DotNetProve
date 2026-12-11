@@ -619,3 +619,79 @@ static class Frames
         return b.Coins == b0;
     }
 }
+
+// Frame conditions and what a call can reach beyond its arguments.
+// Defensive tests: each callee below is skipped today (a type test of
+// this; a static constructor writing another type), so these fail anyway.
+// They hold the frame's checks for when it isn't: a class that isn't
+// sealed may be a derived one with an object field, a static constructor
+// may write any object, one of two arrays may be either.
+public class Coin
+{
+    public int Value;
+    [ProveFails("skipped: a type test (LinkedCoin) of in_this")]
+    public void Spend()
+    {
+        Contract.Ensures(Value == 0);
+        Value = 0;
+        if (this is LinkedCoin l && l.Next != null && l.Next != this)
+            l.Next.Value = 0;
+    }
+}
+public class LinkedCoin : Coin { public Coin Next; }
+
+// A static constructor run by the call may write any object.
+static class Registry { public static Coin Last; }
+static class Rates
+{
+    public static readonly int Rate;
+    static Rates() { if (Registry.Last != null) Registry.Last.Value = 0; Rate = 1; }
+}
+public class Fee
+{
+    public int Paid;
+    [ProveFails("skipped: the static constructor of Rates")]
+    public void Pay()
+    {
+        Contract.Ensures(Paid == Contract.OldValue(Paid) + 1);
+        Paid += Rates.Rate - Rates.Rate + 1;
+    }
+}
+
+static class FrameEdges
+{
+    [ProveFails("returns false")]
+    static bool OtherCoinKept(Coin a, Coin b)
+    {
+        Prove.Assume(a != null && b != null && a != b);
+        int b0 = b.Value;
+        a.Spend();
+        return b.Value == b0;
+    }
+
+    [ProveFails("returns false")]
+    static bool CctorKept(Fee f, Coin b)
+    {
+        Prove.Assume(f != null && b != null && f.Paid < 1000);
+        int b0 = b.Value;
+        f.Pay();
+        return b.Value == b0;
+    }
+
+    static void ZeroFirst(int[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        Contract.Ensures(true);
+        a[0] = 0;
+    }
+
+    // One of two arrays passed on: the call may write either.
+    [ProveFails("returns false")]
+    static bool EitherArrayKept(bool c, int[] x, int[] y)
+    {
+        Prove.Assume(x != null && y != null && x.Length > 0 && y.Length > 0);
+        int x0 = x[0];
+        ZeroFirst(c ? x : y);
+        return x[0] == x0;
+    }
+}
