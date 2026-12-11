@@ -25,6 +25,10 @@ ok   Find (nint 64): proved
 ok   Pick (nint 64): fails, as it must: returns null, but its return type Holder says it can't at NullableEdges::Pick when x = null, c = false, a = { V = 0 }
 ok   TwoArrays (nint 64): proved
 ok   OneMaybeNull (nint 64): proved
+ok   Get (nint 64): proved
+ok   Spare (nint 64): fails, as it must: returns null, but its return type Holder says it can't at Buf::Spare when this = { _h = this, _spare = null, _kept = this }
+ok   Drop (nint 64): fails, as it must: stores null in Buf::_kept, which its type says can't be at Buf::Drop IL_0008 when h = null, this = { _h = this, _spare = null, _kept = this }
+ok   Of (nint 64): proved
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }

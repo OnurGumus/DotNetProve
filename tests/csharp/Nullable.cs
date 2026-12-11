@@ -69,3 +69,18 @@ public static class NullableEdges
     // a and b may be one array: then it is b, which isn't null.
     [Prove] static bool OneMaybeNull(int[]? a, int[] b) { if (a is { Length: > 0 }) a[0] = 1; return b.Length >= 0; }
 }
+
+// Fields: one declared never null is read as so, and every store into it is
+// checked; one declared `?` may be null.
+public sealed class Buf
+{
+    readonly Holder _h = new Holder();
+    Holder? _spare;
+    Holder _kept = new Holder();
+    public Holder Get() { Contract.Requires(true); return _h; }
+    [ProveFails("returns null")]
+    public Holder Spare() { Contract.Requires(true); return _spare!; }
+    [ProveFails("stores null in")]
+    public void Drop(Holder? h) { Contract.Requires(true); _kept = h!; }
+    public static Holder Of(Buf b) { Contract.Requires(true); return b._h; }
+}

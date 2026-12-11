@@ -468,7 +468,7 @@ sealed class Module
     public byte Nullness(MethodDefinitionHandle h, int seq)
     {
         var md = R.GetMethodDefinition(h);
-        if (Has(R.GetModuleDefinition().GetCustomAttributes(), "NullablePublicOnlyAttribute") && !VisibleOutside(md))
+        if (!Annotated((int)(md.Attributes & MethodAttributes.MemberAccessMask), md.GetDeclaringType()))
             return 0;
         foreach (var ph in md.GetParameters())
         {
@@ -489,14 +489,46 @@ sealed class Module
         return 0;
     }
 
-    bool VisibleOutside(MethodDefinition md)
+    // A field's declared nullness, as Nullness reads a parameter's: 1 never
+    // null, 2 may be null, 0 not said.
+    public byte FieldNullness(FieldDefinitionHandle h)
     {
-        var access = md.Attributes & MethodAttributes.MemberAccessMask;
-        if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
+        var fd = R.GetFieldDefinition(h);
+        if (!Annotated((int)(fd.Attributes & FieldAttributes.FieldAccessMask), fd.GetDeclaringType()))
+            return 0;
+        var attrs = fd.GetCustomAttributes();
+        if (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute"))
+            return 2;
+        if (FirstByte(attrs, "NullableAttribute") is byte b)
+            return b;
+        for (var th = fd.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
+            if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
+                return t;
+        return 0;
+    }
+
+    // Whether a member (its access, as the MemberAccessMask bits methods and
+    // fields share) carries nullable annotations: always, but in a build
+    // with nullablePublicOnly, which keeps them only on what other
+    // assemblies see: public and protected members of such types, and with
+    // NullablePublicOnly(true) (InternalsVisibleTo) internal ones too.
+    bool Annotated(int access, TypeDefinitionHandle declaring)
+    {
+        if (FirstByte(R.GetModuleDefinition().GetCustomAttributes(), "NullablePublicOnlyAttribute") is not byte internals)
+            return true;
+        // 6 public, 4 family, 5 family-or-assembly; 3 assembly (internal).
+        if (access is not (6 or 4 or 5) && !(internals == 1 && access == 3))
             return false;
-        for (var th = md.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
-            if ((R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask) is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
-                return false;
+        for (var th = declaring; !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
+            switch (R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask)
+            {
+                case TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem:
+                    break;
+                case TypeAttributes.NotPublic or TypeAttributes.NestedAssembly when internals == 1:
+                    break;
+                default:
+                    return false;
+            }
         return true;
     }
 
@@ -763,6 +795,8 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     // counterexamples); a class's slot is a ref ('r') to its object.
     public string Type { get; init; }
     public string Elem { get; init; }  // an array's element type
+    // A field holding an object: its declared nullness (Module.FieldNullness).
+    public byte Nullness { get; init; }
 }
 
 // A struct's or a class's fields: each at its byte offset, as the slot it
@@ -1528,14 +1562,16 @@ sealed class Proof(World world, int nativeWidth)
         // In a proof of F# code, a field of an F# type in an F# type (and
         // its bases F#'s too: a C# base's field may be left null) isn't null
         // either (F# can't make it so but with Unchecked.defaultof). C# code
-        // can make one with null, so its proofs don't take that.
+        // can make one with null, so its proofs don't take that. A field
+        // whose nullable annotation says never null isn't (every store into
+        // one is checked, see Stfld); one that says `| null` may be.
         Module owner = _code is { IsFSharp: true } && AllFSharp(_regions[region].Fields.Type) ? _code : null;
         foreach (var (_, offset, slot) in _regions[region].Fields.Fields)
             if (slot.Kind == 'o')
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
-                if (owner is not null && NeverNullInFSharp(owner, slot.Type))
+                if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
     }
@@ -3176,7 +3212,7 @@ sealed class Proof(World world, int nativeWidth)
             Slot slot = SlotOf(ft);
             // A class's field holding an object: its id, 32 bits.
             if (slot.Kind == 'r' && slot.Type is not null && !ft.EndsWith('&') && !isValue)
-                slot = new Slot(0, 32, false, 'o') { Type = slot.Type };
+                slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = m.FieldNullness(fh) };
             if (slot.Kind is not ('s' or 'o'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             fields.Add((m.R.GetString(fd.Name), size, slot));
@@ -4235,7 +4271,8 @@ sealed class Proof(World world, int nativeWidth)
             }
             case ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld:
             {
-                var (l, offset, slot) = Field(m, r.ReadInt32());
+                int fieldToken = r.ReadInt32();
+                var (l, offset, slot) = Field(m, fieldToken);
                 Val v = code == ILOpCode.Stfld ? StoreTo(Pop(), slot) : null;
                 Val o = Pop();
                 if ((o.IsNullLiteral || o.Ref is not null) && !NotNull(o, "uses a field"))
@@ -4268,6 +4305,9 @@ sealed class Proof(World world, int nativeWidth)
                     }
                     else
                     {
+                        // Readers take a field declared never null as so.
+                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored)
+                            Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))
                             if (!_regions[k].PreExisting)
                                 _escaped.Add(k);

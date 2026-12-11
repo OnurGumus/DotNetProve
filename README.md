@@ -215,7 +215,10 @@ and a spec needs no `Prove.Assume(x is not null)`:
 - a call that may pass null to such a parameter fails (`passes null to ...`), and so does a contracted
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
-- an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`).
+- an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
+- a field typed `Interval` is read as non-null, and a store of what may be null into it fails
+  (`stores null in ...`). A constructor that never sets it leaves it null: C# warns about that
+  (CS8618), the prover doesn't check it.
 
 Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
 F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See
