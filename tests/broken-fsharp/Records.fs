@@ -89,3 +89,6 @@ type Count =
 let countOk (c: Count) =
     match c with
     | Count n -> n >= 0
+
+// NewX itself as a function value: whoever calls it passes anything.
+let readingOf : int -> Reading = Degrees

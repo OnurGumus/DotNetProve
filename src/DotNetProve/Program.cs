@@ -1927,6 +1927,9 @@ sealed class Proof(World world, int nativeWidth)
     // laid out here.
     bool CanBe(int region, string type)
     {
+        // A union holds one of its cases: one of those it can be.
+        if (UnionCases(type) is { } cases)
+            return cases.Any(c => CanBe(region, c));
         Region r = _regions[region];
         string own = r.Fields.Type;
         if (IsA(own, type) != false)
@@ -3092,7 +3095,10 @@ sealed class Proof(World world, int nativeWidth)
     static bool Captures(MethodRef method)
     {
         var r = method.M.R;
-        var td = r.GetTypeDefinition(r.GetMethodDefinition(method.H).GetDeclaringType());
+        var md = r.GetMethodDefinition(method.H);
+        if ((md.Attributes & MethodAttributes.Static) != 0)
+            return false;
+        var td = r.GetTypeDefinition(md.GetDeclaringType());
         return td.GetFields().Any(fh => (r.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
     }
 
@@ -3857,7 +3863,7 @@ sealed class Proof(World world, int nativeWidth)
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
-        if (f.Pass?.CallSite is not null && st.Path.K != false && c.K != true && _constructing > 0)
+        if (st.Path.K != false && c.K != true && _constructing > 0)
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));

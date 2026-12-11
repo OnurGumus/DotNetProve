@@ -386,16 +386,20 @@ What differs from C#:
   ([`tests/fsharp/Unions.fs`](tests/fsharp/Unions.fs)). With public cases any code, proved or not,
   can make `Kelvin -5`: each `NewX` is reported as breaking the invariant, and nothing takes it on
   trust ([`tests/broken-fsharp/Records.fs`](tests/broken-fsharp/Records.fs)). A field-less case
-  that breaks it makes every spec that reaches the union skipped. A lambda or closure that makes a
-  case is proved on its own, as any code may call it; a function made of `NewX` itself (`= Kelvin`)
-  is reported. One that captures values is reported skipped: alone it would take them as anything,
-  so call a factory with a contract from it. A `[<Struct>]` union's invariant is neither checked nor
+  that breaks it makes every spec that reaches the union skipped. A lambda, closure or method made into
+  a function that makes a case is proved on its own, as any code may call it; a function made of
+  `NewX` itself (`let make : int -> Temp = Kelvin`) is reported. C#'s lambdas and local functions
+  that capture values are reported skipped: alone they would take those as anything, so call a
+  factory with a contract from them. (F# often compiles a closure that captures into one method
+  taking the captured values first, which is then proved as any method.) A `[<Struct>]` union's invariant is neither checked nor
   taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too: when
   it isn't among those read, the invariant is never taken on trust.
 
   Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
-  set readonly fields by reflection) are outside what is checked: an invariant, a readonly field's
-  value and a singleton case all assume every object came from `new`.
+  set readonly fields by reflection), and objects seen before their constructor finished (one that
+  passes `this` out before it sets a readonly field), are outside what is checked: an invariant, a
+  readonly field's value and a singleton case all assume every object came from a `new` that
+  returned.
 
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.

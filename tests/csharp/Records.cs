@@ -16,6 +16,12 @@ public sealed record Interval
     // A method made into a function: the same.
     public static System.Func<int, Interval> PointsOf() => Point;
     static Interval Point(int x) => new Interval(x, x);
+    // A static local function captures nothing: proved as any method.
+    public static System.Func<int, Interval> Diagonal()
+    {
+        static Interval Make(int x) => new Interval(x, x);
+        return Make;
+    }
 
     public static Interval Create(int lo, int hi)
     {

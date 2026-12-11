@@ -106,6 +106,7 @@ ok   get_Width (nint 64): proved
 ok   LoNotAboveHi (nint 64): proved
 ok   CopyKeeps (nint 64): proved
 ok   Made (nint 64): proved (with the contracts of Interval::Create)
+ok   <Diagonal>g__Make|12_0 (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   get_Bounds (nint 64): proved
 ok   Point (nint 64): proved (with the contracts of Interval::Create)
@@ -141,6 +142,8 @@ ok   NotRed (nint 64): skipped, as it must: the static constructor of Color
 ok   NoHolder (nint 64): fails, as it must: returns false at Unions::NoHolder when b = { X = an object not modelled }
 ok   NotMine (nint 64): proved
 ok   SquareOf (nint 64): skipped, as it must: unboxing in_s, which may be a Sq, as one
+ok   NotTheBox (nint 64): skipped, as it must: a reference of type Sq that may be in_s, of type IShape
+ok   AssumedPositive (nint 64): fails, as it must: returns false at Unions::AssumedPositive when h = { P = Assumed#1 }, Assumed#1 = { V = 0 }
 ok   AbsNonNegative (nint 64): fails, as it must: returns false at Unions::AbsNonNegative when h = { B = AbsBox#1 }, AbsBox#1 = { V = -2147483648 }
 ok   CountIsFive (nint 64): skipped, as it must: the static constructor of PerThread
 ok   MaxIsFive (nint 64): proved

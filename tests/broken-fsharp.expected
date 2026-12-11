@@ -2,6 +2,7 @@ ok   positiveIsPositive (nint 64): fails, as it must: returns false at Records::
 FAIL readingMaker (nint 64): skipped: a value of type Microsoft.FSharp.Core.Unit
 FAIL readingShifted (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when by = 536870911 (0x1FFFFFFF), d = -1610612994 (0x9FFFFEFE)
 ok   countOk (nint 64): fails, as it must: returns false at Records::countOk when c = { _n = -2147483648 }
+FAIL readingOf (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }

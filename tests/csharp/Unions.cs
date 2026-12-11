@@ -91,6 +91,16 @@ sealed class HoldsBox { public HoldsOutcome X; }
 interface IShape { }
 struct Sq : IShape { public int W; }
 
+// A union of a struct behind an interface: an input of the interface may
+// be the very box a union holds.
+union SqOrCash(Sq, Cash);
+sealed class SqBox { public SqOrCash V; }
+
+// A constructor's own Assume isn't checked by anyone: nothing is taken
+// from it.
+sealed class Assumed { public readonly int V; public Assumed(int x) { Contract.Assume(x > 0); V = x; } }
+sealed class AssumedHolder { public Assumed P; }
+
 // A class whose static constructor makes one: any code may make others,
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
@@ -205,6 +215,12 @@ static class Unions
         Sq q = (Sq)s;
         return q.W == q.W;
     }
+
+    [ProveFails("skipped: a reference of type Sq that may be in_s")]
+    static bool NotTheBox(IShape s, SqBox b) => s is null || b is null || (object)s != b.V.Value;
+
+    [ProveFails("returns false")]
+    static bool AssumedPositive(AssumedHolder h) => h?.P is null || h.P.V > 0;
 
     [ProveFails("returns false")]
     static bool AbsNonNegative(AbsHolder h) => h?.B is null || h.B.V >= 0;
