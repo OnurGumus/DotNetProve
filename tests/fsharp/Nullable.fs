@@ -21,3 +21,4 @@ type Slot = { B: Box | null }
 
 [<ProveFails("returns false")>]
 let fieldMayBeNull (r: Slot) = match r.B with null -> false | _ -> true
+

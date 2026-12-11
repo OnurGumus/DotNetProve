@@ -47,3 +47,24 @@ public class Outer
     void ObjectInvariant() => Contract.Invariant(a <= b);
     public sealed class Inner : Outer { public Inner() : base(1, 0) { } }
 }
+
+// From the third /code-review round. A method that changes an argument's
+// object and returns it: callers take its invariant, so it is checked.
+public sealed class Gauge
+{
+    public int N { get; private set; }
+    public Gauge() { N = 0; }
+    public static Gauge Drain(Gauge g) { Contract.Requires(g != null); g.N = -1; return g; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
+
+// A generic record's hand-written copy constructor: `with` is checked.
+public sealed record Kept<T>
+{
+    public int N { get; private set; }
+    public Kept() { N = 0; }
+    private Kept(Kept<T> other) { N = 0; other.N = -1; }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}

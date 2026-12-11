@@ -84,3 +84,13 @@ public sealed class Buf
     public void Drop(Holder? h) { Contract.Requires(true); _kept = h!; }
     public static Holder Of(Buf b) { Contract.Requires(true); return b._h; }
 }
+
+// Flow attributes on a property sit on the property's row: [AllowNull] lets
+// the setter take null, [MaybeNull] lets the getter return it.
+public sealed class Slots
+{
+    Holder _h = new Holder();
+    [AllowNull] public Holder H { get => _h; set { Contract.Requires(true); _h = value ?? new Holder(); } }
+    [MaybeNull] public Holder P { get { Contract.Requires(true); return null!; } }
+    [Prove] static bool SetNull(Slots s) { s.H = null; return true; }
+}
