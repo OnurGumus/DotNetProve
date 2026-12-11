@@ -29,6 +29,10 @@ ok   notPoint (nint 64): skipped, as it must: comparing an object with one a sta
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved
+ok   nullIsZero (nint 64): proved
+ok   checkedFirst (nint 64): proved
+ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null
+ok   fieldMayBeNull (nint 64): fails, as it must: returns false at Nullable::fieldMayBeNull when r = { B = null }
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   Create (nint 64): proved

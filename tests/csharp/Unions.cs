@@ -36,7 +36,7 @@ sealed class Label
     public static Label Gold() => new() { Level = 7 };
 }
 
-sealed class Holder
+sealed class BadgeHolder
 {
     public Badge Badge;
     public Label Label;
@@ -89,10 +89,10 @@ static class Limits { public static readonly int Max = 5; }
 static class Unions
 {
     [Prove]
-    static bool BadgeIsLevelOne(Holder h) => h?.Badge is null || h.Badge.Level == 1;
+    static bool BadgeIsLevelOne(BadgeHolder h) => h?.Badge is null || h.Badge.Level == 1;
 
     [ProveFails("returns false")]
-    static bool LabelIsLevelOne(Holder h) => h?.Label is null || h.Label.Level == 1;
+    static bool LabelIsLevelOne(BadgeHolder h) => h?.Label is null || h.Label.Level == 1;
 
     [Prove]
     static bool SumOfTwos(Token t)
