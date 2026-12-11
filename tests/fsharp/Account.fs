@@ -52,3 +52,12 @@ let neverNegative (acc: Account) (amount: int) =
     Prove.Assume(amount > 0)
     acc.TryWithdraw amount |> ignore
     acc.Balance >= 0 && acc.Balance <= acc.Limit
+
+// Frame conditions: a's Withdraw can reach only a, so b's balance stays.
+[<Prove>]
+let withdrawLeavesOther (a: Account) (b: Account) =
+    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (obj.ReferenceEquals(a, b)))
+    Prove.Assume(a.Balance >= 5)
+    let b0 = b.Balance
+    a.Withdraw 5
+    b.Balance = b0

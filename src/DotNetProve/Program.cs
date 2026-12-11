@@ -4462,6 +4462,135 @@ sealed class Proof(World world, int nativeWidth)
         return mem;
     }
 
+    // Memory after a call that writes memory: when it can reach only the
+    // objects passed to it (ReachesOnlyArguments) and none of those leads
+    // to another (an object field), only theirs is anything after; the
+    // rest is as it was (a frame condition). Otherwise, Havoc.
+    ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
+    {
+        var reached = new HashSet<int>();
+        foreach (Val a in args)
+        {
+            if (a is null || a.IsNullLiteral)
+                continue;
+            if (a.Del is not null || a.Clo is not null || a.Held is not null || a.Span is not null || a.Obj?.Beyond is not null)
+                return Havoc(mem);
+            if (a.Obj is null && a.Ref is null)
+                continue;  // a number
+            if (a.Ref is { } at && at.Mem != EmptyRegion() && !_regions[at.Mem].IsObject)
+                return Havoc(mem);
+            foreach (int k in ObjectRegions(a))
+            {
+                if (!_regions[k].IsObject || _regions[k].Fields is not { } l
+                    || l.Fields.Any(f => f.Slot.Kind == 'o' || f.Slot.Kind != 's' || f.Slot.Type is not null && HoldsObjects(f.Slot.Type)))
+                    return Havoc(mem);
+                reached.Add(k);
+            }
+        }
+        if (!ReachesOnlyArguments(callee))
+            return Havoc(mem);
+        foreach (int k in reached)
+            if (!_constantMem.ContainsKey(k))
+                mem = mem.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
+        return mem;
+    }
+
+    // Can a method (and everything it calls) reach no memory but what its
+    // arguments lead to, and objects it makes? No static but a number read,
+    // no write through a pointer or ref (stind, stobj, cpblk, initobj but a
+    // local's), every call's IL read. Anything not read counts as no.
+    readonly Dictionary<MethodRef, bool> _onlyArgs = new();
+    readonly HashSet<MethodRef> _onlyArgsWorking = new();
+    bool ReachesOnlyArguments(MethodRef method, int depth = 0)
+    {
+        try { return ReachesOnlyArgumentsOf(method, depth); }
+        catch { _onlyArgsWorking.Remove(method); throw; }
+    }
+
+    bool ReachesOnlyArgumentsOf(MethodRef method, int depth)
+    {
+        if (_onlyArgs.TryGetValue(method, out bool known))
+            return known;
+        if (depth > MaxDepth)
+            return false;
+        // Reached again (recursion): the most answer, as WritesMemory's least.
+        if (!_onlyArgsWorking.Add(method))
+            return true;
+        Module m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        bool only = md.RelativeVirtualAddress != 0;
+        if (only)
+        {
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            int prev = 0;
+            while (only && il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                int before = prev;
+                prev = op;
+                switch (code)
+                {
+                    case ILOpCode.Ldsfld:
+                    {
+                        string t = FieldTypeOf(m, il.ReadInt32());
+                        only = t is not null && (world.Enums.ContainsKey(t) || Primitive(t) is "Boolean" or "Char" or "Byte" or "SByte"
+                            or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double");
+                        continue;
+                    }
+                    case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
+                        or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
+                        or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
+                        or ILOpCode.Calli or ILOpCode.Localloc:
+                        only = false;
+                        continue;
+                    case ILOpCode.Initobj:
+                        only = before is (int)ILOpCode.Ldloca_s or (int)ILOpCode.Ldloca;
+                        il.Offset += 4;
+                        continue;
+                    case ILOpCode.Callvirt:
+                    {
+                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        only = callee.Def is not null && Targets(callee) is { } targets && targets.All(t => ReachesOnlyArguments(t, depth + 1));
+                        continue;
+                    }
+                    case ILOpCode.Call or ILOpCode.Newobj:
+                    {
+                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
+                            || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
+                            || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
+                            || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true))
+                            continue;
+                        only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1);
+                        continue;
+                    }
+                    case ILOpCode.Switch:
+                    {
+                        int targets = (int)il.ReadUInt32();
+                        il.Offset += 4 * targets;
+                        continue;
+                    }
+                }
+                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+            }
+        }
+        _onlyArgsWorking.Remove(method);
+        if (_onlyArgsWorking.Count == 0 || !only)
+            _onlyArgs[method] = only;
+        return only;
+    }
+
+    static string FieldTypeOf(Module m, int token)
+    {
+        var h = MetadataTokens.EntityHandle(token);
+        return h.Kind == HandleKind.FieldDefinition ? m.R.GetFieldDefinition((FieldDefinitionHandle)h).DecodeSignature(new TypeText(m), null)
+             : h.Kind == HandleKind.MemberReference ? m.R.GetMemberReference((MemberReferenceHandle)h).DecodeFieldSignature(new TypeText(m), null)
+             : null;
+    }
+
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
@@ -5780,7 +5909,7 @@ sealed class Proof(World world, int nativeWidth)
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
                 _quiet++;
-                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? Havoc(mem0) : mem0, pass); }
+                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? HavocReached(mem0, cargs, callee.Def) : mem0, pass); }
                 finally { _quiet--; }
                 if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();

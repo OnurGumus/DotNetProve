@@ -88,6 +88,12 @@ ok   WeighReversed (nint 64): proved
 ok   WeighReversedKeepsLink (nint 64): proved (with the contracts of Objects::WeighReversed)
 ok   OverrideBelowGenericBase (nint 64): skipped, as it must: a value of type GB`1<Int32>
 ok   LinkIsNoOut (nint 64): proved
+ok   Take (nint 64): proved
+ok   Take (nint 64): proved
+ok   TakeBoth (nint 64): proved
+ok   OtherPocketKept (nint 64): proved (with the contracts of Pocket::Take)
+ok   OtherWalletKept (nint 64): fails, as it must: returns false at Frames::OtherWalletKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
+ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

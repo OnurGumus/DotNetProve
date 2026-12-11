@@ -548,3 +548,73 @@ public static class Objects
     [Prove]
     static bool LinkIsNoOut(Link l) => (object)l is not IOut<object>;
 }
+
+// Frame conditions: a call that can reach only the objects passed to it
+// leaves the others' fields as they were.
+class Pocket
+{
+    public int Coins;
+    public void Take()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+    }
+}
+
+// One that can reach another through a static or a field: every object's
+// fields are anything after it.
+class Wallet
+{
+    public int Coins;
+    public static Wallet Last;
+    public Wallet Twin;
+    public void Take()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+        if (Last != null && Last != this)
+            Last.Coins = 0;
+    }
+    public void TakeBoth()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+        if (Twin != null && Twin != this)
+            Twin.Coins = 0;
+    }
+}
+
+static class Frames
+{
+    [Prove]
+    static bool OtherPocketKept(Pocket a, Pocket b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.Take();
+        return b.Coins == b0;
+    }
+
+    // Last may be b (proved before? no: every call forgot everything).
+    [ProveFails("returns false")]
+    static bool OtherWalletKept(Wallet a, Wallet b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.Take();
+        return b.Coins == b0;
+    }
+
+    // a.Twin may be b.
+    [ProveFails("returns false")]
+    static bool TwinKept(Wallet a, Wallet b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.TakeBoth();
+        return b.Coins == b0;
+    }
+}
