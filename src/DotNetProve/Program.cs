@@ -2338,6 +2338,18 @@ sealed class Proof(World world, int nativeWidth)
     // ([InternalsVisibleTo]) among those read? One that isn't could derive
     // from its internal types or call its internal constructors.
     readonly Dictionary<Module, bool> _friendsRead = new();
+    // Whether the assembly names friends ([InternalsVisibleTo]): their code
+    // may call its internal NewX and isn't proved (only the specs' is), so
+    // a union's private cases may be made with anything there.
+    static bool HasFriends(Module m)
+        => m.R.IsAssembly && m.R.GetAssemblyDefinition().GetCustomAttributes().Any(ca =>
+            m.R.GetCustomAttribute(ca) is var a && (a.Constructor.Kind switch
+            {
+                HandleKind.MemberReference => m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent),
+                HandleKind.MethodDefinition => m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType()),
+                _ => null,
+            }) == "System.Runtime.CompilerServices.InternalsVisibleToAttribute");
+
     bool FriendsRead(Module m)
     {
         if (_friendsRead.TryGetValue(m, out bool known))
@@ -3213,8 +3225,8 @@ sealed class Proof(World world, int nativeWidth)
         // A constructor checked where `new` calls it (NewObjectNeedsCheck)
         // isn't proved on its own; nor an F# union's own, which only its
         // cases' constructors call: the case made is checked.
-        // (A struct union's constructor is proved on its own, as any
-        // struct's: nothing checks it at `new`.)
+        // (A struct union's constructor isn't checked anywhere: its
+        // invariant is never taken on trust, StructUnion.)
         if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method)
             && !IsValueType(method.M, method.M.R.GetTypeDefinition(method.M.R.GetMethodDefinition(method.H).GetDeclaringType())))
             return false;
@@ -3717,7 +3729,7 @@ sealed class Proof(World world, int nativeWidth)
     // `type T = private | ...` keeps the cases to the module's own code.
     bool PublicCases(string type)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
-           && (!FriendsRead(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
+           && (!FriendsRead(um) || HasFriends(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
                && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
                && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)
                && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute")));
@@ -5611,6 +5623,7 @@ sealed class Proof(World world, int nativeWidth)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: Next(); return;
             case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && PeekToken(r) is int ownToken
+                && MetadataTokens.EntityHandle(ownToken).Kind == HandleKind.FieldDefinition
                 && FieldName(m, ownToken) is var own && own.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal):
             {
                 r.ReadInt32();
@@ -5654,6 +5667,9 @@ sealed class Proof(World world, int nativeWidth)
                 // The static constructor under proof setting a field: of its
                 // own type, read back below.
                 int storeToken = r.ReadInt32();
+                // A reference to a field (of a type another assembly defines too).
+                if (MetadataTokens.EntityHandle(storeToken).Kind != HandleKind.FieldDefinition)
+                    throw new Unsupported("a static constructor that sets a field through a reference");
                 string name = FieldName(m, storeToken);
                 // F#'s file-initialization flag (static let): it makes the
                 // file's code run, which is proved where it is.

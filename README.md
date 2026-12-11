@@ -398,8 +398,8 @@ What differs from C#:
   contract from them. A static constructor that makes one is proved, as is any virtual method
   (explicit interface implementations too). (F# often compiles a closure that captures into one method
   taking the captured values first, which is then proved as any method.) A `[<Struct>]` union's invariant is neither checked nor
-  taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too: when
-  it isn't among those read, the invariant is never taken on trust.
+  taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too, and
+  only the specs assembly's code is proved: with any such friend, the invariant is never taken on trust.
 
   Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
   set readonly fields by reflection), and objects seen before their constructor finished (one that
