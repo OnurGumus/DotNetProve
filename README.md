@@ -177,7 +177,9 @@ An invariant isn't inherited from a base class yet.
 **Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
 make one. A private constructor (or any non-public one of a sealed class) that states no contract of
 its own is checked where `new` calls it, so a factory with a `Requires` is what establishes the
-invariant. A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
+invariant. A public method with no contract that makes such an object (directly, by an F# union's
+`NewX`, or through a contract-less method of its assembly) is proved too, as code outside may call it.
+A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
 is checked the same way. An object a contracted method returns must hold its invariant (checked in
 that method's proof), and callers rely on it. The members the compiler writes for records and unions
 (`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
@@ -431,8 +433,9 @@ them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does an
 `<LangVersion>preview</LangVersion>`.
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
-than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor that does more than store
-new objects and constants (an F# union's field-less cases are such objects). CoreLib's
+than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
+constants and an F# union's field-less cases, or a static field that isn't `readonly` and that an
+assembly not read could set (public, or internal with a friend). CoreLib's
 throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 

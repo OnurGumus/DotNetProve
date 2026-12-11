@@ -42,3 +42,24 @@ let positiveIsPositive (s: Signed) =
     match s with
     | Positive p -> p > 0
     | Negative _ -> true
+
+// A public factory with no contract that makes a case through NewX (a
+// call, not newobj): still proved, and reported, as the union's invariant
+// is taken on trust everywhere else.
+type Reading =
+    private
+    | Degrees of d: int
+    | NoReading
+    [<ContractInvariantMethod>]
+    member private r.ObjectInvariant() =
+        Contract.Invariant(
+            match r with
+            | Degrees d -> d >= -273
+            | NoReading -> true)
+
+    static member Make(d: int) = Degrees d
+
+// The same through a private helper the public factory calls.
+module Readings =
+    let private degrees d = Reading.Make d
+    let makeVia (d: int) = degrees d

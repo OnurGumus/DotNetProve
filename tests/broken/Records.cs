@@ -47,3 +47,13 @@ public class Outer
     void ObjectInvariant() => Contract.Invariant(a <= b);
     public sealed class Inner : Outer { public Inner() : base(1, 0) { } }
 }
+
+// A public static field that isn't readonly: another assembly may set it,
+// so its initial value says nothing. Reported as skipped.
+public static class Settings { public static int Max = 5; }
+
+public static class SettingsSpecs
+{
+    [Prove]
+    public static bool MaxIsFive() => Settings.Max == 5;
+}

@@ -5,4 +5,6 @@ FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::
 FAIL Find (nint 64): returns null, but its return type Tag says it can't at Records/Tags::Find when k = 0 (0x0)
 FAIL NewPositive (nint 64): new Positive breaks its invariant (IL_002f) at Records/Signed::NewPositive IL_0001 when _p = 0 (0x0)
 FAIL NewNegative (nint 64): new Negative breaks its invariant (IL_002f) at Records/Signed::NewNegative IL_0001 when _n = 0 (0x0)
+FAIL Make (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+FAIL makeVia (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
 exit 1
