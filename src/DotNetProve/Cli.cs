@@ -34,8 +34,7 @@ sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Wid
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
-"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>";
 
     static bool s_msbuild;
