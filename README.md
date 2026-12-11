@@ -400,13 +400,12 @@ What differs from C#:
 
   Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
   set readonly fields by reflection), and objects seen before their constructor finished (one that
-  passes `this` out before it sets a readonly field), are outside what is checked, with one exception:
-  a private method that runs on a finished object (a lambda's body on the type, a method made into a
-  function, an explicit interface implementation) takes `this`'s invariant on trust only when the
-  type's constructors make no function or closure, call nothing virtually or through an interface,
-  and pass `this` to no other type's method. Otherwise: an invariant, a
+  passes `this` out before it sets a readonly field), are outside what is checked: an invariant, a
   readonly field's value and a singleton case all assume every object came from a `new` that
-  returned.
+  returned. For that, a private method that runs on a finished object (a lambda's body on the
+  type, a method made into a function, an explicit interface implementation) takes `this`'s
+  invariant on trust only when the type's constructors make no function or closure, call nothing
+  virtually or through an interface, and pass `this` to no other type's method.
 
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.
