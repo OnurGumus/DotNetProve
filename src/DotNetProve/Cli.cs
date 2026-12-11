@@ -167,11 +167,14 @@ static class Cli
         // A single-file or self-contained tool has no shared runtime folder
         // to look in (and, single-file, no CoreLib path at all).
         string shared = own.Length > 0 ? Path.GetDirectoryName(Path.GetDirectoryName(own)) : null;
+        string framework = TargetFramework(assembly);
         if (shared is null || Path.GetFileName(shared) != "Microsoft.NETCore.App")
         {
+            string mine = $".NETCoreApp,Version=v{Environment.Version.Major}.{Environment.Version.Minor}";
+            if (own.Length > 0 && framework != mine)
+                Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets {framework ?? "no framework it names"}, and this tool has no shared runtime to find its CoreLib in; proving against the tool's own (.NET {Environment.Version})");
             return own.Length > 0 ? own : null;
         }
-        string framework = TargetFramework(assembly);
         if (framework is null || !framework.StartsWith(".NETCoreApp,Version=v", StringComparison.Ordinal)
             || !Version.TryParse(framework[".NETCoreApp,Version=v".Length..], out var wanted))
         {
@@ -179,15 +182,17 @@ static class Cli
             return own;
         }
         // .../shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll:
-        // the newest, by SemVer (a release after its previews, preview.10
-        // after preview.9). Only TargetFramework's major.minor is read, as
+        // the newest release, by SemVer, as the host's roll-forward picks;
+        // the newest preview (preview.10 after preview.9) only when no
+        // release is installed. Only TargetFramework's major.minor is read, as
         // the default roll-forward (LatestPatch) does: a runtimeconfig's
         // rollForward or DOTNET_ROLL_FORWARD isn't followed.
         var best = Directory.EnumerateDirectories(shared)
             .Select(d => (Dir: d, Name: Path.GetFileName(d), V: Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) ? v : null))
             .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor == wanted.Minor
                         && File.Exists(Path.Combine(x.Dir, "System.Private.CoreLib.dll")))
-            .OrderBy(x => x.Name, Comparer<string>.Create(CompareRuntimeVersions))
+            .OrderBy(x => !x.Name.Contains('-'))
+            .ThenBy(x => x.Name, Comparer<string>.Create(CompareRuntimeVersions))
             .LastOrDefault();
         if (best.Dir is null)
         {
