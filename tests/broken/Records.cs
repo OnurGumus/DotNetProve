@@ -307,3 +307,21 @@ public sealed class Bumped : IBump
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(_n >= 0);
 }
+
+// The same when the constructor lets `this` out (Log.Write takes an
+// argument): Drain doesn't take the invariant on trust but must still keep
+// it, so it fails.
+public static class Log { public static void Write(int n) { } }
+
+public interface IDrain { void Drain(); }
+
+public sealed class Drained : IDrain
+{
+    int _n;
+    public Drained(int n) { Contract.Requires(n >= 0); _n = n; Log.Write(n); }
+    [ProveFails("breaks the invariant of Drained")]
+    void IDrain.Drain() { _n = -1; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_n >= 0);
+}

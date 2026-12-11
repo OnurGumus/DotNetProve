@@ -3182,9 +3182,11 @@ sealed class Proof(World world, int nativeWidth)
         if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
             && !(method.M.R.GetString(md.Name) == "<Clone>$" && HasHandWrittenCopyCtor(method)))
             return false;
-        // A private method keeps it when it takes it on trust too: one that
-        // runs on a finished object (RunsFinished), which code outside calls.
-        if (!IsCtor(method) && (IsPrivate(method) && !RunsFinished(method) || !WritesMemory(method)))
+        // A private method keeps it too when code outside may call it (a
+        // lambda's body, a method made into a function, an explicit
+        // implementation), whether or not it may take it on trust
+        // (RunsFinished): it may run on a finished object.
+        if (!IsCtor(method) && (IsPrivate(method) && !CalledOutside(method) || !WritesMemory(method)))
             return false;
         invariant = inv;
         return true;
@@ -3310,11 +3312,14 @@ sealed class Proof(World world, int nativeWidth)
     // Unless its type's constructors may run it on the object they are
     // making: one that makes a function or a closure, or calls through an
     // interface or virtually, there or in a method of the type it calls.
+    bool CalledOutside(MethodRef method)
+        => FunctionBody(method) || (method.M.R.GetMethodDefinition(method.H).Attributes & MethodAttributes.Virtual) != 0
+            || world.FunctionTargetsOf(method.M).Contains(method.H);
+
     bool RunsFinished(MethodRef method)
     {
         var md = method.M.R.GetMethodDefinition(method.H);
-        if (!(FunctionBody(method) || (md.Attributes & MethodAttributes.Virtual) != 0
-            || world.FunctionTargetsOf(method.M).Contains(method.H)))
+        if (!CalledOutside(method))
             return false;
         // Nor one the constructors run themselves.
         var (lets, reached) = ConstructorsLetOut(method.M, md.GetDeclaringType());
