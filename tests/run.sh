@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Builds the tool and the spec projects in tests/, runs dotnet-prove on each
-# and compares its report with tests/<name>.expected (timings left out).
+# Builds the tool and the spec projects in tests/ (and the examples in
+# examples/), runs dotnet-prove on each and compares its report with
+# <dir>.expected beside it: tests/<name>.expected, examples/bank.expected
+# (timings left out).
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
 # Needs:  the .NET 10 SDK (or newer) and z3 on PATH, or in $Z3.

@@ -4611,10 +4611,25 @@ sealed class Proof(World world, int nativeWidth)
                         only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr");
                         continue;
                     }
+                    // A reference stored in an object (an argument kept in
+                    // one the call makes and returns, say) leads the caller's
+                    // objects where its memory doesn't say: numbers only.
+                    case ILOpCode.Stfld:
+                    {
+                        string t = FieldTypeOf(m, il.ReadInt32());
+                        try
+                        {
+                            only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr")
+                                && (world.Enums.ContainsKey(t) || SlotOf(t) is { Kind: 's' } fs && (fs.Type is null or "Boolean" || world.Enums.ContainsKey(fs.Type) || !HoldsObjects(fs.Type)));
+                        }
+                        catch (Unsupported) { only = false; }
+                        continue;
+                    }
                     case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Calli or ILOpCode.Localloc or ILOpCode.Jmp
+                        or ILOpCode.Stelem or ILOpCode.Stelem_ref
                         // an object read through an address (a nint field's)
                         or ILOpCode.Ldind_ref or ILOpCode.Ldobj or ILOpCode.Refanyval or ILOpCode.Mkrefany
                         // a number made an address
@@ -4652,8 +4667,10 @@ sealed class Proof(World world, int nativeWidth)
                         // The contract calls run nothing (a ForAll or Exists
                         // runs its lambda: no); a delegate is made only, and
                         // calling it is a callvirt to no IL.
+                        // (Debug.Assert only takes a bool already made.)
                         if ((callee.Key.StartsWith(ContractType, StringComparison.Ordinal) || callee.Key.StartsWith("Prove::", StringComparison.Ordinal))
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
+                            || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
@@ -4666,7 +4683,7 @@ sealed class Proof(World world, int nativeWidth)
                         continue;
                     }
                 }
-                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+                il.Offset += OperandSize(code);
             }
         }
         _onlyArgsWorking.Remove(method);
