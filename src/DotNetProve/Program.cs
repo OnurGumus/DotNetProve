@@ -3390,23 +3390,6 @@ sealed class Proof(World world, int nativeWidth)
 
     static int PeekToken(BlobReader r) => r.ReadInt32();
 
-    // A field of the type's object: its own or a base class's in the module.
-    static bool FieldOf(Module m, int token, TypeDefinitionHandle type)
-    {
-        if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.FieldDefinition } h)
-            return false;
-        var owner = m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType();
-        for (var t = type; ;)
-        {
-            if (t == owner)
-                return true;
-            var bt = m.R.GetTypeDefinition(t).BaseType;
-            if (bt.Kind != HandleKind.TypeDefinition)
-                return false;
-            t = (TypeDefinitionHandle)bt;
-        }
-    }
-
     bool InCctorUnderProof(Module m, MethodRef method)
     {
         var md = m.R.GetMethodDefinition(method.H);
@@ -3434,7 +3417,7 @@ sealed class Proof(World world, int nativeWidth)
 
     readonly Dictionary<(Module, TypeDefinitionHandle), (bool, HashSet<MethodDefinitionHandle>)> _letsOut = new();
     // Whether `this` may leave the type's constructors before they finish:
-    // stored anywhere but its own fields, passed to a method as an argument
+    // stored anywhere (a field, its own too), returned, passed to a method as an argument
     // (a delegate's target too), called virtually, or given to another
     // assembly's code; or on the stack where paths meet. The stack is
     // followed value by value, which are `this` (ldarg.0 in an instance
@@ -3474,10 +3457,20 @@ sealed class Proof(World world, int nativeWidth)
                         stack.Add(instance);
                         continue;
                     case ILOpCode.Ldarg_s or ILOpCode.Ldarga_s:
-                        stack.Add(instance && il.ReadByte() == 0);
+                    {
+                        int n = il.ReadByte();
+                        stack.Add(instance && n == 0);
                         continue;
+                    }
                     case ILOpCode.Ldarg or ILOpCode.Ldarga:
-                        stack.Add(instance && il.ReadUInt16() == 0);
+                    {
+                        int n = il.ReadUInt16();
+                        stack.Add(instance && n == 0);
+                        continue;
+                    }
+                    // Returned (a helper's `return this`): its caller has it.
+                    case ILOpCode.Ret:
+                        lets = stack.Count > 0 && stack[^1];
                         continue;
                     case ILOpCode.Dup:
                     {
@@ -3492,10 +3485,12 @@ sealed class Proof(World world, int nativeWidth)
                         continue;
                     case ILOpCode.Stfld:
                     {
-                        int token = il.ReadInt32();
-                        bool value = Pop(), target = Pop();
-                        // `this` kept in a field of its own is still only its.
-                        lets = value && !(target && FieldOf(m, token, type));
+                        // `this` kept in a field, its own too (read back, it
+                        // isn't followed).
+                        il.ReadInt32();
+                        bool value = Pop();
+                        Pop();
+                        lets = value;
                         continue;
                     }
                     case ILOpCode.Calli:

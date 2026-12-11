@@ -407,8 +407,9 @@ What differs from C#:
   readonly field's value and a singleton case all assume every object came from a `new` that
   returned. For that, a private method that runs on a finished object (a lambda's body on the
   type, a method made into a function, an explicit interface implementation) takes `this`'s
-  invariant on trust only when the type's constructors make no function or closure, call nothing
-  virtually or through an interface, and pass `this` to no other type's method.
+  invariant on trust only when `this` doesn't leave the type's constructors: they don't store it
+  (in any field, a static, an array or a local), pass it to any method or capture it in a delegate,
+  call a virtual method or another assembly's code on it, or return it from a helper they call.
 
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.

@@ -365,3 +365,29 @@ public sealed class Linked
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(_lo < _hi);
 }
+
+// `this` kept in a field of its own and read back, or returned by a
+// helper, before the constructor sets Lo and Hi: Make fails.
+public static class SelfHooks
+{
+    public static ISelfMaker Current;
+    public static void Fire() => Current.Make();
+}
+
+public interface ISelfMaker { SelfKept Make(); }
+
+public sealed record SelfKept : ISelfMaker
+{
+    SelfKept _self;
+    public int Lo { get; }
+    public int Hi { get; }
+    private SelfKept(int lo, int hi) { Lo = lo; Hi = hi; }
+    private SelfKept(int x) { _self = this; SelfHooks.Current = _self; SelfHooks.Fire(); Lo = x; Hi = x; }
+    public static SelfKept One() => new SelfKept(1);
+
+    [ProveFails("new SelfKept breaks its invariant")]
+    SelfKept ISelfMaker.Make() => new SelfKept(Lo, Hi);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi && Hi >= 1);
+}
