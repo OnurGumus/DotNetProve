@@ -4524,9 +4524,14 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // Can a method (and everything it calls) reach no memory but what its
-    // arguments lead to, and objects it makes? No static but a number read,
-    // no write through a pointer or ref (stind, stobj, cpblk, initobj but a
-    // local's), every call's IL read. Anything not read counts as no.
+    // arguments lead to, and objects it makes? Statics: only a number, or an
+    // object no one can change (Unchangeable), is read; a static constructor
+    // may also read and store its own type's; F#'s init@ may be set. Every
+    // static constructor it may run is read too. No write through a pointer
+    // or ref (stind, stobj, cpblk, initobj but a local's), no reference
+    // stored in an object, no address made from a number or read from
+    // memory, no override that may run, every call's IL read. Anything not
+    // read counts as no.
     readonly Dictionary<MethodRef, bool> _onlyArgs = new();
     readonly HashSet<MethodRef> _onlyArgsWorking = new();
     int _onlyArgsCut, _onlyArgsRecursed;

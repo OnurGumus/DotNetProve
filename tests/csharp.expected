@@ -100,6 +100,8 @@ ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::Ot
 ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorKept when f = { Paid = -1 }, b = { Value = 0 }
 ok   ZeroFirst (nint 64): proved
 ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
+ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void
+ok   PurseKeptAfterPing (nint 64): fails, as it must: returns false at RecursiveFrames::PurseKeptAfterPing when a = { N = -1561796943 }, b = { Coins = -2147483648 }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

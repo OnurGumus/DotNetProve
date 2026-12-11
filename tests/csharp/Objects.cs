@@ -702,3 +702,40 @@ static class FrameEdges
     }
 }
 
+
+// Two methods that call each other, one of them reaching a static: the
+// pair reaches it, whichever was read first (the recursion's guess isn't
+// kept for the other).
+class Pinger
+{
+    public int N;
+    [ProveFails("skipped: calls nest too deep")]
+    public void Ping(int k)
+    {
+        Contract.Requires(k >= 0 && N < 1000);
+        Contract.Ensures(N == Contract.OldValue(N) + 1);
+        N++;
+        if (k > 0)
+            Pong(k - 1);
+    }
+    void Pong(int k)
+    {
+        if (k > 0)
+            Ping2(k - 1);
+        else if (Purse.Last != null)
+            Purse.Last.Coins = 0;
+    }
+    void Ping2(int k) => Pong(k);
+}
+
+static class RecursiveFrames
+{
+    [ProveFails("returns false")]
+    static bool PurseKeptAfterPing(Pinger a, Purse b)
+    {
+        Prove.Assume(a != null && b != null && a.N < 1000);
+        int b0 = b.Coins;
+        a.Ping(3);
+        return b.Coins == b0;
+    }
+}
