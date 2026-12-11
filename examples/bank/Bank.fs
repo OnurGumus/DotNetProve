@@ -118,14 +118,15 @@ let otherAccountsUntouched (a: Account) (b: Account) (c: Account) (bank: Account
     transfer a b bank x 50L |> ignore
     c.Balance = c0
 
-// A frozen account pays nothing, whatever is asked of it.
+// A frozen account pays nothing, whatever amount and fee are asked.
 [<Prove>]
-let frozenStays (a: Account) (b: Account) (bank: Account) (x: int64) =
+let frozenStays (a: Account) (b: Account) (bank: Account) (x: int64) (fee: int64) =
     Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (isNull (box bank)))
     Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)))
+    Prove.Assume(fee >= 0L && fee <= 100_00L)
     a.Freeze()
     let before = a.Balance
-    transfer a b bank x 0L |> ignore
+    transfer a b bank x fee |> ignore
     a.Balance = before
 
 // Wrong, and reported so: "a can afford x" doesn't mean the transfer goes

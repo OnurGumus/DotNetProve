@@ -627,12 +627,11 @@ static class Frames
 }
 
 // Frame conditions and what a call can reach beyond its arguments.
-// Defensive tests: each callee below is skipped today (a type test of
-// this; a static constructor writing another type), and the two arrays
-// fail only where they are one, so these fail with or without the frame's
-// checks. They are for when those limits go: a class that isn't sealed
-// may be a derived one with an object field, a static constructor may
-// write any object, one of two arrays may be either.
+// The callees below are skipped by their own proofs (a type test of
+// this; a static constructor writing another type), but a caller still
+// takes their contracts: these specs fail only because the cast and
+// static-constructor checks make the call forget every object.
+// EitherArrayKept fails either way (only where the arrays are one).
 public class Coin
 {
     public int Value;

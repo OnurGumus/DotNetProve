@@ -4554,7 +4554,15 @@ sealed class Proof(World world, int nativeWidth)
         bool Own(string field) => cctor && field.StartsWith(own + "::", StringComparison.Ordinal) && field.IndexOf("::", own.Length + 2, StringComparison.Ordinal) < 0;
         // Touching a type may run its static constructor first, which may
         // write anything: it is read too.
-        bool Touches(string type) => cctor && type == own || CctorOf(type) is not { } c || ReachesOnlyArguments(c, depth + 1);
+        // (A generic type's, by its open name; one not read: no.)
+        bool Touches(string type)
+        {
+            type = OpenName(type);
+            if (cctor && type == own)
+                return true;
+            try { return CctorOf(type) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+            catch (Unsupported) { return false; }
+        }
         // Its own type's too: the first call may run it.
         only = only && Touches(own);
         if (only)
@@ -4593,6 +4601,8 @@ sealed class Proof(World world, int nativeWidth)
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Calli or ILOpCode.Localloc
+                        // an object read through an address (a nint field's)
+                        or ILOpCode.Ldind_ref or ILOpCode.Ldobj or ILOpCode.Refanyval or ILOpCode.Mkrefany
                         // a number made an address
                         or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
                         or ILOpCode.Conv_ovf_i_un or ILOpCode.Conv_ovf_u_un:
@@ -4678,7 +4688,7 @@ sealed class Proof(World world, int nativeWidth)
     MethodRef CctorOf(string type)
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
-            return null;
+            throw new Unsupported("the static constructor of a type not read: " + type);
         foreach (var mh in m.R.GetTypeDefinition(h).GetMethods())
             if (m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor")
                 return world.Resolve(m, mh).Def;
