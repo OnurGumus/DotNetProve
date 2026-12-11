@@ -7,5 +7,6 @@
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
     <Compile Include="Account.fs" />
+    <Compile Include="Records.fs" />
   </ItemGroup>
 </Project>

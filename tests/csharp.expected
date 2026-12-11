@@ -62,4 +62,10 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+ok   Create (nint 64): proved
+ok   CreateUnchecked (nint 64): fails, as it must: new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   get_Width (nint 64): proved
+ok   LoNotAboveHi (nint 64): proved
+ok   CopyKeeps (nint 64): proved
+ok   Made (nint 64): proved (with the contracts of Interval::Create)
 exit 0

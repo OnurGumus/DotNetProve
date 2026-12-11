@@ -1210,6 +1210,11 @@ sealed class Proof(World world, int nativeWidth)
             Run(self, args, [], path, ret.Mem, pass);
             if (keeps)
                 RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
+            // Callers take an object it returns as holding its type's
+            // invariant (Invoke): it must.
+            if (ret.Value?.Obj is not null || ret.Value?.Ref is not null)
+                if (InvariantOf(sig.ReturnType) is { } resultInvariant)
+                    RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
     }
 
@@ -1982,6 +1987,18 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (_contracts.TryGetValue(method, out var known))
             return known;
+        var result = StatedContract(method);
+        // One that must keep its type's invariant is proved on its own too,
+        // and callers take its contract (and the invariant) for its body.
+        if (!result.Has && KeepsInvariant(method, out _))
+            result = (true, 0);
+        return _contracts[method] = result;
+    }
+
+    // Whether the method itself calls Contract.Requires, Ensures or
+    // EndContractBlock, and where that block ends.
+    (bool Has, int BlockEnd) StatedContract(MethodRef method)
+    {
         var result = (false, 0);
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
@@ -1993,18 +2010,16 @@ sealed class Proof(World world, int nativeWidth)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
                     result = (true, end);
         }
-        // One that must keep its type's invariant is proved on its own too,
-        // and callers take its contract (and the invariant) for its body.
-        if (!result.Item1 && KeepsInvariant(method, out _))
-            result = (true, 0);
-        return _contracts[method] = result;
+        return result;
     }
 
     // Object invariants, as Code Contracts had them: a type's method marked
     // [ContractInvariantMethod] calls Contract.Invariant(c) for each. They
     // hold of every object of the type between calls to it from outside:
     //
-    //   a constructor must leave them true;
+    //   a public constructor must leave them true; one that isn't public
+    //   (a factory's, a record's copy for `with`) is checked where `new`
+    //   calls it, against what that caller knows;
     //   a method that isn't private and may change memory assumes them of
     //   `this` on entry and must leave them true on each return; a call to
     //   one must meet them before (a method of the type itself may have
@@ -2013,7 +2028,8 @@ sealed class Proof(World world, int nativeWidth)
     //   method that isn't private (a private one may run while they are
     //   broken; passing such an object on as an argument isn't caught).
     //
-    // Methods that change nothing (getters) are read as before. The invariant
+    // Methods that change nothing (getters), and the members a compiler writes
+    // for records and unions (but setters), are read as before. The invariant
     // of a base type isn't inherited yet; fields must be changed only by the
     // type's own methods, as Code Contracts also took for granted.
     readonly Dictionary<string, MethodRef> _invariants = new();
@@ -2056,10 +2072,57 @@ sealed class Proof(World world, int nativeWidth)
         var inv = InvariantOf(DeclaringType(method));
         if (inv is null || inv == method)
             return false;
+        // A constructor checked where `new` calls it (NewObjectNeedsCheck)
+        // isn't proved on its own.
+        if (CheckedAtNew(method))
+            return false;
+        // What the compiler writes for a record or union (Equals, GetHashCode,
+        // ToString, CompareTo, <Clone>$, ...) changes no object but a new
+        // one: read as written. Only these, by name: other generated members
+        // (setters, event accessors) write `this` and stay checked.
+        if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name)))
+            return false;
         if (!IsCtor(method) && (IsPrivate(method) || !WritesMemory(method)))
             return false;
         invariant = inv;
         return true;
+    }
+
+    static readonly HashSet<string> RecordMembers =
+        ["Equals", "GetHashCode", "ToString", "CompareTo", "PrintMembers", "<Clone>$", "get_EqualityContract",
+         "Deconstruct", "__DebugDisplay", "get_Tag"];
+
+    // A constructor whose invariant is checked where `new` calls it, against
+    // what that caller knows: one a factory or a record's `with` calls. That
+    // is a class's constructor that states no contract (one that does keeps
+    // the invariant itself, so callers can use its contract) and that no
+    // derived class can call as its base: private, or of a sealed class.
+    // Struct constructors, often run on a local by `call`, are proved on
+    // their own.
+    bool CheckedAtNew(MethodRef method)
+    {
+        if (!IsCtor(method) || IsPublic(method) || StatedContract(method).Has)
+            return false;
+        var md = method.M.R.GetMethodDefinition(method.H);
+        var td = method.M.R.GetTypeDefinition(md.GetDeclaringType());
+        if (IsValueType(method.M, td))
+            return false;
+        return IsPrivate(method) || (td.Attributes & TypeAttributes.Sealed) != 0;
+    }
+
+    static bool IsPublic(MethodRef method)
+        => (method.M.R.GetMethodDefinition(method.H).Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
+
+    static bool IsGenerated(MethodRef method)
+        => method.M.Has(method.M.R.GetMethodDefinition(method.H).GetCustomAttributes(), "CompilerGeneratedAttribute");
+
+    // An object made by `new` with a constructor that isn't public, of a type
+    // with an invariant: the invariant is checked there, against what the
+    // caller knows (see KeepsInvariant).
+    bool NewObjectNeedsCheck(MethodRef ctor, out MethodRef invariant)
+    {
+        invariant = InvariantOf(DeclaringType(ctor));
+        return invariant is not null && CheckedAtNew(ctor);
     }
 
     // Runs the invariant method on obj: checks its Invariant calls (check
@@ -3494,6 +3557,14 @@ sealed class Proof(World world, int nativeWidth)
                 finally { _quiet--; }
                 if (keeps)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                // An object it returns, of a type with an invariant, holds it:
+                // every object that exists does (a factory's caller learns
+                // the invariant of what it made).
+                // One of an F# type from F# code isn't null (as F# inputs aren't).
+                if (NeverNullInFSharp(callee.Def.M, returns))
+                    crets = crets.Select(r => r.Value?.Null is Cond n ? r with { Path = _s.And(r.Path, _s.Not(n)) } : r).ToList();
+                if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
+                    crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
             }
             else
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem);
@@ -3837,6 +3908,9 @@ sealed class Proof(World world, int nativeWidth)
                 cargs[0] = new("object", 0, null, Ref: new(region, Smt.Const(0, 64)));
                 if (!Invoke(callee, cargs, [], out _))
                     return;
+                if (!l.IsValueType && NewObjectNeedsCheck(callee.Def, out MethodRef newInvariant))
+                    st.Path = RunInvariant(newInvariant, cargs[0], st.Path, st.Mem,
+                        $"new {TypeShort(type)} breaks its invariant", Where(method, pc));
                 Push(l.IsValueType ? LoadMem(st.Mem, new(region, Smt.Const(0, 64)), l.Size) : cargs[0]);
                 Next(); return;
             }
