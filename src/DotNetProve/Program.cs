@@ -2847,7 +2847,7 @@ sealed class Proof(World world, int nativeWidth)
             return;
         Cond down = _s.And(_s.Compare("bvsge", m, Smt.Const(0, 64)), _s.Compare("bvslt", m, _measure));
         if (down.K != true)
-            _obligations.Add(new(st.Path, down, $"calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0", pass.CallSite));
+            _obligations.Add(new(st.Path, down, $"calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0", pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
     }
 
     bool ContractMember(string name, int count, State st, Frame f, int pc)
