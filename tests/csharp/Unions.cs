@@ -252,3 +252,24 @@ static class Unions
         return x is not Outcome;
     }
 }
+
+// An object passed to a method with a contract may come back in the union
+// it returns: a store through the union may reach it.
+sealed class Crate { public int N; }
+record struct Nothing2();
+union CrateOrNothing(Crate, Nothing2);
+
+static class Wrapping
+{
+    static CrateOrNothing Wrap(Crate c) { Contract.Requires(c != null); Contract.Ensures(true); return c; }
+
+    [ProveFails("returns false")]
+    static bool StillZero()
+    {
+        var c = new Crate();
+        var h = Wrap(c);
+        if (h.Value is Crate x)
+            x.N = 1;
+        return c.N == 0;
+    }
+}

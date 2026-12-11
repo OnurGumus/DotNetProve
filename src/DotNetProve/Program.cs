@@ -2021,11 +2021,13 @@ sealed class Proof(World world, int nativeWidth)
     // Can this object be one of `type`? One of an open type (its own type
     // or one derived from it) as `type`, derived from its own, can't be
     // laid out here.
-    bool CanBe(int region, string type)
+    bool CanBe(int region, string type, int depth = 0)
     {
-        // A union holds one of its cases: one of those it can be.
+        // A union holds one of its cases: one of those it can be. (Unions
+        // that hold each other end here.)
         if (UnionCases(type) is { } cases)
-            return cases.Any(c => CanBe(region, c));
+            return depth > 32 ? throw new Unsupported($"a union {type} that holds itself through its cases")
+                : cases.Any(c => CanBe(region, c, depth + 1));
         Region r = _regions[region];
         string own = r.Fields.Type;
         if (IsA(own, type) != false)
@@ -3268,9 +3270,11 @@ sealed class Proof(World world, int nativeWidth)
         // case: [CompilationMapping] says it is one of the union's members.
         bool generated = IsGenerated(method) && !method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute");
         // The runtime calls the entry point (top-level statements' <Main>$
-        // too) and a module initializer, with no caller to check what they make.
+        // too) and a module initializer, and native code an export, with no
+        // caller to check what they make.
         if (method.M.Pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress == MetadataTokens.GetToken(method.H)
-            || method.M.Has(md.GetCustomAttributes(), "ModuleInitializerAttribute"))
+            || method.M.Has(md.GetCustomAttributes(), "ModuleInitializerAttribute")
+            || method.M.Has(md.GetCustomAttributes(), "UnmanagedCallersOnlyAttribute"))
             return true;
         if (generated || r.GetString(md.Name).StartsWith('<'))
             return false;
@@ -3562,8 +3566,7 @@ sealed class Proof(World world, int nativeWidth)
         // Its static constructor only when Statics models it (checking the
         // cases it makes); one that does more is proved as any.
         if (FSharpUnion(DeclaringType(method)) is string union
-            && (method.M.R.GetString(md.Name) == ".cctor" && PlainStatics(method.M, md)
-                || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
+            && method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute")
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
         if (_makes.TryGetValue(method.Key, out bool known))
@@ -3706,7 +3709,10 @@ sealed class Proof(World world, int nativeWidth)
     bool NewObjectNeedsCheck(MethodRef ctor, out MethodRef invariant)
     {
         invariant = InvariantOf(DeclaringType(ctor));
-        return invariant is not null && CheckedAtNew(ctor);
+        // (Asked at a newobj only: an F# union's own constructor, which its
+        // cases call as their base, makes a whole case with `new U(tag)`.)
+        return invariant is not null && (CheckedAtNew(ctor)
+            || IsCtor(ctor) && FSharpUnion(DeclaringType(ctor)) == DeclaringType(ctor));
     }
 
     // An F# union whose cases any code can make (its NewX public): one made
@@ -4260,6 +4266,16 @@ sealed class Proof(World world, int nativeWidth)
         }
         if (type == "Void" || TrySlotOf(type) is not { Kind: 's' } slot)
             return null;
+        // A struct that holds objects (a union): its objects are read from
+        // the bits as one of those escaped, so the ones passed in (and any
+        // made that they may lead to) are among them.
+        if (slot.Type is not null && HoldsObjects(slot.Type))
+        {
+            var given = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject).ToList();
+            _escaped.UnionWith(given);
+            if (given.Any(k => !_regions[k].PreExisting))
+                _escaped.UnionWith(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
+        }
         Val v = _s.Fresh($"result{_results++}", slot.Bits);
         if (Primitive(type) == "Boolean")
             _s.Defs.Append($"(assert (bvule {v.Smt} (_ bv1 8)))\n"); // 0 or 1, as bool inputs

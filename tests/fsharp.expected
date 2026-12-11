@@ -9,17 +9,17 @@ ok   addOfLits (nint 64): proved
 ok   builtTree (nint 64): proved
 ok   kelvinOk (nint 64): proved
 ok   madeKelvin (nint 64): proved
-ok   neverBroken (nint 64): skipped, as it must: the static constructor of Unions/Odd
 ok   notPoint (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
-ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Unions/Odd4
-ok   neverBroken5 (nint 64): skipped, as it must: the static constructor of Unions/Odd5
 ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
 ok   levelOk (nint 64): proved
 ok   aheadIsPositive (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved
+ok   .cctor (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

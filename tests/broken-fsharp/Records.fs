@@ -139,3 +139,61 @@ type Mark =
             match m with
             | Scored _ -> true
             | Blank -> false)
+
+// Its field-less case breaks the invariant: the object the static
+// constructor makes for it does, so its static constructor fails and
+// nothing may take the invariant on trust.
+type Odd =
+    private
+    | Fine of n: int
+    | Broken
+    [<ContractInvariantMethod>]
+    member private o.ObjectInvariant() =
+        Contract.Invariant(
+            match o with
+            | Fine n -> n > 0
+            | Broken -> false)
+
+[<ProveFails("skipped: the static constructor of Records/Odd")>]
+let neverBroken (o: Odd) =
+    match o with
+    | Broken -> false
+    | Fine _ -> true
+
+// With four cases or more, F# makes a case without fields with the union's
+// own constructor (new Odd4(tag)): its invariant is checked there too.
+type Odd4 =
+    private
+    | Fine of n: int
+    | A of a: int
+    | B of b: int
+    | Broken
+    [<ContractInvariantMethod>]
+    member private o.ObjectInvariant() =
+        Contract.Invariant(
+            match o with
+            | Fine n -> n > 0
+            | A _ | B _ -> true
+            | Broken -> false)
+
+[<ProveFails("skipped: the static constructor of Records/Odd4")>]
+let neverBroken4 (o: Odd4) =
+    match o with
+    | Broken -> false
+    | _ -> true
+
+// An invariant that reads a case's own field: checked once the static
+// constructor has set them all, so Broken is seen to break it.
+type Odd5 =
+    private
+    | Fine of n: int
+    | Broken
+    [<ContractInvariantMethod>]
+    member private o.ObjectInvariant() =
+        Contract.Invariant(not (LanguagePrimitives.PhysicalEquality o Odd5.Broken))
+
+[<ProveFails("skipped: the static constructor of Records/Odd5")>]
+let neverBroken5 (o: Odd5) =
+    match o with
+    | Broken -> false
+    | _ -> true
