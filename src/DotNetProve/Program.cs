@@ -203,11 +203,18 @@ bool HasContract(MethodDefinitionHandle h)
     try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
     catch (Unsupported) { return true; }
 }
+bool MakesChecked(MethodDefinitionHandle h)
+{
+    try { return probe.MakesCheckedObject(world.Resolve(specs, h).Def); }
+    catch (Unsupported) { return true; }
+}
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
-    // A [Prove] spec, or any method of the specs that states a contract.
+    // A [Prove] spec, any method of the specs that states a contract, and
+    // any that makes an object whose invariant is checked at `new` (a
+    // factory without a contract: no caller may ever check it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
-        && !HasContract(h))
+        && !HasContract(h) && !MakesChecked(h))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
         continue;
@@ -993,7 +1000,7 @@ sealed class Proof(World world, int nativeWidth)
         bool contracted = Contracts(self).Has;
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool returnsBool = sig.ReturnType == "Boolean" && (marked || !contracted);
+        bool returnsBool = sig.ReturnType == "Boolean" && marked;
         var names = md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
@@ -2080,7 +2087,10 @@ sealed class Proof(World world, int nativeWidth)
         // ToString, CompareTo, <Clone>$, ...) changes no object but a new
         // one: read as written. Only these, by name: other generated members
         // (setters, event accessors) write `this` and stay checked.
-        if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name)))
+        // <Clone>$ runs the copy constructor: one written by hand may change
+        // the original, so then it stays checked.
+        if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
+            && !(method.M.R.GetString(md.Name) == "<Clone>$" && HasHandWrittenCopyCtor(method)))
             return false;
         if (!IsCtor(method) && (IsPrivate(method) || !WritesMemory(method)))
             return false;
@@ -2108,6 +2118,56 @@ sealed class Proof(World world, int nativeWidth)
         if (IsValueType(method.M, td))
             return false;
         return IsPrivate(method) || (td.Attributes & TypeAttributes.Sealed) != 0;
+    }
+
+    // A record's constructor that takes one of its own type, not generated.
+    static bool HasHandWrittenCopyCtor(MethodRef method)
+    {
+        var m = method.M;
+        var th = m.R.GetMethodDefinition(method.H).GetDeclaringType();
+        string self = m.TypeName(th);
+        foreach (var ch in m.R.GetTypeDefinition(th).GetMethods())
+        {
+            var cd = m.R.GetMethodDefinition(ch);
+            if (m.R.GetString(cd.Name) != ".ctor" || m.Has(cd.GetCustomAttributes(), "CompilerGeneratedAttribute"))
+                continue;
+            var sig = cd.DecodeSignature(new TypeText(m), null);
+            if (sig.ParameterTypes.Length == 1 && sig.ParameterTypes[0] == self)
+                return true;
+        }
+        return false;
+    }
+
+    // Whether the method makes, with `newobj`, an object whose invariant is
+    // checked there (NewObjectNeedsCheck), outside the type's generated
+    // members: such a method is proved even without a contract.
+    public bool MakesCheckedObject(MethodRef method)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        if (md.RelativeVirtualAddress == 0 || (IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))))
+            return false;
+        var il = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code == ILOpCode.Newobj)
+            {
+                var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
+                if (callee.Def is not null && NewObjectNeedsCheck(callee.Def, out _))
+                    return true;
+                continue;
+            }
+            if (code == ILOpCode.Switch)
+            {
+                il.Offset += 4 * (int)il.ReadUInt32();
+                continue;
+            }
+            il.Offset += OperandSize(code);
+        }
+        return false;
     }
 
     static bool IsPublic(MethodRef method)

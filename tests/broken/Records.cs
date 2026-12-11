@@ -1,0 +1,38 @@
+// Records that can't keep their invariant, and code that breaks one: each
+// must be reported. The prover's exit code here is 1.
+
+using System.Diagnostics.Contracts;
+
+// Positional: its constructor is public and its properties have `init`
+// setters, so anyone can make one with Lo > Hi. Reported: .ctor, set_Lo,
+// set_Hi. Not reported: the generated Equals, GetHashCode, ToString, ...
+public sealed record Positional(int Lo, int Hi)
+{
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+
+// A factory that forgets the Requires, with no attribute and no contract:
+// still proved, as it makes an object checked at `new`.
+public sealed record Interval
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static Interval CreateUnchecked(int lo, int hi) => new Interval(lo, hi);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+
+// A hand-written copy constructor that breaks the original: `with` (the
+// generated <Clone>$) is then checked, and fails.
+public sealed record Counter
+{
+    public int N { get; private set; }
+    public Counter() { N = 0; }
+    private Counter(Counter other) { N = 0; other.N = -1; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
