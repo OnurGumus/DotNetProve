@@ -3182,7 +3182,9 @@ sealed class Proof(World world, int nativeWidth)
         if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
             && !(method.M.R.GetString(md.Name) == "<Clone>$" && HasHandWrittenCopyCtor(method)))
             return false;
-        if (!IsCtor(method) && (IsPrivate(method) || !WritesMemory(method)))
+        // A private method keeps it when it takes it on trust too: one that
+        // runs on a finished object (RunsFinished), which code outside calls.
+        if (!IsCtor(method) && (IsPrivate(method) && !RunsFinished(method) || !WritesMemory(method)))
             return false;
         invariant = inv;
         return true;
@@ -3293,6 +3295,10 @@ sealed class Proof(World world, int nativeWidth)
 
     static int PeekToken(BlobReader r) => r.ReadInt32();
 
+    static bool FieldOf(Module m, int token, TypeDefinitionHandle type)
+        => MetadataTokens.EntityHandle(token) is { Kind: HandleKind.FieldDefinition } h
+            && m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType() == type;
+
     bool InCctorUnderProof(Module m, MethodRef method)
     {
         var md = m.R.GetMethodDefinition(method.H);
@@ -3310,13 +3316,15 @@ sealed class Proof(World world, int nativeWidth)
         if (!(FunctionBody(method) || (md.Attributes & MethodAttributes.Virtual) != 0
             || world.FunctionTargetsOf(method.M).Contains(method.H)))
             return false;
-        return !ConstructorsLetOut(method.M, md.GetDeclaringType());
+        // Nor one the constructors run themselves.
+        var (lets, reached) = ConstructorsLetOut(method.M, md.GetDeclaringType());
+        return !lets && !reached.Contains(method.H);
     }
 
-    readonly Dictionary<(Module, TypeDefinitionHandle), bool> _letsOut = new();
-    bool ConstructorsLetOut(Module m, TypeDefinitionHandle type)
+    readonly Dictionary<(Module, TypeDefinitionHandle), (bool, HashSet<MethodDefinitionHandle>)> _letsOut = new();
+    (bool Lets, HashSet<MethodDefinitionHandle> Reached) ConstructorsLetOut(Module m, TypeDefinitionHandle type)
     {
-        if (_letsOut.TryGetValue((m, type), out bool known))
+        if (_letsOut.TryGetValue((m, type), out var known))
             return known;
         var seen = new HashSet<MethodDefinitionHandle>();
         var work = new Stack<MethodDefinitionHandle>(m.R.GetTypeDefinition(type).GetMethods()
@@ -3345,6 +3353,8 @@ sealed class Proof(World world, int nativeWidth)
                     or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Stind_ref or ILOpCode.Stind_i
                     || code >= ILOpCode.Stelem_i && code <= ILOpCode.Stelem_ref || code == ILOpCode.Stelem
                     || code == ILOpCode.Stfld && prev == ILOpCode.Ldarg_0 && prev2 != ILOpCode.Ldarg_0
+                    // (a field of another type's object: it may be `this`, cast)
+                    || code == ILOpCode.Stfld && !FieldOf(m, PeekToken(il), type)
                     // (or in a local first, or with dup, where it isn't followed)
                     || prev == ILOpCode.Ldarg_0 && (code is (>= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3) or ILOpCode.Stloc_s
                         or ILOpCode.Stloc or ILOpCode.Starg_s or ILOpCode.Starg or ILOpCode.Dup))
@@ -3393,7 +3403,7 @@ sealed class Proof(World world, int nativeWidth)
                 il.Offset += OperandSize(code);
             }
         }
-        return _letsOut[(m, type)] = lets;
+        return _letsOut[(m, type)] = (lets, seen);
     }
 
     // C#'s local function (<M>g__Local|0_0): made into a function, it is

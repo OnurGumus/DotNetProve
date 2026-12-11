@@ -276,3 +276,34 @@ public sealed record Sized
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+
+// A method made into a function that the constructor also calls itself,
+// before it sets _n: it doesn't take the invariant on trust, so it
+// fails.
+public sealed class Checked
+{
+    readonly int _n;
+    public Checked(int n) { Contract.Requires(n > 0); bool ok = Check(); _n = n; }
+    [ProveFails("returns false")]
+    bool Check() { Contract.Ensures(Contract.Result<bool>()); return _n > 0; }
+    public System.Func<bool> F => Check;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_n > 0);
+}
+
+// An explicit implementation takes the invariant on trust (code outside
+// calls it), so it must keep it: Bump fails.
+public interface IBump { void Bump(); }
+
+public sealed class Bumped : IBump
+{
+    int _n;
+    public Bumped() { _n = 0; }
+    [ProveFails("breaks the invariant of Bumped")]
+    void IBump.Bump() { _n = -1; }
+    public int Get() { Contract.Ensures(Contract.Result<int>() >= 0); return _n; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_n >= 0);
+}
