@@ -42,8 +42,8 @@ ok   Pick (nint 64): fails, as it must: returns null, but its return type Holder
 ok   TwoArrays (nint 64): proved
 ok   OneMaybeNull (nint 64): proved
 ok   Get (nint 64): proved
-ok   Spare (nint 64): fails, as it must: returns null, but its return type Holder says it can't at Buf::Spare when this = { _h = this, _spare = null, _kept = this }
-ok   Drop (nint 64): fails, as it must: stores null in Buf::_kept, which its type says can't be at Buf::Drop IL_0008 when h = null, this = { _h = this, _spare = null, _kept = this }
+ok   Spare (nint 64): fails, as it must: returns null, but its return type Holder says it can't at Buf::Spare when this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
+ok   Drop (nint 64): fails, as it must: stores null in Buf::_kept, which its type says can't be at Buf::Drop IL_0008 when h = null, this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
 ok   Of (nint 64): proved
 ok   set_H (nint 64): proved
 ok   get_P (nint 64): proved
@@ -102,19 +102,34 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+ok   Point (nint 64): proved
+ok   Copy (nint 64): proved
+ok   IIntervalSource.Next (nint 64): proved
 ok   Create (nint 64): proved
 ok   CreateUnchecked (nint 64): fails, as it must: new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
 ok   get_Width (nint 64): proved
 ok   LoNotAboveHi (nint 64): proved
 ok   CopyKeeps (nint 64): proved
 ok   Made (nint 64): proved (with the contracts of Interval::Create)
+ok   <Same>b__12_0 (nint 64): proved
+ok   <Diagonal>g__Make|13_0 (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   get_Bounds (nint 64): proved
 ok   Point (nint 64): proved (with the contracts of Interval::Create)
 ok   .ctor (nint 64): proved
 ok   Dec (nint 64): fails, as it must: breaks the invariant of Ticker (IL_000c) at Ticker::Dec when this = { N = 0 }
+ok   .cctor (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Take (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   Reset (nint 64): proved
+ok   Of (nint 64): proved
+ok   IPositive.Get (nint 64): proved
+ok   .ctor (nint 64): proved (with the contracts of Setter::Set)
+ok   Set (nint 64): proved
+ok   .ctor (nint 64): proved (with the contracts of Ratio::Check)
+ok   Check (nint 64): proved
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)
@@ -126,4 +141,42 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   Abs (nint 64): proved
+ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
+ok   BadgeIsLevelOne (nint 64): proved
+ok   LabelIsLevelOne (nint 64): fails, as it must: returns false at Unions::LabelIsLevelOne when h = { Badge = null, Label = Label#1 }, Label#1 = { Level = 0 }
+ok   SumOfTwos (nint 64): proved
+ok   EveryReading (nint 64): proved
+ok   CodeOf (nint 64): proved
+ok   MadeWithOk (nint 64): proved
+ok   OneOfItsCases (nint 64): proved
+ok   AlwaysOk (nint 64): fails, as it must: returns false at Unions::AlwaysOk when o = { Value = Err#1 }, Err#1 = { Code = 0 }
+ok   ForceErr (nint 64): fails, as it must: unboxes Ok as Err at Unions::ForceErr IL_0010 when o = { Value = Ok#1 }, Ok#1 = { Value = 0 }
+ok   DefaultHoldsNothing (nint 64): proved
+ok   PaymentCases (nint 64): proved
+ok   CashKept (nint 64): proved
+ok   NoOuter (nint 64): fails, as it must: returns false at Unions::NoOuter when s = { Outer = an object not modelled, Level = null, Maybe = null }
+ok   LevelIsOne (nint 64): fails, as it must: returns false at Unions::LevelIsOne when s = { Outer = null, Level = Level#1, Maybe = null }, Level#1 = { V = 0 }
+ok   HasAValue (nint 64): fails, as it must: returns false at Unions::HasAValue when s = { Outer = null, Level = null, Maybe = Maybe#1 }, Maybe#1 = { HasValue = false }
+ok   PosIsOne (nint 64): fails, as it must: returns false at Unions::PosIsOne when o = { Value = Pos#1 }, Pos#1 = { V = 0 }
+ok   NotRed (nint 64): skipped, as it must: the static constructor of Color
+ok   NoHolder (nint 64): fails, as it must: returns false at Unions::NoHolder when b = { X = an object not modelled }
+ok   NotMine (nint 64): proved
+ok   SquareOf (nint 64): skipped, as it must: unboxing in_s, which may be a Sq, as one
+ok   NotTheBox (nint 64): skipped, as it must: a reference of type Sq that may be in_s, of type IShape
+ok   AssumedPositive (nint 64): fails, as it must: returns false at Unions::AssumedPositive when h = { P = Assumed#1 }, Assumed#1 = { V = 0 }
+ok   AbsNonNegative (nint 64): fails, as it must: returns false at Unions::AbsNonNegative when h = { B = AbsBox#1 }, AbsBox#1 = { V = -2147483648 }
+ok   CountIsFive (nint 64): skipped, as it must: the static constructor of PerThread
+ok   MaxIsFive (nint 64): proved
+ok   OkIsntOutcome (nint 64): proved
+ok   Wrap (nint 64): proved
+ok   StillZero (nint 64): fails, as it must: returns false at Wrapping::StillZero
+ok   OuterHoldsBoxed (nint 64): proved
+ok   OnlyOk (nint 64): skipped, as it must: field _v of Leaky, of type Object
+ok   SameNumber (nint 64): proved
+ok   OnlyHot (nint 64): skipped, as it must: field _v of Recast, of type Object
+ok   OnlyOk (nint 64): skipped, as it must: field _v of Overlaid, of type Object
+ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHeld when u = { Value = c }, c = { Cents = 0 }
+ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
+ok   <Points>b__9_0 (nint 64): proved
 exit 0

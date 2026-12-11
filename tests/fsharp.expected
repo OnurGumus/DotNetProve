@@ -1,3 +1,25 @@
+ok   squareOfTwo (nint 64): proved
+ok   everyShape (nint 64): proved
+ok   alwaysRound (nint 64): fails, as it must: returns false at Unions::alwaysRound when s = Point
+ok   madeRect (nint 64): proved
+ok   madePoint (nint 64): proved
+ok   speedOf (nint 64): proved
+ok   neverBeeps (nint 64): fails, as it must: returns false at Unions::neverBeeps when c = Beep
+ok   addOfLits (nint 64): proved
+ok   builtTree (nint 64): proved
+ok   kelvinOk (nint 64): proved
+ok   madeKelvin (nint 64): proved
+ok   notPoint (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
+ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
+ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
+ok   levelOk (nint 64): proved
+ok   aheadIsPositive (nint 64): proved
+ok   .cctor (nint 64): proved
+ok   FromKelvin (nint 64): proved
+ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
+ok   AboveAbsoluteZero (nint 64): proved
+ok   .cctor (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
@@ -25,6 +47,8 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1073754112, _h = 49154 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1610612738, _h = 1073741824 }
+ok   primedNames (nint 64): proved
+ok   primedFails (nint 64): fails, as it must: returns false at Specs::primedFails when x' = 5 (0x5)
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }
 exit 0

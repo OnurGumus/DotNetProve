@@ -114,8 +114,8 @@
 // names them: `a = { Next = Link#1 }, Link#1 = { Next = a }`.
 //
 // Types: a hierarchy is closed when only its own assembly can derive from
-// it (the type isn't visible outside it, or it has no public or protected
-// constructor), and a sealed class is one of one. An argument or a field of
+// it (a C# 15 `closed class`, one not visible outside it, or one with no
+// public or protected constructor), and a sealed class is one of one. An argument or a field of
 // a closed type is an object of one of its classes that aren't abstract
 // (or null), so isinst, castclass and a virtual call know the answer: the
 // override of the object's own type runs, a cast that can fail fails
@@ -123,9 +123,19 @@
 // derived from it that isn't read: a type test or a virtual call that
 // depends on that is skipped.
 //
+// Unions: C# 15's `union U(A, B)` is a struct whose object field holds one
+// of its cases (box makes a struct case an object, unbox.any reads it
+// back), so that field is typed as the union: one of the cases, or null. An
+// F# union is a closed hierarchy. A static constructor that only stores
+// numbers and new objects in its own type's statics (F#'s, for the cases
+// without fields) runs once before the spec: its objects are there before
+// the spec ran, and a class only such constructors make has just those
+// objects. An object there before the spec holds in its readonly fields
+// what one of its constructors stores (an F# case its Tag).
+//
 // What it doesn't do: floats, fields holding strings or arrays, arrays of
-// anything but numbers, static fields holding objects, generic types (but
-// Span<T>). A spec that reaches one is reported as skipped, with what
+// anything but numbers, static fields holding objects (but those above),
+// generic types (but Span<T>). A spec that reaches one is reported as skipped, with what
 // stopped it.
 //
 // Usage: see Cli.cs. Exit code 1 if a spec fails or is skipped, 2 if the
@@ -201,18 +211,22 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
 // it is checked, so that it is reported skipped rather than left out.
 bool HasContract(MethodDefinitionHandle h)
 {
-    try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
+    try { return probe.Contracts(world.Resolve(specs, h).Def) is { Has: true } || probe.KeepsPrivately(world.Resolve(specs, h).Def); }
     catch (Unsupported) { return true; }
 }
-// Only one callable from outside: a caller in the assembly runs it inline
-// and checks the `new` with what it knows. One that can't be read isn't a
-// factory anyone relies on.
+// The methods of the specs made into functions (ldftn: a method group, a
+// local function): any code may call those.
+var functions = world.FunctionTargetsOf(specs);
+// Only one callable from outside, or a lambda's or closure's body, or a
+// method made into a function (any code may call the function it becomes): a caller in the assembly runs
+// it inline and checks the `new` with what it knows. One that can't be
+// read isn't a factory anyone relies on.
 bool MakesChecked(MethodDefinitionHandle h)
 {
     try
     {
         var method = world.Resolve(specs, h).Def;
-        return Proof.CallableOutside(method) && probe.MakesCheckedObject(method);
+        return (Proof.CallableOutside(method) || Proof.FunctionBody(method) || functions.Contains(h)) && probe.MakesCheckedObject(method);
     }
     catch (Unsupported) { return false; }
 }
@@ -414,6 +428,39 @@ sealed class Module
 
     public bool HasAttribute(MethodDefinitionHandle h, string attributeName)
         => Attribute(h, attributeName, out _);
+
+    // [CompilerFeatureRequired(feature)] among the attributes.
+    public bool RequiresFeature(CustomAttributeHandleCollection attributes, string feature)
+    {
+        foreach (var ca in attributes)
+        {
+            var a = R.GetCustomAttribute(ca);
+            EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
+                ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
+                : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
+            if (TypeName(type) != "System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute")
+                continue;
+            var blob = R.GetBlobReader(a.Value);
+            if (blob.Length < 3 || blob.ReadUInt16() != 1 || blob.ReadSerializedString() != feature)
+                continue;
+            // IsOptional = true: a compiler that doesn't know it may go on.
+            bool optional = false;
+            if (blob.RemainingBytes >= 2)
+                for (int n = blob.ReadUInt16(); n > 0 && blob.RemainingBytes > 0; n--)
+                {
+                    blob.ReadByte();                              // field or property
+                    byte kind = blob.ReadByte();                  // its type
+                    string name = blob.ReadSerializedString();
+                    if (kind != 0x02)                             // only bools are expected
+                        break;
+                    bool value = blob.ReadBoolean();
+                    optional |= name == "IsOptional" && value;
+                }
+            if (!optional)
+                return true;
+        }
+        return false;
+    }
 
     // Whether any of these attributes is of the named type (by simple name).
     public bool Has(CustomAttributeHandleCollection attributes, string attributeName)
@@ -624,6 +671,34 @@ sealed class World
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
 
+    // The methods of each module that some module read makes into
+    // functions (Proof.FunctionTargets): a friend assembly's ldftn of an
+    // internal method counts.
+    Dictionary<Module, HashSet<MethodDefinitionHandle>> _functionTargets;
+    public HashSet<MethodDefinitionHandle> FunctionTargetsOf(Module m)
+    {
+        if (_functionTargets is null)
+        {
+            _functionTargets = new();
+            foreach (var reader in Modules)
+                foreach (var (tm, th) in Proof.FunctionTargets(this, reader))
+                    (_functionTargets.TryGetValue(tm, out var set) ? set : _functionTargets[tm] = new()).Add(th);
+        }
+        return _functionTargets.TryGetValue(m, out var known) ? known : [];
+    }
+
+    // Classes some method other than a static constructor makes with new.
+    // One made only by static constructors (F#'s union case without fields)
+    // has just the objects they keep.
+    public readonly HashSet<string> MadeOutsideCctors = new();
+
+    // Instance fields some method other than their class's constructors
+    // stores to ("Type::field"): a C# init accessor sets a readonly one.
+    public readonly HashSet<string> StoredOutsideCtors = new();
+    // The type arguments of calls to Unsafe's and MemoryMarshal's generic
+    // methods: types whose bytes may be written as another's.
+    public readonly HashSet<string> Reinterpreted = new();
+
     // Enum types by name, with their underlying type ("Int32"), and the
     // names of their values (for counterexamples).
     public readonly Dictionary<string, string> Enums = new();
@@ -671,10 +746,31 @@ sealed class World
         foreach (Module m in modules)
             foreach (var h in m.R.MethodDefinitions)
             {
-                var body0 = m.R.GetMethodDefinition(h).RelativeVirtualAddress;
-                if (body0 != 0)
-                    foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                var md0 = m.R.GetMethodDefinition(h);
+                var body0 = md0.RelativeVirtualAddress;
+                if (body0 == 0)
+                    continue;
+                // A static constructor's stores to its own type's fields
+                // are its initial values (Proof.Statics), not a change.
+                bool cctor = m.R.GetString(md0.Name) == ".cctor";
+                string own = m.TypeName(md0.GetDeclaringType()) + "::";
+                foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                    if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                         StoredStatics.Add(field);
+                // One a static constructor makes counts as made outside unless
+                // that is its own type's, or that of a type it is nested in
+                // (Proof.Singletons collects only those).
+                string self = own[..^2];
+                foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader(), md0.GetDeclaringType()))
+                    // (its own, or one nested in it directly: a union's
+                    // cases, which Singletons reads up to the union)
+                    if (!cctor || type != self && !(type.StartsWith(self + "/", StringComparison.Ordinal) && type.IndexOf('/', self.Length + 1) < 0))
+                        MadeOutsideCctors.Add(type);
+                bool ctor = m.R.GetString(md0.Name) == ".ctor";
+                foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                    if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
+                        StoredOutsideCtors.Add(field);
+                Reinterpreted.UnionWith(Proof.Reinterpreted(m, m.Pe.GetMethodBody(body0).GetILReader()));
             }
         foreach (Module m in modules)
             foreach (var h in m.R.MethodDefinitions)
@@ -1116,10 +1212,14 @@ sealed class State
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
+    // What the static constructor under proof stored in its own fields on
+    // this path (null: paths that stored differently met).
+    public ImmutableDictionary<string, Val> CctorStores = ImmutableDictionary<string, Val>.Empty;
 
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
+        CctorStores = CctorStores,
     };
 }
 
@@ -1198,7 +1298,26 @@ sealed class Proof(World world, int nativeWidth)
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).Def;
         _self = self;
-        bool contracted = Contracts(self).Has;
+        // A static constructor proved as a spec: its type's statics are
+        // what it sets, not modelled before it runs.
+        if (m.R.GetString(md.Name) == ".cctor")
+        {
+            (_cctorOf, _cctorModule) = (md.GetDeclaringType(), m);
+            // Field initializers run straight through: a read of one of its
+            // fields then gives what it stored on the way.
+            _cctorStraight = BranchTargets(m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader()).Count == 0;
+        }
+        // A closure's body proved on its own (it makes a checked object)
+        // would take what it captured as anything: the code that made it
+        // knew more. It is reported, with the way out.
+        bool makes = MakesCheckedObject(self);
+        if (makes && (FunctionBody(self) || LocalFunction(self)) && Captures(self) && !Contracts(self).Has)
+            throw new Unsupported("a closure that makes a checked object from what it captured (call a factory with a contract instead)");
+        // An iterator's or async method's body: its fields are the method's
+        // locals and arguments, which the method that made it knew.
+        if (makes && StateMachine(self))
+            throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
+        bool contracted = Contracts(self).Has || KeepsPrivately(self);
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool returnsBool = sig.ReturnType == "Boolean" && marked;
@@ -1218,7 +1337,7 @@ sealed class Proof(World world, int nativeWidth)
             slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner } : SlotOf(sig.ParameterTypes[i - (instance ? 1 : 0)]);
             // In SMT the inputs are in_<name>: a spec's parameter could be called
             // t0 (a name made here) or "and".
-            inNames[i] = "in_" + (i < names.Count ? names[i] : "a" + i);
+            inNames[i] = "in_" + SmtName(i < names.Count ? names[i] : "a" + i);
         }
         // Inputs that a caller could make one: the same object twice, one
         // array twice, spans over the same memory. This run proves one way
@@ -1232,12 +1351,12 @@ sealed class Proof(World world, int nativeWidth)
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
         int spanOnly = Array.FindIndex(slots, sl => sl.Kind == 'S' && sl.Type != "array");
         if (spanOnly >= 0 && objects.Count > 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self))
-            throw new Unsupported($"span {inNames[spanOnly][3..]} may be over a field of {inNames[objects[0]][3..]}: mark the spec [SeparateInputs] if what it calls requires it isn't");
+            throw new Unsupported($"span {InputName(inNames[spanOnly])} may be over a field of {InputName(inNames[objects[0]])}: mark the spec [SeparateInputs] if what it calls requires it isn't");
         foreach (int x in objects)
             foreach (int y in objects)
                 if (x < y && (block[x] < 0 || block[x] != block[y])
                     && (Holds(LayoutOf(slots[x].Type), slots[y].Type) || Holds(LayoutOf(slots[y].Type), slots[x].Type)))
-                    throw new Unsupported($"input {inNames[x][3..]} or {inNames[y][3..]} may be a struct inside the other");
+                    throw new Unsupported($"input {InputName(inNames[x])} or {InputName(inNames[y])} may be a struct inside the other");
         for (int i = 0; i < args.Length; i++)
         {
             Slot slot = slots[i];
@@ -1280,7 +1399,7 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     // One array: the same length, the same null.
                     if (i != ownerIndex)
-                        _aliases.Add($"{name[3..]} is {inNames[ownerIndex][3..]}");
+                        _aliases.Add($"{InputName(name)} is {InputName(inNames[ownerIndex])}");
                     args[i] = new("span", 0, null, Span: new(shared.Region, Smt.Const(0, 64), shared.OwnerLen, slot.ElemBytes), Null: shared.OwnerNull);
                     continue;
                 }
@@ -1290,7 +1409,7 @@ sealed class Proof(World world, int nativeWidth)
                 _s.Defs.Append($"(assert (and (bvule {start.Smt} {shared.Size.Smt}) (bvule {bytes.Smt} (bvsub {shared.Size.Smt} {start.Smt}))))\n");
                 _spanInputs.Add((name, slot.ElemBytes, inNames[First(i)] + "_mem", start.Smt));
                 if (First(i) != i)
-                    _aliases.Add($"{name[3..]} shares memory with {inNames[First(i)][3..]}");
+                    _aliases.Add($"{InputName(name)} shares memory with {InputName(inNames[First(i)])}");
                 args[i] = new("span", 0, null, Span: new(shared.Region, start, len, slot.ElemBytes));
                 continue;
             }
@@ -1319,15 +1438,20 @@ sealed class Proof(World world, int nativeWidth)
                 bool mayBeNull = !(instance && i == 0) && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
-                var concrete = instance && i == 0 ? null : ConcreteTypes(slot.Type);
-                if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type))
+                var concrete = instance && i == 0 && FSharpUnion(slot.Type) != slot.Type ? null : ConcreteTypes(slot.Type);
+                // (One type whose objects are all singletons, an F# union
+                // with cases without fields only, is a choice of them too.)
+                if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type && Singletons(slot.Type) is null))
                 {
                     if (Shared(i))
-                        throw new Unsupported($"input {name[3..]}, of several types, that may be another input");
+                        throw new Unsupported($"input {InputName(name)}, of several types, that may be another input");
                     Val id = _s.Fresh(name, 32);
                     var cases = new List<int>();
                     foreach (string t in concrete)
-                        cases.Add(MakeObject($"{name[3..]} as {TypeShort(t)}", t, true));
+                        if (Singletons(t) is { } singles)
+                            cases.AddRange(singles);
+                        else
+                            cases.Add(MakeObject($"{InputName(name)} as {TypeShort(t)}", t, true));
                     string one = string.Join(" ", cases.Select(k => $"(= {id.Smt} {IdOf(k).Smt})"));
                     _s.Defs.Append($"(assert (or {(mayBeNull ? $"(= {id.Smt} (_ bv0 32)) " : "")}{one}))\n");
                     _choiceInputs.Add((name, id.Smt));
@@ -1353,7 +1477,7 @@ sealed class Proof(World world, int nativeWidth)
                             if (block[k] == block[i])
                                 args[k] = args[k] with { Null = null };
                     args[i] = args[j];
-                    _aliases.Add($"{name[3..]} is {inNames[j][3..]}");
+                    _aliases.Add($"{InputName(name)} is {InputName(inNames[j])}");
                     continue;
                 }
                 _regions.Add(new(name, Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l,
@@ -1386,6 +1510,8 @@ sealed class Proof(World world, int nativeWidth)
             {
                 v = _s.Resize(_s.Fresh(name, slot.Bits), slot.StackWidth, slot.Signed);
                 _inputs.Add((name, slot, slot.Bits));
+                if (slot.Type is not null)
+                    InputIds(v.Smt, slot.Type, 0);
             }
             args[i] = v;
         }
@@ -1395,12 +1521,28 @@ sealed class Proof(World world, int nativeWidth)
         // method (which may run while its object's invariant is broken).
         Cond entry = Cond.True;
         bool keeps = KeepsInvariant(self, out MethodRef ownInvariant);
+        Cond heldOnEntry = Cond.True;
         for (int i = 0; i < args.Length; i++)
         {
             if (slots[i].Kind != 'r' || slots[i].Type is null || InvariantOf(slots[i].Type) is not { } inv)
                 continue;
-            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) || inv == self))
+            // (A lambda's body on the object's own type is private, but it
+            // runs when the function is called, on a finished object; so
+            // does a method made into a function or an interface's method
+            // implemented explicitly. A local function called directly may
+            // run in the constructor.)
+            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) && !RunsFinished(self) || inv == self))
+            {
+                // One that may run unfinished keeps it if it held: what it
+                // must show at return is that it still holds then.
+                if (keeps && !IsCtor(self))
+                {
+                    _quiet++;
+                    try { heldOnEntry = RunInvariant(inv, args[i], Cond.True, mem, null, where); }
+                    finally { _quiet--; }
+                }
                 continue;
+            }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
         var rets = Run(self, args, [], entry, mem, pass);
@@ -1421,7 +1563,7 @@ sealed class Proof(World world, int nativeWidth)
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.Value));
             Run(self, args, [], path, ret.Mem, pass);
             if (keeps)
-                RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
+                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -1458,9 +1600,10 @@ sealed class Proof(World world, int nativeWidth)
         if (md.RelativeVirtualAddress == 0)
             throw new Unsupported("no IL body: " + method.Key);
         // A static constructor runs before the method and could throw; it
-        // isn't modeled, so the method isn't either.
-        var owner = m.R.GetTypeDefinition(md.GetDeclaringType());
-        if (owner.GetMethods().Any(c => m.R.GetString(m.R.GetMethodDefinition(c).Name) == ".cctor"))
+        // isn't modeled, so the method isn't either (but the static
+        // constructor itself, proved as a spec).
+        if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
+            && Statics(m, md.GetDeclaringType()) is null)
             throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
@@ -1542,6 +1685,11 @@ sealed class Proof(World world, int nativeWidth)
             {
                 // The end of the contract block: the method returns its Result.
                 rets.Add(new(st.Path, f.Pass.Result, st.Mem));
+                return;
+            }
+            if (n > Limit && _constructing > 0)
+            {
+                _quietDoubts++;
                 return;
             }
             if (n > Limit)
@@ -1647,8 +1795,144 @@ sealed class Proof(World world, int nativeWidth)
         string fn = _s.FreshMem($"obj{region}_mem");
         _poolMem[region] = fn;
         FirstIds(region, fn);
+        if (exact)
+            Constructed(region, fn);
         _shownObjects.Add(region);
         return region;
+    }
+
+    // Inside Constructed: an object reached past what is modelled is a
+    // doubt (the run's result is dropped), not the spec's failure.
+    int _constructing;
+
+    // An object of exactly its type was made by one of its constructors:
+    // its fields set only there (readonly) hold what one stores, given any
+    // arguments (F#'s union case keeps its Tag so). Nothing is asserted when
+    // a constructor can't be run, or might fail on the way.
+    void Constructed(int region, string fn)
+    {
+        string type = _regions[region].Fields.Type;
+        // A struct's value needn't come from a constructor: default(S), or
+        // `this = other` in one of its methods.
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th) || IsValueType(m, m.R.GetTypeDefinition(th)))
+            return;
+        var fixedFields = InitOnly(type);
+        if (fixedFields is null || !fixedFields.Contains(true))
+            return;
+        Layout l = _regions[region].Fields;
+        var ways = new List<string>();
+        int ctorNo = 0;
+        foreach (var mh in m.R.GetTypeDefinition(th).GetMethods())
+        {
+            var md = m.R.GetMethodDefinition(mh);
+            if (m.R.GetString(md.Name) != ".ctor" || (md.Attributes & MethodAttributes.Static) != 0)
+                continue;
+            ctorNo++;
+            var sig = md.DecodeSignature(new TypeText(m), null);
+            string key = World.Key(type, ".ctor", sig);
+            var args = new Val[sig.ParameterTypes.Length + 1];
+            _regions.Add(new($"{type} made", Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true));
+            int made = _regions.Count - 1;
+            args[0] = new("object", 0, null, Ref: new(made, Smt.Const(0, 64)), Null: Cond.False);
+            List<Return> rets;
+            int doubts = _quietDoubts;
+            int before = _regions.Count;
+            // What the replay escapes isn't the spec's.
+            var escaped = _escaped.ToHashSet();
+            bool escapedAll = _escapedAll;
+            _quiet++;
+            _constructing++;
+            try
+            {
+                for (int i = 1; i < args.Length; i++)
+                {
+                    Slot slot = SlotOf(sig.ParameterTypes[i - 1]);
+                    string arg = $"r{region}_new{ctorNo}_a{i}";
+                    if (slot.Kind == 's')
+                        args[i] = _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed);
+                    else if (slot.Kind == 'r' && slot.Type is not null)
+                    {
+                        // Null, or an object past what is modelled.
+                        Val id = _s.Fresh(arg, 32);
+                        args[i] = id with { Width = 0, Null = _s.Compare("=", id, Smt.Const(0, 32)), Obj = new([], "an object passed to a constructor") };
+                    }
+                    else
+                        throw new Unsupported("a constructor argument");
+                }
+                rets = Run(new MethodRef(m, mh, key), args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(made, ZeroMem()));
+            }
+            catch (Unsupported) { return; }
+            finally
+            {
+                _quiet--;
+                _constructing--;
+                _escaped.Clear();
+                _escaped.UnionWith(escaped);
+                _escapedAll = escapedAll;
+                // The replay's objects are no objects of the spec's: no field
+                // holds one, and no counterexample names one (but what a
+                // static constructor made on the way, which is).
+                _regions[made] = _regions[made] with { IsObject = false };
+                for (int k = before; k < _regions.Count; k++)
+                    if (_regions[k].IsObject && !_staticObjects.Contains(k))
+                        _regions[k] = _regions[k] with { IsObject = false };
+            }
+            if (_quietDoubts != doubts)
+                return;
+            foreach (var ret in rets)
+            {
+                var same = new List<string> { ret.Path.Smt };
+                for (int i = 0; i < l.Fields.Count; i++)
+                {
+                    if (!fixedFields[i])
+                        continue;
+                    var (_, offset, slot) = l.Fields[i];
+                    // An object it stores may be one the constructor made,
+                    // while the input's holds one there before the spec ran
+                    // (FirstIds): nothing is said of it.
+                    if (slot.Kind == 'o' || slot.Type is not null && HoldsObjects(slot.Type))
+                        continue;
+                    int bytes = slot.Bits / 8;
+                    Val mine = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), bytes);
+                    Val theirs = LoadMem(ret.Mem, new(made, Smt.Const((ulong)offset, 64)), bytes);
+                    same.Add($"(= {mine.Smt} {theirs.Smt})");
+                }
+                ways.Add($"(and {string.Join(" ", same)})");
+            }
+        }
+        if (ways.Count > 0)
+            _s.Defs.Append($"(assert (or {string.Join(" ", ways)}))\n");
+    }
+
+    // A struct with an object in it (a union's case), at any depth.
+    // Past the depth limit: taken to hold them (the safe answer).
+    bool HoldsObjects(string type, int depth = 0)
+        => depth >= 16 || !world.Enums.ContainsKey(type) && world.Types.ContainsKey(type)
+           && LayoutOf(type).Fields.Any(f => f.Slot.Kind == 'o' || f.Slot.Kind == 's' && f.Slot.Type is not null && HoldsObjects(f.Slot.Type, depth + 1));
+
+    // For each field of a class's layout (Lay's order): whether only a
+    // constructor sets it (readonly). Null for a type not read.
+    List<bool> InitOnly(string type)
+    {
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th))
+            return null;
+        var td = m.R.GetTypeDefinition(th);
+        var list = new List<bool>();
+        string baseType = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
+        if (baseType is not null and not "System.Object")
+        {
+            if (InitOnly(baseType) is not { } inherited)
+                return null;
+            list.AddRange(inherited);
+        }
+        foreach (var fh in td.GetFields())
+        {
+            var fd = m.R.GetFieldDefinition(fh);
+            if ((fd.Attributes & FieldAttributes.Static) == 0)
+                list.Add((fd.Attributes & FieldAttributes.InitOnly) != 0
+                    && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(fd.Name)));
+        }
+        return list;
     }
 
     // A pre-existing object's fields that hold objects hold ones there
@@ -1672,6 +1956,25 @@ sealed class Proof(World world, int nativeWidth)
                 if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
+            else if (slot.Kind == 's' && slot.Type is not null)
+                StructIds(region, fn, slot.Type, offset);
+    }
+
+    // The objects a struct in an object holds (a union's case, say) were
+    // there before the spec ran too.
+    void StructIds(int region, string fn, string type, int at)
+    {
+        if (world.Enums.ContainsKey(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
+            || !IsValueType(m, m.R.GetTypeDefinition(h)))
+            return;
+        foreach (var (_, offset, slot) in LayoutOf(type).Fields)
+            if (slot.Kind == 'o')
+            {
+                Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)(at + offset), 64)), 4);
+                _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
+            }
+            else if (slot.Kind == 's' && slot.Type is not null)
+                StructIds(region, fn, slot.Type, at + offset);
     }
 
     // A type and each of its bases (but object) defined in F#.
@@ -1687,6 +1990,20 @@ sealed class Proof(World world, int nativeWidth)
         return type is null || type == "System.Object";
     }
 
+    // A struct input's fields holding objects (a union's case, maybe in a
+    // struct in it) hold ones there before the spec ran.
+    void InputIds(string bits, string type, int at)
+    {
+        if (world.Enums.ContainsKey(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
+            || !IsValueType(m, m.R.GetTypeDefinition(h)))
+            return;
+        foreach (var (_, offset, slot) in LayoutOf(type).Fields)
+            if (slot.Kind == 'o')
+                _s.Defs.Append($"(assert (bvult ((_ extract {8 * (at + offset) + 31} {8 * (at + offset)}) {bits}) (_ bv{NewIds} 32)))\n");
+            else if (slot.Type is not null && slot.Kind == 's')
+                InputIds(bits, slot.Type, at + offset);
+    }
+
     // Objects shown in a counterexample: inputs' and those reached.
     readonly List<int> _shownObjects = new();
 
@@ -1697,6 +2014,10 @@ sealed class Proof(World world, int nativeWidth)
     // passed it (made), which no field holds.
     Val ObjectFrom(Val id, string type, string where, IEnumerable<int> made = null)
     {
+        // Constructed's replay of a constructor would use up the spec's pool
+        // (and replay each new object's constructors in turn): it gives up.
+        if (_constructing > 0)
+            throw new Unsupported("a constructor that reads an object field");
         string key = where + " " + type;
         if (_loaded.TryGetValue(key, out Val known))
             return known;
@@ -1707,8 +2028,15 @@ sealed class Proof(World world, int nativeWidth)
                 regions.Add(k);
         string beyond = null;
         var types = ConcreteTypes(type);
+        if (types is null && UnionCases(type) is not null)
+            throw new Unsupported($"a union {TypeShort(type)} with a case of an open type");
         foreach (string t in types ?? [type])
         {
+            if (types is not null && Singletons(t) is { } singles)
+            {
+                regions.AddRange(singles.Except(regions));
+                continue;
+            }
             int n = _pooled.GetValueOrDefault(t);
             if (n >= PoolLimit)
             {
@@ -1726,20 +2054,172 @@ sealed class Proof(World world, int nativeWidth)
     // Can this object be one of `type`? One of an open type (its own type
     // or one derived from it) as `type`, derived from its own, can't be
     // laid out here.
-    bool CanBe(int region, string type)
+    bool CanBe(int region, string type, bool cases = true)
     {
+        // A union holds one of its cases, boxed: one of those it can be (a
+        // case that is a union is that union's boxed value, not its cases).
+        if (cases && UnionCases(type) is { } unionCases)
+        {
+            // One case that may be it answers, whatever another can't tell.
+            Unsupported unsure = null;
+            foreach (string c in unionCases)
+                try
+                {
+                    if (CanBe(region, c, cases: false))
+                        return true;
+                }
+                catch (Unsupported e) { unsure ??= e; }
+            return unsure is null ? false : throw unsure;
+        }
         Region r = _regions[region];
         string own = r.Fields.Type;
-        if (IsA(own, type) != false)
+        if (IsA(own, type, cases: cases) != false)
             return true;
         if (!r.Exact && Related(own, type))
             throw new Unsupported($"a reference of type {type} that may be {r.Name}, of type {own}");
         return false;
     }
 
+    // A C# 15 union (`union Outcome(Ok, Err)`, a struct marked [Union]):
+    // the types of its cases, one per constructor; null for another type.
+    readonly Dictionary<string, List<string>> _unionCases = new();
+    static bool StoresItsArgument(Module m, MethodDefinition md, int field, string param)
+    {
+        if (md.RelativeVirtualAddress == 0)
+            return false;
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        if (il.ReadByte() != 0x02 || il.ReadByte() != 0x03)  // ldarg.0, ldarg.1
+            return false;
+        int op = il.ReadByte();
+        if (op == 0x8C)  // box T: of the argument's type (not `(E2)e`)
+        {
+            if (m.TypeName(MetadataTokens.EntityHandle(il.ReadInt32())) != param)
+                return false;
+            op = il.ReadByte();
+        }
+        return op == 0x7D && il.RemainingBytes == 5 && il.ReadInt32() == field && il.ReadByte() == 0x2A;  // stfld field, ret
+    }
+
+    // Is `inner` the struct `outer`, or among its fields at any depth?
+    bool Holds(string outer, string inner, int depth = 0)
+    {
+        if (outer == inner || depth >= 16)
+            return true;
+        if (!world.Types.TryGetValue(outer, out var d) || d is not var (m, h))
+            return false;
+        var td = m.R.GetTypeDefinition(h);
+        return IsValueType(m, td) && td.GetFields().Select(m.R.GetFieldDefinition)
+            .Any(fd => (fd.Attributes & FieldAttributes.Static) == 0 && Holds(fd.DecodeSignature(new TypeText(m), null), inner, depth + 1));
+    }
+
+    List<string> UnionCases(string type)
+    {
+        if (_unionCases.TryGetValue(type, out var known))
+            return known;
+        List<string> cases = null;
+        if (world.Types.TryGetValue(type, out var d) && d is var (m, h))
+        {
+            var td = m.R.GetTypeDefinition(h);
+            // The compiler's has one field, the case (Value, an object): a
+            // hand-written one with more, or another, isn't read as a union.
+            if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.UnionAttribute")
+                && td.GetFields().Where(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0).ToList() is [var holder]
+                && Primitive(m.R.GetFieldDefinition(holder).DecodeSignature(new TypeText(m), null)) == "Object"
+                // private and readonly: only its constructors set it (and
+                // no method writes it through its address, Unsafe.AsRef)
+                && (m.R.GetFieldDefinition(holder).Attributes & (FieldAttributes.FieldAccessMask | FieldAttributes.InitOnly))
+                    == (FieldAttributes.Private | FieldAttributes.InitOnly)
+                && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(m.R.GetFieldDefinition(holder).Name))
+                // nor through Unsafe.As<U, object>(ref u) or MemoryMarshal,
+                // on it or on a struct holding it (a type parameter there
+                // may be it)
+                && !world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type)))
+            {
+                cases = [];
+                int holderToken = MetadataTokens.GetToken(holder);
+                foreach (var mh in td.GetMethods())
+                {
+                    var md = m.R.GetMethodDefinition(mh);
+                    if (m.R.GetString(md.Name) != ".ctor")
+                        continue;
+                    // Each constructor stores its one argument and nothing
+                    // else (the compiler's: ldarg.0, ldarg.1, box T?, stfld,
+                    // ret); a hand-written one may store anything.
+                    if (md.DecodeSignature(new TypeText(m), null) is not { ParameterTypes: [var c] }
+                        || !StoresItsArgument(m, md, holderToken, c))
+                    {
+                        cases = null;
+                        break;
+                    }
+                    cases.Add(c);
+                }
+            }
+        }
+        return _unionCases[type] = cases;
+    }
+
+    // The F# union a type is ([CompilationMapping(SumType)]) or is a case
+    // class of (nested in it, derived from it); null for another type.
+    readonly Dictionary<string, string> _fsharpUnions = new();
+    string FSharpUnion(string type)
+    {
+        if (type is null)
+            return null;
+        if (_fsharpUnions.TryGetValue(type, out var known))
+            return known;
+        string found = null;
+        if (world.Types.TryGetValue(type, out var d) && d is var (m, h) && m.IsFSharp)
+        {
+            var td = m.R.GetTypeDefinition(h);
+            if (IsSumType(m, td))
+                found = type;
+            else if (!td.GetDeclaringType().IsNil && !td.BaseType.IsNil
+                && m.TypeName(td.BaseType) == m.TypeName(td.GetDeclaringType())
+                && IsSumType(m, m.R.GetTypeDefinition(td.GetDeclaringType())))
+                found = m.TypeName(td.GetDeclaringType());
+        }
+        return _fsharpUnions[type] = found;
+    }
+
+    static bool IsSumType(Module m, TypeDefinition td)
+    {
+        foreach (var ca in td.GetCustomAttributes())
+        {
+            var a = m.R.GetCustomAttribute(ca);
+            // Another assembly's attribute, or FSharp.Core's own (its unions).
+            EntityHandle parent;
+            MethodSignature<string> sig;
+            if (a.Constructor.Kind == HandleKind.MemberReference)
+            {
+                var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
+                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(m), null));
+            }
+            else
+            {
+                var cd = m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
+                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(m), null));
+            }
+            if (!m.TypeName(parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
+                continue;
+            // Only the constructors that start with SourceConstructFlags (one
+            // takes a resource name first).
+            if (sig is not { ParameterTypes: [var first, ..] }
+                || !first.EndsWith("SourceConstructFlags", StringComparison.Ordinal))
+                continue;
+            var blob = m.R.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            // SourceConstructFlags, its low bits the kind: SumType is 1.
+            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == 1)
+                return true;
+        }
+        return false;
+    }
+
     // Is every object of `type` also one of `of`? Null when a type on the
     // way isn't read.
-    bool? IsA(string type, string of, int depth = 0)
+    // cases: whether one of a union's cases counts as the union (what a
+    // union's field can hold); a type test asks for the boxed type itself.
+    bool? IsA(string type, string of, int depth = 0, bool cases = true)
     {
         if (type == of || of == "System.Object")
             return true;
@@ -1747,10 +2227,29 @@ sealed class Proof(World world, int nativeWidth)
             return null;
         // Unknown (a type not read on the way) only if nothing else says yes.
         bool unknown = false;
+        // One of a union's cases is the union's.
+        if (cases && UnionCases(of) is { } unionCases)
+        {
+            bool? any = false;
+            foreach (string c in unionCases)
+                switch (IsA(type, c, depth + 1, cases: false))
+                {
+                    case true: return true;
+                    case null: any = null; break;
+                }
+            return any;
+        }
+        // An interface makes a type one of other interfaces only: for a
+        // class they aren't read (F#'s types implement some that may not be
+        // among the assemblies).
+        bool ofClass = world.Types.TryGetValue(of, out var od) && od is var (om, oh)
+            && (om.R.GetTypeDefinition(oh).Attributes & TypeAttributes.Interface) == 0;
         for (string t = type; t is not null;)
         {
             if (t == of)
                 return true;
+            if (ofClass && t == "System.Object")
+                return unknown ? null : false;
             // The same generic type with other arguments (IOut<string> for
             // IOut<object>): variance isn't modelled, so it may be.
             if (of.Contains('<') && OpenName(t) == OpenName(of))
@@ -1763,6 +2262,8 @@ sealed class Proof(World world, int nativeWidth)
             var td = dm.R.GetTypeDefinition(dh);
             foreach (var ih in td.GetInterfaceImplementations())
             {
+                if (ofClass)
+                    break;
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
                 bool? one = name == of ? true : IsA(name, of, depth + 1);
                 if (one == true)
@@ -1789,6 +2290,21 @@ sealed class Proof(World world, int nativeWidth)
 
     List<string> FindConcreteTypes(string type)
     {
+        // A union's object is one of its cases': a struct case boxed.
+        if (UnionCases(type) is { } cases)
+        {
+            var all = new List<string>();
+            foreach (string c in cases)
+            {
+                if (world.Types.TryGetValue(c, out var cd) && cd is var (cm, ch) && IsValueType(cm, cm.R.GetTypeDefinition(ch)))
+                    all.Add(c);
+                else if (ConcreteTypes(c) is { } ts)
+                    all.AddRange(ts);
+                else
+                    return null;
+            }
+            return all.Distinct().ToList();
+        }
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             return null;
         var td = m.R.GetTypeDefinition(h);
@@ -1884,6 +2400,18 @@ sealed class Proof(World world, int nativeWidth)
     // ([InternalsVisibleTo]) among those read? One that isn't could derive
     // from its internal types or call its internal constructors.
     readonly Dictionary<Module, bool> _friendsRead = new();
+    // Whether the assembly names friends ([InternalsVisibleTo]): their code
+    // may call its internal NewX and isn't proved (only the specs' is), so
+    // a union's private cases may be made with anything there.
+    static bool HasFriends(Module m)
+        => m.R.IsAssembly && m.R.GetAssemblyDefinition().GetCustomAttributes().Any(ca =>
+            m.R.GetCustomAttribute(ca) is var a && (a.Constructor.Kind switch
+            {
+                HandleKind.MemberReference => m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent),
+                HandleKind.MethodDefinition => m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType()),
+                _ => null,
+            }) == "System.Runtime.CompilerServices.InternalsVisibleToAttribute");
+
     bool FriendsRead(Module m)
     {
         if (_friendsRead.TryGetValue(m, out bool known))
@@ -1918,6 +2446,19 @@ sealed class Proof(World world, int nativeWidth)
 
     static bool Closed(Module m, TypeDefinition td)
     {
+        // C# 15's `closed class`: the compiler lets only its own assembly
+        // derive from it.
+        // Its constructors carry [CompilerFeatureRequired("ClosedClasses")]
+        // (not another feature's, which a compiler may know), so a compiler
+        // that doesn't know `closed` but honours that (C# 11 on, VB) can't
+        // call them; one a derived class could call without it opens it.
+        // (Older compilers and IL are outside what is checked: README.)
+        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
+            && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
+                && (m.R.GetString(cd.Name) != ".ctor"
+                    || (cd.Attributes & MethodAttributes.MemberAccessMask) is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem)
+                    || m.RequiresFeature(cd.GetCustomAttributes(), "ClosedClasses"))))
+            return true;
         // Seen from outside its assembly: it and every type it is nested in
         // public.
         bool visible = true;
@@ -2132,6 +2673,112 @@ sealed class Proof(World world, int nativeWidth)
     // A region's contents before anything stores to it.
     string Initial(int region) => _constantMem.TryGetValue(region, out string m) || _poolMem.TryGetValue(region, out m) ? m : ZeroMem();
 
+    // The instance fields a method stores to (stfld, or ldflda: its address
+    // may be written through), "Type::field".
+    public static List<string> StoredFields(Module m, BlobReader il)
+    {
+        var found = new List<string>();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code is ILOpCode.Stfld or ILOpCode.Ldflda)
+                found.Add(FieldName(m, il.ReadInt32()));
+            else if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+            }
+            else
+                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+        }
+        return found;
+    }
+
+    // The type arguments of the Unsafe and MemoryMarshal methods it calls
+    // (or takes the address of).
+    public static List<string> Reinterpreted(Module m, BlobReader il)
+    {
+        var found = new List<string>();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Ldftn or ILOpCode.Newobj)
+            {
+                var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                string name = CalleeName(m, t);
+                if (t.Kind == HandleKind.MethodSpecification
+                    && (name.StartsWith("System.Runtime.CompilerServices.Unsafe::", StringComparison.Ordinal)
+                        || name.StartsWith("System.Runtime.InteropServices.MemoryMarshal::", StringComparison.Ordinal)))
+                    found.AddRange(m.R.GetMethodSpecification((MethodSpecificationHandle)t).DecodeSignature(new TypeText(m), null));
+            }
+            else if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+            }
+            else
+                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+        }
+        return found;
+    }
+
+    // The classes a method makes with newobj.
+    public static List<string> Made(Module m, BlobReader il, TypeDefinitionHandle owner = default)
+    {
+        var found = new List<string>();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code == ILOpCode.Newobj)
+            {
+                var h = MetadataTokens.EntityHandle(il.ReadInt32());
+                if (h.Kind == HandleKind.MethodDefinition)
+                    found.Add(m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)h).GetDeclaringType()));
+                else if (h.Kind == HandleKind.MemberReference)
+                    found.Add(m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)h).Parent));
+            }
+            // object.MemberwiseClone makes a copy without newobj: of the
+            // caller's type or one nested in or around it (protected).
+            else if (code is ILOpCode.Call or ILOpCode.Callvirt)
+            {
+                var h = MetadataTokens.EntityHandle(il.ReadInt32());
+                string callee = h.Kind == HandleKind.MemberReference ? m.R.GetString(m.R.GetMemberReference((MemberReferenceHandle)h).Name)
+                    : h.Kind == HandleKind.MethodDefinition ? m.R.GetString(m.R.GetMethodDefinition((MethodDefinitionHandle)h).Name) : null;
+                if (callee == "MemberwiseClone" && !owner.IsNil)
+                {
+                    var outer = owner;
+                    while (!m.R.GetTypeDefinition(outer).GetDeclaringType().IsNil)
+                        outer = m.R.GetTypeDefinition(outer).GetDeclaringType();
+                    var stack = new Stack<TypeDefinitionHandle>([outer]);
+                    while (stack.Count > 0)
+                    {
+                        var t = stack.Pop();
+                        found.Add(m.TypeName(t));
+                        foreach (var n in m.R.GetTypeDefinition(t).GetNestedTypes())
+                            stack.Push(n);
+                    }
+                }
+            }
+            else if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+            }
+            else
+                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+        }
+        return found;
+    }
+
     // The static fields a method may store to: by stsfld, or through their
     // address (ldsflda), unless the next instruction only reads through it
     // (ldind, ldobj, Volatile.Read). "Type::field", as FieldName gives it.
@@ -2289,15 +2936,284 @@ sealed class Proof(World world, int nativeWidth)
         name = FieldName(m, token);
         // Its type's static constructor runs at the first read and could
         // throw; it isn't modeled (as in Run).
-        var owner = m.R.GetTypeDefinition(fd.GetDeclaringType());
-        if (owner.GetMethods().Any(c => m.R.GetString(m.R.GetMethodDefinition(c).Name) == ".cctor"))
+        if (Statics(m, fd.GetDeclaringType()) is null)
             throw new Unsupported("the static constructor of " + m.TypeName(fd.GetDeclaringType()));
         if (world.StoredStatics.Contains(name))
             throw new Unsupported("static field " + name + ", which a method may set");
+        // Only the assemblies read are searched for stores: one that isn't
+        // readonly and that code outside them can reach may be set there.
+        if ((fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd))
+            throw new Unsupported("static field " + name + ", which another assembly may set");
         // Data the binary carries (a table): not zero.
         if ((fd.Attributes & FieldAttributes.HasFieldRVA) != 0)
             throw new Unsupported("static field " + name + ", which has initial data");
         return SlotOf(fd.DecodeSignature(new TypeText(m), null));
+    }
+
+    // A type and every type it is nested in public (or protected).
+    static bool SeenOutside(Module m, TypeDefinitionHandle type)
+    {
+        for (var th = type; !th.IsNil; th = m.R.GetTypeDefinition(th).GetDeclaringType())
+        {
+            var vis = m.R.GetTypeDefinition(th).Attributes & TypeAttributes.VisibilityMask;
+            if (vis is not (TypeAttributes.Public or TypeAttributes.NestedPublic or TypeAttributes.NestedFamily or TypeAttributes.NestedFamORAssem))
+                return false;
+        }
+        return true;
+    }
+
+    // The object a compiler keeps for a type's lambdas (C#'s <>c, made in
+    // its own static constructor; an F# closure's @_instance): no fields,
+    // and no code but that constructor makes one, so it is no input's.
+    static bool FunctionCache(Module m, TypeDefinitionHandle cctorType, string type)
+    {
+        var td = m.R.GetTypeDefinition(cctorType);
+        string name = m.R.GetString(td.Name);
+        return type == m.TypeName(cctorType) && (name == "<>c" || name.Contains('@'))
+            && !td.GetFields().Any(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
+    }
+
+    // Whether code in an assembly not read can store to the field: it is
+    // public or protected in a type seen from outside, or internal with a
+    // friend not read.
+    bool SettableOutside(Module m, FieldDefinition fd)
+    {
+        var access = fd.Attributes & FieldAttributes.FieldAccessMask;
+        if (access == FieldAttributes.Private)
+            return false;
+        if (!FriendsRead(m))
+            return true;
+        return access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem
+            && SeenOutside(m, fd.GetDeclaringType());
+    }
+
+    // A static constructor that only stores numbers and new objects in its
+    // own type's static fields (F#'s for a union: one object per case
+    // without fields) can't fail, and what it stores is known: it runs here
+    // once, before the spec. Its objects are there before the spec ran.
+    // The static fields' values by name, empty for a type without one, null
+    // for a static constructor that does anything else.
+    readonly Dictionary<(Module, TypeDefinitionHandle), Dictionary<string, Val>> _statics = new();
+    // The objects static constructors made (Statics).
+    readonly HashSet<int> _staticObjects = new();
+
+    // Whether x may be one of the objects a static constructor made, that y
+    // is too, though modelled apart: y an object of an open type (an input,
+    // or one met in a field) that the singleton's type can be.
+    bool MayBeSingleton(Val x, Val y)
+        => ObjectRegions(x).Any(s => _staticObjects.Contains(s)
+            && ObjectRegions(y).Any(k => k != s && !_staticObjects.Contains(k) && _regions[k].IsObject && _regions[k].Fields is not null
+                && (!_regions[k].Exact || Singletons(_regions[k].Fields.Type) is null) && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
+    Dictionary<string, Val> Statics(Module m, TypeDefinitionHandle th)
+    {
+        if (_statics.TryGetValue((m, th), out var known))
+            return known;
+        // One it gave up on partway made no objects: those it modelled so
+        // far are no field's or input's.
+        var made = new List<int>();
+        // Run in a context of its own: what fails in it makes the type
+        // unread (null), not a doubt of a replay or a failure of the spec.
+        int quiet = _quiet, constructing = _constructing, doubts = _quietDoubts, obligations = _obligations.Count, regions = _regions.Count;
+        _quiet = 0;
+        _constructing = 0;
+        Dictionary<string, Val> values;
+        try { values = StaticsRun(m, th, made); }
+        finally
+        {
+            // Each check it made must hold for certain.
+            bool failed = _quietDoubts != doubts
+                || _obligations.Skip(obligations).Any(o => o.Prop.K != true && Feasible(_s.And(o.Path, _s.Not(o.Prop))));
+            if (_obligations.Count > obligations)
+                _obligations.RemoveRange(obligations, _obligations.Count - obligations);
+            _quiet = quiet;
+            _constructing = constructing;
+            _quietDoubts = doubts;
+            if (failed)
+                _statics[(m, th)] = null;
+        }
+        values = _statics[(m, th)];
+        if (values is null)
+        {
+            foreach (int k in made)
+            {
+                _staticObjects.Remove(k);
+                _regions[k] = _regions[k] with { PreExisting = false, IsObject = false };
+            }
+            // So are those the constructors it replayed made: no one's.
+            for (int k = regions; k < _regions.Count; k++)
+                if (!_staticObjects.Contains(k))
+                    _regions[k] = _regions[k] with { IsObject = false };
+        }
+        return values;
+    }
+
+    Dictionary<string, Val> StaticsRun(Module m, TypeDefinitionHandle th, List<int> made)
+    {
+        var td = m.R.GetTypeDefinition(th);
+        var cctor = td.GetMethods().FirstOrDefault(c => m.R.GetString(m.R.GetMethodDefinition(c).Name) == ".cctor");
+        if (cctor.IsNil)
+            return _statics[(m, th)] = new();
+        // While it runs, code it calls sees the fields set so far, as the
+        // runtime's does.
+        string own = m.TypeName(th) + "::";
+        var values = new Dictionary<string, Val>();
+        _statics[(m, th)] = values;
+        var stack = new List<Val>();
+        // Invariants of the objects it made, checked once every field is set
+        // (one may read another case's field).
+        var pending = new List<(MethodRef Invariant, Val Obj, ImmutableDictionary<int, string> Mem, string Type)>();
+        var cmd = m.R.GetMethodDefinition(cctor);
+        var il = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress).GetILReader();
+        try
+        {
+            while (il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                var code = (ILOpCode)op;
+                switch (code)
+                {
+                    case ILOpCode.Nop:
+                        break;
+                    case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8:
+                        stack.Add(Smt.Const((ulong)(op - (int)ILOpCode.Ldc_i4_0), 32));
+                        break;
+                    case ILOpCode.Ldc_i4_s:
+                        stack.Add(Smt.Const((ulong)(long)il.ReadSByte(), 32));
+                        break;
+                    case ILOpCode.Ldc_i4:
+                        stack.Add(Smt.Const((ulong)(long)il.ReadInt32(), 32));
+                        break;
+                    case ILOpCode.Ldnull:
+                        stack.Add(NullLiteral);
+                        break;
+                    case ILOpCode.Newobj:
+                    {
+                        var token = MetadataTokens.EntityHandle(il.ReadInt32());
+                        // The lambdas' cache (C#'s <>c, whose name the keys
+                        // can't hold): no fields, a constructor that only
+                        // calls object's. Made, not run.
+                        if (token.Kind == HandleKind.MethodDefinition
+                            && m.R.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType() == th
+                            && FunctionCache(m, th, m.TypeName(th)))
+                        {
+                            Layout cl = LayoutOf(m.TypeName(th));
+                            _regions.Add(new(TypeShort(m.TypeName(th)), Smt.Const((ulong)cl.Size, 64), IsObject: true, Logical: true, Fields: cl, Exact: true, PreExisting: true));
+                            int cache = _regions.Count - 1;
+                            made.Add(cache);
+                            _constantMem[cache] = ZeroMem();
+                            _staticObjects.Add(cache);
+                            stack.Add(new("object", 0, null, Ref: new(cache, Smt.Const(0, 64)), Null: Cond.False));
+                            break;
+                        }
+                        var callee = world.Resolve(m, token);
+                        if (callee.Def is null || callee.TypeArgs.Length > 0)
+                            return _statics[(m, th)] = null;
+                        string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)];
+                        Layout l = LayoutOf(type);
+                        // Only an F# union's case, which no other code makes
+                        // (Singletons): another class's object could also be
+                        // an input, or a field's, which are never this one.
+                        if (l.IsValueType || FSharpUnion(type) is null && !FunctionCache(m, th, type))
+                            return _statics[(m, th)] = null;
+                        int n = callee.Sig.ParameterTypes.Length;
+                        var args = new Val[n + 1];
+                        for (int i = n; i >= 1; i--) { args[i] = stack[^1]; stack.RemoveAt(stack.Count - 1); }
+                        _regions.Add(new(TypeShort(type), Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true, PreExisting: true));
+                        int region = _regions.Count - 1;
+                        made.Add(region);
+                        args[0] = new("object", 0, null, Ref: new(region, Smt.Const(0, 64)), Null: Cond.False);
+                        var rets = Run(callee.Def, args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(region, ZeroMem()));
+                        if (rets is not [{ Path.K: true } ret] || !ret.Mem.TryGetValue(region, out string mem))
+                            return _statics[(m, th)] = null;
+                        // Objects its constructor made would be lost here.
+                        if (ret.Mem.Keys.Any(k => k > region))
+                            return _statics[(m, th)] = null;
+                        // One of a type with an invariant (an F# union's case
+                        // without fields: of a case class, or with 4 cases or
+                        // more the union's own, new U(tag)) must hold it for
+                        // certain: anything else may take it on trust.
+                        // Asked of Z3: F#'s match on _tag needn't fold.
+                        // Checked (not assumed): public cases would skip an
+                        // assumption, and the check must still run.
+                        if (InvariantOf(type) is { } invariant)
+                            pending.Add((invariant, args[0], ret.Mem, type));
+                        _constantMem[region] = mem;
+                        _staticObjects.Add(region);
+                        stack.Add(args[0]);
+                        break;
+                    }
+                    case ILOpCode.Stsfld:
+                    {
+                        int fieldToken = il.ReadInt32();
+                        string name = FieldName(m, fieldToken);
+                        if (!name.StartsWith(own, StringComparison.Ordinal))
+                            return _statics[(m, th)] = null;
+                        // Set on the thread that ran it only: others see zero.
+                        var fth = MetadataTokens.EntityHandle(fieldToken);
+                        if (fth.Kind != HandleKind.FieldDefinition
+                            || m.Has(m.R.GetFieldDefinition((FieldDefinitionHandle)fth).GetCustomAttributes(), "System.ThreadStaticAttribute"))
+                            return _statics[(m, th)] = null;
+                        Val v = stack[^1];
+                        stack.RemoveAt(stack.Count - 1);
+                        // A number is cut to the field's width, as a store does.
+                        Slot fslot = SlotOf(m.R.GetFieldDefinition((FieldDefinitionHandle)fth).DecodeSignature(new TypeText(m), null));
+                        if (fslot.Kind == 's' && v.Ref is null && fslot.Bits < v.Width)
+                            v = _s.Resize(_s.Resize(v, fslot.Bits, false), fslot.StackWidth, fslot.Signed);
+                        values[name] = v;
+                        // The object's name: the field's ("_unique_Beep": Beep).
+                        if (v.Ref is { } at)
+                        {
+                            string field = name[own.Length..];
+                            _regions[at.Mem] = _regions[at.Mem] with { Name = field.StartsWith("_unique_", StringComparison.Ordinal) ? field[8..] : field };
+                        }
+                        break;
+                    }
+                    case ILOpCode.Ret when stack.Count == 0:
+                        foreach (var (invariant, obj, mem, type) in pending)
+                            if (RunInvariant(invariant, obj, Cond.True, mem, $"{TypeShort(type)} breaks its invariant", "") is var holds
+                                && holds.K != true && (holds.K == false || Feasible(_s.Not(holds))))
+                                return _statics[(m, th)] = null;
+                        return values;
+                    default:
+                        return _statics[(m, th)] = null;
+                }
+            }
+        }
+        catch (Unsupported) { }
+        return _statics[(m, th)] = null;
+    }
+
+    // The objects of a class only static constructors make: those they
+    // keep. Null for a class some method makes, one another assembly could
+    // (Closed: no constructor it can call), a struct (boxed, not made by
+    // new), or one no static constructor keeps.
+    List<int> Singletons(string type)
+    {
+        if (world.MadeOutsideCctors.Contains(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
+            || IsValueType(m, m.R.GetTypeDefinition(h)) || !Closed(m, m.R.GetTypeDefinition(h)) || !FriendsRead(m))
+            return null;
+        var list = new List<int>();
+        // Made by the type's own, its bases' or the types it is nested in
+        // (F# nests a union's case classes in it).
+        var owners = new List<TypeDefinitionHandle>();
+        // (Up to the F# union: a module around it needn't be modelled.)
+        string union = FSharpUnion(type);
+        for (var t = h; !t.IsNil; t = m.R.GetTypeDefinition(t).GetDeclaringType())
+        {
+            owners.Add(t);
+            if (union is not null && m.TypeName(t) == union)
+                break;
+        }
+        for (var b = m.R.GetTypeDefinition(h).BaseType; !b.IsNil && b.Kind == HandleKind.TypeDefinition; b = m.R.GetTypeDefinition((TypeDefinitionHandle)b).BaseType)
+            owners.Add((TypeDefinitionHandle)b);
+        foreach (var th in owners)
+            if (Statics(m, th) is not { } values)
+                return null;
+            else
+                foreach (Val v in values.Values)
+                    if (v.Ref is { } at && _regions[at.Mem].Fields?.Type == type && !list.Contains(at.Mem))
+                        list.Add(at.Mem);
+        return list.Count > 0 ? list : null;
     }
 
     // ---------------------------------------------------------- contracts
@@ -2315,7 +3231,11 @@ sealed class Proof(World world, int nativeWidth)
         var result = StatedContract(method);
         // One that must keep its type's invariant is proved on its own too,
         // and callers take its contract (and the invariant) for its body.
-        if (!result.Has && KeepsInvariant(method, out _))
+        // A private one (a lambda's body, an explicit implementation, a
+        // method made into a function) is still run inline where its own
+        // type calls it, maybe on an object not finished yet: its keeping
+        // the invariant is checked in its own proof (KeepsPrivately).
+        if (!result.Has && !IsPrivate(method) && KeepsInvariant(method, out _))
             result = (true, result.BlockEnd);
         return _contracts[method] = result;
     }
@@ -2381,6 +3301,9 @@ sealed class Proof(World world, int nativeWidth)
                         throw new Unsupported($"two [ContractInvariantMethod] methods in {type}");
                     found = world.Resolve(td.M, h).Def;
                 }
+        // An F# union's case: the union's invariant.
+        if (found is null && FSharpUnion(type) is string union && union != type)
+            found = InvariantOf(union);
         return _invariants[type] = found;
     }
 
@@ -2393,6 +3316,11 @@ sealed class Proof(World world, int nativeWidth)
 
     // Whether the method must leave its type's invariant true: a
     // constructor, or a method that isn't private and may change memory.
+    // A private method proved on its own because it must keep its type's
+    // invariant (Contracts leaves it to its callers to run inline).
+    public bool KeepsPrivately(MethodRef method)
+        => IsPrivate(method) && !StatedContract(method).Has && KeepsInvariant(method, out _);
+
     bool KeepsInvariant(MethodRef method, out MethodRef invariant)
     {
         invariant = null;
@@ -2403,8 +3331,13 @@ sealed class Proof(World world, int nativeWidth)
         if (inv is null || inv == method)
             return false;
         // A constructor checked where `new` calls it (NewObjectNeedsCheck)
-        // isn't proved on its own.
-        if (CheckedAtNew(method))
+        // isn't proved on its own; nor an F# union's own, which only its
+        // cases' constructors call: the case made is checked.
+        // (A struct union's is left to be proved on its own, as any
+        // struct's; F# makes its cases with initobj and has none. Its
+        // invariant is never taken on trust: StructUnion.)
+        if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method)
+            && !IsValueType(method.M, method.M.R.GetTypeDefinition(method.M.R.GetMethodDefinition(method.H).GetDeclaringType())))
             return false;
         // What the compiler writes for a record or union (Equals, GetHashCode,
         // ToString, CompareTo, <Clone>$, ...) changes no object but a new
@@ -2415,7 +3348,11 @@ sealed class Proof(World world, int nativeWidth)
         if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
             && !(method.M.R.GetString(md.Name) == "<Clone>$" && HasHandWrittenCopyCtor(method)))
             return false;
-        if (!IsCtor(method) && (IsPrivate(method) || !WritesMemory(method)))
+        // A private method keeps it too when code outside may call it (a
+        // lambda's body, a method made into a function, an explicit
+        // implementation), whether or not it may take it on trust
+        // (RunsFinished): it may run on a finished object.
+        if (!IsCtor(method) && (IsPrivate(method) && !CalledOutside(method) || !WritesMemory(method)))
             return false;
         invariant = inv;
         return true;
@@ -2441,6 +3378,11 @@ sealed class Proof(World world, int nativeWidth)
         var td = method.M.R.GetTypeDefinition(md.GetDeclaringType());
         if (IsValueType(method.M, td))
             return false;
+        // An F# union's case: made only by the union's NewX and its static
+        // constructor.
+        string type = method.M.TypeName(md.GetDeclaringType());
+        if (FSharpUnion(type) is string union && union != type)
+            return true;
         return (td.Attributes & TypeAttributes.Sealed) != 0
             || (IsPrivate(method) && !NestedDerives(method.M, md.GetDeclaringType(), td));
     }
@@ -2467,9 +3409,30 @@ sealed class Proof(World world, int nativeWidth)
     {
         var r = method.M.R;
         var md = r.GetMethodDefinition(method.H);
-        if (IsGenerated(method) || r.GetString(md.Name).StartsWith('<'))
+        // F# marks a union's NewX generated, but it is how any code makes a
+        // case: [CompilationMapping] says it is one of the union's members.
+        bool generated = IsGenerated(method) && !method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute");
+        // The runtime calls the entry point (top-level statements' <Main>$
+        // too) and a module initializer, and native code an export, with no
+        // caller to check what they make.
+        if (method.M.Pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress == MetadataTokens.GetToken(method.H)
+            || method.M.Has(md.GetCustomAttributes(), "ModuleInitializerAttribute")
+            || method.M.Has(md.GetCustomAttributes(), "UnmanagedCallersOnlyAttribute"))
+            return true;
+        if (generated || r.GetString(md.Name).StartsWith('<'))
             return false;
         var access = md.Attributes & MethodAttributes.MemberAccessMask;
+        // Run from outside without being public: a virtual method (an
+        // explicit interface implementation, an override in an internal
+        // type reached through a public base or interface), and the static
+        // constructor of a type with a field others read.
+        // (A compiler's state machine's MoveNext too: RunSpec reports it.)
+        if ((md.Attributes & MethodAttributes.Virtual) != 0)
+            return true;
+        // Any code that touches the type runs it, and what it makes may
+        // leave through any member.
+        if (r.GetString(md.Name) == ".cctor")
+            return true;
         if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
             return false;
         for (var th = md.GetDeclaringType(); !th.IsNil; )
@@ -2482,6 +3445,336 @@ sealed class Proof(World world, int nativeWidth)
             th = td.GetDeclaringType();
         }
         return true;
+    }
+
+    // A method of a compiler's state machine (<M>d__0: an iterator's or
+    // async method's MoveNext).
+    static bool StateMachine(MethodRef method)
+    {
+        var r = method.M.R;
+        string tn = r.GetString(r.GetTypeDefinition(r.GetMethodDefinition(method.H).GetDeclaringType()).Name);
+        // <M>d__3, and an async lambda's or local function's <<M>b__0_0>d.
+        return tn.StartsWith('<') && tn.Contains(">d", StringComparison.Ordinal);
+    }
+
+    // The type whose static constructor is the spec, if it is one, and
+    // what it stored so far (read back only if it has no branches).
+    TypeDefinitionHandle _cctorOf;
+    Module _cctorModule;
+    bool _cctorStraight;
+
+    static int PeekToken(BlobReader r) => r.ReadInt32();
+
+    bool InCctorUnderProof(Module m, MethodRef method)
+    {
+        var md = m.R.GetMethodDefinition(method.H);
+        return _cctorModule == m && _cctorOf == md.GetDeclaringType() && m.R.GetString(md.Name) == ".cctor";
+    }
+
+    // A private method that runs only on a finished object: a lambda's
+    // body, a method made into a function, an explicit implementation.
+    // Unless its type's constructors may run it on the object they are
+    // making: one that makes a function or a closure, or calls through an
+    // interface or virtually, there or in a method of the type it calls.
+    bool CalledOutside(MethodRef method)
+        => FunctionBody(method) || (method.M.R.GetMethodDefinition(method.H).Attributes & MethodAttributes.Virtual) != 0
+            || world.FunctionTargetsOf(method.M).Contains(method.H);
+
+    bool RunsFinished(MethodRef method)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        if (!CalledOutside(method))
+            return false;
+        // Nor one the constructors run themselves.
+        var (lets, reached) = ConstructorsLetOut(method.M, md.GetDeclaringType());
+        return !lets && !reached.Contains(method.H);
+    }
+
+    readonly Dictionary<(Module, TypeDefinitionHandle), (bool, HashSet<MethodDefinitionHandle>)> _letsOut = new();
+    // Whether `this` may leave the type's constructors before they finish:
+    // stored anywhere (a field, its own too), returned, passed to a method as an argument
+    // (a delegate's target too), called virtually, or given to another
+    // assembly's code; or on the stack where paths meet. The stack is
+    // followed value by value, which are `this` (ldarg.0 in an instance
+    // method, through casts and dup). The type's own methods and its base
+    // constructors in the module that get `this` as their object are read
+    // too, and are what the constructors reach.
+    (bool Lets, HashSet<MethodDefinitionHandle> Reached) ConstructorsLetOut(Module m, TypeDefinitionHandle type)
+    {
+        if (_letsOut.TryGetValue((m, type), out var known))
+            return known;
+        var seen = new HashSet<MethodDefinitionHandle>();
+        var work = new Stack<MethodDefinitionHandle>(m.R.GetTypeDefinition(type).GetMethods()
+            .Where(mh => m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".ctor"));
+        bool lets = false;
+        while (!lets && work.Count > 0)
+        {
+            var h = work.Pop();
+            if (!seen.Add(h))
+                continue;
+            var md = m.R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0)
+                continue;
+            bool instance = (md.Attributes & MethodAttributes.Static) == 0;
+            var stack = new List<bool>();
+            bool Pop() { if (stack.Count == 0) return false; bool v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+            bool PopN(int n) { bool any = false; for (int i = 0; i < n; i++) any |= Pop(); return any; }
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            while (!lets && il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                switch (code)
+                {
+                    case ILOpCode.Ldarg_0:
+                        stack.Add(instance);
+                        continue;
+                    case ILOpCode.Ldarg_s or ILOpCode.Ldarga_s:
+                    {
+                        int n = il.ReadByte();
+                        stack.Add(instance && n == 0);
+                        continue;
+                    }
+                    case ILOpCode.Ldarg or ILOpCode.Ldarga:
+                    {
+                        int n = il.ReadUInt16();
+                        stack.Add(instance && n == 0);
+                        continue;
+                    }
+                    // Returned (a helper's `return this`): its caller has it.
+                    case ILOpCode.Ret:
+                        lets = stack.Count > 0 && stack[^1];
+                        continue;
+                    case ILOpCode.Dup:
+                    {
+                        bool v = Pop();
+                        stack.Add(v);
+                        stack.Add(v);
+                        continue;
+                    }
+                    case ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Box or ILOpCode.Unbox_any:
+                        il.ReadInt32();
+                        stack.Add(Pop());
+                        continue;
+                    case ILOpCode.Stfld:
+                    {
+                        // `this` kept in a field, its own too (read back, it
+                        // isn't followed).
+                        il.ReadInt32();
+                        bool value = Pop();
+                        Pop();
+                        lets = value;
+                        continue;
+                    }
+                    case ILOpCode.Calli:
+                        lets = true;
+                        continue;
+                    case ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj:
+                    {
+                        var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                        var (count, hasThis, returns) = CallShape(m, t);
+                        bool passed = PopN(count);
+                        bool receiver = hasThis && code != ILOpCode.Newobj && Pop();
+                        if (returns || code == ILOpCode.Newobj)
+                            stack.Add(false);
+                        if (passed)
+                        {
+                            lets = true;
+                            continue;
+                        }
+                        if (!receiver)
+                            continue;
+                        // Called on `this`: virtually it may run any override;
+                        // another assembly's code may do anything with it
+                        // (object's constructor does nothing).
+                        // (callvirt of a method that isn't virtual, as F#
+                        // writes, runs that method.)
+                        if (t.Kind != HandleKind.MethodDefinition)
+                        {
+                            lets = code == ILOpCode.Callvirt || CalleeName(m, t) != "System.Object::.ctor";
+                            continue;
+                        }
+                        var callee = m.R.GetMethodDefinition((MethodDefinitionHandle)t);
+                        if (code == ILOpCode.Callvirt && (callee.Attributes & MethodAttributes.Virtual) != 0)
+                        {
+                            lets = true;
+                            continue;
+                        }
+                        // The type's own or a base class's in the module: read.
+                        if (InChain(m, type, callee.GetDeclaringType()))
+                            work.Push((MethodDefinitionHandle)t);
+                        else
+                            lets = true;
+                        continue;
+                    }
+                    case ILOpCode.Switch:
+                    {
+                        int targets = (int)il.ReadUInt32();
+                        il.Offset += 4 * targets;
+                        lets = PopN(1) || stack.Contains(true);
+                        continue;
+                    }
+                }
+                // Paths meet at a branch's target: `this` on the stack there
+                // isn't followed.
+                // (A branch's own operands, a test of `this`, are consumed.)
+                if (code is >= ILOpCode.Br_s and <= ILOpCode.Blt_un or ILOpCode.Leave or ILOpCode.Leave_s)
+                {
+                    PopN(StackEffect(code).Pops);
+                    lets = stack.Contains(true);
+                    il.Offset += OperandSize(code);
+                    continue;
+                }
+                var (pops, pushes) = StackEffect(code);
+                bool popped = PopN(pops);
+                // Stored (a local, an argument, a static, an array, memory)
+                // or returned: kept where it isn't followed.
+                if (popped && code is not (ILOpCode.Pop or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Ceq or ILOpCode.Cgt_un))
+                {
+                    lets = true;
+                    continue;
+                }
+                for (int i = 0; i < pushes; i++)
+                    stack.Add(false);
+                il.Offset += OperandSize(code);
+            }
+        }
+        return _letsOut[(m, type)] = (lets, seen);
+    }
+
+    // `of` is `type` or one of its base classes in the module.
+    static bool InChain(Module m, TypeDefinitionHandle type, TypeDefinitionHandle of)
+    {
+        for (var t = type; ;)
+        {
+            if (t == of)
+                return true;
+            var bt = m.R.GetTypeDefinition(t).BaseType;
+            if (bt.Kind != HandleKind.TypeDefinition)
+                return false;
+            t = (TypeDefinitionHandle)bt;
+        }
+    }
+
+    static string CalleeName(Module m, EntityHandle t)
+    {
+        if (t.Kind == HandleKind.MethodSpecification)
+            t = m.R.GetMethodSpecification((MethodSpecificationHandle)t).Method;
+        if (t.Kind != HandleKind.MemberReference)
+            return "";
+        var mr = m.R.GetMemberReference((MemberReferenceHandle)t);
+        return mr.Parent.Kind == HandleKind.TypeReference
+            ? m.TypeName(mr.Parent) + "::" + m.R.GetString(mr.Name) : "";
+    }
+
+    // A call's arguments (without its object), whether it takes an object
+    // and whether it returns a value.
+    static (int Count, bool HasThis, bool Returns) CallShape(Module m, EntityHandle t)
+    {
+        if (t.Kind == HandleKind.MethodSpecification)
+            t = m.R.GetMethodSpecification((MethodSpecificationHandle)t).Method;
+        var sig = t.Kind == HandleKind.MethodDefinition
+            ? m.R.GetMethodDefinition((MethodDefinitionHandle)t).DecodeSignature(new TypeText(m), null)
+            : m.R.GetMemberReference((MemberReferenceHandle)t).DecodeMethodSignature(new TypeText(m), null);
+        return (sig.ParameterTypes.Length, sig.Header.IsInstance, sig.ReturnType != "Void");
+    }
+
+    // How many values an instruction pops and pushes (not a call's).
+    static readonly Dictionary<ILOpCode, (int, int)> _stackEffects = typeof(System.Reflection.Emit.OpCodes)
+        .GetFields().Select(f => (System.Reflection.Emit.OpCode)f.GetValue(null)!)
+        .ToDictionary(o => (ILOpCode)(ushort)o.Value, o => (Count(o.StackBehaviourPop.ToString(), "Pop"), Count(o.StackBehaviourPush.ToString(), "Push")));
+    static int Count(string behaviour, string prefix)
+        => behaviour is "Pop0" or "Push0" or "Varpop" or "Varpush" ? 0 : behaviour.Split('_').Length;
+    static (int Pops, int Pushes) StackEffect(ILOpCode code) => _stackEffects.TryGetValue(code, out var e) ? e : (0, 0);
+
+    // C#'s local function (<M>g__Local|0_0): made into a function, it is
+    // proved as a lambda's body is.
+    static bool LocalFunction(MethodRef method)
+    {
+        string name = method.M.R.GetString(method.M.R.GetMethodDefinition(method.H).Name);
+        return name.StartsWith('<') && name.Contains(">g__", StringComparison.Ordinal);
+    }
+
+    // Whether the method's type holds what a closure captured (instance
+    // fields: a display class, an F# closure with fields).
+    static bool Captures(MethodRef method)
+    {
+        var r = method.M.R;
+        var md = r.GetMethodDefinition(method.H);
+        if ((md.Attributes & MethodAttributes.Static) != 0)
+            return false;
+        var td = r.GetTypeDefinition(md.GetDeclaringType());
+        // A lambda on the user's own type captures only `this`.
+        string tn = r.GetString(td.Name);
+        if (!(tn.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || tn.Contains('@')))
+            return false;
+        return td.GetFields().Any(fh => (r.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
+    }
+
+    // The methods of a module that it makes into functions (ldftn).
+    public static HashSet<(Module, MethodDefinitionHandle)> FunctionTargets(World world, Module m)
+    {
+        var found = new HashSet<(Module, MethodDefinitionHandle)>();
+        foreach (var h in m.R.MethodDefinitions)
+        {
+            var md = m.R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0)
+                continue;
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            while (il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+                {
+                    var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                    if (t.Kind == HandleKind.MethodDefinition)
+                        found.Add((m, (MethodDefinitionHandle)t));
+                    else
+                    {
+                        // Of a generic type or method, or another assembly's
+                        // (a friend's ldftn of an internal one): a reference.
+                        try
+                        {
+                            if (world.Resolve(m, t).Def is { } d)
+                                found.Add((d.M, d.H));
+                        }
+                        catch (Unsupported) { }
+                    }
+                    continue;
+                }
+                if (code == ILOpCode.Switch)
+                {
+                    int targets = (int)il.ReadUInt32();  // before Offset is read
+                    il.Offset += 4 * targets;
+                    continue;
+                }
+                il.Offset += OperandSize(code);
+            }
+        }
+        return found;
+    }
+
+    // A lambda's body (C#'s <M>b__0_0, in <>c or a display class) or an F#
+    // closure's (a method of a class named f@12): what a function value
+    // runs when called, by any code it is passed to.
+    public static bool FunctionBody(MethodRef method)
+    {
+        var r = method.M.R;
+        var md = r.GetMethodDefinition(method.H);
+        string name = r.GetString(md.Name);
+        if (name is ".ctor" or ".cctor")
+            return false;
+        if (name.StartsWith('<') && name.Contains(">b__", StringComparison.Ordinal))
+            return true;
+        for (var th = md.GetDeclaringType(); !th.IsNil; th = r.GetTypeDefinition(th).GetDeclaringType())
+            if (r.GetString(r.GetTypeDefinition(th).Name).Contains('@'))
+                return true;
+        return false;
     }
 
     // A record's constructor that takes one of its own type, not generated.
@@ -2505,11 +3798,40 @@ sealed class Proof(World world, int nativeWidth)
 
     // Whether the method makes, with `newobj`, an object whose invariant is
     // checked there (NewObjectNeedsCheck), outside the type's generated
-    // members: such a method is proved even without a contract.
+    // members: such a method is proved even without a contract. So does one
+    // that makes a case of an F# union with an invariant (by `call NewX`),
+    // or calls a method of its assembly that states no contract and makes
+    // one: a private helper isn't proved on its own.
     public bool MakesCheckedObject(MethodRef method)
     {
         var md = method.M.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0 || (IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))))
+            return false;
+        // What F# writes for a union: its cases' NewX and singleton getters
+        // ([CompilationMapping(UnionCase)]). A case is checked where NewX
+        // is called, not in NewX, which takes anything.
+        // With public cases, NewX is proved: any code may call it.
+        // (Its static constructor is proved as any: a case it makes
+        // without fields is checked at its newobj.)
+        if (FSharpUnion(DeclaringType(method)) is string union
+            && method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute")
+            && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
+            return false;
+        if (_makes.TryGetValue(method.Key, out bool known))
+            return known;
+        return _makes[method.Key] = Makes(method, new HashSet<string> { method.Key });
+    }
+    readonly Dictionary<string, bool> _makes = new();
+
+    // Proved on its own when it makes a checked object (the driver's
+    // choice): a caller needn't count what it makes.
+    bool ProvedAlone(MethodRef method)
+        => CallableOutside(method) || FunctionBody(method) || world.FunctionTargetsOf(method.M).Contains(method.H);
+
+    bool Makes(MethodRef method, HashSet<string> seen)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        if (md.RelativeVirtualAddress == 0)
             return false;
         var il = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
         while (il.RemainingBytes > 0)
@@ -2520,19 +3842,73 @@ sealed class Proof(World world, int nativeWidth)
             var code = (ILOpCode)op;
             if (code == ILOpCode.Newobj)
             {
-                var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32()));
-                if (callee.Def is not null && NewObjectNeedsCheck(callee.Def, out _))
-                    return true;
+                var token = MetadataTokens.EntityHandle(il.ReadInt32());
+                try
+                {
+                    var callee = world.Resolve(method.M, token);
+                    if (callee.Def is { } c)
+                    {
+                        if (NewObjectNeedsCheck(c, out _))
+                            return true;
+                        // One that isn't checked at `new` (an internal
+                        // class's) runs what it makes inline, unproved.
+                        if (c.M == method.M && !StatedContract(c).Has && !ProvedAlone(c) && seen.Add(c.Key) && Makes(c, seen))
+                            return true;
+                    }
+                }
+                catch (Unsupported) { }  // not known here: the rest is still read
+                continue;
+            }
+            if (code is ILOpCode.Call or ILOpCode.Callvirt)
+            {
+                // A call that can't be resolved (a name two assemblies
+                // define) is passed over: what it runs isn't known here.
+                Callee callee;
+                try { callee = world.Resolve(method.M, MetadataTokens.EntityHandle(il.ReadInt32())); }
+                catch (Unsupported) { continue; }
+                if (callee.Def is not { } c)
+                    continue;
+                try
+                {
+                    if (UncheckedMaker(c))
+                        return true;
+                    if (c.M == method.M && !StatedContract(c).Has && !ProvedAlone(c) && seen.Add(c.Key) && Makes(c, seen))
+                        return true;
+                }
+                catch (Unsupported) { }
+                continue;
+            }
+            if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+            {
+                // A function made of a union's NewX takes anything.
+                var fnToken = MetadataTokens.EntityHandle(il.ReadInt32());
+                try
+                {
+                    if (world.Resolve(method.M, fnToken).Def is { } t && UncheckedMaker(t))
+                        return true;
+                }
+                catch (Unsupported) { }
                 continue;
             }
             if (code == ILOpCode.Switch)
             {
-                il.Offset += 4 * (int)il.ReadUInt32();
+                int targets = (int)il.ReadUInt32();  // before Offset is read
+                il.Offset += 4 * targets;
                 continue;
             }
             il.Offset += OperandSize(code);
         }
         return false;
+    }
+
+    // An F# union's NewX for a case checked where it is called (private
+    // cases, an invariant): it takes anything itself.
+    bool UncheckedMaker(MethodRef c)
+    {
+        var cd = c.M.R.GetMethodDefinition(c.H);
+        return FSharpUnion(DeclaringType(c)) is string union && union == DeclaringType(c) && !PublicCases(union) && !StructUnion(union)
+            && InvariantOf(union) is not null && c.M.R.GetString(cd.Name).StartsWith("New", StringComparison.Ordinal)
+            && c.M.Has(cd.GetCustomAttributes(), "CompilationMappingAttribute");
     }
 
     static bool IsPublic(MethodRef method)
@@ -2547,8 +3923,28 @@ sealed class Proof(World world, int nativeWidth)
     bool NewObjectNeedsCheck(MethodRef ctor, out MethodRef invariant)
     {
         invariant = InvariantOf(DeclaringType(ctor));
-        return invariant is not null && CheckedAtNew(ctor);
+        // (Asked at a newobj only: an F# union's own constructor, which its
+        // cases call as their base, makes a whole case with `new U(tag)`.)
+        return invariant is not null && (CheckedAtNew(ctor)
+            || IsCtor(ctor) && FSharpUnion(DeclaringType(ctor)) == DeclaringType(ctor));
     }
+
+    // An F# union whose cases any code can make (its NewX public): one made
+    // outside what is proved may break its invariant, so the invariant is
+    // checked (each NewX is proved, and fails) but never taken on trust.
+    // `type T = private | ...` keeps the cases to the module's own code.
+    bool PublicCases(string type)
+        => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+           && (!FriendsRead(um) || HasFriends(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
+               && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
+               && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)
+               && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute")));
+
+    // An F# struct union: a case is a struct, made without `new` checks
+    // (default(T) too), so its invariant is never taken on trust.
+    bool StructUnion(string type)
+        => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+           && IsValueType(um, um.R.GetTypeDefinition(uh));
 
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
@@ -2558,6 +3954,8 @@ sealed class Proof(World world, int nativeWidth)
     Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where,
         MethodRef atMethod = null, int atPc = -1)
     {
+        if (check is null && (PublicCases(DeclaringType(invariant)) || StructUnion(DeclaringType(invariant))))
+            return path;
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
@@ -3082,6 +4480,16 @@ sealed class Proof(World world, int nativeWidth)
         }
         if (type == "Void" || TrySlotOf(type) is not { Kind: 's' } slot)
             return null;
+        // A struct that holds objects (a union): its objects are read from
+        // the bits as one of those escaped, so the ones passed in (and any
+        // made that they may lead to) are among them.
+        if (slot.Type is not null && HoldsObjects(slot.Type))
+        {
+            var given = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject).ToList();
+            _escaped.UnionWith(given);
+            if (given.Any(k => !_regions[k].PreExisting))
+                _escaped.UnionWith(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
+        }
         Val v = _s.Fresh($"result{_results++}", slot.Bits);
         if (Primitive(type) == "Boolean")
             _s.Defs.Append($"(assert (bvule {v.Smt} (_ bv1 8)))\n"); // 0 or 1, as bool inputs
@@ -3102,7 +4510,9 @@ sealed class Proof(World world, int nativeWidth)
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
-        if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
+        if (st.Path.K != false && c.K != true && _constructing > 0)
+            _quietDoubts++;  // a replay may not narrow on what no one checked
+        else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));
         st.Path = _s.And(st.Path, c);
     }
@@ -3300,7 +4710,9 @@ sealed class Proof(World world, int nativeWidth)
                 else if (pass.CallSite is not null)
                 {
                     // Checked where it is called, against what the caller knows.
-                    if (st.Path.K != false && c.K != true)
+                    if (st.Path.K != false && c.K != true && _constructing > 0)
+                        _quietDoubts++;  // a replay: what the caller passes isn't checked
+                    else if (st.Path.K != false && c.K != true)
                         if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
                             _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
                     // Reported once: the Requires after it may rely on it,
@@ -3365,7 +4777,9 @@ sealed class Proof(World world, int nativeWidth)
                 string message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
                 string check = f.Pass?.Invariant ?? throw new Unsupported("Contract.Invariant outside a [ContractInvariantMethod] method");
-                if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
+                if (check.Length > 0 && _constructing > 0 && st.Path.K != false && c.K != true)
+                    _quietDoubts++;
+                else if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
                     _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where,
                         f.Pass.CallSiteMethod ?? f.Method, f.Pass.CallSiteMethod is null ? pc : f.Pass.CallSitePc));
                 st.Path = _s.And(st.Path, c);
@@ -3474,6 +4888,8 @@ sealed class Proof(World world, int nativeWidth)
             for (int j = 0; j < r.Locals.Length; j++) r.Locals[j] = _s.Ite(c, o.Locals[j], r.Locals[j]);
             for (int j = 0; j < r.Stack.Count; j++) r.Stack[j] = MergeVal(c, o.Stack[j], r.Stack[j]);
             r.Mem = MergeMem(c, o.Mem, r.Mem);
+            if (o.CctorStores != r.CctorStores)
+                r.CctorStores = null;
             r.Path = _s.Or(r.Path, o.Path);
         }
         return r;
@@ -3679,7 +5095,11 @@ sealed class Proof(World world, int nativeWidth)
             if ((fd.Attributes & FieldAttributes.Static) != 0)
                 continue;
             string ft = fd.DecodeSignature(new TypeText(m), null);
-            Slot slot = SlotOf(ft);
+            // A C# union's field holding its case: an object of one of the
+            // case types, typed as the union.
+            Slot slot = isValue && Primitive(ft) == "Object" && UnionCases(type) is not null
+                ? new Slot(0, 32, false, 'o') { Type = type }
+                : SlotOf(ft);
             // A class's field holding an object: its id, 32 bits.
             if (slot.Kind == 'r' && slot.Type is not null && !ft.EndsWith('&') && !isValue)
                 slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = MayCarryAnnotation(ft) ? m.FieldNullness(fh) : (byte)0 };
@@ -3927,6 +5347,9 @@ sealed class Proof(World world, int nativeWidth)
         if (world.Enums.TryGetValue(type, out string underlying))
             return ScalarSlot(Primitive(underlying)) with { Type = type };
         string p = Primitive(type);
+        // object: a reference to an object of any type.
+        if (p == "Object")
+            return new Slot(0, 0, false, 'r') { Type = "System.Object" };
         if (p == "Boolean")
             return ScalarSlot(p) with { Type = "Boolean" };
         if (p is "Boolean" or "Byte" or "SByte" or "Char" or "UInt16" or "Int16" or "Int32" or "UInt32" or "Int64"
@@ -3980,13 +5403,52 @@ sealed class Proof(World world, int nativeWidth)
 
     string Where(MethodRef m, int pc) => $"{Short(m.Key)} IL_{pc:x4}";
 
+    // <PrivateImplementationDetails>::Throw...: what C# calls when a switch
+    // expression matches nothing, and for other throws it shares.
+    static bool CompilerThrowHelper(Callee callee)
+    {
+        if (callee.Def is not { } d)
+            return false;
+        var md = d.M.R.GetMethodDefinition(d.H);
+        var td = d.M.R.GetTypeDefinition(md.GetDeclaringType());
+        if (d.M.R.GetString(td.Name) != "<PrivateImplementationDetails>"
+            || !d.M.R.GetString(md.Name).StartsWith("Throw", StringComparison.Ordinal) || md.RelativeVirtualAddress == 0)
+            return false;
+        // One that always throws: no ret in its body.
+        var il = d.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code == ILOpCode.Ret)
+                return false;
+            if (code == ILOpCode.Switch)
+            {
+                int targets = (int)il.ReadUInt32();
+                il.Offset += 4 * targets;
+                continue;
+            }
+            il.Offset += OperandSize(code);
+        }
+        return true;
+    }
+
     static string Short(string key) => key.IndexOf('(') is >= 0 and int i ? key[..i] : key;
 
     int _quiet;
+    // Checks skipped while quiet that might have failed.
+    int _quietDoubts;
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc)
     {
-        if (prop.K == true || st.Path.K == false || _quiet > 0)
+        if (prop.K == true || st.Path.K == false)
             return;
+        if (_quiet > 0)
+        {
+            _quietDoubts++;
+            return;
+        }
         _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc));
     }
 
@@ -4104,6 +5566,8 @@ sealed class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
+                throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null)
             {
                 // A reference that is one of several objects: by id. Of two
@@ -4113,7 +5577,9 @@ sealed class Proof(World world, int nativeWidth)
                 Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
                 if (op != "=")
                     throw new Unsupported("comparing references by " + op);
-                if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && !Related(ta, tb) && !Related(tb, ta))
+                if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && !Related(ta, tb) && !Related(tb, ta)
+                    // (a union's holder is typed as the union: it is one of its cases)
+                    && UnionCases(ta) is null && UnionCases(tb) is null)
                     return _s.And(_s.Compare("=", ia, Smt.Const(0, 32)), _s.Compare("=", ib, Smt.Const(0, 32)));
                 return _s.Compare("=", ia, ib);
             }
@@ -4283,8 +5749,21 @@ sealed class Proof(World world, int nativeWidth)
                 // One that keeps its type's invariant: the object must hold it
                 // when called (a constructor's is new), and holds it after.
                 bool keeps = KeepsInvariant(callee.Def, out MethodRef invariant);
+                // A private one that may run on an object not finished
+                // (RunsFinished: its constructors reach it) needs nothing
+                // first; its proof shows it keeps the invariant if it held.
+                bool unfinished = keeps && IsPrivate(callee.Def) && !RunsFinished(callee.Def);
+                // (What it says is only taken, on this path: what fails in
+                // the invariant method isn't this caller's.)
+                Cond Holds(Cond on, ImmutableDictionary<int, string> mem)
+                {
+                    _quiet++;
+                    try { return RunInvariant(invariant, cargs[0], on, mem, null, pass.CallSite); }
+                    finally { _quiet--; }
+                }
+                Cond heldBefore = unfinished ? Holds(st.Path, st.Mem) : Cond.True;
                 Cond entry = st.Path;
-                if (keeps && !IsCtor(callee.Def))
+                if (keeps && !unfinished && !IsCtor(callee.Def))
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
                         $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
                         pass.CallSiteMethod, pass.CallSitePc);
@@ -4303,8 +5782,10 @@ sealed class Proof(World world, int nativeWidth)
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? Havoc(mem0) : mem0, pass); }
                 finally { _quiet--; }
-                if (keeps)
+                if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                else if (unfinished)
+                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), Holds(r.Path, r.Mem))) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).
@@ -4358,10 +5839,73 @@ sealed class Proof(World world, int nativeWidth)
         switch (code)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: Next(); return;
+            case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && PeekToken(r) is int ownToken
+                && MetadataTokens.EntityHandle(ownToken).Kind == HandleKind.FieldDefinition
+                && FieldName(m, ownToken) is var own && own.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal):
+            {
+                r.ReadInt32();
+                if (!_cctorStraight)
+                    throw new Unsupported("a static constructor with branches that reads its own field " + own);
+                // Another method may set it, one called on the way among them
+                // (a call to a method with a contract runs only its contract).
+                if (world.StoredStatics.Contains(own))
+                    throw new Unsupported("static field " + own + ", which a method may set");
+                var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(ownToken));
+                // Nor may code of an assembly not read have set it.
+                if ((fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd))
+                    throw new Unsupported("static field " + own + ", which another assembly may set");
+                // Data the binary carries starts it, not zero.
+                if ((fd.Attributes & FieldAttributes.HasFieldRVA) != 0)
+                    throw new Unsupported("static field " + own + ", which has initial data");
+                Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
+                if (st.CctorStores is null)
+                    throw new Unsupported("a static constructor's field " + own + ", which paths that met set differently");
+                Push(st.CctorStores.TryGetValue(own, out Val stored) ? stored
+                    : slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
+                    : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
+                    : throw new Unsupported("a static field that isn't a number"));
+                Next(); return;
+            }
             case ILOpCode.Ldsfld:
             {
-                Slot slot = StaticField(m, r.ReadInt32(), out _);
-                Push(slot.Kind == 's' ? Smt.Const(0, slot.StackWidth) : throw new Unsupported("a static field that isn't a number"));
+                int token = r.ReadInt32();
+                Slot slot = StaticField(m, token, out string name);
+                var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
+                if (Statics(m, fd.GetDeclaringType()).TryGetValue(name, out Val known))
+                    Push(slot.Kind == 's' ? _s.Resize(known, slot.StackWidth, slot.Signed) : known);
+                else
+                    Push(slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
+                        : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
+                        : throw new Unsupported("a static field that isn't a number"));
+                Next(); return;
+            }
+            case ILOpCode.Stsfld when InCctorUnderProof(m, method):
+            {
+                // The static constructor under proof setting a field: of its
+                // own type, read back below.
+                int storeToken = r.ReadInt32();
+                // A reference to a field (of a type another assembly defines too).
+                if (MetadataTokens.EntityHandle(storeToken).Kind != HandleKind.FieldDefinition)
+                    throw new Unsupported("a static constructor that sets a field through a reference");
+                string name = FieldName(m, storeToken);
+                // F#'s file-initialization flag (static let): it makes the
+                // file's code run, which is proved where it is.
+                if (name.StartsWith("<StartupCode$", StringComparison.Ordinal) && name.EndsWith("::init@", StringComparison.Ordinal))
+                {
+                    Pop();
+                    Next(); return;
+                }
+                if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal))
+                    throw new Unsupported("a static constructor that sets another type's field " + name);
+                Val value = Pop();
+                {
+                    var sfd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(storeToken));
+                    Slot fslot = SlotOf(sfd.DecodeSignature(new TypeText(m), null));
+                    if (fslot.Kind == 's' && value.Ref is null && fslot.Bits < value.Width)
+                        value = _s.Resize(_s.Resize(value, fslot.Bits, false), fslot.StackWidth, fslot.Signed);
+                }
+                if (st.CctorStores is not null)
+                    st.CctorStores = st.CctorStores.SetItem(name, value);
                 Next(); return;
             }
             case ILOpCode.Ldsflda:
@@ -4370,6 +5914,10 @@ sealed class Proof(World world, int nativeWidth)
                 Slot slot = StaticField(m, token, out string name);
                 if (slot.Kind != 's')
                     throw new Unsupported("the address of a static field that isn't a number");
+                // Its memory starts as zero: not one the static constructor set.
+                var sfd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
+                if (Statics(m, sfd.GetDeclaringType()).ContainsKey(name))
+                    throw new Unsupported("the address of static field " + name + ", which its static constructor sets");
                 if (!_staticRegions.TryGetValue((m, token), out int region))
                 {
                     _regions.Add(new(name, Smt.Const((ulong)slot.Bits / 8, 64), Logical: IsStruct(slot), Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
@@ -4505,15 +6053,6 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldc_i8: Push(Smt.Const((ulong)r.ReadInt64(), 64)); Next(); return;
             case ILOpCode.Ldstr: Push(StringConstant(m, r.ReadInt32())); Next(); return;
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
-            case ILOpCode.Box:
-            {
-                // Of a reference (F#'s isNull boxes its argument): the same
-                // reference, as IL defines it. A value type isn't modelled.
-                string boxed = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(boxed) is not ({ Type: "array" } or { Kind: 'r' or 't' or 'c' }))
-                    throw new Unsupported("IL Box of " + boxed);
-                Next(); return;
-            }
             case ILOpCode.Ldftn:
             {
                 var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
@@ -4762,13 +6301,62 @@ sealed class Proof(World world, int nativeWidth)
                     Push(StoreTo(result, SlotOf(returns)));
                 Next(); return;
             }
+            case ILOpCode.Box:
+            {
+                // A struct boxed: a new object holding its bytes. A reference
+                // (F#'s isNull boxes its argument) is boxed as itself, as IL
+                // defines it.
+                string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' })
+                {
+                    Next(); return;
+                }
+                Slot slot = SlotOf(type);
+                if (slot.Type is null || !world.Types.ContainsKey(slot.Type) || world.Enums.ContainsKey(slot.Type))
+                    throw new Unsupported("boxing a " + type);
+                Layout l = LayoutOf(type);
+                Val v = Pop();
+                _regions.Add(new($"boxed {TypeShort(type)} at {Where(method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true));
+                int region = _regions.Count - 1;
+                st.Mem = st.Mem.SetItem(region, ZeroMem());
+                var at = new RefV(region, Smt.Const(0, 64));
+                Store(st, at, v, l.Size, f, pc);
+                Push(new("object", 0, null, Ref: at, Null: Cond.False));
+                Next(); return;
+            }
             case ILOpCode.Isinst or ILOpCode.Castclass or ILOpCode.Unbox_any:
             {
                 string target = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
                 // unbox.any to a class is castclass (F#'s :?>); to a struct
-                // it unboxes, which isn't modelled.
+                // it reads the struct a box holds.
                 if (code == ILOpCode.Unbox_any && SlotOf(target) is not { Kind: 'r', Type: not null })
-                    throw new Unsupported("unboxing a " + target);
+                {
+                    Val box = Pop();
+                    if (!NotNull(box, "unboxes"))
+                        return;
+                    if (box.Ref is not { } boxAt || !_regions[boxAt.Mem].IsObject || !world.Types.ContainsKey(target))
+                        throw new Unsupported("unboxing a " + target);
+                    string boxed = _regions[boxAt.Mem].Fields.Type;
+                    // One of an open type (an interface's) may hold the target.
+                    if (boxed != target && !_regions[boxAt.Mem].Exact)
+                        throw new Unsupported($"unboxing {_regions[boxAt.Mem].Name}, which may be a {TypeShort(target)}, as one");
+                    // An enum and its underlying type (or another enum of it)
+                    // unbox as each other; other numbers aren't decided here.
+                    string Underlying(string t) => world.Enums.TryGetValue(t, out string u) ? Primitive(u) : Primitive(t);
+                    bool Number(string t) => world.Enums.ContainsKey(t) || t.StartsWith("System.", StringComparison.Ordinal) && !t[7..].Contains('.');
+                    if (boxed != target && Underlying(boxed) != Underlying(target))
+                    {
+                        if (Number(boxed) && Number(target))
+                            throw new Unsupported($"unboxing {TypeShort(boxed)} as {TypeShort(target)}");
+                        Oblige(st, Cond.False, $"unboxes {TypeShort(boxed)} as {TypeShort(target)}", method, pc);
+                        return;
+                    }
+                    // widened as a load is (a byte enum's 255 isn't -1)
+                    Slot ts = SlotOf(target);
+                    Val raw = LoadMem(st.Mem, boxAt, LayoutOf(target).Size);
+                    Push(ts.Kind == 's' && ts.Type is null || world.Enums.ContainsKey(target) ? _s.Resize(raw, ts.StackWidth, ts.Signed) : raw);
+                    Next(); return;
+                }
                 Val v = Pop();
                 if (v.IsNullLiteral || v.Ref is { } none && none.Mem == EmptyRegion())
                 {
@@ -4779,7 +6367,7 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a type test ({TypeShort(target)}) of something not an object");
                 Region of = _regions[at.Mem];
                 string own = of.Fields.Type;
-                bool? isA = IsA(own, target);
+                bool? isA = IsA(own, target, cases: false);
                 // One of an open type may be of a type derived from it.
                 if (isA is null || isA == false && !of.Exact && Related(own, target))
                     throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, which may be of a type derived from {TypeShort(own)}");
@@ -4830,6 +6418,12 @@ sealed class Proof(World world, int nativeWidth)
                     // A struct's value: its field is some of its bits.
                     if (code != ILOpCode.Ldfld || !l.IsValueType || o.Width != 8 * l.Size)
                         throw new Unsupported($"a field of something not an object ({l.Type})");
+                    if (slot.Kind == 'o')
+                    {
+                        Val id = _s.Name($"((_ extract {8 * offset + 31} {8 * offset}) {o.Smt})", 32);
+                        Push(ObjectFrom(id, slot.Type, $"value {o.Smt} {offset}"));
+                        Next(); return;
+                    }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
                     Push(_s.Resize(bits, slot.StackWidth, slot.Signed));
                     Next(); return;
@@ -4904,7 +6498,9 @@ sealed class Proof(World world, int nativeWidth)
         // Past what is modelled: a failure even where the callee's own
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
-        if (o.Obj.Beyond is string why && st.Path.K != false)
+        if (o.Obj.Beyond is not null && st.Path.K != false && _constructing > 0)
+            _quietDoubts++;
+        else if (o.Obj.Beyond is string why && st.Path.K != false)
             _obligations.Add(new(st.Path, _s.Or(any, isNull), why, Where(method, pc), method, pc));
     }
 
@@ -5095,7 +6691,10 @@ sealed class Proof(World world, int nativeWidth)
         }
         // zerocore's checks fail through ThrowHelpers.Fail: a throw under a
         // Catch.Run, FailFast otherwise. Either way the path ends there.
-        if (key.StartsWith("Internal.Runtime.CompilerHelpers.ThrowHelpers::Fail(", StringComparison.Ordinal))
+        // The compiler's own throw helpers (a switch expression that matched
+        // nothing ends in one): the path ends there too.
+        if (key.StartsWith("Internal.Runtime.CompilerHelpers.ThrowHelpers::Fail(", StringComparison.Ordinal)
+            || CompilerThrowHelper(callee))
         {
             Oblige(st, Cond.False, "throws", method, pc);
             dies = true;
@@ -5487,15 +7086,31 @@ sealed class Proof(World world, int nativeWidth)
     // A field's object in a counterexample, by name (an input, or one met
     // in a field: Link#1); those named are shown after the inputs.
     readonly HashSet<int> _mentioned = new();
-    string ObjectName(BigInteger id)
+    // An object that can't be of the field's type is one the model left
+    // A name as an SMT symbol: letters, digits and _ as they are, any other
+    // character (F#'s to', ``two words``, non-ASCII) as $hex$.
+    static string SmtName(string name)
+    {
+        var sb = new StringBuilder();
+        foreach (char c in name)
+            sb.Append(c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' ? c.ToString() : $"${(int)c:x}$");
+        return sb.ToString();
+    }
+
+    // An input's name (in_<SmtName>) as written in the source.
+    static string InputName(string inName)
+        => System.Text.RegularExpressions.Regex.Replace(inName[3..], @"\$([0-9a-f]+)\$", g => ((char)Convert.ToInt32(g.Groups[1].Value, 16)).ToString());
+
+    // free (a field never read), not that one.
+    string ObjectName(BigInteger id, string type)
     {
         if (id.IsZero)
             return "null";
         for (int k = 0; k < _regions.Count; k++)
-            if (_regions[k].IsObject && IdOf(k).K == (ulong)id)
+            if (_regions[k].IsObject && IdOf(k).K == (ulong)id && (type is null || IsA(_regions[k].Fields.Type, type) != false))
             {
                 _mentioned.Add(k);
-                return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? _regions[k].Name[3..] : _regions[k].Name;
+                return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? InputName(_regions[k].Name) : _regions[k].Name;
             }
         return "an object not modelled";
     }
@@ -5520,7 +7135,7 @@ sealed class Proof(World world, int nativeWidth)
         bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         foreach (string n in nulls)
-            parts.Add($"{n[3..]} = null");
+            parts.Add($"{InputName(n)} = null");
         foreach (var (name, slot, bits) in _inputs)
         {
             int at = model.IndexOf("(" + name + " ", StringComparison.Ordinal);
@@ -5529,9 +7144,9 @@ sealed class Proof(World world, int nativeWidth)
             string lit = model[start..end].Trim();
             // z3 writes #x.. or #b..; (_ bvN W) is valid SMT-LIB too. Anything
             // else is shown as z3 wrote it rather than guessed.
-            if (Literal(lit) is not BigInteger k) { parts.Add($"{name[3..]} = {lit}"); continue; }
+            if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
             string shown = slot.Type is null ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
-            parts.Add($"{name[3..]} = {shown}");
+            parts.Add($"{InputName(name)} = {shown}");
         }
         foreach (var (name, layout) in _objectInputs)
         {
@@ -5543,7 +7158,7 @@ sealed class Proof(World world, int nativeWidth)
                 var b = System.Text.RegularExpressions.Regex.Match(model, $@"\(\({name}_mem (?:\(_ bv{k} 64\)|#x{k:x16})\) #x([0-9a-f]+)\)"); // z3 writes the index either way
                 v = (v << 8) | (b.Success ? Convert.ToByte(b.Groups[1].Value, 16) : 0);
             }
-            parts.Add($"{name[3..]} = {Shown(v, new Slot(0, 8 * layout.Size, false) { Type = layout.Type })}");
+            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, 8 * layout.Size, false) { Type = layout.Type })}");
         }
         // An input of several types: the one it is, and its fields.
         foreach (var (name, id) in _choiceInputs)
@@ -5554,11 +7169,17 @@ sealed class Proof(World world, int nativeWidth)
             int region = Enumerable.Range(0, _regions.Count).FirstOrDefault(r => _regions[r].IsObject && IdOf(r).K == (ulong)k, -1);
             if (region < 0)
             {
-                parts.Add($"{name[3..]} = null");
+                parts.Add($"{InputName(name)} = null");
                 continue;
             }
             Layout l = _regions[region].Fields;
-            parts.Add($"{name[3..]} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
+            // One a static constructor made (an F# case without fields): its name.
+            if (!_poolMem.ContainsKey(region))
+            {
+                parts.Add($"{InputName(name)} = {_regions[region].Name}");
+                continue;
+            }
+            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
         }
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
@@ -5587,7 +7208,7 @@ sealed class Proof(World world, int nativeWidth)
             string from = "";
             if (spanStart is not null && System.Text.RegularExpressions.Regex.Match(model, $@"\({spanStart} #x([0-9a-f]+)\)") is { Success: true } st)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
-            parts.Add($"{name[3..]} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
+            parts.Add($"{InputName(name)} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
@@ -5618,7 +7239,7 @@ sealed class Proof(World world, int nativeWidth)
     string Shown(BigInteger v, Slot slot)
     {
         if (slot.Kind == 'o')
-            return ObjectName(v);
+            return ObjectName(v, slot.Type);
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
         if (slot.Type is { } t && world.EnumNames.TryGetValue(t, out var names))

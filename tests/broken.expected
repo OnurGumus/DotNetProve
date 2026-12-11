@@ -5,21 +5,56 @@ FAIL Backwards (nint 64): calls Contract.ForAll with fromInclusive > toExclusive
        breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 6 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL Bump (nint 64): skipped: a contract block that sets a captured variable (IL_003e): for a value from before the body, use Contract.OldValue
 FAIL StillZero (nint 64): skipped: a call on something not an object
-FAIL Make (nint 64): skipped: a value of type Object
+FAIL Make (nint 64): skipped: a ref from something else
 ok   Unchanged (nint 64): fails, as it must: returns false at Writers::Unchanged when a = 1 items [00 00 00 00]
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
 FAIL CreateUnchecked (nint 64): new Interval breaks its invariant (IL_0011) at Interval::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   Deferred (nint 64): proved
+FAIL Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval::Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   Lazy (nint 64): proved
+ok   LazyLocal (nint 64): proved
 ok   .ctor (nint 64): proved
 FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<Clone>$ when this = { N = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
+FAIL MaxIsFive (nint 64): skipped: static field Settings::Max, which another assembly may set
+FAIL Of (nint 64): skipped: new Pair`1::.ctor
+FAIL Make (nint 64): skipped: new Pair`1::.ctor
 ok   .ctor (nint 64): proved
 FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gauge::Drain when g = { N = 0 }
+FAIL .cctor (nint 64): new Span breaks its invariant (IL_0011) at Span::.cctor IL_0002
+ok   One (nint 64): proved
+ok   IHalfMaker.Make (nint 64): fails, as it must: new HalfBuilt breaks its invariant (IL_001d) at HalfBuilt::IHalfMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
+ok   Copy (nint 64): fails, as it must: new HalfBuilt breaks its invariant (IL_001d) at HalfBuilt::Copy IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
+FAIL Init (nint 64): skipped: IL Stsfld in Seeder::Init
+FAIL .cctor (nint 64): skipped: static field Seeded::s_x, which a method may set
+FAIL One (nint 64): skipped: IL Stsfld in Stored::.ctor
+ok   IStoredMaker.Make (nint 64): fails, as it must: new Stored breaks its invariant (IL_001d) at Stored::IStoredMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
 ok   .ctor (nint 64): proved
 ok   Log (nint 64): proved
 FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
 ok   .ctor (nint 64): proved
 FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
+ok   Make (nint 64): proved
+FAIL .cctor (nint 64): new Sized breaks its invariant (IL_0011) at Sized::.cctor IL_0016
+FAIL .ctor (nint 64): relies on the contract of Checked::Check, which is not proved
+ok   Check (nint 64): fails, as it must: returns false at Checked::Check when this = { _n = 0 }
+       breaks its Ensures (IL_0005) at Checked::Check when this = { _n = 0 }
+ok   .ctor (nint 64): proved
+ok   IBump.Bump (nint 64): fails, as it must: breaks the invariant of Bumped (IL_000c) at Bumped::IBump.Bump when this = { _n = 0 }
+ok   Get (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   IDrain.Drain (nint 64): fails, as it must: breaks the invariant of Drained (IL_000c) at Drained::IDrain.Drain when this = { _n = 0 }
+FAIL .cctor (nint 64): skipped: static field Opened::s_x, which another assembly may set
+ok   .ctor (nint 64): proved
+ok   P (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Linked::P when this = { _next = null, _lo = 2145386496, _hi = -2147483647 }
+FAIL One (nint 64): skipped: IL Stsfld in SelfKept::.ctor
+ok   ISelfMaker.Make (nint 64): fails, as it must: new SelfKept breaks its invariant (IL_001d) at SelfKept::ISelfMaker.Make IL_000c when this = { _self = null, Lo = 1073741825, Hi = 1073741824 }
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
+FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
+FAIL <LazyLocal>g__Make|0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
+FAIL MoveNext (nint 64): skipped: an iterator or async method that makes a checked object (call a factory with a contract instead)
 exit 1

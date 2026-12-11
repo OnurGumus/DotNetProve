@@ -177,7 +177,9 @@ An invariant isn't inherited from a base class yet.
 **Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
 make one. A private constructor (or any non-public one of a sealed class) that states no contract of
 its own is checked where `new` calls it, so a factory with a `Requires` is what establishes the
-invariant. A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
+invariant. A public method with no contract that makes such an object (directly, by an F# union's
+`NewX`, or through a contract-less method of its assembly) is proved too, as code outside may call it.
+A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
 is checked the same way. An object a contracted method returns must hold its invariant (checked in
 that method's proof), and callers rely on it. The members the compiler writes for records and unions
 (`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
@@ -203,7 +205,8 @@ public sealed record Interval
 ```
 
 A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
-its properties are `init`, so the prover reports `.ctor` and `set_Lo`. Union invariants aren't checked yet.
+its properties are `init`, so the prover reports `.ctor` and `set_Lo`. F# unions' invariants are
+under F# below.
 
 #### Recursion is induction (C# and F#)
 
@@ -381,6 +384,33 @@ What differs from C#:
       area s >= 0
   ```
 
+  A union can have an invariant (`[<ContractInvariantMethod>]`, matching on `this`) when its cases
+  are private (`type Temp = private | ...`): a case is checked where it is made (`Kelvin k`), and an
+  input or `this` comes with it, as one of the cases
+  ([`tests/fsharp/Unions.fs`](tests/fsharp/Unions.fs)). With public cases any code, proved or not,
+  can make `Kelvin -5`: each `NewX` is reported as breaking the invariant, and nothing takes it on
+  trust ([`tests/broken-fsharp/Records.fs`](tests/broken-fsharp/Records.fs)). A field-less case
+  that breaks it makes every spec that reaches the union skipped. A lambda, closure or method made into
+  a function that makes a case is proved on its own, as any code may call it; a function made of
+  `NewX` itself (`let make : int -> Temp = Kelvin`) is reported. C#'s lambdas and local functions
+  that capture values, and iterators and async methods, are reported skipped when they make such an
+  object: alone their bodies would take what the method knew as anything, so call a factory with a
+  contract from them. A static constructor that makes one is proved, as is any virtual method
+  (explicit interface implementations too). (F# often compiles a closure that captures into one method
+  taking the captured values first, which is then proved as any method.) A `[<Struct>]` union's invariant is neither checked nor
+  taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too, and
+  only the specs assembly's code is proved: with any such friend, the invariant is never taken on trust.
+
+  Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
+  set readonly fields by reflection), and objects seen before their constructor finished (one that
+  passes `this` out before it sets a readonly field), are outside what is checked: an invariant, a
+  readonly field's value and a singleton case all assume every object came from a `new` that
+  returned. For that, a private method that runs on a finished object (a lambda's body on the
+  type, a method made into a function, an explicit interface implementation) takes `this`'s
+  invariant on trust only when `this` doesn't leave the type's constructors: they don't store it
+  (in any field, a static, an array or a local), pass it to any method or capture it in a delegate,
+  call a virtual method or another assembly's code on it, or return it from a helper they call.
+
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.
 
@@ -416,11 +446,30 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 ## What it covers
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
-whose fields hold those or other objects, F# unions, null, contracts and object invariants, closed
-class hierarchies, and loops with a bound.
+whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
+closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+
+Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
+cases) defined in another assembly that is read is taken on trust: the factories and constructors there
+that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
+prove their assembly on its own.
+
+A `closed class` is taken as closed because C# 15 marks its constructors
+`[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
+an older compiler, or in IL, is outside what is checked.
+
+A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
+case, a struct case boxed. On a target framework without the union and `closed` support types, declare
+them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
+`<LangVersion>preview</LangVersion>`.
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
-than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor. CoreLib's
+than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
+constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
+`@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
+skipped), or a static field that isn't `readonly` and that an
+assembly not read could set (public, or protected in a type seen from outside, or internal when the
+assembly has a friend that isn't read). CoreLib's
 throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 

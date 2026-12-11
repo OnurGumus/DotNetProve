@@ -1,5 +1,29 @@
+ok   positiveIsPositive (nint 64): fails, as it must: returns false at Records::positiveIsPositive when s = Positive { _p = 0 }
+ok   readingHeld (nint 64): fails, as it must: new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001
+FAIL readingMaker (nint 64): skipped: a value of type Microsoft.FSharp.Core.Unit
+FAIL readingShifted (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when by = 536870911 (0x1FFFFFFF), d = -1610612994 (0x9FFFFEFE)
+ok   countOk (nint 64): fails, as it must: returns false at Records::countOk when c = { _n = -2147483648 }
+FAIL readingOf (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+ok   neverBroken (nint 64): skipped, as it must: the static constructor of Records/Odd
+ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Records/Odd4
+ok   neverBroken5 (nint 64): skipped, as it must: the static constructor of Records/Odd5
+ok   crimsonIsTheOne (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL Find (nint 64): returns null, but its return type Tag says it can't at Records/Tags::Find when k = 0 (0x0)
+FAIL NewPositive (nint 64): new Positive breaks its invariant (IL_002f) at Records/Signed::NewPositive IL_0001 when _p = 0 (0x0)
+FAIL NewNegative (nint 64): new Negative breaks its invariant (IL_002f) at Records/Signed::NewNegative IL_0001 when _n = 0 (0x0)
+ok   .cctor (nint 64): proved
+FAIL Make (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+FAIL Invoke (nint 64): skipped: a value of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Records/Reading>
+FAIL Invoke (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
+FAIL .cctor (nint 64): skipped: the static constructor of <StartupCode$Specs>.$Records
+FAIL .cctor (nint 64): new _Blank breaks its invariant (IL_0011) at Records/Mark::.cctor IL_0000
+FAIL NewScored (nint 64): skipped: the static constructor of Records/Mark
+FAIL .cctor (nint 64): new _Broken breaks its invariant (IL_0020) at Records/Odd::.cctor IL_0000
+FAIL .cctor (nint 64): new Odd4 breaks its invariant (IL_0035) at Records/Odd4::.cctor IL_0001
+FAIL .cctor (nint 64): skipped: the static constructor of Records/Odd5
+FAIL makeVia (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+FAIL .cctor (nint 64): skipped: the static constructor of Records/Thermo
 exit 1

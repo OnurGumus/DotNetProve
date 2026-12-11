@@ -5,11 +5,35 @@ using System.Diagnostics.Contracts;
 
 // A private constructor and a factory with a Requires: the factory, and
 // `with` (through the generated copy), establish the invariant.
-public sealed record Interval
+public interface IIntervalSource { Interval Next(); }
+
+public sealed record Interval : IIntervalSource
 {
     public int Lo { get; }
     public int Hi { get; }
     private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
+    // A lambda that keeps the invariant: proved on its own, as any code
+    // may call it.
+    public static System.Func<int, Interval> Points() => x => new Interval(x, x);
+    // A method made into a function: the same.
+    public static System.Func<int, Interval> PointsOf() => Point;
+    static Interval Point(int x) => new Interval(x, x);
+    // A lambda that captures only `this` is a method of the record: proved,
+    // `this` holding the invariant.
+    public System.Func<Interval> Same() => () => new Interval(Lo, Hi);
+    // A static local function captures nothing: proved as any method.
+    public static System.Func<int, Interval> Diagonal()
+    {
+        static Interval Make(int x) => new Interval(x, x);
+        return Make;
+    }
+
+    // A method of the record made into a function: it runs on a finished
+    // object, so `this` holds the invariant.
+    public System.Func<Interval> Copier() => Copy;
+    Interval Copy() => new Interval(Lo, Hi);
+    // An interface's method implemented explicitly: the same.
+    Interval IIntervalSource.Next() => new Interval(Lo, Hi);
 
     public static Interval Create(int lo, int hi)
     {
@@ -71,6 +95,34 @@ public sealed class Ticker
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
 
+// A static field set to a new object: the static constructor is proved.
+public sealed record Unit
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Unit(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static readonly Unit One = new Unit(0, 1);
+    private static readonly Unit Zero = new Unit(0, 0);
+    public static Unit GetZero() => Zero;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+
+// A static constructor that reads a field it set before: proved with
+// the value it stored.
+public sealed record Span10
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Span10(int lo, int hi) { Lo = lo; Hi = hi; }
+    static readonly int Max = 10;
+    public static readonly Span10 Full = new Span10(0, Max);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+
 // A method that writes memory and returns an object it holds: that object
 // isn't checked (its invariant isn't assumed when read), so this is proved.
 public sealed class Meter
@@ -85,4 +137,75 @@ public sealed class Bin
     readonly Meter _m = new Meter();
     int _c;
     public Meter Take() { Contract.Requires(true); _c++; return _m; }
+}
+
+// A private helper also made into a function: the constructor still runs
+// it inline (before _n is set), and it keeps the invariant if it held.
+public sealed class Acc
+{
+    int _n;
+    int _log;
+    public Acc(int n) { Contract.Requires(n > 0); Reset(); _n = n; }
+    void Reset() { _log = 0; }
+    public System.Action R => Reset;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_n > 0);
+}
+
+// A base class's constructor that sets its own field doesn't let `this`
+// out: the explicit implementation takes the invariant on trust.
+public interface IPositive { int Get(); }
+
+public abstract record TicketBase
+{
+    public int K { get; }
+    protected TicketBase(int k) { K = k; }
+}
+
+public sealed record Ticket : TicketBase, IPositive
+{
+    private Ticket(int k) : base(k) { }
+    public static Ticket Of(int k) { Contract.Requires(k > 0); return new Ticket(k); }
+    int IPositive.Get() { Contract.Ensures(Contract.Result<int>() > 0); return K; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(K > 0);
+}
+
+// A private method with a contract, made into a function, that the
+// constructor calls before the invariant holds: nothing is asked first.
+public sealed class Setter
+{
+    int _lo, _hi;
+    public Setter(int a, int b) { Contract.Requires(a < b); Set(a, b); }
+    void Set(int a, int b)
+    {
+        Contract.Requires(a < b);
+        Contract.Ensures(_lo == a && _hi == b);
+        _lo = a;
+        _hi = b;
+    }
+    public System.Action<int, int> Of => Set;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_lo < _hi);
+}
+
+// The invariant divides by a field the constructor sets only on one path,
+// where it then calls a private method with a contract: nothing about the
+// other path is asked.
+public sealed class Ratio
+{
+    int _d;
+    public Ratio(int a)
+    {
+        if (a > 0 && a <= 100) { _d = a; Check(); }
+        else _d = 1;
+    }
+    bool Check() { Contract.Ensures(Contract.Result<bool>() == (_d > 0)); return _d > 0; }
+    public System.Func<bool> Checker => Check;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(100 / _d >= 1);
 }
