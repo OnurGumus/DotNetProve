@@ -1,5 +1,5 @@
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }
-FAIL Find (nint 64): returns a null Tag, which F# callers take as never null at Records/Tags::Find when k = 0 (0x0)
+FAIL Find (nint 64): returns null, but its return type Tag says it can't at Records/Tags::Find when k = 0 (0x0)
 exit 1

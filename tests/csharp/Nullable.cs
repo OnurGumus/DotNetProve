@@ -1,0 +1,86 @@
+// Nullable annotations: a non-null type is a promise the prover checks and uses.
+#nullable enable
+using System;
+using System.Diagnostics.CodeAnalysis;
+using System.Diagnostics.Contracts;
+
+public sealed record Range
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Range(int lo, int hi) { Lo = lo; Hi = hi; }
+
+    // No Ensures: `Range` (not `Range?`) says it isn't null.
+    public static Range Create(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        return new Range(lo, hi);
+    }
+
+    // May give null: callers must check.
+    public static Range? TryCreate(int lo, int hi)
+    {
+        Contract.Requires(true);
+        return lo <= hi ? new Range(lo, hi) : null;
+    }
+
+    // Says non-null, returns null.
+    [ProveFails("returns null")]
+    public static Range Broken(int lo, int hi)
+    {
+        Contract.Requires(true);
+        return lo <= hi ? new Range(lo, hi) : null!;
+    }
+
+    public static int Width(Range i)
+    {
+        Contract.Requires(true);
+        Contract.Ensures(Contract.Result<int>() == i.Hi - i.Lo);
+        return i.Hi - i.Lo;
+    }
+
+    [ContractInvariantMethod] void I() => Contract.Invariant(Lo <= Hi);
+
+    [Prove] static bool LoNotAboveHi(Range i) => i.Lo <= i.Hi;              // no Assume(i is not null)
+    [Prove] static bool Made(int a) { Prove.Assume(a < int.MaxValue); var i = Create(a, a + 1); return i.Lo <= i.Hi; }
+    [ProveFails("of null")] static bool MaybeNull(int a, int b) => TryCreate(a, b)!.Lo >= int.MinValue;
+    [Prove] static bool Checked(int a, int b) => TryCreate(a, b) is not { } i || i.Lo <= i.Hi;
+    [ProveFails("passes null")] static bool PassesNull(int a) => Width(null!) == a;
+}
+
+// What an annotation doesn't make non-null: a span (one of a null array is
+// empty), [AllowNull] and [MaybeNull].
+public sealed class Holder { public int V; }
+public static class NullableEdges
+{
+    public static int Count(ReadOnlySpan<int> s) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return s.Length; }
+    [Prove] static bool SpanOfNullArray(int[]? a) => Count(a) >= 0;
+
+    public static int Set([AllowNull] Holder b) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return b is null ? 0 : 1; }
+    [Prove] static bool AllowNullTakesNull() => Set(null) >= 0;
+
+    [return: MaybeNull] public static Holder Find(int k) { Contract.Requires(true); return k > 0 ? new Holder() : null!; }
+
+    [ProveFails("returns null")]
+    public static Holder Pick(bool c, Holder a, Holder? x) { Contract.Requires(true); return c ? a : x!; }
+
+    [Prove] static bool TwoArrays(int[] a, int[] b) => (long)a.Length + b.Length >= 0;
+
+    // a and b may be one array: then it is b, which isn't null.
+    [Prove] static bool OneMaybeNull(int[]? a, int[] b) { if (a is { Length: > 0 }) a[0] = 1; return b.Length >= 0; }
+}
+
+// Fields: one declared never null is read as so, and every store into it is
+// checked; one declared `?` may be null.
+public sealed class Buf
+{
+    readonly Holder _h = new Holder();
+    Holder? _spare;
+    Holder _kept = new Holder();
+    public Holder Get() { Contract.Requires(true); return _h; }
+    [ProveFails("returns null")]
+    public Holder Spare() { Contract.Requires(true); return _spare!; }
+    [ProveFails("stores null in")]
+    public void Drop(Holder? h) { Contract.Requires(true); _kept = h!; }
+    public static Holder Of(Buf b) { Contract.Requires(true); return b._h; }
+}
