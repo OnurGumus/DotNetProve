@@ -248,12 +248,13 @@ portable PDB (beside the assembly or embedded), so an editor's error list and `d
 show it:
 
 ```text
-Account.cs(15,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
-Pricing.cs(37,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
+Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
+Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
 ```
 
 A broken invariant or `Ensures` points at its own line, a broken `Requires` at the call, a spec that
-returns false or is skipped at the method. A missing z3 is `error PROVE002`.
+returns false or is skipped at the method. A missing z3 is `error PROVE002`; nothing to prove (no spec,
+no contract: was `CONTRACTS_FULL` defined?) is `error PROVE003`.
 
 By default it reads every assembly beside the specs that has IL, plus the CoreLib of the runtime the
 tool runs on. Exit code 0 if every spec holds, 1 if any fails or is skipped.

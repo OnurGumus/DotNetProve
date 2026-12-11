@@ -121,9 +121,11 @@ static class Cli
         return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString());
     }
 
-    // z3 as given: a path that exists, or a name on PATH; null if neither.
+    // z3 as given: a path that exists (a bare name too, in the current
+    // directory), or a name on PATH; null if neither.
     static string Z3Path(string z3)
-        => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null) : FindOnPath(z3);
+        => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null)
+           : File.Exists(z3) ? Path.GetFullPath(z3) : FindOnPath(z3);
 
     static Options Make(string z3, List<string> assemblies, string only, string widthText)
     {

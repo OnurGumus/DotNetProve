@@ -280,7 +280,8 @@ for (int di = 0; di < done.Count; di++)
         // only its own line.
         // One error per line: an editor reads one line as one error.
         var found = d.MustFail || doneFound[di].Count == 0
-            ? result.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1)).ToList()
+            ? (result.StartsWith("z3 failed", StringComparison.Ordinal) ? [result.Split('\n')[0]] : result.Split('\n'))
+                .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1)).ToList()
             : doneFound[di];
         foreach (var (text, at, atPc) in found)
         {
@@ -290,12 +291,12 @@ for (int di = 0; di < done.Count; di++)
         }
     }
 }
-// A misspelled or renamed spec must not pass by checking nothing; a build
-// (--report msbuild) proves what the project has, maybe nothing.
+// A misspelled or renamed spec must not pass by checking nothing, nor a
+// build whose contracts compiled away (no CONTRACTS_FULL).
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: no [Prove] spec or contract to prove");
-    return 0;
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec or contract to prove (is CONTRACTS_FULL defined?)");
+    return 1;
 }
 if (ran == 0)
 {
@@ -343,7 +344,9 @@ sealed class Module
                     _pdb = provider.GetMetadataReader();
             }
             catch (BadImageFormatException) { }  // a Windows PDB: no lines
-            catch (IOException) { }
+            // Unreadable (permissions, locked): no lines, not a crash after
+            // every proof has run.
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
         }
         if (_pdb is null)
             return null;
