@@ -184,3 +184,28 @@ public sealed record Seeded
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+
+// The same with `this` kept in a static that a method with no parameters
+// reads: Make fails.
+public static class Hooks
+{
+    public static IStoredMaker Current;
+    public static void Fire() => Current.Make();
+}
+
+public interface IStoredMaker { Stored Make(); }
+
+public sealed record Stored : IStoredMaker
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Stored(int lo, int hi) { Lo = lo; Hi = hi; }
+    private Stored(int x) { Hooks.Current = this; Hooks.Fire(); Lo = x; Hi = x; }
+    public static Stored One() => new Stored(1);
+
+    [ProveFails("new Stored breaks its invariant")]
+    Stored IStoredMaker.Make() => new Stored(Lo, Hi);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi && Hi >= 1);
+}

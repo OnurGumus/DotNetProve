@@ -23,6 +23,8 @@ ok   IHalfMaker.Make (nint 64): fails, as it must: new HalfBuilt breaks its inva
 ok   Copy (nint 64): fails, as it must: new HalfBuilt breaks its invariant (IL_001d) at HalfBuilt::Copy IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
 FAIL Init (nint 64): skipped: IL Stsfld in Seeder::Init
 FAIL .cctor (nint 64): skipped: static field Seeded::s_x, which a method may set
+FAIL One (nint 64): skipped: IL Stsfld in Stored::.ctor
+ok   IStoredMaker.Make (nint 64): fails, as it must: new Stored breaks its invariant (IL_001d) at Stored::IStoredMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__11_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__11_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)

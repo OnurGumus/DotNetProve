@@ -3101,6 +3101,11 @@ sealed class Proof(World world, int nativeWidth)
         // F# marks a union's NewX generated, but it is how any code makes a
         // case: [CompilationMapping] says it is one of the union's members.
         bool generated = IsGenerated(method) && !method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute");
+        // The runtime calls the entry point (top-level statements' <Main>$
+        // too) and a module initializer, with no caller to check what they make.
+        if (method.M.Pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress == MetadataTokens.GetToken(method.H)
+            || method.M.Has(md.GetCustomAttributes(), "ModuleInitializerAttribute"))
+            return true;
         if (generated || r.GetString(md.Name).StartsWith('<'))
             return false;
         var access = md.Attributes & MethodAttributes.MemberAccessMask;
@@ -3135,7 +3140,8 @@ sealed class Proof(World world, int nativeWidth)
     {
         var r = method.M.R;
         string tn = r.GetString(r.GetTypeDefinition(r.GetMethodDefinition(method.H).GetDeclaringType()).Name);
-        return tn.StartsWith('<') && tn.Contains(">d__", StringComparison.Ordinal);
+        // <M>d__3, and an async lambda's or local function's <<M>b__0_0>d.
+        return tn.StartsWith('<') && tn.Contains(">d", StringComparison.Ordinal);
     }
 
     // The type whose static constructor is the spec, if it is one, and
@@ -3185,17 +3191,28 @@ sealed class Proof(World world, int nativeWidth)
             if (md.RelativeVirtualAddress == 0)
                 continue;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            ILOpCode prev = ILOpCode.Nop, prev2 = ILOpCode.Nop;
             while (!lets && il.RemainingBytes > 0)
             {
                 int op = il.ReadByte();
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
-                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn or ILOpCode.Callvirt)
+                // A function, a virtual or indirect call; `this` kept where
+                // other code finds it (a static, an array, memory); `this`
+                // stored in a field of an object other than itself.
+                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn or ILOpCode.Callvirt or ILOpCode.Calli
+                    or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Stind_ref or ILOpCode.Stind_i
+                    || code >= ILOpCode.Stelem_i && code <= ILOpCode.Stelem_ref || code == ILOpCode.Stelem
+                    || code == ILOpCode.Stfld && prev == ILOpCode.Ldarg_0 && prev2 != ILOpCode.Ldarg_0
+                    // (or in a local first, or with dup, where it isn't followed)
+                    || prev == ILOpCode.Ldarg_0 && (code is (>= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3) or ILOpCode.Stloc_s
+                        or ILOpCode.Stloc or ILOpCode.Starg_s or ILOpCode.Starg or ILOpCode.Dup))
                 {
                     lets = true;
                     break;
                 }
+                (prev2, prev) = (prev, code);
                 if (code is ILOpCode.Call or ILOpCode.Newobj)
                 {
                     var t = MetadataTokens.EntityHandle(il.ReadInt32());
@@ -3224,7 +3241,7 @@ sealed class Proof(World world, int nativeWidth)
                         // Another type's method or constructor of this
                         // assembly may be passed `this`.
                         lets = code == ILOpCode.Call && (callee.Attributes & MethodAttributes.Static) == 0
-                            || callee.GetParameters().Count > 0;
+                            || callee.DecodeSignature(new TypeText(m), null).ParameterTypes.Length > 0;
                     continue;
                 }
                 if (code == ILOpCode.Switch)
