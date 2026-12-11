@@ -459,7 +459,8 @@ them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does an
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
-constants and an F# union's field-less cases, or a static field that isn't `readonly` and that an
+constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
+`@_instance`), or a static field that isn't `readonly` and that an
 assembly not read could set (public, or internal with a friend). CoreLib's
 throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.

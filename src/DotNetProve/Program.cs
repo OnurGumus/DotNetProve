@@ -656,10 +656,21 @@ sealed class World
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
 
-    // The methods each module makes into functions (Proof.FunctionTargets).
-    readonly Dictionary<Module, HashSet<MethodDefinitionHandle>> _functionTargets = new();
+    // The methods of each module that some module read makes into
+    // functions (Proof.FunctionTargets): a friend assembly's ldftn of an
+    // internal method counts.
+    Dictionary<Module, HashSet<MethodDefinitionHandle>> _functionTargets;
     public HashSet<MethodDefinitionHandle> FunctionTargetsOf(Module m)
-        => _functionTargets.TryGetValue(m, out var known) ? known : _functionTargets[m] = Proof.FunctionTargets(this, m);
+    {
+        if (_functionTargets is null)
+        {
+            _functionTargets = new();
+            foreach (var reader in Modules)
+                foreach (var (tm, th) in Proof.FunctionTargets(this, reader))
+                    (_functionTargets.TryGetValue(tm, out var set) ? set : _functionTargets[tm] = new()).Add(th);
+        }
+        return _functionTargets.TryGetValue(m, out var known) ? known : [];
+    }
 
     // Classes some method other than a static constructor makes with new.
     // One made only by static constructors (F#'s union case without fields)
@@ -3436,9 +3447,9 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // The methods of a module that it makes into functions (ldftn).
-    public static HashSet<MethodDefinitionHandle> FunctionTargets(World world, Module m)
+    public static HashSet<(Module, MethodDefinitionHandle)> FunctionTargets(World world, Module m)
     {
-        var found = new HashSet<MethodDefinitionHandle>();
+        var found = new HashSet<(Module, MethodDefinitionHandle)>();
         foreach (var h in m.R.MethodDefinitions)
         {
             var md = m.R.GetMethodDefinition(h);
@@ -3455,14 +3466,15 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     var t = MetadataTokens.EntityHandle(il.ReadInt32());
                     if (t.Kind == HandleKind.MethodDefinition)
-                        found.Add((MethodDefinitionHandle)t);
+                        found.Add((m, (MethodDefinitionHandle)t));
                     else
                     {
-                        // Of a generic type or method: a reference to it.
+                        // Of a generic type or method, or another assembly's
+                        // (a friend's ldftn of an internal one): a reference.
                         try
                         {
-                            if (world.Resolve(m, t).Def is { } d && d.M == m)
-                                found.Add(d.H);
+                            if (world.Resolve(m, t).Def is { } d)
+                                found.Add((d.M, d.H));
                         }
                         catch (Unsupported) { }
                     }
