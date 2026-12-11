@@ -259,8 +259,9 @@ no contract: was `CONTRACTS_FULL` defined?) is `error PROVE003`.
 By default it reads every assembly beside the specs that has IL, plus the `System.Private.CoreLib` of
 the .NET version the specs target (the newest installed patch of it, a release before any preview: a `net8.0` library is
 proved against 8.0.x's CoreLib). A .NET Standard library, or a version that isn't installed, gets the CoreLib
-the tool runs on, with a note on stderr. Only the target's major.minor is read, as the default
-roll-forward does: a `rollForward` setting isn't followed, so pass `--corelib` for that. A
+the tool runs on, with a note on stderr. A missing minor version rolls forward to the lowest higher
+minor of the same major, as the host's default does; a `rollForward` setting isn't followed, so pass
+`--corelib` for that. A
 self-contained build's own `System.Private.CoreLib.dll` beside the specs is the one used. `-v` lists
 the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipped.
 

@@ -102,7 +102,7 @@ static class Cli
             return Fail($"no file {specs}");
         specs = Path.GetFullPath(specs);
         if (!HasIL(specs))
-            return Fail($"{specs} is not a .NET assembly with code (a reference assembly, a native file or an apphost?)");
+            return Fail($"{specs} cannot be read, or is not a .NET assembly with code (a reference assembly, a native file or an apphost?)");
 
         z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
@@ -180,16 +180,19 @@ static class Cli
             Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets {framework ?? "no framework it names"}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
             return own;
         }
-        // .../shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll:
-        // the newest release, by SemVer, as the host's roll-forward picks;
-        // the newest preview (preview.10 after preview.9) only when no
-        // release is installed. Only TargetFramework's major.minor is read, as
-        // the default roll-forward (LatestPatch) does: a runtimeconfig's
+        // .../shared/Microsoft.NETCore.App/<version>/System.Private.CoreLib.dll,
+        // chosen as the host's default roll-forward (Minor) does: the target's
+        // major.minor, else the lowest higher minor of the same major; in it,
+        // the newest release by SemVer, or the newest preview (preview.10
+        // after preview.9) only when no release is installed. A runtimeconfig's
         // rollForward or DOTNET_ROLL_FORWARD isn't followed.
-        var best = Directory.EnumerateDirectories(shared)
+        var sameMajor = Directory.EnumerateDirectories(shared)
             .Select(d => (Dir: d, Name: Path.GetFileName(d), V: Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) ? v : null))
-            .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor == wanted.Minor
+            .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor >= wanted.Minor
                         && File.Exists(Path.Combine(x.Dir, "System.Private.CoreLib.dll")))
+            .ToList();
+        int minor = sameMajor.Count == 0 ? wanted.Minor : sameMajor.Min(x => x.V.Minor);
+        var best = sameMajor.Where(x => x.V.Minor == minor)
             .OrderBy(x => !x.Name.Contains('-'))
             .ThenBy(x => x.Name, Comparer<string>.Create(CompareRuntimeVersions))
             .LastOrDefault();
@@ -198,6 +201,8 @@ static class Cli
             Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets .NET {wanted}, which isn't installed in {shared}; proving against {Path.GetFileName(Path.GetDirectoryName(own))}'s CoreLib");
             return own;
         }
+        if (minor != wanted.Minor)
+            Console.Error.WriteLine($"note: {Path.GetFileName(assembly)} targets .NET {wanted}, which isn't installed; proving against {best.Name}'s CoreLib, as the host rolls forward");
         return Path.Combine(best.Dir, "System.Private.CoreLib.dll");
     }
 
@@ -247,8 +252,7 @@ static class Cli
                 return blob.ReadSerializedString();
             }
         }
-        catch (BadImageFormatException) { }
-        catch (InvalidOperationException) { }
+        catch (Exception e) when (e is BadImageFormatException or InvalidOperationException or IOException or UnauthorizedAccessException) { }
         return null;
     }
 
@@ -274,7 +278,7 @@ static class Cli
             }
             return true;
         }
-        catch (BadImageFormatException)
+        catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
         {
             return false;
         }
