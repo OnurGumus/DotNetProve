@@ -19,5 +19,7 @@ FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gau
 ok   .ctor (nint 64): proved
 ok   Log (nint 64): proved
 FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
+ok   .ctor (nint 64): proved
+FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 exit 1

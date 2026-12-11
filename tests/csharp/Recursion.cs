@@ -84,4 +84,3 @@ public sealed class Shrinker
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
-

@@ -59,7 +59,6 @@ public sealed class Gauge
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
 
-
 // A false failure, kept on purpose (#24): Touch returns an argument after a
 // contracted call that writes other memory, which havocs the Dial too, so
 // its invariant can't be shown again. Correct, but reported.
@@ -71,4 +70,19 @@ public sealed class Dial
     void ObjectInvariant() => Contract.Invariant(N >= 0);
     public static void Log(int[] a) { Contract.Requires(a != null && a.Length > 0); a[0] = 1; }
     public static Dial Touch(Dial d, int[] a) { Contract.Requires(d != null && a != null && a.Length > 0); Log(a); return d; }
+}
+// An if-throw before Prove.Decreases, in a method whose only contract is its
+// invariant: not a Requires (there is none), so the throw is reported.
+public sealed class Shrinker2
+{
+    public int N { get; private set; }
+    public Shrinker2() { N = 0; }
+    public void Shrink(int n)
+    {
+        if (n < 0) throw new System.ArgumentException();
+        Prove.Decreases(n);
+        if (n > 0) { N = N; Shrink(n - 1); }
+    }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
 }

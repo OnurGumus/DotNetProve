@@ -86,4 +86,3 @@ public sealed class Bin
     int _c;
     public Meter Take() { Contract.Requires(true); _c++; return _m; }
 }
-

@@ -2615,7 +2615,7 @@ sealed class Proof(World world, int nativeWidth)
         var il = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader();
         int end = 0;
         if (il.RemainingBytes > 5 && il.ReadByte() == (byte)ILOpCode.Newobj
-            && IsClosureType(world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key))
+            && world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Def is { } made0 && ClosureModelled(DeclaringType(made0)))
         {
             static bool Local(ref BlobReader r, bool store)
             {
@@ -2636,7 +2636,7 @@ sealed class Proof(World world, int nativeWidth)
                     if (op is >= 0x02 and <= 0x05) { }                     // ldarg.n
                     else if (op == 0x0e) r.ReadByte();                     // ldarg.s
                     else break;
-                    if (r.ReadByte() != (byte)ILOpCode.Stfld || !IsClosureType(FieldName(m, r.ReadInt32())))
+                    if (r.ReadByte() != (byte)ILOpCode.Stfld || !ClosureModelled(FieldOwner(FieldName(m, r.ReadInt32()))))
                         break;
                     il = r;
                     end = il.Offset;
@@ -2711,7 +2711,7 @@ sealed class Proof(World world, int nativeWidth)
                     targets = [il.Offset + delta];
                 }
                 else if (code == ILOpCode.Stfld)
-                    closureField = IsClosureType(FieldName(m, il.ReadInt32()));
+                    closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
                 else
                     il.Offset += OperandSize(code);
                 if (pops < 0 || pushes < 0)
@@ -2763,7 +2763,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (code == ILOpCode.Newobj)
                 {
                     var made = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                    afterClosure = IsClosureType(made.Key);
+                    afterClosure = made.Def is not null && ClosureModelled(DeclaringType(made.Def));
                     continue;
                 }
                 int? local = code switch
@@ -3111,7 +3111,14 @@ sealed class Proof(World world, int nativeWidth)
     // Contract.EndContractBlock. In the method's own proof the throw's path
     // is one its Requires rules out; at a call site it is the caller's
     // failure, reported as any throw.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd;
+    // Only in a method that states a contract: a block that only Decreases
+    // ends (a method keeping its type's invariant) has no if-throw Requires.
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    readonly Dictionary<MethodRef, bool> _stated = new();
+    bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
+
+    // "Type::field" -> "Type".
+    static string FieldOwner(string field) => field[..field.LastIndexOf("::", StringComparison.Ordinal)];
 
     // Contract.ForAll(lo, hi, i => p(i)): the lambda's body is run once, on a
     // fresh index q, giving p(q) as definitions that mention q. Those (and
