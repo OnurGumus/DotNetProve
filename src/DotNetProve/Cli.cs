@@ -143,7 +143,8 @@ static class Cli
     static Options Make(string z3, List<string> assemblies, string only, string widthText)
     {
         if (z3 is null)
-            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3");
+            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
+                + (s_bundledProblem is null ? "" : $" ({s_bundledProblem})"));
         var widths = new List<int>();
         foreach (string w in widthText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -285,24 +286,45 @@ static class Cli
         }
     }
 
-    // The z3 a platform's tool package ships, in z3/ beside the tool. NuGet
-    // doesn't keep a file's execute bit, so it is set back here.
+    // The z3 a platform's tool package ships, in z3/ beside the tool, if it
+    // runs here: the Linux builds need glibc 2.27 (x64) or 2.38 (arm64), the
+    // macOS ones macOS 13. One that doesn't run leaves the choice to PATH,
+    // and s_bundledProblem says why, for the error when PATH has none.
+    // NuGet doesn't always keep a file's execute bit: it is set back here.
+    static string s_bundledProblem;
+
     static string Bundled()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "z3", OperatingSystem.IsWindows() ? "z3.exe" : "z3");
         if (!File.Exists(path))
             return null;
-        if (!OperatingSystem.IsWindows())
+        try
         {
-            var mode = File.GetUnixFileMode(path);
-            const UnixFileMode exec = UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute;
-            if ((mode & UnixFileMode.UserExecute) == 0)
+            if (!OperatingSystem.IsWindows())
             {
-                try { File.SetUnixFileMode(path, mode | exec); }
-                catch (UnauthorizedAccessException) { return null; }  // a read-only install: PATH's then
+                var mode = File.GetUnixFileMode(path);
+                if ((mode & UnixFileMode.UserExecute) == 0)
+                    File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, ["-version"])
+                { RedirectStandardOutput = true, RedirectStandardError = true });
+            var error = p.StandardError.ReadToEndAsync();
+            string output = p.StandardOutput.ReadToEnd();
+            if (!p.WaitForExit(30_000))
+            {
+                p.Kill();
+                s_bundledProblem = $"the bundled {path} didn't answer -version";
+                return null;
+            }
+            if (p.ExitCode == 0 && output.Contains("Z3 version", StringComparison.Ordinal))
+                return path;
+            s_bundledProblem = $"the bundled {path} doesn't run here (exit {p.ExitCode}): {error.Result.Trim()}";
         }
-        return path;
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception)
+        {
+            s_bundledProblem = $"the bundled {path} can't be run: {e.Message}";
+        }
+        return null;
     }
 
     static string FindOnPath(string name)

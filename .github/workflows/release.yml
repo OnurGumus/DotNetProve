@@ -1,12 +1,19 @@
 name: release
-# Pushing a tag v<version> (the <Version> in DotNetProve.csproj) packs every
-# package and pushes it to nuget.org. Needs the NUGET_API_KEY secret.
+# Pushing a tag v<version> (the <Version> in DotNetProve.csproj) runs the
+# tests, packs every package and pushes it to nuget.org. Needs the
+# NUGET_API_KEY secret.
 on:
   push:
     tags: ['v*']
 jobs:
+  tests:
+    uses: ./.github/workflows/test.yml
+
   release:
+    needs: tests
     runs-on: ubuntu-latest
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -18,12 +25,23 @@ jobs:
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, project $v"; exit 1; }
       - run: scripts/fetch-z3.sh
       - run: dotnet pack src/DotNetProve -c Release -o packages
-      # The platform packages first: the top-level one points at them.
+      # The platform packages first, and the top-level one (which points at
+      # them) only once nuget.org serves them all: an install in between
+      # would find it and not them.
       - run: |
           v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)
           top="packages/DotNetProve.$v.nupkg"
           for p in packages/*.nupkg; do
             [ "$p" = "$top" ] && continue
-            dotnet nuget push "$p" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            dotnet nuget push "$p" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
-          dotnet nuget push "$top" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          for p in packages/*.nupkg; do
+            [ "$p" = "$top" ] && continue
+            id=$(basename "$p" ".$v.nupkg" | tr '[:upper:]' '[:lower:]')
+            for i in $(seq 1 90); do
+              curl -fsI "https://api.nuget.org/v3-flatcontainer/$id/$v/$id.$v.nupkg" > /dev/null && break
+              [ "$i" = 90 ] && { echo "$id $v not served after 90 minutes"; exit 1; }
+              sleep 60
+            done
+          done
+          dotnet nuget push "$top" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate

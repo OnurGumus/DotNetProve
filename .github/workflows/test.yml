@@ -3,6 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:  # release.yml runs it before publishing
 jobs:
   test:
     strategy:
@@ -56,7 +57,17 @@ jobs:
         with:
           name: packages
           path: packages
-      - run: dotnet tool install --tool-path tool --add-source packages DotNetProve --version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)"
+      # Only the packages just made: nuget.org may hold one of this version.
+      - run: |
+          cat > local.config <<'XML'
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="packages" />
+            </packageSources>
+          </configuration>
+          XML
+          dotnet tool install --tool-path tool --configfile local.config DotNetProve --version "$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)"
       - run: dotnet build tests/csharp -c Release -o specs
       - name: prove with the bundled z3
         run: |
