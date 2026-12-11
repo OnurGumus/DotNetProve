@@ -3447,7 +3447,7 @@ sealed class Proof(World world, int nativeWidth)
                     {
                         string ownName = m.TypeName(type);
                         if (callee.DecodeSignature(new TypeText(m), null).ParameterTypes
-                            .Any(p => !NumberTypes.Contains(Primitive(p)) && !p.EndsWith('*') && IsA(ownName, p) != false))
+                            .Any(p => !CannotHoldThis.Contains(Primitive(p)) && !p.EndsWith('*') && IsA(ownName, p) != false))
                             lets = true;
                         else
                             work.Push((MethodDefinitionHandle)t);
@@ -5145,11 +5145,13 @@ sealed class Proof(World world, int nativeWidth)
         return l.IsValueType ? new Slot(8 * l.Size, 8 * l.Size, false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
     }
 
-    // "System.Int32" (a type token) and "Int32" (a signature) alike.
-    static readonly HashSet<string> NumberTypes =
+    // Parameter types that can't hold an object's `this` (numbers, and
+    // strings: a class's `this` is never one).
+    static readonly HashSet<string> CannotHoldThis =
         ["Boolean", "Byte", "SByte", "Char", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64",
          "Single", "Double", "IntPtr", "UIntPtr", "Decimal", "String"];
 
+    // "System.Int32" (a type token) and "Int32" (a signature) alike.
     static string Primitive(string type)
         => type.StartsWith("System.", StringComparison.Ordinal) && type.IndexOf('.', 7) < 0 && type.IndexOf('`') < 0 ? type[7..] : type;
 

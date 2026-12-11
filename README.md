@@ -448,6 +448,11 @@ Integers, bools, chars, enums, spans and arrays of numbers, structs and classes 
 whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
 closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
 
+Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
+cases) defined in another assembly that is read is taken on trust: the factories and constructors there
+that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
+prove their assembly on its own.
+
 A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
