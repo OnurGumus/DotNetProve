@@ -438,10 +438,24 @@ sealed class Module
             EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
                 ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
                 : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
-            if (TypeName(type) is not ("System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute" or "CompilerFeatureRequiredAttribute"))
+            if (TypeName(type) != "System.Runtime.CompilerServices.CompilerFeatureRequiredAttribute")
                 continue;
             var blob = R.GetBlobReader(a.Value);
-            if (blob.Length >= 3 && blob.ReadUInt16() == 1 && blob.ReadSerializedString() == feature)
+            if (blob.Length < 3 || blob.ReadUInt16() != 1 || blob.ReadSerializedString() != feature)
+                continue;
+            // IsOptional = true: a compiler that doesn't know it may go on.
+            bool optional = false;
+            if (blob.RemainingBytes >= 2)
+                for (int n = blob.ReadUInt16(); n > 0 && blob.RemainingBytes > 0; n--)
+                {
+                    blob.ReadByte();                              // field or property
+                    byte kind = blob.ReadByte();                  // its type
+                    string name = blob.ReadSerializedString();
+                    if (kind != 0x02)                             // only bools are expected
+                        break;
+                    optional |= name == "IsOptional" && blob.ReadBoolean();
+                }
+            if (!optional)
                 return true;
         }
         return false;
@@ -744,7 +758,9 @@ sealed class World
                 // (Proof.Singletons collects only those).
                 string self = own[..^2];
                 foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader(), md0.GetDeclaringType()))
-                    if (!cctor || type != self && !type.StartsWith(self + "/", StringComparison.Ordinal))
+                    // (its own, or one nested in it directly: a union's
+                    // cases, which Singletons reads up to the union)
+                    if (!cctor || type != self && !(type.StartsWith(self + "/", StringComparison.Ordinal) && type.IndexOf('/', self.Length + 1) < 0))
                         MadeOutsideCctors.Add(type);
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
                 foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
@@ -3518,7 +3534,7 @@ sealed class Proof(World world, int nativeWidth)
                         // writes, runs that method.)
                         if (t.Kind != HandleKind.MethodDefinition)
                         {
-                            lets = code == ILOpCode.Callvirt || CalleeName(m, t) != "Object::.ctor";
+                            lets = code == ILOpCode.Callvirt || CalleeName(m, t) != "System.Object::.ctor";
                             continue;
                         }
                         var callee = m.R.GetMethodDefinition((MethodDefinitionHandle)t);
@@ -3591,7 +3607,7 @@ sealed class Proof(World world, int nativeWidth)
             return "";
         var mr = m.R.GetMemberReference((MemberReferenceHandle)t);
         return mr.Parent.Kind == HandleKind.TypeReference
-            ? m.R.GetString(m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).Name) + "::" + m.R.GetString(mr.Name) : "";
+            ? m.TypeName(mr.Parent) + "::" + m.R.GetString(mr.Name) : "";
     }
 
     // A call's arguments (without its object), whether it takes an object
