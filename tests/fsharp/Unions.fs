@@ -151,21 +151,3 @@ let neverBroken (o: Odd) =
     match o with
     | Broken -> false
     | Fine _ -> true
-
-// Its cases are public: code not proved may make `Positive -5`, so the
-// invariant isn't taken on trust (nor checked).
-type Signed =
-    | Positive of p: int
-    | Negative of n: int
-    [<ContractInvariantMethod>]
-    member private s.ObjectInvariant() =
-        Contract.Invariant(
-            match s with
-            | Positive p -> p > 0
-            | Negative n -> n < 0)
-
-[<ProveFails("returns false")>]
-let positiveIsPositive (s: Signed) =
-    match s with
-    | Positive p -> p > 0
-    | Negative _ -> true

@@ -23,3 +23,22 @@ type Tags =
     static member Find(k: int) : Tag =
         Contract.Requires(k >= 0)
         if k = 0 then Unchecked.defaultof<Tag> else { Id = k }
+
+// A union with public cases can't keep an invariant either: any code may
+// write `Positive -5`. Each NewX is reported, and nothing takes the
+// invariant on trust (positiveIsPositive fails).
+type Signed =
+    | Positive of p: int
+    | Negative of n: int
+    [<ContractInvariantMethod>]
+    member private s.ObjectInvariant() =
+        Contract.Invariant(
+            match s with
+            | Positive p -> p > 0
+            | Negative n -> n < 0)
+
+[<ProveFails("returns false")>]
+let positiveIsPositive (s: Signed) =
+    match s with
+    | Positive p -> p > 0
+    | Negative _ -> true

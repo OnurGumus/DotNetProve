@@ -382,8 +382,10 @@ What differs from C#:
   are private (`type Temp = private | ...`): a case is checked where it is made (`Kelvin k`), and an
   input or `this` comes with it, as one of the cases
   ([`tests/fsharp/Unions.fs`](tests/fsharp/Unions.fs)). With public cases any code, proved or not,
-  can make `Kelvin -5`, so the invariant is neither checked nor taken on trust. A field-less case
-  that breaks it makes every spec that reaches the union skipped.
+  can make `Kelvin -5`: each `NewX` is reported as breaking the invariant, and nothing takes it on
+  trust ([`tests/broken-fsharp/Records.fs`](tests/broken-fsharp/Records.fs)). A field-less case
+  that breaks it makes every spec that reaches the union skipped. Assemblies the cases' assembly
+  names in `[InternalsVisibleTo]` are trusted to keep invariants too.
 
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.

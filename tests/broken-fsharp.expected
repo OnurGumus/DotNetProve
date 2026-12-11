@@ -1,5 +1,9 @@
+ok   positiveIsPositive (nint 64): fails, as it must: returns false at Records::positiveIsPositive when s = Positive { _p = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL Find (nint 64): returns null, but its return type Tag says it can't at Records/Tags::Find when k = 0 (0x0)
+FAIL Find (nint 64): returns a null Tag, which F# callers take as never null at Records/Tags::Find when k = 0 (0x0)
+FAIL NewPositive (nint 64): new Positive breaks its invariant (IL_002f) at Records/Signed::NewPositive IL_0001 when _p = 0 (0x0)
+FAIL NewNegative (nint 64): new Negative breaks its invariant (IL_002f) at Records/Signed::NewNegative IL_0001 when _n = 0 (0x0)
 exit 1

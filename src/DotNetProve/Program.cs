@@ -2738,16 +2738,6 @@ sealed class Proof(World world, int nativeWidth)
         // An F# union's case: the union's invariant.
         if (found is null && FSharpUnion(type) is string union && union != type)
             found = InvariantOf(union);
-        // An F# union whose cases any code can make (its NewX public): one
-        // made outside what is proved may break the invariant, so it isn't
-        // taken on trust, nor checked: it has none here. `type T = private
-        // | ...` keeps them in.
-        if (found is not null && FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
-            && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
-                && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
-                && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute")
-                && (um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal) || um.R.GetString(nd.Name).StartsWith("get_", StringComparison.Ordinal))))
-            found = null;
         return _invariants[type] = found;
     }
 
@@ -2887,8 +2877,10 @@ sealed class Proof(World world, int nativeWidth)
         // ([CompilationMapping(UnionCase)]) and its static constructor. A
         // case is checked where NewX is called, not in NewX, which takes
         // anything.
-        if (FSharpUnion(DeclaringType(method)) is not null
-            && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute")))
+        // With public cases, NewX is proved: any code may call it.
+        if (FSharpUnion(DeclaringType(method)) is string union
+            && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
+            && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
         var il = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
         while (il.RemainingBytes > 0)
@@ -2929,6 +2921,17 @@ sealed class Proof(World world, int nativeWidth)
         return invariant is not null && CheckedAtNew(ctor);
     }
 
+    // An F# union whose cases any code can make (its NewX public): one made
+    // outside what is proved may break its invariant, so the invariant is
+    // checked (each NewX is proved, and fails) but never taken on trust.
+    // `type T = private | ...` keeps the cases to the module's own code.
+    bool PublicCases(string type)
+        => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
+           && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
+               && (nd.Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public
+               && um.R.GetString(nd.Name).StartsWith("New", StringComparison.Ordinal)
+               && um.Has(nd.GetCustomAttributes(), "CompilationMappingAttribute"));
+
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
     // path on which they hold; a null obj has none to hold.
@@ -2937,6 +2940,8 @@ sealed class Proof(World world, int nativeWidth)
     Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string check, string where,
         MethodRef atMethod = null, int atPc = -1)
     {
+        if (check is null && PublicCases(DeclaringType(invariant)))
+            return path;
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
