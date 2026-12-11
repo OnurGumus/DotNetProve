@@ -453,7 +453,8 @@ sealed class Module
                     string name = blob.ReadSerializedString();
                     if (kind != 0x02)                             // only bools are expected
                         break;
-                    optional |= name == "IsOptional" && blob.ReadBoolean();
+                    bool value = blob.ReadBoolean();
+                    optional |= name == "IsOptional" && value;
                 }
             if (!optional)
                 return true;
@@ -1531,7 +1532,11 @@ sealed class Proof(World world, int nativeWidth)
                 // One that may run unfinished keeps it if it held: what it
                 // must show at return is that it still holds then.
                 if (keeps && !IsCtor(self))
-                    heldOnEntry = RunInvariant(inv, args[i], Cond.True, mem, null, where);
+                {
+                    _quiet++;
+                    try { heldOnEntry = RunInvariant(inv, args[i], Cond.True, mem, null, where); }
+                    finally { _quiet--; }
+                }
                 continue;
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
@@ -5692,7 +5697,15 @@ sealed class Proof(World world, int nativeWidth)
                 // (RunsFinished: its constructors reach it) needs nothing
                 // first; its proof shows it keeps the invariant if it held.
                 bool unfinished = keeps && IsPrivate(callee.Def) && !RunsFinished(callee.Def);
-                Cond heldBefore = unfinished ? RunInvariant(invariant, cargs[0], Cond.True, st.Mem, null, pass.CallSite) : Cond.True;
+                // (What it says is only taken, on this path: what fails in
+                // the invariant method isn't this caller's.)
+                Cond Holds(Cond on, ImmutableDictionary<int, string> mem)
+                {
+                    _quiet++;
+                    try { return RunInvariant(invariant, cargs[0], on, mem, null, pass.CallSite); }
+                    finally { _quiet--; }
+                }
+                Cond heldBefore = unfinished ? Holds(st.Path, st.Mem) : Cond.True;
                 Cond entry = st.Path;
                 if (keeps && !unfinished && !IsCtor(callee.Def))
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
@@ -5716,7 +5729,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
                 else if (unfinished)
-                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), RunInvariant(invariant, cargs[0], Cond.True, r.Mem, null, pass.CallSite))) }).ToList();
+                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), Holds(r.Path, r.Mem))) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).

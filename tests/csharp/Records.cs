@@ -191,3 +191,21 @@ public sealed class Setter
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(_lo < _hi);
 }
+
+// The invariant divides by a field the constructor sets only on one path,
+// where it then calls a private method with a contract: nothing about the
+// other path is asked.
+public sealed class Ratio
+{
+    int _d;
+    public Ratio(int a)
+    {
+        if (a > 0 && a <= 100) { _d = a; Check(); }
+        else _d = 1;
+    }
+    bool Check() { Contract.Ensures(Contract.Result<bool>() == (_d > 0)); return _d > 0; }
+    public System.Func<bool> Checker => Check;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(100 / _d >= 1);
+}
