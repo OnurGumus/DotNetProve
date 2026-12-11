@@ -151,3 +151,8 @@ let neverBroken (o: Odd) =
     match o with
     | Broken -> false
     | Fine _ -> true
+
+// Point is one object, made by Shape's static constructor: an input of
+// another type (obj here) may be it.
+[<ProveFails("skipped: comparing an object with one a static constructor made")>]
+let notPoint (o: obj) = not (LanguagePrimitives.PhysicalEquality o (box Point))

@@ -42,6 +42,42 @@ sealed class Holder
     public Label Label;
 }
 
+// A readonly field set to a new object: that object was made by the
+// constructor, but the input's field holds one there before the spec ran;
+// nothing about it is taken from the constructor.
+sealed class Inner { }
+sealed class Outer { public readonly Inner In = new Inner(); public int N; }
+
+// A constructor that takes an object: its argument may be any object.
+sealed class Level
+{
+    public readonly int V;
+    public Level() => V = 1;
+    public Level(Level p) => V = p is null ? 1 : p.V + 1;
+}
+
+sealed class Shelf
+{
+    public Outer Outer;
+    public Level Level;
+}
+
+// A struct is any value, default(Pos) too: no constructor need have run.
+readonly struct Pos
+{
+    public readonly int V;
+    public Pos() => V = 1;
+}
+union PosOrCash(Pos, Cash);
+
+// A class whose static constructor makes one: any code may make others,
+// and pass that one too.
+sealed class Color { public static readonly Color Red = new Color(); }
+
+// A static readonly int, set by the static constructor.
+static class Limits { public static readonly int Max = 5; }
+
+
 static class Unions
 {
     [Prove]
@@ -95,5 +131,27 @@ static class Unions
     {
         var p = new Payment(new Cash { Cents = c });
         return p.Value is Cash { Cents: var k } && k == c;
+    }
+    [ProveFails("returns false")]
+    static bool NoOuter(Shelf s) => s?.Outer is null;
+
+    [ProveFails("returns false")]
+    static bool LevelIsOne(Shelf s) => s?.Level is null || s.Level.V == 1;
+
+    [ProveFails("returns false")]
+    static bool PosIsOne(PosOrCash o) => o.Value is not Pos p || p.V == 1;
+
+    [ProveFails("skipped: the static constructor of Color")]
+    static bool NotRed(Color c) => c != Color.Red;
+
+    // What a static constructor stores is the field's value.
+    [Prove]
+    static bool MaxIsFive() => Limits.Max == 5;
+
+    [Prove]
+    static bool OkIsntOutcome(int v)
+    {
+        object x = new Ok(v);
+        return x is not Outcome;
     }
 }

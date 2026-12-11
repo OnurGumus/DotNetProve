@@ -673,8 +673,12 @@ sealed class World
                 foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                         StoredStatics.Add(field);
-                if (!cctor)
-                    foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                // One a static constructor makes counts as made outside unless
+                // that is its own type's, or that of a type it is nested in
+                // (Proof.Singletons collects only those).
+                string self = own[..^2];
+                foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                    if (!cctor || type != self && !type.StartsWith(self + "/", StringComparison.Ordinal))
                         MadeOutsideCctors.Add(type);
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
                 foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
@@ -1653,6 +1657,10 @@ sealed class Proof(World world, int nativeWidth)
         return region;
     }
 
+    // Inside Constructed: an object reached past what is modelled is a
+    // doubt (the run's result is dropped), not the spec's failure.
+    int _constructing;
+
     // An object of exactly its type was made by one of its constructors:
     // its fields set only there (readonly) hold what one stores, given any
     // arguments (F#'s union case keeps its Tag so). Nothing is asserted when
@@ -1660,7 +1668,9 @@ sealed class Proof(World world, int nativeWidth)
     void Constructed(int region, string fn)
     {
         string type = _regions[region].Fields.Type;
-        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th))
+        // A struct's value needn't come from a constructor: default(S), or
+        // `this = other` in one of its methods.
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th) || IsValueType(m, m.R.GetTypeDefinition(th)))
             return;
         var fixedFields = InitOnly(type);
         if (fixedFields is null || !fixedFields.Contains(true))
@@ -1681,6 +1691,7 @@ sealed class Proof(World world, int nativeWidth)
             List<Return> rets;
             int doubts = _quietDoubts;
             _quiet++;
+            _constructing++;
             try
             {
                 for (int i = 1; i < args.Length; i++)
@@ -1688,13 +1699,13 @@ sealed class Proof(World world, int nativeWidth)
                     Slot slot = SlotOf(sig.ParameterTypes[i - 1]);
                     string arg = $"r{region}_new{ways.Count}_a{i}";
                     args[i] = slot.Kind == 's' ? _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed)
-                        : slot.Kind == 'r' && slot.Type is not null ? _s.Fresh(arg, 32) with { Width = 0, Obj = new([]) }
+                        : slot.Kind == 'r' && slot.Type is not null ? _s.Fresh(arg, 32) with { Width = 0, Obj = new([], "an object passed to a constructor") }
                         : throw new Unsupported("a constructor argument");
                 }
                 rets = Run(new MethodRef(m, mh, key), args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(made, ZeroMem()));
             }
             catch (Unsupported) { return; }
-            finally { _quiet--; }
+            finally { _quiet--; _constructing--; }
             if (_quietDoubts != doubts)
                 return;
             foreach (var ret in rets)
@@ -1705,7 +1716,12 @@ sealed class Proof(World world, int nativeWidth)
                     if (!fixedFields[i])
                         continue;
                     var (_, offset, slot) = l.Fields[i];
-                    int bytes = slot.Kind == 'o' ? 4 : slot.Bits / 8;
+                    // An object it stores may be one the constructor made,
+                    // while the input's holds one there before the spec ran
+                    // (FirstIds): nothing is said of it.
+                    if (slot.Kind == 'o')
+                        continue;
+                    int bytes = slot.Bits / 8;
                     Val mine = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), bytes);
                     Val theirs = LoadMem(ret.Mem, new(made, Smt.Const((ulong)offset, 64)), bytes);
                     same.Add($"(= {mine.Smt} {theirs.Smt})");
@@ -1788,7 +1804,7 @@ sealed class Proof(World world, int nativeWidth)
         foreach (var (_, offset, slot) in LayoutOf(type).Fields)
             if (slot.Kind == 'o')
                 _s.Defs.Append($"(assert (bvult ((_ extract {8 * (at + offset) + 31} {8 * (at + offset)}) {bits}) (_ bv{NewIds} 32)))\n");
-            else if (slot.Type is not null && slot.Kind == 's' && slot.Bits > 32)
+            else if (slot.Type is not null && slot.Kind == 's')
                 InputIds(bits, slot.Type, at + offset);
     }
 
@@ -1918,7 +1934,9 @@ sealed class Proof(World world, int nativeWidth)
 
     // Is every object of `type` also one of `of`? Null when a type on the
     // way isn't read.
-    bool? IsA(string type, string of, int depth = 0)
+    // cases: whether one of a union's cases counts as the union (what a
+    // union's field can hold); a type test asks for the boxed type itself.
+    bool? IsA(string type, string of, int depth = 0, bool cases = true)
     {
         if (type == of || of == "System.Object")
             return true;
@@ -1927,10 +1945,10 @@ sealed class Proof(World world, int nativeWidth)
         // Unknown (a type not read on the way) only if nothing else says yes.
         bool unknown = false;
         // One of a union's cases is the union's.
-        if (UnionCases(of) is { } cases)
+        if (cases && UnionCases(of) is { } unionCases)
         {
             bool? any = false;
-            foreach (string c in cases)
+            foreach (string c in unionCases)
                 switch (IsA(type, c, depth + 1))
                 {
                     case true: return true;
@@ -2536,6 +2554,15 @@ sealed class Proof(World world, int nativeWidth)
     // The static fields' values by name, empty for a type without one, null
     // for a static constructor that does anything else.
     readonly Dictionary<(Module, TypeDefinitionHandle), Dictionary<string, Val>> _statics = new();
+    // The objects static constructors made (Statics).
+    readonly HashSet<int> _staticObjects = new();
+
+    // Whether x may be one of the objects a static constructor made, that y
+    // is too, though modelled apart: y an object of an open type (an input,
+    // or one met in a field) that the singleton's type can be.
+    bool MayBeSingleton(Val x, Val y)
+        => ObjectRegions(x).Any(s => _staticObjects.Contains(s)
+            && ObjectRegions(y).Any(k => k != s && !_regions[k].Exact && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
     Dictionary<string, Val> Statics(Module m, TypeDefinitionHandle th)
     {
         if (_statics.TryGetValue((m, th), out var known))
@@ -2581,7 +2608,10 @@ sealed class Proof(World world, int nativeWidth)
                             return _statics[(m, th)] = null;
                         string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)];
                         Layout l = LayoutOf(type);
-                        if (l.IsValueType)
+                        // Only an F# union's case, which no other code makes
+                        // (Singletons): another class's object could also be
+                        // an input, or a field's, which are never this one.
+                        if (l.IsValueType || FSharpUnion(type) is null)
                             return _statics[(m, th)] = null;
                         int n = callee.Sig.ParameterTypes.Length;
                         var args = new Val[n + 1];
@@ -2592,6 +2622,9 @@ sealed class Proof(World world, int nativeWidth)
                         var rets = Run(callee.Def, args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(region, ZeroMem()));
                         if (rets is not [{ Path.K: true } ret] || !ret.Mem.TryGetValue(region, out string mem))
                             return _statics[(m, th)] = null;
+                        // Objects its constructor made would be lost here.
+                        if (ret.Mem.Keys.Any(k => k > region))
+                            return _statics[(m, th)] = null;
                         // One made with a constructor checked at `new` (an F#
                         // union's field-less case) must hold its invariant
                         // for certain: anything else may take it on trust.
@@ -2599,6 +2632,7 @@ sealed class Proof(World world, int nativeWidth)
                             && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is not { K: true })
                             return _statics[(m, th)] = null;
                         _constantMem[region] = mem;
+                        _staticObjects.Add(region);
                         stack.Add(args[0]);
                         break;
                     }
@@ -2647,7 +2681,9 @@ sealed class Proof(World world, int nativeWidth)
         for (var b = m.R.GetTypeDefinition(h).BaseType; !b.IsNil && b.Kind == HandleKind.TypeDefinition; b = m.R.GetTypeDefinition((TypeDefinitionHandle)b).BaseType)
             owners.Add((TypeDefinitionHandle)b);
         foreach (var th in owners)
-            if (Statics(m, th) is { } values)
+            if (Statics(m, th) is not { } values)
+                return null;
+            else
                 foreach (Val v in values.Values)
                     if (v.Ref is { } at && _regions[at.Mem].Fields?.Type == type && !list.Contains(at.Mem))
                         list.Add(at.Mem);
@@ -4504,6 +4540,8 @@ sealed class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
+                throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null)
             {
                 // A reference that is one of several objects: by id. Of two
@@ -4770,6 +4808,10 @@ sealed class Proof(World world, int nativeWidth)
                 Slot slot = StaticField(m, token, out string name);
                 if (slot.Kind != 's')
                     throw new Unsupported("the address of a static field that isn't a number");
+                // Its memory starts as zero: not one the static constructor set.
+                var sfd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
+                if (Statics(m, sfd.GetDeclaringType()).ContainsKey(name))
+                    throw new Unsupported("the address of static field " + name + ", which its static constructor sets");
                 if (!_staticRegions.TryGetValue((m, token), out int region))
                 {
                     _regions.Add(new(name, Smt.Const((ulong)slot.Bits / 8, 64), Logical: IsStruct(slot), Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
@@ -5215,7 +5257,7 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a type test ({TypeShort(target)}) of something not an object");
                 Region of = _regions[at.Mem];
                 string own = of.Fields.Type;
-                bool? isA = IsA(own, target);
+                bool? isA = IsA(own, target, cases: false);
                 // One of an open type may be of a type derived from it.
                 if (isA is null || isA == false && !of.Exact && Related(own, target))
                     throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, which may be of a type derived from {TypeShort(own)}");
@@ -5346,7 +5388,9 @@ sealed class Proof(World world, int nativeWidth)
         // Past what is modelled: a failure even where the callee's own
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
-        if (o.Obj.Beyond is string why && st.Path.K != false)
+        if (o.Obj.Beyond is not null && st.Path.K != false && _constructing > 0)
+            _quietDoubts++;
+        else if (o.Obj.Beyond is string why && st.Path.K != false)
             _obligations.Add(new(st.Path, _s.Or(any, isNull), why, Where(method, pc), method, pc));
     }
 
