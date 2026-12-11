@@ -197,3 +197,16 @@ let neverBroken5 (o: Odd5) =
     match o with
     | Broken -> false
     | _ -> true
+
+// A copy made with MemberwiseClone isn't one of the objects the static
+// constructor made: an input may be another Crimson, so this is skipped.
+type Hue =
+    | Crimson
+    | Teal
+    member h.Copy() = h.MemberwiseClone() :?> Hue
+
+[<ProveFails("skipped: comparing an object with one a static constructor made")>]
+let crimsonIsTheOne (h: Hue) =
+    match h with
+    | Crimson -> LanguagePrimitives.PhysicalEquality h Hue.Crimson
+    | _ -> true

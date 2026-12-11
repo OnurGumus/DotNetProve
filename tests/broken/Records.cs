@@ -347,3 +347,21 @@ public sealed record Opened
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+
+// The constructor passes `this` to a static helper of its type, which
+// links it where other code finds it: P doesn't take the invariant on
+// trust, so it fails.
+public sealed class Linked
+{
+    static Linked s_head = null;
+    Linked _next;
+    readonly int _lo, _hi;
+    public Linked() { Link(s_head, this); _lo = 0; _hi = 1; }
+    static void Link(Linked a, Linked b) { if (a != null) a._next = b; }
+    public System.Func<int> Act() => P;
+    [ProveFails("breaks its Ensures")]
+    int P() { Contract.Ensures(Contract.Result<int>() > 0); return _hi > _lo ? 1 : 0; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_lo < _hi);
+}

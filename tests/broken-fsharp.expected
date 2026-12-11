@@ -7,6 +7,7 @@ FAIL readingOf (nint 64): new Degrees breaks its invariant (IL_0027) at Records/
 ok   neverBroken (nint 64): skipped, as it must: the static constructor of Records/Odd
 ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Records/Odd4
 ok   neverBroken5 (nint 64): skipped, as it must: the static constructor of Records/Odd5
+ok   crimsonIsTheOne (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }

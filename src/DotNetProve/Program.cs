@@ -743,7 +743,7 @@ sealed class World
                 // that is its own type's, or that of a type it is nested in
                 // (Proof.Singletons collects only those).
                 string self = own[..^2];
-                foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader(), md0.GetDeclaringType()))
                     if (!cctor || type != self && !type.StartsWith(self + "/", StringComparison.Ordinal))
                         MadeOutsideCctors.Add(type);
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
@@ -2624,7 +2624,7 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // The classes a method makes with newobj.
-    public static List<string> Made(Module m, BlobReader il)
+    public static List<string> Made(Module m, BlobReader il, TypeDefinitionHandle owner = default)
     {
         var found = new List<string>();
         while (il.RemainingBytes > 0)
@@ -2640,6 +2640,28 @@ sealed class Proof(World world, int nativeWidth)
                     found.Add(m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)h).GetDeclaringType()));
                 else if (h.Kind == HandleKind.MemberReference)
                     found.Add(m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)h).Parent));
+            }
+            // object.MemberwiseClone makes a copy without newobj: of the
+            // caller's type or one nested in or around it (protected).
+            else if (code is ILOpCode.Call or ILOpCode.Callvirt)
+            {
+                var h = MetadataTokens.EntityHandle(il.ReadInt32());
+                string callee = h.Kind == HandleKind.MemberReference ? m.R.GetString(m.R.GetMemberReference((MemberReferenceHandle)h).Name)
+                    : h.Kind == HandleKind.MethodDefinition ? m.R.GetString(m.R.GetMethodDefinition((MethodDefinitionHandle)h).Name) : null;
+                if (callee == "MemberwiseClone" && !owner.IsNil)
+                {
+                    var outer = owner;
+                    while (!m.R.GetTypeDefinition(outer).GetDeclaringType().IsNil)
+                        outer = m.R.GetTypeDefinition(outer).GetDeclaringType();
+                    var stack = new Stack<TypeDefinitionHandle>([outer]);
+                    while (stack.Count > 0)
+                    {
+                        var t = stack.Pop();
+                        found.Add(m.TypeName(t));
+                        foreach (var n in m.R.GetTypeDefinition(t).GetNestedTypes())
+                            stack.Push(n);
+                    }
+                }
             }
             else if (code == ILOpCode.Switch)
             {
@@ -3419,8 +3441,17 @@ sealed class Proof(World world, int nativeWidth)
                     if (code == ILOpCode.Newobj && (cn.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || cn.Contains('@')))
                         lets = true;
                     // A method of the type, or a base constructor's chain.
+                    // (`this` passed as an argument arrives in another slot
+                    // there: one that may hold it lets it out.)
                     else if (ct == type || code == ILOpCode.Call && m.R.GetString(callee.Name) == ".ctor")
-                        work.Push((MethodDefinitionHandle)t);
+                    {
+                        string ownName = m.TypeName(type);
+                        if (callee.DecodeSignature(new TypeText(m), null).ParameterTypes
+                            .Any(p => !NumberTypes.Contains(Primitive(p)) && !p.EndsWith('*') && IsA(ownName, p) != false))
+                            lets = true;
+                        else
+                            work.Push((MethodDefinitionHandle)t);
+                    }
                     else
                         // Another type's method or constructor of this
                         // assembly may be passed `this`.
@@ -3559,12 +3590,11 @@ sealed class Proof(World world, int nativeWidth)
         if (md.RelativeVirtualAddress == 0 || (IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))))
             return false;
         // What F# writes for a union: its cases' NewX and singleton getters
-        // ([CompilationMapping(UnionCase)]) and its static constructor. A
-        // case is checked where NewX is called, not in NewX, which takes
-        // anything.
+        // ([CompilationMapping(UnionCase)]). A case is checked where NewX
+        // is called, not in NewX, which takes anything.
         // With public cases, NewX is proved: any code may call it.
-        // Its static constructor only when Statics models it (checking the
-        // cases it makes); one that does more is proved as any.
+        // (Its static constructor is proved as any: a case it makes
+        // without fields is checked at its newobj.)
         if (FSharpUnion(DeclaringType(method)) is string union
             && method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute")
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
@@ -3574,40 +3604,6 @@ sealed class Proof(World world, int nativeWidth)
         return _makes[method.Key] = Makes(method, new HashSet<string> { method.Key });
     }
     readonly Dictionary<string, bool> _makes = new();
-
-    // A static constructor of the shape Statics models: constants, null,
-    // objects made and its own fields set, nothing else (read without z3).
-    static bool PlainStatics(Module m, MethodDefinition cctor)
-    {
-        if (cctor.RelativeVirtualAddress == 0)
-            return true;
-        string own = m.TypeName(cctor.GetDeclaringType()) + "::";
-        var il = m.Pe.GetMethodBody(cctor.RelativeVirtualAddress).GetILReader();
-        while (il.RemainingBytes > 0)
-        {
-            var code = (ILOpCode)il.ReadByte();
-            switch (code)
-            {
-                case ILOpCode.Nop or ILOpCode.Ldnull or (>= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8):
-                    break;
-                case ILOpCode.Ldc_i4_s:
-                    il.ReadSByte();
-                    break;
-                case ILOpCode.Ldc_i4 or ILOpCode.Newobj:
-                    il.ReadInt32();
-                    break;
-                case ILOpCode.Stsfld:
-                    if (!FieldName(m, il.ReadInt32()).StartsWith(own, StringComparison.Ordinal))
-                        return false;
-                    break;
-                case ILOpCode.Ret:
-                    return il.RemainingBytes == 0;
-                default:
-                    return false;
-            }
-        }
-        return true;
-    }
 
     // Proved on its own when it makes a checked object (the driver's
     // choice): a caller needn't count what it makes.
@@ -5150,6 +5146,10 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // "System.Int32" (a type token) and "Int32" (a signature) alike.
+    static readonly HashSet<string> NumberTypes =
+        ["Boolean", "Byte", "SByte", "Char", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64",
+         "Single", "Double", "IntPtr", "UIntPtr", "Decimal", "String"];
+
     static string Primitive(string type)
         => type.StartsWith("System.", StringComparison.Ordinal) && type.IndexOf('.', 7) < 0 && type.IndexOf('`') < 0 ? type[7..] : type;
 
@@ -5622,6 +5622,9 @@ sealed class Proof(World world, int nativeWidth)
                 // Nor may code of an assembly not read have set it.
                 if ((fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd))
                     throw new Unsupported("static field " + own + ", which another assembly may set");
+                // Data the binary carries starts it, not zero.
+                if ((fd.Attributes & FieldAttributes.HasFieldRVA) != 0)
+                    throw new Unsupported("static field " + own + ", which has initial data");
                 Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
                 if (st.CctorStores is null)
                     throw new Unsupported("a static constructor's field " + own + ", which paths that met set differently");
