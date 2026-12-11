@@ -314,7 +314,7 @@ public static class Objects
         Chain b = a.N, c = b.N, d = c.N;
         a.Any = f;
         Node g = a.Any;
-        return f == a || f == b || f == c || f == d || f == e;
+        return g == a || g == b || g == c || g == d || g == e;
     }
 
     static void StepThrough(IStep s, Tally t)

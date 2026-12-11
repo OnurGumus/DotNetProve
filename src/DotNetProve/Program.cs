@@ -690,7 +690,7 @@ sealed class Smt
                 int[] regions = ObjectRegions(a).Union(ObjectRegions(b)).Order().ToArray();
                 // Two paths one reference split into: that reference again.
                 Val id = a.Obj is not null && b.Obj is not null && a.Smt == b.Smt ? new(a.Smt, 32, null) : Ite(c, ia, ib);
-                return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new(regions, a.Obj?.Beyond ?? b.Obj?.Beyond));
+                return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new(regions, a.Obj?.Beyond ?? b.Obj?.Beyond, a.Obj?.Type is string t && t == b.Obj?.Type ? t : null));
             }
             if (a.Obj is not null || b.Obj is not null)
                 throw new Unsupported("an object reference meets something that isn't one");
@@ -1031,7 +1031,7 @@ sealed class Proof(World world, int nativeWidth)
                     string one = string.Join(" ", cases.Select(k => $"(= {id.Smt} {IdOf(k).Smt})"));
                     _s.Defs.Append($"(assert (or {(mayBeNull ? $"(= {id.Smt} (_ bv0 32)) " : "")}{one}))\n");
                     _choiceInputs.Add((name, id.Smt));
-                    args[i] = new(id.Smt, 0, null, Null: mayBeNull ? _s.Compare("=", id, Smt.Const(0, 32)) : Cond.False, Obj: new(cases.ToArray()));
+                    args[i] = new(id.Smt, 0, null, Null: mayBeNull ? _s.Compare("=", id, Smt.Const(0, 32)) : Cond.False, Obj: new(cases.ToArray(), Type: slot.Type));
                     continue;
                 }
                 Layout l = LayoutOf(slot.Type);
@@ -1677,7 +1677,7 @@ sealed class Proof(World world, int nativeWidth)
                     var bb = bm.R.GetTypeDefinition(bh).BaseType;
                     b = bb.IsNil ? null : bm.TypeName(bb);
                 }
-                break;
+                // None by name: a base's explicit implementation maps it.
             }
             t = td.BaseType.IsNil ? null : dm.TypeName(td.BaseType);
         }
@@ -2326,7 +2326,7 @@ sealed class Proof(World world, int nativeWidth)
             // An object: any the caller can know of, or one it can't (one
             // not seen yet stands for it). Of those the caller made, the
             // ones passed in; one passed in may lead to any it made.
-            var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => !_regions[k].PreExisting).ToList();
+            var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject && !_regions[k].PreExisting).ToList();
             if (made.Count > 0)
                 made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
             Val id = _s.Fresh($"result{_results++}", 32);
@@ -4371,15 +4371,6 @@ sealed class Proof(World world, int nativeWidth)
             }
             Layout l = _regions[region].Fields;
             parts.Add($"{name[3..]} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
-        }
-        // No input to show: the objects the proof met anyway (a contract's
-        // result, say) that the model names by their id, as they were.
-        if (!inputs)
-        {
-            var results = System.Text.RegularExpressions.Regex.Matches(model, @"\(result\d+ (#x[0-9a-f]{8})\)").Select(r => r.Groups[1].Value).ToHashSet();
-            foreach (int k in _shownObjects)
-                if (results.Contains($"#x{(_regions[k].PreExisting ? (ulong)k + 1 : NewIds + (ulong)k):x8}"))
-                    _mentioned.Add(k);
         }
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
