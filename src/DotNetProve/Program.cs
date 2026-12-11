@@ -211,7 +211,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
 // it is checked, so that it is reported skipped rather than left out.
 bool HasContract(MethodDefinitionHandle h)
 {
-    try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
+    try { return probe.Contracts(world.Resolve(specs, h).Def) is { Has: true } || probe.KeepsPrivately(world.Resolve(specs, h).Def); }
     catch (Unsupported) { return true; }
 }
 // The methods of the specs made into functions (ldftn: a method group, a
@@ -1296,7 +1296,7 @@ sealed class Proof(World world, int nativeWidth)
         // locals and arguments, which the method that made it knew.
         if (makes && StateMachine(self))
             throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
-        bool contracted = Contracts(self).Has;
+        bool contracted = Contracts(self).Has || KeepsPrivately(self);
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool returnsBool = sig.ReturnType == "Boolean" && marked;
@@ -1500,6 +1500,7 @@ sealed class Proof(World world, int nativeWidth)
         // method (which may run while its object's invariant is broken).
         Cond entry = Cond.True;
         bool keeps = KeepsInvariant(self, out MethodRef ownInvariant);
+        Cond heldOnEntry = Cond.True;
         for (int i = 0; i < args.Length; i++)
         {
             if (slots[i].Kind != 'r' || slots[i].Type is null || InvariantOf(slots[i].Type) is not { } inv)
@@ -1510,7 +1511,13 @@ sealed class Proof(World world, int nativeWidth)
             // implemented explicitly. A local function called directly may
             // run in the constructor.)
             if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) && !RunsFinished(self) || inv == self))
+            {
+                // One that may run unfinished keeps it if it held: what it
+                // must show at return is that it still holds then.
+                if (keeps && !IsCtor(self))
+                    heldOnEntry = RunInvariant(inv, args[i], Cond.True, mem, null, where);
                 continue;
+            }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
         var rets = Run(self, args, [], entry, mem, pass);
@@ -1531,7 +1538,7 @@ sealed class Proof(World world, int nativeWidth)
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.Value));
             Run(self, args, [], path, ret.Mem, pass);
             if (keeps)
-                RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
+                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -2026,7 +2033,18 @@ sealed class Proof(World world, int nativeWidth)
         // A union holds one of its cases, boxed: one of those it can be (a
         // case that is a union is that union's boxed value, not its cases).
         if (cases && UnionCases(type) is { } unionCases)
-            return unionCases.Any(c => CanBe(region, c, cases: false));
+        {
+            // One case that may be it answers, whatever another can't tell.
+            Unsupported unsure = null;
+            foreach (string c in unionCases)
+                try
+                {
+                    if (CanBe(region, c, cases: false))
+                        return true;
+                }
+                catch (Unsupported e) { unsure ??= e; }
+            return unsure is null ? false : throw unsure;
+        }
         Region r = _regions[region];
         string own = r.Fields.Type;
         if (IsA(own, type, cases: cases) != false)
@@ -2921,7 +2939,7 @@ sealed class Proof(World world, int nativeWidth)
         var made = new List<int>();
         // Run in a context of its own: what fails in it makes the type
         // unread (null), not a doubt of a replay or a failure of the spec.
-        int quiet = _quiet, constructing = _constructing, doubts = _quietDoubts, obligations = _obligations.Count;
+        int quiet = _quiet, constructing = _constructing, doubts = _quietDoubts, obligations = _obligations.Count, regions = _regions.Count;
         _quiet = 0;
         _constructing = 0;
         Dictionary<string, Val> values;
@@ -2941,11 +2959,17 @@ sealed class Proof(World world, int nativeWidth)
         }
         values = _statics[(m, th)];
         if (values is null)
+        {
             foreach (int k in made)
             {
                 _staticObjects.Remove(k);
                 _regions[k] = _regions[k] with { PreExisting = false, IsObject = false };
             }
+            // So are those the constructors it replayed made: no one's.
+            for (int k = regions; k < _regions.Count; k++)
+                if (!_staticObjects.Contains(k))
+                    _regions[k] = _regions[k] with { IsObject = false };
+        }
         return values;
     }
 
@@ -3133,7 +3157,11 @@ sealed class Proof(World world, int nativeWidth)
         var result = StatedContract(method);
         // One that must keep its type's invariant is proved on its own too,
         // and callers take its contract (and the invariant) for its body.
-        if (!result.Has && KeepsInvariant(method, out _))
+        // A private one (a lambda's body, an explicit implementation, a
+        // method made into a function) is still run inline where its own
+        // type calls it, maybe on an object not finished yet: its keeping
+        // the invariant is checked in its own proof (KeepsPrivately).
+        if (!result.Has && !IsPrivate(method) && KeepsInvariant(method, out _))
             result = (true, result.BlockEnd);
         return _contracts[method] = result;
     }
@@ -3214,6 +3242,11 @@ sealed class Proof(World world, int nativeWidth)
 
     // Whether the method must leave its type's invariant true: a
     // constructor, or a method that isn't private and may change memory.
+    // A private method proved on its own because it must keep its type's
+    // invariant (Contracts leaves it to its callers to run inline).
+    public bool KeepsPrivately(MethodRef method)
+        => IsPrivate(method) && !StatedContract(method).Has && KeepsInvariant(method, out _);
+
     bool KeepsInvariant(MethodRef method, out MethodRef invariant)
     {
         invariant = null;
@@ -3357,9 +3390,22 @@ sealed class Proof(World world, int nativeWidth)
 
     static int PeekToken(BlobReader r) => r.ReadInt32();
 
+    // A field of the type's object: its own or a base class's in the module.
     static bool FieldOf(Module m, int token, TypeDefinitionHandle type)
-        => MetadataTokens.EntityHandle(token) is { Kind: HandleKind.FieldDefinition } h
-            && m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType() == type;
+    {
+        if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.FieldDefinition } h)
+            return false;
+        var owner = m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType();
+        for (var t = type; ;)
+        {
+            if (t == owner)
+                return true;
+            var bt = m.R.GetTypeDefinition(t).BaseType;
+            if (bt.Kind != HandleKind.TypeDefinition)
+                return false;
+            t = (TypeDefinitionHandle)bt;
+        }
+    }
 
     bool InCctorUnderProof(Module m, MethodRef method)
     {
@@ -3387,6 +3433,14 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     readonly Dictionary<(Module, TypeDefinitionHandle), (bool, HashSet<MethodDefinitionHandle>)> _letsOut = new();
+    // Whether `this` may leave the type's constructors before they finish:
+    // stored anywhere but its own fields, passed to a method as an argument
+    // (a delegate's target too), called virtually, or given to another
+    // assembly's code; or on the stack where paths meet. The stack is
+    // followed value by value, which are `this` (ldarg.0 in an instance
+    // method, through casts and dup). The type's own methods and its base
+    // constructors in the module that get `this` as their object are read
+    // too, and are what the constructors reach.
     (bool Lets, HashSet<MethodDefinitionHandle> Reached) ConstructorsLetOut(Module m, TypeDefinitionHandle type)
     {
         if (_letsOut.TryGetValue((m, type), out var known))
@@ -3403,86 +3457,166 @@ sealed class Proof(World world, int nativeWidth)
             var md = m.R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0)
                 continue;
+            bool instance = (md.Attributes & MethodAttributes.Static) == 0;
+            var stack = new List<bool>();
+            bool Pop() { if (stack.Count == 0) return false; bool v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+            bool PopN(int n) { bool any = false; for (int i = 0; i < n; i++) any |= Pop(); return any; }
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
-            ILOpCode prev = ILOpCode.Nop, prev2 = ILOpCode.Nop;
             while (!lets && il.RemainingBytes > 0)
             {
                 int op = il.ReadByte();
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
-                // A function, a virtual or indirect call; `this` kept where
-                // other code finds it (a static, an array, memory); `this`
-                // stored in a field of an object other than itself.
-                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn or ILOpCode.Callvirt or ILOpCode.Calli
-                    or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Stind_ref or ILOpCode.Stind_i
-                    || code >= ILOpCode.Stelem_i && code <= ILOpCode.Stelem_ref || code == ILOpCode.Stelem
-                    || code == ILOpCode.Stfld && prev == ILOpCode.Ldarg_0 && prev2 != ILOpCode.Ldarg_0
-                    // (a field of another type's object: it may be `this`, cast)
-                    || code == ILOpCode.Stfld && !FieldOf(m, PeekToken(il), type)
-                    // (or in a local first, or with dup, where it isn't followed)
-                    || prev == ILOpCode.Ldarg_0 && (code is (>= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3) or ILOpCode.Stloc_s
-                        or ILOpCode.Stloc or ILOpCode.Starg_s or ILOpCode.Starg or ILOpCode.Dup))
+                switch (code)
                 {
-                    lets = true;
-                    break;
-                }
-                // ldarg.s 0 / ldarg 0: `this` too.
-                var peek = il;
-                ILOpCode loaded = code == ILOpCode.Ldarg_s && peek.ReadByte() == 0
-                    || code == ILOpCode.Ldarg && peek.ReadUInt16() == 0 ? ILOpCode.Ldarg_0 : code;
-                (prev2, prev) = (prev, loaded);
-                if (code is ILOpCode.Call or ILOpCode.Newobj)
-                {
-                    var t = MetadataTokens.EntityHandle(il.ReadInt32());
-                    if (t.Kind != HandleKind.MethodDefinition)
+                    case ILOpCode.Ldarg_0:
+                        stack.Add(instance);
+                        continue;
+                    case ILOpCode.Ldarg_s or ILOpCode.Ldarga_s:
+                        stack.Add(instance && il.ReadByte() == 0);
+                        continue;
+                    case ILOpCode.Ldarg or ILOpCode.Ldarga:
+                        stack.Add(instance && il.ReadUInt16() == 0);
+                        continue;
+                    case ILOpCode.Dup:
                     {
-                        // Another assembly's, or a generic one: it may be
-                        // passed `this` and call back. Only object's
-                        // constructor and the contract calls are known not to.
-                        string parent = t.Kind == HandleKind.MemberReference
-                            && m.R.GetMemberReference((MemberReferenceHandle)t) is var mr && mr.Parent.Kind == HandleKind.TypeReference
-                            ? m.R.GetString(m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).Name) + "::" + m.R.GetString(mr.Name) : "";
-                        lets = !(parent == "Object::.ctor" || parent.StartsWith("Contract::", StringComparison.Ordinal)
-                            || parent.StartsWith("Prove::", StringComparison.Ordinal));
+                        bool v = Pop();
+                        stack.Add(v);
+                        stack.Add(v);
                         continue;
                     }
-                    var callee = m.R.GetMethodDefinition((MethodDefinitionHandle)t);
-                    var ct = callee.GetDeclaringType();
-                    string cn = m.R.GetString(m.R.GetTypeDefinition(ct).Name);
-                    // A closure made here may hold `this`.
-                    if (code == ILOpCode.Newobj && (cn.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || cn.Contains('@')))
-                        lets = true;
-                    // A method of the type, or a base constructor's chain.
-                    // (`this` passed as an argument arrives in another slot
-                    // there: one that may hold it lets it out.)
-                    else if (ct == type || code == ILOpCode.Call && m.R.GetString(callee.Name) == ".ctor")
+                    case ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Box or ILOpCode.Unbox_any:
+                        il.ReadInt32();
+                        stack.Add(Pop());
+                        continue;
+                    case ILOpCode.Stfld:
                     {
-                        string ownName = m.TypeName(type);
-                        if (callee.DecodeSignature(new TypeText(m), null).ParameterTypes
-                            .Any(p => !CannotHoldThis.Contains(Primitive(p)) && !p.EndsWith('*') && IsA(ownName, p) != false))
-                            lets = true;
-                        else
-                            work.Push((MethodDefinitionHandle)t);
+                        int token = il.ReadInt32();
+                        bool value = Pop(), target = Pop();
+                        // `this` kept in a field of its own is still only its.
+                        lets = value && !(target && FieldOf(m, token, type));
+                        continue;
                     }
-                    else
-                        // Another type's method or constructor of this
-                        // assembly may be passed `this`.
-                        lets = code == ILOpCode.Call && (callee.Attributes & MethodAttributes.Static) == 0
-                            || callee.DecodeSignature(new TypeText(m), null).ParameterTypes.Length > 0;
-                    continue;
+                    case ILOpCode.Calli:
+                        lets = true;
+                        continue;
+                    case ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj:
+                    {
+                        var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                        var (count, hasThis, returns) = CallShape(m, t);
+                        bool passed = PopN(count);
+                        bool receiver = hasThis && code != ILOpCode.Newobj && Pop();
+                        if (returns || code == ILOpCode.Newobj)
+                            stack.Add(false);
+                        if (passed)
+                        {
+                            lets = true;
+                            continue;
+                        }
+                        if (!receiver)
+                            continue;
+                        // Called on `this`: virtually it may run any override;
+                        // another assembly's code may do anything with it
+                        // (object's constructor does nothing).
+                        // (callvirt of a method that isn't virtual, as F#
+                        // writes, runs that method.)
+                        if (t.Kind != HandleKind.MethodDefinition)
+                        {
+                            lets = code == ILOpCode.Callvirt || CalleeName(m, t) != "Object::.ctor";
+                            continue;
+                        }
+                        var callee = m.R.GetMethodDefinition((MethodDefinitionHandle)t);
+                        if (code == ILOpCode.Callvirt && (callee.Attributes & MethodAttributes.Virtual) != 0)
+                        {
+                            lets = true;
+                            continue;
+                        }
+                        // The type's own or a base class's in the module: read.
+                        if (InChain(m, type, callee.GetDeclaringType()))
+                            work.Push((MethodDefinitionHandle)t);
+                        else
+                            lets = true;
+                        continue;
+                    }
+                    case ILOpCode.Switch:
+                    {
+                        int targets = (int)il.ReadUInt32();
+                        il.Offset += 4 * targets;
+                        lets = PopN(1) || stack.Contains(true);
+                        continue;
+                    }
                 }
-                if (code == ILOpCode.Switch)
+                // Paths meet at a branch's target: `this` on the stack there
+                // isn't followed.
+                if (code is >= ILOpCode.Br_s and <= ILOpCode.Blt_un or ILOpCode.Leave or ILOpCode.Leave_s && stack.Contains(true))
                 {
-                    int targets = (int)il.ReadUInt32();
-                    il.Offset += 4 * targets;
+                    lets = true;
                     continue;
                 }
+                var (pops, pushes) = StackEffect(code);
+                bool popped = PopN(pops);
+                // Stored (a local, an argument, a static, an array, memory)
+                // or returned: kept where it isn't followed.
+                if (popped && code is not (ILOpCode.Pop or ILOpCode.Ret or ILOpCode.Ldfld or ILOpCode.Ldflda
+                    or ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s
+                    or ILOpCode.Beq or ILOpCode.Beq_s or ILOpCode.Bne_un or ILOpCode.Bne_un_s or ILOpCode.Ceq or ILOpCode.Cgt_un))
+                {
+                    lets = true;
+                    continue;
+                }
+                for (int i = 0; i < pushes; i++)
+                    stack.Add(false);
                 il.Offset += OperandSize(code);
             }
         }
         return _letsOut[(m, type)] = (lets, seen);
     }
+
+    // `of` is `type` or one of its base classes in the module.
+    static bool InChain(Module m, TypeDefinitionHandle type, TypeDefinitionHandle of)
+    {
+        for (var t = type; ;)
+        {
+            if (t == of)
+                return true;
+            var bt = m.R.GetTypeDefinition(t).BaseType;
+            if (bt.Kind != HandleKind.TypeDefinition)
+                return false;
+            t = (TypeDefinitionHandle)bt;
+        }
+    }
+
+    static string CalleeName(Module m, EntityHandle t)
+    {
+        if (t.Kind == HandleKind.MethodSpecification)
+            t = m.R.GetMethodSpecification((MethodSpecificationHandle)t).Method;
+        if (t.Kind != HandleKind.MemberReference)
+            return "";
+        var mr = m.R.GetMemberReference((MemberReferenceHandle)t);
+        return mr.Parent.Kind == HandleKind.TypeReference
+            ? m.R.GetString(m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).Name) + "::" + m.R.GetString(mr.Name) : "";
+    }
+
+    // A call's arguments (without its object), whether it takes an object
+    // and whether it returns a value.
+    static (int Count, bool HasThis, bool Returns) CallShape(Module m, EntityHandle t)
+    {
+        if (t.Kind == HandleKind.MethodSpecification)
+            t = m.R.GetMethodSpecification((MethodSpecificationHandle)t).Method;
+        var sig = t.Kind == HandleKind.MethodDefinition
+            ? m.R.GetMethodDefinition((MethodDefinitionHandle)t).DecodeSignature(new TypeText(m), null)
+            : m.R.GetMemberReference((MemberReferenceHandle)t).DecodeMethodSignature(new TypeText(m), null);
+        return (sig.ParameterTypes.Length, sig.Header.IsInstance, sig.ReturnType != "Void");
+    }
+
+    // How many values an instruction pops and pushes (not a call's).
+    static readonly Dictionary<ILOpCode, (int, int)> _stackEffects = typeof(System.Reflection.Emit.OpCodes)
+        .GetFields().Select(f => (System.Reflection.Emit.OpCode)f.GetValue(null)!)
+        .ToDictionary(o => (ILOpCode)(ushort)o.Value, o => (Count(o.StackBehaviourPop.ToString(), "Pop"), Count(o.StackBehaviourPush.ToString(), "Push")));
+    static int Count(string behaviour, string prefix)
+        => behaviour is "Pop0" or "Push0" or "Varpop" or "Varpush" ? 0 : behaviour.Split('_').Length;
+    static (int Pops, int Pushes) StackEffect(ILOpCode code) => _stackEffects.TryGetValue(code, out var e) ? e : (0, 0);
 
     // C#'s local function (<M>g__Local|0_0): made into a function, it is
     // proved as a lambda's body is.
@@ -5157,12 +5291,6 @@ sealed class Proof(World world, int nativeWidth)
         Layout l = LayoutOf(type);
         return l.IsValueType ? new Slot(8 * l.Size, 8 * l.Size, false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
     }
-
-    // Parameter types that can't hold an object's `this` (numbers, and
-    // strings: a class's `this` is never one).
-    static readonly HashSet<string> CannotHoldThis =
-        ["Boolean", "Byte", "SByte", "Char", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64",
-         "Single", "Double", "IntPtr", "UIntPtr", "Decimal", "String"];
 
     // "System.Int32" (a type token) and "Int32" (a signature) alike.
     static string Primitive(string type)

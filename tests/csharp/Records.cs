@@ -138,3 +138,37 @@ public sealed class Bin
     int _c;
     public Meter Take() { Contract.Requires(true); _c++; return _m; }
 }
+
+// A private helper also made into a function: the constructor still runs
+// it inline (before _n is set), and it keeps the invariant if it held.
+public sealed class Acc
+{
+    int _n;
+    int _log;
+    public Acc(int n) { Contract.Requires(n > 0); Reset(); _n = n; }
+    void Reset() { _log = 0; }
+    public System.Action R => Reset;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_n > 0);
+}
+
+// A base class's constructor that sets its own field doesn't let `this`
+// out: the explicit implementation takes the invariant on trust.
+public interface IPositive { int Get(); }
+
+public abstract record TicketBase
+{
+    public int K { get; }
+    protected TicketBase(int k) { K = k; }
+}
+
+public sealed record Ticket : TicketBase, IPositive
+{
+    private Ticket(int k) : base(k) { }
+    public static Ticket Of(int k) { Contract.Requires(k > 0); return new Ticket(k); }
+    int IPositive.Get() { Contract.Ensures(Contract.Result<int>() > 0); return K; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(K > 0);
+}
