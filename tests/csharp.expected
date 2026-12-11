@@ -9,6 +9,20 @@ ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
 ok   Discount (nint 64): proved
+ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Objects::Discount)
+ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }
+ok   GetP (nint 64): proved
+ok   NewCell (nint 64): proved (with the contracts of Objects::GetP)
+ok   CornersOf (nint 64): proved
+ok   CornersKeepsContent (nint 64): proved (with the contracts of Objects::CornersOf)
+ok   BaseSlot (nint 64): proved
+ok   NewSlot (nint 64): proved
+ok   NotACar (nint 64): fails, as it must: skipped: a type test (Car) of in_v, which may be of a type derived from Vehicle
+ok   NextIsNotASquare (nint 64): proved
+ok   Same (nint 64): proved
+ok   SameOfNew (nint 64): proved (with the contracts of Objects::Same)
+ok   SameOfNewWrong (nint 64): fails, as it must: returns false at Objects::SameOfNewWrong
+ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   GoldBeatsSilver (nint 64): fails, as it must: returns false at Pricing::GoldBeatsSilver when total = 2147483646 (0x7FFFFFFE)

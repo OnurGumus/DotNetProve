@@ -42,7 +42,8 @@ dotnet run -c Release --project src/DotNetProve -- path/to/bin/Release/net10.0/M
 
 A spec is a static method marked `[Prove]` that returns `bool`; it must be true for every input.
 `Prove.Assume(c)` limits the inputs, and `[ProveFails]` marks a spec that must fail, which checks the
-checker. Every method in the specs assembly that has a contract is proved too.
+checker. `[ProveFails("skipped: ...")]` marks one the checker can't decide: it must be skipped for
+that reason, never proved. Every method in the specs assembly that has a contract is proved too.
 
 Contracts are `System.Diagnostics.Contracts`. `Contract.Requires`/`Ensures` are
 `[Conditional("CONTRACTS_FULL")]`, so define that symbol in the project you prove; builds without it
