@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../annotations/Prove.fs" />
+    <Compile Include="Bank.fs" />
+  </ItemGroup>
+</Project>

@@ -16,21 +16,26 @@ dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo
 status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
-for name in csharp fsharp broken broken-fsharp diagnostics; do
-    dotnet build "$root/tests/$name" -c Release -o "$work/$name" -v quiet -nologo > "$work/build.log" 2>&1 \
+# examples/bank is checked too: the example in the README must keep proving.
+for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
+    dir="$root/tests/$name"
+    [ -d "$dir" ] || dir="$root/$name"
+    proj=$(ls "$dir"/*.?sproj)
+    out="$work/${name//\//_}"
+    dotnet build "$dir" -c Release -o "$out" -v quiet -nologo > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
     code=0
     # diagnostics: every spec fails, each also as file(line,col): error.
     report=text
     [ "$name" = diagnostics ] && report=msbuild
-    dotnet "$work/tool/DotNetProve.dll" "$work/$name/Specs.dll" --report $report > "$work/$name.out" 2>&1 || code=$?
+    dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" --report $report > "$out.out" 2>&1 || code=$?
     # The checkout's path as literal text, whatever characters it has.
-    ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$work/$name.out" > "$work/$name.txt"
-    echo "exit $code" >> "$work/$name.txt"
+    ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
+    echo "exit $code" >> "$out.txt"
     if [ "$update" = "--update" ]; then
-        cp "$work/$name.txt" "$root/tests/$name.expected"
-        echo "updated tests/$name.expected"
-    elif diff -u "$root/tests/$name.expected" "$work/$name.txt"; then
+        cp "$out.txt" "$dir.expected"
+        echo "updated ${dir#$root/}.expected"
+    elif diff -u "$dir.expected" "$out.txt"; then
         echo "ok   $name"
     else
         echo "FAIL $name"
