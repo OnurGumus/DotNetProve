@@ -12,6 +12,8 @@ public sealed record Positional(int Lo, int Hi)
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
 
+public interface IIntervalMaker { Interval Make(int lo, int hi); }
+
 // A factory that forgets the Requires, with no attribute and no contract:
 // still proved, as it makes an object checked at `new`.
 public sealed record Interval
@@ -20,6 +22,12 @@ public sealed record Interval
     public int Hi { get; }
     private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
     public static Interval CreateUnchecked(int lo, int hi) => new Interval(lo, hi);
+    // An explicit interface implementation is private in metadata, but any
+    // code holding an IIntervalMaker calls it: proved.
+    public sealed class ByInterface : IIntervalMaker
+    {
+        Interval IIntervalMaker.Make(int lo, int hi) => new Interval(lo, hi);
+    }
     // A lambda's body is what the function runs, for any caller: proved.
     public static System.Func<int, int, Interval> Maker() => (lo, hi) => new Interval(lo, hi);
     // A method group: the method it names is proved.
@@ -91,4 +99,17 @@ public sealed record Pair<T>
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
+
+// A static field's initializer runs in the static constructor, which any
+// reader of the field runs: proved.
+public sealed record Span
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Span(int lo, int hi) { Lo = lo; Hi = hi; }
+    public static readonly Span Empty = new Span(1, 0);
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }

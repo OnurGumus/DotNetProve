@@ -1474,8 +1474,9 @@ sealed class Proof(World world, int nativeWidth)
         if (md.RelativeVirtualAddress == 0)
             throw new Unsupported("no IL body: " + method.Key);
         // A static constructor runs before the method and could throw; it
-        // isn't modeled, so the method isn't either.
-        if (Statics(m, md.GetDeclaringType()) is null)
+        // isn't modeled, so the method isn't either (but the static
+        // constructor itself, proved as a spec).
+        if (m.R.GetString(md.Name) != ".cctor" && Statics(m, md.GetDeclaringType()) is null)
             throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
@@ -2236,8 +2237,9 @@ sealed class Proof(World world, int nativeWidth)
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
         // Its constructors carry [CompilerFeatureRequired], so a compiler
-        // that doesn't know `closed` (F#'s, VB's, an older C#) can't call
-        // them; one that a derived class could call without it opens it.
+        // that doesn't know `closed` but honours that (C# 11 on, VB) can't
+        // call them; one a derived class could call without it opens it.
+        // (Older compilers and IL are outside what is checked: README.)
         if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
             && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
                 && (m.R.GetString(cd.Name) != ".ctor"
@@ -2814,8 +2816,10 @@ sealed class Proof(World world, int nativeWidth)
                         // more the union's own, new U(tag)) must hold it for
                         // certain: anything else may take it on trust.
                         // Asked of Z3: F#'s match on _tag needn't fold.
+                        // Checked (not assumed): public cases would skip an
+                        // assumption, and the check must still run.
                         if (InvariantOf(type) is { } invariant
-                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is var holds
+                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, $"{TypeShort(type)} breaks its invariant", "") is var holds
                             && holds.K != true && (holds.K == false || Feasible(_s.Not(holds))))
                             return _statics[(m, th)] = null;
                         _constantMem[region] = mem;
@@ -3068,6 +3072,16 @@ sealed class Proof(World world, int nativeWidth)
         if (generated || r.GetString(md.Name).StartsWith('<'))
             return false;
         var access = md.Attributes & MethodAttributes.MemberAccessMask;
+        // Run from outside without being public: a virtual method (an
+        // explicit interface implementation, an override in an internal
+        // type reached through a public base or interface), and the static
+        // constructor of a type with a field others read.
+        if ((md.Attributes & MethodAttributes.Virtual) != 0)
+            return true;
+        if (r.GetString(md.Name) == ".cctor")
+            return r.GetTypeDefinition(md.GetDeclaringType()).GetFields().Any(fh => r.GetFieldDefinition(fh) is var fd
+                && (fd.Attributes & FieldAttributes.Static) != 0
+                && (fd.Attributes & FieldAttributes.FieldAccessMask) != FieldAttributes.Private);
         if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
             return false;
         for (var th = md.GetDeclaringType(); !th.IsNil; )
@@ -3202,8 +3216,11 @@ sealed class Proof(World world, int nativeWidth)
             && (method.M.R.GetString(md.Name) == ".cctor" || method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute"))
             && !(PublicCases(union) && method.M.R.GetString(md.Name).StartsWith("New", StringComparison.Ordinal)))
             return false;
-        return Makes(method, new HashSet<string> { method.Key });
+        if (_makes.TryGetValue(method.Key, out bool known))
+            return known;
+        return _makes[method.Key] = Makes(method, new HashSet<string> { method.Key });
     }
+    readonly Dictionary<string, bool> _makes = new();
 
     bool Makes(MethodRef method, HashSet<string> seen)
     {

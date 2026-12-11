@@ -17,7 +17,9 @@ FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor wh
 FAIL MaxIsFive (nint 64): skipped: static field Settings::Max, which another assembly may set
 FAIL Of (nint 64): skipped: new Pair`1::.ctor
 FAIL Make (nint 64): skipped: new Pair`1::.ctor
-FAIL <Maker>b__10_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__10_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL .cctor (nint 64): skipped: the static constructor of Span
+FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
+FAIL <Maker>b__11_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__11_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL <LazyLocal>g__Make|0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 exit 1

@@ -205,7 +205,8 @@ public sealed record Interval
 ```
 
 A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
-its properties are `init`, so the prover reports `.ctor` and `set_Lo`. Union invariants aren't checked yet.
+its properties are `init`, so the prover reports `.ctor` and `set_Lo`. F# unions' invariants are
+under F# below.
 
 #### Recursion is induction (C# and F#)
 
@@ -438,6 +439,10 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
 whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
 closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+
+A `closed class` is taken as closed because C# 15 marks its constructors
+`[CompilerFeatureRequired]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
+an older compiler, or in IL, is outside what is checked.
 
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
 case, a struct case boxed. On a target framework without the union and `closed` support types, declare

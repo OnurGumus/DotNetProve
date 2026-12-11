@@ -92,3 +92,16 @@ let countOk (c: Count) =
 
 // NewX itself as a function value: whoever calls it passes anything.
 let readingOf : int -> Reading = Degrees
+
+// Public cases, and a field-less case that breaks the invariant: the
+// union's static constructor isn't modelled, so what reaches it (NewScored
+// here) is skipped.
+type Mark =
+    | Scored of s: int
+    | Blank
+    [<ContractInvariantMethod>]
+    member private m.ObjectInvariant() =
+        Contract.Invariant(
+            match m with
+            | Scored _ -> true
+            | Blank -> false)
