@@ -2830,7 +2830,10 @@ sealed class Proof(World world, int nativeWidth)
     {
         var r = method.M.R;
         var md = r.GetMethodDefinition(method.H);
-        if (IsGenerated(method) || r.GetString(md.Name).StartsWith('<'))
+        // F# marks a union's NewX generated, but it is how any code makes a
+        // case: [CompilationMapping] says it is one of the union's members.
+        bool generated = IsGenerated(method) && !method.M.Has(md.GetCustomAttributes(), "CompilationMappingAttribute");
+        if (generated || r.GetString(md.Name).StartsWith('<'))
             return false;
         var access = md.Attributes & MethodAttributes.MemberAccessMask;
         if (access is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem))
