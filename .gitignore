@@ -1,0 +1,6 @@
+bin/
+obj/
+out/
+*.nupkg
+.vs/
+.idea/
