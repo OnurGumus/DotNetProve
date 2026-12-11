@@ -1329,7 +1329,9 @@ sealed class Proof(World world, int nativeWidth)
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
                 var concrete = instance && i == 0 && FSharpUnion(slot.Type) != slot.Type ? null : ConcreteTypes(slot.Type);
-                if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type))
+                // (One type whose objects are all singletons, an F# union
+                // with cases without fields only, is a choice of them too.)
+                if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type && Singletons(slot.Type) is null))
                 {
                     if (Shared(i))
                         throw new Unsupported($"input {name[3..]}, of several types, that may be another input");
@@ -1786,6 +1788,25 @@ sealed class Proof(World world, int nativeWidth)
                 if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
+            else if (slot.Kind == 's' && slot.Type is not null)
+                StructIds(region, fn, slot.Type, offset);
+    }
+
+    // The objects a struct in an object holds (a union's case, say) were
+    // there before the spec ran too.
+    void StructIds(int region, string fn, string type, int at)
+    {
+        if (world.Enums.ContainsKey(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
+            || !IsValueType(m, m.R.GetTypeDefinition(h)))
+            return;
+        foreach (var (_, offset, slot) in LayoutOf(type).Fields)
+            if (slot.Kind == 'o')
+            {
+                Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)(at + offset), 64)), 4);
+                _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
+            }
+            else if (slot.Kind == 's' && slot.Type is not null)
+                StructIds(region, fn, slot.Type, at + offset);
     }
 
     // A type and each of its bases (but object) defined in F#.
@@ -1883,7 +1904,7 @@ sealed class Proof(World world, int nativeWidth)
         if (world.Types.TryGetValue(type, out var d) && d is var (m, h))
         {
             var td = m.R.GetTypeDefinition(h);
-            if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "UnionAttribute"))
+            if (IsValueType(m, td) && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.UnionAttribute"))
             {
                 cases = [];
                 foreach (var mh in td.GetMethods())
@@ -2160,7 +2181,7 @@ sealed class Proof(World world, int nativeWidth)
     {
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
-        if (m.Has(td.GetCustomAttributes(), "IsClosedTypeAttribute"))
+        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute"))
             return true;
         // Seen from outside its assembly: it and every type it is nested in
         // public.
@@ -2632,10 +2653,11 @@ sealed class Proof(World world, int nativeWidth)
                         // Objects its constructor made would be lost here.
                         if (ret.Mem.Keys.Any(k => k > region))
                             return _statics[(m, th)] = null;
-                        // One made with a constructor checked at `new` (an F#
-                        // union's field-less case) must hold its invariant
-                        // for certain: anything else may take it on trust.
-                        if (NewObjectNeedsCheck(callee.Def, out MethodRef invariant)
+                        // One of a type with an invariant (an F# union's case
+                        // without fields: of a case class, or with 4 cases or
+                        // more the union's own, new U(tag)) must hold it for
+                        // certain: anything else may take it on trust.
+                        if (InvariantOf(type) is { } invariant
                             && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is not { K: true })
                             return _statics[(m, th)] = null;
                         _constantMem[region] = mem;

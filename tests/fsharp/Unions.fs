@@ -156,3 +156,40 @@ let neverBroken (o: Odd) =
 // another type (obj here) may be it.
 [<ProveFails("skipped: comparing an object with one a static constructor made")>]
 let notPoint (o: obj) = not (LanguagePrimitives.PhysicalEquality o (box Point))
+
+// With four cases or more, F# makes a case without fields with the union's
+// own constructor (new Odd4(tag)): its invariant is checked there too.
+type Odd4 =
+    private
+    | Fine of n: int
+    | A of a: int
+    | B of b: int
+    | Broken
+    [<ContractInvariantMethod>]
+    member private o.ObjectInvariant() =
+        Contract.Invariant(
+            match o with
+            | Fine n -> n > 0
+            | A _ | B _ -> true
+            | Broken -> false)
+
+[<ProveFails("skipped: the static constructor of Unions/Odd4")>]
+let neverBroken4 (o: Odd4) =
+    match o with
+    | Broken -> false
+    | _ -> true
+
+// Cases without fields only: each one object of the one type.
+type Light =
+    | Red
+    | Green
+    | Blue
+
+[<ProveFails("returns false")>]
+let neverRed (l: Light) = not (LanguagePrimitives.PhysicalEquality l Red)
+
+[<ProveFails("returns false")>]
+let neverRedByCase (l: Light) =
+    match l with
+    | Red -> false
+    | _ -> true

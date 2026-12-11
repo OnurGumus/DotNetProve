@@ -78,6 +78,10 @@ readonly struct Pos
 }
 union PosOrCash(Pos, Cash);
 
+// A union in a class's field: an input's holds an object there before the
+// spec ran.
+sealed class OutcomeBox { public Outcome O; }
+
 // A class whose static constructor makes one: any code may make others,
 // and pass that one too.
 sealed class Color { public static readonly Color Red = new Color(); }
@@ -154,6 +158,15 @@ static class Unions
 
     [ProveFails("skipped: the static constructor of Color")]
     static bool NotRed(Color c) => c != Color.Red;
+
+    [Prove]
+    static bool NotMine(OutcomeBox h, OutcomeBox mine, int x)
+    {
+        if (h is null || mine is null || h == mine)
+            return true;
+        mine.O = new Outcome(new Ok(x));
+        return h.O.Value != mine.O.Value || h.O.Value == null;
+    }
 
     // What a static constructor stores is the field's value.
     [Prove]
