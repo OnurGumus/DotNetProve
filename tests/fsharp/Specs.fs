@@ -56,3 +56,13 @@ let anyAreaNonNegative (s: Shape) =
     | Square a -> Prove.Assume(a >= 0 && a <= 46340)
     | Rect (w, h) -> Prove.Assume(w >= 0 && h >= 0)
     area s >= 0
+
+type Customer = { Id: int }
+
+// A constructor's object is new: its F# field is null until the
+// constructor stores it, not "never null". Its division by zero is found.
+type Ledger =
+    val Buyer: Customer
+    val Total: int
+    [<ProveFails("divides by zero")>]
+    new(c: Customer, d: int) = { Buyer = c; Total = 100 / d }

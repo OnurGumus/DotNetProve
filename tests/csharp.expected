@@ -42,6 +42,7 @@ ok   NamedLikeOperator (nint 64): proved
 ok   HiddenIsNotTheInterfaces (nint 64): proved
 ok   SixthTag (nint 64): fails, as it must: reaches more Chain objects than the 4 modelled at Objects::SixthTag IL_0089 when a = { Tag = 0, N = Chain#1, Any = null }, Chain#1 = { Tag = 0, N = Chain#2, Any = null }, Chain#2 = { Tag = 0, N = Chain#3, Any = null }, Chain#3 = { Tag = 0, N = Chain#4, Any = null }, Chain#4 = { Tag = 0, N = an object not modelled, Any = null }
 ok   SixthIsOneOfFive (nint 64): fails, as it must: reaches more Chain objects than the 4 modelled at Objects::SixthTag IL_0063 when a = { Tag = 0, N = Chain#1, Any = null }, Chain#1 = { Tag = 1, N = Chain#2, Any = null }, Chain#2 = { Tag = 2, N = Chain#3, Any = null }, Chain#3 = { Tag = 3, N = Chain#4, Any = null }, Chain#4 = { Tag = 4, N = an object not modelled, Any = null }
+ok   NotAnOutOfObject (nint 64): fails, as it must: skipped: a type test (IOut`1<Object>) of b as VC, which may be of a type derived from VC
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

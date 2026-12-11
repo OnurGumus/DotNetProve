@@ -11,4 +11,5 @@ ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::d
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
 ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1073754112, _h = 49154 }
+ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }
 exit 0

@@ -44,6 +44,22 @@ internal class GetHider : GetBase, IGet
     protected new virtual int Get() => 2;
 }
 
+// Covariant: a VC, an IOut<string>, is an IOut<object> too.
+public interface IOut<out T>
+{
+    T Get();
+}
+
+public abstract class VBase
+{
+    internal VBase() { }
+}
+
+public sealed class VC : VBase, IOut<string>
+{
+    public string Get() => null;
+}
+
 // A record with a static constructor, which runs before its == and may
 // throw: not taken as a null test.
 public sealed record Counted(int X)
@@ -461,4 +477,8 @@ public static class Objects
             return true;
         return SixthTag(a) < 5;
     }
+
+    // Variance isn't modelled: the type test can't say no.
+    [ProveFails("skipped: a type test (IOut")]
+    static bool NotAnOutOfObject(VBase b) => b is not IOut<object>;
 }
