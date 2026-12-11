@@ -716,16 +716,14 @@ sealed class World
         return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance);
     }
 
-    // Where a generic instance's arguments start: the '<' after `N.
+    // Where a generic instance's arguments start: the first '<' that doesn't
+    // start a name (C# names its closures <>c__..., after a '/' or first).
+    // (List`1/Enumerator<Int32>: the nested name has no `N of its own.)
     public static int GenericArgsAt(string type)
     {
-        for (int i = type.IndexOf('`'); i >= 0; i = type.IndexOf('`', i + 1))
-        {
-            int j = i + 1;
-            while (j < type.Length && char.IsDigit(type[j])) j++;
-            if (j > i + 1 && j < type.Length && type[j] == '<')
-                return j;
-        }
+        for (int i = type.IndexOf('<'); i >= 0; i = type.IndexOf('<', i + 1))
+            if (i > 0 && type[i - 1] is not ('/' or '.' or '<' or ','))
+                return i;
         return -1;
     }
 
@@ -2132,7 +2130,50 @@ sealed class Proof(World world, int nativeWidth)
     {
         int end = key.IndexOf("::", StringComparison.Ordinal);
         string type = end >= 0 ? key[..end] : key;
-        return type.Contains("<>c__DisplayClass", StringComparison.Ordinal) || type[(type.LastIndexOf('/') + 1)..].Contains('@');
+        if (World.GenericArgsAt(type) is >= 0 and int lt)
+            type = type[..lt];
+        string own = type[(type.LastIndexOf('/') + 1)..];
+        return own.StartsWith("<>c__DisplayClass", StringComparison.Ordinal) || own.Contains('@');
+    }
+
+    // A closure's constructor as the compilers write it: its base's (Object's,
+    // or F#'s FSharpFunc's) and stores of its arguments into its own fields,
+    // nothing else. An F# object expression (also named x@line) whose base
+    // does more isn't one.
+    readonly Dictionary<MethodRef, bool> _plainClosureCtor = new();
+    bool PlainClosureCtor(MethodRef ctor)
+    {
+        if (_plainClosureCtor.TryGetValue(ctor, out bool known))
+            return known;
+        Module m = ctor.M;
+        var md = m.R.GetMethodDefinition(ctor.H);
+        string own = m.TypeName(md.GetDeclaringType());
+        bool plain = md.RelativeVirtualAddress != 0;
+        var il = plain ? m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() : default;
+        while (plain && il.RemainingBytes > 0)
+        {
+            var code = (ILOpCode)il.ReadByte();
+            switch (code)
+            {
+                case ILOpCode.Nop or ILOpCode.Ret or ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3:
+                    break;
+                case ILOpCode.Ldarg_s:
+                    il.ReadByte();
+                    break;
+                case ILOpCode.Stfld:
+                    string f = FieldName(m, il.ReadInt32());
+                    plain = f.StartsWith(own + "::", StringComparison.Ordinal);
+                    break;
+                case ILOpCode.Call:
+                    string k = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key;
+                    plain = k is "System.Object::.ctor()Void" || k.StartsWith("Microsoft.FSharp.Core.FSharpFunc`2::.ctor()", StringComparison.Ordinal);
+                    break;
+                default:
+                    plain = false;
+                    break;
+            }
+        }
+        return _plainClosureCtor[ctor] = plain;
     }
 
     public static string FieldName(Module m, int token)
@@ -2811,7 +2852,15 @@ sealed class Proof(World world, int nativeWidth)
     // everything it calls is read; anything not read (no IL, a virtual
     // call, a call too deep) counts as yes.
     readonly Dictionary<MethodRef, bool> _writes = new();
+    // A throw partway leaves no method marked as being worked out: that
+    // mark means "writes nothing" to a later question.
     bool WritesMemory(MethodRef method, int depth = 0)
+    {
+        try { return WritesMemoryOf(method, depth); }
+        catch { _writing.Remove(method); throw; }
+    }
+
+    bool WritesMemoryOf(MethodRef method, int depth)
     {
         if (_writes.TryGetValue(method, out bool known))
             return known;
@@ -2880,7 +2929,8 @@ sealed class Proof(World world, int nativeWidth)
                         if (callee.Def is not null && RecordEquality(callee.Def) && (afterNull || !RecordFieldsWrite(callee.Def)))
                             continue;
                         // A lambda's closure and its delegate: no memory.
-                        if (code == ILOpCode.Newobj && (IsClosureType(callee.Key) || callee.Key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal)))
+                        if (code == ILOpCode.Newobj && (callee.Def is not null && IsClosureType(callee.Key) && PlainClosureCtor(callee.Def)
+                                                        || callee.Key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal)))
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
@@ -3062,8 +3112,11 @@ sealed class Proof(World world, int nativeWidth)
         {
             if (!line.StartsWith("(define-fun ", StringComparison.Ordinal))
             {
-                if (Mentions(line))
-                    throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + ")");
+                // A value made in the body (a contracted call's result, its
+                // memory after) is one per index, not one for all: only a
+                // nested quantifier's own variable may be declared here.
+                if (!System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
+                    throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + "): a call with a contract in its lambda?");
                 continue;
             }
             // (define-fun NAME (PARAMS) SORT BODY)
@@ -4502,7 +4555,7 @@ sealed class Proof(World world, int nativeWidth)
                     Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fn.Del.Fn)));
                     Next(); return;
                 }
-                if (IsClosureType(key))
+                if (IsClosureType(key) && callee.Def is not null && PlainClosureCtor(callee.Def))
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
@@ -4648,7 +4701,7 @@ sealed class Proof(World world, int nativeWidth)
                     if (code == ILOpCode.Stfld)
                     {
                         if (!clo.Fields.TryAdd(fieldName, cv))
-                            throw new Unsupported("a captured variable written after the lambda is made (" + fieldName + ")");
+                            throw new Unsupported("a captured variable written twice, or on two paths (" + fieldName + "): not modelled");
                     }
                     else
                         Push(clo.Fields.TryGetValue(fieldName, out Val got) ? got : throw new Unsupported("a captured variable read before it is set"));

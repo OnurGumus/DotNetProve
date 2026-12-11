@@ -1,3 +1,5 @@
+ok   Id (nint 64): proved
+FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
