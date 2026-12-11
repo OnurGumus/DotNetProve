@@ -3280,8 +3280,9 @@ sealed class Proof(World world, int nativeWidth)
         // A constructor checked where `new` calls it (NewObjectNeedsCheck)
         // isn't proved on its own; nor an F# union's own, which only its
         // cases' constructors call: the case made is checked.
-        // (A struct union's constructor isn't checked anywhere: its
-        // invariant is never taken on trust, StructUnion.)
+        // (A struct union's is left to be proved on its own, as any
+        // struct's; F# makes its cases with initobj and has none. Its
+        // invariant is never taken on trust: StructUnion.)
         if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method)
             && !IsValueType(method.M, method.M.R.GetTypeDefinition(method.M.R.GetMethodDefinition(method.H).GetDeclaringType())))
             return false;
