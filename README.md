@@ -57,14 +57,13 @@ or `dotnet run -c Release --project src/DotNetProve -- MySpecs.dll` with z3 on P
 [`examples/bank/Bank.fs`](examples/bank/Bank.fs) is about 140 lines of ordinary F#: accounts with a
 balance cap, a daily withdrawal limit and a freeze (the class invariant ties them together), a
 `transfer` that charges a fee to a third account, and a command union. All of it proves in under a
-second. Its report, abridged:
+second. Its report (counterexample cut short):
 
 ```text
-ok   transfer: proved (with the contracts of Bank/Account::Deposit, Bank/Account::Withdraw)
-ok   otherAccountsUntouched: proved (with the contracts of Bank::transfer)
-ok   frozenStays: proved (with the contracts of Bank::transfer, Bank/Account::Freeze)
-ok   enoughMeansDone: fails, as it must: returns false at Bank::enoughMeansDone when x = 8388610,
-     a = { balance = 8388610, ... }, ...
+ok   transfer (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Withdraw)
+ok   otherAccountsUntouched (nint 64): proved (with the contracts of Bank::transfer)
+ok   frozenStays (nint 64): proved (with the contracts of Bank::transfer, Bank/Account::Freeze)
+ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enoughMeansDone when x = 8388610 (0x800002), a = { balance = 8388610, ... }, ...
 ```
 
 `transfer`'s contract says where every cent goes; `enoughMeansDone` is a wrong belief about it

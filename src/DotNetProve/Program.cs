@@ -4529,6 +4529,7 @@ sealed class Proof(World world, int nativeWidth)
     // local's), every call's IL read. Anything not read counts as no.
     readonly Dictionary<MethodRef, bool> _onlyArgs = new();
     readonly HashSet<MethodRef> _onlyArgsWorking = new();
+    int _onlyArgsCut;
     bool ReachesOnlyArguments(MethodRef method, int depth = 0)
     {
         try { return ReachesOnlyArgumentsOf(method, depth); }
@@ -4539,11 +4540,16 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (_onlyArgs.TryGetValue(method, out bool known))
             return known;
+        // Too deep: no, but not kept (asked from nearer, it may be yes).
         if (depth > MaxDepth)
+        {
+            _onlyArgsCut++;
             return false;
+        }
         // Reached again (recursion): the most answer, as WritesMemory's least.
         if (!_onlyArgsWorking.Add(method))
             return true;
+        int cutBefore = _onlyArgsCut;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         bool only = md.RelativeVirtualAddress != 0;
@@ -4597,10 +4603,18 @@ sealed class Proof(World world, int nativeWidth)
                             || code == ILOpCode.Ldsfld && t is not null && Unchangeable(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
                         continue;
                     }
+                    // A pointer or native int read from a field may be the
+                    // address of anything.
+                    case ILOpCode.Ldfld or ILOpCode.Ldflda:
+                    {
+                        string t = FieldTypeOf(m, il.ReadInt32());
+                        only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr");
+                        continue;
+                    }
                     case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
-                        or ILOpCode.Calli or ILOpCode.Localloc
+                        or ILOpCode.Calli or ILOpCode.Localloc or ILOpCode.Jmp
                         // an object read through an address (a nint field's)
                         or ILOpCode.Ldind_ref or ILOpCode.Ldobj or ILOpCode.Refanyval or ILOpCode.Mkrefany
                         // a number made an address
@@ -4635,9 +4649,11 @@ sealed class Proof(World world, int nativeWidth)
                     case ILOpCode.Call or ILOpCode.Newobj:
                     {
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
-                            || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
-                            || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
+                        // The contract calls run nothing (a ForAll or Exists
+                        // runs its lambda: no); a delegate is made only, and
+                        // calling it is a callvirt to no IL.
+                        if ((callee.Key.StartsWith(ContractType, StringComparison.Ordinal) || callee.Key.StartsWith("Prove::", StringComparison.Ordinal))
+                                && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
@@ -4654,7 +4670,7 @@ sealed class Proof(World world, int nativeWidth)
             }
         }
         _onlyArgsWorking.Remove(method);
-        if (_onlyArgsWorking.Count == 0 || !only)
+        if ((_onlyArgsWorking.Count == 0 || !only) && _onlyArgsCut == cutBefore)
             _onlyArgs[method] = only;
         return only;
     }
