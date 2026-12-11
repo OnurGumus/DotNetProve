@@ -300,3 +300,13 @@ static class LeakyUnions
     [ProveFails("skipped: field _v of Leaky")]
     static bool OnlyOk(Leaky u) => u.Value is null or Ok;
 }
+
+// A boxed enum unboxes as its underlying type.
+enum Tint { Warm, Cold }
+union TintOrCash(Tint, Cash);
+
+static class EnumUnions
+{
+    [Prove]
+    static bool SameNumber(TintOrCash u) => u.Value is not Tint t || (int)u.Value == (int)t;
+}

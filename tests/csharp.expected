@@ -126,6 +126,8 @@ ok   .ctor (nint 64): proved
 ok   Reset (nint 64): proved
 ok   Of (nint 64): proved
 ok   IPositive.Get (nint 64): proved
+ok   .ctor (nint 64): proved (with the contracts of Setter::Set)
+ok   Set (nint 64): proved
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)
@@ -169,5 +171,6 @@ ok   Wrap (nint 64): proved
 ok   StillZero (nint 64): fails, as it must: returns false at Wrapping::StillZero
 ok   OuterHoldsBoxed (nint 64): proved
 ok   OnlyOk (nint 64): skipped, as it must: field _v of Leaky, of type Object
+ok   SameNumber (nint 64): proved
 ok   <Points>b__9_0 (nint 64): proved
 exit 0

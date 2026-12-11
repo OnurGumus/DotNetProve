@@ -172,3 +172,22 @@ public sealed record Ticket : TicketBase, IPositive
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(K > 0);
 }
+
+// A private method with a contract, made into a function, that the
+// constructor calls before the invariant holds: nothing is asked first.
+public sealed class Setter
+{
+    int _lo, _hi;
+    public Setter(int a, int b) { Contract.Requires(a < b); Set(a, b); }
+    void Set(int a, int b)
+    {
+        Contract.Requires(a < b);
+        Contract.Ensures(_lo == a && _hi == b);
+        _lo = a;
+        _hi = b;
+    }
+    public System.Action<int, int> Of => Set;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(_lo < _hi);
+}

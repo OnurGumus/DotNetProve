@@ -3544,18 +3544,19 @@ sealed class Proof(World world, int nativeWidth)
                 }
                 // Paths meet at a branch's target: `this` on the stack there
                 // isn't followed.
-                if (code is >= ILOpCode.Br_s and <= ILOpCode.Blt_un or ILOpCode.Leave or ILOpCode.Leave_s && stack.Contains(true))
+                // (A branch's own operands, a test of `this`, are consumed.)
+                if (code is >= ILOpCode.Br_s and <= ILOpCode.Blt_un or ILOpCode.Leave or ILOpCode.Leave_s)
                 {
-                    lets = true;
+                    PopN(StackEffect(code).Pops);
+                    lets = stack.Contains(true);
+                    il.Offset += OperandSize(code);
                     continue;
                 }
                 var (pops, pushes) = StackEffect(code);
                 bool popped = PopN(pops);
                 // Stored (a local, an argument, a static, an array, memory)
                 // or returned: kept where it isn't followed.
-                if (popped && code is not (ILOpCode.Pop or ILOpCode.Ret or ILOpCode.Ldfld or ILOpCode.Ldflda
-                    or ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s
-                    or ILOpCode.Beq or ILOpCode.Beq_s or ILOpCode.Bne_un or ILOpCode.Bne_un_s or ILOpCode.Ceq or ILOpCode.Cgt_un))
+                if (popped && code is not (ILOpCode.Pop or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Ceq or ILOpCode.Cgt_un))
                 {
                     lets = true;
                     continue;
@@ -5671,8 +5672,13 @@ sealed class Proof(World world, int nativeWidth)
                 // One that keeps its type's invariant: the object must hold it
                 // when called (a constructor's is new), and holds it after.
                 bool keeps = KeepsInvariant(callee.Def, out MethodRef invariant);
+                // A private one that may run on an object not finished
+                // (RunsFinished: its constructors reach it) needs nothing
+                // first; its proof shows it keeps the invariant if it held.
+                bool unfinished = keeps && IsPrivate(callee.Def) && !RunsFinished(callee.Def);
+                Cond heldBefore = unfinished ? RunInvariant(invariant, cargs[0], Cond.True, st.Mem, null, pass.CallSite) : Cond.True;
                 Cond entry = st.Path;
-                if (keeps && !IsCtor(callee.Def))
+                if (keeps && !unfinished && !IsCtor(callee.Def))
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
                         $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
                         pass.CallSiteMethod, pass.CallSitePc);
@@ -5691,8 +5697,10 @@ sealed class Proof(World world, int nativeWidth)
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? Havoc(mem0) : mem0, pass); }
                 finally { _quiet--; }
-                if (keeps)
+                if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                else if (unfinished)
+                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), RunInvariant(invariant, cargs[0], Cond.True, r.Mem, null, pass.CallSite))) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).
@@ -6247,8 +6255,14 @@ sealed class Proof(World world, int nativeWidth)
                     // One of an open type (an interface's) may hold the target.
                     if (boxed != target && !_regions[boxAt.Mem].Exact)
                         throw new Unsupported($"unboxing {_regions[boxAt.Mem].Name}, which may be a {TypeShort(target)}, as one");
-                    if (boxed != target)
+                    // An enum and its underlying type (or another enum of it)
+                    // unbox as each other; other numbers aren't decided here.
+                    string Underlying(string t) => world.Enums.TryGetValue(t, out string u) ? Primitive(u) : Primitive(t);
+                    bool Number(string t) => world.Enums.ContainsKey(t) || t.StartsWith("System.", StringComparison.Ordinal) && !t[7..].Contains('.');
+                    if (boxed != target && Underlying(boxed) != Underlying(target))
                     {
+                        if (Number(boxed) && Number(target))
+                            throw new Unsupported($"unboxing {TypeShort(boxed)} as {TypeShort(target)}");
                         Oblige(st, Cond.False, $"unboxes {TypeShort(boxed)} as {TypeShort(target)}", method, pc);
                         return;
                     }
