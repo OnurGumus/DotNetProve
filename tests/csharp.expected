@@ -36,6 +36,10 @@ ok   HitKept (nint 64): fails, as it must: returns false at Objects::HitKept whe
 ok   Weigh (nint 64): proved
 ok   WeighKeepsLink (nint 64): proved (with the contracts of Objects::Weigh)
 ok   CountedNullTest (nint 64): fails, as it must: skipped: the static constructor of Counted
+ok   SameWrap (nint 64): fails, as it must: skipped: IL Ldtoken in Wrap::get_EqualityContract (when b is a)
+ok   SameKeepsClicks (nint 64): fails, as it must: returns false at Objects::SameKeepsClicks when a = { X = Clicker#1 }, Clicker#1 = { N = 0 } (when b is a)
+ok   NamedLikeOperator (nint 64): proved
+ok   HiddenIsNotTheInterfaces (nint 64): proved
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

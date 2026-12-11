@@ -12,6 +12,38 @@ public sealed record Basket(int Total, bool Coupon);
 // null test, which writes nothing.
 public sealed record Parcel(Link Item);
 
+// A field whose Equals writes: a record's == of two non-null ones runs it.
+public sealed class Clicker
+{
+    public int N;
+    public override bool Equals(object o) { N++; return false; }
+    public override int GetHashCode() => 0;
+}
+
+public sealed record Wrap(Clicker X);
+
+// A record named like its operator: `!=` is still not `==`.
+public sealed record op_EqualityRecord(int X);
+
+// The interface reaches GetBase.Get: GetHider's protected `new virtual`
+// method implements nothing.
+internal interface IGet
+{
+    int Get();
+}
+
+public class GetBase : IGet
+{
+    internal GetBase() { }
+    public virtual int Get() => 1;
+}
+
+internal class GetHider : GetBase, IGet
+{
+    internal GetHider() { }
+    protected new virtual int Get() => 2;
+}
+
 // A record with a static constructor, which runs before its == and may
 // throw: not taken as a null test.
 public sealed record Counted(int X)
@@ -381,4 +413,29 @@ public static class Objects
 
     [ProveFails("skipped: the static constructor of Counted")]
     static bool CountedNullTest(Counted c) => (c == null) == (c is null);
+
+    // `a == (c ? null : b)`: null only on one way to the call. Its own
+    // proof stops at the record's EqualityContract (typeof).
+    [ProveFails("skipped: IL Ldtoken")]
+    static bool SameWrap(Wrap a, Wrap b, bool c)
+    {
+        Contract.Requires(a != null && b != null);
+        return a == (c ? null : b);
+    }
+
+    [ProveFails("returns false")]
+    static bool SameKeepsClicks(Wrap a, Wrap b)
+    {
+        if (a == null || b == null || a.X is not { } x || b.X == null)
+            return true;
+        int n = x.N;
+        SameWrap(a, b, false);
+        return x.N == n;
+    }
+
+    [Prove]
+    static bool NamedLikeOperator(op_EqualityRecord r) => (r != null) == (r is not null);
+
+    [Prove]
+    static bool HiddenIsNotTheInterfaces() => ((IGet)new GetHider()).Get() == 1;
 }
