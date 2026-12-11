@@ -1509,6 +1509,9 @@ sealed class Proof(World world, int nativeWidth)
         if (chain[^1] == declared)
         {
             Callee current = callee;
+            // Below a `new virtual` method only an explicit .override of
+            // the slot (IL can name it; C# can't) still takes it over.
+            bool hidden = false;
             for (int i = chain.Count - 2; i >= 0; i--)
             {
                 if (!world.Types.TryGetValue(chain[i], out var d) || d is not var (dm, dh))
@@ -1521,13 +1524,16 @@ sealed class Proof(World world, int nativeWidth)
                     if (world.Resolve(dm, impl.MethodDeclaration).Key == current.Key)
                         next = world.Resolve(dm, impl.MethodBody) with { MethodArgs = callee.MethodArgs };
                 }
-                if (next is null && world.ByKey(World.Key(chain[i], name, callee.Sig)) is { } own)
+                if (next is null && !hidden && world.ByKey(World.Key(chain[i], name, callee.Sig)) is { } own)
                 {
                     var attrs = own.M.R.GetMethodDefinition(own.H).Attributes;
                     if ((attrs & MethodAttributes.Virtual) == 0)
                         continue;
                     if ((attrs & MethodAttributes.NewSlot) != 0)
-                        break;
+                    {
+                        hidden = true;
+                        continue;
+                    }
                     next = new(own, own.Key, [], callee.MethodArgs, callee.Sig, true);
                 }
                 if (next is not null)
@@ -4250,9 +4256,10 @@ sealed class Proof(World world, int nativeWidth)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
             parts.Add($"{name[3..]} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
         }
-        // A spec without inputs: nothing to show (Z3's model then names only
-        // the prover's own functions).
-        return string.Join(", ", parts);
+        // Nothing shown: a spec without inputs gets no text (Z3's model then
+        // names only the prover's own functions); one with inputs of a kind
+        // not shown here gets the model as Z3 wrote it.
+        return parts.Count > 0 ? string.Join(", ", parts) : model.Contains("in_") ? model.Trim() : "";
     }
 
     // A span input's k-th byte as SMT: in its own memory, or from its start
