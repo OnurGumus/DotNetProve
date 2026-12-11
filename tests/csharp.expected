@@ -25,7 +25,7 @@ ok   NotACar (nint 64): fails, as it must: skipped: a type test (Car) of in_v, w
 ok   NextIsNotASquare (nint 64): proved
 ok   Same (nint 64): proved
 ok   SameOfNew (nint 64): proved (with the contracts of Objects::Same)
-ok   SameOfNewWrong (nint 64): fails, as it must: returns false at Objects::SameOfNewWrong
+ok   SameOfNewWrong (nint 64): fails, as it must: returns false at Objects::SameOfNewWrong when Link#1 = { Value = 1, Next = null }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

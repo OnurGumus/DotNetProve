@@ -252,7 +252,7 @@ foreach (var d in done)
     bool ok = d.MustFail
         ? d.Reason is { } why && why.StartsWith("skipped: ", StringComparison.Ordinal)
           ? d.Result.StartsWith("skipped: ", StringComparison.Ordinal)
-            && why["skipped: ".Length..].Split('|').Any(r => r.Trim().Length > 0 && d.Result.Contains(r))
+            && why["skipped: ".Length..].Split('|').Select(r => r.Trim()).Any(r => r.Length > 0 && d.Result.Contains(r))
           : (d.Refuted || d.Reason is not null && d.Result.StartsWith("relies on")) && !d.Result.Contains("z3 says unknown")
             && (d.Reason is null || d.Result.Split("\n       ").All(p => d.Reason.Split('|').Any(p.Contains)))
         : d.Result.StartsWith("proved");
@@ -1404,24 +1404,30 @@ sealed class Proof(World world, int nativeWidth)
             return true;
         if (depth > 32)
             return null;
+        // Unknown (a type not read on the way) only if nothing else says yes.
+        bool unknown = false;
         for (string t = type; t is not null;)
         {
             if (t == of)
                 return true;
             if (!world.Types.TryGetValue(t.IndexOf('<') is >= 0 and int lt ? t[..lt] : t, out var d) || d is not var (dm, dh))
-                return null;
+            {
+                unknown = true;
+                break;
+            }
             var td = dm.R.GetTypeDefinition(dh);
             foreach (var ih in td.GetInterfaceImplementations())
             {
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
-                if (name == of)
+                bool? one = name == of ? true : IsA(name, of, depth + 1);
+                if (one == true)
                     return true;
-                if (IsA(name, of, depth + 1) is not false)
-                    return IsA(name, of, depth + 1);
+                if (one is null)
+                    unknown = true;
             }
             t = td.BaseType.IsNil ? null : dm.TypeName(td.BaseType);
         }
-        return false;
+        return unknown ? null : false;
     }
 
     // The types an object declared as `type` can be, when every one is
@@ -1435,18 +1441,23 @@ sealed class Proof(World world, int nativeWidth)
         var td = m.R.GetTypeDefinition(h);
         if ((td.Attributes & TypeAttributes.Sealed) != 0)
             return [type];
-        if (td.GetGenericParameters().Count > 0 || !Closed(m, td))
+        if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
             return null;
         var list = new List<string>();
-        foreach (var th in m.R.TypeDefinitions)
+        // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
+        // which FriendsRead found among those read.
+        foreach (Module mm in world.Modules)
+        foreach (var th in mm.R.TypeDefinitions)
         {
-            var t = m.R.GetTypeDefinition(th);
+            if (mm == m && th == h)
+                continue;
+            var t = mm.R.GetTypeDefinition(th);
             if ((t.Attributes & TypeAttributes.Interface) != 0 || t.BaseType.IsNil)
                 continue;
-            string name = m.TypeName(th);
+            string name = mm.TypeName(th);
             // A struct that implements it is one too, boxed: not laid out
             // as the hierarchy's classes are.
-            if (IsValueType(m, t))
+            if (IsValueType(mm, t))
             {
                 if (IsA(name, type) == true)
                     return null;
@@ -1454,11 +1465,11 @@ sealed class Proof(World world, int nativeWidth)
             }
             // A class whose bases leave the assemblies read derives from a
             // type of another assembly, so not from this closed one.
-            if (th == h || IsA(name, type) != true)
+            if (IsA(name, type) != true)
                 continue;
             // Each class of it closed too: one another assembly can derive
             // from opens the whole hierarchy.
-            if (t.GetGenericParameters().Count > 0 || (t.Attributes & TypeAttributes.Sealed) == 0 && !Closed(m, t))
+            if (t.GetGenericParameters().Count > 0 || (t.Attributes & TypeAttributes.Sealed) == 0 && !(Closed(mm, t) && FriendsRead(mm)))
                 return null;
             if ((t.Attributes & TypeAttributes.Abstract) == 0)
                 list.Add(name);
@@ -1466,6 +1477,35 @@ sealed class Proof(World world, int nativeWidth)
         if ((td.Attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) == 0)
             list.Insert(0, type);
         return list;
+    }
+
+    // Are all the assemblies this one shows its internals to
+    // ([InternalsVisibleTo]) among those read? One that isn't could derive
+    // from its internal types or call its internal constructors.
+    readonly Dictionary<Module, bool> _friendsRead = new();
+    bool FriendsRead(Module m)
+    {
+        if (_friendsRead.TryGetValue(m, out bool known))
+            return known;
+        bool all = true;
+        foreach (var ca in m.R.GetAssemblyDefinition().GetCustomAttributes())
+        {
+            var a = m.R.GetCustomAttribute(ca);
+            string attr = a.Constructor.Kind switch
+            {
+                HandleKind.MemberReference => m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent),
+                HandleKind.MethodDefinition => m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType()),
+                _ => null,
+            };
+            if (attr != "System.Runtime.CompilerServices.InternalsVisibleToAttribute")
+                continue;
+            var blob = m.R.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            string friend = blob.ReadSerializedString()?.Split(',')[0].Trim();
+            if (!world.Modules.Any(x => x.R.IsAssembly && x.R.GetString(x.R.GetAssemblyDefinition().Name) == friend))
+                all = false;
+        }
+        return _friendsRead[m] = all;
     }
 
     static bool Closed(Module m, TypeDefinition td)
@@ -2157,7 +2197,7 @@ sealed class Proof(World world, int nativeWidth)
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = callee.Def is null || callee.TypeArgs.Length > 0
+                        writes = callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1));
                         continue;
                     }
@@ -4250,6 +4290,11 @@ sealed class Proof(World world, int nativeWidth)
             Layout l = _regions[region].Fields;
             parts.Add($"{name[3..]} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
         }
+        // No input to show: the objects the proof met anyway (a contract's
+        // result, a static's), as they were.
+        if (parts.Count == 0)
+            foreach (int k in _shownObjects)
+                _mentioned.Add(k);
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
         while (_mentioned.FirstOrDefault(k => !described.Contains(k) && _poolMem.ContainsKey(k), -1) is int obj and >= 0)
