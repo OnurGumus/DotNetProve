@@ -101,6 +101,7 @@ let apply (acc: Account) (cmd: Command) =
     Contract.Requires(not (isNull (box acc)) && not (isNull (box cmd)))
     Contract.Ensures(not (Contract.OldValue(acc.Frozen)) || acc.Balance = Contract.OldValue(acc.Balance))
     Contract.Ensures(acc.Balance >= 0L)
+    Contract.Ensures(Contract.Result<bool>() || acc.Balance = Contract.OldValue(acc.Balance) && acc.Frozen = Contract.OldValue(acc.Frozen))
     match cmd with
     | Pay amount when acc.CanDeposit amount -> acc.Deposit amount; true
     | Collect amount when acc.CanWithdraw amount -> acc.Withdraw amount; true

@@ -4529,7 +4529,7 @@ sealed class Proof(World world, int nativeWidth)
     // local's), every call's IL read. Anything not read counts as no.
     readonly Dictionary<MethodRef, bool> _onlyArgs = new();
     readonly HashSet<MethodRef> _onlyArgsWorking = new();
-    int _onlyArgsCut;
+    int _onlyArgsCut, _onlyArgsRecursed;
     bool ReachesOnlyArguments(MethodRef method, int depth = 0)
     {
         try { return ReachesOnlyArgumentsOf(method, depth); }
@@ -4548,11 +4548,15 @@ sealed class Proof(World world, int nativeWidth)
         }
         // Reached again (recursion): the most answer, as WritesMemory's least.
         if (!_onlyArgsWorking.Add(method))
+        {
+            _onlyArgsRecursed++;
             return true;
-        int cutBefore = _onlyArgsCut;
+        }
+        int cutBefore = _onlyArgsCut, recursedBefore = _onlyArgsRecursed;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
-        bool only = md.RelativeVirtualAddress != 0;
+        // An [Intrinsic]'s IL isn't what runs (Interlocked's calls itself).
+        bool only = md.RelativeVirtualAddress != 0 && !m.HasAttribute(method.H, "IntrinsicAttribute");
         // A static constructor keeps its own type's statics (it runs once,
         // before they are read): it may store them and read them back.
         bool cctor = m.R.GetString(md.Name) == ".cctor";
@@ -4632,6 +4636,7 @@ sealed class Proof(World world, int nativeWidth)
                         or ILOpCode.Stelem or ILOpCode.Stelem_ref
                         // an object read through an address (a nint field's)
                         or ILOpCode.Ldind_ref or ILOpCode.Ldobj or ILOpCode.Refanyval or ILOpCode.Mkrefany
+                        or ILOpCode.Ldind_i or ILOpCode.Ldelem_i
                         // a number made an address
                         or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
                         or ILOpCode.Conv_ovf_i_un or ILOpCode.Conv_ovf_u_un:
@@ -4687,7 +4692,9 @@ sealed class Proof(World world, int nativeWidth)
             }
         }
         _onlyArgsWorking.Remove(method);
-        if ((_onlyArgsWorking.Count == 0 || !only) && _onlyArgsCut == cutBefore)
+        // Kept when it didn't hang on a guess (a recursion's yes) or the
+        // depth limit's no.
+        if ((_onlyArgsWorking.Count == 0 || !only || _onlyArgsRecursed == recursedBefore) && _onlyArgsCut == cutBefore)
             _onlyArgs[method] = only;
         return only;
     }
