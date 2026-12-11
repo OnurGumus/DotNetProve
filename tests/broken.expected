@@ -2,8 +2,11 @@ ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
 FAIL Backwards (nint 64): calls Contract.ForAll with fromInclusive > toExclusive, which throws at QuantifierTraps::Backwards IL_0037 when a = 0 items []
-       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 1879048192 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 6 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL Bump (nint 64): skipped: a contract block that sets a captured variable (IL_003e): for a value from before the body, use Contract.OldValue
+FAIL StillZero (nint 64): skipped: a call on something not an object
+FAIL Make (nint 64): skipped: a value of type Object
+ok   Unchanged (nint 64): fails, as it must: returns false at Writers::Unchanged when a = 1 items [00 00 00 00]
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }
 FAIL set_Hi (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Hi when value = 536870910 (0x1FFFFFFE), this = { Lo = 536870912, Hi = 2080374782 }
@@ -11,4 +14,12 @@ FAIL CreateUnchecked (nint 64): new Interval breaks its invariant (IL_0011) at I
 ok   .ctor (nint 64): proved
 FAIL <Clone>$ (nint 64): breaks the invariant of Counter (IL_000c) at Counter::<Clone>$ when this = { N = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Outer (IL_0011) at Outer::.ctor when x = 1 (0x1), y = 0 (0x0), this = { a = 0, b = 0 }
+ok   .ctor (nint 64): proved
+FAIL Drain (nint 64): the Gauge it returns breaks its invariant (IL_000c) at Gauge::Drain when g = { N = 0 }
+ok   .ctor (nint 64): proved
+ok   Log (nint 64): proved
+FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
+ok   .ctor (nint 64): proved
+FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
+FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 exit 1

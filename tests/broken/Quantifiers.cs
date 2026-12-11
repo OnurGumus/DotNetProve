@@ -45,3 +45,34 @@ public static class QuantifierTraps
         a[0]++;
     }
 }
+
+// A local function that changes a captured variable, called through its
+// contract on the lambda's closure: refused, today already where the call
+// is made on the closure (a call on something not an object). Invoke's own
+// refusal of closures passed to a contracted call can't be reached yet: a
+// delegate can't be an argument.
+public static class ClosureWrites
+{
+    [Prove]
+    public static bool StillZero()
+    {
+        int count = 0;
+        void Inc() { Contract.Ensures(true); count++; }
+        Inc();
+        return Contract.ForAll(0, 1, i => count == 0);
+    }
+}
+
+// A class whose constructor looks like a delegate's (Object, IntPtr) but
+// writes memory: a contracted call making one writes memory too (Make
+// itself is skipped: an object argument isn't modelled).
+public sealed class Writer
+{
+    public Writer(object o, System.IntPtr p) { if (o is int[] a && a.Length > 0) a[0] = 1; }
+}
+public static class Writers
+{
+    public static void Make(int[] a) { Contract.Requires(a != null); new Writer(a, default); }
+    [ProveFails("returns false")]
+    static bool Unchanged(int[] a) { Prove.Assume(a != null && a.Length > 0 && a[0] == 0); Make(a); return a[0] == 0; }
+}

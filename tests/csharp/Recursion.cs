@@ -69,3 +69,18 @@ public static class Recursion
 
     [Prove] static bool UsesSum(int k) { Prove.Assume(k >= 0 && k <= 1000); return Sum(k) == k * (k + 1) / 2; }
 }
+
+// Its only contract is its type's invariant (it writes memory): its measure
+// still counts.
+public sealed class Shrinker
+{
+    public int N { get; private set; }
+    public Shrinker() { N = 0; }
+    public void Shrink(int n)
+    {
+        Prove.Decreases(n);
+        if (n > 0) { N = N; Shrink(n - 1); }
+    }
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(N >= 0);
+}
