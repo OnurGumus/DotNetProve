@@ -8,6 +8,22 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   First (nint 64): proved
+ok   Zero (nint 64): proved
+ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)
+ok   AfterZeroAt (nint 64): proved (with the contracts of ForAllBasics::Zero)
+ok   Max0 (nint 64): proved
+ok   Max1 (nint 64): fails, as it must: breaks its Ensures (IL_0057) at ForAllBasics::Max1 when k = 0 (0x0), a = 3 items [64 00 00 00 00 00 00 00 65 00 00 80]
+ok   Find (nint 64): proved
+ok   Bad (nint 64): fails, as it must: breaks the Requires of ForAllBasics::First at ForAllBasics::Bad IL_0011 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
+ok   NotAll (nint 64): fails, as it must: breaks its Ensures (IL_004e) at ForAllBasics::NotAll when a = 3 items [01 01 01 01 00 01 08 01 40 01 08 02]
+ok   Clear (nint 64): proved (with the contracts of ForAllRecursion::Clear)
+ok   ClearFirst (nint 64): fails, as it must: breaks its Ensures (IL_005a) at ForAllRecursion::ClearFirst when from = 33554430 (0x1FFFFFE), a = 33554431 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   AllNonNeg (nint 64): proved (with the contracts of ForAllRecursion::AllNonNeg)
+ok   ClearAll (nint 64): proved (with the contracts of ForAllRecursion::Clear)
+ok   Min (nint 64): proved
+ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 2 items [00 00 00 00 01 00 00 00]
+ok   Sorted (nint 64): proved (with the contracts of ForAllSorted::Sorted)
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

@@ -64,7 +64,8 @@
 // anything (but what its Ensures say), unless its IL and everything it
 // calls write none. Contract.Assert is checked, Assume assumed; object
 // invariants ([ContractInvariantMethod] + Contract.Invariant) as InvariantOf
-// says; ForAll and the rest are refused.
+// says; Contract.ForAll and Exists (over an int range) as ForAll says;
+// the rest are refused.
 //
 // So a contract replaces a method's body for everything that calls it:
 // adding one to a zerocore method that proofs already call (through
@@ -701,7 +702,8 @@ sealed class World
         // A member of a generic type instance (Span`1<Byte>): the key names
         // the generic type, as its definition does.
         string[] typeArgs = [];
-        if (type.IndexOf('<') is >= 0 and int lt)
+        // (Only a '<' after the arity, `1: C# names its closures <>c__...)
+        if (GenericArgsAt(type) is >= 0 and int lt)
         {
             typeArgs = SplitArgs(type[(lt + 1)..^1]);
             type = type[..lt];
@@ -712,6 +714,19 @@ sealed class World
         if (_ambiguous.Contains(key))
             throw new Unsupported("a call to " + key + ", which more than one assembly defines");
         return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance);
+    }
+
+    // Where a generic instance's arguments start: the '<' after `N.
+    public static int GenericArgsAt(string type)
+    {
+        for (int i = type.IndexOf('`'); i >= 0; i = type.IndexOf('`', i + 1))
+        {
+            int j = i + 1;
+            while (j < type.Length && char.IsDigit(type[j])) j++;
+            if (j > i + 1 && j < type.Length && type[j] == '<')
+                return j;
+        }
+        return -1;
     }
 
     // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
@@ -740,7 +755,7 @@ sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] Meth
 //
 // A span, a ref or a span held by address (the receiver of a span's own
 // member) has Width 0 and its parts in Span, Ref or Held.
-sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null)
+sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null)
 {
     // An array or object reference: when it is null (Null; none: never).
     // The null literal itself is a Val of its own, Smt "null".
@@ -751,6 +766,18 @@ sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span 
 // A span: a region of memory, where it starts in it (bytes, 64 bits), its
 // length (elements, 32 bits) and the size of an element.
 sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes);
+
+// The object C# makes for a lambda's captured variables, kept as its
+// values, not in memory: each field is written once, where the method
+// starts, and only read after (a second write is refused).
+sealed class Closure
+{
+    public readonly Dictionary<string, Val> Fields = new();
+}
+
+// A delegate (a lambda): the method it calls and its target (the closure
+// object; null for a static method). ldftn's pointer is one without target.
+sealed record DelegateV(Val Target, MethodRef Fn);
 
 // A ref (managed pointer): a region and a byte offset in it (64 bits).
 sealed record RefV(int Mem, Val Offset);
@@ -806,6 +833,35 @@ sealed record Layout(string Type, int Size, bool IsValueType, List<(string Name,
 sealed class Smt
 {
     public readonly StringBuilder Defs = new();
+    // Each ForAll/Exists: its name, variable, bounds. QuantifierHints gives
+    // each one's instances at every witness and every bound: facts that
+    // are true whatever the quantifier's value (an instance of a forall
+    // that holds), which Z3 doesn't always find by itself.
+    public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
+    public string QuantifierHints()
+    {
+        var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" }).Distinct().ToList();
+        var sb = new StringBuilder();
+        foreach (var x in Quantifiers)
+        {
+            sb.Append($"(declare-const w_{x.Q} (_ BitVec 32))\n");
+            sb.Append(x.Exists
+                ? $"(assert (=> {x.Name} (each_{x.Q} w_{x.Q})))\n"
+                : $"(assert (=> (not {x.Name}) (not (each_{x.Q} w_{x.Q}))))\n");
+        }
+        foreach (var x in Quantifiers)
+            foreach (string t in points)
+                sb.Append(x.Exists
+                    ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {t}))))\n"
+                    : $"(assert (=> {x.Name} (each_{x.Q} {t})))\n");
+        return sb.ToString();
+    }
+    // ackermannize_bv gives up (unknown) past 1000 lemmas: a ForAll's
+    // instances read memory at many indices, each read one more.
+    public string CheckSat => "(check-sat-using (then simplify (using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat))";
+    // A quantifier inside another's body: no Boolean stands for it, so the
+    // quantifier-free first round can't be asked.
+    public bool Nested;
     int _next;
 
     public static ulong Mask(int w) => w >= 64 ? ulong.MaxValue : (1UL << w) - 1;
@@ -2070,6 +2126,15 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // "Type::field" for a field token, defined here or referenced.
+    // The class C# makes for a lambda's captured variables (<>c__DisplayClass),
+    // or F# for a lambda (first@6: no name of the user's has an @).
+    static bool IsClosureType(string key)
+    {
+        int end = key.IndexOf("::", StringComparison.Ordinal);
+        string type = end >= 0 ? key[..end] : key;
+        return type.Contains("<>c__DisplayClass", StringComparison.Ordinal) || type[(type.LastIndexOf('/') + 1)..].Contains('@');
+    }
+
     public static string FieldName(Module m, int token)
     {
         var h = MetadataTokens.EntityHandle(token);
@@ -2390,7 +2455,7 @@ sealed class Proof(World world, int nativeWidth)
         if (!pass.After)
         {
             foreach (var (from, to, clear) in parts.Before)
-                if (st.Pc == from)
+                if (st.Pc == Math.Max(from, ClosureSetupEnd(method)))
                 {
                     st.Pc = to;
                     if (clear)
@@ -2400,7 +2465,7 @@ sealed class Proof(World world, int nativeWidth)
             return false;
         }
         foreach (var (from, to, oldAt) in parts.After)
-            if (st.Pc == from)
+            if (st.Pc == Math.Max(from, ClosureSetupEnd(method)))
             {
                 st.Pc = to;
                 if (oldAt >= 0)
@@ -2409,6 +2474,49 @@ sealed class Proof(World world, int nativeWidth)
                 return true;
             }
         return false;
+    }
+
+    // Where the closure C# makes first thing (newobj, stloc, then ldloc,
+    // ldarg, stfld for each captured argument) ends: 0 for none. Every pass
+    // runs it, whichever statement it skips.
+    readonly Dictionary<MethodRef, int> _closureSetup = new();
+    int ClosureSetupEnd(MethodRef method)
+    {
+        if (_closureSetup.TryGetValue(method, out int known))
+            return known;
+        Module m = method.M;
+        var il = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader();
+        int end = 0;
+        if (il.RemainingBytes > 5 && il.ReadByte() == (byte)ILOpCode.Newobj
+            && IsClosureType(world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key))
+        {
+            static bool Local(ref BlobReader r, bool store)
+            {
+                int op = r.ReadByte();
+                if (op is >= 0x06 and <= 0x09 && !store || op is >= 0x0a and <= 0x0d && store) return true;  // ldloc.n / stloc.n
+                if (op == (store ? 0x13 : 0x11)) { r.ReadByte(); return true; }                         // stloc.s / ldloc.s
+                return false;
+            }
+            if (Local(ref il, store: true))
+            {
+                end = il.Offset;
+                while (il.RemainingBytes > 0)
+                {
+                    var r = il;
+                    if (!Local(ref r, store: false))
+                        break;
+                    int op = r.ReadByte();
+                    if (op is >= 0x02 and <= 0x05) { }                     // ldarg.n
+                    else if (op == 0x0e) r.ReadByte();                     // ldarg.s
+                    else break;
+                    if (r.ReadByte() != (byte)ILOpCode.Stfld || !IsClosureType(FieldName(m, r.ReadInt32())))
+                        break;
+                    il = r;
+                    end = il.Offset;
+                }
+            }
+        }
+        return _closureSetup[method] = end;
     }
 
     (List<(int From, int To, bool Clear)> Before, List<(int From, int To, int OldAt)> After, string Problem) ContractParts(MethodRef method)
@@ -2436,6 +2544,7 @@ sealed class Proof(World world, int nativeWidth)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
                 int[] targets = [];
+                bool closureField = false;
                 string contract = null;
                 var emit = EmitCodes[unchecked((short)op)];
                 int pops = Count(emit.StackBehaviourPop.ToString(), "Pop"), pushes = Count(emit.StackBehaviourPush.ToString(), "Push");
@@ -2474,6 +2583,8 @@ sealed class Proof(World world, int nativeWidth)
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     targets = [il.Offset + delta];
                 }
+                else if (code == ILOpCode.Stfld)
+                    closureField = IsClosureType(FieldName(m, il.ReadInt32()));
                 else
                     il.Offset += OperandSize(code);
                 if (pops < 0 || pushes < 0)
@@ -2481,7 +2592,11 @@ sealed class Proof(World world, int nativeWidth)
                 // A statement among the contract calls runs on one side of the
                 // body only (or, skipped, on neither): one that writes memory
                 // isn't modeled.
-                if (code is ILOpCode.Stfld or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Initobj or ILOpCode.Cpobj
+                // But the closure C# makes for a lambda (Contract.ForAll's),
+                // which it fills with the captured arguments first thing.
+                if (code == ILOpCode.Stfld && closureField)
+                    closureField = false;
+                else if (code is ILOpCode.Stfld or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Initobj or ILOpCode.Cpobj
                     or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Starg or ILOpCode.Starg_s
                     or >= ILOpCode.Stind_ref and <= ILOpCode.Stind_r8 or ILOpCode.Stind_i
                     or >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_ref or ILOpCode.Stelem)
@@ -2499,6 +2614,8 @@ sealed class Proof(World world, int nativeWidth)
         {
             var reads = new List<(int At, int Local)>();
             var stores = new List<(int At, int Local)>();
+            var closureLocals = new HashSet<int>();
+            bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             while (il.RemainingBytes > 0)
             {
@@ -2507,6 +2624,16 @@ sealed class Proof(World world, int nativeWidth)
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
+                // A lambda's closure: made once, at the start, and read by
+                // the body too; not a value the block computes.
+                bool wasAfterClosure = afterClosure;
+                afterClosure = false;
+                if (code == ILOpCode.Newobj)
+                {
+                    var made = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                    afterClosure = IsClosureType(made.Key);
+                    continue;
+                }
                 int? local = code switch
                 {
                     >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => code - ILOpCode.Ldloc_0,
@@ -2515,8 +2642,10 @@ sealed class Proof(World world, int nativeWidth)
                     ILOpCode.Ldloc or ILOpCode.Ldloca or ILOpCode.Stloc => il.ReadUInt16(),
                     _ => null,
                 };
-                if (local is int l)
-                    (code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc ? stores : reads).Add((at, l));
+                if (local is int l && wasAfterClosure && code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)
+                    closureLocals.Add(l);
+                else if (local is int l2)
+                    (code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc ? stores : reads).Add((at, l2));
                 else if (code == ILOpCode.Switch)
                 {
                     int count = (int)il.ReadUInt32();
@@ -2688,10 +2817,12 @@ sealed class Proof(World world, int nativeWidth)
             return known;
         if (depth > MaxDepth)
             return true;
-        // Reached again while working it out (recursion): say yes, and keep
-        // no answer worked out from that guess.
+        // Reached again while working it out (recursion): no write of its
+        // own, the least answer (a cycle of calls writes nothing that its
+        // other instructions don't). Only the first method's answer is kept
+        // from that guess (see below): the ones on the cycle depend on it.
         if (!_writing.Add(method))
-            return true;
+            return false;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         bool writes = md.RelativeVirtualAddress == 0;
@@ -2721,9 +2852,14 @@ sealed class Proof(World world, int nativeWidth)
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Stelem or ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
                         or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 or ILOpCode.Stelem_r4 or ILOpCode.Stelem_r8
-                        or ILOpCode.Stelem_ref or ILOpCode.Stfld or ILOpCode.Calli
+                        or ILOpCode.Stelem_ref or ILOpCode.Calli
                         or ILOpCode.Initobj or ILOpCode.Cpobj:
                         writes = true;
+                        continue;
+                    // A lambda's closure is no memory (Closure): filling it
+                    // writes nothing anyone else sees.
+                    case ILOpCode.Stfld:
+                        writes = !IsClosureType(FieldName(m, il.ReadInt32()));
                         continue;
                     case ILOpCode.Callvirt:
                     {
@@ -2742,6 +2878,9 @@ sealed class Proof(World world, int nativeWidth)
                         // one else's, and maybe statics: followed like a call.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                         if (callee.Def is not null && RecordEquality(callee.Def) && (afterNull || !RecordFieldsWrite(callee.Def)))
+                            continue;
+                        // A lambda's closure and its delegate: no memory.
+                        if (code == ILOpCode.Newobj && (IsClosureType(callee.Key) || callee.Key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal)))
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
@@ -2829,6 +2968,124 @@ sealed class Proof(World world, int nativeWidth)
     // failure, reported as any throw.
     bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd;
 
+    // Contract.ForAll(lo, hi, i => p(i)): the lambda's body is run once, on a
+    // fresh index q, giving p(q) as definitions that mention q. Those (and
+    // only those) are written again as functions of q, so the result is a
+    // real quantifier, (forall ((q (_ BitVec 32))) (=> (lo <= q < hi) p(q))).
+    // Checked (an Ensures, a Requires at a call site), Z3 looks for one q
+    // that fails; assumed, Z3 instantiates it where it needs. A check inside
+    // the body (an index out of range) is an obligation on q itself: for
+    // every q in range. Check decides it without the quantifier first (a
+    // Boolean held by its instances), then with it.
+    int _forAlls, _forAllDepth;
+    // Contract.Result<T>() inside a lambda: the result of the method whose
+    // contract the ForAll is in.
+    readonly Stack<Val> _lambdaResult = new();
+    Cond ForAll(Val lo, Val hi, Val del, State st, Frame outer, bool exists = false)
+    {
+        if (del.Del is not { } d)
+            throw new Unsupported("Contract.ForAll of a delegate not made here");
+        // Its body runs once for every index: one that writes memory would
+        // write it for all of them, which a single run can't stand for.
+        if (WritesMemory(d.Fn))
+            throw new Unsupported("a Contract.ForAll whose lambda writes memory");
+        string q = $"fa{_forAlls++}";
+        _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
+        Val qv = new(q, 32, null);
+        int start = _s.Defs.Length;
+        Cond range = _s.And(_s.Compare("bvsle", lo, qv), _s.Compare("bvslt", qv, hi));
+        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, qv] : [qv];
+        // Run on the range alone: p(q) mustn't hold the path that led here,
+        // or the quantifier's value would be wrong where it is used on
+        // another one (Result() == ForAll(...)). What the body checks (an
+        // index in range) is checked on that path, though.
+        int checksBefore = _obligations.Count;
+        _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
+        List<Return> rets;
+        _forAllDepth++;
+        try { rets = Run(d.Fn, args, [], range, st.Mem); }
+        finally { _lambdaResult.Pop(); _forAllDepth--; }
+        for (int k = checksBefore; k < _obligations.Count; k++)
+            _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
+        Cond body = Cond.False;
+        foreach (var ret in rets)
+            if (ret.Value is { } v)
+                body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
+        // Each q's own: true outside the range (forall), false (exists).
+        Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
+        string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
+        string fq = OverIndex(defs, q, each.Smt, out string extra);
+        _s.Defs.Append(extra);
+        _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {fq})\n");
+        string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
+        // Inside another one's body it depends on that one's index (each_q
+        // mentions it): written as it is, so the outer one's rewriting
+        // carries it, and the proof is asked with real quantifiers only.
+        if (_forAllDepth > 0)
+        {
+            _s.Nested = true;
+            Cond inner = _s.Name(real);
+            // Its witness and instances still hold, whatever the outer index.
+            _s.Quantifiers.Add((inner.Smt, q, lo.Smt, hi.Smt, exists, real));
+            return inner;
+        }
+        // A Boolean of its own here (B_q); Check asks with the real
+        // quantifier only what this can't settle.
+        _s.Defs.Append($"(declare-const B_{q} Bool)\n");
+        var result = new Cond($"B_{q}", null);
+        // Its witness: where it fails (forall) or holds (exists), if it does.
+        // Valid (it only says what the fresh w_q is), and with the
+        // instances below (Smt.QuantifierHints) it gives Z3 the indices to
+        // try.
+        _s.Quantifiers.Add((result.Smt, q, lo.Smt, hi.Smt, exists, real));
+        return result;
+    }
+
+    // The definitions in defs that mention q (or one that does) written
+    // again with q as their first parameter (name_q, q the quantifier's own
+    // variable, so a nested one's don't clash); returns expr so
+    // rewritten.
+    static readonly System.Text.RegularExpressions.Regex SmtToken = new(@"[A-Za-z_][A-Za-z0-9_.!$]*");
+    static string OverIndex(string defs, string q, string expr, out string extra)
+    {
+        var deps = new Dictionary<string, bool>();  // name -> takes parameters
+        var sb = new StringBuilder();
+        string Rewrite(string text) => SmtToken.Replace(text, mt =>
+        {
+            if (!deps.TryGetValue(mt.Value, out bool withParams))
+                return mt.Value;
+            bool applied = mt.Index > 0 && text[mt.Index - 1] == '(';
+            return withParams || applied ? $"{mt.Value}_{q} {q}" : $"({mt.Value}_{q} {q})";
+        });
+        bool Mentions(string text) => SmtToken.Matches(text).Any(mt => mt.Value == q || deps.ContainsKey(mt.Value));
+        foreach (string line in defs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.StartsWith("(define-fun ", StringComparison.Ordinal))
+            {
+                if (Mentions(line))
+                    throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + ")");
+                continue;
+            }
+            // (define-fun NAME (PARAMS) SORT BODY)
+            int nameEnd = line.IndexOf(' ', 12);
+            string name = line[12..nameEnd];
+            if (!Mentions(line[nameEnd..]))
+                continue;
+            int p0 = nameEnd + 1, depth = 0, p1 = p0;
+            for (; p1 < line.Length; p1++)
+            {
+                if (line[p1] == '(') depth++;
+                else if (line[p1] == ')' && --depth == 0) break;
+            }
+            string parms = line[(p0 + 1)..p1];  // inside the parentheses
+            string rest = Rewrite(line[(p1 + 1)..]);
+            sb.Append($"(define-fun {name}_{q} (({q} (_ BitVec 32)){(parms.Length > 0 ? " " + parms : "")}){rest}\n");
+            deps[name] = parms.Length > 0;
+        }
+        extra = sb.ToString();
+        return Rewrite(expr);
+    }
+
     // Termination of recursion (Prove.Decreases(m) in the contract block): the
     // proof of a method takes m on entry; where it calls itself, the
     // callee's m must be smaller, and never below 0. Its proof assumes its
@@ -2914,7 +3171,8 @@ sealed class Proof(World world, int nativeWidth)
                 return true;
             }
             case "Result":
-                stack.Add(f.Pass?.Result ?? throw new Unsupported("Contract.Result of " + Short(f.Method.Key) + ", of a type it can't stand for"));
+                stack.Add(f.Pass?.Result ?? (f.Pass is null && _lambdaResult.Count > 0 ? _lambdaResult.Peek() : null)
+                    ?? throw new Unsupported("Contract.Result of " + Short(f.Method.Key) + ", of a type it can't stand for"));
                 return true;
             case "OldValue":
             {
@@ -2932,6 +3190,19 @@ sealed class Proof(World world, int nativeWidth)
             }
             case "EndContractBlock":
                 return true;
+            case "ForAll" when count == 3:
+            {
+                Val del = Pop(), hi = Pop(), lo = Pop();
+                stack.Add(_s.FromCond(ForAll(lo, hi, del, st, f)));
+                return true;
+            }
+            case "Exists" when count == 3:
+            {
+                // Exists(lo, hi, p) is not ForAll(lo, hi, not p).
+                Val del = Pop(), hi = Pop(), lo = Pop();
+                stack.Add(_s.FromCond(ForAll(lo, hi, del, st, f, exists: true)));
+                return true;
+            }
             case "Invariant":
             {
                 string message = count > 1 ? TextOf(Pop()) : null;
@@ -3173,7 +3444,7 @@ sealed class Proof(World world, int nativeWidth)
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
         try
         {
-            File.WriteAllText(tmp, $"(set-option :timeout {seconds * 1000})\n{_s.Defs}(assert {path.Smt})\n(check-sat-using (then simplify ackermannize_bv bit-blast sat))\n");
+            File.WriteAllText(tmp, $"(set-option :timeout {seconds * 1000})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
             var psi = new ProcessStartInfo(_z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var errors = p.StandardError.ReadToEndAsync();
@@ -3482,6 +3753,8 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
+        if (IsClosureType(type))
+            return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
             return new(0, 0, false, 't', 2);
         // A one-dimensional array of numbers: kept as a span is (an input
@@ -4064,6 +4337,23 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldc_i8: Push(Smt.Const((ulong)r.ReadInt64(), 64)); Next(); return;
             case ILOpCode.Ldstr: Push(StringConstant(m, r.ReadInt32())); Next(); return;
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
+            case ILOpCode.Box:
+            {
+                // Of a reference (F#'s isNull boxes its argument): the same
+                // reference, as IL defines it. A value type isn't modelled.
+                string boxed = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                if (TrySlotOf(boxed) is not ({ Type: "array" } or { Kind: 'r' or 't' or 'c' }))
+                    throw new Unsupported("IL Box of " + boxed);
+                Next(); return;
+            }
+            case ILOpCode.Ldftn:
+            {
+                var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (fn.Def is null || fn.TypeArgs.Length > 0 || fn.MethodArgs.Length > 0)
+                    throw new Unsupported("ldftn of " + Short(fn.Key));
+                Push(new Val("fn", 0, null, Del: new(null, fn.Def)));
+                Next(); return;
+            }
             case ILOpCode.Dup: Push(stack[^1]); Next(); return;
             case ILOpCode.Pop: Pop(); Next(); return;
             case ILOpCode.Sizeof:
@@ -4203,6 +4493,32 @@ sealed class Proof(World world, int nativeWidth)
                     Push(new Val("exception", 0, null));
                     Next(); return;
                 }
+                // A delegate: what ldftn gave, on its target (a lambda's closure).
+                if (key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
+                {
+                    Val fn = Pop(), target = Pop();
+                    if (fn.Del is null)
+                        throw new Unsupported("a delegate of a method pointer not from ldftn");
+                    Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fn.Del.Fn)));
+                    Next(); return;
+                }
+                if (IsClosureType(key))
+                {
+                    // C#'s is filled field by field after; F#'s constructor
+                    // takes the values: run it on the closure.
+                    var closure = new Val("closure", 0, null, Clo: new());
+                    if (callee.Sig.ParameterTypes.Length > 0)
+                    {
+                        if (callee.Def is null)
+                            throw new Unsupported("new " + Short(key));
+                        var fargs = PopArgs(callee, [], 1);
+                        fargs[0] = closure;
+                        if (!Invoke(callee, fargs, [], out _))
+                            return;
+                    }
+                    Push(closure);
+                    Next(); return;
+                }
                 if (callee.Def is null || callee.TypeArgs.Length > 0)
                     throw new Unsupported("new " + Short(key));
                 // A new object (or struct) in memory of its own, zero, made
@@ -4320,6 +4636,24 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld:
             {
                 int fieldToken = r.ReadInt32();
+                string fieldName = FieldName(m, fieldToken);
+                if (IsClosureType(fieldName[..fieldName.LastIndexOf("::", StringComparison.Ordinal)]))
+                {
+                    if (code == ILOpCode.Ldflda)
+                        throw new Unsupported("the address of a captured variable");
+                    Val cv = code == ILOpCode.Stfld ? Pop() : null;
+                    Val co = Pop();
+                    if (co.Clo is not { } clo)
+                        throw new Unsupported("a closure field of something not a closure");
+                    if (code == ILOpCode.Stfld)
+                    {
+                        if (!clo.Fields.TryAdd(fieldName, cv))
+                            throw new Unsupported("a captured variable written after the lambda is made (" + fieldName + ")");
+                    }
+                    else
+                        Push(clo.Fields.TryGetValue(fieldName, out Val got) ? got : throw new Unsupported("a captured variable read before it is set"));
+                    Next(); return;
+                }
                 var (l, offset, slot) = Field(m, fieldToken);
                 Val v = code == ILOpCode.Stfld ? StoreTo(Pop(), slot) : null;
                 Val o = Pop();
@@ -4539,6 +4873,8 @@ sealed class Proof(World world, int nativeWidth)
             return new("null", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(slot.ElemBytes, 1)), Null: Cond.True);
         if (v.IsNullLiteral && slot.Kind == 'r' && slot.Type is not null)
             return new("null", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: Cond.True);
+        if (slot.Kind == 'c')
+            return v.Clo is not null ? v : throw new Unsupported("a closure from something else");
         if (slot.Kind == 'S')
             return v.Span is not null || v.Smt == "mixed" ? v : throw new Unsupported("a span from something else");
         if (slot.Kind == 'r')
@@ -4826,11 +5162,8 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (_obligations.Count == 0)
             return "proved";
-        var sb = new StringBuilder();
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 300;
-        sb.Append($"(set-option :produce-models true)\n(set-option :timeout {seconds * 1000})\n");
-        sb.Append(_s.Defs);
         // Span arguments: their length and first bytes.
         string inputs = string.Join(" ", _inputs.Select(i => i.Name).Concat(_spanInputs.SelectMany(sp =>
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
@@ -4838,10 +5171,67 @@ sealed class Proof(World world, int nativeWidth)
             .Concat(_choiceInputs.Select(c => c.Id))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].Fields.Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
             .Concat(_nullInputs.Select(n => n + "_null")));
-        for (int i = 0; i < _obligations.Count; i++)
+        // Quantifiers (Contract.ForAll) are first each a Boolean of their
+        // own, held only by their instances and witness (QuantifierHints):
+        // a weaker formula, so its unsat is the real one's, and bit-blasting
+        // decides it. A question that comes back otherwise is asked again
+        // with the real quantifiers, which Z3's own solver takes.
+        string hints = _s.QuantifierHints();
+        string failure = null;
+        var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
+            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), _s.CheckSat, seconds, inputs, out failure);
+        if (failure is not null)
+            return failure;
+        if (_s.Quantifiers.Count > 0 || _s.Nested)
+        {
+            var again = answers.Where(a => a.Value.Answer != "unsat").Select(a => a.Key).ToList();
+            if (again.Count > 0)
+            {
+                string real = _s.Defs.ToString();
+                foreach (var x in _s.Quantifiers)
+                    real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
+                if (failure is not null)
+                    return failure;
+                foreach (var a in second)
+                    answers[a.Key] = a.Value;
+            }
+        }
+        var problems = new List<string>();
+        bool sat = false;
+        foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
+        {
+            var o = _obligations[index];
+            if (answer == "unsat")
+                continue;
+            if (answer == "sat")
+            {
+                sat = true;
+                problems.Add($"{o.What} at {o.Where}" + (Describe(model) is { Length: > 0 } shown ? $" when {shown}" : ""));
+            }
+            else
+                problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
+            if (!Found.Any(x => x.Text == problems[^1]))
+                Found.Add((problems[^1], o.AtMethod, o.AtPc));
+        }
+        Refuted = sat;
+        return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
+    }
+
+    // Asks z3 each of the given obligations on these definitions: its
+    // answer and, for sat, the model's values of the inputs. failure is set
+    // when z3 didn't answer them all.
+    Dictionary<int, (string Answer, string Model)> Ask(string z3, string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string failure)
+    {
+        failure = null;
+        var sb = new StringBuilder();
+        sb.Append($"(set-option :produce-models true)\n(set-option :timeout {seconds * 1000})\n");
+        sb.Append(defs);
+        var asked = which.ToList();
+        foreach (int i in asked)
         {
             var o = _obligations[i];
-            sb.Append($"(push)\n(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n(check-sat-using (then simplify ackermannize_bv bit-blast sat))\n");
+            sb.Append($"(push)\n(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{checkSat}\n");
             if (inputs.Length > 0)
                 sb.Append($"(get-value ({inputs}))\n");
             sb.Append("(pop)\n");
@@ -4859,9 +5249,8 @@ sealed class Proof(World world, int nativeWidth)
         if (Environment.GetEnvironmentVariable("PROVE_KEEP") is not { Length: > 0 })
             File.Delete(tmp);
 
-        var problems = new List<string>();
-        var answered = new HashSet<int>();
-        bool sat = false;
+        var answers = new Dictionary<int, (string, string)>();
+        var wanted = asked.ToHashSet();
         // A z3 built for Windows ends its lines with \r\n.
         var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
         for (int i = 0; i < lines.Length; i++)
@@ -4870,45 +5259,27 @@ sealed class Proof(World world, int nativeWidth)
                 continue;
             // Anything else starting with # isn't an answer; questions left
             // without one fail the run below.
-            if (!int.TryParse(lines[i].AsSpan(1), out int index) || index < 0 || index >= _obligations.Count)
+            if (!int.TryParse(lines[i].AsSpan(1), out int index) || !wanted.Contains(index))
                 continue;
-            var o = _obligations[index];
             string answer = i + 1 < lines.Length ? lines[i + 1].Trim() : "";
-            if (answer is "unsat" or "sat" or "unknown")
-                answered.Add(index);
-            if (answer == "unsat")
+            if (answer is not ("unsat" or "sat" or "unknown"))
                 continue;
+            string model = "";
             if (answer == "sat")
             {
-                sat = true;
-                string model = "";
                 int j = i + 2;
                 while (j < lines.Length && !lines[j].StartsWith('#')) model += lines[j++].Trim() + " ";
-                problems.Add($"{o.What} at {o.Where}" + (Describe(model) is { Length: > 0 } shown ? $" when {shown}" : ""));
-                if (!Found.Any(x => x.Text == problems[^1]))
-                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
             }
-            else
-            {
-                problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
-                if (!Found.Any(x => x.Text == problems[^1]))
-                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
-            }
+            answers[index] = (answer, model);
         }
         // Every question must have its answer, or z3 stopped partway (killed,
         // out of memory) and the ones it never reached would pass unchecked.
         // z3 exits with 1 even then, for get-value after unsat ("model is not
         // available"), so that is the one error allowed.
         string odd = string.Join("\n", lines.Where(l => l.StartsWith("(error") && !l.Contains("model is not available")));
-        if (answered.Count != _obligations.Count || odd.Length > 0)
-        {
-            // The answers read so far aren't the problems: the report gives
-            // z3's failure instead.
-            Found.Clear();
-            return $"z3 failed: {answered.Count} of {_obligations.Count} answered\n{odd}\n{errors.Result}".TrimEnd();
-        }
-        Refuted = sat;
-        return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
+        if (answers.Count != asked.Count || odd.Length > 0)
+            failure = $"z3 failed: {answers.Count} of {asked.Count} answered\n{odd}\n{errors.Result}".TrimEnd();
+        return answers;
     }
 
     // A field's object in a counterexample, by name (an input, or one met

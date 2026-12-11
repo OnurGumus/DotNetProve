@@ -11,5 +11,6 @@
     <Compile Include="Records.fs" />
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
+    <Compile Include="ForAll.fs" />
   </ItemGroup>
 </Project>
