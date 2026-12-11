@@ -125,7 +125,10 @@ public static class ForAllSorted
     {
         Contract.Requires(a != null && from >= 0 && from <= a.Length);
         Prove.Decreases((long)a.Length - from);
-        Contract.Ensures(Contract.Result<bool>() == Contract.ForAll(from, a.Length - 1, i => a[i] <= a[i + 1]));
+        // Up to a.Length, not a.Length - 1: ForAll(1, 0, ...) throws, and
+        // from may be a.Length (or a empty).
+        Contract.Ensures(Contract.Result<bool>()
+            == Contract.ForAll(from, a.Length, i => i == a.Length - 1 || a[i] <= a[i + 1]));
         if (from >= a.Length - 1) return true;
         return a[from] <= a[from + 1] && Sorted(a, from + 1);
     }

@@ -22,7 +22,7 @@ ok   ClearFirst (nint 64): fails, as it must: breaks its Ensures (IL_005a) at Fo
 ok   AllNonNeg (nint 64): proved (with the contracts of ForAllRecursion::AllNonNeg)
 ok   ClearAll (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   Min (nint 64): proved
-ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 2 items [00 00 00 00 01 00 00 00]
+ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 4 items [00 00 00 80 01 00 00 00 40 40 20 00 00 00 00 60]
 ok   Sorted (nint 64): proved (with the contracts of ForAllSorted::Sorted)
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved

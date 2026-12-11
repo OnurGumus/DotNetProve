@@ -933,6 +933,12 @@ sealed class Smt
     {
         if (c.K is bool k)
             return k ? a : b;
+        // Lambdas and closures are values of the prover's, not of the
+        // solver's: one lambda met again is itself, two different ones
+        // can't be one (their Smt texts alike would hide that).
+        if (a.Del is not null || b.Del is not null || a.Clo is not null || b.Clo is not null)
+            return a.Del == b.Del && ReferenceEquals(a.Clo, b.Clo) ? a
+                : throw new Unsupported("two different lambdas (or closures) meet where paths join");
         // References to different objects, or that are one of several: one
         // of either's, told apart by id.
         if (a.Obj is not null || b.Obj is not null || a.Ref is not null && b.Ref is not null && a.Ref.Mem != b.Ref.Mem)
@@ -2123,7 +2129,6 @@ sealed class Proof(World world, int nativeWidth)
         return type == "System.Threading.Volatile" && name == "Read";
     }
 
-    // "Type::field" for a field token, defined here or referenced.
     // The class C# makes for a lambda's captured variables (<>c__DisplayClass),
     // or F# for a lambda (first@6: no name of the user's has an @).
     static bool IsClosureType(string key)
@@ -2176,6 +2181,7 @@ sealed class Proof(World world, int nativeWidth)
         return _plainClosureCtor[ctor] = plain;
     }
 
+    // "Type::field" for a field token, defined here or referenced.
     public static string FieldName(Module m, int token)
     {
         var h = MetadataTokens.EntityHandle(token);
@@ -2634,9 +2640,15 @@ sealed class Proof(World world, int nativeWidth)
                 // body only (or, skipped, on neither): one that writes memory
                 // isn't modeled.
                 // But the closure C# makes for a lambda (Contract.ForAll's),
-                // which it fills with the captured arguments first thing.
-                if (code == ILOpCode.Stfld && closureField)
+                // which it fills with the captured arguments first thing
+                // (ClosureSetupEnd). A captured local set later, in a part of
+                // the block, is set on one side of the body: refused, as a
+                // local would be (an Ensures wanting the value before needs
+                // Contract.OldValue).
+                if (code == ILOpCode.Stfld && closureField && start < ClosureSetupEnd(method))
                     closureField = false;
+                else if (code == ILOpCode.Stfld && closureField)
+                    problem ??= $"a contract block that sets a captured variable (IL_{start:x4}): for a value from before the body, use Contract.OldValue";
                 else if (code is ILOpCode.Stfld or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Initobj or ILOpCode.Cpobj
                     or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Starg or ILOpCode.Starg_s
                     or >= ILOpCode.Stind_ref and <= ILOpCode.Stind_r8 or ILOpCode.Stind_i
@@ -2655,7 +2667,6 @@ sealed class Proof(World world, int nativeWidth)
         {
             var reads = new List<(int At, int Local)>();
             var stores = new List<(int At, int Local)>();
-            var closureLocals = new HashSet<int>();
             bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             while (il.RemainingBytes > 0)
@@ -2683,8 +2694,9 @@ sealed class Proof(World world, int nativeWidth)
                     ILOpCode.Ldloc or ILOpCode.Ldloca or ILOpCode.Stloc => il.ReadUInt16(),
                     _ => null,
                 };
-                if (local is int l && wasAfterClosure && code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)
-                    closureLocals.Add(l);
+                // The closure's own local, stored right after it is made.
+                if (local is int && wasAfterClosure && code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)
+                    { }
                 else if (local is int l2)
                     (code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc ? stores : reads).Add((at, l2));
                 else if (code == ILOpCode.Switch)
@@ -3246,6 +3258,8 @@ sealed class Proof(World world, int nativeWidth)
             case "ForAll" when count == 3:
             {
                 Val del = Pop(), hi = Pop(), lo = Pop();
+                // .NET throws ArgumentException for a range given backwards.
+                Oblige(st, _s.Compare("bvsle", lo, hi), "calls Contract.ForAll with fromInclusive > toExclusive, which throws", f.Method, pc);
                 stack.Add(_s.FromCond(ForAll(lo, hi, del, st, f)));
                 return true;
             }
@@ -3253,6 +3267,7 @@ sealed class Proof(World world, int nativeWidth)
             {
                 // Exists(lo, hi, p) is not ForAll(lo, hi, not p).
                 Val del = Pop(), hi = Pop(), lo = Pop();
+                Oblige(st, _s.Compare("bvsle", lo, hi), "calls Contract.Exists with fromInclusive > toExclusive, which throws", f.Method, pc);
                 stack.Add(_s.FromCond(ForAll(lo, hi, del, st, f, exists: true)));
                 return true;
             }
@@ -4562,8 +4577,6 @@ sealed class Proof(World world, int nativeWidth)
                     var closure = new Val("closure", 0, null, Clo: new());
                     if (callee.Sig.ParameterTypes.Length > 0)
                     {
-                        if (callee.Def is null)
-                            throw new Unsupported("new " + Short(key));
                         var fargs = PopArgs(callee, [], 1);
                         fargs[0] = closure;
                         if (!Invoke(callee, fargs, [], out _))
@@ -5246,8 +5259,13 @@ sealed class Proof(World world, int nativeWidth)
                 var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
+                // Round 1's counterexample stands when the quantifiers' solver
+                // only says unknown (it is genuine where no quantifier's
+                // Boolean was in the question, and the weaker question's sat
+                // is no proof either way otherwise: kept, not taken as proved).
                 foreach (var a in second)
-                    answers[a.Key] = a.Value;
+                    if (!(a.Value.Answer == "unknown" && answers[a.Key].Answer == "sat"))
+                        answers[a.Key] = a.Value;
             }
         }
         var problems = new List<string>();

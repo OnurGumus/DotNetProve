@@ -245,7 +245,7 @@ public static bool Sorted(int[] a, int from)
     Contract.Requires(a != null && from >= 0 && from <= a.Length);
     Prove.Decreases((long)a.Length - from);
     Contract.Ensures(Contract.Result<bool>()
-        == Contract.ForAll(from, a.Length - 1, i => a[i] <= a[i + 1]));
+        == Contract.ForAll(from, a.Length, i => i == a.Length - 1 || a[i] <= a[i + 1]));
     if (from >= a.Length - 1) return true;
     return a[from] <= a[from + 1] && Sorted(a, from + 1);
 }
@@ -263,7 +263,8 @@ counterexample" holds for the real one, and the fast bit-vector solver settles i
 can't settle is asked again with the real quantifiers; "unknown" fails the proof, it is never
 taken as proved.
 
-Limits: the lambda must not write memory; it captures arrays and values (not spans, which C#
+As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reported. Limits: the
+lambda must not write memory; it captures arrays and values (not spans, which C#
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
 index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
 `ForAll<T>(IEnumerable<T>, ...)` isn't read.
