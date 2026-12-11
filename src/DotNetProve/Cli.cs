@@ -308,17 +308,20 @@ static class Cli
             }
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, ["-version"])
                 { RedirectStandardOutput = true, RedirectStandardError = true });
+            // Both read in the background: one that hangs with its output
+            // open mustn't hang us past the wait.
             var error = p.StandardError.ReadToEndAsync();
-            string output = p.StandardOutput.ReadToEnd();
-            if (!p.WaitForExit(30_000))
+            var outputRead = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(30_000) || !outputRead.Wait(5_000))
             {
-                p.Kill();
+                p.Kill(entireProcessTree: true);
                 s_bundledProblem = $"the bundled {path} didn't answer -version";
                 return null;
             }
+            string output = outputRead.Result;
             if (p.ExitCode == 0 && output.Contains("Z3 version", StringComparison.Ordinal))
                 return path;
-            s_bundledProblem = $"the bundled {path} doesn't run here (exit {p.ExitCode}): {error.Result.Trim()}";
+            s_bundledProblem = $"the bundled {path} doesn't run here (exit {p.ExitCode}): {(error.Wait(5_000) ? error.Result.Trim() : "")}";
         }
         catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception)
         {
