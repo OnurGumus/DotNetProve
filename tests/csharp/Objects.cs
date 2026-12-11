@@ -61,6 +61,24 @@ internal class StepB : StepA
     public new virtual void Step(Tally t) { }
 }
 
+// A closed hierarchy whose classes' names another assembly read may also
+// define (tests/run.sh doesn't, a check by hand did).
+public abstract class Hitter
+{
+    internal Hitter() { }
+    internal abstract void Hit(Tally t);
+}
+
+public sealed class Clash : Hitter
+{
+    internal override void Hit(Tally t) => t.N++;
+}
+
+public sealed class Calm : Hitter
+{
+    internal override void Hit(Tally t) { }
+}
+
 public struct Noisy : IBump
 {
     void IBump.Bump(Tally t) => t.N++;
@@ -313,6 +331,23 @@ public static class Objects
             return true;
         int n = t.N;
         StepThrough(new StepB(), t);
+        return t.N == n;
+    }
+
+    static void HitOf(Hitter h, Tally t)
+    {
+        Contract.Requires(h != null && t != null);
+        h.Hit(t);
+    }
+
+    // A Clash writes.
+    [ProveFails("returns false")]
+    static bool HitKept(Tally t)
+    {
+        if (t == null)
+            return true;
+        int n = t.N;
+        HitOf(new Clash(), t);
         return t.N == n;
     }
 }

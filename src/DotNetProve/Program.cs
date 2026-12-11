@@ -1464,15 +1464,22 @@ sealed class Proof(World world, int nativeWidth)
             string name = mm.TypeName(th);
             // A struct that implements it is one too, boxed: not laid out
             // as the hierarchy's classes are.
+            // Unknown (a base or interface on the way has a name two
+            // assemblies read define): it may be one, so the set isn't known.
+            // Its own name may be one too (every assembly has the compiler's
+            // embedded attributes): it is looked at by its definition.
+            bool? isA = IsA(mm, t, type);
+            if (isA is null && NamesTwice(mm, t))
+                return null;
             if (IsValueType(mm, t))
             {
-                if (IsA(name, type) == true)
+                if (isA == true)
                     return null;
                 continue;
             }
             // A class whose bases leave the assemblies read derives from a
             // type of another assembly, so not from this closed one.
-            if (IsA(name, type) != true)
+            if (isA != true)
                 continue;
             // Each class of it closed too: one another assembly can derive
             // from opens the whole hierarchy.
@@ -1484,6 +1491,44 @@ sealed class Proof(World world, int nativeWidth)
         if ((td.Attributes & (TypeAttributes.Abstract | TypeAttributes.Interface)) == 0)
             list.Insert(0, type);
         return list;
+    }
+
+    // IsA for a type given by its definition.
+    bool? IsA(Module m, TypeDefinition t, string of)
+    {
+        bool unknown = false;
+        var names = t.GetInterfaceImplementations().Select(ih => m.TypeName(m.R.GetInterfaceImplementation(ih).Interface)).ToList();
+        if (!t.BaseType.IsNil)
+            names.Add(m.TypeName(t.BaseType));
+        foreach (string n in names)
+        {
+            bool? one = IsA(n, of);
+            if (one == true)
+                return true;
+            if (one is null)
+                unknown = true;
+        }
+        return unknown ? null : false;
+    }
+
+    // Does a base or interface of this type (or of those) have a name that
+    // more than one type read has?
+    bool NamesTwice(Module m, TypeDefinition t, int depth = 0)
+    {
+        if (depth > 32)
+            return true;
+        var names = t.GetInterfaceImplementations().Select(ih => m.TypeName(m.R.GetInterfaceImplementation(ih).Interface)).ToList();
+        if (!t.BaseType.IsNil)
+            names.Add(m.TypeName(t.BaseType));
+        foreach (string n in names)
+        {
+            string open = n.IndexOf('<') is >= 0 and int lt ? n[..lt] : n;
+            if (!world.Types.TryGetValue(open, out var d))
+                continue;
+            if (d is not var (dm, dh) || NamesTwice(dm, dm.R.GetTypeDefinition(dh), depth + 1))
+                return true;
+        }
+        return false;
     }
 
     // Are all the assemblies this one shows its internals to
@@ -1640,7 +1685,8 @@ sealed class Proof(World world, int nativeWidth)
 
         // The method found runs unless a class below overrides its slot.
         Callee Slot(Callee found)
-            => found.Key[..found.Key.IndexOf("::", StringComparison.Ordinal)] == type
+            => found.Def is null ? throw new Unsupported($"which method a virtual call to {Short(callee.Key)} on a {type} runs")
+             : found.Key[..found.Key.IndexOf("::", StringComparison.Ordinal)] == type
                || (found.Def.M.R.GetMethodDefinition(found.Def.H).Attributes & MethodAttributes.Final) != 0
                 ? found : Override(found, type);
     }
@@ -4329,9 +4375,12 @@ sealed class Proof(World world, int nativeWidth)
         // No input to show: the objects the proof met anyway (a contract's
         // result, say) that the model names by their id, as they were.
         if (!inputs)
+        {
+            var results = System.Text.RegularExpressions.Regex.Matches(model, @"\(result\d+ (#x[0-9a-f]{8})\)").Select(r => r.Groups[1].Value).ToHashSet();
             foreach (int k in _shownObjects)
-                if (model.Contains($"#x{(_regions[k].PreExisting ? (ulong)k + 1 : NewIds + (ulong)k):x8})", StringComparison.Ordinal))
+                if (results.Contains($"#x{(_regions[k].PreExisting ? (ulong)k + 1 : NewIds + (ulong)k):x8}"))
                     _mentioned.Add(k);
+        }
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
         while (_mentioned.FirstOrDefault(k => !described.Contains(k) && _poolMem.ContainsKey(k), -1) is int obj and >= 0)
