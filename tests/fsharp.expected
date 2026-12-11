@@ -30,6 +30,7 @@ ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Unio
 ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
 ok   levelOk (nint 64): proved
+ok   aheadIsPositive (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
 ok   AboveAbsoluteZero (nint 64): proved
@@ -57,6 +58,6 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1951749463, _h = 2147483646 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1610612738, _h = 1073741824 }
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }
 exit 0

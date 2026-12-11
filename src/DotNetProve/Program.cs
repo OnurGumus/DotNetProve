@@ -214,8 +214,11 @@ bool HasContract(MethodDefinitionHandle h)
     try { return probe.Contracts(world.Resolve(specs, h).Def).Has; }
     catch (Unsupported) { return true; }
 }
-// Only one callable from outside, or a lambda's or closure's body (any
-// code may call the function it becomes): a caller in the assembly runs
+// The methods of the specs made into functions (ldftn: a method group, a
+// local function): any code may call those.
+var functions = Proof.FunctionTargets(specs);
+// Only one callable from outside, or a lambda's or closure's body, or a
+// method made into a function (any code may call the function it becomes): a caller in the assembly runs
 // it inline and checks the `new` with what it knows. One that can't be
 // read isn't a factory anyone relies on.
 bool MakesChecked(MethodDefinitionHandle h)
@@ -223,7 +226,7 @@ bool MakesChecked(MethodDefinitionHandle h)
     try
     {
         var method = world.Resolve(specs, h).Def;
-        return (Proof.CallableOutside(method) || Proof.FunctionBody(method)) && probe.MakesCheckedObject(method);
+        return (Proof.CallableOutside(method) || Proof.FunctionBody(method) || functions.Contains(h)) && probe.MakesCheckedObject(method);
     }
     catch (Unsupported) { return false; }
 }
@@ -1551,6 +1554,11 @@ sealed class Proof(World world, int nativeWidth)
                 rets.Add(new(st.Path, f.Pass.Result, st.Mem));
                 return;
             }
+            if (n > Limit && _constructing > 0)
+            {
+                _quietDoubts++;
+                return;
+            }
             if (n > Limit)
             {
                 _obligations.Add(new(st.Path, Cond.False, $"a loop still runs after {Limit} rounds", Where(method, pc), method, pc));
@@ -1680,11 +1688,13 @@ sealed class Proof(World world, int nativeWidth)
             return;
         Layout l = _regions[region].Fields;
         var ways = new List<string>();
+        int ctorNo = 0;
         foreach (var mh in m.R.GetTypeDefinition(th).GetMethods())
         {
             var md = m.R.GetMethodDefinition(mh);
             if (m.R.GetString(md.Name) != ".ctor" || (md.Attributes & MethodAttributes.Static) != 0)
                 continue;
+            ctorNo++;
             var sig = md.DecodeSignature(new TypeText(m), null);
             string key = World.Key(type, ".ctor", sig);
             var args = new Val[sig.ParameterTypes.Length + 1];
@@ -1703,7 +1713,7 @@ sealed class Proof(World world, int nativeWidth)
                 for (int i = 1; i < args.Length; i++)
                 {
                     Slot slot = SlotOf(sig.ParameterTypes[i - 1]);
-                    string arg = $"r{region}_new{ways.Count}_a{i}";
+                    string arg = $"r{region}_new{ctorNo}_a{i}";
                     if (slot.Kind == 's')
                         args[i] = _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed);
                     else if (slot.Kind == 'r' && slot.Type is not null)
@@ -1725,6 +1735,9 @@ sealed class Proof(World world, int nativeWidth)
                 _escaped.Clear();
                 _escaped.UnionWith(escaped);
                 _escapedAll = escapedAll;
+                // The replay's object is no object of the spec's: no field
+                // holds it, and no counterexample names it.
+                _regions[made] = _regions[made] with { IsObject = false };
             }
             if (_quietDoubts != doubts)
                 return;
@@ -1973,6 +1986,11 @@ sealed class Proof(World world, int nativeWidth)
                 continue;
             var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
             if (!m.TypeName(mr.Parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
+                continue;
+            // Only the constructors that start with SourceConstructFlags (one
+            // takes a resource name first).
+            if (mr.DecodeMethodSignature(new TypeText(m), null) is not { ParameterTypes: [var first, ..] }
+                || !first.EndsWith("SourceConstructFlags", StringComparison.Ordinal))
                 continue;
             var blob = m.R.GetBlobReader(a.Value);
             blob.ReadUInt16();  // prolog
@@ -2614,6 +2632,17 @@ sealed class Proof(World world, int nativeWidth)
         return true;
     }
 
+    // The object a compiler keeps for a type's lambdas (C#'s <>c, made in
+    // its own static constructor; an F# closure's @_instance): no fields,
+    // and no code but that constructor makes one, so it is no input's.
+    static bool FunctionCache(Module m, TypeDefinitionHandle cctorType, string type)
+    {
+        var td = m.R.GetTypeDefinition(cctorType);
+        string name = m.R.GetString(td.Name);
+        return type == m.TypeName(cctorType) && (name == "<>c" || name.Contains('@'))
+            && !td.GetFields().Any(fh => (m.R.GetFieldDefinition(fh).Attributes & FieldAttributes.Static) == 0);
+    }
+
     // Whether code in an assembly not read can store to the field: it is
     // public or protected in a type seen from outside, or internal with a
     // friend not read.
@@ -2643,7 +2672,7 @@ sealed class Proof(World world, int nativeWidth)
     // or one met in a field) that the singleton's type can be.
     bool MayBeSingleton(Val x, Val y)
         => ObjectRegions(x).Any(s => _staticObjects.Contains(s)
-            && ObjectRegions(y).Any(k => k != s && !_regions[k].Exact && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
+            && ObjectRegions(y).Any(k => k != s && _regions[k].IsObject && _regions[k].Fields is not null && !_regions[k].Exact && IsA(_regions[s].Fields.Type, _regions[k].Fields.Type) != false));
     Dictionary<string, Val> Statics(Module m, TypeDefinitionHandle th)
     {
         if (_statics.TryGetValue((m, th), out var known))
@@ -2699,7 +2728,24 @@ sealed class Proof(World world, int nativeWidth)
                         break;
                     case ILOpCode.Newobj:
                     {
-                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        var token = MetadataTokens.EntityHandle(il.ReadInt32());
+                        // The lambdas' cache (C#'s <>c, whose name the keys
+                        // can't hold): no fields, a constructor that only
+                        // calls object's. Made, not run.
+                        if (token.Kind == HandleKind.MethodDefinition
+                            && m.R.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType() == th
+                            && FunctionCache(m, th, m.TypeName(th)))
+                        {
+                            Layout cl = LayoutOf(m.TypeName(th));
+                            _regions.Add(new(TypeShort(m.TypeName(th)), Smt.Const((ulong)cl.Size, 64), IsObject: true, Logical: true, Fields: cl, Exact: true, PreExisting: true));
+                            int cache = _regions.Count - 1;
+                            made.Add(cache);
+                            _constantMem[cache] = ZeroMem();
+                            _staticObjects.Add(cache);
+                            stack.Add(new("object", 0, null, Ref: new(cache, Smt.Const(0, 64)), Null: Cond.False));
+                            break;
+                        }
+                        var callee = world.Resolve(m, token);
                         if (callee.Def is null || callee.TypeArgs.Length > 0)
                             return _statics[(m, th)] = null;
                         string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)];
@@ -2707,7 +2753,7 @@ sealed class Proof(World world, int nativeWidth)
                         // Only an F# union's case, which no other code makes
                         // (Singletons): another class's object could also be
                         // an input, or a field's, which are never this one.
-                        if (l.IsValueType || FSharpUnion(type) is null)
+                        if (l.IsValueType || FSharpUnion(type) is null && !FunctionCache(m, th, type))
                             return _statics[(m, th)] = null;
                         int n = callee.Sig.ParameterTypes.Length;
                         var args = new Val[n + 1];
@@ -2726,8 +2772,10 @@ sealed class Proof(World world, int nativeWidth)
                         // without fields: of a case class, or with 4 cases or
                         // more the union's own, new U(tag)) must hold it for
                         // certain: anything else may take it on trust.
+                        // Asked of Z3: F#'s match on _tag needn't fold.
                         if (InvariantOf(type) is { } invariant
-                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is not { K: true })
+                            && RunInvariant(invariant, args[0], Cond.True, ret.Mem, null, "") is var holds
+                            && holds.K != true && (holds.K == false || Feasible(_s.Not(holds))))
                             return _statics[(m, th)] = null;
                         _constantMem[region] = mem;
                         _staticObjects.Add(region);
@@ -2982,6 +3030,40 @@ sealed class Proof(World world, int nativeWidth)
             th = td.GetDeclaringType();
         }
         return true;
+    }
+
+    // The methods of a module that it makes into functions (ldftn).
+    public static HashSet<MethodDefinitionHandle> FunctionTargets(Module m)
+    {
+        var found = new HashSet<MethodDefinitionHandle>();
+        foreach (var h in m.R.MethodDefinitions)
+        {
+            var md = m.R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0)
+                continue;
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            while (il.RemainingBytes > 0)
+            {
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+                {
+                    var t = MetadataTokens.EntityHandle(il.ReadInt32());
+                    if (t.Kind == HandleKind.MethodDefinition)
+                        found.Add((MethodDefinitionHandle)t);
+                    continue;
+                }
+                if (code == ILOpCode.Switch)
+                {
+                    il.Offset += 4 * (int)il.ReadUInt32();
+                    continue;
+                }
+                il.Offset += OperandSize(code);
+            }
+        }
+        return found;
     }
 
     // A lambda's body (C#'s <M>b__0_0, in <>c or a display class) or an F#

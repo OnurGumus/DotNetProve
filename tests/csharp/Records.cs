@@ -10,6 +10,12 @@ public sealed record Interval
     public int Lo { get; }
     public int Hi { get; }
     private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
+    // A lambda that keeps the invariant: proved on its own, as any code
+    // may call it.
+    public static System.Func<int, Interval> Points() => x => new Interval(x, x);
+    // A method made into a function: the same.
+    public static System.Func<int, Interval> PointsOf() => Point;
+    static Interval Point(int x) => new Interval(x, x);
 
     public static Interval Create(int lo, int hi)
     {

@@ -211,3 +211,24 @@ let internal levelOk (g: Gauge) =
     match g with
     | Level l -> l >= 0
     | Off -> true
+
+// Four cases, the field-less one made as new Cmd(tag), its invariant
+// holding: asked of Z3, as F#'s match on the tag doesn't fold.
+type Cmd =
+    private
+    | Ahead of a: int
+    | Left of l: int
+    | Right of r: int
+    | Halt
+    [<ContractInvariantMethod>]
+    member private c.ObjectInvariant() =
+        Contract.Invariant(
+            match c with
+            | Ahead a -> a > 0
+            | _ -> true)
+
+[<Prove>]
+let aheadIsPositive (c: Cmd) =
+    match c with
+    | Ahead a -> a > 0
+    | _ -> true
