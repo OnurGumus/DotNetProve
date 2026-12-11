@@ -430,6 +430,54 @@ sealed class Module
         return false;
     }
 
+    // The first byte of the named attribute's constructor argument, which is
+    // a byte or a byte[] (NullableAttribute, NullableContextAttribute).
+    byte? FirstByte(CustomAttributeHandleCollection attributes, string attributeName)
+    {
+        foreach (var ca in attributes)
+        {
+            var a = R.GetCustomAttribute(ca);
+            EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
+                ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
+                : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
+            string n = TypeName(type);
+            if (n != attributeName && !n.EndsWith("." + attributeName, StringComparison.Ordinal))
+                continue;
+            var blob = R.GetBlobReader(a.Value);
+            if (blob.Length < 5 || blob.ReadUInt16() != 1)
+                return null;
+            // byte: prolog, the byte, no named arguments (5 bytes in all);
+            // byte[]: prolog, a count, the bytes.
+            if (blob.Length == 5)
+                return blob.ReadByte();
+            uint count = blob.ReadUInt32();
+            return count is > 0 and not uint.MaxValue ? blob.ReadByte() : null;
+        }
+        return null;
+    }
+
+    // C#'s (and F# 9's) nullable annotation of a method's return (seq 0) or
+    // parameter (seq 1..), at its top level: 1 not null, 2 maybe null, 0 or
+    // null when it says nothing (nullable-oblivious code). Read from the
+    // parameter's NullableAttribute, else the NullableContextAttribute of
+    // the method, its type or the types around that.
+    public byte Nullness(MethodDefinitionHandle h, int seq)
+    {
+        var md = R.GetMethodDefinition(h);
+        foreach (var ph in md.GetParameters())
+        {
+            var p = R.GetParameter(ph);
+            if (p.SequenceNumber == seq && FirstByte(p.GetCustomAttributes(), "NullableAttribute") is byte b)
+                return b;
+        }
+        if (FirstByte(md.GetCustomAttributes(), "NullableContextAttribute") is byte m)
+            return m;
+        for (var th = md.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
+            if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
+                return t;
+        return 0;
+    }
+
     // An F# assembly: its own code can't make an array or an F# type null
     // (but with Unchecked.defaultof).
     public bool IsFSharp => Has(R.GetAssemblyDefinition().GetCustomAttributes(), "FSharpInterfaceDataVersionAttribute");
@@ -1112,14 +1160,14 @@ sealed class Proof(World world, int nativeWidth)
                 mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
                 _spanInputs.Add((name, slot.ElemBytes, name + "_mem", null));
                 args[i] = new("span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
-                    Null: slot.Type == "array" ? NullInput(name) : null);  // F# passes null arrays too
+                    Null: slot.Type == "array" && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "array") ? NullInput(name) : null);  // F# passes null arrays too
                 continue;
             }
             if (slot.Kind == 'r' && slot.Type is not null)
             {
                 // An object: any fields, in memory of its own; null too, but
                 // `this` and F# code's own types.
-                bool mayBeNull = !(instance && i == 0) && !NeverNullInFSharp(m, slot.Type);
+                bool mayBeNull = !(instance && i == 0) && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
                 var concrete = instance && i == 0 ? null : ConcreteTypes(slot.Type);
@@ -1225,10 +1273,11 @@ sealed class Proof(World world, int nativeWidth)
             Run(self, args, [], path, ret.Mem, pass);
             if (keeps)
                 RunInvariant(ownInvariant, args[0], ret.Path, ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
-            // Callers take a result of an F# type from F# code as never null
-            // (Invoke), as F# inputs are: it mustn't be.
-            if ((ret.Value?.IsNullLiteral == true ? Cond.True : ret.Value?.Null) is Cond retNull && NeverNullInFSharp(self.M, sig.ReturnType))
-                _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns a null {TypeShort(sig.ReturnType)}, which F# callers take as never null", where, self, -1));
+            // Callers take what it returns as non-null when its type says so
+            // (Invoke): it must be.
+            if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.IsNullLiteral)
+                && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
+                _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
             // invariant (Invoke): one it made must. One that existed before
             // (an argument, `this`, one read from a field) is taken to hold
@@ -3270,6 +3319,15 @@ sealed class Proof(World world, int nativeWidth)
     // F# code can't make null of a type F# defined (a record, union or
     // class) unless it is marked [<AllowNullLiteral>]; arrays and types from
     // C# it can.
+    // Whether a method's return (seq 0) or parameter (seq 1..) of this
+    // reference type is never null: F#'s rule (NeverNullInFSharp), or a
+    // nullable annotation without `?` (`Order`, not `Order?`). The method's
+    // proof assumes it of a parameter and checks it of what it returns; a
+    // caller must pass one and may rely on the other. A nullable-oblivious
+    // method (no annotations) says nothing.
+    bool DeclaredNonNull(MethodRef method, int seq, string type)
+        => NeverNullInFSharp(method.M, type) || method.M.Nullness(method.H, seq) == 1;
+
     bool NeverNullInFSharp(Module m, string type)
         => m.IsFSharp && world.Types.TryGetValue(type, out var def) && def is var (dm, dh) && dm.IsFSharp
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "AllowNullLiteralAttribute")
@@ -3619,14 +3677,14 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a call to {Short(callee.Def.Key)} on raw memory, whose proof takes `this` as an object or struct of its own");
                 if (callee.HasThis && cargs[0].Null is Cond thisNull && thisNull.K != false)
                     Oblige(st, _s.Not(thisNull), $"calls {Short(callee.Def.Key)} on null, whose proof takes `this` as never null", method, pc);
-                // Its proof took F# types' arguments as never null (F# can't
-                // make them so): a caller must not pass null either.
+                // Its proof took arguments declared non-null (F# types, C#'s
+                // `T` without `?`) as never null: a caller must not pass null.
                 for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.Ref is not null || arg.Obj is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
-                        if (NeverNullInFSharp(callee.Def.M, pt))
+                    if (arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                        if (DeclaredNonNull(callee.Def, p + 1, pt))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
                 // Proved for spans in separate memory: they must be.
@@ -3676,8 +3734,9 @@ sealed class Proof(World world, int nativeWidth)
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).
-                // One of an F# type from F# code isn't null (as F# inputs aren't).
-                if (NeverNullInFSharp(callee.Def.M, returns))
+                // One declared non-null (an F# type, C#'s `T` without `?`)
+                // isn't: its proof checked that.
+                if (DeclaredNonNull(callee.Def, 0, returns))
                     crets = crets.Select(r => r.Value?.Null is Cond n ? r with { Path = _s.And(r.Path, _s.Not(n)) } : r).ToList();
                 if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
