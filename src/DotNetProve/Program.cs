@@ -1109,6 +1109,7 @@ sealed class Proof(World world, int nativeWidth)
         // [Prove] or [ProveFails]) must return true too, contract or not. A
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).Def;
+        _self = self;
         bool contracted = Contracts(self).Has;
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
@@ -2443,6 +2444,9 @@ sealed class Proof(World world, int nativeWidth)
                     // Prove.Assume is an Assume: on the way in only.
                     else if (callee.Key.StartsWith("Prove::Assume(", StringComparison.Ordinal))
                         contract = "Assume";
+                    // Prove.Decreases, like a Requires: on entry and at calls.
+                    else if (callee.Key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
+                        contract = "Decreases";
                     // A call as a statement (nothing returned, or the value
                     // dropped) is one; a call inside a contract's expression
                     // is taken as reading only, as contract expressions must.
@@ -2534,7 +2538,7 @@ sealed class Proof(World world, int nativeWidth)
             var bounds = new List<(int From, int To, string Contract)>();
             int at0 = 0;
             foreach (var x in ins)
-                if (x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume")
+                if (x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
                 {
                     bounds.Add((at0, x.End, x.Contract));
                     at0 = x.End;
@@ -2557,7 +2561,7 @@ sealed class Proof(World world, int nativeWidth)
         // cut when a pass skips one of them: the guard of an Ensures lost,
         // its check skipped.
         {
-            var ends = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume")
+            var ends = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
                 .Select(x => x.End).ToList();
             int PartOf(int offset) => ends.Count(e => e <= offset);
             foreach (var x in ins)
@@ -2567,7 +2571,7 @@ sealed class Proof(World world, int nativeWidth)
             // A throw, or a value computed and dropped, beside an Ensures
             // would be skipped on entry, where it speaks (a division by a
             // zero D), and run after the body, where it doesn't.
-            var kinds = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume")
+            var kinds = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
                 .Select(x => x.Contract).ToList();
             foreach (int at in throws)
                 if (PartOf(at) < kinds.Count && kinds[PartOf(at)] == "Ensures")
@@ -2582,7 +2586,7 @@ sealed class Proof(World world, int nativeWidth)
             // Requires, Assume and Assert speak of the memory before the body,
             // and so does the if-throw before EndContractBlock (the old way
             // of writing a Requires).
-            if (c is "Requires" or "Assume" or "Assert" or "EndContractBlock")
+            if (c is "Requires" or "Assume" or "Assert" or "EndContractBlock" or "Decreases")
                 after.Add((from, ins[k].End, -1));
             if (c is "Ensures")
             {
@@ -2620,7 +2624,7 @@ sealed class Proof(World world, int nativeWidth)
                 }
                 before.Add((at, ins[k].End, true));
             }
-            if (c is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume")
+            if (c is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
                 from = ins[k].End;
         }
         return _contractParts[method] = (before, after, problem);
@@ -2819,6 +2823,32 @@ sealed class Proof(World world, int nativeWidth)
     // is one its Requires rules out; at a call site it is the caller's
     // failure, reported as any throw.
     bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd;
+
+    // Termination of recursion (Prove.Decreases(m) in the contract block): the
+    // proof of a method takes m on entry; where it calls itself, the
+    // callee's m must be smaller, and never below 0. Its proof assumes its
+    // Ensures for the recursive call, which is induction on m: sound only if
+    // m goes down. A method calling itself without one is reported.
+    MethodRef _self;
+    Val _measure;
+    bool _measured;
+    void Decreases(Val m, State st, Frame f, int pc)
+    {
+        Pass pass = f.Pass ?? throw new Unsupported("Prove.Decreases outside a contract block");
+        if (pass.After || f.Method != _self)
+            return;  // another method's: says nothing here
+        if (pass.CallSite is null)
+        {
+            _measure = m;
+            _measured = true;
+            return;
+        }
+        if (_measure is null || _quiet != 0 || st.Path.K == false)
+            return;
+        Cond down = _s.And(_s.Compare("bvsge", m, Smt.Const(0, 64)), _s.Compare("bvslt", m, _measure));
+        if (down.K != true)
+            _obligations.Add(new(st.Path, down, $"calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0", pass.CallSite));
+    }
 
     bool ContractMember(string name, int count, State st, Frame f, int pc)
     {
@@ -3753,6 +3783,10 @@ sealed class Proof(World world, int nativeWidth)
                 // block before (Requires), the memory it may change, the
                 // block after (Ensures).
                 Relies.Add(callee.Def);
+                // A call to itself relies on its own Ensures: induction, so
+                // it needs a measure that goes down (Decreases).
+                if (callee.Def == _self && !_measured && st.Path.K != false)
+                    Oblige(st, Cond.False, $"calls itself, with no Prove.Decreases to show the recursion ends", method, pc);
                 // Its proof took `this` as never null; a `call` (not callvirt)
                 // doesn't check, so this caller must.
                 // Its proof took `this` as a whole object or struct of its
@@ -4561,6 +4595,11 @@ sealed class Proof(World world, int nativeWidth)
         if (key == "Prove::Assume(Boolean)Void")
         {
             AssumeIn(st, _s.NonZero(Pop()), f, "");
+            return true;
+        }
+        if (key == "Prove::Decreases(Int64)Void")
+        {
+            Decreases(Pop(), st, f, pc);
             return true;
         }
         if (key == "Prove::UpTo(Int32,Int32)Void")

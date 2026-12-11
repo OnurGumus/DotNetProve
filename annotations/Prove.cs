@@ -27,4 +27,8 @@ static class Prove
 
     // A bound on a span's length, which a loop over it needs to unroll.
     public static void UpTo(int length, int bound) { }
+
+    // In a recursive method's contract block: a measure that each call to
+    // itself makes smaller, and never below 0, so the recursion ends.
+    public static void Decreases(long measure) { }
 }

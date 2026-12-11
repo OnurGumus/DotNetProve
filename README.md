@@ -205,6 +205,31 @@ public sealed record Interval
 A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
 its properties are `init`, so the prover reports `.ctor` and `set_Lo`. Union invariants aren't checked yet.
 
+#### Recursion is induction (C# and F#)
+
+A call to a method with a contract takes its `Ensures` and doesn't run its body, and that holds when
+the method calls itself too. So proving a recursive method is a proof by induction: the path
+that doesn't recurse is the base case, and at the recursive call the method's own `Ensures` is the
+hypothesis. Induction is sound only if the recursion ends, so a method that calls itself says how
+with `Prove.Decreases(measure)` in its contract block: at each call to itself the measure must be
+smaller, and not below 0.
+
+```csharp
+public static int Sum(int n)
+{
+    Prove.Decreases(n);
+    Contract.Requires(n >= 0 && n <= 1000);
+    Contract.Ensures(Contract.Result<int>() == n * (n + 1) / 2);
+    return n == 0 ? 0 : n + Sum(n - 1);      // proved for every n, no unrolling
+}
+```
+
+Without it the prover reports `calls itself, with no Prove.Decreases to show the recursion ends`: a
+method that calls itself forever would otherwise "prove" any `Ensures` (`Forever` in
+[`tests/csharp/Recursion.cs`](tests/csharp/Recursion.cs) returns 42 by induction). Not yet checked:
+mutual recursion (A calls B calls A, each with a contract), and orders other than one number (a
+measure of two arguments is their sum, not a lexicographic pair).
+
 #### Nullable annotations
 
 With `<Nullable>enable</Nullable>` (or `#nullable enable`), a type without `?` is a promise the

@@ -21,3 +21,8 @@ type ProveFailsAttribute(reason: string) =
 type Prove =
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
+
+    // In a recursive function's contract block: a measure that each call
+    // to itself makes smaller, and never below 0, so the recursion ends.
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Decreases(measure: int64) = ()

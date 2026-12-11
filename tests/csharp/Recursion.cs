@@ -1,0 +1,55 @@
+using System.Diagnostics.Contracts;
+public static class Recursion
+{
+    // Base case n == 0; recursive case assumes Sum(n-1)'s Ensures.
+    public static int Sum(int n)
+    {
+        Prove.Decreases(n);
+        Contract.Requires(n >= 0 && n <= 1000);
+        Contract.Ensures(Contract.Result<int>() == n * (n + 1) / 2);
+        return n == 0 ? 0 : n + Sum(n - 1);
+    }
+
+    // No measure: induction without a proof that it ends.
+    [ProveFails("with no Prove.Decreases")]
+    public static int NoMeasure(int n)
+    {
+        Contract.Requires(n >= 0 && n <= 1000);
+        Contract.Ensures(Contract.Result<int>() == n * (n + 1) / 2);
+        return n == 0 ? 0 : n + NoMeasure(n - 1);
+    }
+
+    // Loops forever, yet its Ensures "holds" by induction: caught.
+    [ProveFails("doesn't go down|breaks the Requires")]
+    public static int Forever(int n)
+    {
+        Prove.Decreases(n);
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return Forever(n);
+    }
+
+    // Goes up, not down: never ends for n > 0, its Ensures "holds" anyway.
+    [ProveFails("doesn't go down|breaks the Requires")]
+    public static int Up(int n)
+    {
+        Prove.Decreases(n);
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return n == 0 ? 0 : Up(n + 1);
+    }
+
+    // Two arguments: a measure of both. Ackermann-like order would need a
+    // tuple; this one is a sum.
+    public static int Steps(int a, int b)
+    {
+        Prove.Decreases((long)a + b);
+        Contract.Requires(a >= 0 && b >= 0 && a <= 100 && b <= 100);
+        Contract.Ensures(Contract.Result<int>() == a + b);
+        if (a > 0) return Steps(a - 1, b) + 1;
+        if (b > 0) return Steps(a, b - 1) + 1;
+        return 0;
+    }
+
+    [Prove] static bool UsesSum(int k) { Prove.Assume(k >= 0 && k <= 1000); return Sum(k) == k * (k + 1) / 2; }
+}
