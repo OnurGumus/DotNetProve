@@ -1698,9 +1698,16 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     Slot slot = SlotOf(sig.ParameterTypes[i - 1]);
                     string arg = $"r{region}_new{ways.Count}_a{i}";
-                    args[i] = slot.Kind == 's' ? _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed)
-                        : slot.Kind == 'r' && slot.Type is not null ? _s.Fresh(arg, 32) with { Width = 0, Obj = new([], "an object passed to a constructor") }
-                        : throw new Unsupported("a constructor argument");
+                    if (slot.Kind == 's')
+                        args[i] = _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed);
+                    else if (slot.Kind == 'r' && slot.Type is not null)
+                    {
+                        // Null, or an object past what is modelled.
+                        Val id = _s.Fresh(arg, 32);
+                        args[i] = id with { Width = 0, Null = _s.Compare("=", id, Smt.Const(0, 32)), Obj = new([], "an object passed to a constructor") };
+                    }
+                    else
+                        throw new Unsupported("a constructor argument");
                 }
                 rets = Run(new MethodRef(m, mh, key), args, [], Cond.True, ImmutableDictionary<int, string>.Empty.SetItem(made, ZeroMem()));
             }
@@ -2670,7 +2677,7 @@ sealed class Proof(World world, int nativeWidth)
     List<int> Singletons(string type)
     {
         if (world.MadeOutsideCctors.Contains(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
-            || IsValueType(m, m.R.GetTypeDefinition(h)) || !Closed(m, m.R.GetTypeDefinition(h)))
+            || IsValueType(m, m.R.GetTypeDefinition(h)) || !Closed(m, m.R.GetTypeDefinition(h)) || !FriendsRead(m))
             return null;
         var list = new List<int>();
         // Made by the type's own, its bases' or the types it is nested in
@@ -5945,12 +5952,14 @@ sealed class Proof(World world, int nativeWidth)
     // A field's object in a counterexample, by name (an input, or one met
     // in a field: Link#1); those named are shown after the inputs.
     readonly HashSet<int> _mentioned = new();
-    string ObjectName(BigInteger id)
+    // An object that can't be of the field's type is one the model left
+    // free (a field never read), not that one.
+    string ObjectName(BigInteger id, string type)
     {
         if (id.IsZero)
             return "null";
         for (int k = 0; k < _regions.Count; k++)
-            if (_regions[k].IsObject && IdOf(k).K == (ulong)id)
+            if (_regions[k].IsObject && IdOf(k).K == (ulong)id && (type is null || IsA(_regions[k].Fields.Type, type) != false))
             {
                 _mentioned.Add(k);
                 return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? _regions[k].Name[3..] : _regions[k].Name;
@@ -6082,7 +6091,7 @@ sealed class Proof(World world, int nativeWidth)
     string Shown(BigInteger v, Slot slot)
     {
         if (slot.Kind == 'o')
-            return ObjectName(v);
+            return ObjectName(v, slot.Type);
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
         if (slot.Type is { } t && world.EnumNames.TryGetValue(t, out var names))

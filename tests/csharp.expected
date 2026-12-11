@@ -131,8 +131,9 @@ ok   ForceErr (nint 64): fails, as it must: unboxes Ok as Err at Unions::ForceEr
 ok   DefaultHoldsNothing (nint 64): proved
 ok   PaymentCases (nint 64): proved
 ok   CashKept (nint 64): proved
-ok   NoOuter (nint 64): fails, as it must: returns false at Unions::NoOuter when s = { Outer = s, Level = null }
-ok   LevelIsOne (nint 64): fails, as it must: returns false at Unions::LevelIsOne when s = { Outer = null, Level = Level#1 }, Level#1 = { V = 0 }
+ok   NoOuter (nint 64): fails, as it must: returns false at Unions::NoOuter when s = { Outer = an object not modelled, Level = null, Maybe = null }
+ok   LevelIsOne (nint 64): fails, as it must: returns false at Unions::LevelIsOne when s = { Outer = null, Level = Level#1, Maybe = null }, Level#1 = { V = 0 }
+ok   HasAValue (nint 64): fails, as it must: returns false at Unions::HasAValue when s = { Outer = null, Level = null, Maybe = Maybe#1 }, Maybe#1 = { HasValue = false }
 ok   PosIsOne (nint 64): fails, as it must: returns false at Unions::PosIsOne when o = { Value = Pos#1 }, Pos#1 = { V = 0 }
 ok   NotRed (nint 64): skipped, as it must: the static constructor of Color
 ok   MaxIsFive (nint 64): proved

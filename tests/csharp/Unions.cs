@@ -56,10 +56,18 @@ sealed class Level
     public Level(Level p) => V = p is null ? 1 : p.V + 1;
 }
 
+// A constructor's object argument may be null.
+sealed class Maybe
+{
+    public readonly bool HasValue;
+    public Maybe(object x) => HasValue = x != null;
+}
+
 sealed class Shelf
 {
     public Outer Outer;
     public Level Level;
+    public Maybe Maybe;
 }
 
 // A struct is any value, default(Pos) too: no constructor need have run.
@@ -137,6 +145,9 @@ static class Unions
 
     [ProveFails("returns false")]
     static bool LevelIsOne(Shelf s) => s?.Level is null || s.Level.V == 1;
+
+    [ProveFails("returns false")]
+    static bool HasAValue(Shelf s) => s?.Maybe is null || s.Maybe.HasValue;
 
     [ProveFails("returns false")]
     static bool PosIsOne(PosOrCash o) => o.Value is not Pos p || p.V == 1;
