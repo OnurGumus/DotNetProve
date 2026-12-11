@@ -10,5 +10,6 @@
     <Compile Include="Account.fs" />
     <Compile Include="Records.fs" />
     <Compile Include="Nullable.fs" />
+    <Compile Include="Recursion.fs" />
   </ItemGroup>
 </Project>
