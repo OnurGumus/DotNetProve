@@ -82,6 +82,21 @@ internal sealed class CM : BM, IM
 {
 }
 
+// An override below a generic base: GC's F, through GB<int>.
+public class GA
+{
+    public virtual int F() => 1;
+}
+
+public class GB<T> : GA
+{
+}
+
+public sealed class GC : GB<int>
+{
+    public override int F() => 3;
+}
+
 // A record with a static constructor, which runs before its == and may
 // throw: not taken as a null test.
 public sealed record Counted(int X)
@@ -523,4 +538,13 @@ public static class Objects
         WeighReversed(new Parcel(l));
         return l.Value == v;
     }
+
+    // Override finds GC.F, but an object with a generic base isn't laid
+    // out yet.
+    [ProveFails("skipped: a value of type GB`1<Int32>")]
+    static bool OverrideBelowGenericBase() => ((GA)new GC()).F() == 3;
+
+    // A Link implements no IOut<...>: it isn't one, variance or not.
+    [Prove]
+    static bool LinkIsNoOut(Link l) => (object)l is not IOut<object>;
 }

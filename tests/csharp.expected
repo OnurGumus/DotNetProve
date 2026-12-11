@@ -46,6 +46,8 @@ ok   NotAnOutOfObject (nint 64): fails, as it must: skipped: a type test (IOut`1
 ok   ExplicitInBase (nint 64): proved
 ok   WeighReversed (nint 64): proved
 ok   WeighReversedKeepsLink (nint 64): proved (with the contracts of Objects::WeighReversed)
+ok   OverrideBelowGenericBase (nint 64): fails, as it must: skipped: a value of type GB`1<Int32>
+ok   LinkIsNoOut (nint 64): proved
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
