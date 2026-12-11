@@ -52,6 +52,24 @@ dotnet tool install -g --add-source packages DotNetProve
 
 or `dotnet run -c Release --project src/DotNetProve -- MySpecs.dll` with z3 on PATH.
 
+### Example: a small bank
+
+[`examples/bank/Bank.fs`](examples/bank/Bank.fs) is about 140 lines of ordinary F#: accounts with a
+balance cap, a daily withdrawal limit and a freeze (the class invariant ties them together), a
+`transfer` that charges a fee to a third account, and a command union. All of it proves in under a
+second. Its report (counterexample cut short):
+
+```text
+ok   transfer (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Withdraw)
+ok   otherAccountsUntouched (nint 64): proved (with the contracts of Bank::transfer)
+ok   frozenStays (nint 64): proved (with the contracts of Bank::transfer, Bank/Account::Freeze)
+ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enoughMeansDone when x = 8388610 (0x800002), a = { balance = 8388610, ... }, ...
+```
+
+`transfer`'s contract says where every cent goes; `enoughMeansDone` is a wrong belief about it
+("if `a` can afford `x`, the transfer goes through"), and the counterexample is an `a` holding exactly
+`x`, which the fee on top makes too little. `tests/run.sh` proves the example on every change.
+
 ### Write a spec
 
 A spec is a static method marked `[Prove]` that returns `bool`; it must be true for every input.

@@ -548,3 +548,194 @@ public static class Objects
     [Prove]
     static bool LinkIsNoOut(Link l) => (object)l is not IOut<object>;
 }
+
+// Frame conditions: a call that can reach only the objects passed to it
+// leaves the others' fields as they were.
+class Pocket
+{
+    public int Coins;
+    public void Take()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+    }
+}
+
+// One that can reach another through a static: every object's fields are
+// anything after it. (Numbers alone in it: the static is what reaches.)
+class Purse
+{
+    public int Coins;
+    public static Purse Last;
+    public void Take()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+        if (Last != null && Last != this)
+            Last.Coins = 0;
+    }
+}
+
+// One that can reach another through a field.
+class Wallet
+{
+    public int Coins;
+    public Wallet Twin;
+    public void TakeBoth()
+    {
+        Contract.Requires(Coins > 0);
+        Contract.Ensures(Coins == Contract.OldValue(Coins) - 1);
+        Coins--;
+        if (Twin != null && Twin != this)
+            Twin.Coins = 0;
+    }
+}
+
+static class Frames
+{
+    [Prove]
+    static bool OtherPocketKept(Pocket a, Pocket b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.Take();
+        return b.Coins == b0;
+    }
+
+    // Take can reach Purse.Last, a static, which may be b: b's coins may
+    // change, so the spec must fail.
+    [ProveFails("returns false")]
+    static bool OtherPurseKept(Purse a, Purse b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.Take();
+        return b.Coins == b0;
+    }
+
+    // TakeBoth can reach a.Twin, which may be b: the spec must fail.
+    [ProveFails("returns false")]
+    static bool TwinKept(Wallet a, Wallet b)
+    {
+        Prove.Assume(a != null && b != null && a != b && a.Coins > 0);
+        int b0 = b.Coins;
+        a.TakeBoth();
+        return b.Coins == b0;
+    }
+}
+
+// Frame conditions and what a call can reach beyond its arguments.
+// The callees below are skipped by their own proofs (a type test of
+// this; a static constructor writing another type), but a caller still
+// takes their contracts: these specs fail only because the cast and
+// static-constructor checks make the call forget every object.
+// EitherArrayKept fails either way (only where the arrays are one).
+public class Coin
+{
+    public int Value;
+    [ProveFails("skipped: a type test (LinkedCoin) of in_this")]
+    public void Spend()
+    {
+        Contract.Ensures(Value == 0);
+        Value = 0;
+        if (this is LinkedCoin l && l.Next != null && l.Next != this)
+            l.Next.Value = 0;
+    }
+}
+public class LinkedCoin : Coin { public Coin Next; }
+
+// A static constructor run by the call may write any object.
+static class Registry { public static Coin Last; }
+static class Rates
+{
+    public static readonly int Rate;
+    static Rates() { if (Registry.Last != null) Registry.Last.Value = 0; Rate = 1; }
+}
+public class Fee
+{
+    public int Paid;
+    [ProveFails("skipped: the static constructor of Rates")]
+    public void Pay()
+    {
+        Contract.Ensures(Paid == Contract.OldValue(Paid) + 1);
+        Paid += Rates.Rate - Rates.Rate + 1;
+    }
+}
+
+static class FrameEdges
+{
+    [ProveFails("returns false")]
+    static bool OtherCoinKept(Coin a, Coin b)
+    {
+        Prove.Assume(a != null && b != null && a != b);
+        int b0 = b.Value;
+        a.Spend();
+        return b.Value == b0;
+    }
+
+    [ProveFails("returns false")]
+    static bool CctorKept(Fee f, Coin b)
+    {
+        Prove.Assume(f != null && b != null && f.Paid < 1000);
+        int b0 = b.Value;
+        f.Pay();
+        return b.Value == b0;
+    }
+
+    static void ZeroFirst(int[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        Contract.Ensures(true);
+        a[0] = 0;
+    }
+
+    // One of two arrays passed on: the call may write either.
+    [ProveFails("returns false")]
+    static bool EitherArrayKept(bool c, int[] x, int[] y)
+    {
+        Prove.Assume(x != null && y != null && x.Length > 0 && y.Length > 0);
+        int x0 = x[0];
+        ZeroFirst(c ? x : y);
+        return x[0] == x0;
+    }
+}
+
+
+// Two methods that call each other, one of them reaching a static: the
+// pair reaches it, whichever was read first (the recursion's guess isn't
+// kept for the other).
+class Pinger
+{
+    public int N;
+    [ProveFails("skipped: calls nest too deep")]
+    public void Ping(int k)
+    {
+        Contract.Requires(k >= 0 && N < 1000);
+        Contract.Ensures(N == Contract.OldValue(N) + 1);
+        N++;
+        if (k > 0)
+            Pong(k - 1);
+    }
+    void Pong(int k)
+    {
+        if (k > 0)
+            Ping2(k - 1);
+        else if (Purse.Last != null)
+            Purse.Last.Coins = 0;
+    }
+    void Ping2(int k) => Pong(k);
+}
+
+static class RecursiveFrames
+{
+    [ProveFails("returns false")]
+    static bool PurseKeptAfterPing(Pinger a, Purse b)
+    {
+        Prove.Assume(a != null && b != null && a.N < 1000);
+        int b0 = b.Coins;
+        a.Ping(3);
+        return b.Coins == b0;
+    }
+}

@@ -4462,6 +4462,292 @@ sealed class Proof(World world, int nativeWidth)
         return mem;
     }
 
+    // Memory after a call that writes memory: when it can reach only the
+    // objects passed to it (ReachesOnlyArguments) and none of those leads
+    // to another (an object field), only theirs is anything after; the
+    // rest is as it was (a frame condition). Otherwise, Havoc.
+    ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
+    {
+        HashSet<int> reached;
+        // What can't be decided (a call Resolve refuses, a type not laid
+        // out) is the old answer: every object.
+        try { reached = Reached(args, callee); }
+        catch (Unsupported) { reached = null; }
+        if (reached is null)
+            return Havoc(mem);
+        foreach (int k in reached)
+            if (!_constantMem.ContainsKey(k))
+                mem = mem.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
+        return mem;
+    }
+
+    // The objects a call can write, or null for any.
+    HashSet<int> Reached(Val[] args, MethodRef callee)
+    {
+        // A struct passed by value is its bytes (a number here): one that
+        // holds an object leads to it. So does a type parameter's.
+        var md = callee.M.R.GetMethodDefinition(callee.H);
+        // A pointer or native int may be an address of anything.
+        foreach (string pt in md.DecodeSignature(new TypeText(callee.M), null).ParameterTypes)
+            if (pt.Contains('!') || pt.EndsWith('*') || Primitive(pt) is "IntPtr" or "UIntPtr"
+                || SlotOf(pt) is { Kind: 's', Type: not null } ps && !world.Enums.ContainsKey(ps.Type) && HoldsObjects(ps.Type))
+                return null;
+        // An object leads to no other when its type has only number fields.
+        // (A derived class's fields are reached only through a cast to it,
+        // which ReachesOnlyArguments checks the same way.)
+        bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && NumbersOnly(l.Type);
+        var reached = new HashSet<int>();
+        foreach (Val a in args)
+        {
+            if (a is null || a.IsNullLiteral)
+                continue;
+            // A number has its bits; anything else here (one of two arrays,
+            // "mixed") may be memory.
+            if (a.Obj is null && a.Ref is null && a.Span is null && a.Del is null && a.Clo is null && a.Held is null)
+            {
+                if (a.Width > 0)
+                    continue;
+                return null;
+            }
+            if (a.Del is not null || a.Clo is not null || a.Held is not null || a.Span is not null || a.Obj?.Beyond is not null)
+                return null;
+            if (a.Ref is { } at && at.Mem != EmptyRegion() && !_regions[at.Mem].IsObject)
+                return null;
+            foreach (int k in ObjectRegions(a))
+            {
+                if (!Closed(k))
+                    return null;
+                reached.Add(k);
+            }
+        }
+        return ReachesOnlyArguments(callee) ? reached : null;
+    }
+
+    // Can a method (and everything it calls) reach no memory but what its
+    // arguments lead to, and objects it makes? Statics: only a number, or an
+    // object no one can change (Unchangeable), is read; a static constructor
+    // may also read and store its own type's; F#'s init@ may be set. Every
+    // static constructor it may run is read too. No write through a pointer
+    // or ref (stind, stobj, cpblk, initobj but a local's), no reference
+    // stored in an object, no address made from a number or read from
+    // memory, no override that may run, every call's IL read. Anything not
+    // read counts as no.
+    readonly Dictionary<MethodRef, bool> _onlyArgs = new();
+    readonly HashSet<MethodRef> _onlyArgsWorking = new();
+    int _onlyArgsCut, _onlyArgsRecursed;
+    bool ReachesOnlyArguments(MethodRef method, int depth = 0)
+    {
+        try { return ReachesOnlyArgumentsOf(method, depth); }
+        catch { _onlyArgsWorking.Remove(method); throw; }
+    }
+
+    bool ReachesOnlyArgumentsOf(MethodRef method, int depth)
+    {
+        if (_onlyArgs.TryGetValue(method, out bool known))
+            return known;
+        // Too deep: no, but not kept (asked from nearer, it may be yes).
+        if (depth > MaxDepth)
+        {
+            _onlyArgsCut++;
+            return false;
+        }
+        // Reached again (recursion): the most answer, as WritesMemory's least.
+        if (!_onlyArgsWorking.Add(method))
+        {
+            _onlyArgsRecursed++;
+            return true;
+        }
+        int cutBefore = _onlyArgsCut, recursedBefore = _onlyArgsRecursed;
+        Module m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        // An [Intrinsic]'s IL isn't what runs (Interlocked's calls itself).
+        bool only = md.RelativeVirtualAddress != 0 && !m.HasAttribute(method.H, "IntrinsicAttribute");
+        // A static constructor keeps its own type's statics (it runs once,
+        // before they are read): it may store them and read them back.
+        bool cctor = m.R.GetString(md.Name) == ".cctor";
+        string own = m.TypeName(md.GetDeclaringType());
+        bool Own(string field) => cctor && field.StartsWith(own + "::", StringComparison.Ordinal) && field.IndexOf("::", own.Length + 2, StringComparison.Ordinal) < 0;
+        // Touching a type may run its static constructor first, which may
+        // write anything: it is read too.
+        // (A generic type's, by its open name; one not read: no.)
+        bool Touches(string type)
+        {
+            type = OpenName(type);
+            if (cctor && type == own)
+                return true;
+            try { return CctorOf(type) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+            catch (Unsupported) { return false; }
+        }
+        // Its own type's too: the first call may run it.
+        only = only && Touches(own);
+        if (only)
+        {
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            var landings = BranchTargets(il);
+            int prev = 0;
+            while (only && il.RemainingBytes > 0)
+            {
+                int at = il.Offset;
+                int op = il.ReadByte();
+                if (op == 0xFE)
+                    op = 0xFE00 | il.ReadByte();
+                var code = (ILOpCode)op;
+                int before = prev;
+                prev = op;
+                switch (code)
+                {
+                    case ILOpCode.Ldsfld or ILOpCode.Stsfld or ILOpCode.Ldsflda:
+                    {
+                        // A number, or an object no one can change (F#'s
+                        // union case without fields, a shared singleton);
+                        // a static constructor's own, any.
+                        int token = il.ReadInt32();
+                        string field = FieldName(m, token);
+                        string t = FieldTypeOf(m, token);
+                        // (F#'s module initializer sets a startup class's
+                        // init@, which nothing reads: no write.)
+                        only = Own(field) && code != ILOpCode.Ldsflda
+                            || code != ILOpCode.Ldsflda && field.StartsWith("<StartupCode$", StringComparison.Ordinal) && field.EndsWith("::init@", StringComparison.Ordinal)
+                               && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)])
+                            || code == ILOpCode.Ldsfld && t is not null && Unchangeable(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
+                        continue;
+                    }
+                    // A pointer or native int read from a field may be the
+                    // address of anything.
+                    case ILOpCode.Ldfld or ILOpCode.Ldflda:
+                    {
+                        string t = FieldTypeOf(m, il.ReadInt32());
+                        only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr");
+                        continue;
+                    }
+                    // A reference stored in an object (an argument kept in
+                    // one the call makes and returns, say) leads the caller's
+                    // objects where its memory doesn't say: numbers only.
+                    case ILOpCode.Stfld:
+                    {
+                        string t = FieldTypeOf(m, il.ReadInt32());
+                        try
+                        {
+                            only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr")
+                                && (world.Enums.ContainsKey(t) || SlotOf(t) is { Kind: 's' } fs && (fs.Type is null or "Boolean" || world.Enums.ContainsKey(fs.Type) || !HoldsObjects(fs.Type)));
+                        }
+                        catch (Unsupported) { only = false; }
+                        continue;
+                    }
+                    case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
+                        or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
+                        or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
+                        or ILOpCode.Calli or ILOpCode.Localloc or ILOpCode.Jmp
+                        or ILOpCode.Stelem or ILOpCode.Stelem_ref
+                        // an object read through an address (a nint field's)
+                        or ILOpCode.Ldind_ref or ILOpCode.Ldobj or ILOpCode.Refanyval or ILOpCode.Mkrefany
+                        or ILOpCode.Ldind_i or ILOpCode.Ldelem_i
+                        // a number made an address
+                        or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
+                        or ILOpCode.Conv_ovf_i_un or ILOpCode.Conv_ovf_u_un:
+                        only = false;
+                        continue;
+                    // A local's address on every way here (no branch lands
+                    // on it).
+                    case ILOpCode.Initobj:
+                        only = before is (int)ILOpCode.Ldloca_s or (int)ILOpCode.Ldloca && !landings.Contains(at);
+                        il.Offset += 4;
+                        continue;
+                    // A cast may reach a derived class's fields: only to a
+                    // type with numbers alone (F#'s union cases, say).
+                    case ILOpCode.Isinst or ILOpCode.Castclass or ILOpCode.Unbox_any or ILOpCode.Unbox:
+                    {
+                        string target = m.TypeName(MetadataTokens.EntityHandle(il.ReadInt32()));
+                        try { only = !target.Contains('!') && (world.Enums.ContainsKey(target) || SlotOf(target) is { Kind: 's', Type: null } || NumbersOnly(target)); }
+                        catch (Unsupported) { only = false; }
+                        continue;
+                    }
+                    case ILOpCode.Callvirt:
+                    {
+                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        // One an override may replace runs code whose
+                        // object's fields the caller can't see: no.
+                        only = callee.Def is not null && !Overridable(callee.Def) && ReachesOnlyArguments(callee.Def, depth + 1)
+                            && Touches(DeclaringType(callee.Def));
+                        continue;
+                    }
+                    case ILOpCode.Call or ILOpCode.Newobj:
+                    {
+                        var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        // The contract calls run nothing (a ForAll or Exists
+                        // runs its lambda: no); a delegate is made only, and
+                        // calling it is a callvirt to no IL.
+                        // (Debug.Assert only takes a bool already made.)
+                        if ((callee.Key.StartsWith(ContractType, StringComparison.Ordinal) || callee.Key.StartsWith("Prove::", StringComparison.Ordinal))
+                                && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
+                            || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
+                            || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true))
+                            continue;
+                        only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
+                        continue;
+                    }
+                    case ILOpCode.Switch:
+                    {
+                        int targets = (int)il.ReadUInt32();
+                        il.Offset += 4 * targets;
+                        continue;
+                    }
+                }
+                il.Offset += OperandSize(code);
+            }
+        }
+        _onlyArgsWorking.Remove(method);
+        // Kept when it didn't hang on a guess (a recursion's yes) or the
+        // depth limit's no.
+        if ((_onlyArgsWorking.Count == 0 || !only || _onlyArgsRecursed == recursedBefore) && _onlyArgsCut == cutBefore)
+            _onlyArgs[method] = only;
+        return only;
+    }
+
+    // A number, or a class every object of which (each concrete type) has
+    // only readonly fields of such types: reading one reaches no memory
+    // that can be written.
+    bool Unchangeable(string type, int depth = 0)
+    {
+        if (world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
+                or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double")
+            return true;
+        if (depth > 4 || ConcreteTypes(type) is not { } types)
+            return false;
+        try
+        {
+            return types.All(t => world.Types.TryGetValue(t, out var d) && d is var (m, h) && !IsValueType(m, m.R.GetTypeDefinition(h))
+                && InitOnly(t) is { } ro && ro.All(x => x)
+                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null or "Boolean" || world.Enums.ContainsKey(f.Slot.Type))
+                                              || f.Slot.Kind == 'o' && f.Slot.Type is not null && Unchangeable(f.Slot.Type, depth + 1)));
+        }
+        catch (Unsupported) { return false; }
+    }
+
+    // A type whose fields (its bases' too) are all numbers: an object of
+    // it leads to no other.
+    bool NumbersOnly(string type)
+        => LayoutOf(type).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type) || !HoldsObjects(f.Slot.Type)));
+
+    // A type's static constructor, or null for none (or a type not read).
+    MethodRef CctorOf(string type)
+    {
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
+            throw new Unsupported("the static constructor of a type not read: " + type);
+        foreach (var mh in m.R.GetTypeDefinition(h).GetMethods())
+            if (m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor")
+                return world.Resolve(m, mh).Def;
+        return null;
+    }
+
+    static string FieldTypeOf(Module m, int token)
+    {
+        var h = MetadataTokens.EntityHandle(token);
+        return h.Kind == HandleKind.FieldDefinition ? m.R.GetFieldDefinition((FieldDefinitionHandle)h).DecodeSignature(new TypeText(m), null)
+             : h.Kind == HandleKind.MemberReference ? m.R.GetMemberReference((MemberReferenceHandle)h).DecodeFieldSignature(new TypeText(m), null)
+             : null;
+    }
+
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
@@ -5780,7 +6066,7 @@ sealed class Proof(World world, int nativeWidth)
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
                 _quiet++;
-                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? Havoc(mem0) : mem0, pass); }
+                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? HavocReached(mem0, cargs, callee.Def) : mem0, pass); }
                 finally { _quiet--; }
                 if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();

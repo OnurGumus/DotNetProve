@@ -88,6 +88,20 @@ ok   WeighReversed (nint 64): proved
 ok   WeighReversedKeepsLink (nint 64): proved (with the contracts of Objects::WeighReversed)
 ok   OverrideBelowGenericBase (nint 64): skipped, as it must: a value of type GB`1<Int32>
 ok   LinkIsNoOut (nint 64): proved
+ok   Take (nint 64): proved
+ok   Take (nint 64): proved
+ok   TakeBoth (nint 64): proved
+ok   OtherPocketKept (nint 64): proved (with the contracts of Pocket::Take)
+ok   OtherPurseKept (nint 64): fails, as it must: returns false at Frames::OtherPurseKept when a = { Coins = 2147482640 }, b = { Coins = 0 }
+ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
+ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, which may be of a type derived from Coin
+ok   Pay (nint 64): skipped, as it must: the static constructor of Rates
+ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::OtherCoinKept when a = { Value = 0 }, b = { Value = 0 }
+ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorKept when f = { Paid = -1 }, b = { Value = 0 }
+ok   ZeroFirst (nint 64): proved
+ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
+ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void
+ok   PurseKeptAfterPing (nint 64): fails, as it must: returns false at RecursiveFrames::PurseKeptAfterPing when a = { N = -1561796943 }, b = { Coins = -2147483648 }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -178,5 +192,7 @@ ok   OnlyHot (nint 64): skipped, as it must: field _v of Recast, of type Object
 ok   OnlyOk (nint 64): skipped, as it must: field _v of Overlaid, of type Object
 ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHeld when u = { Value = c }, c = { Cents = 0 }
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
+ok   Clear (nint 64): proved
+ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 8 }
 ok   <Points>b__9_0 (nint 64): proved
 exit 0

@@ -52,3 +52,32 @@ let neverNegative (acc: Account) (amount: int) =
     Prove.Assume(amount > 0)
     acc.TryWithdraw amount |> ignore
     acc.Balance >= 0 && acc.Balance <= acc.Limit
+
+// Frame conditions: a's Withdraw can reach only a, so b's balance stays.
+[<Prove>]
+let withdrawLeavesOther (a: Account) (b: Account) =
+    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (obj.ReferenceEquals(a, b)))
+    Prove.Assume(a.Balance >= 5)
+    let b0 = b.Balance
+    a.Withdraw 5
+    b.Balance = b0
+
+// A union case without fields is a shared object in a static: reading it
+// reaches nothing that can be written, so the frame still holds.
+type Moved =
+    | Moved
+    | Stayed
+
+let withdrawIfCan (acc: Account) (amount: int) =
+    Contract.Requires(not (isNull (box acc)) && amount > 0)
+    if amount <= acc.Balance then
+        acc.Withdraw amount
+        Moved
+    else Stayed
+
+[<Prove>]
+let withdrawIfCanLeavesOther (a: Account) (b: Account) =
+    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (obj.ReferenceEquals(a, b)))
+    let b0 = b.Balance
+    withdrawIfCan a 5 |> ignore
+    b.Balance = b0

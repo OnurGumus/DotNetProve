@@ -354,3 +354,25 @@ static class RecastUnions
     [ProveFails("returns false")]
     static bool Small(GradeOrCash u) => u.Value is not Grade || (byte)u.Value <= 127;
 }
+
+// A union passed by value holds an object, and leads to it: a call that
+// writes through it may change that object (frame conditions).
+static class UnionFrames
+{
+    static void Clear(Payment u)
+    {
+        Contract.Requires(true);
+        Contract.Ensures(true);
+        if (u.Value is Cash c)
+            c.Cents = 0;
+    }
+
+    [ProveFails("returns false")]
+    static bool PaymentKept(Cash a, Cash b)
+    {
+        Prove.Assume(a != null && b != null && a != b);
+        int b0 = b.Cents;
+        Clear(new Payment(b));
+        return b.Cents == b0;
+    }
+}

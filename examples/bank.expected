@@ -1,0 +1,11 @@
+ok   transfer (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Withdraw)
+ok   apply (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Freeze, Bank/Account::Withdraw)
+ok   otherAccountsUntouched (nint 64): proved (with the contracts of Bank::transfer)
+ok   frozenStays (nint 64): proved (with the contracts of Bank::transfer, Bank/Account::Freeze)
+ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enoughMeansDone when x = 8388610 (0x800002), a = { balance = 8388610, withdrawnToday = 83886083, dailyLimit = 92274693, frozen = false }, b = { balance = 0, withdrawnToday = 0, dailyLimit = 1, frozen = false }, bank = { balance = 64, withdrawnToday = 0, dailyLimit = 1, frozen = false }
+ok   .ctor (nint 64): proved
+ok   Deposit (nint 64): proved
+ok   Withdraw (nint 64): proved
+ok   Freeze (nint 64): proved
+ok   NewDay (nint 64): proved
+exit 0
