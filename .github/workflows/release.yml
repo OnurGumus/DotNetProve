@@ -26,6 +26,9 @@ jobs:
         run: |
           v=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/DotNetProve/DotNetProve.csproj)
           [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, project $v"; exit 1; }
+          # As NuGet writes it in file names and nuget.org's URLs: three
+          # parts, lower case (1.0 would be 1.0.0, Beta beta).
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.]+)?$' || { echo "version $v: use major.minor.patch[-lowercase]"; exit 1; }
           echo "VERSION=$v" >> "$GITHUB_ENV"
       - run: scripts/fetch-z3.sh
       - run: dotnet pack src/DotNetProve -c Release -o packages

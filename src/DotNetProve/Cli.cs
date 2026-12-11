@@ -312,10 +312,15 @@ static class Cli
             // open mustn't hang us past the wait.
             var error = p.StandardError.ReadToEndAsync();
             var outputRead = p.StandardOutput.ReadToEndAsync();
-            if (!p.WaitForExit(30_000) || !outputRead.Wait(5_000))
+            if (!p.WaitForExit(30_000))
             {
                 p.Kill(entireProcessTree: true);
-                s_bundledProblem = $"the bundled {path} didn't answer -version";
+                s_bundledProblem = $"the bundled {path} didn't answer -version in 30 s";
+                return null;
+            }
+            if (!outputRead.Wait(5_000))
+            {
+                s_bundledProblem = $"the bundled {path} exited, but something it started keeps its output open";
                 return null;
             }
             string output = outputRead.Result;
@@ -323,9 +328,9 @@ static class Cli
                 return path;
             s_bundledProblem = $"the bundled {path} doesn't run here (exit {p.ExitCode}): {(error.Wait(5_000) ? error.Result.Trim() : "")}";
         }
-        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception)
+        catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.ComponentModel.Win32Exception or AggregateException)
         {
-            s_bundledProblem = $"the bundled {path} can't be run: {e.Message}";
+            s_bundledProblem = $"the bundled {path} can't be run: {(e as AggregateException)?.InnerException?.Message ?? e.Message}";
         }
         return null;
     }
