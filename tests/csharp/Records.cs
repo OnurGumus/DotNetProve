@@ -5,7 +5,9 @@ using System.Diagnostics.Contracts;
 
 // A private constructor and a factory with a Requires: the factory, and
 // `with` (through the generated copy), establish the invariant.
-public sealed record Interval
+public interface IIntervalSource { Interval Next(); }
+
+public sealed record Interval : IIntervalSource
 {
     public int Lo { get; }
     public int Hi { get; }
@@ -25,6 +27,13 @@ public sealed record Interval
         static Interval Make(int x) => new Interval(x, x);
         return Make;
     }
+
+    // A method of the record made into a function: it runs on a finished
+    // object, so `this` holds the invariant.
+    public System.Func<Interval> Copier() => Copy;
+    Interval Copy() => new Interval(Lo, Hi);
+    // An interface's method implemented explicitly: the same.
+    Interval IIntervalSource.Next() => new Interval(Lo, Hi);
 
     public static Interval Create(int lo, int hi)
     {
@@ -95,6 +104,20 @@ public sealed record Unit
     public static readonly Unit One = new Unit(0, 1);
     private static readonly Unit Zero = new Unit(0, 0);
     public static Unit GetZero() => Zero;
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+
+// A static constructor that reads a field it set before: proved with
+// the value it stored.
+public sealed record Span10
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Span10(int lo, int hi) { Lo = lo; Hi = hi; }
+    static readonly int Max = 10;
+    public static readonly Span10 Full = new Span10(0, Max);
 
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
