@@ -39,14 +39,17 @@ static class Cli
 
     public static Options Parse(string[] args)
     {
-        s_msbuild = Environment.GetEnvironmentVariable("PROVE_REPORT") == "msbuild";
+        string reportEnv = Environment.GetEnvironmentVariable("PROVE_REPORT");
+        if (reportEnv is { Length: > 0 } and not ("msbuild" or "text"))
+            return Fail($"PROVE_REPORT is msbuild or text, not {reportEnv}");
+        s_msbuild = reportEnv == "msbuild";
         string only = Environment.GetEnvironmentVariable("PROVE_ONLY");
         string widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
         if (args.Length > 0 && args[0] == "--raw")
         {
             if (args.Length < 3)
                 return Fail(Usage);
-            return Make(args[1], args.Skip(2).ToList(), only, widthText ?? "32,64");
+            return Make(Z3Path(args[1]), args.Skip(2).ToList(), only, widthText ?? "32,64");
         }
 
         string specs = null, corelib = null, z3 = null;
@@ -97,8 +100,7 @@ static class Cli
         specs = Path.GetFullPath(specs);
 
         z3 ??= Environment.GetEnvironmentVariable("Z3") is { Length: > 0 } fromEnv ? fromEnv : FindOnPath("z3");
-        if (z3 is null)
-            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3");
+        z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
         corelib ??= typeof(object).Assembly.Location;
         var list = new List<string> { Path.GetFullPath(corelib) };
@@ -119,8 +121,14 @@ static class Cli
         return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString());
     }
 
+    // z3 as given: a path that exists, or a name on PATH; null if neither.
+    static string Z3Path(string z3)
+        => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null) : FindOnPath(z3);
+
     static Options Make(string z3, List<string> assemblies, string only, string widthText)
     {
+        if (z3 is null)
+            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3");
         var widths = new List<int>();
         foreach (string w in widthText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {

@@ -191,7 +191,9 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
     }
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     done.Add((name, width, world.Resolve(m, h).Def, mustFail, reason, proof.Refuted, result, relies, sw.ElapsedMilliseconds));
-    doneFound.Add(result.StartsWith("proved") ? [] : proof.Found.ToList());
+    // With the way inputs coincided, as the result says it.
+    doneFound.Add(result.StartsWith("proved") ? []
+        : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList());
 }
 // Finding a contract reads only the calls to Contract (one the check
 // can't resolve is no such call). Should reading the method fail anyway,
@@ -276,7 +278,10 @@ for (int di = 0; di < done.Count; di++)
         // method's first), for an editor's error list. A spec that should
         // have failed, was skipped or relied on an unproved contract has
         // only its own line.
-        var found = d.MustFail || doneFound[di].Count == 0 ? [(result, d.Ref, -1)] : doneFound[di];
+        // One error per line: an editor reads one line as one error.
+        var found = d.MustFail || doneFound[di].Count == 0
+            ? result.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1)).ToList()
+            : doneFound[di];
         foreach (var (text, at, atPc) in found)
         {
             var src = at?.M.SourceAt(at.H, Math.Max(atPc, 0)) ?? d.Ref.M.SourceAt(d.Ref.H, 0);
@@ -330,27 +335,31 @@ sealed class Module
         if (!_pdbRead)
         {
             _pdbRead = true;
+            // Embedded, or the one beside it whose id matches this build's
+            // (a stale PDB would give other lines, or none).
             try
             {
-                var embedded = Pe.ReadDebugDirectory().FirstOrDefault(e => e.Type == DebugDirectoryEntryType.EmbeddedPortablePdb);
-                if (embedded.DataSize > 0)
-                    _pdb = Pe.ReadEmbeddedPortablePdbDebugDirectoryData(embedded).GetMetadataReader();
-                else if (File.Exists(Path.ChangeExtension(_path, ".pdb")))
-                    _pdb = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(Path.ChangeExtension(_path, ".pdb"))).GetMetadataReader();
+                if (Pe.TryOpenAssociatedPortablePdb(_path, f => File.Exists(f) ? File.OpenRead(f) : null, out var provider, out _) && provider is not null)
+                    _pdb = provider.GetMetadataReader();
             }
             catch (BadImageFormatException) { }  // a Windows PDB: no lines
+            catch (IOException) { }
         }
         if (_pdb is null)
             return null;
-        var info = _pdb.GetMethodDebugInformation(h.ToDebugInformationHandle());
         SequencePoint? best = null;
-        foreach (var sp in info.GetSequencePoints())
+        try
         {
-            if (sp.IsHidden)
-                continue;
-            if (best is null || sp.Offset <= offset && (best.Value.Offset > offset || sp.Offset >= best.Value.Offset))
-                best = sp;
+            var info = _pdb.GetMethodDebugInformation(h.ToDebugInformationHandle());
+            foreach (var sp in info.GetSequencePoints())
+            {
+                if (sp.IsHidden)
+                    continue;
+                if (best is null || sp.Offset <= offset && (best.Value.Offset > offset || sp.Offset >= best.Value.Offset))
+                    best = sp;
+            }
         }
+        catch (BadImageFormatException) { return null; }
         if (best is not { } b)
             return null;
         return (_pdb.GetString(_pdb.GetDocument(b.Document).Name), b.StartLine, b.StartColumn);
@@ -4482,12 +4491,14 @@ sealed class Proof(World world, int nativeWidth)
                 int j = i + 2;
                 while (j < lines.Length && !lines[j].StartsWith('#')) model += lines[j++].Trim() + " ";
                 problems.Add($"{o.What} at {o.Where}" + (Describe(model) is { Length: > 0 } shown ? $" when {shown}" : ""));
-                Found.Add((problems[^1], o.AtMethod, o.AtPc));
+                if (!Found.Any(x => x.Text == problems[^1]))
+                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
             }
             else
             {
                 problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
-                Found.Add((problems[^1], o.AtMethod, o.AtPc));
+                if (!Found.Any(x => x.Text == problems[^1]))
+                    Found.Add((problems[^1], o.AtMethod, o.AtPc));
             }
         }
         // Every question must have its answer, or z3 stopped partway (killed,
@@ -4496,7 +4507,12 @@ sealed class Proof(World world, int nativeWidth)
         // available"), so that is the one error allowed.
         string odd = string.Join("\n", lines.Where(l => l.StartsWith("(error") && !l.Contains("model is not available")));
         if (answered.Count != _obligations.Count || odd.Length > 0)
+        {
+            // The answers read so far aren't the problems: the report gives
+            // z3's failure instead.
+            Found.Clear();
             return $"z3 failed: {answered.Count} of {_obligations.Count} answered\n{odd}\n{errors.Result}".TrimEnd();
+        }
         Refuted = sat;
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }

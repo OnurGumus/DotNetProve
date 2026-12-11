@@ -22,7 +22,8 @@ for name in csharp fsharp diagnostics; do
     report=text
     [ "$name" = diagnostics ] && report=msbuild
     dotnet "$work/tool/DotNetProve.dll" "$work/$name/Specs.dll" --report $report > "$work/$name.out" 2>&1 || code=$?
-    sed -E -e 's/ \[[0-9]+ ms\]$//' -e "s|$root/||" "$work/$name.out" > "$work/$name.txt"
+    # The checkout's path as literal text, whatever characters it has.
+    ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$work/$name.out" > "$work/$name.txt"
     echo "exit $code" >> "$work/$name.txt"
     if [ "$update" = "--update" ]; then
         cp "$work/$name.txt" "$root/tests/$name.expected"
