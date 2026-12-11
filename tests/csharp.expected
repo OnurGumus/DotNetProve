@@ -119,4 +119,16 @@ ok   Steps (nint 64): proved (with the contracts of Recursion::Steps)
 ok   ForeverLate (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::ForeverLate IL_0022 when n = 0 (0x0)
 ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
+ok   BadgeIsLevelOne (nint 64): proved
+ok   LabelIsLevelOne (nint 64): fails, as it must: returns false at Unions::LabelIsLevelOne when h = { Badge = null, Label = Label#1 }, Label#1 = { Level = 0 }
+ok   SumOfTwos (nint 64): proved
+ok   EveryReading (nint 64): proved
+ok   CodeOf (nint 64): proved
+ok   MadeWithOk (nint 64): proved
+ok   OneOfItsCases (nint 64): proved
+ok   AlwaysOk (nint 64): fails, as it must: returns false at Unions::AlwaysOk when o = { Value = Err#1 }, Err#1 = { Code = 0 }
+ok   ForceErr (nint 64): fails, as it must: unboxes Ok as Err at Unions::ForceErr IL_0010 when o = { Value = Ok#1 }, Ok#1 = { Value = 0 }
+ok   DefaultHoldsNothing (nint 64): proved
+ok   PaymentCases (nint 64): proved
+ok   CashKept (nint 64): proved
 exit 0

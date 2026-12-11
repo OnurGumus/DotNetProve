@@ -413,11 +413,17 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 ## What it covers
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
-whose fields hold those or other objects, F# unions, null, contracts and object invariants, closed
-class hierarchies, and loops with a bound.
+whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
+closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+
+A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
+case, a struct case boxed. On a target framework without the union and `closed` support types, declare
+them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
+`<LangVersion>preview</LangVersion>`.
 
 It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
-than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor. CoreLib's
+than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, or a static constructor that does more than store
+new objects and constants (an F# union's field-less cases are such objects). CoreLib's
 throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 

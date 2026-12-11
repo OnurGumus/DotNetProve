@@ -13,6 +13,15 @@ ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   Create (nint 64): proved
 ok   WithHi (nint 64): proved
 ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   squareOfTwo (nint 64): proved
+ok   everyShape (nint 64): proved
+ok   alwaysRound (nint 64): fails, as it must: returns false at Unions::alwaysRound when s = Point
+ok   madeRect (nint 64): proved
+ok   madePoint (nint 64): proved
+ok   speedOf (nint 64): proved
+ok   neverBeeps (nint 64): fails, as it must: returns false at Unions::neverBeeps when c = Beep
+ok   addOfLits (nint 64): proved
+ok   builtTree (nint 64): proved
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
@@ -27,4 +36,5 @@ ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
 ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1073754112, _h = 49154 }
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1951749463, _h = 2147483646 }
 exit 0
