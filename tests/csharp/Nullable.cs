@@ -50,19 +50,19 @@ public sealed record Range
 
 // What an annotation doesn't make non-null: a span (one of a null array is
 // empty), [AllowNull] and [MaybeNull].
-public sealed class Cell { public int V; }
+public sealed class Holder { public int V; }
 public static class NullableEdges
 {
     public static int Count(ReadOnlySpan<int> s) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return s.Length; }
     [Prove] static bool SpanOfNullArray(int[]? a) => Count(a) >= 0;
 
-    public static int Set([AllowNull] Cell b) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return b is null ? 0 : 1; }
+    public static int Set([AllowNull] Holder b) { Contract.Requires(true); Contract.Ensures(Contract.Result<int>() >= 0); return b is null ? 0 : 1; }
     [Prove] static bool AllowNullTakesNull() => Set(null) >= 0;
 
-    [return: MaybeNull] public static Cell Find(int k) { Contract.Requires(true); return k > 0 ? new Cell() : null!; }
+    [return: MaybeNull] public static Holder Find(int k) { Contract.Requires(true); return k > 0 ? new Holder() : null!; }
 
     [ProveFails("returns null")]
-    public static Cell Pick(bool c, Cell a, Cell? x) { Contract.Requires(true); return c ? a : x!; }
+    public static Holder Pick(bool c, Holder a, Holder? x) { Contract.Requires(true); return c ? a : x!; }
 
     [Prove] static bool TwoArrays(int[] a, int[] b) => (long)a.Length + b.Length >= 0;
 
