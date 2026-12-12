@@ -62,6 +62,9 @@ for name in csharp fsharp zero reference broken broken-fsharp private-union diag
         done
         echo "ok   --only mutual recursion"
     fi
+    if [ "$name" = fsharp ]; then
+        bash "$dir/constructor-branch.sh" "$work"
+    fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"
     fi
