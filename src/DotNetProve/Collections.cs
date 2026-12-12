@@ -49,6 +49,10 @@ sealed partial class Proof
         Cond nil = _s.Or(_s.And(c, Smt.NullOf(a)), _s.And(_s.Not(c), Smt.NullOf(b)));
         if (a.IsNullLiteral || b.IsNullLiteral)
             return (a.IsNullLiteral ? b : a) with { Null = nil };
+        if (a.List != null && b.List != null)
+            return JoinLists(c, a.List, b.List) with { Null = nil };
+        if (a.Case != null && b.Case != null)
+            return JoinCases(c, a.Case, b.Case);
         if (a.Some != null && b.Some != null)
             return a with { Some = _s.Ite(c, a.Some, b.Some), Null = nil };
         if (a.Table != null && b.Table != null)
@@ -233,7 +237,7 @@ sealed partial class Proof
         int at = key.IndexOf("::", StringComparison.Ordinal);
         if (at < 0) return false;
         string owner = key[..at];
-        if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule or OptionType or ListType))
+        if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule))
             return false;
         if (_indices.Count != 0)
             throw new Unsupported("a collection call inside a quantified predicate");
@@ -241,31 +245,12 @@ sealed partial class Proof
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
         if (f.Allocations != AllocationScope.None && (op is "Add" or "TryAdd" or "set_Item"
-            or "Singleton" or "OfList" or "Cons" or "TryFind"
+            or "Singleton" or "OfList" or "TryFind"
             || op == "Remove" && owner is MapType or SetType or MapModule or SetModule))
             Allocates(st, "calls " + key, f, pc);
         var stack = st.Stack;
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         void Guard(Cond ok, string why) => NumericGuard(st, ok, why, f, pc);
-        if (owner == ListType)
-        {
-            if (op == "get_Empty")
-                stack.Add(new Val("list", 0, null) { Items = ImmutableStack<Val>.Empty });
-            else if (op == "Cons" && Pop() is { Smt: "list", Items: { } items })
-                stack.Add(new Val("list", 0, null) { Items = items.Push(Pop()) });
-            else throw new Unsupported("F# list member " + op);
-            return true;
-        }
-        if (owner == OptionType)
-        {
-            if (op != "get_Value") throw new Unsupported("option member " + op);
-            Val option = Pop();
-            Guard(_s.Not(Smt.NullOf(option)), "reads the value of None");
-            if (option.Some != null) stack.Add(option.Some);
-            else if (st.Path.K != false) throw new Unsupported("an option other than a map lookup");
-            return true;
-        }
-
         bool module = owner is MapModule or SetModule;
         bool mutable = owner is DictionaryType or HashSetType;
         bool map = owner is DictionaryType or MapType or MapModule;

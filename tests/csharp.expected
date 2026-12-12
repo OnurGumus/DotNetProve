@@ -504,6 +504,13 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+ok   AnyMatchesCount (nint 64): proved
+ok   AddedIsPresent (nint 64): proved
+ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredicates::EmptyListHasItem
+ok   StopsEarly (nint 64): proved
+ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
+ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
+ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved
