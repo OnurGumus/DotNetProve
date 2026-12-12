@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 
 static class Specs
@@ -60,6 +61,16 @@ static class Specs
             total++;
         }
         return total == 2;
+    }
+
+    [ProveFails("missing key")]
+    static int MissingKey(int k) => new Dictionary<int, int>()[k];
+
+    [ProveFails("duplicate dictionary key")]
+    static void DuplicateKey(int k)
+    {
+        var d = new Dictionary<int, int> { [k] = 0 };
+        d.Add(k, 1);
     }
 
     [ProveFails("returns false")]

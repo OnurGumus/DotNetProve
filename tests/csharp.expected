@@ -102,6 +102,37 @@ ok   Forward (nint 64): skipped, as it must: a span over an array passed to Sepa
 ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
 ok   FillW (nint 64): proved
 ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
+ok   RoundTrip (nint 64): proved
+ok   Unique (nint 64): proved
+ok   Lookup (nint 64): proved
+ok   TryAdd (nint 64): proved
+ok   Branch (nint 64): proved
+ok   Mutate (nint 64): proved
+ok   Input (nint 64): proved
+ok   ClearSet (nint 64): proved
+ok   Aliased (nint 64): fails, as it must: returns false at CollectionChecks::Aliased when a.Count = 0, k = 0 (0x0) (when b is a)
+ok   StringKey (nint 64): proved
+ok   NullElement (nint 64): proved
+ok   StringValue (nint 64): proved
+ok   NullableSet (nint 64): proved
+ok   NegativeCapacity (nint 64): fails, as it must: negative collection capacity at CollectionChecks::NegativeCapacity IL_0001 when n = -2147483648 (0x80000000)
+ok   NullKey (nint 64): fails, as it must: uses a null dictionary key at CollectionChecks::NullKey IL_0006 when k = null
+ok   Duplicate (nint 64): fails, as it must: adds a duplicate dictionary key at CollectionChecks::Duplicate IL_000f when k = 0 (0x0), other = 0 (0x0)
+ok   Missing (nint 64): fails, as it must: looks up a missing key at CollectionChecks::Missing IL_0006 when key = 0 (0x0)
+ok   UnknownComparer (nint 64): skipped, as it must: a mutable collection input needs [DefaultComparer]
+ok   ExplicitComparer (nint 64): skipped, as it must: a collection constructor with a comparer or source
+ok   FloatKeys (nint 64): skipped, as it must: collection key of type Double
+ok   Kept (nint 64): proved
+ok   Replace (nint 64): proved
+ok   UnexpectedWrite (nint 64): fails, as it must: writes outside Prove.Modifies at CollectionChecks::UnexpectedWrite IL_001c when d.Count = 0, a = 0 items []
+ok   FreshAllowed (nint 64): proved
+ok   NoWrite (nint 64): proved
+ok   ByteKeys (nint 64): proved
+ok   BoolKeys (nint 64): proved
+ok   BranchKeys (nint 64): proved
+ok   HalfValue (nint 64): proved
+ok   SingleValue (nint 64): proved
+ok   DoubleValue (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)
@@ -150,7 +181,7 @@ ok   AddUnbounded (nint 64): fails, as it must: grows a list past .NET's longest
 ok   ReadPast (nint 64): fails, as it must: indexes a list out of range at ListSpecs::ReadPast IL_0007 when l = { Count = 1073741792 }
 ok   WriteNegative (nint 64): fails, as it must: indexes a list out of range at ListSpecs::WriteNegative IL_0003 when l = { Count = 1073741792 }
 ok   OfNull (nint 64): fails, as it must: calls List.get_Count on null at ListSpecs::OfNull IL_0001 when l = null
-ok   NegativeCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeCapacity IL_0001 when n = -2147483648 (0x80000000)
+ok   NegativeListCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeListCapacity IL_0001
 ok   SetGet (nint 64): proved
 ok   InsertShifts (nint 64): proved
 ok   InsertPast (nint 64): fails, as it must: inserts into a list out of range at ListSpecs::InsertPast IL_000a when l = { Count = 4065 }
@@ -167,6 +198,11 @@ ok   TagKept (nint 64): skipped, as it must: TaggedList, a class derived from Li
 ok   ClearFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::ClearFramedList IL_000b when l = { Count = 1073741792 }, a = 0 items []
 ok   SetFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::SetFramedList IL_001c when l = { Count = 1073741824 }, a = 0 items []
 ok   ListDouble (nint 64): proved
+ok   NativeList (nint 64): skipped, as it must: ambiguous element type UIntPtr
+ok   ImpossibleCapacity (nint 64): fails, as it must: makes a list with capacity above Array.MaxLength at ListBoundaries::ImpossibleCapacity IL_0005
+ok   GenericList (nint 64): proved
+ok   HasOne (nint 64): skipped, as it must: reading a list in an object invariant
+ok   ClearedAlias (nint 64): skipped, as it must: reading a list in an object invariant
 ok   CountTo (nint 64): proved
 ok   ClearLoop (nint 64): proved
 ok   Down (nint 64): proved
@@ -224,6 +260,20 @@ ok   Scratch (nint 64): proved
 ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
 ok   Mixed (nint 64): proved
 ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
+ok   CountCells (nint 64): proved
+ok   ClearPrefixes (nint 64): proved
+ok   InnerStuck (nint 64): fails, as it must: loop measure does not decrease at NestedLoops::InnerStuck IL_0042 when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 0 = 0 (under invariant), loop IL_004b local 1 = 0 (under invariant)
+ok   Siblings (nint 64): proved
+ok   ThreeDeep (nint 64): proved
+ok   OuterStuck (nint 64): fails, as it must: loop measure does not decrease at NestedChecks::OuterStuck IL_0022 when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 0 = 0 (under invariant), loop IL_004b local 1 = 1 (under invariant)
+ok   ForgetInnerWrites (nint 64): fails, as it must: returns false at NestedChecks::ForgetInnerWrites when n = 1 (0x1), loop IL_0059 local 2 = 0 (under invariant), loop IL_0059 local 0 = true (under invariant), loop IL_0059 local 1 = 1 (under invariant)
+ok   InnerArgumentWrite (nint 64): fails, as it must: returns false at NestedChecks::InnerArgumentWrite when x = 0 (0x0), n = 1 (0x1), loop IL_005e local 1 = 0 (under invariant), loop IL_005e arg 0 = 1 (under invariant), loop IL_005e local 0 = 1 (under invariant)
+ok   OuterFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at NestedChecks::OuterFrame IL_0064 when loop IL_0071 local 1 = 0 (under invariant), loop IL_0071 local 0 = 0 (under invariant), loop IL_0069 local 1 = 1 (under invariant), loop IL_0071 memory (under invariant), loop IL_0069 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   InnerReturn (nint 64): fails, as it must: returns false at NestedChecks::InnerReturn when n = 2 (0x2), loop IL_005b local 1 = 0 (under invariant), loop IL_005b local 0 = 0 (under invariant), loop IL_0053 local 1 = 1 (under invariant)
+ok   InnerBreak (nint 64): fails, as it must: returns false at NestedChecks::InnerBreak when n = 2 (0x2), loop IL_005f local 1 = 0 (under invariant), loop IL_005f local 0 = 0 (under invariant), loop IL_0051 local 1 = 1 (under invariant)
+ok   InnerContinue (nint 64): fails, as it must: loop measure does not decrease at NestedEdges::InnerContinue IL_0044 when n = 1 (0x1), loop IL_0058 local 1 = 0 (under invariant), loop IL_0058 local 0 = 0 (under invariant), loop IL_0050 local 1 = 0 (under invariant)
+ok   MissingInnerMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   UnannotatedChild (nint 64): skipped, as it must: an additional back edge or jump into the loop test
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

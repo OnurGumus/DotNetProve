@@ -405,12 +405,56 @@ shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
 [F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
-Use Release builds. This version recognizes simple loops with the tests
-described above, including sequential loops. It skips unsupported shapes such as
-nested annotated loops, switches in the same method, and assignments to
-captured variables. Keep conditions and annotations read-only. Like the other
-`Prove` markers, their arguments can still be evaluated at runtime. Unannotated
-loops keep their existing unrolling limit.
+Use Release builds. The prover recognizes the tests described above in
+sequential and nested loops. It skips switches in the same method and
+assignments to captured variables. Keep conditions and annotations read-only.
+The arguments to `Prove` markers can still be evaluated at runtime.
+
+#### Nested loops (C# and F#)
+
+Give each loop its own invariant and decreasing measure. This example counts
+every cell in a rectangle for any nonnegative pair of `int` dimensions,
+including zero rows or columns. The 64-bit counters can hold the product.
+
+```csharp
+public static long CountCells(int rows, int cols)
+{
+    Contract.Requires(rows >= 0 && cols >= 0);
+    Contract.Ensures(Contract.Result<long>() == (long)rows * cols);
+    long count = 0;
+    for (long i = 0; i != rows; i++)
+    {
+        Prove.Invariant(0 <= i && i <= rows);
+        Prove.Invariant(count == i * cols);
+        Prove.Decreases(rows - i);
+        for (long j = 0; j != cols; j++)
+        {
+            Prove.Invariant(0 <= j && j <= cols);
+            Prove.Invariant(count == i * cols + j);
+            Prove.Decreases(cols - j);
+            count++;
+        }
+    }
+    return count;
+}
+```
+
+The outer invariant counts completed rows. The inner invariant adds the
+columns already visited in the current row. When the inner loop exits,
+`j == cols`, so incrementing `i` restores the outer invariant. Each loop
+proves termination separately.
+
+The [F# version](tests/fsharp/NestedLoops.fs) uses a `while` loop for rows
+and `downto` for columns. Its inner invariant counts `cols - j` visited
+columns. Both [C#](tests/csharp/NestedLoops.cs) and F# also prove a nested
+array update with `Contract.ForAll` at both levels.
+
+An outer loop must account for variables assigned by its inner loops. A
+write must satisfy every enclosing `Prove.Modifies` declaration. An inner
+`break` resumes the enclosing body, and a `return` leaves the method.
+Annotate every loop inside an annotated loop. An unannotated inner back
+edge causes the proof to be skipped. Fully unannotated loops retain their
+existing unrolling limit.
 
 #### Array frame conditions (C# and F#)
 
@@ -457,8 +501,8 @@ let loopOnly (a: int[]) =
 ```
 
 The frame is fixed on entry to the method or loop. Repeat the declaration to
-permit several segments on one or more arrays. A loop must respect both its
-own frame and its method's frame. Writes through aliases count, even if the
+permit several segments on one or more arrays. A loop must respect its own
+frame, any enclosing loop frames and its method's frame. Writes through aliases count, even if the
 code restores the original value. Local scalar updates and new allocations
 are allowed.
 
@@ -736,19 +780,19 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
   the identity of a possibly shared empty array are skipped.
 - `stackalloc` isn't modelled (#2).
 
-For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports `new List<T>()`,
-`new List<T>(capacity)`, collection initializers, `Count`, the indexer, `Add`, `Insert`, `RemoveAt`,
-`Clear`, `Contains`, `IndexOf` and `ToArray`, each with the throws .NET has. A list's elements are its
-own: it is an object whose memory holds its `Count` and then its elements, so two references are one
-list only when they are one object.
+For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
+empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
+`RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
+either reference changes what both observe and must respect `Prove.Modifies`.
 
-- A list can't grow past .NET's longest array: `Add` and `Insert` on a list whose `Count` isn't bounded
-  are reported ("grows a list past .NET's longest array"); bound it with a `Requires` or `Assume`.
-- `Contains` and `IndexOf` support integral elements. They are exact only when `Count` is a known constant of at most 64; otherwise as
-  for spans.
-- `foreach`, LINQ, interfaces (`IList<T>`, `IReadOnlyList<T>`), `Capacity`, `Sort`,
-  `CollectionsMarshal` and a class derived from `List<T>` aren't modelled: a spec that uses them is
-  skipped.
+- Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
+  list, use a guard or a precondition that leaves room for another element.
+- `Contains` and `IndexOf` support integral elements. The search is exact for a known
+  count of at most 64. Otherwise a reported index must hold the element, but the
+  prover may miss a match or report a later one.
+- The prover skips list reads in object invariants because an alias can change the
+  list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
+  and classes derived from `List<T>`.
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
@@ -808,10 +852,65 @@ integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign 
 so properties that depend on those bits can fail. See the [C#](tests/csharp/Numbers.cs) and
 [F#](tests/fsharp/Numbers.fs) specs for more examples.
 
+### Dictionaries, maps and sets
+
+The prover tracks which keys are present, the value at each key and the collection's count.
+For example, the second insertion below succeeds exactly when the keys differ.
+
+```csharp
+[Prove]
+static bool Unique(long x, long y)
+{
+    var s = new HashSet<long>();
+    bool first = s.Add(x);
+    bool second = s.Add(y);
+    return first && second == (x != y) && s.Count == (x == y ? 1 : 2) && s.Contains(x) && s.Contains(y);
+}
+```
+
+Use the default or capacity constructor for `Dictionary<TKey,TValue>` and `HashSet<T>`.
+For a parameter, write `[DefaultComparer] Dictionary<int,int> d` or
+`[<DefaultComparer>] s: HashSet<int>` to promise that callers use the default comparer.
+The prover skips mutable inputs without that promise. Two compatible parameters can be the
+same collection. A change through either reference then affects both. A method or loop
+with an array-only `Prove.Modifies` declaration cannot write to a collection it received
+on entry. It can still create and fill a new collection.
+
+F# `Map` and `Set` updates produce a new value. You can start from a parameter, an empty
+collection, `Set.singleton`, or a list literal with `Map.ofList`, `Set.ofList` or `set`.
+
+```fsharp
+[<Prove>]
+let tryFind (m: Map<int,int>) k =
+    match Map.tryFind k m with
+    | Some v -> m.ContainsKey k && m.[k] = v
+    | None -> not (m.ContainsKey k)
+```
+
+| Collection | Supported operations |
+| --- | --- |
+| Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
+| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear` |
+| F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
+| F# Set | count, isEmpty, contains, add and remove |
+
+Keys can be integers through 64 bits, enums, bools, chars or strings. Values can also be
+`Half`, `float` or `double`. Dictionary `out` parameters require scalar values. Duplicate
+dictionary adds, missing indexer keys, null dictionary keys and negative capacities fail
+the proof. A dictionary indexer assignment replaces an existing value.
+
+For collection parameters, the count covers at least the distinct keys found on entry.
+For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum count.
+The solver leaves other entries unspecified, so a reported count alone may be insufficient
+to reconstruct a counterexample. Replay skips non-null collection parameters. Specs that
+build their own collections can be replayed.
+Custom comparers, iteration and collection operations inside quantified predicates are
+unsupported. See the [C#](tests/csharp/Collections.cs) and [F#](tests/fsharp/Collections.fs) tests.
+
 ### Other limits
 
-It **skips** a spec that reaches other members of `String`, unsupported collections, generic types other
-than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
+It **skips** a spec that reaches other members of `String`, unsupported collections, other unsupported
+generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an

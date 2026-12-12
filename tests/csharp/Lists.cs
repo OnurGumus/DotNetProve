@@ -54,7 +54,7 @@ public static class ListSpecs
     [ProveFails("indexes a list out of range")] static int ReadPast(List<int> l) => l[l.Count];
     [ProveFails("indexes a list out of range")] static void WriteNegative(List<int> l) => l[-1] = 0;
     [ProveFails("calls List.get_Count on null")] static int OfNull(List<int>? l) => l!.Count;
-    [ProveFails("makes a list of negative capacity")] static int NegativeCapacity(int n) => new List<int>(n).Count;
+    [ProveFails("makes a list of negative capacity")] static int NegativeListCapacity() => new List<int>(-1).Count;
     [Prove] static bool SetGet(List<short> l)
     {
         if (l.Count == 0) return true;
@@ -143,5 +143,45 @@ public static class ListMutationSpecs
     {
         var l = new List<double> { x };
         return l[0].Equals(x) && double.IsNegative(l[0]) == double.IsNegative(x);
+    }
+}
+
+static class ListBoundaries
+{
+    [ProveFails("skipped: ambiguous element type UIntPtr")]
+    static bool NativeList() => new List<nuint> { 256 }[0] == 0;
+
+    [ProveFails("capacity above Array.MaxLength")]
+    static int ImpossibleCapacity() => new List<byte>(int.MaxValue).Count;
+
+    static List<T> MakeList<T>() => new List<T>();
+
+    [Prove]
+    static bool GenericList() => MakeList<int>().Count == 0;
+}
+
+sealed class ListInvariant
+{
+    private ListInvariant() { }
+    public readonly List<int> Data = new() { 1 };
+
+    [ContractInvariantMethod]
+    void Invariant() => Contract.Invariant(Data.Count == 1);
+}
+
+static class ListInvariantCalls
+{
+    [ProveFails("skipped: reading a list in an object invariant")]
+    static bool HasOne(ListInvariant h)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return h.Data.Count == 1;
+    }
+
+    [ProveFails("skipped: reading a list in an object invariant")]
+    static bool ClearedAlias(ListInvariant h, List<int> alias)
+    {
+        alias.Clear();
+        return HasOne(h);
     }
 }

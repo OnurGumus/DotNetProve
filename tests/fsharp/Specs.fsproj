@@ -14,10 +14,12 @@
     <Compile Include="ForAll.fs" />
     <Compile Include="Loops.fs" />
     <Compile Include="Modifies.fs" />
+    <Compile Include="NestedLoops.fs" />
     <Compile Include="Unions.fs" />
     <Compile Include="Strings.fs" />
     <Compile Include="Numbers.fs" />
     <Compile Include="ArrayFields.fs" />
     <Compile Include="Lists.fs" />
+    <Compile Include="Collections.fs" />
   </ItemGroup>
 </Project>

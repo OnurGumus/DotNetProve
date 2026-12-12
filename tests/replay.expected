@@ -19,6 +19,10 @@ ok   Prefix (nint 64): fails, as it must: returns false at Specs::Prefix when a 
        replay #1 skipped (only a prefix of the input is available)
 ok   Induction (nint 64): fails, as it must: returns false at Specs::Induction when loop IL_002b local 0 = 0 (under invariant), loop IL_002b local 1 = 2 (under invariant)
        replay #1 skipped (loop state may be unreachable)
+ok   MissingKey (nint 64): fails, as it must: looks up a missing key at Specs::MissingKey IL_0006 when k = 0 (0x0)
+       replay #1 confirmed (KeyNotFoundException)
+ok   DuplicateKey (nint 64): fails, as it must: adds a duplicate dictionary key at Specs::DuplicateKey IL_0011 when k = 0 (0x0)
+       replay #1 confirmed (ArgumentException)
 ok   Requires (nint 64): fails, as it must: returns false at Specs::Requires when x = 1 (0x1)
        replay #1 skipped (requires runtime contract rewriting)
 exit 1
