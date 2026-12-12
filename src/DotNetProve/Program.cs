@@ -229,12 +229,15 @@ void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> pee
         doneFound[replace] = found;
     }
 }
-// Finding a contract reads only the calls to Contract (one the check
-// can't resolve is no such call). Should reading the method fail anyway,
-// it is checked, so that it is reported skipped rather than left out.
+// Include methods that must preserve an invariant even without an
+// explicit contract. If discovery fails, report the method as skipped.
 bool HasContract(MethodDefinitionHandle h)
 {
-    try { return probe.Contracts(world.Resolve(specs, h).Def) is { Has: true } || probe.KeepsPrivately(world.Resolve(specs, h).Def); }
+    try
+    {
+        var method = world.Resolve(specs, h).Def;
+        return probe.Contracts(method).Has || probe.KeepsPrivately(method) || probe.ChecksArguments(method);
+    }
     catch (Unsupported) { return true; }
 }
 // The methods of the specs made into functions (ldftn: a method group, a
@@ -1739,6 +1742,7 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             args[i] = v;
         }
+        _entryMemory = mem;
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
         // Objects given in hold their type's invariant (see InvariantOf):
         // every argument, and `this` but in a constructor or a private
@@ -1796,24 +1800,27 @@ sealed partial class Proof(World world, int nativeWidth)
             if (ret.Value is { } rv && (rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
-            // Callers take an object it returns as holding its type's
-            // invariant (Invoke): one it made must, and so must an argument
-            // when the method may write memory (it may have changed it; its
-            // invariant was assumed at entry). A contracted call that writes
-            // other memory havocs the argument too, so a correct method can
-            // fail here (#24): a false failure, not a false proof.
-            // One read from a field isn't checked: its invariant isn't
-            // assumed when it is read, so correct getters would fail (a
-            // method that changes such an object and returns it is a gap,
-            // #24).
+            // Invoke assumes the declared result type's invariant, even
+            // for a field or a private helper returning an unfinished this.
+            // A receiver check covers it only if unconditional and identical.
             if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
-                && (ObjectRegions(ret.Value).Any(k => !_regions[k].PreExisting)
-                    || WritesMemory(self) && ObjectRegions(ret.Value).Any(k => args.Any(a => a is not null && ObjectRegions(a).Contains(k))))
-                // `this` returned is checked by `keeps` already, once.
-                && !(keeps && args[0].Ref is { } self0 && ObjectRegions(ret.Value).All(k => k == self0.Mem)))
-                if (InvariantOf(sig.ReturnType) is { } resultInvariant)
-                    RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
+                && InvariantOf(sig.ReturnType) is { } resultInvariant
+                && !(keeps && ownInvariant == resultInvariant && heldOnEntry.K == true
+                    && args[0].Ref is { } self0 && ret.Value.Ref?.Mem == self0.Mem))
+                RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
+        // An argument belongs to the caller even when the result is void
+        // or the parameter was reassigned. Check the original reference.
+        for (int i = instance ? 1 : 0; i < args.Length; i++)
+            if (slots[i].Kind == 'r' && ArgumentInvariant(slots[i].Type) is { } inv && WritesMemory(self))
+                foreach (var ret in rets)
+                {
+                    // A direct return already checked this same invariant.
+                    if (contracted && !keeps && ret.Value == args[i] && sig.ReturnType == slots[i].Type)
+                        continue;
+                    RunInvariant(inv, args[i], ret.Path, ret.Mem,
+                        $"breaks the invariant of argument {InputName(inNames[i])}", where);
+                }
         if (_regions.Any(r => r.PreExisting && r.ArrayOf is not null && _listStorage.Any(a => a.Bytes == r.ElemBytes)))
             throw new Unsupported("a list may share its backing array with an array input or field");
     }
@@ -2657,6 +2664,27 @@ sealed partial class Proof(World world, int nativeWidth)
     // most this many; a path that needs another fails ("reaches more").
     public const int PoolLimit = 4;
     readonly Dictionary<string, int> _pooled = new();
+    // A field can be read again after a write through an alias. Its
+    // pre-existing target held its invariant at entry. Use that snapshot
+    // on every path. Inputs (including unfinished receivers)
+    // have their own entry rules, and fresh objects have no such guarantee.
+    ImmutableDictionary<int, string> _entryMemory;
+    Val FieldObject(State st, Val id, string type, string key, string where)
+    {
+        Val value = ObjectFrom(id, type, key);
+        if (_inInvariant == 0 && _entryMemory != null && InvariantOf(type) is { } inv)
+            foreach (int k in ObjectRegions(value))
+            {
+                if (!_poolMem.ContainsKey(k)) continue;
+                Cond selected = _s.Compare("=", id, IdOf(k));
+                if (selected.K == false) continue;
+                Val target = new("object", 0, null, Ref: new(k, Smt.Const(0, 64)));
+                Cond held = RunInvariant(inv, target, _s.And(st.Path, selected), _entryMemory, null, where);
+                st.Path = _s.Or(_s.And(st.Path, _s.Not(selected)), held);
+            }
+        return value;
+    }
+
     // The memory of an object first met in a field, as it was before the
     // spec ran.
     readonly Dictionary<int, string> _poolMem = new();
@@ -4403,6 +4431,22 @@ sealed partial class Proof(World world, int nativeWidth)
 
     static bool IsPrivate(MethodRef method)
         => (method.M.R.GetMethodDefinition(method.H).Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Private;
+
+    // Only reference parameters whose invariant RunSpec takes on entry.
+    MethodRef ArgumentInvariant(string type)
+        => InvariantOf(type) is { } inv && !PublicCases(DeclaringType(inv)) && !StructUnion(DeclaringType(inv))
+            && TrySlotOf(type) is { Kind: 'r' } ? inv : null;
+
+    // An outside caller may give an object to a method without a contract.
+    // Prove preservation separately, leaving the method inline at calls.
+    public bool ChecksArguments(MethodRef method)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        return md.RelativeVirtualAddress != 0
+            && md.DecodeSignature(new TypeText(method.M), null).ParameterTypes.Any(t => ArgumentInvariant(t) != null)
+            && !(IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name)))
+            && (ProvedAlone(method) || CalledOutside(method)) && WritesMemory(method);
+    }
 
     // Whether the method must leave its type's invariant true: a
     // constructor, or a method that isn't private and may change memory.
@@ -7519,6 +7563,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a call to {Short(callee.Def.Key)} on raw memory, whose proof takes `this` as an object or struct of its own");
                 if (callee.HasThis && cargs[0].Null is Cond thisNull && thisNull.K != false)
                     Oblige(st, _s.Not(thisNull), $"calls {Short(callee.Def.Key)} on null, whose proof takes `this` as never null", method, pc);
+                List<(MethodRef Invariant, Val Arg)> argumentInvariants = [];
                 // Its proof took arguments declared non-null (F# types, C#'s
                 // `T` without `?`) as never null: a caller must not pass null.
                 for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
@@ -7528,6 +7573,15 @@ sealed partial class Proof(World world, int nativeWidth)
                     if (arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
+                    // Its proof starts with each object's invariant, including
+                    // when an argument is the caller's unfinished receiver.
+                    if (!arg.IsNullLiteral && ArgumentInvariant(callee.Sig.ParameterTypes[p]) is { } argInvariant)
+                    {
+                        argumentInvariants.Add((argInvariant, arg));
+                        st.Path = RunInvariant(argInvariant, arg, st.Path, st.Mem,
+                            $"breaks the invariant of {TypeShort(pt)} before passing it to {Short(callee.Def.Key)}",
+                            Where(method, pc), method, pc);
+                    }
                 }
                 // Proved for spans in separate memory: they must be.
                 if (callee.Def.M.HasAttribute(callee.Def.H, "SeparateInputsAttribute"))
@@ -7622,6 +7676,11 @@ sealed partial class Proof(World world, int nativeWidth)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
                 else if (unfinished)
                     crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), Holds(r.Path, r.Mem))) }).ToList();
+                // RunSpec checks the original arguments on every return,
+                // so their invariants survive a writing call.
+                if (changed != mem0)
+                    foreach (var (inv, arg) in argumentInvariants)
+                        crets = crets.Select(r => r with { Path = RunInvariant(inv, arg, r.Path, r.Mem, null, pass.CallSite) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).
@@ -8369,7 +8428,9 @@ sealed partial class Proof(World world, int nativeWidth)
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
                         Val id = _s.Name($"((_ extract {8 * offset + 31} {8 * offset}) {o.Smt})", 32);
-                        Push(slot.Kind == 'z' ? StringOf(id) : slot.Kind == 'a' ? ArrayFrom(id, slot, $"value {o.Smt} {offset}") : ObjectFrom(id, slot.Type, $"value {o.Smt} {offset}"));
+                        Push(slot.Kind == 'z' ? StringOf(id)
+                            : slot.Kind == 'a' ? ArrayFrom(id, slot, $"value {o.Smt} {offset}")
+                            : FieldObject(st, id, slot.Type, $"value {o.Smt} {offset}", Where(method, pc)));
                         Next(); return;
                     }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
@@ -8435,7 +8496,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     {
                         Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
                         string version = st.Mem.TryGetValue(field.Mem, out string fn) ? fn : Initial(field.Mem);
-                        Push(ObjectFrom(LoadMem(st.Mem, field, 4), slot.Type, $"{version} {field.Offset.Smt}"));
+                        Push(FieldObject(st, LoadMem(st.Mem, field, 4), slot.Type, $"{version} {field.Offset.Smt}", Where(method, pc)));
                     }
                     else
                     {

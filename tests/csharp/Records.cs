@@ -123,8 +123,8 @@ public sealed record Span10
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
 
-// A method that writes memory and returns an object it holds: that object
-// isn't checked (its invariant isn't assumed when read), so this is proved.
+// Changing the bin's counter preserves the invariant of the meter
+// it held on entry. The returned meter must still satisfy it.
 public sealed class Meter
 {
     public int N { get; private set; }

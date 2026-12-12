@@ -1,3 +1,16 @@
+FAIL DrainVoid (nint 64): breaks the invariant of argument r (IL_000c) at Reservoir::DrainVoid when r = { _level = 0 }
+FAIL DrainContract (nint 64): breaks the invariant of argument r (IL_000c) at Reservoir::DrainContract when r = { _level = 0 }
+FAIL DrainAndReplace (nint 64): breaks the invariant of argument r (IL_000c) at Reservoir::DrainAndReplace when r = { _level = 0 }, replacement = { _level = 0 }
+ok   Restore (nint 64): proved (with the contracts of Reservoir::Accept)
+ok   ResetLevel (nint 64): proved
+ok   ResetPreserves (nint 64): proved (with the contracts of Reservoir::ResetLevel)
+ok   Accept (nint 64): proved
+FAIL PassBroken (nint 64): breaks the invariant of Reservoir before passing it to Reservoir::Accept (IL_000c) at Reservoir::PassBroken IL_0008 when this = { _level = 0 }
+ok   .ctor (nint 64): proved
+FAIL ReturnSelf (nint 64): the Reading it returns breaks its invariant (IL_000c) at Reading::ReturnSelf when this = { _n = -2147483648 }
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+FAIL ReturnAsBase (nint 64): the BaseReading it returns breaks its invariant (IL_000c) at DerivedReading::ReturnAsBase when this = { Value = 2147483647 }
 ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
@@ -51,6 +64,9 @@ ok   .ctor (nint 64): proved
 ok   P (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Linked::P when this = { _next = null, _lo = 2145386496, _hi = -2147483647 }
 FAIL One (nint 64): skipped: IL Stsfld in SelfKept::.ctor
 ok   ISelfMaker.Make (nint 64): fails, as it must: new SelfKept breaks its invariant (IL_001d) at SelfKept::ISelfMaker.Make IL_000c when this = { _self = null, Lo = 1073741825, Hi = 1073741824 }
+FAIL FieldReturn (nint 64): the Reading it returns breaks its invariant (IL_000c) at Reading/Holder::FieldReturn when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }
+ok   ValidOnRead (nint 64): proved
+FAIL TrustFieldReturn (nint 64): relies on the contract of Reading/Holder::FieldReturn, which is not proved
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
