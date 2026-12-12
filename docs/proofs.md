@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Record accumulators](#record-accumulators) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -312,8 +312,8 @@ and rechecks the others with the weaker assumptions. It also checks
 operations such as division and checked addition at each possible step,
 even when the caller discards the final value.
 
-Use an array of numbers or records, a simple read-only function and an `int`, `long`,
-`decimal` or `bool` accumulator. Put assumptions before the fold. The
+Use an array of numbers or records and a read-only function. The accumulator
+can be an `int`, `long`, `decimal`, `bool` or a [record](#record-accumulators). Put assumptions before the fold. The
 supported LINQ overload takes a seed and a two-argument function. F#
 can emit either a call or an optimized loop. Other loop shapes use
 ordinary bounded execution. If the inferred bounds allow a failure that
@@ -358,6 +358,65 @@ falls outside this model.
 
 See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
 specs for order-sensitive calculations, counting and counterexamples.
+
+## Record accumulators
+
+A payment processor can reject an invalid payment and keep going. To check
+the whole batch, track the balance and both counts in one fold.
+
+```csharp
+public readonly record struct Summary(int Balance, int Accepted, int Rejected);
+
+[Prove]
+static bool SettleList(int initial, List<int> payments)
+{
+    Prove.Assume(initial >= 0 && payments != null);
+    var result = payments.Aggregate(new Summary(initial, 0, 0), (s, p) =>
+        p > 0 && p <= s.Balance
+            ? new Summary(s.Balance - p, checked(s.Accepted + 1), s.Rejected)
+            : new Summary(s.Balance, s.Accepted, checked(s.Rejected + 1)));
+    return result.Balance >= 0 && result.Balance <= initial &&
+        result.Accepted >= 0 && result.Rejected >= 0 &&
+        checked(result.Accepted + result.Rejected) == payments.Count;
+}
+```
+
+```fsharp
+type Summary = { Balance: int; Accepted: int; Rejected: int }
+
+[<Prove>]
+let settleList (initial: int) (payments: int list) =
+    Prove.Assume(initial >= 0)
+    let start = { Balance = initial; Accepted = 0; Rejected = 0 }
+    let result =
+        payments |> List.fold (fun s p ->
+            if p > 0 && p <= s.Balance then
+                { s with Balance = s.Balance - p; Accepted = Checked.(+) s.Accepted 1 }
+            else
+                { s with Rejected = Checked.(+) s.Rejected 1 }
+        ) start
+    result.Balance >= 0 && result.Balance <= initial &&
+    result.Accepted >= 0 && result.Rejected >= 0 &&
+    Checked.(+) result.Accepted result.Rejected = payments.Length
+```
+
+At the start, both counts are zero. Each step increments exactly one
+count, so after processing `k` payments their sum is `k`. The prover checks
+that equation alongside bounds on each field. Together these facts also
+prove the checked addition at the end is safe. If the code ignores zero
+payments, the equation fails the step check. If a counter starts at one,
+the equation already fails at the seed. Neither case establishes the claim.
+
+The same rules apply to arrays. Use flat structs or sealed records with
+`int`, `long`, `bool` or `decimal` fields. Build a new value from the old fields
+or use a record update in F# or a C# record struct. A reference seed should
+be a fresh, non-null object. Constructors in the step may copy arguments
+into fields. Object identity, mutation through aliases, nested records
+and types with object invariants are outside this model.
+
+See the [C#](../tests/csharp/RecordFolds.cs) and [F#](../tests/fsharp/RecordFolds.fs)
+tests for decimal receipts, a running total with a count, and incorrect
+classifications.
 
 ## Loop invariants and termination
 

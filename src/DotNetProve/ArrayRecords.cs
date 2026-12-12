@@ -69,6 +69,8 @@ sealed partial class Proof
     // Reject changes through aliases instead of keeping stale copies.
     void CheckRowWrite(int region)
     {
+        if (_foldObjects.Contains(region))
+            throw new Unsupported("a write to an object used as a fold accumulator");
         if (_storedObjects.Contains(region) || _regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout }
             && _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
             throw new Unsupported("a write to an object that may appear in an array");
@@ -104,7 +106,12 @@ sealed partial class Proof
     {
         int t = body[j].Local;
         Slot slot = f.LocalSlots[t];
-        if (slot.Kind is not ('s' or 'r') || body.Take(j).Any(x => x.Code.IsBranch() || x.Local == t))
+        if (slot.Kind is not ('s' or 'r') || body.Take(j).Any(x => x.Local == t))
+            return false;
+        // A branch can skip a temporary only if it skips all of its
+        // uses. The surrounding recognizer requires forward jumps.
+        int lastUse = body.Last(x => x.Local == t).Pc;
+        if (body.Take(j).Any(x => x.Code.IsBranch() && x.Target > body[j].Pc && x.Target <= lastUse))
             return false;
         if (f.LocalRegion[t] < 0) return true;
         return IsStruct(slot) && !code.Any(x => x.Local == t && (x.Pc < body[0].Pc || x.Pc > body[^1].Pc));

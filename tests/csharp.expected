@@ -604,6 +604,19 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   SettleList (nint 64): proved
+ok   CountArray (nint 64): proved
+ok   EmptySummary (nint 64): proved
+ok   CountApprovals (nint 64): proved
+ok   CreditSummary (nint 64): proved
+ok   ReceiptTotal (nint 64): proved
+ok   DoubleCount (nint 64): fails, as it must: returns false at RecordFolds::DoubleCount
+ok   MissesZeros (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::MissesZeros
+ok   CounterOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at RecordFolds/<>c::<CounterOverflow>b__13_0 IL_0007
+ok   ChangedSeed (nint 64): skipped, as it must: a write to an object used as a fold accumulator
+ok   ConstructorAssumption (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   CountWith (nint 64): proved
+ok   NonzeroStart (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::NonzeroStart
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved

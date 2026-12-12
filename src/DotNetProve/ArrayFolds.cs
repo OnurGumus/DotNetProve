@@ -16,7 +16,7 @@ sealed partial class Proof
         bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key is ArrayFoldCall or ListFoldCall;
         if (types.Length != 2 || !fs && !LinqAggregate(c)) return false;
         string input = types[0], state = types[1];
-        if (!SumType(state) && state != "Boolean")
+        if (!SumType(state) && state != "Boolean" && AccumulatorLayout(SlotOf(state)) == null)
             throw new Unsupported("fold accumulator of type " + state);
         var last = PopNumber(st);
         Slot slot = SlotOf(state);
@@ -69,13 +69,13 @@ sealed partial class Proof
                     == System.Reflection.MethodAttributes.Virtual)
                 d = new(fn, invoke);
         }
-        if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn))
+        if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn, slot))
             throw new Unsupported("fold requires a read-only accumulator function");
         st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
             Val result = acc;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
-                result = _s.Ite(ret.Path, StoreTo(ret.Value, slot), result);
+                result = _s.Ite(ret.Path, FoldState(ret.Value, slot, ret.Mem), result);
             return result;
         }));
         return true;
@@ -134,19 +134,14 @@ sealed partial class Proof
     {
         if (_indices.Count != 0)
             throw new Unsupported("a fold inside a quantified predicate");
+        seed = FoldState(seed, slot, st.Mem);
         if (ShortReduction(st, n))
             return ReduceInOrder(st, n, seed, step);
         return InductFold(st, n, slot, seed, step);
     }
 
-    Val InductFold(State st, Val n, Slot slot, Val seed, Func<Val, Val, Cond, Val> step)
+    List<Func<Val, Val, Cond>> ScalarFacts(Slot slot, Val seed)
     {
-        Val i = FoldValue(ScalarSlot("Int32")), acc = FoldValue(slot);
-        _s.ArrayIndices.Add(i.Smt);
-        Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
-        int before = _obligations.Count;
-        Val next = step(acc, i, range);
-        Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
         Val zero = ZeroScalar(slot);
         Cond Le(Val x, Val y) => slot.Number == NumberKind.Decimal
             ? _s.Name($"(<= {x} {y})") : _s.Compare("bvsle", x, y);
@@ -178,6 +173,18 @@ sealed partial class Proof
                 facts.Add((x, k) => Le(_s.Binary("bvsub", zero, Bound(k)), x));
             }
         }
+        return facts;
+    }
+
+    Val InductFold(State st, Val n, Slot slot, Val seed, Func<Val, Val, Cond, Val> step)
+    {
+        var facts = FoldFacts(st, slot, seed);
+        Val i = FoldValue(ScalarSlot("Int32")), acc = ArbitraryAccumulator(slot);
+        _s.ArrayIndices.Add(i.Smt);
+        Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
+        int before = _obligations.Count;
+        Val next = step(acc, i, range);
+        Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
         Cond Invariant(Val x, Val k) => facts.Aggregate(Cond.True, (p, fact) => _s.And(p, fact(x, k)));
 
         // Drop candidates that fail preservation or time out. Recheck
@@ -200,7 +207,7 @@ sealed partial class Proof
         // is ignored. Only the proven invariant may restrict these checks.
         for (int k = before; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(premise, _obligations[k].Path) };
-        Val final = FoldValue(slot);
+        Val final = ArbitraryAccumulator(slot);
         st.Path = _s.And(st.Path, Invariant(final, n));
         return _s.Ite(_s.NonZero(n), final, seed);
     }

@@ -94,6 +94,10 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
 
 ## Lists
 
+Seeded folds over arrays and lists can carry a [record accumulator](proofs.md#record-accumulators).
+The prover checks field bounds and whether two initially zero counters of the
+same width add up to the number of items processed.
+
 For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
 empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
 `RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through

@@ -49,12 +49,13 @@ sealed partial class Proof
 
     // Only element-wise expressions. In particular even a captured variable
     // cannot be assigned, and an assumption cannot discard a failing line.
-    bool SimpleSelector(MethodRef fn)
+    bool SimpleSelector(MethodRef fn, Slot accumulator = null)
     {
         var m = fn.M;
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, false)
-            is { } code && code.All(x => x.Code is ILOpCode.Ret or ILOpCode.Ldarga or ILOpCode.Ldarga_s || x.StoresLocal || SumExpression(m, x));
+            is { } code && code.All(x => x.Code is ILOpCode.Ret or ILOpCode.Ldarga or ILOpCode.Ldarga_s || x.StoresLocal
+                || (accumulator == null ? SumExpression(m, x) : FoldExpression(m, x, accumulator) || StructUpdate(fn, x, accumulator)));
     }
 
     bool SumExpression(Module m, Instruction x)
@@ -67,6 +68,7 @@ sealed partial class Proof
         if (x.Code is ILOpCode.Call or ILOpCode.Newobj)
         {
             var c = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+            if (ConvertsIntegerToDecimal(c)) return true;
             return c.ReferencedAssembly is "System.Runtime" or "netstandard" or "System.Private.CoreLib"
                 && c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
                 && (x.Code == ILOpCode.Newobj || !c.HasThis);

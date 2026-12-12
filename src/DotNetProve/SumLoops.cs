@@ -24,7 +24,7 @@ sealed partial class Proof
             Slot slot = f.LocalSlots[total];
             if (total == index || f.LocalRegion[total] >= 0 || f.LocalRegion[index] >= 0
                 || f.LocalSlots[index] != ScalarSlot("Int32")
-                || slot != ScalarSlot("Int32") && slot != ScalarSlot("Int64") && slot != ScalarSlot("Decimal") && slot.Type != "Boolean"
+                || !ScalarAccumulator(slot) && AccumulatorLayout(slot) == null
                 || !loop[^8].LoadsLocal || loop[^8].Local != index || loop[^7].Code != ILOpCode.Ldc_i4_1
                 || loop[^6].Code != ILOpCode.Add || !loop[^5].StoresLocal || loop[^5].Local != index
                 || source.Argument < 0 && !source.LoadsLocal
@@ -32,7 +32,7 @@ sealed partial class Proof
                 continue;
             var body = loop.GetRange(0, loop.Count - 9);
             var last = body[^1];
-            bool sum = body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
+            bool sum = ScalarAccumulator(slot) && body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
                 && (slot.Number == NumberKind.Decimal
                     ? last.Code == ILOpCode.Call && SumExpression(f.Method.M, last)
                         && world.Resolve(f.Method.M, MetadataTokens.EntityHandle(last.Operand)).Key
@@ -41,7 +41,7 @@ sealed partial class Proof
                 && body.Skip(1).All(x => x.Local != total && x.Target <= last.Pc);
 
             // The compiler can save the old state and element in temporaries.
-            // Each must be assigned unconditionally before any use, with no
+            // Each assignment must dominate every use, with no
             // dependence on its previous iteration.
             var temps = new List<int>();
             bool allowed = true, element = false;
@@ -64,7 +64,7 @@ sealed partial class Proof
                         allowed = false;
                     temps.Add(t);
                 }
-                else if (!ReadsTemporary(body, j, temps) && !SumExpression(f.Method.M, x) || x.Code.IsBranch() && x.Target > loop[^9].Pc)
+                else if (!ReadsTemporary(body, j, temps) && !FoldExpression(f.Method.M, x, slot) || x.Code.IsBranch() && x.Target > loop[^9].Pc)
                     allowed = false;
             }
             if (!allowed || !sum && !element) continue;
@@ -123,7 +123,7 @@ sealed partial class Proof
             {
                 if (current.Stack.Count != 1)
                     throw new Unsupported("unexpected stack in a reduction");
-                result = _s.Ite(current.Path, StoreTo(current.Stack[0], slot), result);
+                result = _s.Ite(current.Path, FoldState(current.Stack[0], slot, current.Mem), result);
                 continue;
             }
             if (current.Pc < start || current.Pc > end)

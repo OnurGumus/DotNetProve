@@ -34,7 +34,7 @@ sealed partial class Proof
             Slot slot = f.LocalSlots[total];
             if (cursor == tail || f.LocalSlots[cursor].Kind != 'l' || f.LocalSlots[cursor] != f.LocalSlots[tail]
                 || f.LocalRegion[cursor] >= 0 || f.LocalRegion[tail] >= 0 || f.LocalRegion[total] >= 0
-                || slot != ScalarSlot("Int32") && slot != ScalarSlot("Int64") && slot != ScalarSlot("Decimal") && slot.Type != "Boolean"
+                || !ScalarAccumulator(slot) && AccumulatorLayout(slot) == null
                 || !loop[^6].LoadsLocal || loop[^6].Local != tail || !loop[^5].StoresLocal || loop[^5].Local != cursor
                 || !loop[^4].LoadsLocal || loop[^4].Local != cursor || !Getter(loop[^3], "TailOrNull")
                 || !loop[^2].StoresLocal || loop[^2].Local != tail || !loop[^1].LoadsLocal || loop[^1].Local != tail)
@@ -55,11 +55,10 @@ sealed partial class Proof
                 if (x.StoresLocal)
                 {
                     int t = x.Local;
-                    if (t == total || f.LocalSlots[t].Kind != 's' || f.LocalRegion[t] >= 0
-                        || !ArrayTemporary(f, code, body, j)) allowed = false;
+                    if (t == total || !ArrayTemporary(f, code, body, j)) allowed = false;
                     temps.Add(t);
                 }
-                else if (!SumExpression(f.Method.M, x) || x.Code.IsBranch() && x.Target > loop[^7].Pc)
+                else if (!ReadsTemporary(body, j, temps) && !FoldExpression(f.Method.M, x, slot) || x.Code.IsBranch() && x.Target > loop[^7].Pc)
                     allowed = false;
             }
             if (allowed)
@@ -83,7 +82,9 @@ sealed partial class Proof
             body.Locals[loop.Total] = acc;
             return ReductionStep(f, body, loop.Store, slot, acc);
         });
-        foreach (int t in loop.Temps) st.Locals[t] = FoldValue(f.LocalSlots[t]);
+        foreach (int t in loop.Temps)
+            if (f.LocalRegion[t] < 0)
+                st.Locals[t] = f.LocalSlots[t].Kind == 'r' ? DeadTemporary() : FoldValue(f.LocalSlots[t]);
         st.Locals[loop.Cursor] = ListValue(new(ZeroIndex, items.At));
         st.Locals[loop.Tail] = NullLiteral;
         st.Pc = loop.Exit;

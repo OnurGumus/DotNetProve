@@ -1831,6 +1831,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     && args[0].Ref is { } self0 && ret.Value.Ref?.Mem == self0.Mem))
                 RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
+        if (_havocs != 0 && _foldObjects.Count != 0)
+            throw new Unsupported("a reference fold accumulator and a call or loop that may change its fields");
         if (_havocs != 0 && _regions.Any(r => ArrayLayout(r.ArrayOf) is { IsValueType: false }))
             throw new Unsupported("a reference array and a call or loop that may change its objects");
         // An argument belongs to the caller even when the result is void
@@ -8881,6 +8883,12 @@ sealed partial class Proof(World world, int nativeWidth)
         string key = callee.Key;
         if (!key.StartsWith("System.", StringComparison.Ordinal)) return false;
         string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
+        if (ConvertsIntegerToDecimal(callee))
+        {
+            RequireFrameworkMember(callee);
+            st.Stack.Add(IntegerDecimal(PopNumber(st), callee.Sig.ParameterTypes[0]));
+            return true;
+        }
         if (type is not ("System.Single" or "System.Double" or "System.Half" or "System.Decimal" or "System.Math" or "System.MathF"))
             return false;
         string name = MethodName(key);
