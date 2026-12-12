@@ -69,8 +69,8 @@ static void CheckName(string name)
     int start = 0, depth = 0;
     for (int i = 0; i < name.Length; i++)
     {
-        if (name[i] == '<') depth++;
-        else if (name[i] == '>') depth--;
+        if (name[i] is '<' or '[') depth++;
+        else if (name[i] is '>' or ']') depth--;
         else if (name[i] == ',' && depth == 0)
         {
             pieces.Add(name[start..i]);
@@ -86,13 +86,13 @@ static void CheckNames(string prefix, int remaining)
 {
     CheckName(prefix);
     if (remaining > 0)
-        foreach (char c in "a/.,<>") CheckNames(prefix + c, remaining - 1);
+        foreach (char c in "a/.,<>[]") CheckNames(prefix + c, remaining - 1);
 }
 
 CheckNames("", 6);
 CheckName("System.Collections.Generic.List`1/Enumerator<Int32>");
 CheckName("Outer/<>c__DisplayClass0_0<T>");
-string[] arguments = ["", "A", "Box<T>", "Pair<A,Pair<B,C>>", "Outer/<>c<X,Y>", "Ω<😀>"];
+string[] arguments = ["", "A", "Box<T>", "Int32[,]", "Pair<T[,],U[,,]>", "Pair<A,Pair<B,C>>", "Outer/<>c<X,Y>", "Ω<😀>"];
 foreach (string a in arguments)
     foreach (string b in arguments)
         foreach (string c in arguments)

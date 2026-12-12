@@ -10,11 +10,13 @@ sealed class ProveAttribute : Attribute;
 
 // A spec that must fail: checks the checker. With a reason, the
 // counterexample must be for that reason ("breaks the Requires of").
-[AttributeUsage(AttributeTargets.Method)]
-sealed class ProveFailsAttribute(string reason = null) : Attribute
+#nullable enable annotations
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+sealed class ProveFailsAttribute(string? reason = null) : Attribute
 {
-    public string Reason { get; } = reason;
+    public string? Reason { get; } = reason;
 }
+#nullable restore annotations
 
 // Its span and array inputs never overlap, nor are one array (an API that
 // requires that).

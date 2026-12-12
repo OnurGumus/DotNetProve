@@ -59,6 +59,10 @@ sealed partial class Proof
 
     bool SumExpression(Module m, Instruction x)
     {
+        // Roslyn emits decimal literals such as 0m as static constants.
+        if (x.Code == ILOpCode.Ldsfld)
+            return FieldName(m, x.Operand) is "System.Decimal::Zero" or "System.Decimal::One"
+                or "System.Decimal::MinusOne" or "System.Decimal::MinValue" or "System.Decimal::MaxValue";
         if (x.Code is ILOpCode.Call or ILOpCode.Newobj)
         {
             var c = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
@@ -79,34 +83,23 @@ sealed partial class Proof
     {
         if (_indices.Count != 0)
             throw new Unsupported("a sum inside a quantified predicate");
-        // Stay below LINQ's vectorization threshold. With mixed signs,
-        // reordering checked additions can change whether they overflow.
-        const int exact = 8;
-        Cond Has(int i) => _s.Compare("bvult", Smt.Const((ulong)i, 32), length);
-        if (Feasible(_s.And(st.Path, Has(exact))))
+        if (!ShortReduction(st, length))
         {
             if (initial.Number == NumberKind.Decimal)
-                throw new Unsupported("decimal sum without a proven length of at most 8");
+                throw new Unsupported($"decimal sum without a proven length of at most {ExactItems}");
             return SumBounds(st, f, pc, length, initial.Width, item);
         }
         bool startsAtZero = initial.K == 0 || initial.Number == NumberKind.Decimal
             && !Feasible(_s.And(st.Path, _s.Name($"(distinct {initial} 0)")));
-        Val total = initial;
-        for (int k = 0; k < exact; k++)
+        return ReduceInOrder(st, length, initial, (total, index, path) =>
         {
-            Cond present = Has(k);
-            if (present.K == false) break;
-            State line = st.Fork(pc, _s.And(st.Path, present));
-            // A constant length already decides membership. For symbolic
-            // lengths only prune lines the solver proves absent.
-            if (present.K is null && Answer(line.Path, limitMs: 150) == "unsat") break;
-            Val value = item(Smt.Const((ulong)k, 32), line.Path);
-            Val next = k == 0 && startsAtZero ? value : total.Number == NumberKind.Decimal
+            Val value = item(index, path);
+            if (index.K == 0 && startsAtZero) return value;
+            State line = st.Fork(pc, path);
+            return total.Number == NumberKind.Decimal
                 ? DecimalRound($"(+ {total} {value})", "1", line, f, pc)
                 : CheckedArithmetic("add", total, value, true, line, f, pc);
-            total = _s.Ite(present, next, total);
-        }
-        return total;
+        });
     }
 
     // For every element x, require n*x to fit. Then every partial sum

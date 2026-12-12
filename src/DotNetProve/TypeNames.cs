@@ -53,8 +53,8 @@ sealed partial class World
             Prove.Invariant(depth == opens - closes);
             Prove.Decreases((long)list.Length - i);
 #endif
-            if (list[i] == '<') depth++;
-            else if (list[i] == '>') depth--;
+            if (list[i] is '<' or '[') depth++;
+            else if (list[i] is '>' or ']') depth--;
             else if (list[i] == ',' && depth == 0)
             {
 #if SELF_PROOF
@@ -66,8 +66,8 @@ sealed partial class World
             // Independently count both kinds of bracket and check every
             // position we pass, including commas inside nested arguments.
             Contract.Assert(list[i] != ',' || opens != closes);
-            if (list[i] == '<') opens++;
-            if (list[i] == '>') closes++;
+            if (list[i] is '<' or '[') opens++;
+            if (list[i] is '>' or ']') closes++;
 #endif
         }
         return list.Length;

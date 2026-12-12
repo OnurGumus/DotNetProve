@@ -1,0 +1,155 @@
+using System.Collections.Immutable;
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+sealed partial class Proof
+{
+    public HashSet<MethodRef> RecursivePeers { get; init; }
+    readonly HashSet<MethodRef> _explicitMeasures = new();
+    readonly HashSet<(MethodRef, int)> _tailJumps = new();
+
+    // An edge a -> b is recursive exactly when b can reach a. Self calls
+    // are already checked on the first pass, including calls via helpers.
+    public static HashSet<MethodRef> RecursiveCallees(Dictionary<MethodRef, HashSet<MethodRef>> graph, MethodRef a)
+    {
+        bool ReachesCaller(MethodRef b)
+        {
+            var seen = new HashSet<MethodRef>();
+            var pending = new Stack<MethodRef>();
+            pending.Push(b);
+            while (pending.TryPop(out var current))
+            {
+                if (current == a) return true;
+                if (seen.Add(current) && graph.TryGetValue(current, out var next))
+                    foreach (var target in next) pending.Push(target);
+            }
+            return false;
+        }
+        return graph[a].Where(b => b != a && ReachesCaller(b)).ToHashSet();
+    }
+
+    bool Recursive(MethodRef method) => method == _self || RecursivePeers?.Contains(method) == true;
+    string StepName(MethodRef method) => method == _self ? "calls itself" : "recursively calls " + Short(method.Key);
+
+    // Use the same well-founded order at every call in a cycle. On a
+    // single immutable list the natural measure is its length. Multiple
+    // lists (or a filtered list without an index) need an explicit measure.
+    void ListMeasure(Frame f, Val[] args, Cond path)
+    {
+        if (!f.Method.M.IsFSharp || _explicitMeasures.Contains(f.Method)) return;
+        int i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 'l');
+        if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
+            || args[i].List is not { Keep: null } list) return;
+        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass, f.Method);
+    }
+
+    // Optimized F# updates its parameters and branches to the start.
+    // Re-entering the contract there as a fresh call is valid only when
+    // locals cannot carry state into the next iteration. Require every
+    // local read to have a store in its own straight-line block.
+    bool TailJump(MethodRef method, int pc)
+    {
+        var m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        if (!m.IsFSharp || (md.Attributes & MethodAttributes.Static) == 0 || _loopMethods.Contains(method)
+            || md.GetGenericParameters().Count != 0)
+            return false;
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        if (AddressTaken(il).Count != 0) return false;
+        var code = Instructions(new Frame { Method = method, Il = il }, annotated: false);
+        if (code == null) return false;
+        var targets = code.Select(x => x.Target).ToHashSet();
+        var defined = new HashSet<int>();
+        foreach (var x in code)
+        {
+            if (targets.Contains(x.Pc)) defined.Clear();
+            if (x.StoresLocal) defined.Add(x.Local);
+            if (x.LoadsLocal && !defined.Contains(x.Local)) return false;
+            if (x.Code.IsBranch() || x.Code == ILOpCode.Ret) defined.Clear();
+        }
+        _tailJumps.Add((method, pc));
+        return true;
+    }
+
+    // For a pure list -> int helper without a contract, try the conjecture
+    // result = length. Prove it separately on a fresh, arbitrary list.
+    // No caller assumption participates, and a failed conjecture never
+    // becomes a proof failure or a fact in the caller.
+    readonly Dictionary<(MethodRef, string), bool> _lengthProofs = new();
+    Val _inductionLength;
+
+    bool TryLengthProof(Callee c, Val[] args, string[] types, State st, Frame f, int pc, out Val result)
+    {
+        result = null;
+        if (args.Length != 1 || args[0]?.List is not { Keep: null } list || c.HasThis
+            || c.Sig.ReturnType != "Int32" || c.Def is not { M.IsFSharp: true } fn) return false;
+        string type = Subst(c.Sig.ParameterTypes[0], types);
+        if (!type.StartsWith(ListType + "<", StringComparison.Ordinal)) return false;
+        if (_inductionLength != null)
+        {
+            if (fn != _self || !types.SequenceEqual(f.TypeArgs))
+                throw new Unsupported("a different instantiation in a list induction");
+            Oblige(st, _s.Compare("bvult", list.Length, _inductionLength), "list length does not decrease", f.Method, pc);
+        }
+        else
+        {
+            if (!_lengthProofs.TryGetValue((fn, type), out bool proved))
+            {
+                var proof = new Proof(world, nativeWidth) { _self = fn, _code = fn.M, _z3 = _z3 };
+                try { proved = proof.ProveLength(fn, type, types); }
+                catch (Unsupported) { proved = false; }
+                _lengthProofs[(fn, type)] = proved;
+            }
+            if (!proved) return false;
+        }
+        NumericGuard(st, _s.Not(Smt.NullOf(args[0])), "reads a null list", f, pc);
+        result = list.Length;
+        return true;
+    }
+
+    bool ProveLength(MethodRef fn, string type, string[] types)
+    {
+        var m = fn.M;
+        var md = m.R.GetMethodDefinition(fn.H);
+        if (md.RelativeVirtualAddress == 0 || types.Length > 1
+            || types.Length == 1 && type != ListType + "<" + types[0] + ">") return false;
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        var code = Instructions(new Frame { Method = fn, Il = il }, annotated: false);
+        if (code == null) return false;
+        bool recursive = false;
+        foreach (var x in code)
+        {
+            if (x.Code is ILOpCode.Call or ILOpCode.Callvirt)
+            {
+                var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+                if (call.Def == fn) recursive = true;
+                else if (call.ReferencedAssembly != "FSharp.Core" || Short(call.Key) is not
+                    (ListType + "::get_TailOrNull" or ListType + "::get_Tail" or ListType + "::get_HeadOrDefault"
+                    or ListType + "::get_Head" or ListType + "::get_IsEmpty")) return false;
+            }
+            else if (x.Code.IsBranch())
+            {
+                if (x.Target <= x.Pc) return false;
+            }
+            else if (!(x.Argument == 0 || x.LoadsLocal || x.StoresLocal || x.Code is ILOpCode.Ret
+                or ILOpCode.Nop or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Add_ovf
+                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4)) return false;
+        }
+        if (!recursive) return false;
+        _s.JoinCollections = JoinCollections;
+        var xs = SymbolicList(SlotOf(type), "induction", input: false, required: true);
+        _inductionLength = xs.List.Length;
+        var returns = Run(fn, [xs], types, Cond.True, ImmutableDictionary<int, string>.Empty);
+        Cond fails = Cond.False;
+        foreach (var o in _obligations)
+            fails = _s.Or(fails, _s.And(o.Path, _s.Not(o.Prop)));
+        Cond covered = Cond.False;
+        foreach (var r in returns)
+        {
+            covered = _s.Or(covered, r.Path);
+            fails = _s.Or(fails, _s.And(r.Path, _s.Not(_s.Compare("=", r.Value, _inductionLength))));
+        }
+        return Answer(_s.Or(fails, _s.Not(covered))) == "unsat";
+    }
+}

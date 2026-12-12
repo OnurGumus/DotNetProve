@@ -46,15 +46,7 @@ sealed partial class Proof
             return ReadScalar(v, s);
         }
         if (slot.Kind == 'l')
-        {
-            Slot element = FunctionalScalar(types[0]);
-            int bits = element.Type == "Boolean" ? 1 : element.Bits;
-            Val length = Input("Length", "Int32");
-            _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
-            _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec {bits}))\n");
-            return ListValue(new(length, i => ReadScalar(_s.Name($"({name}_at {i.Smt})", bits), element)))
-                with { Null = required ? null : NullInput(name) };
-        }
+            return SymbolicList(slot, name, input: true, required);
         if (slot.Kind == 'p')
             return new Val("option", 0, null, Null: NullInput(name)) { Some = Input("Value", types[0]) };
 
@@ -62,6 +54,18 @@ sealed partial class Proof
         return types.Length == 1
             ? Case(second, null, Input("Value", types[0]))
             : Case(second, Input("Ok", types[0]), Input("Error", types[1]));
+    }
+
+    Val SymbolicList(Slot slot, string name, bool input, bool required)
+    {
+        Slot element = FunctionalScalar(FunctionalTypes(slot.Type)[0]);
+        int bits = element.Type == "Boolean" ? 1 : element.Bits;
+        Val length = _s.Fresh(name + "$2e$Length", 32);
+        if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
+        _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
+        _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec {bits}))\n");
+        return ListValue(new(length, i => ReadScalar(_s.Name($"({name}_at {i.Smt})", bits), element)))
+            with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
     }
 
     static Val Case(Cond second, Val first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };

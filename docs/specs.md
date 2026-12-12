@@ -285,6 +285,16 @@ What the prover does with an invariant:
 - **Inputs:** an argument of the class comes with its invariant, so a spec about "any account" needs
   no `Assume` about its fields. So does `this` of a method that isn't private. A private method may
   run while the invariant is broken, so its `this` doesn't.
+- **Arguments.** A call that uses a contract must establish each object argument's invariant.
+  A method that can write memory must preserve it on every normal return, even if the method
+  returns `void` or reassigns the parameter. The prover also checks externally callable methods
+  without a contract for this, while still reading their bodies at calls.
+- **Fields and results.** A contract can rely on the entry invariant of an object held in a direct
+  field of the receiver or a reference argument. The caller must establish it before the call.
+  Reading the field again after a write through an alias does not restore the invariant.
+  A contracted method must establish the declared result type's invariant on return.
+  If a call may change arbitrary memory, a field first read afterward can require an explicit
+  guarantee from that call. The prover also makes no such assumption for deeper field chains.
 
 Two things change once a class has an invariant:
 
@@ -294,8 +304,17 @@ Two things change once a class has an invariant:
   passed before you added an invariant can start failing. Give such methods an `Ensures` that says
   what they change. Methods that change nothing, such as getters, are still read as before.
 - **Only the class changes its fields.** The prover assumes, as Code Contracts did, that no other code
-  writes the fields. Use private setters or private fields. A private method that passes a
-  half-updated `this` to other code isn't caught.
+  writes the fields. Use private setters or private fields. An inline helper can still work on a
+  half-updated `this` before its caller restores the invariant.
+
+A callback can change an object long after its creator returns. The prover checks
+the receiver on return from a method used as a delegate or a lambda that captures
+only `this`. It also checks C# and F# closures that capture one object with an
+invariant and simple integral values. An ordinary captured reference may be null,
+even though the closure itself is always present. If a callback may write through a captured holder or array, has more
+complex captures, or uses an iterator or async state machine, the prover reports the
+unsupported writer as skipped. Proofs that rely on the affected invariant stay
+unproved, including when selected with `--only`.
 
 An invariant isn't inherited from a base class yet.
 
@@ -344,12 +363,18 @@ and a spec needs no `Prove.Assume(x is not null)`:
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
-- a field typed `Interval` (or `string`, in a class) is read as non-null (until a call writes its
-  object and the prover no longer knows it: then it may be null), and a store of what may be null into it fails
-  (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
-  doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
-  stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
-  `this` to another method before setting it.
+- a non-null object, string or array field in a class must be initialized on every
+  normal constructor return. A constructor that omits an assignment is checked
+  even without a contract. An object initializer runs after the constructor,
+  so initialize these fields inside the constructor or at their declaration.
+  Before passing `this` to a contracted method, the constructor must establish
+  the non-null fields that method may rely on. The prover also checks individual
+  stores for null.
+
+When you select a proof with `--only`, the prover includes the constructors it
+relies on in the same assembly. Code outside the proof can still violate an
+annotation, for example by storing `null!` in an unchecked method or sharing
+`this` before construction finishes.
 
 Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
 F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See

@@ -32,7 +32,7 @@ broke that invariant on both widths.
 
 `SplitArgs` calls `ArgumentEnd` at each top-level boundary. The scanner proves its
 result is between the start and the string length, and points to a comma or the
-end. Two counters in the proof build count opening and closing brackets separately.
+end. Two counters in the proof build count opening and closing brackets separately, including `[` and `]` in array ranks.
 The loop checks that depth is their difference and that it stops at a comma exactly
 when the counts match. Changing the split depth from zero to one broke the assertions
 on both widths. Unbalanced input can have negative depth, as in the original parser.
@@ -88,3 +88,4 @@ compiler-generated names and Unicode.
 | [#68](https://github.com/OnurGumus/DotNetProve/issues/68) | Distinct string classes can contain the same text | Compare every byte when a quantified predicate compares two stored strings of equal length. |
 | [#69](https://github.com/OnurGumus/DotNetProve/issues/69) | String array metadata could reuse a scalar parameter name | Use a separate prefix for string array input symbols. |
 | [#73](https://github.com/OnurGumus/DotNetProve/issues/73) | A counterexample printed the array length and a scalar with the same name | Label the length as `a.Length` and omit it when the array is null. |
+| [#82](https://github.com/OnurGumus/DotNetProve/issues/82) | An unrelated replay callback was selected for invariant checking | Discover captured writers only when some loaded assembly declares an object invariant. |

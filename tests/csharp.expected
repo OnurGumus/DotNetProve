@@ -8,6 +8,8 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   .ctor (nint 64): fails, as it must: makes an array of negative length at IntStack::.ctor IL_0008 when capacity = -2147483648 (0x80000000), this = { _items = null, _count = 0 }
+ok   .ctor (nint 64): proved
 ok   PushThenPeek (nint 64): proved
 ok   PushFull (nint 64): proved
 ok   LengthNonNeg (nint 64): proved
@@ -35,6 +37,7 @@ ok   PushUnchecked (nint 64): fails, as it must: writes an array out of range at
 ok   Skip (nint 64): fails, as it must: breaks the invariant of BoundedStack (IL_001f) at BoundedStack::Skip when this = { _items = array #1, _count = 723517439 }, array #1 = 723517439 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 157705 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   Clear (nint 64): proved
 ok   FillItems (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   AfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::AfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00], array #2 = 1 items [FF FF FF FF]
 ok   LocalAfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::LocalAfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00]
 ok   Five (nint 64): fails, as it must: reaches more Int32[] arrays than the 4 modelled at ArrayFieldSpecs2::Five IL_002a when a = { Data = array #1, Bytes = null }, b = { Data = array #2, Bytes = null }, c = { Data = array #3, Bytes = null }, d = { Data = array #2, Bytes = null }, e = { Data = an array not modelled, Bytes = null }, array #1 = 0 items [], array #2 = 0 items [], array #3 = 0 items [], array #4 = 0 items []
@@ -48,6 +51,7 @@ ok   PickSpan (nint 64): proved
 ok   NativeAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   QualifiedEnumAlias (nint 64): skipped, as it must: ambiguous element type System.UIntPtr
 ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
+ok   .ctor (nint 64): proved
 ok   IsZero (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   ChangedThroughAlias (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   Window (nint 64): proved
@@ -102,6 +106,25 @@ ok   Forward (nint 64): skipped, as it must: a span over an array passed to Sepa
 ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
 ok   FillW (nint 64): proved
 ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
+ok   PaymentsNeverOverdraw (nint 64): proved
+ok   Withdrawals (nint 64): proved
+ok   CountPaid (nint 64): proved
+ok   EmptySeed (nint 64): proved
+ok   LeftToRight (nint 64): proved
+ok   AcceptsOverdraft (nint 64): fails, as it must: returns false at ArrayFolds::AcceptsOverdraft
+ok   DecimalPayments (nint 64): proved
+ok   Smallest (nint 64): proved
+ok   ValidLines (nint 64): proved
+ok   TotalCredits (nint 64): proved
+ok   FoldOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ArrayFolds/<>c::<FoldOverflow>b__10_0 IL_0002
+ok   EveryLine (nint 64): fails, as it must: divides by zero at ArrayFolds/<>c::<EveryLine>b__11_0 IL_0004
+ok   MissingSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate on null at ArrayFolds::MissingSource IL_0021
+ok   MissingFunction (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at ArrayFolds::MissingFunction IL_0008
+ok   MutatesState (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   AssumesAwayErrors (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   FirstStepIsNotEnough (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ArrayFolds::FirstStepIsNotEnough
+ok   IgnoresOverflow (nint 64): skipped, as it must: fold invariant inconclusive: overflows (checked arithmetic) at ArrayFolds/<>c::<IgnoresOverflow>b__17_0 IL_0002
+ok   CountLines (nint 64): proved
 ok   ValidAmounts (nint 64): proved
 ok   WithinLimit (nint 64): proved
 ok   OverLimit (nint 64): proved
@@ -212,6 +235,8 @@ ok   LedgerDeposit (nint 64): proved
 ok   LedgerLast (nint 64): proved
 ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
 ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   ListViaUnion (nint 64): skipped, as it must: a span may share a list's backing array
 ok   RetainedBackingArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
 ok   RetainedEnumArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
@@ -264,6 +289,7 @@ ok   ListStorageSpan (nint 64): skipped, as it must: CollectionsMarshal.AsSpan e
 ok   NativeList (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   ImpossibleCapacity (nint 64): fails, as it must: makes a list with capacity above Array.MaxLength at ListBoundaries::ImpossibleCapacity IL_0005
 ok   GenericList (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   HasOne (nint 64): skipped, as it must: reading a list in an object invariant
 ok   ClearedAlias (nint 64): skipped, as it must: reading a list in an object invariant
 ok   CountTo (nint 64): proved
@@ -392,9 +418,14 @@ ok   Get (nint 64): proved
 ok   Spare (nint 64): fails, as it must: returns null, but its return type Holder says it can't at Buf::Spare when this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
 ok   Drop (nint 64): fails, as it must: stores null in Buf::_kept, which its type says can't be at Buf::Drop IL_0008 when h = null, this = { _h = an object not modelled, _spare = null, _kept = an object not modelled }
 ok   Of (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   set_H (nint 64): proved
 ok   get_P (nint 64): proved
 ok   SetNull (nint 64): proved (with the contracts of Slots::set_H)
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): fails, as it must: leaves non-null field MustInitialize::_item null at MustInitialize::.ctor when this = { _item = null, _items = null, _label = null, _optional = null }, items = 0 items [], label = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   .ctor (nint 64): fails, as it must: leaves non-null field MustInitialize::_items null at MustInitialize::.ctor when this = { _item = null, _items = null, _label = null, _optional = null }, item = { V = 0 }, label = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   Ordered (nint 64): proved
 ok   DoubleEquality (nint 64): proved
 ok   SignedZero (nint 64): proved
@@ -519,6 +550,21 @@ ok   NullableName (nint 64): skipped, as it must: a type test with ambiguous nul
 ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
 ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
 ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
+ok   LowBit (nint 64): proved
+ok   LowBitAlwaysZero (nint 64): fails, as it must: returns false at ObjectSentinel::LowBitAlwaysZero when n = 1 (0x1)
+ok   NotSentinel (nint 64): skipped, as it must: the static constructor of ObjectSentinel
+ok   MaskLowByte (nint 64): proved
+ok   UnrelatedToThrow (nint 64): skipped, as it must: the static constructor of ThrowingSentinel
+ok   UnrelatedToWrite (nint 64): skipped, as it must: the static constructor of WritingSentinel
+ok   LaterWrite (nint 64): skipped, as it must: the static constructor of WritesAfterSentinel
+ok   NestedWrite (nint 64): skipped, as it must: the static constructor of NestedSentinel
+ok   WideLowBit (nint 64): proved
+ok   UnrelatedToLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinel
+ok   UnrelatedToEmbeddedLayout (nint 64): skipped, as it must: the static constructor of InvalidEmbeddedSentinel
+ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinelOwner
+ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
+ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
+ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -568,6 +614,9 @@ ok   .ctor (nint 64): proved (with the contracts of Setter::Set)
 ok   Set (nint 64): proved
 ok   .ctor (nint 64): proved (with the contracts of Ratio::Check)
 ok   Check (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   StillValid (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   Sum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   NoMeasure (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Recursion::NoMeasure IL_0031 when n = 492 (0x1EC)
 ok   Forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::Forever IL_0022 when n = 0 (0x0)
@@ -579,6 +628,10 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Second, with no Prove.Decreases to show the recursion ends at MutualRecursion::First IL_000f when n = 0 (0x0)
+ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
+ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
+ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []
@@ -625,6 +678,7 @@ ok   SelfCopyOutsideFrame (nint 64): fails, as it must: writes outside Prove.Mod
 ok   ReversePermutation (nint 64): proved
 ok   GenericSpanLength (nint 64): proved
 ok   ArrayCopyRange (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   LenNonNeg (nint 64): proved
 ok   MaybeNull (nint 64): proved
 ok   FirstChar (nint 64): proved
@@ -636,6 +690,7 @@ ok   Same (nint 64): proved
 ok   EqLit (nint 64): proved
 ok   EqSelf (nint 64): proved
 ok   Empty (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqLitWrong when s = "abc" (3 chars)
 ok   EqLitChar (nint 64): proved
 ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "" (0 chars), b = "" (0 chars)
@@ -676,11 +731,13 @@ ok   AfterJoin (nint 64): proved
 ok   StoreAfterJoin (nint 64): proved
 ok   RefAfterJoin (nint 64): proved
 ok   ThroughSubstring (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   Interned (nint 64): proved
 ok   PickedLiteral (nint 64): proved
 ok   GuestVersion (nint 64): proved
 ok   Fill (nint 64): proved
 ok   SameStringTwice (nint 64): proved (with the contracts of StringReview2::Fill)
+ok   .ctor (nint 64): fails, as it must: leaves non-null field Unnamed::Name null at Unnamed::.ctor when this = { Name = null, N = 0 }
 ok   NoteNonNull (nint 64): fails, as it must: returns false at StringReview3::NoteNonNull when b = { H = NoteHolder#1 }, NoteHolder#1 = { Note = null }
 ok   Vacuous (nint 64): fails, as it must: returns false at StringReview3::Vacuous when x = { B = an object not modelled }
 ok   LongLiteral (nint 64): proved
@@ -712,6 +769,7 @@ ok   AllEmpty (nint 64): proved
 ok   WholeOfEmpty (nint 64): fails, as it must: returns false at StringReview12::WholeOfEmpty when x = { Note = null }, s = "" (0 chars)
 ok   WholeOfNonEmpty (nint 64): proved
 ok   EmptyGivesEmpty (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   SizedN (nint 64): proved
 ok   NoVacuity (nint 64): fails, as it must: returns false at StringReview14::NoVacuity when b = { T = null, N = 0 }
 ok   SelfJoin (nint 64): proved
@@ -828,4 +886,10 @@ ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::Pay
 ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   InitiallyValid (nint 64): proved
+ok   ReturnAlias (nint 64): fails, as it must: the FieldMeter it returns breaks its invariant (IL_000c) at FieldMeter/Rack::ReturnAlias when this = { _left = FieldMeter#1, _right = FieldMeter#1 }, FieldMeter#1 = { _level = 0 }
+ok   RepairAndReturn (nint 64): proved
+ok   ReturnNull (nint 64): proved
+ok   <Reset>b__0 (nint 64): proved
 exit 0

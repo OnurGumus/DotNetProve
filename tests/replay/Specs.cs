@@ -114,3 +114,38 @@ static class SumReplay
     [ProveFails("calls System.Linq.Enumerable::Sum with a null selector")]
     static int SumNullSelector() => new int[0].Sum((Func<int, int>)null);
 }
+
+static class FoldReplay
+{
+    [ProveFails("calls System.Linq.Enumerable::Aggregate on null")]
+    static int FoldNullSource() => Enumerable.Aggregate((int[])null, 0, (a, x) => a + x);
+
+    [ProveFails("calls System.Linq.Enumerable::Aggregate with a null accumulator")]
+    static int FoldNullFunction() => new int[0].Aggregate(0, (Func<int, int, int>)null);
+
+    [ProveFails("returns false")]
+    static bool Overdraft()
+    {
+        var payments = new int[2];
+        payments[0] = 4;
+        payments[1] = 7;
+        return payments.Aggregate(10, (left, p) => left - p) >= 0;
+    }
+
+    [ProveFails("divides by zero")]
+    static int IndependentDivision(int length)
+    {
+        Prove.Assume(length >= 0);
+        if (length == 0) return 1 / length;
+        // The decimal fold is only reached on the other branch.
+        _ = new int[length].Aggregate(0m, (total, _) => total);
+        return length;
+    }
+
+    [ProveFails("skipped: fold invariant inconclusive")]
+    static bool DependsOnDecimalFold(int[] items)
+    {
+        Prove.Assume(items != null);
+        return items.Aggregate(1m, (state, _) => -state) == 1m;
+    }
+}

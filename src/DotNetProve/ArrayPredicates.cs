@@ -12,7 +12,7 @@ sealed partial class Proof
     static bool LinqPredicate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key is Linq + "All" + WithPredicate or Linq + "Any" + WithPredicate;
 
-    static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c);
+    static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c);
 
     // Roslyn caches a non-capturing lambda. Its sole store constructs the
     // same delegate on the same singleton every time. Recognize the entire

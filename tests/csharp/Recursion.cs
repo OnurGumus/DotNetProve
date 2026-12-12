@@ -84,3 +84,33 @@ public sealed class Shrinker
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(N >= 0);
 }
+
+public static class MutualRecursion
+{
+    // The edge from Third to First is hidden behind an inline helper.
+    [ProveFails("with no Prove.Decreases")]
+    public static int First(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return Second(n);
+    }
+
+    [ProveFails("with no Prove.Decreases")]
+    public static int Second(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return Third(n);
+    }
+
+    [ProveFails("with no Prove.Decreases")]
+    public static int Third(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return Inline(n);
+    }
+
+    static int Inline(int n) => First(n);
+
+    [ProveFails("relies on the contract")]
+    public static bool CannotAssumeCircularProof(int n) => First(n) == 42;
+}

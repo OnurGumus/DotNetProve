@@ -136,7 +136,13 @@ public static class StringReview2
 public sealed class NoteHolder { public readonly string? Note; public NoteHolder(string note) { Note = note; } }
 public sealed class NoteHolderBox { public NoteHolder? H; }
 // Every constructor leaves Name null (a warning only): such objects exist.
-public sealed class Unnamed { public readonly string Name; public readonly int N; public Unnamed() { N = 1; } }
+public sealed class Unnamed
+{
+    public readonly string Name;
+    public readonly int N;
+    [ProveFails("leaves non-null field Unnamed::Name null")]
+    public Unnamed() { N = 1; }
+}
 public sealed class UnnamedBox { public Unnamed? B; }
 
 public static class StringReview3

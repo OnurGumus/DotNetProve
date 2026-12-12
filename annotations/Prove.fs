@@ -10,8 +10,8 @@ open System.Runtime.CompilerServices
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
-[<AttributeUsage(AttributeTargets.Method)>]
-type ProveFailsAttribute(reason: string) =
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type ProveFailsAttribute(reason: string | null) =
     inherit Attribute()
     new() = ProveFailsAttribute(null)
     member _.Reason = reason

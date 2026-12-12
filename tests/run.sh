@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self csharp fsharp zero reference broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
+for name in self csharp fsharp zero reference broken broken-fsharp private-union diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -67,7 +67,24 @@ for name in self csharp fsharp zero reference broken broken-fsharp diagnostics r
     if [ "$name" = self ]; then
         dotnet run --project "$dir" -c Release
         if [ "$mode" = "--self" ]; then break; fi
-    elif [ "$name" = replay ]; then
+    fi
+    if [ "$name" = csharp ]; then
+        # Starting with the caller alone must discover all three contracts
+        # and reject the cycle, even through the uncontracted inline helper.
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only CannotAssumeCircularProof \
+            --widths 32,64 --report text > "$work/cycle.txt" || { cat "$work/cycle.txt"; exit 1; }
+        for width in 32 64; do
+            for spec in First Second Third CannotAssumeCircularProof; do
+                grep -Fq "ok   $spec (nint $width): fails, as it must:" "$work/cycle.txt" \
+                    || { echo "FAIL --only $spec at width $width"; cat "$work/cycle.txt"; exit 1; }
+            done
+        done
+        echo "ok   --only mutual recursion"
+    fi
+    if [ "$name" = broken ]; then
+        bash "$dir/boundaries.sh" "$work"
+    fi
+    if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi
 done
