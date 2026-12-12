@@ -42,3 +42,7 @@ type Prove =
     // At the start of a while or for body, followed by Decreases.
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Invariant(condition: bool) = ()
+
+// The caller supplies a Dictionary or HashSet using the default key comparer.
+[<AttributeUsage(AttributeTargets.Parameter)>]
+type DefaultComparerAttribute() = inherit Attribute()

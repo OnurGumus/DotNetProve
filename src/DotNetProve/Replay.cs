@@ -33,6 +33,10 @@ sealed partial class Proof
         {
             "returns false" => "returned false",
             "divides by zero" => nameof(DivideByZeroException),
+            "looks up a missing key" => nameof(KeyNotFoundException),
+            "adds a duplicate dictionary key" => nameof(ArgumentException),
+            "uses a null dictionary key" => nameof(ArgumentNullException),
+            "negative collection capacity" => nameof(ArgumentOutOfRangeException),
             "divides MinValue by -1" or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
                 or "overflows (checked arithmetic)" or "overflows (checked conversion)" => nameof(OverflowException),
             "reads an array out of range" or "writes an array out of range" => nameof(IndexOutOfRangeException),

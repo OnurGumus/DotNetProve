@@ -902,6 +902,9 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public TableRef Table { get; init; }
+    public Val Some { get; init; }
+    public ImmutableStack<Val> Items { get; init; }
     // An array or object reference: when it is null (Null; none: never).
     // The null literal itself is a Val of its own, Smt "null".
     public bool IsNullLiteral => Smt == "null" && Span is null && Ref is null;
@@ -1099,6 +1102,7 @@ sealed class Smt
     // Off in a ForAll's lambda: a joined string's facts would depend on its
     // index (two strings meet as Mixed there, unusable, as before).
     public bool JoinStrings = true;
+    public Func<Cond, Val, Val, Val> JoinCollections;
     public Func<Val, int[]> ObjectRegions;
     // An array reference, or a span of a whole array (Proof.ArrayRefOf):
     // its id, its arrays and kind; null for anything else.
@@ -1112,6 +1116,10 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Items != null || b.Items != null)
+            throw new Unsupported("different collection literals meet");
+        if (a.Table != null || b.Table != null || a.Some != null || b.Some != null)
+            return JoinCollections(c, a, b);
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
         // can't be one (their Smt texts alike would hide that).
@@ -1206,7 +1214,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1384,6 +1392,7 @@ sealed partial class Proof(World world, int nativeWidth)
         _s.ObjectId = ObjectId;
         _s.StringId = StringIdOf;
         _s.StringOf = StringOf;
+        _s.JoinCollections = JoinCollections;
         _s.ObjectRegions = ObjectRegions;
         _s.ArrayRefOf = ArrayRefOf;
         var md = m.R.GetMethodDefinition(h);
@@ -1461,6 +1470,23 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind == 'D')
+            {
+                int seq = i + (instance ? 0 : 1);
+                if (MutableTable(slot.Type) && !md.GetParameters().Select(m.R.GetParameter)
+                    .Any(p => p.SequenceNumber == seq && m.Has(p.GetCustomAttributes(), "DefaultComparerAttribute")))
+                    throw new Unsupported("a mutable collection input needs [DefaultComparer]");
+                if (Shared(i) && First(i) != i)
+                {
+                    args[i] = args[First(i)];
+                    _aliases.Add($"{InputName(name)} is {InputName(inNames[First(i)])}");
+                    continue;
+                }
+                bool required = DeclaredNonNull(self, seq, slot.Type) || Shared(i) &&
+                    Enumerable.Range(0, args.Length).Any(j => block[i] == block[j] && DeclaredNonNull(self, j + (instance ? 0 : 1), slot.Type));
+                args[i] = InputTable(slot.Type, name, required ? null : NullInput(name), ref mem);
+                continue;
+            }
             if (slot.Kind == 'S' && Shared(i))
             {
                 // Spans and arrays in one memory: an array of the block owns
@@ -1693,7 +1719,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -1859,7 +1885,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         's' => ZeroScalar(l),
         // (A string local before it is set: null.)
-        't' => NullLiteral,
+        't' or 'D' or 'p' or 'l' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -5819,6 +5845,13 @@ sealed partial class Proof(World world, int nativeWidth)
         var r = b;
         foreach (int region in a.Keys.Union(b.Keys))
         {
+            if (_tableRegions.Contains(region))
+            {
+                // A region created on just one branch can only be read on that branch.
+                string left = a.GetValueOrDefault(region), right = b.GetValueOrDefault(region);
+                r = r.SetItem(region, left == null || right == null ? left ?? right : JoinTables(c, left, right));
+                continue;
+            }
             string fa = a.TryGetValue(region, out string x) ? x : Initial(region);
             string fb = b.TryGetValue(region, out string y) ? y : Initial(region);
             if (fa != fb && c.K is null)
@@ -6118,12 +6151,15 @@ sealed partial class Proof(World world, int nativeWidth)
         bool newThis = !md.Attributes.HasFlag(MethodAttributes.Static) && m.R.GetString(md.Name) == ".ctor";
         var candidates = Enumerable.Range(0, n).Where(i => !(newThis && i == 0) && (
             slots[i].Kind == 'r' && slots[i].Type is not null && !LayoutOf(slots[i].Type).IsValueType
+            || slots[i].Kind == 'D' && MutableTable(slots[i].Type)
             || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && arrays))).ToList();
         bool CanBeOne(int a, int b)
         {
             Slot x = slots[a], y = slots[b];
             if (x.Kind != y.Kind)
                 return false;
+            if (x.Kind == 'D')
+                return x.Type == y.Type;
             if (x.Kind == 'S')
                 // Arrays are one only as the runtime lets one array be seen
                 // as the other: the same element type, or integers of one
@@ -6276,14 +6312,15 @@ sealed partial class Proof(World world, int nativeWidth)
     bool DeclaredNonNull(MethodRef method, int seq, string type, string declared = null)
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
-        return nullness == 1 || (nullness != 2 && NeverNullInFSharp(method.M, type));
+        return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
+            || method.M.IsFSharp && IsTable(type) && !MutableTable(type));
     }
 
     bool MayCarryAnnotation(string type)
     {
         if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
             return false;
-        if (type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+        if (IsTable(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
         if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
@@ -6328,6 +6365,12 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
+        if (IsTable(type))
+            return new(0, 0, false, 'D') { Type = type };
+        if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
+            return new(0, 0, false, 'l') { Type = type };
+        if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
+            return new(0, 0, false, 'p') { Type = type };
         if (ClosureModelled(type))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
@@ -6619,6 +6662,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            if (a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
+                throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
                 return op switch
@@ -6798,7 +6843,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
@@ -6964,7 +7009,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
         switch (code)
         {
-            case ILOpCode.Nop: case ILOpCode.Volatile: Next(); return;
+            case ILOpCode.Nop: case ILOpCode.Volatile: case ILOpCode.Tail: Next(); return;
             case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && PeekToken(r) is int ownToken
                 && MetadataTokens.EntityHandle(ownToken).Kind == HandleKind.FieldDefinition
                 && FieldName(m, ownToken) is var own && own.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal):
@@ -7332,6 +7377,10 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Newobj:
             {
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (TableConstructor(callee, st, f, pc))
+                {
+                    Next(); return;
+                }
                 if (callee.Key.StartsWith("System.Decimal::.ctor(", StringComparison.Ordinal))
                 {
                     Push(DecimalConstructor(callee, st, f, pc)); Next(); return;
@@ -7454,7 +7503,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' })
+                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' })
                 {
                     Next(); return;
                 }
@@ -7856,6 +7905,12 @@ sealed partial class Proof(World world, int nativeWidth)
 
     Val StoreTo(Val v, Slot slot, string type = null)
     {
+        if (slot.Kind == 'D')
+            return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
+        if (slot.Kind == 'l')
+            return v.Items != null && v.Smt == "list" ? v : throw new Unsupported("an F# list other than a literal");
+        if (slot.Kind == 'p')
+            return v.Some != null || v.IsNullLiteral ? v : throw new Unsupported("an option from another type");
         // null kept in an array or object: memory of no bytes, null always.
         if (v.IsNullLiteral && slot.Type is "array")
             return new("null", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(slot.ElemBytes, 1)), Null: Cond.True);
@@ -7964,6 +8019,8 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (TableMember(callee, typeArgs, methodArgs, st, f, pc))
+            return true;
         if (NumericCall(callee, st, f, pc))
             return true;
         if (key.StartsWith("System.Runtime.Intrinsics.", StringComparison.Ordinal))
@@ -8522,6 +8579,7 @@ sealed partial class Proof(World world, int nativeWidth)
         string z3 = options.Z3;
         if (_obligations.Count == 0)
             return "proved";
+        ConstrainTableCounts();
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 300;
         // Span arguments: their length and first bytes.
@@ -8787,6 +8845,12 @@ sealed partial class Proof(World world, int nativeWidth)
             // z3 writes #x.. or #b..; (_ bvN W) is valid SMT-LIB too. Anything
             // else is shown as z3 wrote it rather than guessed.
             if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
+            if (_tableInputs.TryGetValue(name, out var table))
+            {
+                if (!nulls.Contains(table.Name))
+                    parts.Add($"{InputName(table.Name)}.Count = {k}");
+                continue;
+            }
             string shown = slot.Type is null && slot.Number == NumberKind.Bits ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
             parts.Add($"{InputName(name)} = {shown}");
         }

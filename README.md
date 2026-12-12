@@ -823,10 +823,65 @@ integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign 
 so properties that depend on those bits can fail. See the [C#](tests/csharp/Numbers.cs) and
 [F#](tests/fsharp/Numbers.fs) specs for more examples.
 
+### Dictionaries, maps and sets
+
+The prover tracks which keys are present, the value at each key and the collection's count.
+For example, the second insertion below succeeds exactly when the keys differ.
+
+```csharp
+[Prove]
+static bool Unique(long x, long y)
+{
+    var s = new HashSet<long>();
+    bool first = s.Add(x);
+    bool second = s.Add(y);
+    return first && second == (x != y) && s.Count == (x == y ? 1 : 2) && s.Contains(x) && s.Contains(y);
+}
+```
+
+Use the default or capacity constructor for `Dictionary<TKey,TValue>` and `HashSet<T>`.
+For a parameter, write `[DefaultComparer] Dictionary<int,int> d` or
+`[<DefaultComparer>] s: HashSet<int>` to promise that callers use the default comparer.
+The prover skips mutable inputs without that promise. Two compatible parameters can be the
+same collection. A change through either reference then affects both. A method or loop
+with an array-only `Prove.Modifies` declaration cannot write to a collection it received
+on entry. It can still create and fill a new collection.
+
+F# `Map` and `Set` updates produce a new value. You can start from a parameter, an empty
+collection, `Set.singleton`, or a list literal with `Map.ofList`, `Set.ofList` or `set`.
+
+```fsharp
+[<Prove>]
+let tryFind (m: Map<int,int>) k =
+    match Map.tryFind k m with
+    | Some v -> m.ContainsKey k && m.[k] = v
+    | None -> not (m.ContainsKey k)
+```
+
+| Collection | Supported operations |
+| --- | --- |
+| Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
+| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear` |
+| F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
+| F# Set | count, isEmpty, contains, add and remove |
+
+Keys can be integers through 64 bits, enums, bools, chars or strings. Values can also be
+`Half`, `float` or `double`. Dictionary `out` parameters require scalar values. Duplicate
+dictionary adds, missing indexer keys, null dictionary keys and negative capacities fail
+the proof. A dictionary indexer assignment replaces an existing value.
+
+For collection parameters, the count covers at least the distinct keys found on entry.
+For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum count.
+The solver leaves other entries unspecified, so a reported count alone may be insufficient
+to reconstruct a counterexample. Replay skips non-null collection parameters. Specs that
+build their own collections can be replayed.
+Custom comparers, iteration and collection operations inside quantified predicates are
+unsupported. See the [C#](tests/csharp/Collections.cs) and [F#](tests/fsharp/Collections.fs) tests.
+
 ### Other limits
 
-It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, generic types other
-than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
+It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, other unsupported
+generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an
