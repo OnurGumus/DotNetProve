@@ -1793,11 +1793,11 @@ sealed partial class Proof(World world, int nativeWidth)
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0)
             throw new Unsupported("no IL body: " + method.Key);
-        // A static constructor runs before the method and could throw; it
-        // isn't modeled, so the method isn't either (but the static
-        // constructor itself, proved as a spec).
+        // The initializer must be safe to run before this method. A
+        // sentinel need not have a model here. StaticField still requires
+        // one if the method actually reads it.
         if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
-            && Statics(m, md.GetDeclaringType()) is null)
+            && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
             throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)

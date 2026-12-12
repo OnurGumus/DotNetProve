@@ -519,6 +519,21 @@ ok   NullableName (nint 64): skipped, as it must: a type test with ambiguous nul
 ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
 ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
 ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
+ok   LowBit (nint 64): proved
+ok   LowBitAlwaysZero (nint 64): fails, as it must: returns false at ObjectSentinel::LowBitAlwaysZero when n = 1 (0x1)
+ok   NotSentinel (nint 64): skipped, as it must: the static constructor of ObjectSentinel
+ok   MaskLowByte (nint 64): proved
+ok   UnrelatedToThrow (nint 64): skipped, as it must: the static constructor of ThrowingSentinel
+ok   UnrelatedToWrite (nint 64): skipped, as it must: the static constructor of WritingSentinel
+ok   LaterWrite (nint 64): skipped, as it must: the static constructor of WritesAfterSentinel
+ok   NestedWrite (nint 64): skipped, as it must: the static constructor of NestedSentinel
+ok   WideLowBit (nint 64): proved
+ok   UnrelatedToLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinel
+ok   UnrelatedToEmbeddedLayout (nint 64): skipped, as it must: the static constructor of InvalidEmbeddedSentinel
+ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinelOwner
+ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
+ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
+ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
