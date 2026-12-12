@@ -2782,7 +2782,9 @@ sealed class Proof(World world, int nativeWidth)
         StringFns();
         id = _s.Fresh("strlit" + _literalIds.Count, 32);
         var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) (_ bv{text.Length} 32))");
-        for (int i = 0; i < text.Length; i++)
+        // (Its first 256 chars: a long literal's rest is any, which only
+        // weakens what is known.)
+        for (int i = 0; i < Math.Min(text.Length, 256); i++)
             facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
         _s.Defs.Append($"(assert (and {facts}))\n");
         return Or0(_literalIds[text] = id);
@@ -7356,9 +7358,9 @@ sealed class Proof(World world, int nativeWidth)
                     return true;
                 SpanV text = Text(s, "Substring");
                 // As .NET: the whole string is the string itself.
-                if (start.K == 0 && (length is null || length.Smt == text.Length.Smt))
+                if (start.K == 0 && (length is null || length.Smt == text.Length.Smt) && ItselfOrEmpty(s) is { } itself)
                 {
-                    stack.Add(s with { Null = null });
+                    stack.Add(itself);
                     return true;
                 }
                 length ??= _s.Binary("bvsub", text.Length, start);
@@ -7448,8 +7450,8 @@ sealed class Proof(World world, int nativeWidth)
         var rest = parts.Where(p => !Empty(p)).ToList();
         if (rest.Count == 0)
             return LiteralString("");
-        if (rest.Count == 1 && Smt.NullOf(rest[0]).K == false && rest[0].Span is { ElemBytes: 2 })
-            return rest[0];
+        if (rest.Count == 1 && Smt.NullOf(rest[0]).K == false && ItselfOrEmpty(rest[0]) is { } itself)
+            return itself;
         Val total = Smt.Const(0, 64);
         string body = "#x00";
         var pieces = new List<(Val End, SpanV Text, Cond Null)>();
@@ -7484,6 +7486,19 @@ sealed class Proof(World world, int nativeWidth)
         _constantMem[region] = _s.MemFn(body);
         _stringMem.Add(region);
         return new("string", 0, null, Span: new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2));
+    }
+
+    // The string itself, as .NET returns it for s.Substring(0) or s + "":
+    // but string.Empty when it is empty (an empty string object may be
+    // another than ""). Null when it has no id (then a new string).
+    Val ItselfOrEmpty(Val v)
+    {
+        if (v.Span is not { ElemBytes: 2 } sp || StringIdOf(v with { Null = null }) is not { } id)
+            return null;
+        if (sp.Length.K is ulong n)
+            return n == 0 ? LiteralString("") : v with { Null = null };
+        Val empty = StringIdOf(LiteralString(""));
+        return StringOf(_s.Ite(_s.Compare("=", sp.Length, Smt.Const(0, 32)), empty, id)) with { Null = null };
     }
 
     // .NET's longest string, in chars.
@@ -7970,7 +7985,7 @@ sealed class Proof(World world, int nativeWidth)
                 BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
                 text.Append((char)(int)(lo | (hi << 8)));
             }
-            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} chars)");
+            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} char{(n == 1 ? "" : "s")})");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind

@@ -243,7 +243,17 @@ public struct DefaultableTag
 public static class StringReview11
 {
     // As .NET: the whole string, and a string plus "", are the string itself.
-    [Prove] static bool WholeSubstring(NoteBox x, string s) { x.Note = s.Substring(0); return (object?)x.Note == (object)s; }
-    [Prove] static bool PlusEmpty(NoteBox x, string s) { x.Note = s + ""; return (object?)x.Note == (object)s; }
+    [Prove] static bool WholeSubstring(NoteBox x, string s) { Prove.Assume(s.Length > 0); x.Note = s.Substring(0); return (object?)x.Note == (object)s; }
+    [Prove] static bool PlusEmpty(NoteBox x, string s) { Prove.Assume(s.Length > 0); x.Note = s + ""; return (object?)x.Note == (object)s; }
     [Prove] static bool AllEmpty(string? s) { Prove.Assume(s == null); return (object)(s + "") == (object)""; }
+}
+
+public static class StringReview12
+{
+    // An empty string other than "" (string.Copy("")): Substring(0) and Concat
+    // give "", not it.
+    [ProveFails("returns false")] static bool WholeOfEmpty(NoteBox x, string s) { x.Note = s.Substring(0); return (object?)x.Note == (object)s; }
+    [Prove] static bool WholeOfNonEmpty(NoteBox x, string s) { if (s.Length == 0) return true; x.Note = s.Substring(0); return (object?)x.Note == (object)s; }
+    // (C# compiles s + "" to s ?? "": Concat is called by hand.)
+    [Prove] static bool EmptyGivesEmpty(string s) { if (s.Length != 0) return true; return (object)string.Concat(s, "") == (object)""; }
 }
