@@ -676,6 +676,7 @@ sealed class World
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
+    public readonly HashSet<string> MultipleStaticStores = new();
 
     // The methods of each module that some module read makes into
     // functions (Proof.FunctionTargets): a friend assembly's ldftn of an
@@ -773,7 +774,7 @@ sealed class World
                 string own = m.TypeName(md0.GetDeclaringType()) + "::";
                 foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
-                        StoredStatics.Add(field);
+                        if (!StoredStatics.Add(field)) MultipleStaticStores.Add(field);
                 // One a static constructor makes counts as made outside unless
                 // that is its own type's, or that of a type it is nested in
                 // (Proof.Singletons collects only those).
@@ -838,8 +839,19 @@ sealed class World
             type = m.TypeName(mr.Parent);
             name = m.R.GetString(mr.Name);
             sig = mr.DecodeMethodSignature(new TypeText(m), null);
-            if (mr.Parent.Kind == HandleKind.TypeReference
-                && m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope)
+            EntityHandle owner = mr.Parent;
+            if (owner.Kind == HandleKind.TypeSpecification)
+            {
+                // A call on a constructed type (Span<T>, List<T>) still
+                // names the assembly of its generic type definition.
+                var blob = m.R.GetBlobReader(m.R.GetTypeSpecification((TypeSpecificationHandle)owner).Signature);
+                if (blob.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance
+                    && blob.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle)
+                    owner = blob.ReadTypeHandle();
+            }
+            while (owner.Kind == HandleKind.TypeReference)
+                owner = m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
+            if (owner is { Kind: HandleKind.AssemblyReference } scope)
                 referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
         }
         else
@@ -902,6 +914,9 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public string ClosureType { get; init; }
+    public ListV List { get; init; }
+    public CaseV Case { get; init; }
     public TableRef Table { get; init; }
     public Val Some { get; init; }
     public ImmutableStack<Val> Items { get; init; }
@@ -1116,10 +1131,11 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.List != null || b.List != null || a.Case != null || b.Case != null
+            || a.Table != null || b.Table != null || a.Some != null || b.Some != null)
+            return JoinCollections(c, a, b);
         if (a.Items != null || b.Items != null)
             throw new Unsupported("different collection literals meet");
-        if (a.Table != null || b.Table != null || a.Some != null || b.Some != null)
-            return JoinCollections(c, a, b);
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
         // can't be one (their Smt texts alike would hide that).
@@ -1214,7 +1230,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1470,6 +1486,11 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind is 'l' or 'p' or 'V')
+            {
+                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, i + (instance ? 0 : 1), slot.Type));
+                continue;
+            }
             if (slot.Kind == 'D')
             {
                 int seq = i + (instance ? 0 : 1);
@@ -1719,7 +1740,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -1884,6 +1905,7 @@ sealed partial class Proof(World world, int nativeWidth)
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
+        'V' => DefaultCase(l.Type),
         // (A string local before it is set: null.)
         't' or 'D' or 'p' or 'l' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
@@ -3599,6 +3621,11 @@ sealed partial class Proof(World world, int nativeWidth)
                             && m.R.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType() == th
                             && FunctionCache(m, th, m.TypeName(th)))
                         {
+                            if (m.IsFSharp && ClosureModelled(m.TypeName(th)))
+                            {
+                                stack.Add(new("closure", 0, null, Clo: new()) { ClosureType = m.TypeName(th) });
+                                break;
+                            }
                             Layout cl = LayoutOf(m.TypeName(th));
                             _regions.Add(new(TypeShort(m.TypeName(th)), Smt.Const((ulong)cl.Size, 64), IsObject: true, Logical: true, Fields: cl, Exact: true, PreExisting: true));
                             int cache = _regions.Count - 1;
@@ -5452,33 +5479,46 @@ sealed partial class Proof(World world, int nativeWidth)
         // write it for all of them, which a single run can't stand for.
         if (WritesMemory(d.Fn))
             throw new Unsupported("a Contract.ForAll whose lambda writes memory");
+        return Quantify(lo, hi, st, outer, exists, (qv, range) =>
+        {
+            Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, qv] : [qv];
+            var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
+            return PredicateResult(Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry));
+        });
+    }
+
+    Cond PredicateResult(List<Return> rets)
+    {
+        Cond body = Cond.False;
+        foreach (var ret in rets)
+            if (ret.Value is { } v)
+                body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
+        return body;
+    }
+
+    Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, Func<Val, Cond, Cond> predicate)
+    {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
         Val qv = new(q, 32, null);
         int start = _s.Defs.Length;
         Cond range = _s.And(_s.Compare("bvsle", lo, qv), _s.Compare("bvslt", qv, hi));
-        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, qv] : [qv];
         // Run on the range alone: p(q) mustn't hold the path that led here,
         // or the quantifier's value would be wrong where it is used on
         // another one (Result() == ForAll(...)). What the body checks (an
         // index in range) is checked on that path, though.
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
-        List<Return> rets;
+        Cond body;
         if (_indices.Count == 0)
             (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
         _indices.Push(q);
-        var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
-        try { rets = Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry); }
+        try { body = predicate(qv, range); }
         finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
         for (int k = checksBefore; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
-        Cond body = Cond.False;
-        foreach (var ret in rets)
-            if (ret.Value is { } v)
-                body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
@@ -6313,14 +6353,14 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
         return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
-            || method.M.IsFSharp && IsTable(type) && !MutableTable(type));
+            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)));
     }
 
     bool MayCarryAnnotation(string type)
     {
         if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
             return false;
-        if (IsTable(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+        if (IsTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
         if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
@@ -6369,6 +6409,8 @@ sealed partial class Proof(World world, int nativeWidth)
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'l') { Type = type };
+        if (type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal) || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
+            return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'p') { Type = type };
         if (ClosureModelled(type))
@@ -6662,7 +6704,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
-            if (a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
+            if (a.List != null || b.List != null || a.Case != null || b.Case != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
@@ -6766,8 +6808,8 @@ sealed partial class Proof(World world, int nativeWidth)
         Val AddressOf(bool isArg, int i)
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
-            if (slot.Kind == 'S')
-                return new("held span", 0, null, Held: new(isArg, i));
+            if (slot.Kind is 'S' or 'V')
+                return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
                 throw new Unsupported("the address of a " + (slot.Kind switch { 'r' => "ref or object", 't' => "string", _ => slot.Why ?? "local of this type" }));
@@ -6843,7 +6885,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
@@ -7044,6 +7086,10 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
+                if (CachedPredicate(m, token, ref r) is { } predicate)
+                {
+                    Push(predicate); Next(); return;
+                }
                 if (DecimalConstant(FieldName(m, token)) is Val value)
                 {
                     Push(value); Next(); return;
@@ -7409,7 +7455,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
-                    var closure = new Val("closure", 0, null, Clo: new());
+                    var closure = new Val("closure", 0, null, Clo: new()) { ClosureType = DeclaringType(callee.Def) };
                     if (callee.Sig.ParameterTypes.Length > 0)
                     {
                         var fargs = PopArgs(callee, [], 1);
@@ -7908,7 +7954,9 @@ sealed partial class Proof(World world, int nativeWidth)
         if (slot.Kind == 'D')
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')
-            return v.Items != null && v.Smt == "list" ? v : throw new Unsupported("an F# list other than a literal");
+            return v.List != null || v.IsNullLiteral ? v : throw new Unsupported("an unknown F# list");
+        if (slot.Kind == 'V')
+            return v.Case != null ? v : throw new Unsupported("an unknown F# value option or result");
         if (slot.Kind == 'p')
             return v.Some != null || v.IsNullLiteral ? v : throw new Unsupported("an option from another type");
         // null kept in an array or object: memory of no bytes, null always.
@@ -8019,6 +8067,8 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
+            return true;
         if (TableMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (NumericCall(callee, st, f, pc))

@@ -1,3 +1,33 @@
+ok   reverseTwice (nint 64): proved
+ok   append (nint 64): proved
+ok   shape (nint 64): proved
+ok   opt (nint 64): proved
+ok   vopt (nint 64): proved
+ok   res (nint 64): proved
+ok   makeRes (nint 64): proved
+ok   makeV (nint 64): proved
+ok   filteredPositive (nint 64): proved
+ok   dual (nint 64): proved
+ok   emptyPredicates (nint 64): proved
+ok   reverseAppend (nint 64): proved
+ok   listBranch (nint 64): proved
+ok   someOrNone (nint 64): proved
+ok   valueOptionDefault (nint 64): proved
+ok   errorText (nint 64): proved
+ok   wideHead (nint 64): proved
+ok   badHead (nint 64): fails, as it must: takes the head of an empty list at Functional::badHead IL_0007
+ok   badOption (nint 64): fails, as it must: reads the value of None at Functional::badOption IL_0003
+ok   badValueOption (nint 64): fails, as it must: reads the value of ValueNone at Functional::badValueOption IL_0008
+ok   badResult (nint 64): fails, as it must: returns false at Functional::badResult
+ok   badAll (nint 64): fails, as it must: returns false at Functional::badAll
+ok   badExists (nint 64): fails, as it must: returns false at Functional::badExists
+ok   singletonItem (nint 64): proved
+ok   optionDefault (nint 64): proved
+ok   filteredBound (nint 64): proved
+ok   wrongFilter (nint 64): fails, as it must: returns false at Functional::wrongFilter
+ok   tooLong (nint 64): fails, as it must: list exceeds Int32 length at Functional::tooLong IL_0002 when xs_Length = 2147483647 (0x7FFFFFFF)
+ok   badListIndex (nint 64): fails, as it must: indexes a list out of range at Functional::badListIndex IL_0014
+ok   nonEmptyTail (nint 64): proved
 ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved

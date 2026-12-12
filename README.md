@@ -878,6 +878,41 @@ build their own collections can be replayed.
 Custom comparers, iteration and collection operations inside quantified predicates are
 unsupported. See the [C#](tests/csharp/Collections.cs) and [F#](tests/fsharp/Collections.fs) tests.
 
+### F# lists, options and results
+
+An immutable list input has a symbolic length and an element at each index.
+To prove structural equality the prover checks equal lengths and equal values at
+every valid index. This covers all input lengths representable by a nonnegative
+`Int32`, without choosing an unrolling limit.
+
+```fsharp
+[<Prove>]
+let reverseTwice (xs: int list) =
+    List.rev (List.rev xs) = xs
+
+[<Prove>]
+let filteredPositive (xs: int list) =
+    xs |> List.filter (fun x -> x > 0) |> List.forall (fun x -> x > 0)
+```
+
+- List inputs support integral elements through 64 bits, enums, chars and bools.
+  Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
+  `List.tryHead` and `List.rev`. Guard partial operations. When adding elements,
+  ensure the resulting length fits in `Int32`.
+- `option`, `voption` and `Result` support the same input payloads and strings.
+  Constructors, pattern matching and structural equality retain the case and
+  payload. Reading the value of `None` or `ValueNone` fails a proof.
+- `List.forall`, `List.exists` and LINQ `All` and `Any` with a predicate on an
+  integral array use quantified checks. Use pure predicates that are safe on
+  every element. The prover can check a predicate even on elements that a
+  short-circuiting traversal would skip. For optimized F# loops it recognizes
+  simple comparisons on the head with an unchanged environment and a tail step.
+- A filtered list can feed another filter or a predicate. Its length and
+  indexing are unsupported. Nested collection predicates, arbitrary recursive
+  list functions and replay of non-null functional inputs are outside this model.
+
+See the [F# cases](tests/fsharp/Functional.fs) and [LINQ cases](tests/csharp/Quantifiers.cs).
+
 ### Other limits
 
 It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, other unsupported
