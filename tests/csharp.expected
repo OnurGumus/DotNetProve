@@ -163,6 +163,10 @@ ok   ArrNullK (nint 64): fails, as it must: returns false at RuntimeMadeTypes::A
 ok   ArrNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNonNull when k = 3 (0x3), o = { }
 ok   EnumNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::EnumNull when e = { }
 ok   ValueNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ValueNull when v = { }
+ok   FooIsOne (nint 64): skipped, as it must: a virtual call to IFooDyn::Get
+ok   FooIsOneClass (nint 64): skipped, as it must: a type test (FooOne) of in_f, which may be of a type derived from IFooDyn
+ok   PubTest (nint 64): skipped, as it must: a type test (IPubDyn) of in_d, which may be of a type derived from DynPub
+ok   UnkNull (nint 64): fails, as it must: returns false at DynamicInterfaces::UnkNull when h = { }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

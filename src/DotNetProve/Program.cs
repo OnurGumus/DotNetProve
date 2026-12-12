@@ -2368,6 +2368,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (ofClass)
                     break;
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
+                // (Its objects say what interfaces they are, at run time.)
+                if (name == Idic)
+                    unknown = true;
                 bool? one = name == of ? true : IsA(name, of, depth + 1);
                 if (one == true)
                     return true;
@@ -2421,6 +2424,11 @@ sealed partial class Proof(World world, int nativeWidth)
             return [type];
         if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
             return null;
+        // An interface an IDynamicInterfaceCastable object may be cast to
+        // (one marked [DynamicInterfaceCastableImplementation] derives from
+        // it): that object's class may be anywhere.
+        if ((td.Attributes & TypeAttributes.Interface) != 0 && DynamicallyCastable(type))
+            return null;
         var list = new List<string>();
         // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
         // which FriendsRead found among those read.
@@ -2464,6 +2472,24 @@ sealed partial class Proof(World world, int nativeWidth)
         return list;
     }
 
+    // Is there, among the assemblies read, an interface marked
+    // [DynamicInterfaceCastableImplementation] that is `type`?
+    bool DynamicallyCastable(string type)
+    {
+        foreach (Module mm in world.Modules)
+        foreach (var th in mm.R.TypeDefinitions)
+        {
+            var t = mm.R.GetTypeDefinition(th);
+            if ((t.Attributes & TypeAttributes.Interface) != 0
+                && mm.Has(t.GetCustomAttributes(), "System.Runtime.InteropServices.DynamicInterfaceCastableImplementationAttribute")
+                && IsA(mm.TypeName(th), type) != false)
+                return true;
+        }
+        return false;
+    }
+
+    const string Idic = "System.Runtime.InteropServices.IDynamicInterfaceCastable";
+
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
     {
@@ -2476,7 +2502,7 @@ sealed partial class Proof(World world, int nativeWidth)
             bool? one = IsA(n, of);
             if (one == true)
                 return true;
-            if (one is null)
+            if (one is null || n == Idic)
                 unknown = true;
         }
         return unknown ? null : false;
@@ -2555,6 +2581,12 @@ sealed partial class Proof(World world, int nativeWidth)
 
     static bool Closed(Module m, TypeDefinition td)
     {
+        // A reference assembly's types are stripped of what derives from
+        // them inside it (internal classes); a COM interface is any object
+        // the COM runtime casts to it.
+        if (m.R.IsAssembly && m.Has(m.R.GetAssemblyDefinition().GetCustomAttributes(), "System.Runtime.CompilerServices.ReferenceAssemblyAttribute")
+            || (td.Attributes & TypeAttributes.Import) != 0)
+            return false;
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
         // Its constructors carry [CompilerFeatureRequired("ClosedClasses")]

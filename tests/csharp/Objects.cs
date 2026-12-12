@@ -750,3 +750,26 @@ static class RuntimeMadeTypes
     [ProveFails] static bool EnumNull(System.Enum? e) => e == null;
     [ProveFails] static bool ValueNull(System.ValueType? v) => v == null;
 }
+
+// Interfaces an object may be cast to at run time without a class that
+// implements them in metadata.
+internal interface IFooDyn { int Get(); }
+sealed class FooOne : IFooDyn { public int Get() => 1; }
+[System.Runtime.InteropServices.DynamicInterfaceCastableImplementation]
+internal interface IFooSeven : IFooDyn { int IFooDyn.Get() => 7; }
+public interface IPubDyn { }
+public sealed class DynPub : System.Runtime.InteropServices.IDynamicInterfaceCastable
+{
+    public System.RuntimeTypeHandle GetInterfaceImplementation(System.RuntimeTypeHandle t) => typeof(IFooSeven).TypeHandle;
+    public bool IsInterfaceImplemented(System.RuntimeTypeHandle t, bool throwIfNotImplemented) => true;
+}
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("00000000-0000-0000-C000-000000000046"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IUnkDyn { }
+
+static class DynamicInterfaces
+{
+    [ProveFails("skipped: a virtual call to IFooDyn::Get")] static bool FooIsOne(IFooDyn f) => f == null || f.Get() == 1;
+    [ProveFails("skipped: a type test")] static bool FooIsOneClass(IFooDyn f) => f == null || f is FooOne;
+    [ProveFails("skipped: a type test")] static bool PubTest(DynPub d) => d == null || !((object)d is IPubDyn);
+    [ProveFails] static bool UnkNull(IUnkDyn h) => h == null;
+}
