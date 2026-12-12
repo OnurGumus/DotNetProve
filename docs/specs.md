@@ -305,9 +305,10 @@ Two things change once a class has an invariant:
   half-updated `this` before its caller restores the invariant.
 
 A callback can change an object long after its creator returns. The prover checks
-the receiver on return from a lambda that captures only `this`. It also checks
-C# and F# closures that capture one object with an invariant and simple integral
-values. If a callback may write through a captured holder or array, has more
+the receiver on return from a method used as a delegate or a lambda that captures
+only `this`. It also checks C# and F# closures that capture one object with an
+invariant and simple integral values. An ordinary captured reference may be null,
+even though the closure itself is always present. If a callback may write through a captured holder or array, has more
 complex captures, or uses an iterator or async state machine, the prover reports the
 unsupported writer as skipped. Proofs that rely on the affected invariant stay
 unproved, including when selected with `--only`.
@@ -363,7 +364,9 @@ and a spec needs no `Prove.Assume(x is not null)`:
   normal constructor return. A constructor that omits an assignment is checked
   even without a contract. An object initializer runs after the constructor,
   so initialize these fields inside the constructor or at their declaration.
-  The prover also checks individual stores for null.
+  Before passing `this` to a contracted method, the constructor must establish
+  the non-null fields that method may rely on. The prover also checks individual
+  stores for null.
 
 When you select a proof with `--only`, the prover includes the constructors it
 relies on in the same assembly. Code outside the proof can still violate an

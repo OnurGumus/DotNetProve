@@ -1701,7 +1701,8 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 // An object: any fields, in memory of its own; null too, but
                 // `this` and F# code's own types.
-                bool mayBeNull = !(instance && i == 0) && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
+                bool mayBeNull = instance && i == 0 ? captured != null && CaptureMayBeNull(self, captured)
+                    : !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
                 var concrete = instance && i == 0 && FSharpUnion(slot.Type) != slot.Type ? null : ConcreteTypes(slot.Type);
@@ -1848,8 +1849,9 @@ sealed partial class Proof(World world, int nativeWidth)
             AssumesInvariant.Remove(captured);
             args[0] = ClosureReceiver(self, captured, receiver);
         }
+        if (ChecksInitialization(self))
+            _initializing = args[0].Ref?.Mem ?? throw new Unsupported("a constructor with several receiver types");
         var rets = Run(self, args, [], entry, mem, pass, allocations: allocations);
-        bool checkFields = ChecksInitialization(self);
         CheckPreconditionAllocations();
         // (A string returned too: one made here has no id to stand for it.)
         bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
@@ -1857,8 +1859,8 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             if (returnsBool)
                 _obligations.Add(new(ret.Path, _s.NonZero(ret.Value), "returns false", where, self, -1));
-            if (checkFields)
-                CheckInitialized(self, args[0].Ref?.Mem ?? throw new Unsupported("a constructor with several receiver types"), ret, where);
+            if (_initializing >= 0)
+                CheckInitialized(self, _initializing, ret, where);
             if (captured != null)
                 RunInvariant(InvariantOf(captured), receiver, ret.Path, ret.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
             if (!contracted)
@@ -7646,6 +7648,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (callee.HasThis && cargs[0].Null is Cond thisNull && thisNull.K != false)
                     Oblige(st, _s.Not(thisNull), $"calls {Short(callee.Def.Key)} on null, whose proof takes `this` as never null", method, pc);
                 List<(MethodRef Invariant, Val Arg)> argumentInvariants = [];
+                CheckConstructionCall(st, cargs, callee.Def, method, pc);
                 // Its proof took arguments declared non-null (F# types, C#'s
                 // `T` without `?`) as never null: a caller must not pass null.
                 for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)

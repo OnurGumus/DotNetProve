@@ -26,3 +26,7 @@ check_dependency HeldValid 'skipped: a complex closure that may change an object
 check_dependency MixedValid 'skipped: a complex closure that may change an object with an invariant'
 check_dependency ArrayValid 'skipped: a complex closure that may change an object with an invariant'
 check_dependency GenericValid 'skipped: a complex closure that may change an object with an invariant'
+check_dependency DelegateValid 'breaks the invariant of DelegateCounter'
+check_dependency ErasedValid 'skipped: a complex closure that may change an object with an invariant'
+check_dependency NullableValid 'uses a field of null'
+check_dependency CircularReady 'leaves non-null field CircularField::Label null before calling CircularField::Read'

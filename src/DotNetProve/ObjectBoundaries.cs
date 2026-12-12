@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
@@ -27,7 +28,21 @@ sealed partial class Proof
         catch (Unsupported) { return false; }
     }
 
-    void CheckInitialized(MethodRef ctor, int region, Return ret, string where)
+    // A contracted reader assumes initialized input fields. Do not let
+    // the constructor use that assumption to initialize its own fields.
+    int _initializing = -1;
+    void CheckConstructionCall(State st, Val[] args, MethodRef callee, MethodRef caller, int pc)
+    {
+        if (_initializing < 0) return;
+        foreach (var arg in args)
+            if (arg != null && ObjectRegions(arg).Contains(_initializing) && ObjectId(arg) is { } id)
+            {
+                Cond path = _s.And(st.Path, _s.Compare("=", id, IdOf(_initializing)));
+                CheckInitialized(_self, _initializing, new Return(path, null, st.Mem), Where(caller, pc), callee);
+            }
+    }
+
+    void CheckInitialized(MethodRef ctor, int region, Return ret, string where, MethodRef callee = null)
     {
         var layout = _regions[region].Fields;
         foreach (var (name, offset, slot) in layout.Fields)
@@ -36,7 +51,10 @@ sealed partial class Proof
             Val id = LoadMem(ret.Mem, new(region, Smt.Const((ulong)offset, 64)), 4);
             Cond set = _s.NonZero(id);
             if (set.K != true)
-                _obligations.Add(new(ret.Path, set, $"leaves non-null field {layout.Type}::{name} null", where, ctor, -1));
+            {
+                string context = callee == null ? "" : $" before calling {Short(callee.Key)}";
+                _obligations.Add(new(ret.Path, set, $"leaves non-null field {layout.Type}::{name} null{context}", where, ctor, -1));
+            }
         }
     }
 
@@ -58,16 +76,38 @@ sealed partial class Proof
             string name = m.R.GetString(md.Name);
             if (name != "MoveNext" && !name.StartsWith("<>m__Finally", StringComparison.Ordinal)) return result;
         }
-        else if (!FunctionBody(method) && !(LocalFunction(method) && CalledOutside(method)))
+        else if (!FunctionBody(method) && !world.FunctionTargetsOf(m).Contains(method.H) && !(LocalFunction(method) && CalledOutside(method)))
             return result;
 
         var seen = new HashSet<string>();
         var pending = new Stack<(string Type, int Depth)>();
         pending.Push((DeclaringType(method), 0));
         int directDepth = machine || Captures(method) ? 1 : 0;
+        bool inspectedBody = false;
         while (pending.TryPop(out var node))
         {
             var (type, depth) = node;
+            // With an erased capture the concrete type may occur only in
+            // the callback's cast, store or call, not in its field list.
+            if (!inspectedBody && (Primitive(type) == "Object" || type.StartsWith('!')) && WritesMemory(method))
+            {
+                inspectedBody = true;
+                var frame = new Frame { Method = method, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };
+                var code = Instructions(frame, annotated: false) ?? throw new Unsupported("a switch in a callback with an erased capture");
+                foreach (var ins in code)
+                {
+                    if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)
+                        pending.Push((FieldOwner(FieldName(m, ins.Operand)), directDepth + 1));
+                    else if (ins.Code is ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Unbox_any)
+                        pending.Push((m.TypeName(MetadataTokens.EntityHandle(ins.Operand)), directDepth + 1));
+                    else if (ins.Code is ILOpCode.Call or ILOpCode.Callvirt)
+                    {
+                        var target = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
+                        if (target.Def != null) pending.Push((DeclaringType(target.Def), directDepth + 1));
+                        foreach (var parameter in target.Sig.ParameterTypes) pending.Push((parameter, directDepth + 1));
+                    }
+                }
+            }
             // Array elements and closed type arguments can be the only
             // evidence of a target. The open holder's field may just be !0.
             // Follow them even when the container is in another assembly.
@@ -97,7 +137,11 @@ sealed partial class Proof
             }
             if (!seen.Add(type)) continue;
             var td = dm.R.GetTypeDefinition(th);
-            if (!td.BaseType.IsNil) pending.Push((dm.TypeName(td.BaseType), depth + 1));
+            // A framework function base describes its signature. Its
+            // result type is not a capture. Follow bases with known fields.
+            if (!td.BaseType.IsNil && dm.TypeName(td.BaseType) is string parent
+                && parent != "System.Object" && world.Types.ContainsKey(OpenName(parent)))
+                pending.Push((parent, depth + 1));
             foreach (var h in td.GetFields())
             {
                 var field = dm.R.GetFieldDefinition(h);
@@ -114,6 +158,23 @@ sealed partial class Proof
     // F# represents the unit argument of a thunk as null.
     Slot ParameterSlot(string type, bool callback) =>
         callback && type == "Microsoft.FSharp.Core.Unit" ? new Slot(0, 0, false, 'u') : SlotOf(type);
+
+    // The closure instance is non-null, but an ordinary captured
+    // reference need not be. C# often erases its nullable annotation.
+    bool CaptureMayBeNull(MethodRef method, string type)
+    {
+        var m = method.M;
+        foreach (var h in m.R.GetTypeDefinition(m.R.GetMethodDefinition(method.H).GetDeclaringType()).GetFields())
+        {
+            var field = m.R.GetFieldDefinition(h);
+            if ((field.Attributes & FieldAttributes.Static) != 0 || field.DecodeSignature(new TypeText(m), null) != type)
+                continue;
+            if (m.R.GetString(field.Name) == "<>4__this") return false;
+            byte nullness = m.FieldNullness(h);
+            return nullness == 2 || nullness != 1 && !NeverNullInFSharp(m, type);
+        }
+        return true;
+    }
 
     // Model one captured receiver plus scalar captures. The remaining
     // parameters are the function's own inputs. More general cases need

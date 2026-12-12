@@ -103,3 +103,44 @@ public sealed class GenericCounter
     public static Action ChangeGrid(Holder<GenericCounter[,]> box) => () => box.Item[0, 0]._n = -1;
     [Prove] public static bool GenericValid(GenericCounter c) => c._n >= 0;
 }
+
+public sealed class DelegateCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    void Dec() => _n = -1;
+    public Action Writer() => Dec;
+    [Prove] public static bool DelegateValid(DelegateCounter c) => c._n >= 0;
+}
+
+public sealed class ErasedCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public static Action Change(object c) => () => ((ErasedCounter)c)._n = -1;
+    [Prove] public static bool ErasedValid(ErasedCounter c) => c._n >= 0;
+}
+
+public sealed class NullableCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public static Action Reset(NullableCounter? c, int n) => () => c!._n = n < 0 ? 0 : n;
+    [Prove] public static bool NullableValid(NullableCounter c) => c._n >= 0;
+}
+
+public sealed class CircularField
+{
+    public string Label;
+    public CircularField() { Label = Read(this); }
+    static string Read(CircularField c) { Contract.Requires(true); return c.Label; }
+    [Prove] public static bool CircularReady(CircularField c) => c.Label != null;
+}
+
+public sealed class InitializedFirst
+{
+    public string Label;
+    public InitializedFirst() { Label = "ready"; Label = Read(this); }
+    static string Read(InitializedFirst c) { Contract.Requires(true); return c.Label; }
+    [Prove] public static bool InitializedReady(InitializedFirst c) => c.Label != null;
+}
