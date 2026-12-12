@@ -1,3 +1,17 @@
+ok   lengthNonNeg (nint 64): proved
+ok   mayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFields::mayBeNull IL_0006 when b = { Maybe = null }, array #1 = 0 items []
+ok   nullChecked (nint 64): proved
+ok   writeRead (nint 64): proved
+ok   shared (nint 64): fails, as it must: returns false at ArrayFields::shared when a = { Items = array #1, Count = 0 }, array #1 = 1 items [00 00 00 00] (when b is a)
+ok   made (nint 64): proved
+ok   lastIsInRange (nint 64): proved
+ok   negative (nint 64): fails, as it must: makes an array of negative length at ArrayFields::negative IL_0001 when n = -2147483648 (0x80000000)
+ok   inputsDiffer (nint 64): fails, as it must: returns false at ArrayFields::inputsDiffer when xs = 0 items [] (when ys is xs)
+ok   differ (nint 64): proved
+ok   sameEmpty (nint 64): fails, as it must: passes ArrayFields::differ one array twice at ArrayFields::sameEmpty IL_0009
+ok   freshEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   emptyInput (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   separateEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   singleWidens (nint 64): proved
 ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved

@@ -16,7 +16,8 @@ sealed class ProveFailsAttribute(string reason = null) : Attribute
     public string Reason { get; } = reason;
 }
 
-// Its span and array inputs never overlap (an API that requires that).
+// Its span and array inputs never overlap, nor are one array (an API that
+// requires that).
 [AttributeUsage(AttributeTargets.Method)]
 sealed class SeparateInputsAttribute : Attribute;
 
