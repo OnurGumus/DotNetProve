@@ -527,6 +527,9 @@ ok   UnrelatedToThrow (nint 64): skipped, as it must: the static constructor of 
 ok   UnrelatedToWrite (nint 64): skipped, as it must: the static constructor of WritingSentinel
 ok   LaterWrite (nint 64): skipped, as it must: the static constructor of WritesAfterSentinel
 ok   NestedWrite (nint 64): skipped, as it must: the static constructor of NestedSentinel
+ok   WideLowBit (nint 64): proved
+ok   UnrelatedToLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinel
+ok   UnrelatedToEmbeddedLayout (nint 64): skipped, as it must: the static constructor of InvalidEmbeddedSentinel
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

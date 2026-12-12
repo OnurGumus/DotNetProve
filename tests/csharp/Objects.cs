@@ -979,3 +979,43 @@ static class NestedSentinel
     [ProveFails("skipped: the static constructor of NestedSentinel")]
     static bool NestedWrite() => true;
 }
+
+// C# can load a small 64-bit literal as a 32-bit constant and widen it.
+sealed record WideMarker(long Signed, ulong Unsigned);
+static class WideSentinel
+{
+    static readonly WideMarker Sentinel = new(-1L, 0xffffffffUL);
+    [Prove] static bool WideLowBit(int n) => (n & 1) >= 0;
+}
+
+// Loading a type with overlapping reference and integer fields can fail
+// before its otherwise empty constructor runs.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+sealed class OverlappingFields
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+}
+static class InvalidSentinel
+{
+    static readonly OverlappingFields Sentinel = new();
+    static InvalidSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidSentinel")]
+    static bool UnrelatedToLayout() => true;
+}
+
+// A plain class can also embed an unloadable value type.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+struct OverlappingValue
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+}
+sealed class EmbeddedLayout { public OverlappingValue Value; }
+static class InvalidEmbeddedSentinel
+{
+    static readonly EmbeddedLayout Sentinel = new();
+    static InvalidEmbeddedSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidEmbeddedSentinel")]
+    static bool UnrelatedToEmbeddedLayout() => true;
+}

@@ -261,7 +261,7 @@ DotNetProve models static constructors that store constants, null, field-less F#
 and compiler-generated lambda caches (C#'s `<>c`, F#'s `@_instance`). It can also prove a helper
 whose type initializes a single static readonly field with `new object()` or a simple object
 such as a record constructed from literals and defaults. The local class must derive directly
-from `object` and have no static constructor, finalizer or invariant. Its constructor may only
+from `object` and have no explicit layout, static constructor, finalizer or invariant. Its constructor may only
 copy arguments into its fields and call the base constructor. A helper that reads the resulting
 static field still needs a model for its value.
 
