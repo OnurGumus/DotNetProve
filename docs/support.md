@@ -130,8 +130,10 @@ let filteredPositive (xs: int list) =
   the prover recognizes simple comparisons on the head followed by a step to
   the tail with the other arguments unchanged.
 - A filtered list can feed another filter or a predicate. Its length and
-  indexing are unsupported. Nested collection predicates, arbitrary recursive
-  list functions and replay of non-null functional inputs are outside this model.
+  indexing are unsupported. Nested collection predicates and replay of non-null
+  functional inputs are outside this model.
+- [List induction](proofs.md#f-list-induction) supports recursive contracts,
+  including list-valued results. A single list can supply the termination measure.
 
 See the [F# cases](../tests/fsharp/Functional.fs) and [LINQ cases](../tests/csharp/Quantifiers.cs).
 
