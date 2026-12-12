@@ -25,5 +25,6 @@
     <Compile Include="Collections.fs" />
     <Compile Include="NoAlloc.fs" />
     <Compile Include="Functional.fs" />
+    <Compile Include="Induction.fs" />
   </ItemGroup>
 </Project>

@@ -594,6 +594,10 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Second, with no Prove.Decreases to show the recursion ends at MutualRecursion::First IL_000f when n = 0 (0x0)
+ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
+ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
+ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []

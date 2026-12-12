@@ -1,3 +1,26 @@
+ok   lengthCorrect (nint 64): proved
+ok   countdown (nint 64): proved (with the contracts of Induction::countdown)
+ok   even (nint 64): proved (with the contracts of Induction::odd)
+ok   odd (nint 64): proved (with the contracts of Induction::even)
+ok   countFrom (nint 64): proved (with the contracts of Induction::countFrom)
+ok   copyLength (nint 64): proved (with the contracts of Induction::copyLength)
+ok   noProgress (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::noProgress IL_0029 when n = 1 (0x1)
+ok   invalidStep (nint 64): fails, as it must: breaks the Requires of Induction::invalidStep at Induction::invalidStep IL_002b when n = 1 (0x1)
+ok   stuck (nint 64): fails, as it must: calls itself with a list length that doesn't go down to a value >= 0 at Induction::stuck IL_001c when xs.Length = 1 (0x1)
+ok   ping (nint 64): fails, as it must: recursively calls Induction::pong with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::ping IL_0024 when n = 0 (0x0)
+ok   pong (nint 64): fails, as it must: recursively calls Induction::ping with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::pong IL_0024 when n = 0 (0x0)
+ok   copy (nint 64): proved (with the contracts of Induction::copy)
+ok   copyKeepsElements (nint 64): proved (with the contracts of Induction::copy)
+ok   unmeasured (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::unmeasured IL_0023 when n = 1 (0x1)
+ok   dropHead (nint 64): fails, as it must: breaks its Ensures (IL_0010) at Induction::dropHead when xs.Length = 1073741824 (0x40000000)
+ok   reverse (nint 64): proved (with the contracts of Induction::reverse)
+ok   reverseInvolution (nint 64): proved (with the contracts of Induction::reverse)
+ok   wrongLengthFails (nint 64): fails, as it must: returns false at Induction::wrongLengthFails when n = 0 (0x0)
+ok   overridden (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::overridden IL_0032 when xs.Length = 1 (0x1)
+ok   evenLength (nint 64): proved (with the contracts of Induction::oddLength)
+ok   oddLength (nint 64): proved (with the contracts of Induction::evenLength)
+ok   transfer (nint 64): proved (with the contracts of Induction::transfer)
+ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs.Length = 1 (0x1), ys.Length = 0 (0x0)
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved

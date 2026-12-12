@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -24,14 +24,61 @@ public static int Sum(int n)
 }
 ```
 
-Without it the prover reports `calls itself, with no Prove.Decreases to show the recursion ends`: a
-method that calls itself forever would otherwise "prove" any `Ensures` (`Forever` in
-[`tests/csharp/Recursion.cs`](../tests/csharp/Recursion.cs) returns 42 by induction). Not yet checked:
-mutual recursion (A calls B calls A, each with a contract), orders other than one number (a
-measure of two arguments is their sum, not a lexicographic pair), and F# tail calls: F# turns a
-call to itself in tail position into a jump back to the start, which the prover refuses (`a branch
-from the body back into the contract block`). Write the call so it isn't the last thing done
-(`1 + f (n - 1)`), or put the recursion in C#.
+Without a measure a method that calls itself forever could "prove" any postcondition.
+See `Forever` in [Recursion.cs](../tests/csharp/Recursion.cs).
+
+For **mutual recursion**, every call in the cycle must decrease the measure. For example,
+`even n` and `odd n` can each use `Prove.Decreases(int64 n)` when they call each other
+with `n - 1` for positive `n`. Each measure is a single signed 64-bit integer. The prover
+follows contract dependencies even through inline helpers and when using `--only`.
+
+In optimized F# a tail call can compile to argument assignments and a jump to the
+start of the method. The prover checks the new arguments against the method's
+preconditions and checks the decrease before using the postcondition. It recognizes
+unconditional jumps to the start of static, non-generic functions. Methods with
+address-taken locals or arguments, annotated loops, switches or locals carried
+across basic blocks can still be skipped.
+
+### F# list induction
+
+A recursive F# function with a contract and one immutable list parameter can use
+the list length as its measure automatically. For example, this function copies
+a list and proves that every element stays in order.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let rec copy (xs: int list) =
+    Contract.Ensures(Contract.Result<int list>() = xs)
+    match xs with
+    | [] -> []
+    | h :: t -> h :: copy t
+```
+
+The empty case proves the result directly. In the other case, the tail is shorter,
+so the proof can use `copy t = t` to establish `h :: copy t = h :: t`. This works for
+every supported length. With multiple list parameters, specify the measure explicitly,
+for example `Prove.Decreases(int64 xs.Length)`. An explicit measure always takes priority.
+
+For a simple pure recursive helper taking one list and returning an integer, the
+prover can also try to prove that its result equals the list length without a contract.
+
+```fsharp
+let rec length xs =
+    match xs with
+    | [] -> 0
+    | _ :: tail -> 1 + length tail
+
+[<Prove>]
+let lengthCorrect (xs: int list) = length xs = xs.Length
+```
+
+The prover checks this conjecture on a fresh symbolic list before using it. This
+inference covers simple pattern matches, list reads and integer addition or subtraction.
+When the conjecture fails, the prover falls back to ordinary inlining. For other
+properties, write an explicit contract. See [Induction.fs](../tests/fsharp/Induction.fs)
+for examples including mutual recursion, accumulators and reversing a list twice.
+A proof of termination does not guarantee enough runtime stack space.
 
 ## Quantifiers
 
