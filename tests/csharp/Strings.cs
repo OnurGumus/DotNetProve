@@ -257,3 +257,19 @@ public static class StringReview12
     // (C# compiles s + "" to s ?? "": Concat is called by hand.)
     [Prove] static bool EmptyGivesEmpty(string s) { if (s.Length != 0) return true; return (object)string.Concat(s, "") == (object)""; }
 }
+
+public sealed class Sized
+{
+    public readonly string Label;
+    public readonly int Len;
+    public readonly int N;
+    public Sized(string s) { Label = s.Substring(0); Len = s.Length; N = 1; }
+}
+public sealed class SizedBox { public Sized? T; }
+
+public static class StringReview13
+{
+    // A constructor that uses its string (which may throw) still gives its
+    // readonly fields' facts: a throw makes no object.
+    [Prove] static bool SizedN(SizedBox b) => b.T == null || b.T.N == 1;
+}

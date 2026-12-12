@@ -5903,6 +5903,16 @@ sealed class Proof(World world, int nativeWidth)
     int _quiet;
     // Checks skipped while quiet that might have failed.
     int _quietDoubts;
+    // A string member's check whose failure throws: reported (Oblige), and
+    // the path goes on where it holds. In a constructor's replay a throw
+    // makes no object: the path only narrows, no doubt.
+    void StringThrows(State st, Cond ok, string what, MethodRef m, int pc)
+    {
+        if (_constructing == 0)
+            Oblige(st, ok, what, m, pc);
+        st.Path = _s.And(st.Path, ok);
+    }
+
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc)
     {
         if (prop.K == true || st.Path.K == false)
@@ -7232,7 +7242,8 @@ sealed class Proof(World world, int nativeWidth)
             Cond isNull = Smt.NullOf(str);
             if (isNull.K != false)
             {
-                Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null", method, pc);
+                if (_constructing == 0)
+                    Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null", method, pc);
                 if (isNull.K == true)
                 {
                     dies = true;
@@ -7245,7 +7256,10 @@ sealed class Proof(World world, int nativeWidth)
                 stack.Add(text.Length);
             else
             {
-                Oblige(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
+                if (_constructing == 0)
+                    Oblige(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
+                else
+                    st.Path = _s.And(st.Path, _s.Compare("bvult", index, text.Length));
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
@@ -7309,7 +7323,8 @@ sealed class Proof(World world, int nativeWidth)
             Cond isNull = Smt.NullOf(s);
             if (isNull.K == false)
                 return true;
-            Oblige(st, _s.Not(isNull), what + " of null", method, pc);
+            if (_constructing == 0)
+                Oblige(st, _s.Not(isNull), what + " of null", method, pc);
             if (isNull.K == true)
             {
                 died = true;
@@ -7367,8 +7382,7 @@ sealed class Proof(World world, int nativeWidth)
                 // ArgumentOutOfRangeException: start or length negative, or
                 // past the end.
                 Cond inRange = _s.And(_s.Compare("bvule", start, text.Length), _s.Compare("bvule", length, _s.Binary("bvsub", text.Length, start)));
-                Oblige(st, inRange, "takes a substring out of range", method, pc);
-                st.Path = _s.And(st.Path, inRange);
+                StringThrows(st, inRange, "takes a substring out of range", method, pc);
                 stack.Add(new("string", 0, null, Span: new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2)));
                 return true;
             }
@@ -7479,8 +7493,7 @@ sealed class Proof(World world, int nativeWidth)
         // (On a 16-bit target, the most a string's bytes can be is less.)
         ulong most = nativeWidth < 64 ? Math.Min(MaxStringLength, (1UL << (nativeWidth - 1)) - 1) : MaxStringLength;
         Cond fits = _s.Compare("bvule", chars, Smt.Const(most, 64));
-        Oblige(st, fits, "makes a string longer than .NET allows", f.Method, pc);
-        st.Path = _s.And(st.Path, fits);
+        StringThrows(st, fits, "makes a string longer than .NET allows", f.Method, pc);
         _regions.Add(new("a string made", total));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn(body);

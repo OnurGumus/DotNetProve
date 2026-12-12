@@ -498,7 +498,10 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   used after it (skipped); one that meets another made string of the same memory is a new string
   when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
   strings at its index is skipped.
-- Literals with one text are one string (interned, as .NET's runtimes do).
+- Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
+  literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
+- A literal longer than 256 chars is known by its first 256 when compared with or joined to a string
+  of unknown length (its text past them is any: false failures only).
 - A string is at most .NET's longest (0x3FFFFFDF chars). A `+` that may go past it fails
   (`makes a string longer than .NET allows`), as `new T[n]` with `n` too big does: bound the lengths
   with a Requires or `Prove.Assume`.
