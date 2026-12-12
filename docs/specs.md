@@ -285,6 +285,16 @@ What the prover does with an invariant:
 - **Inputs:** an argument of the class comes with its invariant, so a spec about "any account" needs
   no `Assume` about its fields. So does `this` of a method that isn't private. A private method may
   run while the invariant is broken, so its `this` doesn't.
+- **Arguments.** A call that uses a contract must establish each object argument's invariant.
+  A method that can write memory must preserve it on every normal return, even if the method
+  returns `void` or reassigns the parameter. The prover also checks externally callable methods
+  without a contract for this, while still reading their bodies at calls.
+- **Fields and results.** A contract can rely on the entry invariant of an object held in a direct
+  field of the receiver or a reference argument. The caller must establish it before the call.
+  Reading the field again after a write through an alias does not restore the invariant.
+  A contracted method must establish the declared result type's invariant on return.
+  If a call may change arbitrary memory, a field first read afterward can require an explicit
+  guarantee from that call. The prover also makes no such assumption for deeper field chains.
 
 Two things change once a class has an invariant:
 
@@ -294,8 +304,8 @@ Two things change once a class has an invariant:
   passed before you added an invariant can start failing. Give such methods an `Ensures` that says
   what they change. Methods that change nothing, such as getters, are still read as before.
 - **Only the class changes its fields.** The prover assumes, as Code Contracts did, that no other code
-  writes the fields. Use private setters or private fields. A private method that passes a
-  half-updated `this` to other code isn't caught.
+  writes the fields. Use private setters or private fields. An inline helper can still work on a
+  half-updated `this` before its caller restores the invariant.
 
 An invariant isn't inherited from a base class yet.
 

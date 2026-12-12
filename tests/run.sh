@@ -19,7 +19,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in csharp fsharp zero reference broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
+for name in csharp fsharp zero reference broken broken-fsharp private-union diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     [ -d "$dir" ] || dir="$root/$name"
     projs=("$dir"/*.?sproj)
