@@ -5788,7 +5788,7 @@ sealed partial class Proof(World world, int nativeWidth)
         Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         Cond body = Cond.False;
-        foreach (var ret in Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry))
+        foreach (var ret in Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, allocations: outer.AllocationsAt(st.Pc)))
             if (ret.Value is { } v)
                 body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
         return body;
@@ -7399,6 +7399,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 int token = r.ReadInt32();
                 if (CachedPredicate(method, pc, token, ref r, out Val predicate))
                 {
+                    // The initializer constructs a delegate on the first call.
+                    if (Allocates(st, "new cached delegate", f, pc)) return;
                     Push(predicate);
                     Next(); return;
                 }

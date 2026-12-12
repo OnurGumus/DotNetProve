@@ -7,7 +7,9 @@ sealed partial class Proof
     // An allocation while evaluating a precondition may be on a path that
     // the same block rules out, even inside a helper called by the block.
     // Keep its original location and path until all Requires are known.
-    List<Obligation> _preconditionAllocations;
+    // Keep checks in the ordinary list so quantified predicates can narrow
+    // them to the indices actually reached by a short-circuit scan.
+    List<int> _preconditionAllocations;
     Cond _excludedInputs = Cond.False;
 
     void ExcludePreconditionFailure(Frame f, State st, Cond holds)
@@ -21,8 +23,11 @@ sealed partial class Proof
     void CheckPreconditionAllocations()
     {
         if (_preconditionAllocations is null) return;
-        foreach (var allocation in _preconditionAllocations)
-            _obligations.Add(allocation with { Prop = _s.Or(allocation.Prop, _excludedInputs) });
+        foreach (int index in _preconditionAllocations)
+        {
+            var allocation = _obligations[index];
+            _obligations[index] = allocation with { Prop = _s.Or(allocation.Prop, _excludedInputs) };
+        }
     }
 
     // True when the allocation itself ends this path. Nothing after it
@@ -32,8 +37,8 @@ sealed partial class Proof
         switch (f.AllocationsAt(pc))
         {
             case AllocationScope.Preconditions:
-                (_preconditionAllocations ??= new()).Add(new(st.Path, unless ?? Cond.False, "allocates: " + what,
-                    Where(f.Method, pc), f.Method, pc));
+                (_preconditionAllocations ??= new()).Add(_obligations.Count);
+                _obligations.Add(new(st.Path, unless ?? Cond.False, "allocates: " + what, Where(f.Method, pc), f.Method, pc));
                 return false;
             case AllocationScope.Body:
                 Oblige(st, unless ?? Cond.False, "allocates: " + what, f.Method, pc);

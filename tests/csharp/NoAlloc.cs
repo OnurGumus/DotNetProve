@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 readonly struct Quantity
@@ -133,5 +134,12 @@ static class AllocationChecks
     {
         Prove.Assume(bytes.Length == 1);
         return bytes.ToArray().Length;
+    }
+
+    [NoAlloc, ProveFails("allocates: new cached delegate")]
+    static bool CachedLambda(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 0);
+        return values.All(i => i >= 0);
     }
 }

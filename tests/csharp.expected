@@ -282,6 +282,7 @@ ok   SliceText (nint 64): fails, as it must: allocates: calls System.String::Sub
 ok   StillChecksProperty (nint 64): fails, as it must: returns false at AllocationChecks::StillChecksProperty
 ok   EmptyCopy (nint 64): proved
 ok   CopiesSpan (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesSpan IL_0011 when bytes = 1 items [00]
+ok   CachedLambda (nint 64): fails, as it must: allocates: new cached delegate at AllocationChecks::CachedLambda IL_0011 when values = 0 items []
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
