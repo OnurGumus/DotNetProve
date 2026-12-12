@@ -1065,6 +1065,9 @@ sealed class Smt
     {
         if (c.K is bool k)
             return k ? a : b;
+        // One value on both sides: itself (a made string keeps its identity).
+        if (a == b)
+            return a;
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
         // can't be one (their Smt texts alike would hide that).
@@ -2757,12 +2760,15 @@ sealed class Proof(World world, int nativeWidth)
             return Smt.Const(0, 32);
         if (v.Span is not { ElemBytes: 2 } sp)
             return null;
+        // Null as its Null says (one met with null at a join keeps the
+        // other's span), else its own.
+        Val Or0(Val own) => v.Null is { K: not false } n ? _s.Ite(n, Smt.Const(0, 32), own) : own;
         if (sp.Id is not null)
-            return sp.Id;
-        if (!_texts.TryGetValue(sp.Mem, out string text) || sp.Start.K != 0 || sp.Length.K != (ulong)text.Length || v.Null is { K: not false })
+            return Or0(sp.Id);
+        if (!_texts.TryGetValue(sp.Mem, out string text) || sp.Start.K != 0 || sp.Length.K != (ulong)text.Length)
             return null;
         if (_literalIds.TryGetValue(text, out Val id))
-            return id;
+            return Or0(id);
         StringFns();
         id = _s.Fresh("strlit" + _literalIds.Count, 32);
         var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) (_ bv{text.Length} 32))");
@@ -2770,7 +2776,7 @@ sealed class Proof(World world, int nativeWidth)
             facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
         _s.Defs.Append($"(assert (and {facts}))\n");
         _stringRegions[sp.Mem] = id.Smt;
-        return _literalIds[text] = id;
+        return Or0(_literalIds[text] = id);
     }
     // (One per text: literals are interned.)
     readonly Dictionary<string, Val> _literalIds = new();

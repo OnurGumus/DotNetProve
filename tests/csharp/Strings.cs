@@ -172,3 +172,21 @@ public static class StringReview5
     // A field holding an input's string is named by it.
     [ProveFails("returns false")] static bool SameAsInput(Named x, string s) { x.Note = s; return s.Length > 0; }
 }
+
+public static class StringReview6
+{
+    // null met with a string at a join is null where it is: not the string.
+    [ProveFails("returns false")]
+    static bool NullOrSame(string s, int n) => n <= 0 || Contract.ForAll(0, n, i => (object?)(i == 0 ? null : s) == (object)s);
+    [ProveFails("returns false")]
+    static bool NullOrSameHere(string s, bool c) => (object?)(c ? null : s) == (object)s;
+    // A made string stored before and after a join: one string.
+    [Prove] static bool StoredAcrossJoin(Named x, Named y, string s, bool c)
+    {
+        string t = s + "!";
+        x.Note = t;
+        int k = c ? 1 : 2;
+        y.Note = t;
+        return k > 0 && (object?)x.Note == (object?)y.Note;
+    }
+}
