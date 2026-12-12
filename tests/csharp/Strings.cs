@@ -61,7 +61,7 @@ public static class StringSpecs2
     [ProveFails("returns false")] static bool TwoInputs(string a, string b) => a == b;
     [Prove] static bool StoreMade(Named x, string s) { Prove.Assume(s.Length < 1000); x.Note = s + "!"; return x.Note.Length == s.Length + 1; }
     [Prove] static bool StoreShort(Named x) { string ab = "ab"; x.Note = ab + "c"; return x.Note == "abc"; }
-    [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { Prove.Assume(s.Length < 1000); x.Note = s + "!"; return x.Note[s.Length] == (char)33 && s.Length > 0; }
+    [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { Prove.Assume(s.Length > 0 && s.Length < 1000); x.Note = s + "!"; return x.Note[s.Length] == (char)33; }
 }
 
 public static class StringSpecs3
@@ -238,4 +238,12 @@ public struct DefaultableTag
     public string Label;
     // default(DefaultableTag).Ok() throws: Label is null there.
     [ProveFails("reads the Length of null")] public bool Ok() => Label.Length >= 0;
+}
+
+public static class StringReview11
+{
+    // As .NET: the whole string, and a string plus "", are the string itself.
+    [Prove] static bool WholeSubstring(NoteBox x, string s) { x.Note = s.Substring(0); return (object?)x.Note == (object)s; }
+    [Prove] static bool PlusEmpty(NoteBox x, string s) { x.Note = s + ""; return (object?)x.Note == (object)s; }
+    [Prove] static bool AllEmpty(string? s) { Prove.Assume(s == null); return (object)(s + "") == (object)""; }
 }

@@ -302,7 +302,8 @@ and a spec needs no `Prove.Assume(x is not null)`:
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
-- a field typed `Interval` (or `string`, in a class) is read as non-null, and a store of what may be null into it fails
+- a field typed `Interval` (or `string`, in a class) is read as non-null (until a call writes its
+  object and the prover no longer knows it: then it may be null), and a store of what may be null into it fails
   (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
   doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
   stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands

@@ -7355,6 +7355,12 @@ sealed class Proof(World world, int nativeWidth)
                 if (!Live(s, "calls Substring", ref dies))
                     return true;
                 SpanV text = Text(s, "Substring");
+                // As .NET: the whole string is the string itself.
+                if (start.K == 0 && (length is null || length.Smt == text.Length.Smt))
+                {
+                    stack.Add(s with { Null = null });
+                    return true;
+                }
                 length ??= _s.Binary("bvsub", text.Length, start);
                 // ArgumentOutOfRangeException: start or length negative, or
                 // past the end.
@@ -7436,6 +7442,14 @@ sealed class Proof(World world, int nativeWidth)
     // longest string: reported.)
     Val Concat(Val[] parts, State st, Frame f, int pc)
     {
+        // As .NET: with every other part null or empty, the one string that
+        // isn't (never null itself) is the result; all of them, "".
+        bool Empty(Val p) => p.IsNullLiteral || p.Span is { ElemBytes: 2 } e && e.Length.K == 0 && p.Null is not { K: not false };
+        var rest = parts.Where(p => !Empty(p)).ToList();
+        if (rest.Count == 0)
+            return LiteralString("");
+        if (rest.Count == 1 && Smt.NullOf(rest[0]).K == false && rest[0].Span is { ElemBytes: 2 })
+            return rest[0];
         Val total = Smt.Const(0, 64);
         string body = "#x00";
         var pieces = new List<(Val End, SpanV Text, Cond Null)>();
@@ -7460,7 +7474,9 @@ sealed class Proof(World world, int nativeWidth)
         Val chars = _s.Binary("bvlshr", total, Smt.Const(1, 64));
         // OutOfMemoryException past .NET's longest string: reported, as a
         // too long array is, then the path goes on below it.
-        Cond fits = _s.Compare("bvule", chars, Smt.Const(MaxStringLength, 64));
+        // (On a 16-bit target, the most a string's bytes can be is less.)
+        ulong most = nativeWidth < 64 ? Math.Min(MaxStringLength, (1UL << (nativeWidth - 1)) - 1) : MaxStringLength;
+        Cond fits = _s.Compare("bvule", chars, Smt.Const(most, 64));
         Oblige(st, fits, "makes a string longer than .NET allows", f.Method, pc);
         st.Path = _s.And(st.Path, fits);
         _regions.Add(new("a string made", total));
