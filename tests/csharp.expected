@@ -174,7 +174,8 @@ ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::L
 ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved
-ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0100\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870881 chars)
+ok   ConcatTooLong (nint 64): fails, as it must: makes a string longer than .NET allows at StringSpecs2::ConcatTooLong IL_0006 when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (1073741791 chars)
+ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0000" (1 chars)
 ok   Sub (nint 64): proved
 ok   SubBad (nint 64): fails, as it must: takes a substring out of range at StringSpecs2::SubBad IL_0002 when s = "" (0 chars)
 ok   Pick (nint 64): proved
@@ -190,7 +191,7 @@ ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoI
 ok   StoreMade (nint 64): proved
 ok   StoreShort (nint 64): proved
 ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "" (0 chars)
-       returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870911 chars)
+       returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (968 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
 ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u13c3\u4f8c\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars), b = "\u13c3\u53c3\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars)
@@ -200,7 +201,7 @@ ok   Find (nint 64): proved
 ok   UsesFind (nint 64): proved (with the contracts of StringResults::Find)
 ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (32 chars)
 ok   GreetNonNull (nint 64): proved (with the contracts of StringResults::Greet)
-ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0012) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0024) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (992 chars)
 ok   MadeThenInputs (nint 64): proved
 ok   AfterJoin (nint 64): proved
 ok   StoreAfterJoin (nint 64): proved

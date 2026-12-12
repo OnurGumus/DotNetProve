@@ -28,7 +28,7 @@ let renamed (c: Customer) =
 
 [<Prove>]
 let appended (a: string) (b: string) =
-    Prove.Assume(not (isNull a) && not (isNull b))
+    Prove.Assume(not (isNull a) && not (isNull b) && a.Length < 1000 && b.Length < 1000)
     (a + b).Length = a.Length + b.Length
 
 [<Prove>]

@@ -498,8 +498,9 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
   strings at its index is skipped.
 - Literals with one text are one string (interned, as .NET's runtimes do).
-- A string is taken to be at most .NET's longest (0x3FFFFFDF chars): a proof covers only the paths
-  where `Concat` stays within that, not the ones where it would throw `OutOfMemoryException`.
+- A string is at most .NET's longest (0x3FFFFFDF chars). A `+` that may go past it fails
+  (`makes a string longer than .NET allows`), as `new T[n]` with `n` too big does: bound the lengths
+  with a Requires or `Prove.Assume`.
 - Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
 
 It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other

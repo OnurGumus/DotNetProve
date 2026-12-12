@@ -2702,6 +2702,7 @@ sealed class Proof(World world, int nativeWidth)
         _regions.Add(new($"\"{(text.Length > 20 ? text[..20] + "..." : text)}\"", Smt.Const((ulong)text.Length * 2, 64)));
         int region = _regions.Count - 1;
         _texts[region] = text;
+        _stringMem.Add(region);
         string body = "#x00";
         for (int i = text.Length - 1; i >= 0; i--)
         {
@@ -2717,6 +2718,9 @@ sealed class Proof(World world, int nativeWidth)
 
     // Memory that never changes (string literals), in every state.
     readonly Dictionary<int, string> _constantMem = new();
+    // The regions that are strings (a literal's, StringOf's, Concat's): of
+    // the memory that never changes, the part no one can take the address of.
+    readonly HashSet<int> _stringMem = new();
 
     // A string by its id (32 bits, 0 for null): str_len(id) chars, its bytes
     // str_byte(id, at). A string input is one, and so is what a field holds:
@@ -2750,6 +2754,7 @@ sealed class Proof(World world, int nativeWidth)
         _regions.Add(new($"string {id.Smt}", size));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
+        _stringMem.Add(region);
         Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
         Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: isNull.K == false ? null : isNull);
         _stringsOf[id.Smt] = v;
@@ -2795,7 +2800,7 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (StringIdOf(v) is { } known)
             return known;
-        if (v.Span is not { ElemBytes: 2 } sp || !_constantMem.ContainsKey(sp.Mem))
+        if (v.Span is not { ElemBytes: 2 } sp || !_stringMem.Contains(sp.Mem))
             throw new Unsupported(v.Smt == "mixed" ? "a string field set to one of two strings" : "a string field set to something not a string");
         // (One string stored twice is one id; its facts said on each path.)
         if (!_madeIds.TryGetValue(sp, out var made))
@@ -4657,7 +4662,7 @@ sealed class Proof(World world, int nativeWidth)
                 return null;
             }
             // A string: memory no one writes.
-            if (a.Span is { } sp && _constantMem.ContainsKey(sp.Mem) && a.Ref is null)
+            if (a.Span is { } sp && _stringMem.Contains(sp.Mem) && a.Ref is null)
                 continue;
             if (a.Del is not null || a.Clo is not null || a.Held is not null || a.Span is not null || a.Obj?.Beyond is not null)
                 return null;
@@ -6197,7 +6202,7 @@ sealed class Proof(World world, int nativeWidth)
                     if (cargs.Any(a => a.Smt == "mixed"))
                         throw new Unsupported($"a span passed to {Short(callee.Def.Key)} that is one of two");
                     // (Strings aren't written: they may share.)
-                    var spans = cargs.Where(a => a.Span is { } sp && !_constantMem.ContainsKey(sp.Mem)).Select(a => a.Span).ToList();
+                    var spans = cargs.Where(a => a.Span is { } sp && !_stringMem.Contains(sp.Mem)).Select(a => a.Span).ToList();
                     for (int i = 0; i < spans.Count; i++)
                         for (int j = i + 1; j < spans.Count; j++)
                             if (spans[i].Mem == spans[j].Mem)
@@ -7341,7 +7346,7 @@ sealed class Proof(World world, int nativeWidth)
                 var parts = new Val[ArgCount(key)];
                 for (int i = parts.Length - 1; i >= 0; i--)
                     parts[i] = Pop();
-                stack.Add(Concat(parts, st));
+                stack.Add(Concat(parts, st, f, pc));
                 return true;
             }
             case "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String":
@@ -7428,8 +7433,8 @@ sealed class Proof(World world, int nativeWidth)
 
     // A string made of others, one after another (null as empty): memory of
     // its own, read from theirs. (.NET throws OutOfMemoryException past its
-    // longest string: assumed not to.)
-    Val Concat(Val[] parts, State st)
+    // longest string: reported.)
+    Val Concat(Val[] parts, State st, Frame f, int pc)
     {
         Val total = Smt.Const(0, 64);
         string body = "#x00";
@@ -7438,7 +7443,7 @@ sealed class Proof(World world, int nativeWidth)
         {
             if (p.IsNullLiteral)
                 continue;
-            SpanV t = p.Span is { ElemBytes: 2 } sp && _constantMem.ContainsKey(sp.Mem) ? sp : throw new Unsupported("string.Concat of something not a string");
+            SpanV t = p.Span is { ElemBytes: 2 } sp && _stringMem.Contains(sp.Mem) ? sp : throw new Unsupported("string.Concat of something not a string");
             Cond isNull = Smt.NullOf(p);
             Val len = _s.Ite(isNull, Smt.Const(0, 64), _s.Resize(t.Length, 64, false));
             Val end = _s.Binary("bvadd", total, _s.Binary("bvmul", len, Smt.Const(2, 64)));
@@ -7453,10 +7458,15 @@ sealed class Proof(World world, int nativeWidth)
             body = $"(ite (bvult a {pieces[k].End.Smt}) ({fn} (bvadd {pieces[k].Text.Start.Smt} (bvsub a {from.Smt}))) {body})";
         }
         Val chars = _s.Binary("bvlshr", total, Smt.Const(1, 64));
-        st.Path = _s.And(st.Path, _s.Compare("bvule", chars, Smt.Const(MaxStringLength, 64)));
+        // OutOfMemoryException past .NET's longest string: reported, as a
+        // too long array is, then the path goes on below it.
+        Cond fits = _s.Compare("bvule", chars, Smt.Const(MaxStringLength, 64));
+        Oblige(st, fits, "makes a string longer than .NET allows", f.Method, pc);
+        st.Path = _s.And(st.Path, fits);
         _regions.Add(new("a string made", total));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn(body);
+        _stringMem.Add(region);
         return new("string", 0, null, Span: new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2));
     }
 

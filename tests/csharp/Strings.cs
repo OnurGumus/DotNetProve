@@ -41,10 +41,12 @@ public static class StringSpecs2
     [ProveFails("returns false")] static bool RefNotContent(string a, string b) => a != b || (object)a == (object)b;
     [Prove] static bool RefImpliesContent(string a, string b) => (object)a != (object)b || a == b;
     [ProveFails("returns false")] static bool LenSameNotEq(string a, string b) => a.Length != b.Length || a == b;
-    [Prove] static bool ConcatLen(string a, string b) => (a + b).Length == a.Length + b.Length;
-    [Prove] static bool ConcatNull(string? a) => (a + "x").Length >= 1;
-    [Prove] static bool ConcatChar(string a) => (a + "!")[a.Length] == '!';
-    [ProveFails("returns false")] static bool ConcatWrong(string a) => (a + "!")[0] == '!';
+    [Prove] static bool ConcatLen(string a, string b) { Prove.Assume(a.Length < 1000 && b.Length < 1000); return (a + b).Length == a.Length + b.Length; }
+    [Prove] static bool ConcatNull(string? a) { Prove.Assume(a == null || a.Length < 1000); return (a + "x").Length >= 1; }
+    [Prove] static bool ConcatChar(string a) { Prove.Assume(a.Length < 1000); return (a + "!")[a.Length] == '!'; }
+    // .NET's longest string: a + "!" may be past it.
+    [ProveFails("makes a string longer than .NET allows")] static bool ConcatTooLong(string a) => (a + "!").Length > 0;
+    [ProveFails("returns false")] static bool ConcatWrong(string a) { Prove.Assume(a.Length < 1000); return (a + "!")[0] == '!'; }
     [Prove] static bool Sub(string s) { if (s.Length < 3) return true; string t = s.Substring(1, 2); return t.Length == 2 && t[0] == s[1]; }
     [ProveFails("takes a substring out of range")] static bool SubBad(string s) => s.Substring(2).Length >= 0;
     [Prove] static bool Pick(bool c, string a) { string s = c ? a : "zz"; return s == null || s.Length >= 0; }
@@ -57,9 +59,9 @@ public static class StringSpecs2
     [ProveFails("reads the Length of null")] static bool NullArg(string? s) => s!.Length >= 0;
     [Prove] static bool StoreThenEq(Named x, string s) { x.Note = s; return x.Note == s; }
     [ProveFails("returns false")] static bool TwoInputs(string a, string b) => a == b;
-    [Prove] static bool StoreMade(Named x, string s) { x.Note = s + "!"; return x.Note.Length == s.Length + 1; }
+    [Prove] static bool StoreMade(Named x, string s) { Prove.Assume(s.Length < 1000); x.Note = s + "!"; return x.Note.Length == s.Length + 1; }
     [Prove] static bool StoreShort(Named x) { string ab = "ab"; x.Note = ab + "c"; return x.Note == "abc"; }
-    [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { x.Note = s + "!"; return x.Note[s.Length] == (char)33 && s.Length > 0; }
+    [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { Prove.Assume(s.Length < 1000); x.Note = s + "!"; return x.Note[s.Length] == (char)33 && s.Length > 0; }
 }
 
 public static class StringSpecs3
@@ -87,13 +89,13 @@ public static class StringResults2
 {
     [ProveFails("returns false")] static bool GreetNull(string n) { if (n.Length >= 100) return true; return StringResults.Greet(n) == "Hi"; }
     [Prove] static bool GreetNonNull(string n) { if (n.Length >= 100) return true; return StringResults.Greet(n) != null; }
-    [ProveFails("breaks its Ensures")] public static string Bad(string n) { Contract.Ensures(Contract.Result<string>().Length == n.Length); return n + "!"; }
+    [ProveFails("breaks its Ensures")] public static string Bad(string n) { Contract.Requires(n.Length < 1000); Contract.Ensures(Contract.Result<string>().Length == n.Length); return n + "!"; }
 }
 
 public static class StringReview
 {
     // An id-less comparison first, then one of two ids.
-    [Prove] static bool MadeThenInputs(string a, string b) => (a + "x") == (b + "x") || a == b || true;
+    [Prove] static bool MadeThenInputs(string a, string b) { Prove.Assume(a.Length < 1000 && b.Length < 1000); return (a + "x") == (b + "x") || a == b || true; }
     // Paths join before the strings are used: they keep their ids.
     [Prove] static bool AfterJoin(string a, string b, int k, bool c)
     {
@@ -155,7 +157,7 @@ public static class StringReview4
     // A literal meets null where paths join: still the literal.
     [Prove] static bool LiteralOrNull(bool c) { string? s = c ? "x" : null; return (object?)s == (object)"x" || !c; }
     // One made string stored twice: one string.
-    [Prove] static bool StoredTwice(Named x, Named y, string s) { string t = s + "!"; x.Note = t; y.Note = t; return (object?)x.Note == (object?)y.Note; }
+    [Prove] static bool StoredTwice(Named x, Named y, string s) { Prove.Assume(s.Length < 1000); string t = s + "!"; x.Note = t; y.Note = t; return (object?)x.Note == (object?)y.Note; }
 }
 
 public static class StringReview5
@@ -182,6 +184,7 @@ public static class StringReview6
     // A made string stored before and after a join: one string.
     [Prove] static bool StoredAcrossJoin(Named x, Named y, string s, bool c)
     {
+        Prove.Assume(s.Length < 1000);
         string t = s + "!";
         x.Note = t;
         int k = c ? 1 : 2;
@@ -225,7 +228,7 @@ public static class StringReview8
         return x.Note == "a123456789012345678901234567890123456789012345678901234567890123456789";
     }
     // A made string stored is equal to itself read back.
-    [Prove] static bool MadeReadBack(NoteBox x, string s) { string t = s + "!"; x.Note = t; return x.Note == t; }
+    [Prove] static bool MadeReadBack(NoteBox x, string s) { Prove.Assume(s.Length < 1000); string t = s + "!"; x.Note = t; return x.Note == t; }
     // Chars read in a ForAll's lambda of equal strings.
     [Prove] static bool EqualInForAll(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
 }
