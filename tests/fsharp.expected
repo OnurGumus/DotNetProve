@@ -1,3 +1,8 @@
+ok   singleWidens (nint 64): proved
+ok   doubleDivision (nint 64): proved
+ok   decimalDifference (nint 64): proved
+ok   decimalPrice (nint 64): proved
+ok   halfClassification (nint 64): proved
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved
@@ -43,6 +48,7 @@ ok   emptyRange (nint 64): fails, as it must: returns false at Loops::emptyRange
 ok   wrongBase (nint 64): fails, as it must: loop invariant fails on entry at Loops::wrongBase IL_0022 when n = 2 (0x2)
 ok   wrongRangeStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::wrongRangeStep IL_0022 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 1 (under invariant)
 ok   memoryOnly (nint 64): fails, as it must: returns false at Loops::memoryOnly when loop IL_0048 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
+ok   flipZero (nint 64): proved
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

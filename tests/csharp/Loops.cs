@@ -342,4 +342,19 @@ public static class LoopState
         }
         return n == 0;
     }
+
+    [Prove]
+    static bool FlipZero(int n)
+    {
+        Prove.Assume(n >= 0);
+        float x = 0;
+        while (n > 0)
+        {
+            Prove.Invariant(n >= 0 && x == 0f);
+            Prove.Decreases(n);
+            x = -x;
+            n--;
+        }
+        return x == 0f;
+    }
 }

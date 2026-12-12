@@ -144,3 +144,13 @@ let memoryOnly (a: int[]) =
         Prove.Decreases(int64 a.[0])
         a.[0] <- a.[0] - 1
     a.[1] = 0
+
+[<Prove>]
+let flipZero (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable x = 0.0
+    for i = n downto 1 do
+        Prove.Invariant((x = 0.0))
+        Prove.Decreases(int64 i)
+        x <- -x
+    x = 0.0

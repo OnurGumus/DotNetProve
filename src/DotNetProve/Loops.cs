@@ -171,7 +171,7 @@ sealed partial class Proof
     bool PureAnnotation(Module m, Instruction x) => x.Code.IsBranch() || x.Code is
         ILOpCode.Nop or ILOpCode.Dup or ILOpCode.Ldnull or ILOpCode.Ldlen or ILOpCode.Ldfld or ILOpCode.Ldftn
         or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
-        or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8
+        or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
         or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
         or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
         or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
@@ -181,7 +181,7 @@ sealed partial class Proof
 
     void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
     {
-        if (initial.Stack.Count != 0 || _quiet != 0 || _constructing > 0 || _forAllDepth > 0 || !_cctorOf.IsNil)
+        if (initial.Stack.Count != 0 || _quiet != 0 || _constructing > 0 || _indices.Count > 0 || !_cctorOf.IsNil)
             throw new Unsupported("an annotated loop in a restricted execution context");
         // Check initiation before forgetting anything. A fresh value for
         // every assigned slot and arbitrary writable memory cover all
@@ -202,7 +202,8 @@ sealed partial class Proof
                 throw new Unsupported("an annotated loop changing a non-numeric local or argument");
             if ((arg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
                 continue; // already forgotten with the rest of memory
-            var value = _s.Fresh($"loop{_loopValues.Count}", slot.Type == "Boolean" ? 1 : slot.Bits);
+            string name = $"loop{_loopValues.Count}";
+            var value = slot.Type == "Boolean" ? _s.Fresh(name, 1) : FreshScalar(name, slot);
             _loopValues.Add((_obligations.Count, initial.Path, value.Smt, slot, $"loop IL_{loop.Cut:x4} {(arg ? "arg" : "local")} {index}"));
             (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
         }
