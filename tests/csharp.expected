@@ -253,6 +253,9 @@ ok   SubStoreEq (nint 64): fails, as it must: takes a substring out of range at 
 ok   ConcatStoreEq (nint 64): fails, as it must: makes a string longer than .NET allows at StringReview16::ConcatStoreEq IL_0002 when x = { Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars), r = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars)
 ok   StoredMadeSame (nint 64): proved
 ok   StoredMadeSubstring (nint 64): proved
+ok   EqInForAll (nint 64): proved
+ok   ForAllSame (nint 64): proved
+ok   ForAllNotEq (nint 64): fails, as it must: returns false at StringReview17::ForAllNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (131041 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

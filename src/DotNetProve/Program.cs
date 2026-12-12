@@ -5015,6 +5015,10 @@ sealed class Proof(World world, int nativeWidth)
     // every q in range. Check decides it without the quantifier first (a
     // Boolean held by its instances), then with it.
     int _forAlls, _forAllDepth;
+    // The outermost one's: the path at its call, and where its body's
+    // definitions start (what a string comparison in a body may be said on).
+    Cond _forAllOuterPath = Cond.True;
+    int _forAllDefsStart;
     // Contract.Result<T>() inside a lambda: the result of the method whose
     // contract the ForAll is in.
     readonly Stack<Val> _lambdaResult = new();
@@ -5039,6 +5043,8 @@ sealed class Proof(World world, int nativeWidth)
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
         List<Return> rets;
+        if (_forAllDepth == 0)
+            (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
         _forAllDepth++;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
@@ -7440,7 +7446,23 @@ sealed class Proof(World world, int nativeWidth)
             return _s.And(na, nb);
         SpanV x = a.Span is { ElemBytes: 2 } xs ? xs : throw new Unsupported("comparing a string with something not a string");
         SpanV y = b.Span is { ElemBytes: 2 } ys ? ys : throw new Unsupported("comparing a string with something not a string");
+        // In a Contract.ForAll body the path holds the index's range, and a
+        // fact said on it is one of every index (refused): two strings made
+        // before the ForAll are what they are on the path that called it,
+        // so their facts are said there.
+        if (_forAllDepth > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
+            path = _forAllOuterPath;
         return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem, _s.And(path, _s.And(_s.Not(na), _s.Not(nb))))));
+    }
+
+    // Does a string's every part (start, length, id) name only what was
+    // defined before the outermost ForAll's body ran?
+    bool MadeBeforeForAll(SpanV sp)
+    {
+        string since = _s.Defs.ToString(_forAllDefsStart, _s.Defs.Length - _forAllDefsStart);
+        var inBody = System.Text.RegularExpressions.Regex.Matches(since, @"\((?:define-fun|declare-const|declare-fun) (\S+)").Select(m => m.Groups[1].Value).ToHashSet();
+        string parts = $"{sp.Start.Smt} {sp.Length.Smt} {IdOfText(sp)?.Smt}";
+        return !SmtToken.Matches(parts).Any(mt => inBody.Contains(mt.Value));
     }
 
     // Do two strings hold the same chars? When either's length is known (a

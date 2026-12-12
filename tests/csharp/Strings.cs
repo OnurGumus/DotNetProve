@@ -363,3 +363,13 @@ public static class StringReview16
         return (object)x.Note == (object)y.Note;
     }
 }
+
+public static class StringReview17
+{
+    // A comparison of strings from outside a ForAll, in its body: said on
+    // the path that called it, not skipped.
+    [Prove] static bool EqInForAll(string a, string b, int n) => n <= 0 || a != b || Contract.ForAll(0, n, i => a == b);
+    [Prove] static bool ForAllSame(string a, string b) => Contract.ForAll(0, 1, i => a == b) == (a == b);
+    // Not proved by it: one index's body says nothing of the rest.
+    [ProveFails("returns false")] static bool ForAllNotEq(string a, string b) => Contract.ForAll(0, 1, i => a == b);
+}
