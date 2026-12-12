@@ -1093,11 +1093,12 @@ sealed class Smt
             return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)),
                 Obj: new(ars.Union(brs).Order().ToArray(), a.Obj?.Beyond ?? b.Obj?.Beyond, kind));
         }
-        // (Two arrays, or spans of whole arrays, of different memory: the same.)
-        if (ArrayRefOf?.Invoke(a) is (Val ia2, [int ra], string ka) && ArrayRefOf(b) is (Val ib2, [int rb], string kb) && ka == kb && ra != rb)
+        // (Two arrays, or spans of whole arrays, of different memory, or of
+        // one (two inputs that are one array): the same.)
+        if (ArrayRefOf?.Invoke(a) is (Val ia2, [int ra], string ka) && ArrayRefOf(b) is (Val ib2, [int rb], string kb) && ka == kb)
         {
             Val id = Ite(c, ia2, ib2);
-            return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new([Math.Min(ra, rb), Math.Max(ra, rb)], null, ka));
+            return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new(ra == rb ? [ra] : [Math.Min(ra, rb), Math.Max(ra, rb)], null, ka));
         }
         if (a.Obj is not null || b.Obj is not null || a.Ref is not null && b.Ref is not null && a.Ref.Mem != b.Ref.Mem)
         {
@@ -6473,6 +6474,14 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     if (cargs.Any(a => a.Smt == "mixed"))
                         throw new Unsupported($"a span passed to {Short(callee.Def.Key)} that is one of two");
+                    // Its proof also took its spans as over none of the
+                    // arrays its other arguments hold in fields: a span over
+                    // an array, next to one that may hold arrays, can't be
+                    // shown to be. (The spec's own span inputs are over no
+                    // field's array: it is refused or [SeparateInputs].)
+                    if (cargs.Any(a => a.Span is { } sp && a.Smt != "array" && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null)
+                        && cargs.Any(a => a.Span is null && (a.Obj is not null || a.Ref is not null || a.Held is not null || a.Clo is not null || a.Del is not null)))
+                        throw new Unsupported($"a span over an array passed to {Short(callee.Def.Key)}, which is [SeparateInputs], with an argument that may hold that array");
                     // (Strings aren't written: they may share.)
                     var spans = cargs.Where(a => a.Span is { } sp && !_stringMem.Contains(sp.Mem)).Select(a => a.Span).ToList();
                     for (int i = 0; i < spans.Count; i++)

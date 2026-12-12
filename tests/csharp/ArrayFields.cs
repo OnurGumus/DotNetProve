@@ -259,7 +259,7 @@ public static class ArrayInputIds
     // Two input arrays may be one, even in a spec that writes nothing.
     [ProveFails("returns false")] static bool InputsDiffer(int[] xs, int[] ys) => xs != ys;
     [ProveFails("returns false")] static bool InputsDifferRefEq(int[] xs, int[] ys) => !ReferenceEquals(xs, ys);
-    [ProveFails("skipped: comparing an array, span or a reference that is one of two")] static bool InputsDifferJoin(int[] xs, int[] ys, bool p) { int[] d = p ? xs : ys; return p || d != xs; }
+    [ProveFails("returns false")] static bool InputsDifferJoin(int[] xs, int[] ys, bool p) { int[] d = p ? xs : ys; return p || d != xs; }
     [ProveFails("returns false")] static bool BothAlias(IntBuffer b, int[] xs, int[] ys)
     {
         if (b.Data == xs && b.Data == ys) return false;
@@ -268,4 +268,41 @@ public static class ArrayInputIds
     // Unless the spec says they are separate.
     [Prove, SeparateInputs] static bool SeparateDiffer(int[] xs, int[] ys) => xs != ys;
     [Prove] static bool SameIsSame(int[] xs) => xs == xs;
+}
+
+public static class SeparateCallee
+{
+    // Proved taking s over none of b's arrays.
+    [SeparateInputs] static void Fill(IntBuffer b, Span<int> s)
+    {
+        Contract.Requires(s.Length > 0 && b.Data.Length > 0);
+        Contract.Ensures(s[0] == 1);
+        s[0] = 1;
+        b.Data[0] = 2;
+    }
+    // A caller can't pass a span over b.Data to it and trust that.
+    [ProveFails("skipped: a span over an array passed to")] static bool OverField(IntBuffer b)
+    {
+        if (b.Data.Length == 0) return true;
+        Fill(b, b.Data);
+        return b.Data[0] == 1;
+    }
+    // Two spans over one array still checked apart.
+    [SeparateInputs] static void Two(Span<int> a, Span<int> b) { Contract.Requires(true); }
+    [ProveFails("spans that share memory")] static bool TwoOver(int[] xs) { Two(xs, xs); return true; }
+}
+
+public static class AliasJoins
+{
+    // Two inputs that may be one array, joined and stored: still an array.
+    [Prove] static bool StoreJoined(IntBuffer b, int[] xs, int[] ys, bool p)
+    {
+        b.Data = p ? xs : ys;
+        return b.Data == xs || b.Data == ys;
+    }
+    [ProveFails("returns false")] static bool StoreJoinedWrong(IntBuffer b, int[] xs, int[] ys, bool p)
+    {
+        b.Data = p ? xs : ys;
+        return b.Data == xs;
+    }
 }
