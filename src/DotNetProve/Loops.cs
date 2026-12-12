@@ -12,6 +12,12 @@ sealed partial class Proof
 
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
     {
+        public int Argument => Code switch
+        {
+            >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3 => Code - ILOpCode.Ldarg_0,
+            ILOpCode.Ldarg or ILOpCode.Ldarg_s => Operand,
+            _ => -1
+        };
         public int Local => Code switch
         {
             >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => Code - ILOpCode.Ldloc_0,
@@ -42,7 +48,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    Dictionary<int, Loop> ReadLoops(Frame f)
+    List<Instruction> Instructions(Frame f, bool annotated)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -53,17 +59,24 @@ sealed partial class Proof
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
             if (code == ILOpCode.Switch)
-                throw new Unsupported("a switch in a method with loop invariants");
+                return annotated ? throw new Unsupported("a switch in a method with loop invariants") : null;
             int operand = OperandSize(code) switch
             {
                 0 => 0, 1 => il.ReadByte(), 2 => il.ReadUInt16(), 4 => il.ReadInt32(),
                 8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
             int target = code.IsBranch() ? il.Offset + (code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand) : -1;
-            string call = code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
+            string call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));
         }
+        return ins;
+    }
+
+    Dictionary<int, Loop> ReadLoops(Frame f)
+    {
+        var m = f.Method.M;
+        var ins = Instructions(f, annotated: true);
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();

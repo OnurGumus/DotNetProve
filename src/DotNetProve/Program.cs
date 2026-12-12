@@ -676,6 +676,8 @@ sealed class World
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
+    // A compiler delegate cache must have exactly one initialization site.
+    public readonly HashSet<string> ReassignedStatics = new();
 
     // The methods of each module that some module read makes into
     // functions (Proof.FunctionTargets): a friend assembly's ldftn of an
@@ -773,7 +775,10 @@ sealed class World
                 string own = m.TypeName(md0.GetDeclaringType()) + "::";
                 foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
-                        StoredStatics.Add(field);
+                    {
+                        if (!StoredStatics.Add(field))
+                            ReassignedStatics.Add(field);
+                    }
                 // One a static constructor makes counts as made outside unless
                 // that is its own type's, or that of a type it is nested in
                 // (Proof.Singletons collects only those).
@@ -919,8 +924,10 @@ sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes, Val Id = null
 // The object C# makes for a lambda's captured variables, kept as its
 // values, not in memory: each field is written once, where the method
 // starts, and only read after (a second write is refused).
-sealed class Closure
+sealed class Closure(string type, int depth)
 {
+    public readonly string Type = type;
+    public readonly int Depth = depth;
     public readonly Dictionary<string, Val> Fields = new();
 }
 
@@ -1800,6 +1807,7 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
+        var scans = m.IsFSharp && loops is null ? PredicateScans(f) : null;
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
         if (ownFrame)
             _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
@@ -1874,6 +1882,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 Add(st);
                 return;
             }
+            if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
+                return;
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
             else
@@ -3599,6 +3609,11 @@ sealed partial class Proof(World world, int nativeWidth)
                             && m.R.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType() == th
                             && FunctionCache(m, th, m.TypeName(th)))
                         {
+                            if (ClosureModelled(m.TypeName(th)) && PlainClosureCtor(world.Resolve(m, token).Def))
+                            {
+                                stack.Add(new("closure", 0, null, Clo: new(m.TypeName(th), 0)));
+                                break;
+                            }
                             Layout cl = LayoutOf(m.TypeName(th));
                             _regions.Add(new(TypeShort(m.TypeName(th)), Smt.Const((ulong)cl.Size, 64), IsObject: true, Logical: true, Fields: cl, Exact: true, PreExisting: true));
                             int cache = _regions.Count - 1;
@@ -4637,6 +4652,13 @@ sealed partial class Proof(World world, int nativeWidth)
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     targets = [il.Offset + delta];
                 }
+                // A verified delegate initializer has the stack effect of
+                // its leading ldsfld and no user-visible write or pop.
+                else if (code == ILOpCode.Ldsfld)
+                {
+                    int token = il.ReadInt32();
+                    CachedPredicate(method, start, token, ref il, out _);
+                }
                 else if (code == ILOpCode.Stfld)
                     closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
                 else
@@ -4957,7 +4979,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
-                            || ModelledStringMember(callee.Key) || FloatPredicate(callee))
+                            || ModelledStringMember(callee.Key) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -5347,6 +5369,8 @@ sealed partial class Proof(World world, int nativeWidth)
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_indices.Count > 0)
+            throw new Unsupported("an assumption inside a quantified predicate");
         if (st.Path.K != false && c.K != true && _constructing > 0)
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
@@ -5452,39 +5476,59 @@ sealed partial class Proof(World world, int nativeWidth)
         // write it for all of them, which a single run can't stand for.
         if (WritesMemory(d.Fn))
             throw new Unsupported("a Contract.ForAll whose lambda writes memory");
+        return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
+    }
+
+    Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
+    {
+        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+        var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
+        Cond body = Cond.False;
+        foreach (var ret in Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry))
+            if (ret.Value is { } v)
+                body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
+        return body;
+    }
+
+    Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate)
+    {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
         Val qv = new(q, 32, null);
         int start = _s.Defs.Length;
         Cond range = _s.And(_s.Compare("bvsle", lo, qv), _s.Compare("bvslt", qv, hi));
-        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, qv] : [qv];
         // Run on the range alone: p(q) mustn't hold the path that led here,
         // or the quantifier's value would be wrong where it is used on
         // another one (Result() == ForAll(...)). What the body checks (an
         // index in range) is checked on that path, though.
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
-        List<Return> rets;
         if (_indices.Count == 0)
             (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
         _indices.Push(q);
-        var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
-        try { rets = Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry); }
+        Cond body;
+        try { body = predicate(qv, range); }
         finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
-        for (int k = checksBefore; k < _obligations.Count; k++)
-            _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
-        Cond body = Cond.False;
-        foreach (var ret in rets)
-            if (ret.Value is { } v)
-                body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         string fq = OverIndex(defs, q, each.Smt, out string extra);
         _s.Defs.Append(extra);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {fq})\n");
+        // All stops on the first false, Any on the first true. Check a
+        // potentially throwing predicate at q only if the scan reaches q.
+        // each already supplies the neutral value outside the range.
+        Cond reached = st.Path;
+        if (shortCircuit && checksBefore < _obligations.Count)
+        {
+            string earlier = $"(each_{q} p_{q})";
+            if (exists) earlier = $"(not {earlier})";
+            reached = _s.And(reached, _s.Name($"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))"));
+        }
+        for (int k = checksBefore; k < _obligations.Count; k++)
+            _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
         string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
         // Inside another one's body it depends on that one's index (each_q
         // mentions it): written as it is, so the outer one's rewriting
@@ -7044,6 +7088,11 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
+                if (CachedPredicate(method, pc, token, ref r, out Val predicate))
+                {
+                    Push(predicate);
+                    Next(); return;
+                }
                 if (DecimalConstant(FieldName(m, token)) is Val value)
                 {
                     Push(value); Next(); return;
@@ -7409,7 +7458,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
-                    var closure = new Val("closure", 0, null, Clo: new());
+                    var closure = new Val("closure", 0, null, Clo: new(DeclaringType(callee.Def), _indices.Count));
                     if (callee.Sig.ParameterTypes.Length > 0)
                     {
                         var fargs = PopArgs(callee, [], 1);
@@ -7618,6 +7667,8 @@ sealed partial class Proof(World world, int nativeWidth)
                         throw new Unsupported("a closure field of something not a closure");
                     if (code == ILOpCode.Stfld)
                     {
+                        if (clo.Depth < _indices.Count)
+                            throw new Unsupported("a quantified predicate that changes a captured variable");
                         if (!clo.Fields.TryAdd(fieldName, cv))
                             throw new Unsupported("a captured variable written twice, or on two paths (" + fieldName + "): not modelled");
                     }
@@ -8056,7 +8107,9 @@ sealed partial class Proof(World world, int nativeWidth)
             dies = true;
             return true;
         }
-        if (key == "System.Object::.ctor()Void")
+        if (key == "System.Object::.ctor()Void"
+            || key == "Microsoft.FSharp.Core.FSharpFunc`2::.ctor()Void" && stack[^1].Clo is not null
+                && IsCtor(method) && PlainClosureCtor(method))
         {
             Pop();
             return true;
@@ -8141,6 +8194,8 @@ sealed partial class Proof(World world, int nativeWidth)
             return true;
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
+            return true;
+        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"

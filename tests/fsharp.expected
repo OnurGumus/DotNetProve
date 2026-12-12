@@ -109,6 +109,15 @@ ok   wrongBase (nint 64): fails, as it must: loop invariant fails on entry at Lo
 ok   wrongRangeStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::wrongRangeStep IL_0022 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 1 (under invariant)
 ok   memoryOnly (nint 64): fails, as it must: returns false at Loops::memoryOnly when loop IL_0048 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
 ok   flipZero (nint 64): proved
+ok   validAmounts (nint 64): proved
+ok   withinLimit (nint 64): proved
+ok   overLimit (nint 64): proved
+ok   emptyOrder (nint 64): proved
+ok   stopEarly (nint 64): proved
+ok   oneValidLineIsEnough (nint 64): fails, as it must: returns false at ArrayPredicates::oneValidLineIsEnough
+ok   firstAmount (nint 64): proved
+ok   creditLimit (nint 64): proved
+ok   ignoreLastLine (nint 64): fails, as it must: returns false at ArrayPredicates::ignoreLastLine
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

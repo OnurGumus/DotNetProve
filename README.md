@@ -344,6 +344,44 @@ prover refuses); it must not write memory; it captures arrays and values (not sp
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
 index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
 
+#### Checking array elements with LINQ and F#
+
+For a numeric array of any length, C# `All` and `Any` and F# `Array.forall` and
+`Array.exists` can express a rule directly on the elements. For example, an
+order passes a per-line credit check exactly when no line exceeds the limit.
+
+```csharp
+[Prove]
+static bool WithinLimit(int[] amounts, int limit, int i)
+{
+    Prove.Assume(amounts != null && i >= 0 && i < amounts.Length);
+    return !amounts.All(x => x <= limit) || amounts[i] <= limit;
+}
+```
+
+```fsharp
+[<Prove>]
+let withinLimit (amounts: int[]) (limit: int) (i: int) =
+    Prove.Assume(i >= 0 && i < amounts.Length)
+    not (Array.forall (fun x -> x <= limit) amounts) || amounts.[i] <= limit
+```
+
+Here `i` is any valid line index. The prover checks that a successful validation
+guarantees the limit for that line. The [C#](tests/csharp/ArrayPredicates.cs) and
+[F#](tests/fsharp/ArrayPredicates.fs) tests also use decimal amounts.
+
+On an empty array, `All` and `Array.forall` return true, while `Any` and
+`Array.exists` return false. LINQ's parameterless `Any()` checks for a nonempty
+array. A predicate can capture a limit or other values. It must be read-only.
+The prover checks for exceptions only up to and including the first element
+that decides the result.
+
+Use a numeric array and a lambda defined at the call site. General enumerable
+sources and LINQ pipelines are unsupported. F# may compile these calls into
+loops. The prover recognizes the standard optimized loops with simple predicates.
+Other loop shapes use the usual bounded execution. The restriction on reading
+array elements in object invariants still applies, since aliases can change them.
+
 #### Loop invariants and termination (C# and F#)
 
 Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a

@@ -12,6 +12,7 @@
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
     <Compile Include="ForAll.fs" />
+    <Compile Include="ArrayPredicates.fs" />
     <Compile Include="Loops.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />

@@ -102,6 +102,22 @@ ok   Forward (nint 64): skipped, as it must: a span over an array passed to Sepa
 ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
 ok   FillW (nint 64): proved
 ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
+ok   ValidAmounts (nint 64): proved
+ok   WithinLimit (nint 64): proved
+ok   OverLimit (nint 64): proved
+ok   EmptyOrder (nint 64): proved
+ok   HasLines (nint 64): proved
+ok   StopEarly (nint 64): proved
+ok   ReachZero (nint 64): fails, as it must: divides by zero at ArrayPredicates/<>c::<ReachZero>b__6_0 IL_0002
+ok   OneValidLineIsEnough (nint 64): fails, as it must: returns false at ArrayPredicates::OneValidLineIsEnough
+ok   NullArray (nint 64): fails, as it must: calls System.Linq.Enumerable::Any on null at ArrayPredicates::NullArray IL_0020
+ok   MissingPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable::All with a null predicate at ArrayPredicates::MissingPredicate IL_0007
+ok   Impure (nint 64): skipped, as it must: an array predicate that writes memory
+ok   FirstAmount (nint 64): proved
+ok   ResetLine (nint 64): proved
+ok   CreditLimit (nint 64): proved
+ok   CannotAssumeAwayLines (nint 64): skipped, as it must: an assumption inside a quantified predicate
+ok   ReadLine (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
