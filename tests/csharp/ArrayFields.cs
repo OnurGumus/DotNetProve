@@ -253,3 +253,19 @@ public static class ArrayInputJoins
         return s[0] == 5;
     }
 }
+
+public static class ArrayInputIds
+{
+    // Two input arrays may be one, even in a spec that writes nothing.
+    [ProveFails("returns false")] static bool InputsDiffer(int[] xs, int[] ys) => xs != ys;
+    [ProveFails("returns false")] static bool InputsDifferRefEq(int[] xs, int[] ys) => !ReferenceEquals(xs, ys);
+    [ProveFails("skipped: comparing an array, span or a reference that is one of two")] static bool InputsDifferJoin(int[] xs, int[] ys, bool p) { int[] d = p ? xs : ys; return p || d != xs; }
+    [ProveFails("returns false")] static bool BothAlias(IntBuffer b, int[] xs, int[] ys)
+    {
+        if (b.Data == xs && b.Data == ys) return false;
+        return true;
+    }
+    // Unless the spec says they are separate.
+    [Prove, SeparateInputs] static bool SeparateDiffer(int[] xs, int[] ys) => xs != ys;
+    [Prove] static bool SameIsSame(int[] xs) => xs == xs;
+}

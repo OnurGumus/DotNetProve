@@ -6,6 +6,7 @@ ok   shared (nint 64): fails, as it must: returns false at ArrayFields::shared w
 ok   made (nint 64): proved
 ok   lastIsInRange (nint 64): proved
 ok   negative (nint 64): fails, as it must: makes an array of negative length at ArrayFields::negative IL_0001 when n = -2147483648 (0x80000000)
+ok   inputsDiffer (nint 64): fails, as it must: returns false at ArrayFields::inputsDiffer when xs = 0 items [] (when ys is xs)
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved

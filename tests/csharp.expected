@@ -45,6 +45,12 @@ ok   AsSpan (nint 64): proved
 ok   PickWrite (nint 64): proved
 ok   PickOther (nint 64): fails, as it must: returns false at ArrayInputJoins::PickOther when pick = false, xs = 1 items [00 00 00 00] (when ys is xs)
 ok   PickSpan (nint 64): proved
+ok   InputsDiffer (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDiffer when xs = 0 items [] (when ys is xs)
+ok   InputsDifferRefEq (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferRefEq when xs = 0 items [] (when ys is xs)
+ok   InputsDifferJoin (nint 64): skipped, as it must: comparing an array, span or a reference that is one of two by = (when ys is xs)
+ok   BothAlias (nint 64): fails, as it must: returns false at ArrayInputIds::BothAlias when b = { Data = xs, Bytes = null }, xs = 0 items [], array #1 = 0 items [] (when ys is xs)
+ok   SeparateDiffer (nint 64): proved
+ok   SameIsSame (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)

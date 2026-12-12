@@ -46,3 +46,6 @@ let lastIsInRange (b: Bag) =
 
 [<ProveFails("negative length")>]
 let negative (n: int) = (Array.zeroCreate<int> n).Length
+
+[<ProveFails("returns false")>]
+let inputsDiffer (xs: int[]) (ys: int[]) = not (LanguagePrimitives.PhysicalEquality xs ys)

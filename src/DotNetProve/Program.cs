@@ -5822,17 +5822,19 @@ sealed class Proof(World world, int nativeWidth)
     {
         int n = slots.Length;
         var none = Enumerable.Repeat(-1, n).ToArray();
-        // Objects of class types, and spans and arrays. Spans and arrays that
-        // are only read may be taken as separate: every value one memory
-        // could give, two give too. ([SeparateInputs]: the spec's API
-        // requires them separate.)
-        bool spans = WritesMemory(self) && !m.HasAttribute(h, "SeparateInputsAttribute");
+        // Objects of class types, and spans and arrays. Spans that are only
+        // read may be taken as separate: every value one memory could give,
+        // two give too. Arrays may not: their references can be compared
+        // (xs == ys, a field holding both). ([SeparateInputs]: the spec's
+        // API requires them separate.)
+        bool separate = m.HasAttribute(h, "SeparateInputsAttribute");
+        bool spans = WritesMemory(self) && !separate;
         // A class constructor's object is new: none of its arguments.
         var md = m.R.GetMethodDefinition(h);
         bool newThis = !md.Attributes.HasFlag(MethodAttributes.Static) && m.R.GetString(md.Name) == ".ctor";
         var candidates = Enumerable.Range(0, n).Where(i => !(newThis && i == 0) && (
             slots[i].Kind == 'r' && slots[i].Type is not null && !LayoutOf(slots[i].Type).IsValueType
-            || slots[i].Kind == 'S' && spans)).ToList();
+            || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && !separate))).ToList();
         bool CanBeOne(int a, int b)
         {
             Slot x = slots[a], y = slots[b];

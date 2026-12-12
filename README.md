@@ -486,7 +486,8 @@ Arrays of numbers can be held in fields of classes and structs (C# and F#). A fi
 one of the arrays it can hold: an array passed in, one met in another field, one the spec made and
 stored, or one not seen before (any length and contents), or null as the field's type allows. Two
 fields, or a field and an argument, may hold one array, and a write through one is seen through the
-other. `Array.zeroCreate` is modelled for F#.
+other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
+unless the spec is marked `[SeparateInputs]`. `Array.zeroCreate` is modelled for F#.
 
 - At most 4 arrays of each element type are met in fields; a spec that reaches more fails ("reaches
   more int[] arrays").
