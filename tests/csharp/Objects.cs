@@ -734,6 +734,29 @@ static class FrameEdges
         return b.Value == 7;
     }
 
+    struct RateQuote
+    {
+        static RateQuote() { if (Registry.Last != null) Registry.Last.Value = 0; }
+        public int Get() => 1;
+    }
+
+    // Pass default from the caller so the helper has no initobj, which
+    // would already count as a write independently of the static constructor.
+    [ProveFails("skipped: the static constructor of FrameEdges/RateQuote")]
+    static int CallQuote(RateQuote quote)
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return quote.Get();
+    }
+
+    [ProveFails("returns false")]
+    static bool CallQuoteKept(Coin b)
+    {
+        Prove.Assume(b != null && b.Value == 7);
+        CallQuote(default);
+        return b.Value == 7;
+    }
+
     // Initializing only the type's own fields leaves the argument alone.
     static class FixedRates { public static readonly int Rate = 1; }
     static int FixedRate(Coin b)

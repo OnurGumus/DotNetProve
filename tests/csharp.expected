@@ -467,6 +467,8 @@ ok   CallRates (nint 64): skipped, as it must: the static constructor of Rates
 ok   CallRatesKept (nint 64): fails, as it must: returns false at FrameEdges::CallRatesKept when b = { Value = 7 }
 ok   MakeRates (nint 64): skipped, as it must: the static constructor of Rates
 ok   MakeRatesKept (nint 64): fails, as it must: returns false at FrameEdges::MakeRatesKept when b = { Value = 7 }
+ok   CallQuote (nint 64): skipped, as it must: the static constructor of FrameEdges/RateQuote
+ok   CallQuoteKept (nint 64): fails, as it must: returns false at FrameEdges::CallQuoteKept when b = { Value = 7 }
 ok   FixedRate (nint 64): proved
 ok   FixedRateKept (nint 64): proved (with the contracts of FrameEdges::FixedRate)
 ok   ZeroFirst (nint 64): proved
