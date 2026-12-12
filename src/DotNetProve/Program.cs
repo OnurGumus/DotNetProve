@@ -2329,10 +2329,6 @@ sealed partial class Proof(World world, int nativeWidth)
     // union's field can hold); a type test asks for the boxed type itself.
     bool? IsA(string type, string of, int depth = 0, bool cases = true)
     {
-        // A boxed X is a Nullable<X> to isinst and castclass.
-        const string nullable = "System.Nullable`1<";
-        if (of.StartsWith(nullable, StringComparison.Ordinal) && of.EndsWith('>'))
-            of = of[nullable.Length..^1];
         if (type == of || of == "System.Object")
             return true;
         if (depth > 32)
@@ -2381,7 +2377,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     break;
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
                 // (Its objects say what interfaces they are, at run time.)
-                if (name == Idic && !ofClass)
+                if (name == Idic)
                     unknown = true;
                 bool? one = name == of ? true : IsA(name, of, depth + 1);
                 if (one == true)
@@ -2489,7 +2485,7 @@ sealed partial class Proof(World world, int nativeWidth)
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
     {
-        bool unknown = (t.Attributes & TypeAttributes.Import) != 0;
+        bool unknown = false;
         var names = t.GetInterfaceImplementations().Select(ih => m.TypeName(m.R.GetInterfaceImplementation(ih).Interface)).ToList();
         if (!t.BaseType.IsNil)
             names.Add(m.TypeName(t.BaseType));
@@ -2498,7 +2494,7 @@ sealed partial class Proof(World world, int nativeWidth)
             bool? one = IsA(n, of);
             if (one == true)
                 return true;
-            if (one is null || n == Idic)
+            if (one is null)
                 unknown = true;
         }
         return unknown ? null : false;
@@ -5739,7 +5735,9 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // A local of a type the check can't model fails only when it is used.
     static bool IsValueType(Module m, TypeDefinition td)
-        => !td.BaseType.IsNil && m.TypeName(td.BaseType) is "System.ValueType" or "System.Enum";
+        // System.Enum derives from ValueType but is itself a reference type.
+        => !td.BaseType.IsNil && m.TypeName(td.BaseType) is "System.ValueType" or "System.Enum"
+           && !(m.R.StringComparer.Equals(td.Name, "Enum") && m.R.StringComparer.Equals(td.Namespace, "System"));
 
     Slot TrySlotOf(string type)
     {
@@ -5765,7 +5763,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
             throw new Unsupported("explicit layout of " + type);
         string baseType = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
-        bool isValue = baseType == "System.ValueType";
+        bool isValue = baseType == "System.ValueType" && type != "System.Enum";
         _layouts[type] = null;
         try { return _layouts[type] = Lay(m, td, type, baseType, isValue); }
         catch (Unsupported) { _layouts.Remove(type); throw; }
@@ -7141,6 +7139,25 @@ sealed partial class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a type test ({TypeShort(target)}) of something not an object");
                 Region of = _regions[at.Mem];
                 string own = of.Fields.Type;
+                // Only a runtime type test sees a boxed X as Nullable<X>.
+                // Signature primitives have short names, which may also name
+                // unrelated user types. Don't guess in that case.
+                const string nullable = "System.Nullable`1<";
+                if (target.StartsWith(nullable, StringComparison.Ordinal) && target.EndsWith('>'))
+                {
+                    target = target[nullable.Length..^1];
+                    if (Enum.TryParse<PrimitiveTypeCode>(target, out _))
+                    {
+                        if (world.Types.ContainsKey(target))
+                            throw new Unsupported("a type test with ambiguous nullable argument " + target);
+                        target = "System." + target;
+                    }
+                }
+                // A dynamic cast to a derived interface doesn't guarantee
+                // the object will accept another cast to a base interface.
+                if (!of.Exact && target != "System.Object" && world.Types.TryGetValue(OpenName(own), out var d)
+                    && d is var (tm, th) && (tm.R.GetTypeDefinition(th).Attributes & TypeAttributes.Interface) != 0)
+                    throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, an open interface");
                 bool? isA = IsA(own, target, cases: false);
                 // One of an open type may be of a type derived from it.
                 if (isA is null || isA == false && !of.Exact && Related(own, target))

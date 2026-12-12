@@ -744,15 +744,22 @@ static class RecursiveFrames
 
 // Classes whose instances the runtime makes (arrays, boxed enums and
 // structs) are open: none of these is proved.
+#nullable enable
 static class RuntimeMadeTypes
 {
     [ProveFails] static bool ArrNull(System.Array? o) => o == null;
     [ProveFails] static bool ArrNullK(System.Array? o, int k) => o == null || k != 3;
     [ProveFails] static bool ArrNonNull(System.Array o, int k) => k != 3;
     [ProveFails] static bool EnumNull(System.Enum? e) => e == null;
+    [ProveFails] static bool EnumNotNull(System.Enum? e) => e != null;
+    [ProveFails] static bool DelegateNull(System.Delegate? d) => d is null;
+    [ProveFails] static bool DelegateNonNull(System.Delegate d, int k) => k != 3;
+    [ProveFails] static bool MultiNull(System.MulticastDelegate? d) => d is null;
+    [ProveFails] static bool MultiNonNull(System.MulticastDelegate d, int k) => k != 3;
     [ProveFails] static bool ValueNull(System.ValueType? v) => v == null;
 }
 
+#nullable restore
 // Interfaces an object may be cast to at run time without a class that
 // implements them in metadata.
 internal interface IFooDyn { int Get(); }
@@ -807,8 +814,16 @@ sealed class DynAliasClass : System.Runtime.InteropServices.IDynamicInterfaceCas
 sealed class CoAlias { }
 struct SVBox { public int X; }
 
+internal interface IChildAlias : IFooAlias { }
+abstract class AliasBase { }
+sealed class UInt16 : AliasBase { }
+
 static class OpenAliases
 {
+    [ProveFails("skipped: a type test")] static bool DynReverse(IFooAlias x) => x == null || (object)x is not DynAliasClass;
+    [ProveFails("skipped: a type test")] static bool ComReverse(IFooAlias x) => x == null || (object)x is not CoAlias;
+    [ProveFails("skipped: a type test")] static bool DynBase(IChildAlias x) => x == null || (object)x is IFooAlias;
+    [ProveFails("skipped: a type test")] static bool NullableName(AliasBase x) => x == null || (object)x is ushort?;
     [ProveFails] static bool DynAlias(IFooAlias x, DynAliasClass y) => x == null || (object)x != (object)y;
     [ProveFails] static bool ComAlias(IFooAlias x, CoAlias y) => x == null || (object)x != (object)y;
     [ProveFails] static bool StructIs(SVBox s) { object o = s; return !(o is SVBox?); }

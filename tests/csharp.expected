@@ -186,15 +186,24 @@ ok   ArrNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::Ar
 ok   ArrNullK (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNullK when k = 3 (0x3), o = { }
 ok   ArrNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNonNull when k = 3 (0x3), o = { }
 ok   EnumNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::EnumNull when e = { }
+ok   EnumNotNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::EnumNotNull when e = null
+ok   DelegateNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::DelegateNull when d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0 }
+ok   DelegateNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::DelegateNonNull when k = 3 (0x3), d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0 }
+ok   MultiNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::MultiNull when d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0, _invocationList = null, _invocationCount = 0 }
+ok   MultiNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::MultiNonNull when k = 3 (0x3), d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0, _invocationList = null, _invocationCount = 0 }
 ok   ValueNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ValueNull when v = { }
 ok   FooIsOne (nint 64): skipped, as it must: a virtual call to IFooDyn::Get
-ok   FooIsOneClass (nint 64): skipped, as it must: a type test (FooOne) of in_f, which may be of a type derived from IFooDyn
+ok   FooIsOneClass (nint 64): skipped, as it must: a type test (FooOne) of in_f, an open interface
 ok   PubTest (nint 64): skipped, as it must: a type test (IPubDyn) of in_d, which may be of a type derived from DynPub
 ok   UnkNull (nint 64): fails, as it must: returns false at DynamicInterfaces::UnkNull when h = { }
 ok   NoImplNull (nint 64): fails, as it must: returns false at OpenInterfaces::NoImplNull when h = { }
-ok   OneIsOnlyOne (nint 64): skipped, as it must: a type test (OnlyOneDyn) of in_h, which may be of a type derived from IOneImplDyn
+ok   OneIsOnlyOne (nint 64): skipped, as it must: a type test (OnlyOneDyn) of in_h, an open interface
 ok   ComBaseNull (nint 64): fails, as it must: returns false at OpenInterfaces::ComBaseNull when h = { }
 ok   CoKTest (nint 64): skipped, as it must: a type test (IComDerDyn) of in_c, which may be of a type derived from CoKDyn
+ok   DynReverse (nint 64): skipped, as it must: a type test (DynAliasClass) of in_x, an open interface
+ok   ComReverse (nint 64): skipped, as it must: a type test (CoAlias) of in_x, an open interface
+ok   DynBase (nint 64): skipped, as it must: a type test (IFooAlias) of in_x, an open interface
+ok   NullableName (nint 64): skipped, as it must: a type test with ambiguous nullable argument UInt16
 ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
 ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
 ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
