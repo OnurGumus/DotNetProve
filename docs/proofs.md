@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -133,6 +133,49 @@ sources and LINQ pipelines are unsupported. F# may compile these calls into
 loops. The prover recognizes the standard optimized loops with simple predicates.
 Other loop shapes use the usual bounded execution. The restriction on reading
 array elements in object invariants still applies, since aliases can change them.
+
+## Invoice totals
+
+For integer cents, widen each line to 64 bits before adding it. These
+examples prove that the total is nonnegative and cannot overflow for
+**any array length**.
+
+```csharp
+[Prove]
+static bool TotalCents(int[] cents)
+{
+    Prove.Assume(cents != null && cents.All(x => x >= 0));
+    return cents.Sum(x => (long)x) >= 0;
+}
+```
+
+```fsharp
+[<Prove>]
+let totalCents (cents: int[]) =
+    Prove.Assume(Array.forall (fun x -> x >= 0) cents)
+    (cents |> Array.sumBy int64) >= 0L
+```
+
+Use LINQ `Sum()` or `Sum(selector)` in C# and `Array.sum` or `Array.sumBy`
+in F#. The source must be a numeric array. Supported totals are `int`,
+`long` and `decimal`. Use a simple read-only projection. The prover
+recognizes standard optimized F# loops. Other loops use the usual
+bounded execution.
+
+* For up to eight elements the prover checks the additions in order,
+  including decimal rounding and intermediate overflow. An empty array
+  totals zero without running the selector. Decimal sums require a proven
+  length bound of eight or less.
+* For larger or unbounded integer arrays the prover checks that each
+  projected value times the length fits the result type. This covers
+  partial sums even when LINQ groups additions into vector lanes. The
+  total lies between the smallest and largest such products. These bounds
+  can prove limits, but can miss cancellation between charges and refunds.
+  An inconclusive bound produces a skip.
+
+The [C#](../tests/csharp/ArraySums.cs) and [F#](../tests/fsharp/ArraySums.fs)
+tests include decimal fees, discounts, and a refund that arrives too late
+to prevent overflow.
 
 ## Loop invariants and termination
 
