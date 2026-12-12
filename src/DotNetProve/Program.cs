@@ -7381,7 +7381,7 @@ sealed class Proof(World world, int nativeWidth)
                 or "System.String::Equals(String,String)Boolean":
             {
                 Val b = Pop(), a = Pop();
-                Cond eq = StringsEqual(a, b, st.Mem);
+                Cond eq = StringsEqual(a, b, st.Mem, st.Path);
                 stack.Add(_s.FromCond(key.Contains("op_Inequality") ? _s.Not(eq) : eq));
                 return true;
             }
@@ -7389,7 +7389,7 @@ sealed class Proof(World world, int nativeWidth)
             {
                 Val b = Pop(), a = Pop();
                 if (Live(a, "calls Equals", ref dies))
-                    stack.Add(_s.FromCond(StringsEqual(a, b, st.Mem)));
+                    stack.Add(_s.FromCond(StringsEqual(a, b, st.Mem, st.Path)));
                 return true;
             }
             case "System.String::Concat(String,String)String" or "System.String::Concat(String,String,String)String"
@@ -7433,14 +7433,14 @@ sealed class Proof(World world, int nativeWidth)
 
     // Two strings (either may be null) are equal: both null, or neither and
     // the same chars.
-    Cond StringsEqual(Val a, Val b, ImmutableDictionary<int, string> mem)
+    Cond StringsEqual(Val a, Val b, ImmutableDictionary<int, string> mem, Cond path)
     {
         Cond na = Smt.NullOf(a), nb = Smt.NullOf(b);
         if (a.IsNullLiteral || b.IsNullLiteral)
             return _s.And(na, nb);
         SpanV x = a.Span is { ElemBytes: 2 } xs ? xs : throw new Unsupported("comparing a string with something not a string");
         SpanV y = b.Span is { ElemBytes: 2 } ys ? ys : throw new Unsupported("comparing a string with something not a string");
-        return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem)));
+        return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem, _s.And(path, _s.And(_s.Not(na), _s.Not(nb))))));
     }
 
     // Do two strings hold the same chars? When either's length is known (a
@@ -7450,10 +7450,13 @@ sealed class Proof(World world, int nativeWidth)
     // of it, so equal ones have equal chars everywhere, and equality is
     // symmetric and transitive); two without, a Boolean that says equal
     // lengths. Either way, unequal texts differ somewhere: in length, or at
-    // the char of a witness of their own.
+    // the char of a witness of their own. Those facts are said only on the
+    // path that compares them, where neither is null: a span's length is
+    // the string's only there (a Substring's may be -1 on a path where it
+    // threw).
     int _sameTexts, _textDiffs;
-    readonly HashSet<(string, string, int, int)> _textPairs = new();
-    Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem)
+    readonly HashSet<(string, string, int, int, string)> _textPairs = new();
+    Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when)
     {
         if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
             return Cond.True;
@@ -7476,18 +7479,18 @@ sealed class Proof(World world, int nativeWidth)
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
             // (A witness for each pair of memories: one string can be read
             // through two, a made one's own and its id's.)
-            var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem) : (yId.Smt, xId.Smt, y.Mem, x.Mem);
+            var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem, when.Smt) : (yId.Smt, xId.Smt, y.Mem, x.Mem, when.Smt);
             if (!_textPairs.Add(key))
                 return same;  // its witness said already
         }
         else
             same = _s.FreshBool("same_text" + _sameTexts++);
-        _s.Defs.Append($"(assert (=> {same.Smt} {sameLen.Smt}))\n");
+        _s.Defs.Append($"(assert (=> (and {when.Smt} {same.Smt}) {sameLen.Smt}))\n");
         Val w = _s.Fresh("text_diff" + _textDiffs++, 32);
         Val wAt = _s.Binary("bvmul", _s.Resize(w, 64, false), Smt.Const(2, 64));
         Val dx = LoadMem(ImmutableDictionary<int, string>.Empty, new(x.Mem, _s.Binary("bvadd", x.Start, wAt)), 2);
         Val dy = LoadMem(ImmutableDictionary<int, string>.Empty, new(y.Mem, _s.Binary("bvadd", y.Start, wAt)), 2);
-        _s.Defs.Append($"(assert (=> (not {same.Smt}) (or (not {sameLen.Smt}) (and (bvult {w.Smt} {x.Length.Smt}) (not (= {dx.Smt} {dy.Smt}))))))\n");
+        _s.Defs.Append($"(assert (=> (and {when.Smt} (not {same.Smt})) (or (not {sameLen.Smt}) (and (bvult {w.Smt} {x.Length.Smt}) (not (= {dx.Smt} {dy.Smt}))))))\n");
         return same;
     }
 

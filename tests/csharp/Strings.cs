@@ -330,6 +330,14 @@ public static class StringReview16
         b.Note = t;
         return s.Length > 0;
     }
+    // A Substring that may throw, stored and compared: the comparison's
+    // facts don't hide the throw (on its path the length would be -1).
+    [ProveFails("takes a substring out of range")] static bool SubStoreEq(NoteBox x, string s)
+    {
+        string t = s.Substring(1);
+        x.Note = t;
+        return x.Note == t;
+    }
     // A made string stored is the one read back, by reference too.
     [Prove] static bool StoredMadeSame(NoteBox x, string s)
     {

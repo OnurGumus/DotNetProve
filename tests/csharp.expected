@@ -170,7 +170,7 @@ ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqL
 ok   EqLitChar (nint 64): proved
 ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "" (0 chars), b = "" (0 chars)
 ok   RefImpliesContent (nint 64): proved
-ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars)
+ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved
@@ -193,7 +193,7 @@ ok   StoreShort (nint 64): proved
 ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (512 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
-ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u13c3\u4f8c\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars), b = "\u13c3\u53c3\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars)
+ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u3e50\u3e50\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (17408 chars), b = "\u3e50\ubeb5\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (17408 chars)
 ok   Greet (nint 64): proved
 ok   UsesGreet (nint 64): proved (with the contracts of StringResults::Greet)
 ok   Find (nint 64): proved
@@ -249,6 +249,7 @@ ok   OtherCtorKept (nint 64): proved
 ok   EmptySubstring (nint 64): proved
 ok   LongLiteralOrNull (nint 64): proved
 ok   NullJoinStore (nint 64): fails, as it must: returns false at StringReview16::NullJoinStore when b = { Note = null }, s = "" (0 chars)
+ok   SubStoreEq (nint 64): fails, as it must: takes a substring out of range at StringReview16::SubStoreEq IL_0002 when x = { Note = null }, s = "" (0 chars)
 ok   StoredMadeSame (nint 64): proved
 ok   StoredMadeSubstring (nint 64): proved
 ok   Abs (nint 64): proved
