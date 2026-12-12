@@ -1,0 +1,9 @@
+ok   Mask (nint 32): proved
+ok   Mask (nint 64): proved
+ok   SignExtend (nint 32): proved (with the contracts of ConstantBits::Mask)
+ok   SignExtend (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   CanFoldSignedDivision (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   CanFoldSignedDivision (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+exit 0

@@ -12,6 +12,38 @@ tests/run.sh --update   # after an intended change to the reports
 
 Counterexamples depend on the Z3 version. CI pins `z3-solver==5.5.0.0`.
 
+## Checking the prover's own contracts
+
+Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal
+Release build proves a separate build of the same project with `CONTRACTS_FULL`
+enabled. Only the normal build runs. A failure or skip stops even `--update`.
+
+[ConstantBits](src/DotNetProve/ConstantBits.cs) covers masking, sign extension,
+the signed division and remainder guard, and arithmetic right shifts. The contracts
+quantify over the inputs within each helper's preconditions. They do not establish
+that every caller satisfies those preconditions or that the full IL translation is sound.
+
+Keep the specification independent of the implementation. For example, `Mask` builds
+low bits by shifting a one left and subtracting one. Its postcondition shifts all ones
+right. Changing the implementation's `w >= 64` to `w > 64` produces a counterexample
+at exactly 64, where the CLR masks the shift count to zero.
+
+The prover uses its own constant folder during these proofs. As a separate check,
+[the runtime tests](tests/self/Program.cs) compile the same source without contracts
+and compare it with `BigInteger` on every pair of words through 8 bits and boundary
+values through 64 bits.
+
+### What blocked further proofs
+
+- The static initializer of `Smt` constructs a `Val`. Even the pure mask helper was
+  skipped there. Keeping the arithmetic in a separate class lets the prover check it
+  without making assumptions about that initializer.
+- A contract on `World.GenericArgsAt` needs the search result to be either −1 or
+  a valid index of `'<'`. A minimal call to `s.IndexOf('<', start)` with non-null
+  `s` and `0 <= start <= s.Length` currently reports `a call on something not an object`.
+  A useful next step is to model this overload and report the unsupported method
+  by name when the verifier cannot follow a string call.
+
 ## Releasing
 
 Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<version>`. The release

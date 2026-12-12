@@ -1040,12 +1040,9 @@ sealed class Smt
     public bool Nested;
     int _next;
 
-    public static ulong Mask(int w) => w >= 64 ? ulong.MaxValue : (1UL << w) - 1;
-    public static long Sx(ulong k, int w) => w >= 64 ? (long)k : (long)(k << (64 - w)) >> (64 - w);
-
     // Constants are folded in a ulong, so only up to 64 bits; a wider one
     // (checked arithmetic works at twice the width) is left to Z3.
-    public static Val Const(ulong k, int w) { k &= Mask(w); return new($"(_ bv{k} {w})", w, w <= 64 ? k : null); }
+    public static Val Const(ulong k, int w) { k &= ConstantBits.Mask(w); return new($"(_ bv{k} {w})", w, w <= 64 ? k : null); }
 
     // Leave the bit-vector-only tactic for queries without FP or Int terms.
     public string Term(string sort, string expr)
@@ -1246,7 +1243,7 @@ sealed class Smt
         if (v.Width == w)
             return v;
         if (v.K is ulong k && w <= 64)
-            return Const(signed ? (ulong)Sx(k, v.Width) : k, w);
+            return Const(signed ? (ulong)ConstantBits.SignExtend(k, v.Width) : k, w);
         if (w < v.Width)
             return Name($"((_ extract {w - 1} 0) {v.Smt})", w);
         return Name($"((_ {(signed ? "sign" : "zero")}_extend {w - v.Width}) {v.Smt})", w);
@@ -1277,11 +1274,13 @@ sealed class Smt
                 "bvxor" => x ^ y,
                 "bvudiv" when y != 0 => x / y,
                 "bvurem" when y != 0 => x % y,
-                "bvsdiv" when y != 0 && !(Sx(x, w) == Sx(1UL << (w - 1), w) && Sx(y, w) == -1) => (ulong)(Sx(x, w) / Sx(y, w)),
-                "bvsrem" when y != 0 && !(Sx(x, w) == Sx(1UL << (w - 1), w) && Sx(y, w) == -1) => (ulong)(Sx(x, w) % Sx(y, w)),
+                "bvsdiv" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
+                    (ulong)(ConstantBits.SignExtend(x, w) / ConstantBits.SignExtend(y, w)),
+                "bvsrem" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
+                    (ulong)(ConstantBits.SignExtend(x, w) % ConstantBits.SignExtend(y, w)),
                 "bvshl" => y >= (ulong)w ? 0 : x << (int)y,
                 "bvlshr" => y >= (ulong)w ? 0 : x >> (int)y,
-                "bvashr" => (ulong)(Sx(x, w) >> (int)Math.Min(y, (ulong)w - 1)),
+                "bvashr" => (ulong)ConstantBits.ArithmeticShiftRight(x, y, w),
                 _ => null,
             };
             if (r is ulong k)
@@ -1306,10 +1305,10 @@ sealed class Smt
                 "bvult" => x < y,
                 "bvuge" => x >= y,
                 "bvule" => x <= y,
-                "bvsgt" => Sx(x, w) > Sx(y, w),
-                "bvslt" => Sx(x, w) < Sx(y, w),
-                "bvsge" => Sx(x, w) >= Sx(y, w),
-                "bvsle" => Sx(x, w) <= Sx(y, w),
+                "bvsgt" => ConstantBits.SignExtend(x, w) > ConstantBits.SignExtend(y, w),
+                "bvslt" => ConstantBits.SignExtend(x, w) < ConstantBits.SignExtend(y, w),
+                "bvsge" => ConstantBits.SignExtend(x, w) >= ConstantBits.SignExtend(y, w),
+                "bvsle" => ConstantBits.SignExtend(x, w) <= ConstantBits.SignExtend(y, w),
                 _ => throw new UnreachableException(),
             } ? Cond.True : Cond.False;
         return Name($"({op} {a.Smt} {b.Smt})");
@@ -9543,7 +9542,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     parts.Add($"{InputName(table.Name)}.Count = {k}");
                 continue;
             }
-            string shown = slot.Type is null && slot.Number == NumberKind.Bits ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
+            string shown = slot.Type is null && slot.Number == NumberKind.Bits ? $"{(slot.Signed ? ConstantBits.SignExtend((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
             parts.Add($"{InputName(name)} = {shown}");
         }
         // A model after induction can describe an unreachable loop head
