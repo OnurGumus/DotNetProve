@@ -257,15 +257,23 @@ literal text or one `int` constant, argument or local printed with `%A`, `%d` or
 the console write completes normally without changing program state. Custom formatters, other
 argument types and computed arguments can still cause a skipped proof.
 
-It **skips** a spec that reaches other members of `String`, unsupported collections, other unsupported
-generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
-constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
-`@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
-skipped), or a static field that isn't `readonly` and that an
-assembly not read could set (public, or protected in a type seen from outside, or internal when the
-assembly has a friend that isn't read). CoreLib's
-throw paths hit that last one through `System.SR`, which is why `Math.Abs(int)` is skipped for now. A
-skipped spec counts as a failure and is reported with what stopped it.
+DotNetProve models static constructors that store constants, null, field-less F# union cases
+and compiler-generated lambda caches (C#'s `<>c`, F#'s `@_instance`). It can also prove a helper
+whose type initializes a single static readonly field with `new object()` or a simple object
+such as a record constructed from literals and defaults. The local class must derive directly
+from `object` and have no static constructor, finalizer or invariant. Its constructor may only
+copy arguments into its fields and call the base constructor. A helper that reads the resulting
+static field still needs a model for its value.
+
+DotNetProve **skips** specs that reach other static constructors, including those of F# unions
+with an invariant and a `static let` that makes a case. It also skips a read of a mutable static
+field that another assembly outside the proof could set. This includes public fields, protected
+fields in externally visible types, and internal fields accessible to a friend assembly outside
+the proof. CoreLib's throw paths reach `System.SR`, which is why `Math.Abs(int)` is skipped for now.
+
+The same limit applies to unmodeled members of `String`, unsupported collections and generic
+types, `stackalloc` and virtual calls on an open hierarchy. A skipped spec counts as a failure
+and the report explains what stopped it.
 
 Hardware intrinsics: `IsSupported` is taken as false, so what is proved is CoreLib's software path,
 not the AVX/NEON one your machine runs.

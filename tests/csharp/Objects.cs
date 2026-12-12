@@ -915,3 +915,67 @@ static class OpenAliases
     [ProveFails] static bool ComAlias(IFooAlias x, CoAlias y) => x == null || (object)x != (object)y;
     [ProveFails] static bool StructIs(SVBox s) { object o = s; return !(o is SVBox?); }
 }
+
+// A helper can run after harmless type initialization even when the
+// verifier cannot model the object stored in the static field.
+static class ObjectSentinel
+{
+    static readonly object Sentinel = new();
+    [Prove] static bool LowBit(int n) => (n & 1) >= 0;
+    [ProveFails("returns false")] static bool LowBitAlwaysZero(int n) => (n & 1) == 0;
+
+    // An argument can be the sentinel. Don't assume a fresh identity.
+    [ProveFails("skipped: the static constructor of ObjectSentinel")]
+    static bool NotSentinel(object x) => x != Sentinel;
+}
+
+// Like Smt.Mixed, including a default nullable argument.
+sealed record Marker(string Name, int Width, ulong? Bits, object Tag);
+static class RecordSentinel
+{
+    static readonly Marker Mixed = new("mixed", 0, null, null);
+    [Prove] static bool MaskLowByte(ulong x) => (x & 255) <= 255;
+}
+
+sealed class ThrowsOnCreation
+{
+    public ThrowsOnCreation() => throw new System.InvalidOperationException();
+}
+static class ThrowingSentinel
+{
+    static readonly ThrowsOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of ThrowingSentinel")]
+    static bool UnrelatedToThrow() => true;
+}
+
+static class SharedState { public static int Value; }
+sealed class WritesOnCreation
+{
+    public WritesOnCreation() => SharedState.Value = 1;
+}
+static class WritingSentinel
+{
+    static readonly WritesOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of WritingSentinel")]
+    static bool UnrelatedToWrite() => true;
+}
+
+static class WritesAfterSentinel
+{
+    static readonly object Sentinel = new();
+    static WritesAfterSentinel() => SharedState.Value = 1;
+    [ProveFails("skipped: the static constructor of WritesAfterSentinel")]
+    static bool LaterWrite() => true;
+}
+
+// Even a plain instance constructor can trigger a second initializer.
+sealed class InitializesOnCreation
+{
+    static InitializesOnCreation() => SharedState.Value = 2;
+}
+static class NestedSentinel
+{
+    static readonly InitializesOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of NestedSentinel")]
+    static bool NestedWrite() => true;
+}
