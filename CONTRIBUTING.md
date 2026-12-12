@@ -37,8 +37,13 @@ values through 64 bits.
 top-level commas and the number, lengths and contents of the parts. The proof
 checks each slice and the returned array. Runtime checks also compare each part
 with the original parser.
+
+[IlDecoder](src/DotNetProve/IlDecoder.cs) covers operand widths, switch sizes,
+instruction ends and relative branch bounds. The [decoder checks](tests/self/DecoderChecks.cs)
+compare the widths with the runtime's opcode table and exercise malformed inputs.
+
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
-mutation checks and issues found during both trials.
+mutation checks and issues found during the trials.
 
 ## Releasing
 
