@@ -34,8 +34,8 @@ public sealed class Ledger
     public long LedgerFirst() => _history[0];
 }
 
-sealed class NestedListWrapper { public ListWrapper Inner = null!; }
-sealed class ListWrapper { public List<int> Items = null!; }
+sealed class NestedListWrapper(ListWrapper inner) { public ListWrapper Inner = inner; }
+sealed class ListWrapper(List<int> items) { public List<int> Items = items; }
 
 sealed class NoList { }
 union OptionalListHolder(ListWrapper, NoList);
@@ -91,18 +91,18 @@ public static class ListSpecs
     {
         Prove.Modifies(scratch, 0, 0);
         Contract.Ensures(Contract.Result<NestedListWrapper>().Inner == h);
-        return new NestedListWrapper { Inner = h };
+        return new NestedListWrapper(h);
     }
 
     [ProveFails("returns false")]
     static bool NestedListCount(List<int> xs, int[] scratch) =>
-        WrapHolder(new ListWrapper { Items = xs }, scratch).Inner.Items.Count == 99;
+        WrapHolder(new ListWrapper(xs), scratch).Inner.Items.Count == 99;
 
     static ListWrapper WrapList(List<int> items, int[] scratch)
     {
         Prove.Modifies(scratch, 0, 0);
         Contract.Ensures(Contract.Result<ListWrapper>().Items == items);
-        return new ListWrapper { Items = items };
+        return new ListWrapper(items);
     }
 
     [ProveFails("returns false")]

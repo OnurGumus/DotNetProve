@@ -94,3 +94,35 @@ public sealed class Slots
     [MaybeNull] public Holder P { get { Contract.Requires(true); return null!; } }
     [Prove] static bool SetNull(Slots s) { s.H = null; return true; }
 }
+
+public sealed class MustInitialize
+{
+    readonly Holder _item;
+    readonly int[] _items;
+    readonly string _label;
+    readonly Holder? _optional;
+
+    public MustInitialize(Holder item, int[] items, string label)
+    {
+        _item = item;
+        _items = items;
+        _label = label;
+        _optional = null;
+    }
+
+#pragma warning disable CS8618 // Deliberate missing assignments.
+    [ProveFails("leaves non-null field MustInitialize::_item null")]
+    public MustInitialize(int[] items, string label)
+    {
+        _items = items;
+        _label = label;
+    }
+
+    [ProveFails("leaves non-null field MustInitialize::_items null")]
+    public MustInitialize(Holder item, string label)
+    {
+        _item = item;
+        _label = label;
+    }
+#pragma warning restore CS8618
+}

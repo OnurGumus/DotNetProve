@@ -16,6 +16,7 @@ FAIL NewPositive (nint 64): new Positive breaks its invariant (IL_002f) at Recor
 FAIL NewNegative (nint 64): new Negative breaks its invariant (IL_002f) at Records/Signed::NewNegative IL_0001 when _n = 0 (0x0)
 ok   .cctor (nint 64): proved
 FAIL Make (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
+FAIL .ctor (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742097 (0xBFFFFEEF), this = { Held = null }
 FAIL Invoke (nint 64): skipped: a value of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Records/Reading>
 FAIL Invoke (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL .cctor (nint 64): skipped: the static constructor of <StartupCode$Specs>.$Records
@@ -24,6 +25,9 @@ FAIL NewScored (nint 64): skipped: the static constructor of Records/Mark
 FAIL .cctor (nint 64): new _Broken breaks its invariant (IL_0020) at Records/Odd::.cctor IL_0000
 FAIL .cctor (nint 64): new Odd4 breaks its invariant (IL_0035) at Records/Odd4::.cctor IL_0001
 FAIL .cctor (nint 64): skipped: the static constructor of Records/Odd5
+ok   .ctor (nint 64): proved
+FAIL Invoke (nint 64): breaks the invariant of captured CapturedCounter (IL_000c) at Records/Change@218::Invoke when k = -2147483648 (0x80000000), this = { n = 0 }
+FAIL .ctor (nint 64): leaves non-null field Records/MissingCounter::Counter null at Records/MissingCounter::.ctor when this = { Counter = null }
 FAIL makeVia (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
 FAIL .cctor (nint 64): skipped: the static constructor of Records/Thermo
 exit 1

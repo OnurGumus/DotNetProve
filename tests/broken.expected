@@ -11,6 +11,41 @@ FAIL ReturnSelf (nint 64): the Reading it returns breaks its invariant (IL_000c)
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 FAIL ReturnAsBase (nint 64): the BaseReading it returns breaks its invariant (IL_000c) at DerivedReading::ReturnAsBase when this = { Value = 2147483647 }
+FAIL .ctor (nint 64): leaves non-null field MissingField::Label null at MissingField::.ctor when initialize = false, this = { Label = null }
+FAIL AlwaysReady (nint 64): relies on the object checks in MissingField::.ctor, which is not proved
+FAIL NonNegative (nint 64): relies on the object checks in DeferredCounter/<>c__DisplayClass2_0::<Dec>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL AfterResume (nint 64): relies on the object checks in IteratorCounter/<ClearLater>d__4::MoveNext, which is not proved
+FAIL Drain (nint 64): skipped: no IL body: System.Environment::get_CurrentManagedThreadId()Int32
+FAIL ClearLater (nint 64): skipped: the address of a IteratorCounter/<ClearLater>d__4
+ok   .ctor (nint 64): proved
+FAIL DirectValid (nint 64): relies on the object checks in DirectCounter::<DecOne>b__2_0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL <DecOne>b__2_0 (nint 64): breaks the invariant of DirectCounter (IL_000c) at DirectCounter::<DecOne>b__2_0 when this = { _n = 0 }
+FAIL HeldValid (nint 64): relies on the object checks in HeldCounter/<>c__DisplayClass3_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL Invalid (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL .ctor (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL Change (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL MixedValid (nint 64): relies on the object checks in MixedCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL ArrayValid (nint 64): relies on the object checks in ArrayCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL GenericValid (nint 64): relies on the object checks in GenericCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL Dec (nint 64): breaks the invariant of DelegateCounter (IL_000c) at DelegateCounter::Dec when this = { _n = 0 }
+FAIL DelegateValid (nint 64): relies on the object checks in DelegateCounter::Dec, which is not proved
+ok   .ctor (nint 64): proved
+FAIL ErasedValid (nint 64): relies on the object checks in ErasedCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL NullableValid (nint 64): relies on the object checks in NullableCounter/<>c__DisplayClass2_0::<Reset>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL .ctor (nint 64): leaves non-null field CircularField::Label null before calling CircularField::Read at CircularField::.ctor IL_0008 when this = { Label = null }
+FAIL Read (nint 64): relies on the object checks in CircularField::.ctor, which is not proved
+FAIL CircularReady (nint 64): relies on the object checks in CircularField::.ctor, which is not proved
+ok   .ctor (nint 64): proved (with the contracts of InitializedFirst::Read)
+ok   Read (nint 64): proved
+ok   InitializedReady (nint 64): proved
 ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
@@ -73,6 +108,18 @@ ok   BreakItem (nint 64): proved
 FAIL FirstReadAfterWrite (nint 64): returns false at Reading/Holder::FirstReadAfterWrite when this = { _item = Reading#1 }, Reading#1 = { _n = 0 }
 ok   ValidOnRead (nint 64): proved
 FAIL TrustFieldReturn (nint 64): relies on the contract of Reading/Holder::FieldReturn, which is not proved
+FAIL <Dec>b__0 (nint 64): breaks the invariant of captured DeferredCounter (IL_000c) at DeferredCounter/<>c__DisplayClass2_0::<Dec>b__0 when amount = 1073741824 (0x40000000), this = { _n = 0 }
+ok   <Reset>b__0 (nint 64): proved
+FAIL MoveNext (nint 64): skipped: a state machine that may change captured IteratorCounter with an invariant
+FAIL MoveNext (nint 64): skipped: a state machine that may change captured IteratorCounter with an invariant
+FAIL .ctor (nint 64): relies on the object checks in HeldCounter/<>c__DisplayClass3_0::<Change>b__0, which is not proved
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <ChangeGrid>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Reset>b__0 (nint 64): uses a field of null at NullableCounter/<>c__DisplayClass2_0::<Reset>b__0 IL_0018 when this = null, n = 0 (0x0)
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
