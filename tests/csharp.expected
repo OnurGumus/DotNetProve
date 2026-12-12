@@ -102,6 +102,24 @@ ok   Forward (nint 64): skipped, as it must: a span over an array passed to Sepa
 ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
 ok   FillW (nint 64): proved
 ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
+ok   ValidAmounts (nint 64): proved
+ok   WithinLimit (nint 64): proved
+ok   OverLimit (nint 64): proved
+ok   EmptyOrder (nint 64): proved
+ok   HasLines (nint 64): proved
+ok   StopEarly (nint 64): proved
+ok   ReachZero (nint 64): fails, as it must: divides by zero at ArrayPredicates/<>c::<ReachZero>b__6_0 IL_0002
+ok   OneValidLineIsEnough (nint 64): fails, as it must: returns false at ArrayPredicates::OneValidLineIsEnough
+ok   NullArray (nint 64): fails, as it must: calls System.Linq.Enumerable::Any on null at ArrayPredicates::NullArray IL_0020
+ok   MissingPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable::All with a null predicate at ArrayPredicates::MissingPredicate IL_0007
+ok   Impure (nint 64): skipped, as it must: an array predicate that writes memory
+ok   FirstAmount (nint 64): proved
+ok   ResetLine (nint 64): proved
+ok   CreditLimit (nint 64): proved
+ok   CannotAssumeAwayLines (nint 64): skipped, as it must: an assumption inside a quantified predicate
+ok   ReadLine (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   MissingRule (nint 64): fails, as it must: creates a delegate for an instance method of null at PaymentRule::MissingRule IL_000f
+ok   PresentRule (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -426,14 +444,11 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
-ok   Dual (nint 64): proved
-ok   EmptyNumbers (nint 64): proved
-ok   NotAllPositive (nint 64): fails, as it must: returns false at Quantifiers::NotAllPositive
-ok   MissingArray (nint 64): fails, as it must: enumerates a null collection at GuardedPredicates::MissingArray IL_0020
-ok   Impure (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   AnyMatchesCount (nint 64): proved
 ok   AddedIsPresent (nint 64): proved
-ok   EmptyListHasItem (nint 64): fails, as it must: returns false at GuardedPredicates::EmptyListHasItem
+ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredicates::EmptyListHasItem
+ok   StopsEarly (nint 64): proved
+ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved

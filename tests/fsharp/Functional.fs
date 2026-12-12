@@ -132,3 +132,17 @@ let badListIndex () = List.item -1 [1; 2]
 let nonEmptyTail (n:int) =
     let xs = [n; n+1]
     List.tail xs = [n+1]
+
+[<ProveFails("returns false")>]
+let independentNames (xs:int list) (xs_Length:int) (o:int option) (o_Value:int) =
+    Prove.Assume(xs_Length = 3 && xs.Length = 0 && o_Value = 0 && o = Some 1)
+    xs.Length = xs_Length || o.Value = o_Value
+
+[<ProveFails("reads a null list")>]
+let nullListHead () = List.head (Unchecked.defaultof<int list>)
+
+[<ProveFails("reads a null list")>]
+let nullListTail () = (1 :: Unchecked.defaultof<int list>).Length
+
+[<ProveFails("reads a null list")>]
+let nullListAppend () = List.append [1] (Unchecked.defaultof<int list>)

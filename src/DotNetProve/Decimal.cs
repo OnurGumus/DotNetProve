@@ -71,6 +71,13 @@ sealed partial class Proof
         return _s.DecimalValue($"(* (ite (= ((_ extract 127 127) {bits}) #b1) (- 1) 1) {value})");
     }
 
+    static bool DecimalComparison(Callee c) =>
+        !c.HasThis && c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
+        && c.ReferencedAssembly is "System.Runtime" or "netstandard" or "System.Private.CoreLib"
+        && c.Sig.ParameterTypes is ["System.Decimal", "System.Decimal"] && c.Sig.ReturnType == "Boolean"
+        && MethodName(c.Key) is "op_Equality" or "op_Inequality" or "op_LessThan" or "op_LessThanOrEqual"
+            or "op_GreaterThan" or "op_GreaterThanOrEqual";
+
     Val DecimalConstant(string field) => field switch
     {
         "System.Decimal::Zero" => _s.DecimalValue("0"),

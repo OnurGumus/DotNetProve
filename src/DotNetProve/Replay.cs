@@ -32,6 +32,10 @@ sealed partial class Proof
         string expected = problem switch
         {
             "returns false" => "returned false",
+            "creates a delegate for an instance method of null" => nameof(ArgumentException),
+            "calls System.Linq.Enumerable::All on null" or "calls System.Linq.Enumerable::Any on null"
+                or "calls System.Linq.Enumerable::All with a null predicate"
+                or "calls System.Linq.Enumerable::Any with a null predicate" => nameof(ArgumentNullException),
             "divides by zero" => nameof(DivideByZeroException),
             "looks up a missing key" => nameof(KeyNotFoundException),
             "adds a duplicate dictionary key" => nameof(ArgumentException),

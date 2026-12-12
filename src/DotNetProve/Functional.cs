@@ -27,9 +27,13 @@ sealed partial class Proof
 
     Val FunctionalInput(Slot slot, string name, bool required)
     {
+        // Keep the three-character prefix used by InputName, but never
+        // share SMT names with the in_ symbols of independent parameters.
+        name = "fs_" + name[3..];
         var types = FunctionalTypes(slot.Type);
         Val Input(string field, string type)
         {
+            field = "$2e$" + field;
             if (Primitive(type) == "String")
             {
                 _stringInputs.Add(name + field);
@@ -45,19 +49,19 @@ sealed partial class Proof
         {
             Slot element = FunctionalScalar(types[0]);
             int bits = element.Type == "Boolean" ? 1 : element.Bits;
-            Val length = Input("_Length", "Int32");
+            Val length = Input("Length", "Int32");
             _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
             _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec {bits}))\n");
             return ListValue(new(length, i => ReadScalar(_s.Name($"({name}_at {i.Smt})", bits), element)))
                 with { Null = required ? null : NullInput(name) };
         }
         if (slot.Kind == 'p')
-            return new Val("option", 0, null, Null: NullInput(name)) { Some = Input("_Value", types[0]) };
+            return new Val("option", 0, null, Null: NullInput(name)) { Some = Input("Value", types[0]) };
 
-        Cond second = _s.NonZero(Input("_Tag", "Boolean"));
+        Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
-            ? Case(second, null, Input("_Value", types[0]))
-            : Case(second, Input("_Ok", types[0]), Input("_Error", types[1]));
+            ? Case(second, null, Input("Value", types[0]))
+            : Case(second, Input("Ok", types[0]), Input("Error", types[1]));
     }
 
     static Val Case(Cond second, Val first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
@@ -115,7 +119,7 @@ sealed partial class Proof
         {
             ListV left = Indexed(a.List), right = Indexed(b.List);
             Cond lengths = Same(left.Length, right.Length);
-            equal = _s.And(lengths, Quantify(ZeroIndex, left.Length, st, f, false,
+            equal = _s.And(lengths, Quantify(ZeroIndex, left.Length, st, f, false, false,
                 (i, _) => Same(left.At(i), right.At(i))));
         }
         return _s.Or(bothNull, _s.And(both, equal));
@@ -134,12 +138,6 @@ sealed partial class Proof
         void Guard(Cond ok, string message) => NumericGuard(st, ok, message, f, pc);
         void PushBool(Cond c) => stack.Add(_s.FromCond(c));
         if (TryCollectionQuantifier(callee, st, f, pc)) return true;
-        if (key == "Microsoft.FSharp.Core.FSharpFunc`2::.ctor" && callee.ReferencedAssembly == "FSharp.Core"
-            && stack[^1].Clo != null && ClosureModelled(DeclaringType(f.Method)))
-        {
-            Pop();
-            return true;
-        }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")
         {
             stack.Add(new("generic equality", 0, null));
@@ -217,7 +215,7 @@ sealed partial class Proof
         ListV ReadList(Val value)
         {
             Guard(_s.Not(Smt.NullOf(value)), "reads a null list");
-            return Indexed(value.List);
+            return st.Path.K == false ? null : Indexed(value.List);
         }
         if (op is "get_Empty" or "Empty")
         {
@@ -228,13 +226,16 @@ sealed partial class Proof
         {
             Val tail = Pop(), head = Pop();
             var xs = ReadList(tail);
+            if (xs == null) return true;
             stack.Add(ListValue(new(Length(xs.Length, OneIndex), i =>
                 _s.Ite(_s.NonZero(i), xs.At(_s.Binary("bvsub", i, OneIndex)), head)), tail.Items?.Push(head)));
         }
         else if (op == "Append")
         {
             var ys = ReadList(Pop());
+            if (ys == null) return true;
             var xs = ReadList(Pop());
+            if (xs == null) return true;
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
                 _s.Ite(_s.Compare("bvult", i, xs.Length), xs.At(i), ys.At(_s.Binary("bvsub", i, xs.Length))))));
         }
@@ -245,6 +246,7 @@ sealed partial class Proof
                 throw new Unsupported("list member " + op);
             Val index = op == "get_Item" ? Pop() : null;
             var xs = ReadList(Pop());
+            if (xs == null) return true;
             Cond nonempty = _s.NonZero(xs.Length);
             Val Last() => _s.Binary("bvsub", xs.Length, OneIndex);
             switch (op)
@@ -347,7 +349,7 @@ sealed partial class Proof
     DelegateV PredicateDelegate(Val value)
     {
         if (value.Del is { } d) return d;
-        if (value.ClosureType is { } type && world.Types.TryGetValue(type, out var def) && def is var (m, th))
+        if (value.Clo?.Type is { } type && world.Types.TryGetValue(type, out var def) && def is var (m, th))
         {
             var methods = m.R.GetTypeDefinition(th).GetMethods()
                 .Where(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) == "Invoke").ToArray();
@@ -361,9 +363,14 @@ sealed partial class Proof
     {
         string key = Short(c.Key);
         bool loop = ListPredicateLoop(c, out bool exists);
-        bool linq = key is "System.Linq.Enumerable::All" or "System.Linq.Enumerable::Any"
-            && c.ReferencedAssembly == "System.Linq" && c.MethodArgs.Length == 1
-            && (c.Sig.ParameterTypes.Length == 2 || key.EndsWith("::Any", StringComparison.Ordinal) && c.Sig.ParameterTypes.Length == 1);
+        bool linq = LinqPredicate(c) || c.ReferencedAssembly == "System.Linq" && c.Key == Linq + "Any(" + LinqSource + ")Boolean`1";
+        if (linq)
+        {
+            // ArrayPredicate handles the array overload and null receivers.
+            Val sequence = st.Stack[^c.Sig.ParameterTypes.Length];
+            if (sequence.List == null && !(sequence.Ref is { Offset.K: 0 } at
+                && _regions[at.Mem].Fields?.Type.StartsWith(ListPrefix, StringComparison.Ordinal) == true)) return false;
+        }
         bool filter = key == ListModule + "::Filter";
         if (!loop && !linq && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
@@ -382,19 +389,20 @@ sealed partial class Proof
         {
             string type = Subst(c.MethodArgs[0], f.TypeArgs);
             Slot element = FunctionalScalar(type);
-            SpanV elements;
-            if (source.Span != null && source.Smt == "array")
-                elements = source.Span;
-            else if (source.Ref is { Offset.K: 0 } at && _regions[at.Mem].Fields?.Type == ListPrefix + type + ">")
-                elements = ListElements(st, at.Mem, element.Bits / 8);
-            else throw new Unsupported("a predicate over an unknown sequence");
-            if (elements.ElemBytes * 8 != element.Bits) throw new Unsupported("an incompatible LINQ element type");
+            if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
+                throw new Unsupported("a predicate over an unknown sequence");
+            SpanV elements = ListElements(st, at.Mem, element.Bits / 8);
             list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
         }
         else throw new Unsupported("a predicate over an unknown list");
         if (linq && n == 1)
         {
             stack.Add(_s.FromCond(_s.NonZero(Indexed(list).Length)));
+            return true;
+        }
+        if (linq && args[1].IsNullLiteral)
+        {
+            NumericGuard(st, Cond.False, "calls " + key + " with a null predicate", f, pc);
             return true;
         }
         DelegateV d = loop ? null : PredicateDelegate(linq ? args[1] : args[0]);
@@ -404,55 +412,25 @@ sealed partial class Proof
             if (WritesMemory(d.Fn)) throw new Unsupported("a collection predicate that writes memory");
         }
         string selector = null;
-        Cond result = Quantify(ZeroIndex, list.Length, st, f, exists, (i, range) =>
+        Cond result = Quantify(ZeroIndex, list.Length, st, f, exists, !filter, (i, range) =>
         {
             selector = "each_" + i.Smt;
             Cond selected = list.Keep?.Invoke(i) ?? Cond.True;
             Val item = list.At(i);
-            Val[] inputs;
+            var active = _s.And(range, selected);
+            Cond holds;
             if (loop)
             {
-                inputs = (Val[])args.Clone();
+                var inputs = (Val[])args.Clone();
                 inputs[^1] = ListValue(new(OneIndex, _ => item));
+                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem));
             }
-            else inputs = d.Target == null ? [item] : [d.Target, item];
-            Cond holds = PredicateResult(Run(loop ? c.Def : d.Fn, inputs, [], _s.And(range, selected), st.Mem));
+            else holds = Predicate(d, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
         });
         // each_q includes the old selection and the predicate, evaluated
         // with the memory at the filter call, even if the result is unused.
         stack.Add(filter ? ListValue(list with { Keep = i => _s.Name($"({selector} {i.Smt})") }) : _s.FromCond(result));
         return true;
-    }
-
-    // Roslyn caches non-capturing lambdas. At the one store site, either
-    // the cache holds this same delegate or the following IL constructs it.
-    Val CachedPredicate(Module m, int token, ref BlobReader reader)
-    {
-        string field = FieldName(m, token);
-        if (!field.Contains("<>c::<>9__", StringComparison.Ordinal) || world.MultipleStaticStores.Contains(field)
-            || reader.RemainingBytes < 31 || MetadataTokens.EntityHandle(token).Kind != HandleKind.FieldDefinition)
-            return null;
-        var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
-        var th = fd.GetDeclaringType();
-        if (!FunctionCache(m, th, m.TypeName(th)) || !m.Has(m.R.GetTypeDefinition(th).GetCustomAttributes(), "CompilerGeneratedAttribute")
-            || SettableOutside(m, fd) || Statics(m, th) is not { } fields || fields.ContainsKey(field))
-            return null;
-        var il = reader;
-        bool Op(ILOpCode op) => il.ReadByte() == (byte)op;
-        if (!Op(ILOpCode.Dup) || !Op(ILOpCode.Brtrue_s)) return null;
-        int end = il.ReadSByte() + il.Offset;
-        if (!Op(ILOpCode.Pop) || !Op(ILOpCode.Ldsfld)) return null;
-        string target = FieldName(m, il.ReadInt32());
-        if (target != m.TypeName(th) + "::<>9" || world.StoredStatics.Contains(target)
-            || !fields.TryGetValue(target, out var self) || self.Ref == null
-            || il.ReadByte() != 0xfe || il.ReadByte() != ((int)ILOpCode.Ldftn & 255)) return null;
-        var fn = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-        if (fn.Def == null || !fn.HasThis || DeclaringType(fn.Def) != m.TypeName(th) || !Op(ILOpCode.Newobj)) return null;
-        var ctor = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-        if (!IsDelegateCtor(ctor.Key, strict: true) || !Op(ILOpCode.Dup) || !Op(ILOpCode.Stsfld)
-            || il.ReadInt32() != token || il.Offset != end) return null;
-        reader = il;
-        return new("delegate", 0, null, Del: new(self, fn.Def));
     }
 }
