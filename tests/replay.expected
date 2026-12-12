@@ -39,4 +39,10 @@ ok   SumNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::S
        replay #1 confirmed (ArgumentNullException)
 ok   SumNullSelector (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum with a null selector at SumReplay::SumNullSelector IL_0007
        replay #1 confirmed (ArgumentNullException)
+ok   FoldNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate on null at FoldReplay::FoldNullSource IL_0021
+       replay #1 confirmed (ArgumentNullException)
+ok   FoldNullFunction (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at FoldReplay::FoldNullFunction IL_0008
+       replay #1 confirmed (ArgumentNullException)
+ok   Overdraft (nint 64): fails, as it must: returns false at FoldReplay::Overdraft
+       replay #1 confirmed (returned false)
 exit 1

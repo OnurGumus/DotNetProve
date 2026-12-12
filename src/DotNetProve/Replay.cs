@@ -36,6 +36,9 @@ sealed partial class Proof
             "calls System.Linq.Enumerable::All on null" or "calls System.Linq.Enumerable::Any on null"
                 or "calls System.Linq.Enumerable::All with a null predicate"
                 or "calls System.Linq.Enumerable::Any with a null predicate"
+                or "calls System.Linq.Enumerable::Aggregate on null"
+                or "calls System.Linq.Enumerable::Aggregate with a null accumulator"
+                or "calls Microsoft.FSharp.Collections.ArrayModule::Fold on null"
                 or "calls System.Linq.Enumerable::Sum on null"
                 or "calls System.Linq.Enumerable::Sum with a null selector" => nameof(ArgumentNullException),
             "divides by zero" => nameof(DivideByZeroException),

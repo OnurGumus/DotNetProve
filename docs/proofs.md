@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Folds](#folds-over-arrays) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -176,6 +176,67 @@ bounded execution.
 The [C#](../tests/csharp/ArraySums.cs) and [F#](../tests/fsharp/ArraySums.fs)
 tests include decimal fees, discounts, and a refund that arrives too late
 to prevent overflow.
+
+## Folds over arrays
+
+Suppose a payment should reduce a balance only when it is positive and
+does not exceed the amount remaining. The following specs prove that
+**no sequence of payments can overdraw the account**. They take a
+nonnegative opening balance and place no bound on the array length.
+
+```csharp
+[Prove]
+static bool PaymentsNeverOverdraw(int balance, int[] payments)
+{
+    Prove.Assume(balance >= 0 && payments != null);
+    return payments.Aggregate(balance, (remaining, payment) =>
+        payment > 0 && payment <= remaining ? remaining - payment : remaining) >= 0;
+}
+```
+
+```fsharp
+[<Prove>]
+let paymentsNeverOverdraw (balance: int) (payments: int[]) =
+    Prove.Assume(balance >= 0)
+    payments
+    |> Array.fold (fun remaining payment ->
+        if payment > 0 && payment <= remaining then
+            remaining - payment
+        else
+            remaining
+    ) balance
+    |> fun finalBalance -> finalBalance >= 0
+```
+
+The opening balance is the **seed**. An empty array returns it unchanged.
+On a nonempty array, each step receives the previous balance and the next
+payment, in order. For this example the prover infers that the remaining
+balance stays between zero and the seed. It checks one arbitrary step
+under those bounds. Subtracting an accepted payment preserves both bounds,
+and rejecting a payment leaves the balance unchanged. Induction extends
+that argument to every prefix of the array.
+
+For arrays proved to have at most eight elements, the prover executes
+each step symbolically. This can give a concrete counterexample. For
+example, always subtracting payments of 4 and 7 from a balance of 10
+leaves −1. For longer or unbounded arrays it tries bounds involving the
+seed, zero and the number of items processed. Each candidate holds at
+the start. When a candidate fails or times out, the prover drops it
+and rechecks the others with the weaker assumptions. It also checks
+operations such as division and checked addition at each possible step,
+even when the caller discards the final value.
+
+Use a numeric array, a simple read-only function and an `int`, `long`,
+`decimal` or `bool` accumulator. Put assumptions before the fold. The
+supported LINQ overload takes a seed and a two-argument function. F#
+can emit either a call or an optimized loop. Other loop shapes use
+ordinary bounded execution. If the inferred bounds allow a failure that
+might be unreachable, the prover reports a skip. For a custom invariant,
+write a [loop with an explicit invariant](#loop-invariants-and-termination).
+
+See the [C#](../tests/csharp/ArrayFolds.cs) and [F#](../tests/fsharp/ArrayFolds.fs)
+specs for decimal payments, counting accepted lines and accumulating
+32-bit credits in a 64-bit total.
 
 ## Loop invariants and termination
 

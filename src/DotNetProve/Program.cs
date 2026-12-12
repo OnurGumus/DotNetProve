@@ -1016,10 +1016,11 @@ sealed class Smt
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<string> WitnessIndices = new();
     public readonly List<string> SumIndices = new();
+    public readonly List<string> FoldIndices = new();
     public string QuantifierHints()
     {
         var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Distinct().ToList();
+            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Concat(FoldIndices).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -1844,7 +1845,7 @@ sealed partial class Proof(World world, int nativeWidth)
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
         var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false) : null;
         var scans = code is null ? null : PredicateScans(f, code);
-        var sums = code is null ? null : SumLoops(f, code);
+        var reductions = code is null ? null : ReductionLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
         if (ownFrame)
             _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
@@ -1925,7 +1926,7 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
                 return;
-            if (sums is not null && sums.TryGetValue(pc, out var sum) && RunSum(sum, f, st, Add))
+            if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
@@ -3921,8 +3922,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     plain = f.StartsWith(own + "::", StringComparison.Ordinal);
                     break;
                 case ILOpCode.Call:
-                    string k = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key;
-                    plain = k is "System.Object::.ctor()Void" || k.StartsWith("Microsoft.FSharp.Core.FSharpFunc`2::.ctor()", StringComparison.Ordinal);
+                    var baseCall = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                    plain = baseCall.Key == "System.Object::.ctor()Void" || FunctionBaseCtor(baseCall);
                     break;
                 default:
                     plain = false;
@@ -6017,8 +6018,8 @@ sealed partial class Proof(World world, int nativeWidth)
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
-    static Val[] DelegateArgs(DelegateV d, Val value) => d.Target is { } t
-        ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+    static Val[] DelegateArgs(DelegateV d, params Val[] values) => d.Target is { } t
+        ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, .. values] : values;
 
     Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
     {
@@ -6589,7 +6590,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path, int limitMs = 60000)
+    string Answer(Cond path, int limitMs = 60000, string hints = "")
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -6598,7 +6599,7 @@ sealed partial class Proof(World world, int nativeWidth)
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
         try
         {
-            File.WriteAllText(tmp, $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
+            File.WriteAllText(tmp, $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}{hints}(assert {path.Smt})\n{_s.CheckSat}\n");
             var psi = new ProcessStartInfo(_z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var errors = p.StandardError.ReadToEndAsync();
@@ -8734,7 +8735,7 @@ sealed partial class Proof(World world, int nativeWidth)
             return true;
         }
         if (key == "System.Object::.ctor()Void"
-            || key == "Microsoft.FSharp.Core.FSharpFunc`2::.ctor()Void" && stack[^1].Clo is not null
+            || FunctionBaseCtor(callee) && stack[^1].Clo is not null
                 && IsCtor(method) && PlainClosureCtor(method))
         {
             Pop();
@@ -8826,7 +8827,8 @@ sealed partial class Proof(World world, int nativeWidth)
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
             return true;
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
-            || ArraySum(callee, methodArgs, st, f, pc, out dies))
+            || ArraySum(callee, methodArgs, st, f, pc, out dies)
+            || ArrayFold(callee, methodArgs, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
@@ -9396,7 +9398,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         var problems = new List<string>();
         bool sat = false;
-        string uncertainSum = null;
+        string uncertain = null;
+        var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(definitions, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(definitions, _sumTotals.Concat(_s.SumIndices)) : null;
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
@@ -9407,11 +9411,12 @@ sealed partial class Proof(World world, int nativeWidth)
             bool underInvariant = false;
             if (answer == "sat")
             {
-                // A sum interval can contain values no concrete array
+                // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
-                if (reachesSum?.Invoke(o) == true)
+                bool fold = reachesFold?.Invoke(o) == true;
+                if (fold || reachesSum?.Invoke(o) == true)
                 {
-                    uncertainSum ??= o.What + " at " + o.Where;
+                    uncertain ??= (fold ? "fold invariant" : "integer sum bounds") + " inconclusive: " + o.What + " at " + o.Where;
                     continue;
                 }
                 sat = true;
@@ -9427,8 +9432,8 @@ sealed partial class Proof(World world, int nativeWidth)
             }
         }
         Refuted = sat;
-        if (problems.Count == 0 && uncertainSum is not null)
-            throw new Unsupported("integer sum bounds inconclusive: " + uncertainSum);
+        if (problems.Count == 0 && uncertain is not null)
+            throw new Unsupported(uncertain);
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }
 
