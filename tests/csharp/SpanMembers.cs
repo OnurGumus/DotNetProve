@@ -1,0 +1,105 @@
+// Span members and MemoryExtensions over spans of numbers, Array.Copy:
+// modelled as .NET defines them (what they write, when they throw).
+#nullable enable
+using System;
+using System.Diagnostics.Contracts;
+
+public static class SpanMemberSpecs
+{
+    [Prove] static bool AsSpanWrites(int[] a) { if (a.Length == 0) return true; var s = a.AsSpan(); s[0] = 1; return a[0] == 1; }
+    [Prove] static bool AsSpanFrom(int[] a) { if (a.Length < 2) return true; return a.AsSpan(1).Length == a.Length - 1; }
+    [ProveFails("makes a span out of range")] static int AsSpanPast(int[] a) => a.AsSpan(1).Length;
+    [ProveFails("makes a span out of range")] static int CtorPast(int[] a) => new Span<int>(a, 1, 2).Length;
+    [Prove] static bool NullAsSpan() { int[]? a = null; return a.AsSpan().Length == 0; }
+    [Prove] static bool StringAsSpan(string t) => t.AsSpan().Length == t.Length;
+    [Prove] static bool EmptyIsEmpty() => Span<int>.Empty.Length == 0 && ReadOnlySpan<byte>.Empty.IsEmpty;
+
+    // Fill and Clear write the span, and only it.
+    [Prove] static bool FillPart(int[] a)
+    {
+        if (a.Length < 3) return true;
+        int first = a[0];
+        a.AsSpan(1, 1).Fill(-2);
+        return a[0] == first && a[1] == -2;
+    }
+    [ProveFails("returns false")] static bool FillPastIt(int[] a)
+    {
+        if (a.Length < 3) return true;
+        a.AsSpan(1, 1).Fill(5);
+        return a[2] == 5;
+    }
+    [Prove] static bool ClearBytes(Span<long> s) { Prove.Assume(s.Length < 4); s.Clear(); return s.Length < 2 || s[1] == 0; }
+
+    // CopyTo: as memmove, overlapping too; to a shorter span it throws.
+    [Prove] static bool CopyOverlap(int[] a)
+    {
+        if (a.Length < 3) return true;
+        int x = a[0], y = a[1];
+        a.AsSpan(0, 2).CopyTo(a.AsSpan(1));
+        return a[1] == x && a[2] == y && a[0] == x;
+    }
+    [ProveFails("copies a span to a shorter one")] static void CopyShort(Span<int> a, Span<int> b) => a.CopyTo(b);
+    [Prove] static bool TryCopy(int[] a, int[] b)
+    {
+        bool ok = a.AsSpan().TryCopyTo(b);
+        return ok == (a.Length <= b.Length) && (!ok || a.Length == 0 || b[0] == a[0]);
+    }
+
+    // ToArray: a new array; writing it leaves the span.
+    [Prove] static bool ToArrayCopies(int[] a)
+    {
+        if (a.Length == 0) return true;
+        int[] c = a.AsSpan().ToArray();
+        c[0] = a[0] + 1;
+        return c.Length == a.Length && a[0] != c[0];
+    }
+
+    // SequenceEqual, StartsWith, IndexOf, Contains.
+    [Prove] static bool SeqSelf(ReadOnlySpan<int> a) => a.SequenceEqual(a);
+    [ProveFails("returns false")] static bool SeqAny(ReadOnlySpan<int> a, ReadOnlySpan<int> b) => a.SequenceEqual(b);
+    [Prove] static bool SeqLengths(ReadOnlySpan<int> a, ReadOnlySpan<int> b) => !a.SequenceEqual(b) || a.Length == b.Length;
+    [Prove] static bool SeqShort(int[] a)
+    {
+        if (a.Length != 2) return true;
+        int[] b = { a[0], a[1] };
+        return a.AsSpan().SequenceEqual(b);
+    }
+    [Prove] static bool Starts(ReadOnlySpan<char> s) => !s.StartsWith("ab") || s[1] == 'b';
+    [ProveFails("returns false")] static bool StartsWrong(ReadOnlySpan<char> s) => !s.StartsWith("ab") || s.Length == 2;
+    [Prove] static bool Found(ReadOnlySpan<int> a) { int i = a.IndexOf(7); return i == -1 || a[i] == 7; }
+    [ProveFails("returns false")] static bool FoundFirst(ReadOnlySpan<int> a) => a.IndexOf(7) <= 0;
+    // Of a known length: exactly the first, or -1.
+    [Prove] static bool FoundShort(int x)
+    {
+        int[] a = { x, 9, 9 };
+        return a.AsSpan().IndexOf(9) == (x == 9 ? 0 : 1) && a.AsSpan().Contains(9) && (x == 4 || a.AsSpan().IndexOf(4) == -1);
+    }
+    // Of a length not known: -1 doesn't say none holds it (a false failure).
+    [ProveFails("returns false")] static bool NotFoundUnknown(ReadOnlySpan<int> a) => a.IndexOf(7) != -1 || a.Length == 0 || a[0] != 7;
+
+    // Reverse.
+    [Prove] static bool Reversed(int[] a)
+    {
+        if (a.Length != 3) return true;
+        int x = a[0], z = a[2];
+        a.AsSpan().Reverse();
+        return a[0] == z && a[2] == x;
+    }
+
+    // Array.Copy: as memmove; out of range or null, it throws.
+    [Prove] static bool ArrayCopy(int[] a)
+    {
+        if (a.Length == 0) return true;
+        var b = new int[a.Length];
+        Array.Copy(a, b, a.Length);
+        return b[0] == a[0];
+    }
+    [ProveFails("copies an array out of range")] static void ArrayCopyPast(int[] a, int[] b) => Array.Copy(a, b, 1);
+    [ProveFails("passes null to Array.Copy")] static void ArrayCopyNull(int[]? a, int[] b) => Array.Copy(a!, b, 0);
+    [Prove] static bool ArrayCopyRange(int[] a, int[] b)
+    {
+        if (a.Length < 2 || b.Length < 3) return true;
+        Array.Copy(a, 1, b, 2, 1);
+        return b[2] == a[1];
+    }
+}

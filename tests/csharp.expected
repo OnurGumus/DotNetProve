@@ -192,6 +192,35 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   AsSpanWrites (nint 64): proved
+ok   AsSpanFrom (nint 64): proved
+ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []
+ok   CtorPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::CtorPast IL_0003 when a = 2 items [00 00 00 00 00 00 00 00]
+ok   NullAsSpan (nint 64): proved
+ok   StringAsSpan (nint 64): proved
+ok   EmptyIsEmpty (nint 64): proved
+ok   FillPart (nint 64): proved
+ok   FillPastIt (nint 64): fails, as it must: returns false at SpanMemberSpecs::FillPastIt when a = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   ClearBytes (nint 64): proved
+ok   CopyOverlap (nint 64): proved
+ok   CopyShort (nint 64): fails, as it must: copies a span to a shorter one at SpanMemberSpecs::CopyShort IL_0003 when a = 2146959359 items from byte 0 of a's memory [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], b = 2146959358 items from byte 4611686018423193601 of a's memory [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b shares memory with a)
+ok   TryCopy (nint 64): proved
+ok   ToArrayCopies (nint 64): proved
+ok   SeqSelf (nint 64): proved
+ok   SeqAny (nint 64): fails, as it must: returns false at SpanMemberSpecs::SeqAny when a = 1 items from byte 9223372036854775810 of a's memory [D9 D9 D9 D1], b = 0 items from byte 9223372036854775807 of a's memory [] (when b shares memory with a)
+ok   SeqLengths (nint 64): proved
+ok   SeqShort (nint 64): proved
+ok   Starts (nint 64): proved
+ok   StartsWrong (nint 64): fails, as it must: returns false at SpanMemberSpecs::StartsWrong when s = 4 items [61 00 62 00 00 00 00 00]
+ok   Found (nint 64): proved
+ok   FoundFirst (nint 64): fails, as it must: returns false at SpanMemberSpecs::FoundFirst when a = 1073741825 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   FoundShort (nint 64): proved
+ok   NotFoundUnknown (nint 64): fails, as it must: returns false at SpanMemberSpecs::NotFoundUnknown when a = 1 items [07 00 00 00]
+ok   Reversed (nint 64): proved
+ok   ArrayCopy (nint 64): proved
+ok   ArrayCopyPast (nint 64): fails, as it must: copies an array out of range at SpanMemberSpecs::ArrayCopyPast IL_0003 when a = 0 items [] (when b is a)
+ok   ArrayCopyNull (nint 64): fails, as it must: passes null to Array.Copy at SpanMemberSpecs::ArrayCopyNull IL_0003 when a = null, b = 0 items []
+ok   ArrayCopyRange (nint 64): proved
 ok   LenNonNeg (nint 64): proved
 ok   MaybeNull (nint 64): proved
 ok   FirstChar (nint 64): proved

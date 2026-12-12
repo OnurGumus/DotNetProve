@@ -496,6 +496,18 @@ other. `Array.zeroCreate` is modelled for F#.
   facts: those fields are then any value (false failures only).
 - Arrays of strings, objects or structs aren't modelled.
 
+Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
+`Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and
+strings), `Fill`, `Clear`, `CopyTo`/`TryCopyTo` (as memmove), `ToArray`, `Reverse`, `SequenceEqual`,
+`StartsWith`, `IndexOf` and `Contains` (integers and chars), and `Array.Copy` of arrays of one element
+type. Each throw .NET has (a range past the end, a destination too short, null) is reported.
+
+- `SequenceEqual`/`StartsWith` compare element by element when a length is known and at most 64;
+  otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
+- `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
+  value: not that it is the first, nor that -1 means none holds it (false failures only).
+- `stackalloc` isn't modelled (#2).
+
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`.

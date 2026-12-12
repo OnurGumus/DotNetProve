@@ -1969,6 +1969,246 @@ sealed class Proof(World world, int nativeWidth)
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, e.Bits / 8));
     }
 
+    // ------------------------------------------------------------ spans
+
+    // A span of no memory: default, Span<T>.Empty, one of a null array.
+    // (Null: a ref from it is refused, see op_Implicit.)
+    Val EmptySpan(int elem)
+        => new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), elem), Null: Cond.True);
+
+    // A span of an array, as new Span<T>(array[, start, length]) and
+    // AsSpan make it: a null array gives an empty span (with a range
+    // other than 0, 0 it throws), a range past its end throws.
+    Val SpanOfArray(State st, Val arr, Val start, Val length, int elem, MethodRef method, int pc)
+    {
+        if (arr.IsNullLiteral)
+        {
+            if (start is not null)
+            {
+                Cond zero = _s.And(_s.Compare("=", start, Smt.Const(0, start.Width)), length is null ? Cond.True : _s.Compare("=", length, Smt.Const(0, length.Width)));
+                Oblige(st, zero, "makes a span out of range", method, pc);
+                st.Path = _s.And(st.Path, zero);
+            }
+            return EmptySpan(elem);
+        }
+        if (arr.Span is not { } a || a.ElemBytes != elem)
+            throw new Unsupported("a span of something not an array");
+        Cond isNull = Smt.NullOf(arr);
+        Val from = start ?? Smt.Const(0, 32);
+        Val len = length ?? _s.Binary("bvsub", a.Length, from);
+        if (start is not null)
+        {
+            // As .NET: (uint)start <= Length, (uint)length <= Length - start.
+            Cond ok = _s.Compare("bvule", from, a.Length);
+            if (length is not null)
+                ok = _s.And(ok, _s.Compare("bvule", length, _s.Binary("bvsub", a.Length, from)));
+            Cond onNull = _s.And(_s.Compare("=", from, Smt.Const(0, 32)), length is null ? Cond.True : _s.Compare("=", length, Smt.Const(0, 32)));
+            Cond fine = _s.Or(_s.And(isNull, onNull), _s.And(_s.Not(isNull), ok));
+            Oblige(st, fine, "makes a span out of range", method, pc);
+            st.Path = _s.And(st.Path, fine);
+        }
+        Val startBytes = _s.Binary("bvadd", a.Start, _s.Binary("bvmul", _s.Resize(from, 64, false), Smt.Const((ulong)elem, 64)));
+        return isNull.K == false
+            ? new("span", 0, null, Span: new(a.Mem, startBytes, len, elem))
+            : new("span", 0, null, Span: new(a.Mem, _s.Ite(isNull, a.Start, startBytes), _s.Ite(isNull, Smt.Const(0, 32), len), elem), Null: isNull);
+    }
+
+    // The byte at `rel` (bytes from a span's start) of a value repeated
+    // element after element: its bytes, low first.
+    static string ByteOfElement(List<string> bytes, string rel)
+    {
+        if (bytes.Count == 1)
+            return bytes[0];
+        string body = bytes[^1];
+        for (int i = bytes.Count - 2; i >= 0; i--)
+            body = $"(ite (= (bvurem {rel} (_ bv{bytes.Count} 64)) (_ bv{i} 64)) {bytes[i]} {body})";
+        return body;
+    }
+
+    // Writes every byte of a span: byteAt gets its offset from the span's
+    // start (SMT, 64 bits) and gives the byte.
+    void WriteSpan(State st, SpanV sp, Func<string, string> byteAt, Cond when = null)
+    {
+        if (sp.Mem == EmptyRegion() && sp.Length.K == 0)
+            return;
+        if (_constantMem.ContainsKey(sp.Mem))
+            throw new Unsupported("writing memory no one writes (a string's, a literal's)");
+        string prev = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
+        Val bytes = _s.Binary("bvmul", _s.Resize(sp.Length, 64, false), Smt.Const((ulong)sp.ElemBytes, 64));
+        string rel = $"(bvsub a {sp.Start.Smt})";
+        string inside = $"(and (bvuge a {sp.Start.Smt}) (bvult {rel} {bytes.Smt}){(when is null || when.K == true ? "" : " " + when.Smt)})";
+        st.Mem = st.Mem.SetItem(sp.Mem, _s.MemFn($"(ite {inside} {byteAt(rel)} ({prev} a))"));
+    }
+
+    // Copies a span's elements to the start of another, as memmove does
+    // (read from both as they were), when `when` holds.
+    void CopySpan(State st, SpanV from, SpanV to, Cond when)
+    {
+        if (from.ElemBytes != to.ElemBytes)
+            throw new Unsupported("copying between spans of different elements");
+        if (when.K == false)
+            return;
+        string src = st.Mem.TryGetValue(from.Mem, out string m) ? m : Initial(from.Mem);
+        WriteSpan(st, to with { Length = from.Length }, rel => $"({src} (bvadd {from.Start.Smt} {rel}))", when);
+    }
+
+    // A new array holding a span's elements (ToArray).
+    Val ArrayOfSpan(State st, SpanV sp, string elemType)
+    {
+        Slot e = SlotOf(elemType);
+        if (e.Kind != 's' || IsStruct(e) || e.Bits / 8 != sp.ElemBytes)
+            throw new Unsupported("an array of something not a number");
+        Val len = sp.Length;
+        string src = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
+        Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)sp.ElemBytes, 64));
+        _regions.Add(new("an array copied from a span", size, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: sp.ElemBytes));
+        st.Mem = st.Mem.SetItem(_regions.Count - 1, _s.MemFn($"(ite (bvult a {size.Smt}) ({src} (bvadd {sp.Start.Smt} a)) (_ bv0 8))"));
+        return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, sp.ElemBytes));
+    }
+
+    // An element of a span, its index known in range.
+    Val ElementOf(State st, SpanV sp, Val index)
+        => LoadMem(st.Mem, new(sp.Mem, _s.Binary("bvadd", sp.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const((ulong)sp.ElemBytes, 64)))), sp.ElemBytes);
+
+    // Do two spans hold the same elements (bit for bit)? Element by
+    // element when either's length is known and at most 64; otherwise
+    // a Boolean of its own: equal ones have equal lengths, unequal ones
+    // of one length differ at an index of their own.
+    int _sameSpans;
+    Cond SameElements(State st, SpanV x, SpanV y)
+    {
+        Cond sameLen = _s.Compare("=", x.Length, y.Length);
+        if ((x.Length.K ?? y.Length.K) is ulong n && n <= 64)
+        {
+            Cond all = sameLen;
+            for (ulong k = 0; k < n && all.K != false; k++)
+                all = _s.And(all, _s.Compare("=", ElementOf(st, x, Smt.Const(k, 32)), ElementOf(st, y, Smt.Const(k, 32))));
+            return all;
+        }
+        int no = _sameSpans++;
+        Cond same = _s.FreshBool($"same_span{no}");
+        Val w = _s.Fresh($"span_diff{no}", 32);
+        _s.Defs.Append($"(assert (=> {same.Smt} {sameLen.Smt}))\n");
+        Cond differs = _s.And(_s.Compare("bvult", w, x.Length), _s.Not(_s.Compare("=", ElementOf(st, x, w), ElementOf(st, y, w))));
+        string witness = $"(=> (and (not {same.Smt}) {sameLen.Smt}) {differs.Smt})";
+        _s.Defs.Append($"(assert {witness})\n");
+        return same;
+    }
+
+    // MemoryExtensions' members on spans of numbers, and Array.Copy.
+    bool MemoryMember(Callee callee, string[] methodArgs, State st, Frame f, int pc)
+    {
+        var stack = st.Stack;
+        string key = callee.Key;
+        var pts = callee.Sig.ParameterTypes;
+        string name = key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
+        Val[] PopN(int n) { var a = new Val[n]; for (int i = n - 1; i >= 0; i--) { a[i] = stack[^1]; stack.RemoveAt(stack.Count - 1); } return a; }
+        bool IsSpan(string t) => t.StartsWith("System.Span`1", StringComparison.Ordinal) || t.StartsWith("System.ReadOnlySpan`1", StringComparison.Ordinal);
+        if (key.StartsWith("System.Array::Copy(System.Array,System.Array,Int32)", StringComparison.Ordinal)
+            || key.StartsWith("System.Array::Copy(System.Array,Int32,System.Array,Int32,Int32)", StringComparison.Ordinal))
+        {
+            var a = PopN(pts.Length);
+            Val src = a[0], dst = a[pts.Length == 3 ? 1 : 2];
+            Val si = pts.Length == 3 ? Smt.Const(0, 32) : a[1], di = pts.Length == 3 ? Smt.Const(0, 32) : a[3], n = a[^1];
+            foreach (Val arr in new[] { src, dst })
+            {
+                Cond isNull = Smt.NullOf(arr);
+                if (arr.IsNullLiteral || isNull.K != false)
+                {
+                    Oblige(st, _s.Not(isNull), "passes null to Array.Copy", f.Method, pc);
+                    if (isNull.K == true) return true;
+                    st.Path = _s.And(st.Path, _s.Not(isNull));
+                }
+            }
+            if (src.Span is not { } s || dst.Span is not { } d || WholeArray(src) is not int rs || WholeArray(dst) is not int rd
+                || _regions[rs].ArrayOf != _regions[rd].ArrayOf)
+                throw new Unsupported("Array.Copy of arrays of different elements (or not arrays)");
+            Cond ok = _s.And(_s.And(_s.Compare("bvsge", n, Smt.Const(0, 32)), _s.Compare("bvsge", si, Smt.Const(0, 32))), _s.Compare("bvsge", di, Smt.Const(0, 32)));
+            Val n64 = _s.Resize(n, 64, true), si64 = _s.Resize(si, 64, true), di64 = _s.Resize(di, 64, true);
+            ok = _s.And(ok, _s.And(_s.Compare("bvule", _s.Binary("bvadd", si64, n64), _s.Resize(s.Length, 64, false)),
+                                   _s.Compare("bvule", _s.Binary("bvadd", di64, n64), _s.Resize(d.Length, 64, false))));
+            Oblige(st, ok, "copies an array out of range", f.Method, pc);
+            st.Path = _s.And(st.Path, ok);
+            Val e = Smt.Const((ulong)s.ElemBytes, 64);
+            CopySpan(st, new(s.Mem, _s.Binary("bvadd", s.Start, _s.Binary("bvmul", si64, e)), n, s.ElemBytes),
+                         new(d.Mem, _s.Binary("bvadd", d.Start, _s.Binary("bvmul", di64, e)), n, d.ElemBytes), Cond.True);
+            return true;
+        }
+        if (!key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal))
+            return false;
+        // A string's chars (null: an empty span).
+        if (name == "AsSpan" && pts.Length is >= 1 and <= 3 && pts[0] == "String" && pts.Skip(1).All(t => t == "Int32"))
+        {
+            var a = PopN(pts.Length);
+            Val str = a[0].IsNullLiteral ? a[0] : a[0] with { Span = a[0].Span is { } ss ? ss with { Id = null } : null };
+            stack.Add(SpanOfArray(st, str, pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, 2, f.Method, pc));
+            return true;
+        }
+        // (Generic over T: its size from the method's type argument.)
+        if (methodArgs.Length != 1 || TrySlotOf(methodArgs[0]) is not { Kind: 's' } es || IsStruct(es))
+            return false;
+        int elem = es.Bits / 8;
+        bool integral = Primitive(methodArgs[0]) is not ("Single" or "Double" or "Half");
+        switch (name)
+        {
+            case "AsSpan" when pts.Length is >= 1 and <= 3 && pts[0].EndsWith("[]", StringComparison.Ordinal) && pts.Skip(1).All(t => t == "Int32"):
+            {
+                var a = PopN(pts.Length);
+                stack.Add(SpanOfArray(st, a[0], pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, elem, f.Method, pc));
+                return true;
+            }
+            case "Reverse" when pts.Length == 1 && IsSpan(pts[0]):
+            {
+                SpanV x = PopN(1)[0].Span ?? throw new Unsupported("Reverse of something not a span");
+                // Byte j of element i is byte j of element Length-1-i, as it was.
+                string prev = st.Mem.TryGetValue(x.Mem, out string m) ? m : Initial(x.Mem);
+                string e = $"(_ bv{elem} 64)", last = _s.Binary("bvsub", _s.Resize(x.Length, 64, false), Smt.Const(1, 64)).Smt;
+                WriteSpan(st, x, rel => $"({prev} (bvadd {x.Start.Smt} (bvadd (bvmul (bvsub {last} (bvudiv {rel} {e})) {e}) (bvurem {rel} {e}))))");
+                return true;
+            }
+            case "SequenceEqual" when pts.Length == 2 && pts.All(IsSpan) && integral:
+            {
+                var a = PopN(2);
+                stack.Add(_s.FromCond(SameElements(st, a[0].Span ?? throw new Unsupported("SequenceEqual of something not a span"), a[1].Span ?? throw new Unsupported("SequenceEqual of something not a span"))));
+                return true;
+            }
+            case "StartsWith" when pts.Length == 2 && pts.All(IsSpan) && integral:
+            {
+                var a = PopN(2);
+                SpanV x = a[0].Span ?? throw new Unsupported("StartsWith of something not a span"), y = a[1].Span ?? throw new Unsupported("StartsWith of something not a span");
+                Cond fits = _s.Compare("bvule", y.Length, x.Length);
+                // (The prefix read only where it fits: within x's memory.)
+                stack.Add(_s.FromCond(_s.And(fits, SameElements(st, x with { Length = _s.Ite(fits, y.Length, x.Length) }, y))));
+                return true;
+            }
+            case "IndexOf" or "Contains" when pts.Length == 2 && IsSpan(pts[0]) && !IsSpan(pts[1]) && integral:
+            {
+                var a = PopN(2);
+                SpanV x = a[0].Span ?? throw new Unsupported(name + " of something not a span");
+                Val v = _s.Resize(a[1], 8 * elem, false);
+                Val r;
+                if (x.Length.K is ulong n && n <= 64)
+                {
+                    // The first index holding it, or -1.
+                    r = Smt.Const(unchecked((ulong)-1) & 0xFFFFFFFF, 32);
+                    for (long k = (long)n - 1; k >= 0; k--)
+                        r = _s.Ite(_s.Compare("=", ElementOf(st, x, Smt.Const((ulong)k, 32)), v), Smt.Const((ulong)k, 32), r);
+                }
+                else
+                {
+                    // -1, or an index in range holding it (which one, and
+                    // that -1 means none holds it, isn't said).
+                    r = _s.Fresh($"index_of{_sameSpans++}", 32);
+                    Cond found = _s.And(_s.Compare("bvult", r, x.Length), _s.Compare("=", ElementOf(st, x, r), v));
+                    _s.Defs.Append($"(assert (or (= {r.Smt} #xffffffff) {found.Smt}))\n");
+                }
+                stack.Add(name == "IndexOf" ? r : _s.FromCond(_s.Not(_s.Compare("=", r, Smt.Const(0xFFFFFFFF, 32)))));
+                return true;
+            }
+        }
+        return false;
+    }
+
     // A field's array in a counterexample, by its id.
     string ArrayName(BigInteger id)
     {
@@ -6955,6 +7195,16 @@ sealed class Proof(World world, int nativeWidth)
                     Push(closure);
                     Next(); return;
                 }
+                // A span of an array, or of a range of it.
+                if ((key.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal) || key.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal))
+                    && callee.TypeArgs.Length == 1 && callee.Sig.ParameterTypes is [var p0, ..] && p0.EndsWith("[]", StringComparison.Ordinal)
+                    && callee.Sig.ParameterTypes.Length is 1 or 3)
+                {
+                    var sa = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = sa.Length - 1; i >= 0; i--) sa[i] = Pop();
+                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(callee.TypeArgs[0]), method, pc));
+                    Next(); return;
+                }
                 if (callee.Def is null || callee.TypeArgs.Length > 0)
                     throw new Unsupported("new " + Short(key));
                 // A new object (or struct) in memory of its own, zero, made
@@ -7555,6 +7805,8 @@ sealed class Proof(World world, int nativeWidth)
                 : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
+        if (MemoryMember(callee, methodArgs, st, f, pc))
+            return true;
         string name = Short(key)[(key.IndexOf("::", StringComparison.Ordinal) + 2)..];
         if (key.StartsWith("System.Span`1::", StringComparison.Ordinal) || key.StartsWith("System.ReadOnlySpan`1::", StringComparison.Ordinal))
             return SpanMember(callee, name, typeArgs, st, f, pc);
@@ -7835,6 +8087,22 @@ sealed class Proof(World world, int nativeWidth)
         int elem = SizeOf(typeArgs[0]);
         var args = new Val[callee.Sig.ParameterTypes.Length];
         for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
+        // Made of an array (all of it, or a range of it): stored where its
+        // address says (a local's or an argument's).
+        if (name == ".ctor" && callee.HasThis)
+        {
+            Val at = Pop();
+            if (at.Held is not HeldV into || args.Length is not (1 or 3) || !callee.Sig.ParameterTypes[0].EndsWith("[]", StringComparison.Ordinal))
+                throw new Unsupported("Span member .ctor of something not an array");
+            Val made = SpanOfArray(st, args[0], args.Length == 3 ? args[1] : null, args.Length == 3 ? args[2] : null, elem, f.Method, pc);
+            if (into.IsArg) st.Args[into.Index] = made; else st.Locals[into.Index] = made;
+            return true;
+        }
+        if (name == "get_Empty")
+        {
+            stack.Add(EmptySpan(elem));
+            return true;
+        }
         SpanV span;
         // A span of an array that may be null (see op_Implicit below): its
         // slices are too.
@@ -7876,6 +8144,31 @@ sealed class Proof(World world, int nativeWidth)
                 stack.Add(new("span", 0, null, Span: new(span.Mem, ElemOffset(args[0]), args[1], elem), Null: spanNull.K == false ? null : spanNull));
                 return true;
             }
+            case "Fill" when args.Length == 1:
+            {
+                Val bits = _s.Resize(args[0], Math.Max(args[0].Width, 8 * elem), false);
+                var bytes = Enumerable.Range(0, elem).Select(i => _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8).Smt).ToList();
+                WriteSpan(st, span, rel => ByteOfElement(bytes, rel));
+                return true;
+            }
+            case "Clear" when args.Length == 0:
+                WriteSpan(st, span, _ => "(_ bv0 8)");
+                return true;
+            case "CopyTo" when args.Length == 1 && args[0].Span is { } to:
+                Oblige(st, _s.Compare("bvule", span.Length, to.Length), "copies a span to a shorter one", f.Method, pc);
+                st.Path = _s.And(st.Path, _s.Compare("bvule", span.Length, to.Length));
+                CopySpan(st, span, to, Cond.True);
+                return true;
+            case "TryCopyTo" when args.Length == 1 && args[0].Span is { } to:
+            {
+                Cond fits = _s.Compare("bvule", span.Length, to.Length);
+                CopySpan(st, span, to, fits);
+                stack.Add(_s.FromCond(fits));
+                return true;
+            }
+            case "ToArray" when args.Length == 0:
+                stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
+                return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):
                 stack.Add(args[0]);
                 return true;
