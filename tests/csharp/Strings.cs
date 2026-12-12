@@ -107,3 +107,24 @@ public static class StringReview
     // Chars read through Substring.
     [Prove] static bool ThroughSubstring(string a, string b) => a.Length < 2 || a != b || a.Substring(1)[0] == b.Substring(1)[0];
 }
+
+public sealed class Guest
+{
+    public readonly string Name;
+    public readonly int Version;
+    public Guest(string name) { Name = name; Version = 2; }
+}
+public sealed class GuestBook { public Guest? Last; }
+
+public static class StringReview2
+{
+    // Literals are interned: one text, one string.
+    [Prove] static bool Interned() => (object)"ab" == (object)"ab";
+    [Prove] static bool PickedLiteral(bool c) => (object)(c ? "a" : "b") != (object)"a" || c;
+    // An object met in a field, of a class whose constructor takes a
+    // string, still gets the facts its constructors give readonly fields.
+    [Prove] static bool GuestVersion(GuestBook b) => b.Last == null || b.Last.Version == 2;
+    [SeparateInputs] public static void Fill(Span<byte> d, string a, string b) { Contract.Requires(true); if (d.Length > 0) d[0] = (byte)(a.Length + b.Length); }
+    [Prove] static bool SameStringTwice(byte[] buf, string s) { Fill(buf, s, s); return true; }
+}
+

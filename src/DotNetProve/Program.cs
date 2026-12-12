@@ -1517,10 +1517,13 @@ sealed class Proof(World world, int nativeWidth)
                 // A string: any length and text; null unless its type says
                 // it isn't (`string`, not `string?`, in annotated code).
                 Val id = _s.Fresh(name, 32);
-                if (DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "System.String"))
-                    _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
                 _stringInputs.Add(name);
                 args[i] = StringOf(id);
+                if (DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "System.String"))
+                {
+                    _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
+                    args[i] = args[i] with { Null = null };
+                }
                 continue;
             }
             if (slot.Kind != 's')
@@ -1741,7 +1744,9 @@ sealed class Proof(World world, int nativeWidth)
     Val Zero(Slot l) => l.Kind switch
     {
         's' => Smt.Const(0, l.StackWidth),
-        'S' or 't' => new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
+        // (A string local before it is set: null.)
+        't' => NullLiteral,
+        'S' => new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
     };
@@ -1883,6 +1888,18 @@ sealed class Proof(World world, int nativeWidth)
                         // Null, or an object past what is modelled.
                         Val id = _s.Fresh(arg, 32);
                         args[i] = id with { Width = 0, Null = _s.Compare("=", id, Smt.Const(0, 32)), Obj = new([], "an object passed to a constructor") };
+                    }
+                    else if (slot.Kind == 't')
+                    {
+                        // Any string; null too, unless its type says not
+                        // (a caller's proof checked that).
+                        Val sid = _s.Fresh(arg, 32);
+                        args[i] = StringOf(sid);
+                        if (DeclaredNonNull(new MethodRef(m, mh, key), i, "System.String"))
+                        {
+                            _s.Defs.Append($"(assert (not (= {sid.Smt} (_ bv0 32))))\n");
+                            args[i] = args[i] with { Null = null };
+                        }
                     }
                     else
                         throw new Unsupported("a constructor argument");
@@ -5982,9 +5999,8 @@ sealed class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
-            // Two strings with ids (one may be a literal): by id.
-            if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && (a.Span.Id ?? b.Span.Id) is not null
-                && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
+            // Two strings with ids (literals get theirs): by id.
+            if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
                 return op switch
                 {
                     "=" => _s.Compare("=", sa, sb),
@@ -6157,7 +6173,8 @@ sealed class Proof(World world, int nativeWidth)
                 {
                     if (cargs.Any(a => a.Smt == "mixed"))
                         throw new Unsupported($"a span passed to {Short(callee.Def.Key)} that is one of two");
-                    var spans = cargs.Where(a => a.Span is not null).Select(a => a.Span).ToList();
+                    // (Strings aren't written: they may share.)
+                    var spans = cargs.Where(a => a.Span is { } sp && !_constantMem.ContainsKey(sp.Mem)).Select(a => a.Span).ToList();
                     for (int i = 0; i < spans.Count; i++)
                         for (int j = i + 1; j < spans.Count; j++)
                             if (spans[i].Mem == spans[j].Mem)
@@ -7328,7 +7345,7 @@ sealed class Proof(World world, int nativeWidth)
     // literal's, say) and short, char by char; otherwise a Boolean that says
     // only that equal texts have equal lengths, one string is equal to itself,
     // and (two strings with ids) asking again answers the same.
-    int _sameTexts;
+    int _sameTexts, _textDiffs;
     bool _strEq;
     // Equal texts have equal chars: said at each char read of a string with
     // an id, for each str_eq it is in (read or compared first, either way).
@@ -7365,6 +7382,7 @@ sealed class Proof(World world, int nativeWidth)
             return all;
         }
         Cond same;
+        bool asked = false;  // that pair asked before: said already
         if (x.Id is not null && y.Id is not null)
         {
             if (!_strEq)
@@ -7373,14 +7391,24 @@ sealed class Proof(World world, int nativeWidth)
             var (i, j) = string.CompareOrdinal(x.Id.Smt, y.Id.Smt) <= 0 ? (x.Id, y.Id) : (y.Id, x.Id);
             same = new($"(str_eq {i.Smt} {j.Smt})", null);
             _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");
-            if (_textPairs.Add((i.Smt, j.Smt)))
+            asked = !_textPairs.Add((i.Smt, j.Smt));
+            if (!asked)
                 foreach (var (id, at) in _charReads)
                     if (id == i.Smt || id == j.Smt)
                         SameChar(i.Smt, j.Smt, at);
         }
         else
             same = _s.FreshBool("same_text" + _sameTexts++);
+        if (asked)
+            return same;
         _s.Defs.Append($"(assert (=> {same.Smt} {sameLen.Smt}))\n");
+        // Different texts differ somewhere: in length, or at a char (a
+        // witness of its own), so a counterexample's two strings differ.
+        Val w = _s.Fresh("text_diff" + _textDiffs++, 32);
+        Val wAt = _s.Binary("bvmul", _s.Resize(w, 64, false), Smt.Const(2, 64));
+        Val dx = LoadMem(ImmutableDictionary<int, string>.Empty, new(x.Mem, _s.Binary("bvadd", x.Start, wAt)), 2);
+        Val dy = LoadMem(ImmutableDictionary<int, string>.Empty, new(y.Mem, _s.Binary("bvadd", y.Start, wAt)), 2);
+        _s.Defs.Append($"(assert (=> (not {same.Smt}) (or (not {sameLen.Smt}) (and (bvult {w.Smt} {x.Length.Smt}) (not (= {dx.Smt} {dy.Smt}))))))\n");
         return same;
     }
 
@@ -7867,6 +7895,12 @@ sealed class Proof(World world, int nativeWidth)
                 var g = System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(expr).Replace(@"\ ", @"\s+") + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
                 return g.Success ? g.Groups[1].Value : null;
             }
+            // z3 writes the index either way.
+            string Byte(int k)
+            {
+                var g = System.Text.RegularExpressions.Regex.Match(model, $@"\(\(str_byte\s+{System.Text.RegularExpressions.Regex.Escape(name)}\s+(?:\(_ bv{k} 64\)|#x{k:x16})\)\s+(#x[0-9a-f]+|#b[01]+)\)");
+                return g.Success ? g.Groups[1].Value : null;
+            }
             if (Value(name) is not { } idLit || Literal(idLit) is not BigInteger id)
                 continue;
             if (id.IsZero)
@@ -7879,8 +7913,8 @@ sealed class Proof(World world, int nativeWidth)
             var text = new StringBuilder();
             for (int k = 0; k < Math.Min((int)n, 16); k++)
             {
-                BigInteger lo = Value($"(str_byte {name} (_ bv{2 * k} 64))") is { } l && Literal(l) is BigInteger x ? x : 0;
-                BigInteger hi = Value($"(str_byte {name} (_ bv{2 * k + 1} 64))") is { } h && Literal(h) is BigInteger y ? y : 0;
+                BigInteger lo = Byte(2 * k) is { } l && Literal(l) is BigInteger x ? x : 0;
+                BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
                 char c = (char)(int)(lo | (hi << 8));
                 text.Append(c is >= ' ' and <= '~' and not '"' and not '\\' ? c.ToString() : $"\\u{(int)c:x4}");
             }

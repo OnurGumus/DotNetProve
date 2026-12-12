@@ -168,13 +168,13 @@ ok   EqSelf (nint 64): proved
 ok   Empty (nint 64): proved
 ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqLitWrong when s = "abc" (3 chars)
 ok   EqLitChar (nint 64): proved
-ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "\u0080\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0080\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   RefImpliesContent (nint 64): proved
-ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved
-ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0100\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870911 chars)
+ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0100\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870881 chars)
 ok   Sub (nint 64): proved
 ok   SubBad (nint 64): fails, as it must: takes a substring out of range at StringSpecs2::SubBad IL_0002 when s = "" (0 chars)
 ok   Pick (nint 64): proved
@@ -186,14 +186,14 @@ ok   NonNullField (nint 64): proved
 ok   MaybeNullField (nint 64): fails, as it must: reads the Length of null at StringSpecs2::MaybeNullField IL_0006 when x = { Name = string #1, Note = null }
 ok   NullArg (nint 64): fails, as it must: reads the Length of null at StringSpecs2::NullArg IL_0001 when s = null
 ok   StoreThenEq (nint 64): proved
-ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   StoreMade (nint 64): proved
 ok   StoreShort (nint 64): proved
 ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "" (0 chars)
-       returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (532676577 chars)
+       returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (16777184 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
-ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u1000\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u1000\u0880\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   Greet (nint 64): proved
 ok   UsesGreet (nint 64): proved (with the contracts of StringResults::Greet)
 ok   Find (nint 64): proved
@@ -206,6 +206,11 @@ ok   AfterJoin (nint 64): proved
 ok   StoreAfterJoin (nint 64): proved
 ok   RefAfterJoin (nint 64): proved
 ok   ThroughSubstring (nint 64): proved
+ok   Interned (nint 64): proved
+ok   PickedLiteral (nint 64): proved
+ok   GuestVersion (nint 64): proved
+ok   Fill (nint 64): proved
+ok   SameStringTwice (nint 64): proved (with the contracts of StringReview2::Fill)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved
