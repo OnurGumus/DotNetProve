@@ -302,7 +302,8 @@ and a spec needs no `Prove.Assume(x is not null)`:
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
-- a field typed `Interval` is read as non-null, and a store of what may be null into it fails
+- a field typed `Interval` (or `string`, in a class) is read as non-null (until a call writes its
+  object and the prover no longer knows it: then it may be null), and a store of what may be null into it fails
   (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
   doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
   stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
@@ -481,7 +482,35 @@ case, a struct case boxed. On a target framework without the union and `closed` 
 them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
 `<LangVersion>preview</LangVersion>`.
 
-It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
+Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
+`==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
+`Substring`, and F#'s `String.length`.
+
+- Two strings compare char by char when one has a known length of at most 64 (a literal, say).
+- Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
+  stored) are equal exactly when their texts are: equal ones have the same length and chars,
+  equality is symmetric and transitive, and unequal ones differ somewhere. Two strings made by `+`
+  or `Substring` that were never stored compare only by length, so a spec that needs more about them
+  fails rather than proves.
+- `Substring` and `Concat` give a new string, but where the code shows the result is the whole
+  string (`s.Substring(0)`) or empty: then .NET's (`s` itself, or `""`), as .NET does. `s.Substring(k)`
+  with `k` 0 at run time is a new string here, though .NET returns `s` (false failures only).
+- A made string stored in a field keeps its length, and its text only when its length is a known
+  constant of at most 64 (one made of literals, not `s + "!"`).
+- A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
+  used after it (skipped); one that meets another made string of the same memory is a new string
+  when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
+  strings at its index is skipped.
+- Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
+  literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
+- A literal longer than 256 chars is known by its first 256 when compared with or joined to a string
+  of unknown length (its text past them is any: false failures only).
+- A string is at most .NET's longest (0x3FFFFFDF chars). A `+` that may go past it fails
+  (`makes a string longer than .NET allows`), as `new T[n]` with `n` too big does: bound the lengths
+  with a Requires or `Prove.Assume`.
+- Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
+
+It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
