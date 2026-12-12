@@ -307,8 +307,8 @@ Two things change once a class has an invariant:
 A callback can change an object long after its creator returns. The prover checks
 the receiver on return from a lambda that captures only `this`. It also checks
 C# and F# closures that capture one object with an invariant and simple integral
-values. If a callback may write through a captured holder, has more complex
-captures, or uses an iterator or async state machine, the prover reports the
+values. If a callback may write through a captured holder or array, has more
+complex captures, or uses an iterator or async state machine, the prover reports the
 unsupported writer as skipped. Proofs that rely on the affected invariant stay
 unproved, including when selected with `--only`.
 

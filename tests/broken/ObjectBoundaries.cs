@@ -80,3 +80,26 @@ public sealed class MixedCounter
         () => c._n = other == null ? 0 : -1;
     [Prove] public static bool MixedValid(MixedCounter c) => c._n >= 0;
 }
+
+// Neither the array type nor the open holder's field declares the invariant.
+public sealed class ArrayCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public static Action Change(ArrayCounter[] items) => () => items[0]._n = -1;
+    [Prove] public static bool ArrayValid(ArrayCounter c) => c._n >= 0;
+}
+
+public sealed class Holder<T>(T item)
+{
+    public T Item = item;
+}
+
+public sealed class GenericCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public static Action Change(Holder<GenericCounter> box) => () => box.Item._n = -1;
+    public static Action ChangeGrid(Holder<GenericCounter[,]> box) => () => box.Item[0, 0]._n = -1;
+    [Prove] public static bool GenericValid(GenericCounter c) => c._n >= 0;
+}

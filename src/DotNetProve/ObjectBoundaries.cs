@@ -68,6 +68,17 @@ sealed partial class Proof
         while (pending.TryPop(out var node))
         {
             var (type, depth) = node;
+            // Array elements and closed type arguments can be the only
+            // evidence of a target. The open holder's field may just be !0.
+            // Follow them even when the container is in another assembly.
+            if (type.EndsWith(']') && type.LastIndexOf('[') is >= 0 and int bracket)
+            {
+                pending.Push((type[..bracket], depth + 1));
+                continue;
+            }
+            if (type.EndsWith('>') && World.GenericArgsAt(type) is >= 0 and int lt)
+                foreach (string arg in World.SplitArgs(type[(lt + 1)..^1]))
+                    pending.Push((arg, depth + 1));
             if (!world.Types.TryGetValue(OpenName(type), out var def) || def is not var (dm, th)) continue;
             // Keep looking at sibling fields after a bad declaration. A
             // skipped writer still invalidates proofs of the other targets.

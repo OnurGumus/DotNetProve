@@ -973,8 +973,8 @@ sealed class World
         int depth = 0, start = 0;
         for (int i = 0; i < list.Length; i++)
         {
-            if (list[i] == '<') depth++;
-            else if (list[i] == '>') depth--;
+            if (list[i] is '<' or '[') depth++;
+            else if (list[i] is '>' or ']') depth--;
             else if (list[i] == ',' && depth == 0) { parts.Add(list[start..i]); start = i + 1; }
         }
         parts.Add(list[start..]);

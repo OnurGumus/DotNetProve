@@ -24,3 +24,5 @@ check_dependency AfterResume 'skipped: a state machine that may change captured 
 check_dependency DirectValid 'breaks the invariant of DirectCounter'
 check_dependency HeldValid 'skipped: a complex closure that may change an object with an invariant'
 check_dependency MixedValid 'skipped: a complex closure that may change an object with an invariant'
+check_dependency ArrayValid 'skipped: a complex closure that may change an object with an invariant'
+check_dependency GenericValid 'skipped: a complex closure that may change an object with an invariant'

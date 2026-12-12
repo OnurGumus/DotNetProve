@@ -29,6 +29,10 @@ FAIL .ctor (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: a
 FAIL Change (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
 FAIL MixedValid (nint 64): relies on the object checks in MixedCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
 ok   .ctor (nint 64): proved
+FAIL ArrayValid (nint 64): relies on the object checks in ArrayCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL GenericValid (nint 64): relies on the object checks in GenericCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
 ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
@@ -92,6 +96,9 @@ FAIL MoveNext (nint 64): skipped: a state machine that may change captured Itera
 FAIL .ctor (nint 64): relies on the object checks in HeldCounter/<>c__DisplayClass3_0::<Change>b__0, which is not proved
 FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
 FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <ChangeGrid>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
