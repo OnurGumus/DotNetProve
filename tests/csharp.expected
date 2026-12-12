@@ -172,6 +172,7 @@ ok   RowReplacement (nint 64): proved
 ok   SharedOrder (nint 64): proved
 ok   MutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
 ok   InputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   SharedInputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array (when second is first)
 ok   EqualFieldsAreNotIdentity (nint 64): skipped, as it must: comparing array elements by object identity
 ok   MutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
 ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::EmptyBatch IL_0007

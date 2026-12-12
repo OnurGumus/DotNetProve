@@ -111,6 +111,17 @@ public static class BusinessArrays
         return batch[0].Amount == before;
     }
 
+#nullable enable
+    [ProveFails("skipped: a write to an object that may appear in an array")]
+    static bool SharedInputAlias(Payment[] first, Payment[] second, Payment payment)
+    {
+        if (first != second || first.Length == 0 || first[0] == null) return true;
+        int before = first[0].Amount;
+        payment.Amount++;
+        return second[0].Amount == before;
+    }
+#nullable restore
+
     [ProveFails("skipped: comparing array elements by object identity")]
     static bool EqualFieldsAreNotIdentity(Payment[] batch)
     {

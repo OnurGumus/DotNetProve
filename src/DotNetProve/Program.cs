@@ -1615,7 +1615,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(first + "_mem"));
                     blockRegion[b] = shared = (_regions.Count - 1, size, ownerLen, ownerNull);
                     if (ownerIndex >= 0)
+                    {
+                        _inputArrays.Add(shared.Region);
                         _spanInputs.Add((inNames[ownerIndex], slots[ownerIndex].ElemBytes, first + "_mem", null));
+                    }
                 }
                 if (slot.Type == "array")
                 {
