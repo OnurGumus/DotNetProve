@@ -19,6 +19,10 @@ ok   atLeastTwo (nint 64): proved
 ok   mapHalf (nint 64): proved
 ok   mapSingle (nint 64): proved
 ok   mapDouble (nint 64): proved
+ok   added (nint 64): proved
+ok   pastEnd (nint 64): fails, as it must: indexes a list out of range at Lists::pastEnd IL_0007 when l = { Count = 1073741792 }
+ok   countNonNeg (nint 64): proved
+ok   Deposit (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   mayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFields::mayBeNull IL_0006 when b = { Maybe = null }, array #1 = 0 items []
 ok   nullChecked (nint 64): proved

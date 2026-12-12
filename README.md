@@ -819,6 +819,24 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
   the identity of a possibly shared empty array are skipped.
 - `stackalloc` isn't modelled (#2).
 
+For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
+empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
+`RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
+either reference changes what both observe and must respect `Prove.Modifies`.
+
+- Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
+  list, use a guard or a precondition that leaves room for another element.
+- `Contains` and `IndexOf` support integral elements. The search is exact for a known
+  count of at most 64. Otherwise a reported index must hold the element, but the
+  prover may miss a match or report a later one.
+- An input list may share its backing array with a shallow copy or with an array retained
+  by a custom collection during construction. The prover skips element accesses when
+  other list or array inputs or fields of the same element width could share that storage.
+  It also skips writes when a span input could view list storage, even through a union.
+- The prover skips list reads in object invariants because an alias can change the
+  list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
+  and classes derived from `List<T>`.
+
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`.
@@ -934,7 +952,7 @@ unsupported. See the [C#](tests/csharp/Collections.cs) and [F#](tests/fsharp/Col
 
 ### Other limits
 
-It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, other unsupported
+It **skips** a spec that reaches other members of `String`, unsupported collections, other unsupported
 generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
