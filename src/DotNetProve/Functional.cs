@@ -391,7 +391,7 @@ sealed partial class Proof
             Slot element = FunctionalScalar(type);
             if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
                 throw new Unsupported("a predicate over an unknown sequence");
-            SpanV elements = ListElements(st, at.Mem, element.Bits / 8);
+            SpanV elements = ListElements(st, at.Mem, element.Bits / 8, n == 1 ? "get_Count" : MethodName(c.Key));
             list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
         }
         else throw new Unsupported("a predicate over an unknown list");

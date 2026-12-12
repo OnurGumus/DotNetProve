@@ -36,4 +36,13 @@ public static class ListPredicates
         var xs = new List<int> { 11 };
         return !xs.Any(v => { Prove.UpTo(v, 10); return true; });
     }
+
+    [ProveFails("skipped: a list may share its backing array")]
+    static bool SharedPredicate(List<int> xs, int[] a)
+    {
+        Prove.Assume(xs != null && a != null && a.Length > 0);
+        bool before = xs.All(v => v == 1);
+        a[0] = 2;
+        return !before || xs.All(v => v == 1);
+    }
 }

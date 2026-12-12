@@ -189,10 +189,20 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
-ok   Deposit (nint 64): proved
-ok   Last (nint 64): proved
-ok   First (nint 64): fails, as it must: indexes a list out of range at Ledger::First IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
+ok   LedgerDeposit (nint 64): proved
+ok   LedgerLast (nint 64): proved
+ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
 ok   .ctor (nint 64): proved
+ok   ListViaUnion (nint 64): skipped, as it must: a span may share a list's backing array
+ok   RetainedBackingArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   RetainedEnumArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   RetainedHalfArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   ShallowListClone (nint 64): skipped, as it must: a list may share its backing array with another list
+ok   WrapHolder (nint 64): proved
+ok   NestedListCount (nint 64): fails, as it must: returns false at ListSpecs::NestedListCount when xs = { Count = 64 }, scratch = 0 items []
+ok   WrapList (nint 64): proved
+ok   WrappedListCount (nint 64): fails, as it must: returns false at ListSpecs::WrappedListCount when scratch = 0 items []
+ok   NeverTagged (nint 64): skipped, as it must: a type test (TaggedList) of in_xs, which may be of a type derived from List`1<Int32>
 ok   CountNonNeg (nint 64): proved
 ok   AddThenRead (nint 64): proved
 ok   AddToInput (nint 64): proved
@@ -210,9 +220,11 @@ ok   Cleared (nint 64): proved
 ok   Finds (nint 64): proved
 ok   FindsFirst (nint 64): fails, as it must: returns false at ListSpecs::FindsFirst
 ok   FoundHolds (nint 64): proved
-ok   ToArrayCopies (nint 64): proved
+ok   EmptyListsDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   ListNaN (nint 64): fails, as it must: returns false at ListSpecs::ListNaN
+ok   ListToArrayCopies (nint 64): proved
 ok   TwoLists (nint 64): fails, as it must: returns false at ListSpecs::TwoLists when a = { Count = 992 } (when b is a)
-ok   LedgerDeposits (nint 64): proved (with the contracts of Ledger::Deposit)
+ok   LedgerDeposits (nint 64): proved (with the contracts of Ledger::LedgerDeposit)
 ok   TagKept (nint 64): skipped, as it must: TaggedList, a class derived from List<T>
 ok   ClearFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::ClearFramedList IL_000b when l = { Count = 1073741792 }, a = 0 items []
 ok   SetFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::SetFramedList IL_001c when l = { Count = 1073741824 }, a = 0 items []
@@ -451,6 +463,7 @@ ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredica
 ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
+ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved

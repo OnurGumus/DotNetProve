@@ -829,6 +829,10 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the
   prover may miss a match or report a later one.
+- An input list may share its backing array with a shallow copy or with an array retained
+  by a custom collection during construction. The prover skips element accesses when
+  other list or array inputs or fields of the same element width could share that storage.
+  It also skips writes when a span input could view list storage, even through a union.
 - The prover skips list reads in object invariants because an alias can change the
   list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.

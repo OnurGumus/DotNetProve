@@ -14,7 +14,7 @@ public sealed class Ledger
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Balance >= 0);
 
-    public void Deposit(long amount)
+    public void LedgerDeposit(long amount)
     {
         Contract.Requires(amount > 0 && amount <= long.MaxValue - Balance);
         Contract.Requires(Entries < 1000);
@@ -23,7 +23,7 @@ public sealed class Ledger
         _history.Add(amount);
     }
 
-    public long Last()
+    public long LedgerLast()
     {
         Contract.Requires(Entries > 0);
         return _history[_history.Count - 1];
@@ -31,11 +31,86 @@ public sealed class Ledger
 
     // No check that there is one.
     [ProveFails("indexes a list out of range")]
-    public long First() => _history[0];
+    public long LedgerFirst() => _history[0];
 }
+
+sealed class NestedListWrapper { public ListWrapper Inner = null!; }
+sealed class ListWrapper { public List<int> Items = null!; }
+
+sealed class NoList { }
+union OptionalListHolder(ListWrapper, NoList);
 
 public static class ListSpecs
 {
+    [ProveFails("skipped: a span may share a list's backing array")]
+    static bool ListViaUnion(OptionalListHolder item, Span<int> s)
+    {
+        if (s.Length == 0 || item.Value is not ListWrapper h || h.Items.Count == 0) return true;
+        int old = s[0];
+        h.Items[0] = 1;
+        return old == s[0];
+    }
+
+    [ProveFails("skipped: a list may share its backing array")]
+    static bool RetainedBackingArray(List<int> xs, int[] a)
+    {
+        if (xs.Count == 0 || a.Length == 0) return true;
+        int old = a[0];
+        xs[0] = 1;
+        return a[0] == old;
+    }
+
+    [ProveFails("skipped: a list may share its backing array")]
+    static bool RetainedEnumArray(List<DayOfWeek> xs, int[] a)
+    {
+        if (xs.Count == 0 || a.Length == 0) return true;
+        int old = a[0];
+        xs[0] = DayOfWeek.Tuesday;
+        return a[0] == old;
+    }
+
+    [ProveFails("skipped: a list may share its backing array")]
+    static bool RetainedHalfArray(List<Half> xs, Half[] a, Half x)
+    {
+        if (xs.Count == 0 || a.Length == 0) return true;
+        bool old = Half.IsNaN(a[0]);
+        xs[0] = x;
+        return Half.IsNaN(a[0]) == old;
+    }
+
+    [ProveFails("skipped: a list may share its backing array")]
+    static bool ShallowListClone(List<int> xs, List<int> ys)
+    {
+        if (xs == ys || xs.Count == 0 || ys.Count == 0) return true;
+        int old = ys[0];
+        xs[0] = 1;
+        return ys[0] == old;
+    }
+
+    static NestedListWrapper WrapHolder(ListWrapper h, int[] scratch)
+    {
+        Prove.Modifies(scratch, 0, 0);
+        Contract.Ensures(Contract.Result<NestedListWrapper>().Inner == h);
+        return new NestedListWrapper { Inner = h };
+    }
+
+    [ProveFails("returns false")]
+    static bool NestedListCount(List<int> xs, int[] scratch) =>
+        WrapHolder(new ListWrapper { Items = xs }, scratch).Inner.Items.Count == 99;
+
+    static ListWrapper WrapList(List<int> items, int[] scratch)
+    {
+        Prove.Modifies(scratch, 0, 0);
+        Contract.Ensures(Contract.Result<ListWrapper>().Items == items);
+        return new ListWrapper { Items = items };
+    }
+
+    [ProveFails("returns false")]
+    static bool WrappedListCount(int[] scratch) => WrapList(new List<int>(), scratch).Items.Count == 99;
+
+    [ProveFails("skipped: a type test")]
+    static bool NeverTagged(List<int> xs) => xs is not TaggedList;
+
     [Prove] static bool CountNonNeg(List<int> l) => l.Count >= 0;
     [Prove] static bool AddThenRead()
     {
@@ -90,7 +165,15 @@ public static class ListSpecs
         return l.IndexOf(6) == 1;
     }
     [Prove] static bool FoundHolds(List<int> l) { int i = l.IndexOf(9); return i == -1 || l[i] == 9; }
-    [Prove] static bool ToArrayCopies(List<int> l)
+    [ProveFails("skipped: a possibly shared empty array")]
+    static bool EmptyListsDiffer() => new List<int>().ToArray() != new List<int>().ToArray();
+
+    [ProveFails("returns false")] static bool ListNaN()
+    {
+        var xs = new List<double> { double.NaN };
+        return xs[0] == xs[0];
+    }
+    [Prove] static bool ListToArrayCopies(List<int> l)
     {
         Prove.Assume(l.Count > 0);
         int[] a = l.ToArray();
@@ -108,7 +191,7 @@ public static class ListSpecs
     [Prove] static bool LedgerDeposits(Ledger g)
     {
         if (g.Entries >= 1000 || g.Balance > 100) return true;
-        g.Deposit(5);
+        g.LedgerDeposit(5);
         return g.Balance > 0;
     }
 }
