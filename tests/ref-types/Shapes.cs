@@ -13,4 +13,5 @@ public abstract class Shape
 
 #if !REFERENCE_ASSEMBLY
 internal sealed class Circle : Shape { }
+internal sealed class HiddenItem : Item { }
 #endif

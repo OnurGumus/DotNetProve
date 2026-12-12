@@ -2545,6 +2545,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 _ => null,
             }) == "System.Runtime.CompilerServices.InternalsVisibleToAttribute");
 
+    static bool ReferenceAssembly(Module m)
+        => m.R.IsAssembly && m.Has(m.R.GetAssemblyDefinition().GetCustomAttributes(), "System.Runtime.CompilerServices.ReferenceAssemblyAttribute");
+
     bool FriendsRead(Module m)
     {
         if (_friendsRead.TryGetValue(m, out bool known))
@@ -2571,6 +2574,8 @@ sealed partial class Proof(World world, int nativeWidth)
             string key = parts.Skip(1).Select(p => p.Trim()).FirstOrDefault(p => p.StartsWith("PublicKey=", StringComparison.OrdinalIgnoreCase))?["PublicKey=".Length..];
             if (!world.Modules.Any(x => x.R.IsAssembly && x.R.GetAssemblyDefinition() is var ad
                     && string.Equals(x.R.GetString(ad.Name), friend, StringComparison.OrdinalIgnoreCase)
+                    // Its internal subclasses may be missing from a reference assembly.
+                    && !ReferenceAssembly(x)
                     && (key is null || string.Equals(Convert.ToHexString(x.R.GetBlobBytes(ad.PublicKey)), key, StringComparison.OrdinalIgnoreCase))))
                 all = false;
         }
@@ -2582,8 +2587,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // A reference assembly's types are stripped of what derives from
         // them inside it (internal classes); a COM interface is any object
         // the COM runtime casts to it.
-        if (m.R.IsAssembly && m.Has(m.R.GetAssemblyDefinition().GetCustomAttributes(), "System.Runtime.CompilerServices.ReferenceAssemblyAttribute")
-            || (td.Attributes & TypeAttributes.Import) != 0)
+        if (ReferenceAssembly(m) || (td.Attributes & TypeAttributes.Import) != 0)
             return false;
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.

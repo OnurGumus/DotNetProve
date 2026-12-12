@@ -4,4 +4,7 @@
     <ProduceOnlyReferenceAssembly>true</ProduceOnlyReferenceAssembly>
     <DefineConstants>$(DefineConstants);REFERENCE_ASSEMBLY</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ref-base/RefBase.csproj" />
+  </ItemGroup>
 </Project>
