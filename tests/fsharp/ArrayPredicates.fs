@@ -1,0 +1,51 @@
+module ArrayPredicates
+
+open System.Diagnostics.Contracts
+
+[<Prove>]
+let validAmounts (amounts: int[]) =
+    (amounts |> Array.forall (fun x -> x >= 0)) = not (amounts |> Array.exists (fun x -> x < 0))
+
+[<Prove>]
+let withinLimit (amounts: int[]) (limit: int) (i: int) =
+    Prove.Assume(i >= 0 && i < amounts.Length)
+    not (Array.forall (fun x -> x <= limit) amounts) || amounts.[i] <= limit
+
+[<Prove>]
+let overLimit (amounts: int64[]) (limit: int64) (i: int) =
+    Prove.Assume(i >= 0 && i < amounts.Length && amounts.[i] > limit)
+    amounts |> Array.exists (fun x -> x > limit)
+
+[<Prove>]
+let emptyOrder (amounts: int[]) =
+    Prove.Assume(amounts.Length = 0)
+    Array.forall (fun _ -> false) amounts && not (Array.exists (fun _ -> true) amounts)
+
+[<Prove>]
+let stopEarly (a: int[]) =
+    Prove.Assume(a.Length > 0 && a.[0] = 1)
+    Array.exists (fun x -> 1 / x = 1) a && not (Array.forall (fun x -> 1 / x <> 1) a)
+
+[<ProveFails("returns false")>]
+let oneValidLineIsEnough () =
+    let a = Array.zeroCreate<int> 2
+    a.[1] <- -1
+    not (Array.exists (fun x -> x >= 0) a) || Array.forall (fun x -> x >= 0) a
+
+let firstAmount (amounts: int[]) =
+    Contract.Requires(amounts.Length > 0)
+    Contract.Requires(Array.forall (fun x -> x >= 0) amounts)
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    amounts.[0]
+
+[<Prove>]
+let creditLimit (amounts: decimal[]) (limit: decimal) =
+    Prove.Assume(amounts.Length > 0 && amounts.[0] > limit)
+    Array.exists (fun x -> x > limit) amounts
+
+// An order containing just one excessive line must fail the universal check.
+[<ProveFails("returns false")>]
+let ignoreLastLine () =
+    let amounts = Array.zeroCreate<int> 3
+    amounts.[2] <- 11
+    Array.forall (fun x -> x <= 10) amounts
