@@ -96,3 +96,24 @@ let stringMap (k:string) (v:string) =
 [<Prove>]
 let atLeastTwo (s:Set<int>) x y =
     x = y || not (s.Contains x && s.Contains y) || s.Count >= 2
+
+open System
+
+// The inputs range over all bit patterns, including NaNs and both zeros.
+[<Prove>]
+let mapHalf (k:int) (x:Half) =
+    let m = Map.add k x Map.empty
+    let y = m.[k]
+    x.Equals(y) && Half.IsNegative x = Half.IsNegative y
+
+[<Prove>]
+let mapSingle (k:int) (x:float32) =
+    let m = Map.add k x Map.empty
+    let y = m.[k]
+    x.Equals(y) && Single.IsNegative x = Single.IsNegative y
+
+[<Prove>]
+let mapDouble (k:int) (x:float) =
+    let m = Map.add k x Map.empty
+    let y = m.[k]
+    x.Equals(y) && Double.IsNegative x = Double.IsNegative y

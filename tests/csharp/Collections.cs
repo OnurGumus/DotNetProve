@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 
@@ -187,5 +188,46 @@ public static class CollectionChecks
     {
         Prove.Assume(s != null);
         return s.Count == (s.Contains(true) ? 1 : 0) + (s.Contains(false) ? 1 : 0);
+    }
+
+    [Prove]
+    static bool BranchKeys(bool left, string x, string y)
+    {
+        Prove.Assume(x != null && y != null);
+        var d = new Dictionary<string, int>();
+        if (left) d[x] = 1;
+        else d[y] = 2;
+
+        bool same = x == y;
+        if (d.Count != 1 || d.ContainsKey(x) != (left || same) || d.ContainsKey(y) != (!left || same))
+            return false;
+        if (d[left ? x : y] != (left ? 1 : 2)) return false;
+        d[x] = 3;
+        return d.Count == (left || same ? 1 : 2) && d[x] == 3 && (left || d[y] == (same ? 3 : 2));
+    }
+
+    // Equals accepts a NaN round trip. The sign check distinguishes the two zeros.
+    [Prove]
+    static bool HalfValue(int k, Half x)
+    {
+        var d = new Dictionary<int, Half> { [k] = x };
+        var y = d[k];
+        return x.Equals(y) && Half.IsNegative(x) == Half.IsNegative(y);
+    }
+
+    [Prove]
+    static bool SingleValue(int k, float x)
+    {
+        var d = new Dictionary<int, float> { [k] = x };
+        var y = d[k];
+        return x.Equals(y) && float.IsNegative(x) == float.IsNegative(y);
+    }
+
+    [Prove]
+    static bool DoubleValue(int k, double x)
+    {
+        var d = new Dictionary<int, double> { [k] = x };
+        var y = d[k];
+        return x.Equals(y) && double.IsNegative(x) == double.IsNegative(y);
     }
 }
