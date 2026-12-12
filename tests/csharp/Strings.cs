@@ -144,3 +144,16 @@ public static class StringReview3
     // A literal longer than 64 chars: equal strings have equal chars too.
     [Prove] static bool LongLiteral(string s) => s != "a123456789012345678901234567890123456789012345678901234567890123456789" || s[0] == 'a';
 }
+
+public static class StringReview4
+{
+    // A string read in a ForAll's lambda, not at its index: kept.
+    [Prove] static bool NameInForAll(Named x, int n) => n < 0 || n > x.Name.Length || Contract.ForAll(0, n, i => x.Name.Length > i);
+    // Chars at the lambda's index: skipped, and the reason says so.
+    [ProveFails("skipped: a Contract.ForAll whose lambda reads or compares strings at its index")]
+    static bool AllEq(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
+    // A literal meets null where paths join: still the literal.
+    [Prove] static bool LiteralOrNull(bool c) { string? s = c ? "x" : null; return (object?)s == (object)"x" || !c; }
+    // One made string stored twice: one string.
+    [Prove] static bool StoredTwice(Named x, Named y, string s) { string t = s + "!"; x.Note = t; y.Note = t; return (object?)x.Note == (object?)y.Note; }
+}

@@ -1085,7 +1085,7 @@ sealed class Smt
         }
         // Strings of different memory (one an input's, one a literal), or a
         // string and null: the string of either's id.
-        if ((a.Span?.Id is not null || b.Span?.Id is not null || a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 })
+        if ((a.Span?.Id is not null || b.Span?.Id is not null || (a.Span is { ElemBytes: 2 } || a.IsNullLiteral) && (b.Span is { ElemBytes: 2 } || b.IsNullLiteral))
             && (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem)
             && StringId?.Invoke(a) is { } sa && StringId(b) is { } sb)
             return StringOf(Ite(c, sa, sb));
@@ -2730,10 +2730,11 @@ sealed class Proof(World world, int nativeWidth)
             return known;
         StringFns();
         Val len = _s.Name($"(str_len {id.Smt})", 32);
-        _s.Defs.Append($"(assert (bvule {len.Smt} (_ bv{MaxStringLength} 32)))\n");
+        // (Written with str_len itself: a fact of every string, see OverIndex.)
+        _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{MaxStringLength} 32)))\n");
         Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const(2, 64));
         if (nativeWidth < 64)
-            _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
+            _s.Defs.Append($"(assert (bvult (bvmul ((_ zero_extend 32) (str_len {id.Smt})) (_ bv2 64)) (_ bv{1UL << nativeWidth} 64)))\n");
         _regions.Add(new($"string {id.Smt}", size));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
@@ -2775,25 +2776,27 @@ sealed class Proof(World world, int nativeWidth)
     // Substring) gets an id of its own: its length, and its chars when there
     // are few (its text is otherwise any, read back); said only on the path
     // that stores it (what it is made of may be anything on another).
-    int _madeIds;
+    readonly Dictionary<SpanV, (Val Id, string Facts)> _madeIds = new();
     Val StringIdToStore(Val v, Cond path)
     {
         if (StringIdOf(v) is { } known)
             return known;
         if (v.Span is not { ElemBytes: 2 } sp || !_constantMem.ContainsKey(sp.Mem))
             throw new Unsupported(v.Smt == "mixed" ? "a string field set to one of two strings" : "a string field set to something not a string");
-        Val id;
+        // (One string stored twice is one id; its facts said on each path.)
+        if (!_madeIds.TryGetValue(sp, out var made))
         {
             StringFns();
-            id = _s.Fresh("strmade" + _madeIds++, 32);
+            Val id = _s.Fresh("strmade" + _madeIds.Count, 32);
             var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) {sp.Length.Smt})");
             if (sp.Length.K is ulong n && n <= 64)
                 for (ulong k = 0; k < 2 * n; k++)
                     facts.Append($" (= (str_byte {id.Smt} (_ bv{k} 64)) {LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1).Smt})");
-            _s.Defs.Append($"(assert (=> {path.Smt} (and {facts})))\n");
+            _madeIds[sp] = made = (id, facts.ToString());
         }
+        _s.Defs.Append($"(assert (=> {path.Smt} (and {made.Facts})))\n");
         Cond isNull = Smt.NullOf(v);
-        return isNull.K == false ? id : _s.Ite(isNull, Smt.Const(0, 32), id);
+        return isNull.K == false ? made.Id : _s.Ite(isNull, Smt.Const(0, 32), made.Id);
     }
 
     string _zeroMem;
@@ -4539,8 +4542,8 @@ sealed class Proof(World world, int nativeWidth)
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = callee.Def is null
-                            || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1));
+                        writes = !ModelledStringMember(callee.Key) && (callee.Def is null
+                            || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1)));
                         continue;
                     }
                     case ILOpCode.Call or ILOpCode.Newobj:
@@ -4556,7 +4559,8 @@ sealed class Proof(World world, int nativeWidth)
                             continue;
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
-                            || callee.Key.StartsWith("Prove::", StringComparison.Ordinal))
+                            || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
+                            || ModelledStringMember(callee.Key))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -4798,6 +4802,8 @@ sealed class Proof(World world, int nativeWidth)
                     case ILOpCode.Callvirt:
                     {
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        if (ModelledStringMember(callee.Key))
+                            continue;
                         // One an override may replace runs code whose
                         // object's fields the caller can't see: no.
                         only = callee.Def is not null && !Overridable(callee.Def) && ReachesOnlyArguments(callee.Def, depth + 1)
@@ -4814,7 +4820,8 @@ sealed class Proof(World world, int nativeWidth)
                         if ((callee.Key.StartsWith(ContractType, StringComparison.Ordinal) || callee.Key.StartsWith("Prove::", StringComparison.Ordinal))
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
-                            || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true))
+                            || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
+                            || ModelledStringMember(callee.Key))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
                         continue;
@@ -5049,7 +5056,15 @@ sealed class Proof(World world, int nativeWidth)
                 // A value made in the body (a contracted call's result, its
                 // memory after) is one per index, not one for all: only a
                 // nested quantifier's own variable may be declared here.
-                if (!System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
+                // Facts of strings (a bound, a literal's text, what equal
+                // texts share) are true of any index: kept, unless they
+                // depend on it.
+                bool stringFact = line.StartsWith("(declare-fun str_", StringComparison.Ordinal)
+                    || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff|same_text)\d+ ")
+                    || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_eq|same_text\d+|text_diff\d+)\b");
+                if (stringFact && Mentions(line))
+                    throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
+                if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
                     throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + "): a call with a contract in its lambda?");
                 continue;
             }
@@ -7246,6 +7261,16 @@ sealed class Proof(World world, int nativeWidth)
             return UnsafeMember(callee, name, methodArgs, st, f, pc);
         return false;
     }
+
+    // The members of String (and F#'s String.length) the prover models:
+    // they write no memory and reach none but their strings'.
+    static bool ModelledStringMember(string key) => key is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
+        or "System.String::IsNullOrEmpty(String)Boolean" or "System.String::op_Equality(String,String)Boolean"
+        or "System.String::op_Inequality(String,String)Boolean" or "System.String::Equals(String,String)Boolean"
+        or "System.String::Equals(String)Boolean" or "System.String::Concat(String,String)String"
+        or "System.String::Concat(String,String,String)String" or "System.String::Concat(String,String,String,String)String"
+        or "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String"
+        or "Microsoft.FSharp.Core.StringModule::Length(String)Int32";
 
     // String's members, as .NET documents them (ordinal comparisons; Concat
     // takes null as empty).

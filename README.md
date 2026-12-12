@@ -302,7 +302,7 @@ and a spec needs no `Prove.Assume(x is not null)`:
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
-- a field typed `Interval` is read as non-null, and a store of what may be null into it fails
+- a field typed `Interval` (or `string`) is read as non-null, and a store of what may be null into it fails
   (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
   doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
   stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
@@ -487,9 +487,9 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
 at most 64 (a literal, say). Otherwise the prover knows only that equal strings have the same length
 and the same char at each index the spec reads of either (directly or through `Substring`), so a spec that needs more about two unknown strings
 fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
-and its text only if it is 64 chars or fewer. A string made by `+` or `Substring` that meets another where two paths
+and its text only when its length is a known constant of at most 64 (`"ab" + "c"`, not `s + "!"`). A string made by `+` or `Substring` that meets another where two paths
 join (`c ? a + b : "x"`) can't be used after it (skipped). Other members of `String` (`StartsWith`, `IndexOf`,
-`Format`, interpolation) are skipped. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
+`Format`, interpolation) are skipped, and so is a `Contract.ForAll` whose lambda reads or compares strings at its index. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
 a proof covers only the paths where `Concat` stays within that, not the ones where it would throw
 `OutOfMemoryException`.
 
