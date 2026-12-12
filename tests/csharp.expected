@@ -72,6 +72,7 @@ ok   ApartMany (nint 64): skipped, as it must: two array arguments, that may be 
 ok   ObjField5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object
 ok   RefEq5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object
 ok   Arr5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
+ok   ObjVsField (nint 64): skipped, as it must: comparing an array with a reference of type IntBuffer (when o is b)
 ok   ArrIn1 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
 ok   ObjField4 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object (when b is a, c is a, d is a)
 ok   First (nint 64): proved

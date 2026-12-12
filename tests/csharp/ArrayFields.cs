@@ -357,6 +357,8 @@ public static class ArraysAsObjects
         => h == null || a == null || !(ReferenceEquals(h.O, a) && ReferenceEquals(h.O, b));
     [ProveFails("skipped: comparing an array with a reference")] static bool Arr5(int[] a, int[] b, int[] c, int[] d, int[] e, ArrHolder h)
         => h == null || a == null || !(h.A == (Array)a && h.A == (Array)b);
+    [ProveFails("skipped: comparing an array with a reference|skipped: comparing an array, span or a reference")] static bool ObjVsField(IntBuffer b, object o)
+        => b.Data.Length == 0 || o != b.Data;
     [ProveFails("skipped: comparing an array with a reference")] static bool ArrIn1(int[] a, Array o) => a == null || o != (Array)a;
     [ProveFails("skipped: comparing an array with a reference|returns false")] static bool ObjField4(int[] a, int[] b, int[] c, int[] d, ObjHolder h)
         => h == null || a == null || !(h.O == (object)a && h.O == (object)b);
