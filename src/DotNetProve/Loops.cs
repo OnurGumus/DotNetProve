@@ -48,7 +48,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    List<Instruction> Instructions(Frame f, bool annotated)
+    List<Instruction> Instructions(Frame f, bool annotated, bool scanOnly = false)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -58,6 +58,16 @@ sealed partial class Proof
             int at = il.Offset, op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
+            // A capture scan needs every instruction, but no control-flow
+            // edges. A loop or tail-call analysis still needs all targets.
+            if (code == ILOpCode.Switch && scanOnly)
+            {
+                uint count = il.RemainingBytes >= 4 ? il.ReadUInt32() : uint.MaxValue;
+                if (count > il.RemainingBytes / 4)
+                    throw new Unsupported($"a truncated switch at IL_{at:x4}");
+                il.Offset += (int)count * 4;
+                continue;
+            }
             if (code == ILOpCode.Switch)
                 return annotated ? throw new Unsupported("a switch in a method with loop invariants") : null;
             int operand = OperandSize(code) switch

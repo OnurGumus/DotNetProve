@@ -61,8 +61,8 @@ comma decisions inside its loop, while its contract with `SplitArgs` covers
 the index bounds and the comma or end condition.
 
 Runtime checks compare the actual output with a linear search and the original split loop
-on all 55,987 strings of length zero through six over `a/.,<>`. They also check
-216 triples of known arguments, including nested generics, empty arguments,
+on all 299,593 strings of length zero through six over `a/.,<>[]`. They also check
+512 triples of known arguments, including nested generics, array ranks, empty arguments,
 compiler-generated names and Unicode.
 
 ## Findings from the trials

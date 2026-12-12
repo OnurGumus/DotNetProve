@@ -93,7 +93,7 @@ sealed partial class Proof
             {
                 inspectedBody = true;
                 var frame = new Frame { Method = method, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };
-                var code = Instructions(frame, annotated: false) ?? throw new Unsupported("a switch in a callback with an erased capture");
+                var code = Instructions(frame, annotated: false, scanOnly: true);
                 foreach (var ins in code)
                 {
                     if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)
