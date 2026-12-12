@@ -149,9 +149,8 @@ public static class StringReview4
 {
     // A string read in a ForAll's lambda, not at its index: kept.
     [Prove] static bool NameInForAll(Named x, int n) => n < 0 || n > x.Name.Length || Contract.ForAll(0, n, i => x.Name.Length > i);
-    // Chars read at the lambda's index get no equal-chars facts: a false
-    // failure, as the README says.
-    [ProveFails("returns false")]
+    // Equal strings have equal chars at the lambda's index too.
+    [Prove]
     static bool AllEq(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
     // A literal meets null where paths join: still the literal.
     [Prove] static bool LiteralOrNull(bool c) { string? s = c ? "x" : null; return (object?)s == (object)"x" || !c; }
@@ -193,7 +192,9 @@ public static class StringReview6
 
 public static class StringReview7
 {
-    // Two Substrings alike, joined: still two strings.
+    // Two Substrings alike, joined: still two strings. (The joined one gets an
+    // id of its own when stored, even where it is t1: the counterexample may
+    // show c = true, a false failure the README names.)
     [ProveFails("returns false")]
     static bool SubstringsJoined(Named x, Named y, string s, bool c)
     {
@@ -205,4 +206,26 @@ public static class StringReview7
     }
     // A field holding a literal shows its text.
     [ProveFails("returns false")] static bool LiteralShown(Named x) { x.Note = "abc"; return x.Note.Length == 4 || x.Name != "abc"; }
+}
+
+public sealed class NoteBox { public string? Note; }
+
+public static class StringReview8
+{
+    // Equality is symmetric and transitive, through fields too.
+    [Prove] static bool Symmetric(NoteBox x, string a, string b) { x.Note = a; return a != b || x.Note == b; }
+    [Prove] static bool SymmetricFlipped(NoteBox x, string a, string b) { if (a != b) return true; x.Note = a; return b == x.Note; }
+    [Prove] static bool Transitive(string a, string b, string c) => a != b || b != c || a == c;
+    [Prove] static bool TransitiveChars(string a, string b, string c) => a.Length == 0 || a != b || b != c || a[0] == c[0];
+    // A long literal through a field.
+    [Prove] static bool LongLiteralField(NoteBox x, string s)
+    {
+        if (s != "a123456789012345678901234567890123456789012345678901234567890123456789") return true;
+        x.Note = s;
+        return x.Note == "a123456789012345678901234567890123456789012345678901234567890123456789";
+    }
+    // A made string stored is equal to itself read back.
+    [Prove] static bool MadeReadBack(NoteBox x, string s) { string t = s + "!"; x.Note = t; return x.Note == t; }
+    // Chars read in a ForAll's lambda of equal strings.
+    [Prove] static bool EqualInForAll(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
 }

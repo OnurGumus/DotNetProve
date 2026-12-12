@@ -168,9 +168,9 @@ ok   EqSelf (nint 64): proved
 ok   Empty (nint 64): proved
 ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqLitWrong when s = "abc" (3 chars)
 ok   EqLitChar (nint 64): proved
-ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "\u0080\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0080\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "" (0 chars), b = "" (0 chars)
 ok   RefImpliesContent (nint 64): proved
-ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars)
 ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved
@@ -186,19 +186,19 @@ ok   NonNullField (nint 64): proved
 ok   MaybeNullField (nint 64): fails, as it must: reads the Length of null at StringSpecs2::MaybeNullField IL_0006 when x = { Name = string #1, Note = null }
 ok   NullArg (nint 64): fails, as it must: reads the Length of null at StringSpecs2::NullArg IL_0001 when s = null
 ok   StoreThenEq (nint 64): proved
-ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars)
 ok   StoreMade (nint 64): proved
 ok   StoreShort (nint 64): proved
 ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "" (0 chars)
-       returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (16777184 chars)
+       returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870911 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
-ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u1000\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u1000\u0880\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u13c3\u4f8c\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars), b = "\u13c3\u53c3\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars)
 ok   Greet (nint 64): proved
 ok   UsesGreet (nint 64): proved (with the contracts of StringResults::Greet)
 ok   Find (nint 64): proved
 ok   UsesFind (nint 64): proved (with the contracts of StringResults::Find)
-ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000" (1 chars)
+ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (32 chars)
 ok   GreetNonNull (nint 64): proved (with the contracts of StringResults::Greet)
 ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0012) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   MadeThenInputs (nint 64): proved
@@ -215,19 +215,26 @@ ok   NoteNonNull (nint 64): fails, as it must: returns false at StringReview3::N
 ok   Vacuous (nint 64): fails, as it must: returns false at StringReview3::Vacuous when x = { B = an object not modelled }
 ok   LongLiteral (nint 64): proved
 ok   NameInForAll (nint 64): proved
-ok   AllEq (nint 64): fails, as it must: returns false at StringReview4::AllEq when a = "\u0000\u0101\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (4066 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (4066 chars)
+ok   AllEq (nint 64): proved
 ok   LiteralOrNull (nint 64): proved
 ok   StoredTwice (nint 64): proved
-ok   TwoSubstrings (nint 64): fails, as it must: returns false at StringReview5::TwoSubstrings when x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (931135488 chars)
+ok   TwoSubstrings (nint 64): fails, as it must: returns false at StringReview5::TwoSubstrings when x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870914 chars)
 ok   FieldsReadAgain (nint 64): proved
 ok   ForAllThenEq (nint 64): proved
 ok   EqThenForAll (nint 64): proved
 ok   SameAsInput (nint 64): fails, as it must: returns false at StringReview5::SameAsInput when x = { Name = s, Note = null }, s = "" (0 chars)
-ok   NullOrSame (nint 64): fails, as it must: returns false at StringReview6::NullOrSame when n = 3 (0x3), s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (2097120 chars)
+ok   NullOrSame (nint 64): fails, as it must: returns false at StringReview6::NullOrSame when n = 3 (0x3), s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   NullOrSameHere (nint 64): fails, as it must: returns false at StringReview6::NullOrSameHere when c = true, s = "" (0 chars)
 ok   StoredAcrossJoin (nint 64): proved
-ok   SubstringsJoined (nint 64): fails, as it must: returns false at StringReview7::SubstringsJoined when c = false, x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000" (3 chars)
+ok   SubstringsJoined (nint 64): fails, as it must: returns false at StringReview7::SubstringsJoined when c = true, x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000" (3 chars)
 ok   LiteralShown (nint 64): fails, as it must: returns false at StringReview7::LiteralShown when x = { Name = "abc", Note = null }
+ok   Symmetric (nint 64): proved
+ok   SymmetricFlipped (nint 64): proved
+ok   Transitive (nint 64): proved
+ok   TransitiveChars (nint 64): proved
+ok   LongLiteralField (nint 64): proved
+ok   MadeReadBack (nint 64): proved
+ok   EqualInForAll (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

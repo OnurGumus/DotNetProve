@@ -483,17 +483,24 @@ them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does an
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
-`Substring`, and F#'s `String.length`. Two strings compare char by char when one has a known length of
-at most 64 (a literal, say). Otherwise the prover knows only that equal strings have the same length
-and the same char at each index the spec reads of either (directly or through `Substring`), so a spec that needs more about two unknown strings
-fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
-and its text only when its length is a known constant of at most 64 (one made of literals, not `s + "!"`). A string made by `+` or `Substring` that meets another where two paths
-join (`c ? a + b : "x"`) can't be used after it (skipped). Other members of `String` (`StartsWith`, `IndexOf`,
-`Format`, interpolation) are skipped. In a `Contract.ForAll`'s lambda, a char read gets no
-equal-chars facts, two strings that meet there can't be used after, and a comparison at its
-index is skipped. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
-a proof covers only the paths where `Concat` stays within that, not the ones where it would throw
-`OutOfMemoryException`.
+`Substring`, and F#'s `String.length`.
+
+- Two strings compare char by char when one has a known length of at most 64 (a literal, say).
+- Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
+  stored) are equal exactly when their texts are: equal ones have the same length and chars,
+  equality is symmetric and transitive, and unequal ones differ somewhere. Two strings made by `+`
+  or `Substring` that were never stored compare only by length, so a spec that needs more about them
+  fails rather than proves.
+- A made string stored in a field keeps its length, and its text only when its length is a known
+  constant of at most 64 (one made of literals, not `s + "!"`).
+- A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
+  used after it (skipped); one that meets another made string of the same memory is a new string
+  when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
+  strings at its index is skipped.
+- Literals with one text are one string (interned, as .NET's runtimes do).
+- A string is taken to be at most .NET's longest (0x3FFFFFDF chars): a proof covers only the paths
+  where `Concat` stays within that, not the ones where it would throw `OutOfMemoryException`.
+- Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
 
 It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store

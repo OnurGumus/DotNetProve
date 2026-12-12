@@ -2725,7 +2725,11 @@ sealed class Proof(World world, int nativeWidth)
     void StringFns()
     {
         if (!_stringFns)
-            _s.Defs.Append("(declare-fun str_len ((_ BitVec 32)) (_ BitVec 32))\n(declare-fun str_byte ((_ BitVec 32) (_ BitVec 64)) (_ BitVec 8))\n");
+            // A string's text is its class's (SameText).
+            _s.Defs.Append("(declare-fun str_cls ((_ BitVec 32)) (_ BitVec 32))\n(declare-fun cls_len ((_ BitVec 32)) (_ BitVec 32))\n"
+                + "(declare-fun cls_byte ((_ BitVec 32) (_ BitVec 64)) (_ BitVec 8))\n"
+                + "(define-fun str_len ((s (_ BitVec 32))) (_ BitVec 32) (cls_len (str_cls s)))\n"
+                + "(define-fun str_byte ((s (_ BitVec 32)) (a (_ BitVec 64))) (_ BitVec 8) (cls_byte (str_cls s) a))\n");
         _stringFns = true;
     }
     readonly Dictionary<string, Val> _stringsOf = new();
@@ -2745,7 +2749,6 @@ sealed class Proof(World world, int nativeWidth)
         _regions.Add(new($"string {id.Smt}", size));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
-        _stringRegions[region] = id.Smt;
         Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
         Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: isNull.K == false ? null : isNull);
         _stringsOf[id.Smt] = v;
@@ -2776,7 +2779,6 @@ sealed class Proof(World world, int nativeWidth)
         for (int i = 0; i < text.Length; i++)
             facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
         _s.Defs.Append($"(assert (and {facts}))\n");
-        _stringRegions[sp.Mem] = id.Smt;
         return Or0(_literalIds[text] = id);
     }
     // (One per text: literals are interned.)
@@ -5072,9 +5074,9 @@ sealed class Proof(World world, int nativeWidth)
                 // Facts of strings (a bound, a literal's text, what equal
                 // texts share) are true of any index: kept, unless they
                 // depend on it.
-                bool stringFact = line.StartsWith("(declare-fun str_", StringComparison.Ordinal)
+                bool stringFact = line.StartsWith("(declare-fun str_", StringComparison.Ordinal) || line.StartsWith("(declare-fun cls_", StringComparison.Ordinal)
                     || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff|same_text)\d+ ")
-                    || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_eq|same_text\d+|text_diff\d+)\b");
+                    || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|same_text\d+|text_diff\d+)\b");
                 if (stringFact && Mentions(line))
                     throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
                 if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
@@ -7237,7 +7239,6 @@ sealed class Proof(World world, int nativeWidth)
             {
                 Oblige(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
-                CharRead(text, at.Offset);
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
             return true;
@@ -7374,32 +7375,15 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // Do two strings hold the same chars? When either's length is known (a
-    // literal's, say) and short, char by char; otherwise a Boolean that says
-    // only that equal texts have equal lengths, one string is equal to itself,
-    // and (two strings with ids) asking again answers the same.
+    // literal's, say) and short, char by char. Otherwise, two strings with
+    // ids (an input's, a field's, a literal's, one stored) are equal when
+    // their texts' classes are (str_cls: str_len and str_byte are functions
+    // of it, so equal ones have equal chars everywhere, and equality is
+    // symmetric and transitive); two without, a Boolean that says equal
+    // lengths. Either way, unequal texts differ somewhere: in length, or at
+    // the char of a witness of their own.
     int _sameTexts, _textDiffs;
-    bool _strEq;
-    // Equal texts have equal chars: said at each offset a char of a string
-    // with an id is read at, for each pair str_eq compared (read or compared
-    // first, either way). The fact holds of any offset; one read through
-    // another name of the same id (a field read again) is tied by Z3.
     readonly HashSet<(string, string)> _textPairs = new();
-    readonly List<string> _charReads = new();
-    void SameChar(string i, string j, string at)
-        => _s.Defs.Append($"(assert (=> (str_eq {i} {j}) (and (= (str_byte {i} {at}) (str_byte {j} {at})) (= (str_byte {i} (bvadd {at} (_ bv1 64))) (str_byte {j} (bvadd {at} (_ bv1 64)))))))\n");
-    // (A read of part of one, a Substring's, is of its string's memory.
-    // One in a ForAll's lambda, at its index, isn't counted: the fact would
-    // depend on the index, which OverIndex refuses.)
-    void CharRead(SpanV text, Val byteAt)
-    {
-        if (!_stringRegions.ContainsKey(text.Mem) || _forAllDepth > 0)
-            return;
-        _charReads.Add(byteAt.Smt);
-        foreach (var (i, j) in _textPairs)
-            SameChar(i, j, byteAt.Smt);
-    }
-    // The string each StringOf region is, by id.
-    readonly Dictionary<int, string> _stringRegions = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem)
     {
         if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
@@ -7417,29 +7401,17 @@ sealed class Proof(World world, int nativeWidth)
             return all;
         }
         Cond same;
-        bool asked = false;  // that pair asked before: said already
-        // (A literal gets its id here.)
-        Val xId = x.Id ?? StringIdOf(new("string", 0, null, Span: x)), yId = y.Id ?? StringIdOf(new("string", 0, null, Span: y));
+        Val xId = IdOfText(x), yId = IdOfText(y);
         if (xId is not null && yId is not null)
         {
-            if (!_strEq)
-                _s.Defs.Append("(declare-fun str_eq ((_ BitVec 32) (_ BitVec 32)) Bool)\n");
-            _strEq = true;
-            var (i, j) = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId, yId) : (yId, xId);
-            same = new($"(str_eq {i.Smt} {j.Smt})", null);
-            _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");
-            asked = !_textPairs.Add((i.Smt, j.Smt));
-            if (!asked)
-                foreach (string at in _charReads)
-                    SameChar(i.Smt, j.Smt, at);
+            same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
+            var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt) : (yId.Smt, xId.Smt);
+            if (!_textPairs.Add(key))
+                return same;  // its witness said already
         }
         else
             same = _s.FreshBool("same_text" + _sameTexts++);
-        if (asked)
-            return same;
         _s.Defs.Append($"(assert (=> {same.Smt} {sameLen.Smt}))\n");
-        // Different texts differ somewhere: in length, or at a char (a
-        // witness of its own), so a counterexample's two strings differ.
         Val w = _s.Fresh("text_diff" + _textDiffs++, 32);
         Val wAt = _s.Binary("bvmul", _s.Resize(w, 64, false), Smt.Const(2, 64));
         Val dx = LoadMem(ImmutableDictionary<int, string>.Empty, new(x.Mem, _s.Binary("bvadd", x.Start, wAt)), 2);
@@ -7447,6 +7419,11 @@ sealed class Proof(World world, int nativeWidth)
         _s.Defs.Append($"(assert (=> (not {same.Smt}) (or (not {sameLen.Smt}) (and (bvult {w.Smt} {x.Length.Smt}) (not (= {dx.Smt} {dy.Smt}))))))\n");
         return same;
     }
+
+    // A whole string's id: its own, a literal's, or the one it was stored
+    // with (a made one); null for part of one.
+    Val IdOfText(SpanV sp)
+        => sp.Id ?? (_madeIds.TryGetValue(sp, out var made) ? made.Id : null) ?? StringIdOf(new("string", 0, null, Span: sp));
 
     // A string made of others, one after another (null as empty): memory of
     // its own, read from theirs. (.NET throws OutOfMemoryException past its
