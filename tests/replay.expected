@@ -35,4 +35,8 @@ ok   AllNullPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable
        replay #1 confirmed (ArgumentNullException)
 ok   AnyNullPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable::Any with a null predicate at PredicateReplay::AnyNullPredicate IL_0007
        replay #1 confirmed (ArgumentNullException)
+ok   SumNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum on null at SumReplay::SumNullSource IL_0001
+       replay #1 confirmed (ArgumentNullException)
+ok   SumNullSelector (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum with a null selector at SumReplay::SumNullSelector IL_0007
+       replay #1 confirmed (ArgumentNullException)
 exit 1

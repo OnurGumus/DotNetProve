@@ -12,10 +12,12 @@ sealed partial class Proof
     static bool LinqPredicate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key is Linq + "All" + WithPredicate or Linq + "Any" + WithPredicate;
 
+    static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c);
+
     // Roslyn caches a non-capturing lambda. Its sole store constructs the
     // same delegate on the same singleton every time. Recognize the entire
     // initializer, including the use, without allowing general static writes.
-    bool CachedPredicate(MethodRef method, int pc, int token, ref BlobReader rest, out Val predicate)
+    bool CachedLinqDelegate(MethodRef method, int pc, int token, ref BlobReader rest, out Val predicate)
     {
         predicate = null;
         Module m = method.M;
@@ -37,7 +39,7 @@ sealed partial class Proof
             || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Stsfld || r.ReadInt32() != token)
             return false;
         int end = r.Offset;
-        if (r.ReadByte() != (byte)ILOpCode.Call || !LinqPredicate(world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32())))
+        if (r.ReadByte() != (byte)ILOpCode.Call || !UsesLinqDelegate(world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32())))
             || BranchTargets(m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader()).Any(at => at > pc && at < end))
             return false;
         StaticField(m, singleton, out string field);

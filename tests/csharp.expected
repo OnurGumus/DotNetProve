@@ -121,6 +121,25 @@ ok   ReadLine (nint 64): skipped, as it must: reading array contents in an objec
 ok   MissingRule (nint 64): fails, as it must: creates a delegate for an instance method of null at PaymentRule::MissingRule IL_000f
 ok   PresentRule (nint 64): proved
 ok   CannotBoundAwayLines (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
+ok   InvoiceTotal (nint 64): proved
+ok   TotalCents (nint 64): proved
+ok   LineCount (nint 64): proved
+ok   FlatShipping (nint 64): proved
+ok   EmptyInvoice (nint 64): proved
+ok   OneOrNone (nint 64): proved
+ok   Discount (nint 64): proved
+ok   OverflowBeforeRefund (nint 64): fails, as it must: overflows (checked arithmetic) at ArraySums::OverflowBeforeRefund IL_0016
+ok   DecimalSumOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at ArraySums::DecimalSumOverflow IL_0023
+ok   InvalidRate (nint 64): fails, as it must: divides by zero at ArraySums/<>c::<InvalidRate>b__9_0 IL_0003
+ok   IgnoresRefund (nint 64): fails, as it must: returns false at ArraySums::IgnoresRefund
+ok   MissingLines (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum on null at ArraySums::MissingLines IL_0001
+ok   MissingSelector (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum with a null selector at ArraySums::MissingSelector IL_0007
+ok   ChangesTotal (nint 64): skipped, as it must: Sum requires a read-only numeric selector
+ok   UnboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconclusive: cannot bound every partial sum against overflow at ArraySums::UnboundedAmounts IL_000a
+ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
+ok   KnownInvoice (nint 64): proved
+ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
+ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -461,6 +480,16 @@ ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, 
 ok   Pay (nint 64): skipped, as it must: the static constructor of Rates
 ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::OtherCoinKept when a = { Value = 0 }, b = { Value = 0 }
 ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorKept when f = { Paid = -1 }, b = { Value = 0 }
+ok   ReadRate (nint 64): skipped, as it must: the static constructor of Rates
+ok   ReadRateKept (nint 64): fails, as it must: returns false at FrameEdges::ReadRateKept when b = { Value = 7 }
+ok   CallRates (nint 64): skipped, as it must: the static constructor of Rates
+ok   CallRatesKept (nint 64): fails, as it must: returns false at FrameEdges::CallRatesKept when b = { Value = 7 }
+ok   MakeRates (nint 64): skipped, as it must: the static constructor of Rates
+ok   MakeRatesKept (nint 64): fails, as it must: returns false at FrameEdges::MakeRatesKept when b = { Value = 7 }
+ok   CallQuote (nint 64): skipped, as it must: the static constructor of FrameEdges/RateQuote
+ok   CallQuoteKept (nint 64): fails, as it must: returns false at FrameEdges::CallQuoteKept when b = { Value = 7 }
+ok   FixedRate (nint 64): proved
+ok   FixedRateKept (nint 64): proved (with the contracts of FrameEdges::FixedRate)
 ok   ZeroFirst (nint 64): proved
 ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
 ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void
@@ -504,6 +533,13 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+ok   AnyMatchesCount (nint 64): proved
+ok   AddedIsPresent (nint 64): proved
+ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredicates::EmptyListHasItem
+ok   StopsEarly (nint 64): proved
+ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
+ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
+ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved

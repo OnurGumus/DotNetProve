@@ -857,8 +857,9 @@ sealed partial class World
             }
             if (owner.Kind == HandleKind.TypeDefinition)
                 localOwner = m;
-            if (owner.Kind == HandleKind.TypeReference
-                && m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope)
+            while (owner.Kind == HandleKind.TypeReference)
+                owner = m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
+            if (owner is { Kind: HandleKind.AssemblyReference } scope)
                 referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
         }
         else
@@ -896,6 +897,8 @@ enum NumberKind { Bits, Float, Decimal }
 sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
     public StringSequence Strings { get; init; }
+    public ListV List { get; init; }
+    public CaseV Case { get; init; }
     public TableRef Table { get; init; }
     public Val Some { get; init; }
     public ImmutableStack<Val> Items { get; init; }
@@ -987,11 +990,12 @@ sealed class Smt
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<string> WitnessIndices = new();
+    public readonly List<string> SumIndices = new();
     public string QuantifierHints(bool witnessesOnly = false)
     {
         var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList()
             : Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-                .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Distinct().ToList();
+                .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -1112,10 +1116,11 @@ sealed class Smt
             return a;
         if (a.Strings != null || b.Strings != null)
             throw new Unsupported("different string lists or arrays meet");
+        if (a.List != null || b.List != null || a.Case != null || b.Case != null
+            || a.Table != null || b.Table != null || a.Some != null || b.Some != null)
+            return JoinCollections(c, a, b);
         if (a.Items != null || b.Items != null)
             throw new Unsupported("different collection literals meet");
-        if (a.Table != null || b.Table != null || a.Some != null || b.Some != null)
-            return JoinCollections(c, a, b);
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
         // can't be one (their Smt texts alike would hide that).
@@ -1210,7 +1215,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Strings != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Strings != null || v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1482,6 +1487,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 _inputs.Add((args[i].Strings.Length.Smt, ScalarSlot("Int32"), 32));
                 continue;
             }
+            if (slot.Kind is 'l' or 'p' or 'V')
+            {
+                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, i + (instance ? 0 : 1), slot.Type));
+                continue;
+            }
             if (slot.Kind == 'D')
             {
                 int seq = i + (instance ? 0 : 1);
@@ -1733,7 +1743,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Strings != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -1818,7 +1828,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var scans = m.IsFSharp && loops is null ? PredicateScans(f) : null;
+        var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false) : null;
+        var scans = code is null ? null : PredicateScans(f, code);
+        var sums = code is null ? null : SumLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
         if (ownFrame)
             _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
@@ -1899,6 +1911,8 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
                 return;
+            if (sums is not null && sums.TryGetValue(pc, out var sum) && RunSum(sum, f, st, Add))
+                return;
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
             else
@@ -1909,6 +1923,7 @@ sealed partial class Proof(World world, int nativeWidth)
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
+        'V' => DefaultCase(l.Type),
         // (A string local before it is set: null.)
         't' or 'Q' or 'D' or 'p' or 'l' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
@@ -2184,6 +2199,17 @@ sealed partial class Proof(World world, int nativeWidth)
         return true;
     }
 
+    SpanV ListElements(State st, int region, int bytes, string member)
+    {
+        if (_inInvariant > 0) throw new Unsupported("reading a list in an object invariant");
+        if (_regions[region].PreExisting && member is not ("get_Count" or "Clear"))
+            AccessListStorage(region, bytes, member);
+        Val count = LoadMem(st.Mem, new(region, Smt.Const(0, 64)), 4);
+        st.Path = _s.And(st.Path, _s.And(_s.Compare("bvsge", count, Smt.Const(0, 32)),
+            _s.Compare("bvule", count, Smt.Const(MaxArrayLength, 32))));
+        return new(region, Smt.Const(4, 64), count, bytes);
+    }
+
     // The elements follow Count in the model. AccessListStorage guards
     // against aliases to the backing array that this layout cannot express.
     bool ListMember(Callee callee, string[] typeArgs, State st, Frame f, int pc, out bool dies)
@@ -2193,8 +2219,6 @@ sealed partial class Proof(World world, int nativeWidth)
             || BuilderElement(typeArgs[0]) is not string elemType || !callee.HasThis)
             return false;
         RequireFrameworkMember(callee);
-        if (_inInvariant > 0)
-            throw new Unsupported("reading a list in an object invariant");
         var stack = st.Stack;
         MethodRef method = f.Method;
         string key = callee.Key;
@@ -2227,13 +2251,8 @@ sealed partial class Proof(World world, int nativeWidth)
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
-        if (_regions[k].PreExisting && name is not ("get_Count" or "Clear"))
-            AccessListStorage(k, e, name);
-        RefV countAt = new(k, Smt.Const(0, 64));
-        Val count = LoadMem(st.Mem, countAt, 4);
-        // A list's Count is never negative (nor past the longest array).
-        st.Path = _s.And(st.Path, _s.And(_s.Compare("bvsge", count, Smt.Const(0, 32)), _s.Compare("bvule", count, Smt.Const(MaxArrayLength, 32))));
-        SpanV items = new(k, Smt.Const(4, 64), count, e);
+        SpanV items = ListElements(st, k, e, name);
+        Val count = items.Length;
         // Capacity isn't modelled, so either operation may grow the backing array.
         if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
@@ -3199,10 +3218,10 @@ sealed partial class Proof(World world, int nativeWidth)
             return [type];
         if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
             return null;
-        // An interface: an IDynamicInterfaceCastable object (of a class in
-        // any assembly) may be cast to it, and a COM object to one that
-        // derives from it, with no class that implements it in metadata.
-        if ((td.Attributes & TypeAttributes.Interface) != 0)
+        // On .NET, IDynamicInterfaceCastable and COM can supply implementations
+        // absent from metadata. Zerocore uses only the static interface map.
+        bool isInterface = (td.Attributes & TypeAttributes.Interface) != 0;
+        if (isInterface && !UsesZeroCore())
             return null;
         var list = new List<string>();
         // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
@@ -3218,12 +3237,12 @@ sealed partial class Proof(World world, int nativeWidth)
             string name = mm.TypeName(th);
             // A struct that implements it is one too, boxed: not laid out
             // as the hierarchy's classes are.
-            // Unknown (a base or interface on the way has a name two
-            // assemblies read define): it may be one, so the set isn't known.
-            // Its own name may be one too (every assembly has the compiler's
-            // embedded attributes): it is looked at by its definition.
+            // An unresolved interface chain may hide an implementation.
+            // For a closed class only ambiguous names matter (see below).
+            // Look at each candidate by definition, since the compiler's
+            // embedded attributes can have the same names in many assemblies.
             bool? isA = IsA(mm, t, type);
-            if (isA is null && NamesTwice(mm, t))
+            if (isA is null && (isInterface || NamesTwice(mm, t)))
                 return null;
             if (IsValueType(mm, t))
             {
@@ -3248,6 +3267,15 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     const string Idic = "System.Runtime.InteropServices.IDynamicInterfaceCastable";
+
+    // Both runtimes ship a System.Private.CoreLib.dll, and --raw accepts
+    // either. Identify zerocore by its runtime types in Object's own module.
+    bool UsesZeroCore() =>
+        world.Types.GetValueOrDefault("System.Object") is { } core
+        && core.M.R.GetTypeDefinition(core.H).BaseType.IsNil && !ReferenceAssembly(core.M)
+        && world.Types.GetValueOrDefault("System.Runtime.Platform")?.M == core.M
+        && world.Types.GetValueOrDefault("Internal.Runtime.MethodTable")?.M == core.M
+        && !world.Types.ContainsKey(Idic);
 
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
@@ -3357,7 +3385,8 @@ sealed partial class Proof(World world, int nativeWidth)
         // that doesn't know `closed` but honours that (C# 11 on, VB) can't
         // call them; one a derived class could call without it opens it.
         // (Older compilers and IL are outside what is checked: README.)
-        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
+        if ((td.Attributes & TypeAttributes.Interface) == 0
+            && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
             && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
                 && (m.R.GetString(cd.Name) != ".ctor"
                     || (cd.Attributes & MethodAttributes.MemberAccessMask) is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem)
@@ -5175,7 +5204,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 else if (code == ILOpCode.Ldsfld)
                 {
                     int token = il.ReadInt32();
-                    CachedPredicate(method, start, token, ref il, out _);
+                    CachedLinqDelegate(method, start, token, ref il, out _);
                 }
                 else if (code == ILOpCode.Stfld)
                     closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
@@ -5406,6 +5435,15 @@ sealed partial class Proof(World world, int nativeWidth)
         }
     }
 
+    // A field read or a call (including newobj) can run a static
+    // constructor first. It has no arguments, so if it reaches only
+    // its own statics and fresh objects it can't change caller memory.
+    bool LocalInitialization(string type, int depth)
+    {
+        try { return CctorOf(OpenName(type)) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+        catch (Unsupported) { return false; }
+    }
+
     // Could a call to this method change memory the caller can see (a
     // static, or bytes through a ref or span)? The IL of the method and of
     // everything it calls is read; anything not read (no IL, a virtual
@@ -5433,7 +5471,11 @@ sealed partial class Proof(World world, int nativeWidth)
             return false;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
-        bool writes = md.RelativeVirtualAddress == 0;
+        // A static method, an instance constructor or a value type's
+        // instance method can trigger type initialization on entry.
+        bool initializes = (md.Attributes & MethodAttributes.Static) != 0 || IsCtor(method)
+            || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()));
+        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(DeclaringType(method), depth);
         if (!writes)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -5455,6 +5497,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 var code = (ILOpCode)op;
                 switch (code)
                 {
+                    case ILOpCode.Ldsfld:
+                    {
+                        string field = FieldName(m, il.ReadInt32());
+                        writes = field != "System.String::Empty" && !LocalInitialization(FieldOwner(field), depth);
+                        continue;
+                    }
                     case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
@@ -5493,7 +5541,10 @@ sealed partial class Proof(World world, int nativeWidth)
                         // A lambda's closure and its delegate: no memory.
                         if (code == ILOpCode.Newobj && (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def))
                                                         || IsDelegateCtor(callee.Key, strict: true)))
+                        {
+                            writes = callee.Def is not null && !LocalInitialization(DeclaringType(callee.Def), depth);
                             continue;
+                        }
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
@@ -5643,14 +5694,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // Touching a type may run its static constructor first, which may
         // write anything: it is read too.
         // (A generic type's, by its open name; one not read: no.)
-        bool Touches(string type)
-        {
-            type = OpenName(type);
-            if (cctor && type == own)
-                return true;
-            try { return CctorOf(type) is not { } c || ReachesOnlyArguments(c, depth + 1); }
-            catch (Unsupported) { return false; }
-        }
+        bool Touches(string type) => cctor && OpenName(type) == own || LocalInitialization(type, depth);
         // Its own type's too: the first call may run it.
         only = only && Touches(own);
         if (only)
@@ -5806,7 +5850,7 @@ sealed partial class Proof(World world, int nativeWidth)
     bool NumbersOnly(string type)
         => LayoutOf(type).Fields.All(f => f.Slot.Kind == 'z' || f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type) || !HoldsObjects(f.Slot.Type)));
 
-    // A type's static constructor, or null for none (or a type not read).
+    // A type's static constructor, or null for none. Unknown types are unsupported.
     MethodRef CctorOf(string type)
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
@@ -6007,12 +6051,20 @@ sealed partial class Proof(World world, int nativeWidth)
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
+    static Val[] DelegateArgs(DelegateV d, Val value) => d.Target is { } t
+        ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+
     Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
     {
-        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+        Val[] args = DelegateArgs(d, value);
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
+        return PredicateResult(Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, allocations: outer.AllocationsAt(st.Pc)));
+    }
+
+    Cond PredicateResult(List<Return> returns)
+    {
         Cond body = Cond.False;
-        foreach (var ret in Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, allocations: outer.AllocationsAt(st.Pc)))
+        foreach (var ret in returns)
             if (ret.Value is { } v)
                 body = _s.Or(body, _s.And(ret.Path, _s.NonZero(v)));
         return body;
@@ -6497,7 +6549,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (count is not null)
             _counts[(region, next)] = count;
         if (v.Number == NumberKind.Decimal && bytes == 16)
-            _storedDecimals[(next, offset.Smt)] = v;
+            _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
     }
 
@@ -6571,7 +6623,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path)
+    string Answer(Cond path, int limitMs = 60000)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -6580,7 +6632,7 @@ sealed partial class Proof(World world, int nativeWidth)
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
         try
         {
-            File.WriteAllText(tmp, $"(set-option :timeout {seconds * 1000})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
+            File.WriteAllText(tmp, $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
             var psi = new ProcessStartInfo(_z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var errors = p.StandardError.ReadToEndAsync();
@@ -6908,14 +6960,14 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
         return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
-            || method.M.IsFSharp && IsTable(type) && !MutableTable(type));
+            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)));
     }
 
     bool MayCarryAnnotation(string type)
     {
         if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
             return false;
-        if (IsTable(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+        if (IsTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
         if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
@@ -6969,6 +7021,8 @@ sealed partial class Proof(World world, int nativeWidth)
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'l') { Type = type };
+        if (type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal) || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
+            return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'p') { Type = type };
         if (ClosureModelled(type))
@@ -7128,6 +7182,17 @@ sealed partial class Proof(World world, int nativeWidth)
         return (_s.Resize(a, w, true), _s.Resize(b, w, true));
     }
 
+    Val CheckedArithmetic(string kind, Val a, Val b, bool signed, State st, Frame f, int pc)
+    {
+        // Exact result in twice the width, then: does it fit?
+        int w = a.Width;
+        Val wa = _s.Resize(a, 2 * w, signed), wb = _s.Resize(b, 2 * w, signed);
+        Val exact = _s.Binary("bv" + kind, wa, wb);
+        Val res = _s.Resize(exact, w, false);
+        Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
+        return res;
+    }
+
     void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets)
     {
         MethodRef method = f.Method;
@@ -7262,7 +7327,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
-            if (a.Strings != null || b.Strings != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
+            if (a.Strings != null || b.Strings != null || a.List != null || b.List != null || a.Case != null || b.Case != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
@@ -7366,8 +7431,8 @@ sealed partial class Proof(World world, int nativeWidth)
         Val AddressOf(bool isArg, int i)
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
-            if (slot.Kind == 'S')
-                return new("held span", 0, null, Held: new(isArg, i));
+            if (slot.Kind is 'S' or 'V')
+                return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
                 throw new Unsupported("the address of a " + (slot.Kind switch { 'r' => "ref or object", 't' => "string", _ => slot.Why ?? "local of this type" }));
@@ -7445,7 +7510,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.Strings != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
@@ -7646,7 +7711,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
-                if (CachedPredicate(method, pc, token, ref r, out Val predicate))
+                if (CachedLinqDelegate(method, pc, token, ref r, out Val predicate))
                 {
                     // The initializer constructs a delegate on the first call.
                     if (Allocates(st, "new cached delegate", f, pc)) return;
@@ -7886,13 +7951,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 (a, b) = Same(a, b);
                 bool signed = code is ILOpCode.Add_ovf or ILOpCode.Sub_ovf or ILOpCode.Mul_ovf;
                 string kind = code.ToString().StartsWith("Add") ? "add" : code.ToString().StartsWith("Sub") ? "sub" : "mul";
-                // Exact result in twice the width, then: does it fit?
-                int w = a.Width;
-                Val wa = _s.Resize(a, 2 * w, signed), wb = _s.Resize(b, 2 * w, signed);
-                Val exact = _s.Binary("bv" + kind, wa, wb);
-                Val res = _s.Resize(exact, w, false);
-                Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", method, pc);
-                Push(res); Next(); return;
+                Push(CheckedArithmetic(kind, a, b, signed, st, f, pc)); Next(); return;
             }
             case ILOpCode.Conv_r4: Push(ToFloat(Pop(), 32)); Next(); return;
             case ILOpCode.Conv_r8: Push(ToFloat(Pop(), 64)); Next(); return;
@@ -8563,7 +8622,9 @@ sealed partial class Proof(World world, int nativeWidth)
         if (slot.Kind == 'D')
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')
-            return v.Items != null && v.Smt == "list" ? v : throw new Unsupported("an F# list other than a literal");
+            return v.List != null || v.IsNullLiteral ? v : throw new Unsupported("an unknown F# list");
+        if (slot.Kind == 'V')
+            return v.Case != null ? v : throw new Unsupported("an unknown F# value option or result");
         if (slot.Kind == 'p')
             return v.Some != null || v.IsNullLiteral ? v : throw new Unsupported("an option from another type");
         // null kept in an array or object: memory of no bytes, null always.
@@ -8674,6 +8735,8 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
+            return true;
         if (f.Allocations != AllocationScope.None && IsNativeAlloc(callee))
         {
             dies = Allocates(st, "calls " + Short(key), f, pc);
@@ -8814,7 +8877,8 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
-        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies))
+        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
+            || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
@@ -9403,24 +9467,24 @@ sealed partial class Proof(World world, int nativeWidth)
             : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
             : _s.CheckSat;
         string failure = null;
+        string definitions = _s.Defs.ToString();
         var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
-            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
+            : Ask(z3, definitions + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
         if (failure is not null)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
         {
             // A sat whose question reaches no quantifier's Boolean is the real
             // question's: kept. Only the others are asked again.
-            var reaches = QuantifierReach();
+            var reaches = QuestionReach(definitions, _s.Quantifiers.Select(x => x.Name));
             var again = answers.Where(a => a.Value.Answer != "unsat"
                 && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
-                string real = _s.Defs.ToString();
                 foreach (var x in _s.Quantifiers)
-                    real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                    definitions = definitions.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
                 if (_quantifiedStringStore) hints = _s.QuantifierHints();
-                var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
+                var second = Ask(z3, definitions + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
                 // Round 2's answer is the one for these: round 1's sat may be
@@ -9432,6 +9496,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         var problems = new List<string>();
         bool sat = false;
+        string uncertainSum = null;
+        var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(definitions, _sumTotals.Concat(_s.SumIndices)) : null;
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
         {
             var o = _obligations[index];
@@ -9440,6 +9507,13 @@ sealed partial class Proof(World world, int nativeWidth)
             bool underInvariant = false;
             if (answer == "sat")
             {
+                // A sum interval can contain values no concrete array
+                // produces. Never present one as a counterexample.
+                if (reachesSum?.Invoke(o) == true)
+                {
+                    uncertainSum ??= o.What + " at " + o.Where;
+                    continue;
+                }
                 sat = true;
                 problems.Add($"{o.What} at {o.Where}" + (Describe(model, index, out underInvariant) is { Length: > 0 } shown ? $" when {shown}" : ""));
             }
@@ -9453,28 +9527,28 @@ sealed partial class Proof(World world, int nativeWidth)
             }
         }
         Refuted = sat;
+        if (problems.Count == 0 && uncertainSum is not null)
+            throw new Unsupported("integer sum bounds inconclusive: " + uncertainSum);
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }
 
     // Whether an obligation's question (its path, its property, and every
-    // assertion made for all questions) reaches a quantifier's Boolean
-    // through the definitions.
-    Func<Obligation, bool> QuantifierReach()
+    // assertion made for all questions) depends on any of the given names.
+    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names)
     {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
         // versions run thousands long).
-        var quantified = _s.Quantifiers.Select(x => x.Name).ToHashSet();
-        var reaches = new HashSet<string>();
+        var reaches = names.ToHashSet();
         bool global = false;
         bool Uses(string text)
         {
             foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
-                if (quantified.Contains(mt.Value) || reaches.Contains(mt.Value))
+                if (reaches.Contains(mt.Value))
                     return true;
             return false;
         }
-        foreach (string line in _s.Defs.ToString().Split('\n'))
+        foreach (string line in definitions.Split('\n'))
             if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
             {
                 if (Uses(line[(12 + name.Length)..]))
