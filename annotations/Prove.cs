@@ -21,6 +21,10 @@ sealed class ProveFailsAttribute(string reason = null) : Attribute
 [AttributeUsage(AttributeTargets.Method)]
 sealed class SeparateInputsAttribute : Attribute;
 
+// Prove that no allowed input reaches an allocation.
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+sealed class NoAllocAttribute : Attribute;
+
 static class Prove
 {
     // A precondition: the proof covers only inputs where c holds.

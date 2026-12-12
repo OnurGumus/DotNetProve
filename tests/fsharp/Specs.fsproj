@@ -23,5 +23,7 @@
     <Compile Include="ArrayFields.fs" />
     <Compile Include="Lists.fs" />
     <Compile Include="Collections.fs" />
+    <Compile Include="NoAlloc.fs" />
+    <Compile Include="Functional.fs" />
   </ItemGroup>
 </Project>

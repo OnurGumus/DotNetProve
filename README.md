@@ -38,7 +38,7 @@ The gray `//` comment records the earlier failure. The red diagnostic has cleare
 | Can adding invoice lines overflow? | [Invoice totals in C# and F#](docs/proofs.md#invoice-totals) |
 | Can a transfer charge a frozen account? | [F# bank transfers](docs/examples.md#f-bank) |
 | Can a sort lose a duplicate and still look sorted? | [C# quicksort](docs/examples.md#c-quicksort) |
-| Can any allowed input trigger an allocation? | [`NoAlloc` in VS Code](docs/specs.md#checking-allocations) |
+| Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
 | Does a loop clear every element, for any array length? | [Loop invariants in C# and F#](docs/proofs.md#loop-invariants-and-termination) |
 
 ## How it works

@@ -1,6 +1,6 @@
 # Supported code and limitations
 
-[Objects](#objects-and-types) · [Arrays](#arrays-and-spans) · [Lists](#lists) · [Strings](#strings) · [Floating point and decimal](#floating-point-and-decimal) · [Collections](#dictionaries-maps-and-sets) · [Other limits](#other-limits)
+[Objects](#objects-and-types) · [Arrays](#arrays-and-spans) · [Lists](#lists) · [F# lists, options and results](#f-lists-options-and-results) · [Strings](#strings) · [Floating point and decimal](#floating-point-and-decimal) · [Collections](#dictionaries-maps-and-sets) · [Other limits](#other-limits)
 
 ## How proofs work
 
@@ -25,9 +25,11 @@ A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
 
-Interfaces are never closed (an `IDynamicInterfaceCastable` or COM object may be cast to any), nor are
+On .NET, interfaces stay open because `IDynamicInterfaceCastable` and COM can supply implementations
+at runtime. With zerocore, the prover can enumerate the implementations of an internal interface
+when the assemblies it reads cover the whole hierarchy. Public interfaces stay open.
 `Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
-(their objects have classes not in the metadata read).
+also stay open because their objects can have classes missing from the metadata.
 
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
 case, a struct case boxed. On a target framework without the union and `closed` support types, declare
@@ -97,6 +99,41 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 - The prover skips list reads in object invariants because an alias can change the
   list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.
+
+## F# lists, options and results
+
+An immutable list input has a symbolic length and an element at each index.
+To prove structural equality the prover checks equal lengths and equal values at
+every valid index. This covers all input lengths representable by a nonnegative
+`Int32`, without choosing an unrolling limit.
+
+```fsharp
+[<Prove>]
+let reverseTwice (xs: int list) =
+    List.rev (List.rev xs) = xs
+
+[<Prove>]
+let filteredPositive (xs: int list) =
+    xs |> List.filter (fun x -> x > 0) |> List.forall (fun x -> x > 0)
+```
+
+- List inputs support integral elements through 64 bits, enums, chars and bools.
+  Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
+  `List.tryHead` and `List.rev`. Guard partial operations. When adding elements,
+  ensure the resulting length fits in `Int32`.
+- `option`, `voption` and `Result` support the same input payloads and strings.
+  Constructors, pattern matching and structural equality retain the case and
+  payload. Reading the value of `None` or `ValueNone` fails a proof.
+- `List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays and
+  `List<T>` use quantified checks. Use pure predicates. The checks stop at the
+  first decisive element. Filters visit every element. For optimized F# loops,
+  the prover recognizes simple comparisons on the head followed by a step to
+  the tail with the other arguments unchanged.
+- A filtered list can feed another filter or a predicate. Its length and
+  indexing are unsupported. Nested collection predicates, arbitrary recursive
+  list functions and replay of non-null functional inputs are outside this model.
+
+See the [F# cases](../tests/fsharp/Functional.fs) and [LINQ cases](../tests/csharp/Quantifiers.cs).
 
 ## Strings
 
