@@ -461,6 +461,14 @@ ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, 
 ok   Pay (nint 64): skipped, as it must: the static constructor of Rates
 ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::OtherCoinKept when a = { Value = 0 }, b = { Value = 0 }
 ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorKept when f = { Paid = -1 }, b = { Value = 0 }
+ok   ReadRate (nint 64): skipped, as it must: the static constructor of Rates
+ok   ReadRateKept (nint 64): fails, as it must: returns false at FrameEdges::ReadRateKept when b = { Value = 7 }
+ok   CallRates (nint 64): skipped, as it must: the static constructor of Rates
+ok   CallRatesKept (nint 64): fails, as it must: returns false at FrameEdges::CallRatesKept when b = { Value = 7 }
+ok   MakeRates (nint 64): skipped, as it must: the static constructor of Rates
+ok   MakeRatesKept (nint 64): fails, as it must: returns false at FrameEdges::MakeRatesKept when b = { Value = 7 }
+ok   FixedRate (nint 64): proved
+ok   FixedRateKept (nint 64): proved (with the contracts of FrameEdges::FixedRate)
 ok   ZeroFirst (nint 64): proved
 ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
 ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void

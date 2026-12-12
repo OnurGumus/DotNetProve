@@ -649,10 +649,11 @@ public class Coin
 public class LinkedCoin : Coin { public Coin Next; }
 
 // A static constructor run by the call may write any object.
-static class Registry { public static Coin Last; }
-static class Rates
+public static class Registry { public static Coin Last; }
+sealed class Rates
 {
     public static readonly int Rate;
+    public static int Get() => 1;
     static Rates() { if (Registry.Last != null) Registry.Last.Value = 0; Rate = 1; }
 }
 public class Fee
@@ -684,6 +685,69 @@ static class FrameEdges
         int b0 = b.Value;
         f.Pay();
         return b.Value == b0;
+    }
+
+    // None of these contracted bodies stores anything. Each can still
+    // run Rates' static constructor, and b may be Registry.Last.
+    [ProveFails("skipped: the static constructor of Rates")]
+    static int ReadRate()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return Rates.Rate;
+    }
+
+    [ProveFails("returns false")]
+    static bool ReadRateKept(Coin b)
+    {
+        Prove.Assume(b != null && b.Value == 7);
+        ReadRate();
+        return b.Value == 7;
+    }
+
+    [ProveFails("skipped: the static constructor of Rates")]
+    static int CallRates()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return Rates.Get();
+    }
+
+    [ProveFails("returns false")]
+    static bool CallRatesKept(Coin b)
+    {
+        Prove.Assume(b != null && b.Value == 7);
+        CallRates();
+        return b.Value == 7;
+    }
+
+    [ProveFails("skipped: the static constructor of Rates")]
+    static void MakeRates()
+    {
+        Contract.Ensures(true);
+        _ = new Rates();
+    }
+
+    [ProveFails("returns false")]
+    static bool MakeRatesKept(Coin b)
+    {
+        Prove.Assume(b != null && b.Value == 7);
+        MakeRates();
+        return b.Value == 7;
+    }
+
+    // Initializing only the type's own fields leaves the argument alone.
+    static class FixedRates { public static readonly int Rate = 1; }
+    static int FixedRate(Coin b)
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return FixedRates.Rate;
+    }
+
+    [Prove]
+    static bool FixedRateKept(Coin b)
+    {
+        Prove.Assume(b != null && b.Value == 7);
+        FixedRate(b);
+        return b.Value == 7;
     }
 
     static void ZeroFirst(int[] a)

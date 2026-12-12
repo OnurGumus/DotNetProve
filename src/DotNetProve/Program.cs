@@ -5377,6 +5377,15 @@ sealed partial class Proof(World world, int nativeWidth)
         }
     }
 
+    // A field read or a call (including newobj) can run a static
+    // constructor first. It has no arguments, so if it reaches only
+    // its own statics and fresh objects it can't change caller memory.
+    bool LocalInitialization(string type, int depth)
+    {
+        try { return CctorOf(OpenName(type)) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+        catch (Unsupported) { return false; }
+    }
+
     // Could a call to this method change memory the caller can see (a
     // static, or bytes through a ref or span)? The IL of the method and of
     // everything it calls is read; anything not read (no IL, a virtual
@@ -5404,7 +5413,11 @@ sealed partial class Proof(World world, int nativeWidth)
             return false;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
-        bool writes = md.RelativeVirtualAddress == 0;
+        // A static method, an instance constructor or a value type's
+        // instance method can trigger type initialization on entry.
+        bool initializes = (md.Attributes & MethodAttributes.Static) != 0 || IsCtor(method)
+            || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()));
+        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(DeclaringType(method), depth);
         if (!writes)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -5426,6 +5439,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 var code = (ILOpCode)op;
                 switch (code)
                 {
+                    case ILOpCode.Ldsfld:
+                    {
+                        string field = FieldName(m, il.ReadInt32());
+                        writes = field != "System.String::Empty" && !LocalInitialization(FieldOwner(field), depth);
+                        continue;
+                    }
                     case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
@@ -5464,7 +5483,10 @@ sealed partial class Proof(World world, int nativeWidth)
                         // A lambda's closure and its delegate: no memory.
                         if (code == ILOpCode.Newobj && (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def))
                                                         || IsDelegateCtor(callee.Key, strict: true)))
+                        {
+                            writes = callee.Def is not null && !LocalInitialization(DeclaringType(callee.Def), depth);
                             continue;
+                        }
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
@@ -5614,14 +5636,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // Touching a type may run its static constructor first, which may
         // write anything: it is read too.
         // (A generic type's, by its open name; one not read: no.)
-        bool Touches(string type)
-        {
-            type = OpenName(type);
-            if (cctor && type == own)
-                return true;
-            try { return CctorOf(type) is not { } c || ReachesOnlyArguments(c, depth + 1); }
-            catch (Unsupported) { return false; }
-        }
+        bool Touches(string type) => cctor && OpenName(type) == own || LocalInitialization(type, depth);
         // Its own type's too: the first call may run it.
         only = only && Touches(own);
         if (only)
@@ -5777,7 +5792,7 @@ sealed partial class Proof(World world, int nativeWidth)
     bool NumbersOnly(string type)
         => LayoutOf(type).Fields.All(f => f.Slot.Kind == 'z' || f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type) || !HoldsObjects(f.Slot.Type)));
 
-    // A type's static constructor, or null for none (or a type not read).
+    // A type's static constructor, or null for none. Unknown types are unsupported.
     MethodRef CctorOf(string type)
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
