@@ -87,9 +87,11 @@ and fail the first, as [LostDuplicate](tests/csharp/ForAll.cs) demonstrates.
 
 `Partition` places the original pivot between the two ranges. Each recursive sort carries
 lower and upper bounds so it can prove that its elements stay on the correct side of the pivot.
-Both methods preserve elements outside their range and decrease the range length on every
-recursive call. This proves termination in the model. Deep recursion can still exhaust the
-runtime stack, especially with an already sorted array and a first-element pivot.
+Both methods declare `Prove.Modifies(a, lo, hi)`. This lets each recursive call rely on the
+pivot and the other partition staying untouched when they lie outside the call's range.
+Each recursive call decreases the range length. This proves termination in the model. Deep
+recursion can still exhaust the runtime stack, especially with an already sorted array and a
+first-element pivot.
 
 ```sh
 dotnet build examples/quicksort -c Release
@@ -395,8 +397,8 @@ preserve the invariants and strictly decrease the measure. A false condition,
 `break` or `return` carries its own facts to the code that follows.
 
 Assigned scalar locals and arguments up to 64 bits get fresh values. If the method can
-write memory, the prover conservatively forgets writable memory at the loop
-head. State any facts you need to keep as invariants. A failure marked
+write memory, the prover forgets writable memory at the loop head. You can limit
+this with `Prove.Modifies`. State facts about the writable part as invariants. A failure marked
 `under invariant` can describe an unreachable state allowed by a weak invariant.
 When a report says `memory (under invariant)`, the array or object contents
 shown are the original inputs. The loop may see different contents allowed
@@ -410,11 +412,67 @@ captured variables. Keep conditions and annotations read-only. Like the other
 `Prove` markers, their arguments can still be evaluated at runtime. Unannotated
 loops keep their existing unrolling limit.
 
+#### Array frame conditions (C# and F#)
+
+`Prove.Modifies(a, lo, hi)` permits writes to the elements of `a` from `lo`
+through `hi - 1`. The verifier checks that the array exists on entry and that
+`0 <= lo <= hi <= a.Length`. Equal bounds permit no writes. Define
+`CONTRACTS_FULL` so the compiler includes the declaration.
+
+Put it after the method's preconditions. Here a caller knows that clearing a
+segment leaves every element outside it untouched. The postcondition tells
+the caller what happens inside.
+
+```csharp
+public static void ClearSegment(int[] a, int lo, int hi)
+{
+    Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
+    Prove.Modifies(a, lo, hi);
+    Contract.Ensures(Contract.ForAll(lo, hi, k => a[k] == 0));
+    for (int i = lo; i < hi; i++)
+    {
+        Prove.Invariant(lo <= i && i <= hi);
+        Prove.Invariant(Contract.ForAll(lo, i, k => a[k] == 0));
+        Prove.Decreases((long)hi - i);
+        a[i] = 0;
+    }
+}
+```
+
+For a single loop, put the declaration between `Prove.Invariant` and
+`Prove.Decreases`. Here the loop frame is enough to prove the first element
+is unchanged for every nonempty array.
+
+```fsharp
+[<Prove>]
+let loopOnly (a: int[]) =
+    Prove.Assume(not (isNull (a : _ array | null)) && a.Length > 0)
+    let old = a.[0]
+    for i = a.Length - 1 downto 1 do
+        Prove.Invariant(1 <= i && i < a.Length)
+        Prove.Modifies(a, 1, a.Length)
+        Prove.Decreases(int64 i)
+        a.[i] <- 0
+    a.[0] = old
+```
+
+The frame is fixed on entry to the method or loop. Repeat the declaration to
+permit several segments on one or more arrays. A loop must respect both its
+own frame and its method's frame. Writes through aliases count, even if the
+code restores the original value. Local scalar updates and new allocations
+are allowed.
+
+A helper with a contract that may write memory needs its own frame inside a
+framed method or loop. The verifier checks that the helper's permissions fit
+the caller's and skips the proof if those permissions are missing. Helpers
+without contracts are checked inline. See the [C#](tests/csharp/Modifies.cs)
+and [F#](tests/fsharp/Modifies.fs) proofs and counterexamples.
+
 #### Permutations of byte arrays (C# and F#)
 
 `Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
-entry. Put it beside the other contracts. For a subrange, also specify that elements outside
-it are unchanged, as in [QuickSort.cs](examples/quicksort/QuickSort.cs).
+entry. Put it beside the other contracts. For a subrange, use
+`Prove.Modifies(a, lo, hi)` to protect elements outside it, as in [QuickSort.cs](examples/quicksort/QuickSort.cs).
 
 The prover chooses an arbitrary byte value and tracks its count through writes. A write
 subtracts one if it replaces that value and adds one if it stores that value. The initial

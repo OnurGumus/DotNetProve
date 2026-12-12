@@ -34,6 +34,10 @@ static class Prove
     // A decreasing measure for a recursive method or an annotated loop.
     public static void Decreases(long measure) { }
 
+    // Permit writes to [fromInclusive, toExclusive) in a method or loop.
+    [System.Diagnostics.Conditional("CONTRACTS_FULL")]
+    public static void Modifies<T>(T[] array, int fromInclusive, int toExclusive) { }
+
     // A postcondition: every byte occurs as often as on entry.
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void EnsuresPermutation(byte[] a) { }

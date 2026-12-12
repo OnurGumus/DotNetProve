@@ -69,6 +69,35 @@ ok   BooleanLocal (nint 64): proved
 ok   MemoryOnly (nint 64): fails, as it must: returns false at LoopState::MemoryOnly when loop IL_0042 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
 ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::AddressTaken when n = 1 (0x1), loop IL_0025 memory (under invariant)
 ok   FlipZero (nint 64): proved
+ok   ClearSegment (nint 64): proved
+ok   OutsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   LoopOnly (nint 64): proved
+ok   WrongLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at ArrayFrames::WrongLoop IL_0045 when loop IL_004a local 0 = 1 (under invariant), loop IL_004a memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   Restored (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::Restored IL_0020 when a = 2 items [00 00]
+       writes outside Prove.Modifies at ArrayFrames::Restored IL_0024 when a = 2 items [00 00]
+ok   Backwards (nint 64): fails, as it must: invalid Prove.Modifies range at ArrayFrames::Backwards IL_0014 when a = 1 items [00]
+ok   SetFirst (nint 64): proved
+ok   InsideMayChange (nint 64): fails, as it must: returns false at ArrayFrames::InsideMayChange when a = 1 items [00]
+ok   Nested (nint 64): proved (with the contracts of ArrayFrames::SetFirst)
+ok   WiderCall (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::WiderCall IL_001a when a = 2 items [00 00]
+ok   InlineWrite (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::WriteAt IL_0003 when a = 2 items [00 00]
+ok   Ends (nint 64): proved
+ok   GapKept (nint 64): proved (with the contracts of ArrayFrames::Ends)
+ok   Alias (nint 64): fails, as it must: returns false at FrameChecks::Alias when a = 1 items [00] (when b is a)
+ok   Separate (nint 64): proved (with the contracts of ArrayFrames::SetFirst)
+ok   ThroughRef (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::ThroughRef IL_0022 when a = 2 items [00 00 00 00 00 00 00 00]
+ok   EmptyFrame (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::EmptyFrame IL_001c when a = 1 items [00 00 00 00]
+ok   MovingBounds (nint 64): fails, as it must: writes outside loop Prove.Modifies at FrameChecks::MovingBounds IL_0043 when loop IL_0048 local 0 = 1 (under invariant), loop IL_0048 memory (under invariant), a = 2 items [00 00]
+ok   OuterFrame (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::OuterFrame IL_004b when loop IL_0050 local 0 = 1 (under invariant), loop IL_0050 memory (under invariant), a = 2 items [00 00]
+ok   PastLength (nint 64): fails, as it must: invalid Prove.Modifies range at FrameChecks::PastLength IL_0014 when a = 1 items [00]
+ok   NullFrame (nint 64): fails, as it must: invalid Prove.Modifies range at FrameChecks::NullFrame IL_000c when a = null
+ok   EmptyCall (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   MethodLoop (nint 64): proved
+ok   Unframed (nint 64): proved
+ok   MissingFrame (nint 64): skipped, as it must: a writing call to FrameCalls::Unframed without Prove.Modifies inside a frame
+ok   CallInLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at FrameCalls::CallInLoop IL_0041 when loop IL_004a local 0 = 1 (under invariant), loop IL_004a memory (under invariant), a = 2 items [00 00]
+ok   OtherArray (nint 64): fails, as it must: writes outside Prove.Modifies at FrameCalls::OtherArray IL_0025 when a = 1 items [00], b = 1 items [00]
+ok   Both (nint 64): proved
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
