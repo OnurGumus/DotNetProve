@@ -40,6 +40,11 @@ ok   LostDuplicate (nint 64): fails, as it must: breaks Prove.EnsuresPermutation
 ok   CompareSwap (nint 64): proved
 ok   LostBeforeCall (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::LostBeforeCall when a = 2 items [00 01]
 ok   ConditionalLoss (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::ConditionalLoss when overwrite = true, a = 1 items [01]
+ok   AliasCount (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::AliasCount when a = 1 items [01] (when b is a)
+ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at ArrayContractTraps::AliasFrame when a = 1 items [01] (when b is a)
+ok   DropFirst (nint 64): proved
+ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
+ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
@@ -108,8 +113,8 @@ ok   Take (nint 64): proved
 ok   Take (nint 64): proved
 ok   TakeBoth (nint 64): proved
 ok   OtherPocketKept (nint 64): proved (with the contracts of Pocket::Take)
-ok   OtherPurseKept (nint 64): fails, as it must: returns false at Frames::OtherPurseKept when a = { Coins = 2147482640 }, b = { Coins = 0 }
-ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2, Twin = null }, b = { Coins = -2147483648, Twin = null }
+ok   OtherPurseKept (nint 64): fails, as it must: returns false at Frames::OtherPurseKept when a = { Coins = 2147221503 }, b = { Coins = 0 }
+ok   TwinKept (nint 64): fails, as it must: returns false at Frames::TwinKept when a = { Coins = 2147483647, Twin = null }, b = { Coins = 0, Twin = null }
 ok   Spend (nint 64): skipped, as it must: a type test (LinkedCoin) of in_this, which may be of a type derived from Coin
 ok   Pay (nint 64): skipped, as it must: the static constructor of Rates
 ok   OtherCoinKept (nint 64): fails, as it must: returns false at FrameEdges::OtherCoinKept when a = { Value = 0 }, b = { Value = 0 }
@@ -117,7 +122,7 @@ ok   CctorKept (nint 64): fails, as it must: returns false at FrameEdges::CctorK
 ok   ZeroFirst (nint 64): proved
 ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
 ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void
-ok   PurseKeptAfterPing (nint 64): fails, as it must: returns false at RecursiveFrames::PurseKeptAfterPing when a = { N = -1561796943 }, b = { Coins = -2147483648 }
+ok   PurseKeptAfterPing (nint 64): fails, as it must: returns false at RecursiveFrames::PurseKeptAfterPing when a = { N = 256 }, b = { Coins = -2147483648 }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -171,6 +176,107 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   LenNonNeg (nint 64): proved
+ok   MaybeNull (nint 64): proved
+ok   FirstChar (nint 64): proved
+ok   NotEmpty (nint 64): fails, as it must: returns false at StringSpecs::NotEmpty when s = "" (0 chars)
+ok   Literal (nint 64): proved
+ok   FieldLen (nint 64): proved
+ok   Rename (nint 64): proved
+ok   Same (nint 64): proved
+ok   EqLit (nint 64): proved
+ok   EqSelf (nint 64): proved
+ok   Empty (nint 64): proved
+ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqLitWrong when s = "abc" (3 chars)
+ok   EqLitChar (nint 64): proved
+ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "" (0 chars), b = "" (0 chars)
+ok   RefImpliesContent (nint 64): proved
+ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   ConcatLen (nint 64): proved
+ok   ConcatNull (nint 64): proved
+ok   ConcatChar (nint 64): proved
+ok   ConcatTooLong (nint 64): fails, as it must: makes a string longer than .NET allows at StringSpecs2::ConcatTooLong IL_0006 when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (1073741791 chars)
+ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (991 chars)
+ok   Sub (nint 64): proved
+ok   SubBad (nint 64): fails, as it must: takes a substring out of range at StringSpecs2::SubBad IL_0002 when s = "" (0 chars)
+ok   Pick (nint 64): proved
+ok   PickLit (nint 64): proved
+ok   Empty (nint 64): proved
+ok   InStruct (nint 64): proved
+ok   StructKeeps (nint 64): proved
+ok   NonNullField (nint 64): proved
+ok   MaybeNullField (nint 64): fails, as it must: reads the Length of null at StringSpecs2::MaybeNullField IL_0006 when x = { Name = string #1, Note = null }
+ok   NullArg (nint 64): fails, as it must: reads the Length of null at StringSpecs2::NullArg IL_0001 when s = null
+ok   StoreThenEq (nint 64): proved
+ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars)
+ok   StoreMade (nint 64): proved
+ok   StoreShort (nint 64): proved
+ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (512 chars)
+ok   EqualChars (nint 64): proved
+ok   ReadFirst (nint 64): proved
+ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u3e50\u3e50\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (17408 chars), b = "\u3e50\ubeb5\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (17408 chars)
+ok   Greet (nint 64): proved
+ok   UsesGreet (nint 64): proved (with the contracts of StringResults::Greet)
+ok   Find (nint 64): proved
+ok   UsesFind (nint 64): proved (with the contracts of StringResults::Find)
+ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (32 chars)
+ok   GreetNonNull (nint 64): proved (with the contracts of StringResults::Greet)
+ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0024) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (992 chars)
+ok   MadeThenInputs (nint 64): proved
+ok   AfterJoin (nint 64): proved
+ok   StoreAfterJoin (nint 64): proved
+ok   RefAfterJoin (nint 64): proved
+ok   ThroughSubstring (nint 64): proved
+ok   Interned (nint 64): proved
+ok   PickedLiteral (nint 64): proved
+ok   GuestVersion (nint 64): proved
+ok   Fill (nint 64): proved
+ok   SameStringTwice (nint 64): proved (with the contracts of StringReview2::Fill)
+ok   NoteNonNull (nint 64): fails, as it must: returns false at StringReview3::NoteNonNull when b = { H = NoteHolder#1 }, NoteHolder#1 = { Note = null }
+ok   Vacuous (nint 64): fails, as it must: returns false at StringReview3::Vacuous when x = { B = an object not modelled }
+ok   LongLiteral (nint 64): proved
+ok   NameInForAll (nint 64): proved
+ok   AllEq (nint 64): proved
+ok   LiteralOrNull (nint 64): proved
+ok   StoredTwice (nint 64): proved
+ok   TwoSubstrings (nint 64): fails, as it must: returns false at StringReview5::TwoSubstrings when x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870914 chars)
+ok   FieldsReadAgain (nint 64): proved
+ok   ForAllThenEq (nint 64): proved
+ok   EqThenForAll (nint 64): proved
+ok   SameAsInput (nint 64): fails, as it must: returns false at StringReview5::SameAsInput when x = { Name = s, Note = null }, s = "" (0 chars)
+ok   NullOrSame (nint 64): fails, as it must: returns false at StringReview6::NullOrSame when n = 3 (0x3), s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   NullOrSameHere (nint 64): fails, as it must: returns false at StringReview6::NullOrSameHere when c = true, s = "" (0 chars)
+ok   StoredAcrossJoin (nint 64): proved
+ok   SubstringsJoined (nint 64): fails, as it must: returns false at StringReview7::SubstringsJoined when c = true, x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000" (3 chars)
+ok   LiteralShown (nint 64): fails, as it must: returns false at StringReview7::LiteralShown when x = { Name = "abc", Note = null }
+ok   Symmetric (nint 64): proved
+ok   SymmetricFlipped (nint 64): proved
+ok   Transitive (nint 64): proved
+ok   TransitiveChars (nint 64): proved
+ok   LongLiteralField (nint 64): proved
+ok   MadeReadBack (nint 64): proved
+ok   EqualInForAll (nint 64): proved
+ok   Ok (nint 64): fails, as it must: reads the Length of null at DefaultableTag::Ok IL_0006 when this = { Label = null }
+ok   WholeSubstring (nint 64): proved
+ok   PlusEmpty (nint 64): proved
+ok   AllEmpty (nint 64): proved
+ok   WholeOfEmpty (nint 64): fails, as it must: returns false at StringReview12::WholeOfEmpty when x = { Note = null }, s = "" (0 chars)
+ok   WholeOfNonEmpty (nint 64): proved
+ok   EmptyGivesEmpty (nint 64): proved
+ok   SizedN (nint 64): proved
+ok   NoVacuity (nint 64): fails, as it must: returns false at StringReview14::NoVacuity when b = { T = null, N = 0 }
+ok   SelfJoin (nint 64): proved
+ok   OtherCtorKept (nint 64): proved
+ok   EmptySubstring (nint 64): proved
+ok   LongLiteralOrNull (nint 64): proved
+ok   NullJoinStore (nint 64): fails, as it must: returns false at StringReview16::NullJoinStore when b = { Note = null }, s = "" (0 chars)
+ok   SubStoreEq (nint 64): fails, as it must: takes a substring out of range at StringReview16::SubStoreEq IL_0002 when x = { Note = null }, s = "" (0 chars)
+ok   ConcatStoreEq (nint 64): fails, as it must: makes a string longer than .NET allows at StringReview16::ConcatStoreEq IL_0002 when x = { Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars), r = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars)
+ok   StoredMadeSame (nint 64): proved
+ok   StoredMadeSubstring (nint 64): proved
+ok   EqInForAll (nint 64): proved
+ok   ForAllSame (nint 64): proved
+ok   ForAllNotEq (nint 64): fails, as it must: returns false at StringReview17::ForAllNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (131041 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved
@@ -209,6 +315,6 @@ ok   OnlyOk (nint 64): skipped, as it must: field _v of Overlaid, of type Object
 ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHeld when u = { Value = c }, c = { Cents = 0 }
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
 ok   Clear (nint 64): proved
-ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 8 }
+ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 0 }
 ok   <Points>b__9_0 (nint 64): proved
 exit 0

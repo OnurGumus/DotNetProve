@@ -277,3 +277,47 @@ public static class Permutations
         if (overwrite) a[0] = 0;
     }
 }
+
+// A write via an alias also changes a. A callee with no permutation
+// postcondition cannot be assumed to preserve its argument's counts.
+public static class ArrayContractTraps
+{
+    [ProveFails("breaks Prove.EnsuresPermutation")]
+    public static void AliasCount(byte[] a, byte[] b)
+    {
+        Contract.Requires(a != null && b != null && b.Length == 1 && b[0] == 1);
+        Prove.EnsuresPermutation(a);
+        b[0] = 2;
+    }
+
+    [ProveFails("breaks its Ensures")]
+    public static void AliasFrame(byte[] a, byte[] b)
+    {
+        Contract.Requires(a != null && b != null && b.Length == 1 && b[0] == 1);
+        Contract.Ensures(Contract.ForAll(0, a.Length, i => a[i] == Contract.OldValue(a[i])));
+        b[0] = 2;
+    }
+
+    public static void DropFirst(byte[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        a[0] = 0;
+    }
+
+    [ProveFails("breaks Prove.EnsuresPermutation")]
+    public static void CallsDropFirst(byte[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1 && a[0] == 1);
+        Prove.EnsuresPermutation(a);
+        DropFirst(a);
+    }
+
+    static int ReadElement(int[] a, int index) => a[index];
+
+    [ProveFails("skipped: a quantified Contract.OldValue")]
+    public static void CallInOld(int[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1);
+        Contract.Ensures(Contract.ForAll(0, a.Length, i => a[i] == Contract.OldValue(ReadElement(a, i))));
+    }
+}

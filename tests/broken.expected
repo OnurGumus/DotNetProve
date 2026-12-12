@@ -33,7 +33,7 @@ FAIL One (nint 64): skipped: IL Stsfld in Stored::.ctor
 ok   IStoredMaker.Make (nint 64): fails, as it must: new Stored breaks its invariant (IL_001d) at Stored::IStoredMaker.Make IL_000c when this = { Lo = 1073741825, Hi = 1073741824 }
 ok   .ctor (nint 64): proved
 ok   Log (nint 64): proved
-FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 1 items [00 00 00 00]
+FAIL Touch (nint 64): the Dial it returns breaks its invariant (IL_000c) at Dial::Touch when d = { N = 0 }, a = 2 items [00 00 00 00 00 00 00 00]
 ok   .ctor (nint 64): proved
 FAIL Shrink (nint 64): throws at Shrinker2::Shrink IL_0009 when n = -2147483648 (0x80000000), this = { N = 0 }
 ok   Make (nint 64): proved
