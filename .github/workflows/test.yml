@@ -81,3 +81,6 @@ jobs:
             dotnet-prove specs/Specs.dll --only $spec
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          $replay = dotnet-prove specs/Specs.dll --only FloatRounding --replay
+          $replay
+          if ($LASTEXITCODE -ne 0 -or -not ($replay -match 'replay #1 confirmed')) { exit 1 }
