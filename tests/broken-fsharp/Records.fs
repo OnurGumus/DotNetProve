@@ -210,3 +210,14 @@ let crimsonIsTheOne (h: Hue) =
     match h with
     | Crimson -> LanguagePrimitives.PhysicalEquality h Hue.Crimson
     | _ -> true
+
+type CapturedCounter() =
+    let mutable n = 0
+    [<ContractInvariantMethod>]
+    member private _.Inv() = Contract.Invariant(n >= 0)
+    member this.Change(k: int) = fun () -> n <- k
+
+// An implicit F# non-null field can still be left at its default.
+type MissingCounter() =
+    [<DefaultValue>]
+    val mutable Counter: CapturedCounter

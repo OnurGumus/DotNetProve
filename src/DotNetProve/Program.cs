@@ -165,12 +165,35 @@ string only = options.Only;
 
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
+// Select these methods even without a contract. A proof relying on their
+// objects must also check them when --only selects just the consumer.
+var initializers = new Dictionary<string, HashSet<MethodRef>>();
+var writers = new Dictionary<string, HashSet<MethodRef>>();
+var boundaries = new HashSet<MethodDefinitionHandle>();
+foreach (var h in specs.R.MethodDefinitions)
+{
+    MethodRef method;
+    void Register(Dictionary<string, HashSet<MethodRef>> checks, string type)
+    {
+        if (!checks.TryGetValue(type, out var set)) checks[type] = set = new();
+        set.Add(method);
+        boundaries.Add(h);
+    }
+    try
+    {
+        method = world.Resolve(specs, h).Def;
+        if (probe.ChecksInitialization(method))
+            Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()));
+        foreach (var type in probe.CapturedWriters(method)) Register(writers, type);
+    }
+    catch (Unsupported) { boundaries.Add(h); }
+}
 var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
 // Per entry of done: each problem and where it is (--report msbuild).
 var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
-var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms, List<string> Replays)>();
+var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays)>();
 void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> peers = null, int replace = -1)
 {
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string reason);
@@ -181,6 +204,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> pee
     // way that fails is the answer, named.
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
+    var checks = new HashSet<MethodRef>();
     int? bounded = null;
     try
     {
@@ -192,6 +216,10 @@ void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> pee
             proof.RunSpec(m, h, z3);
             result = proof.Check(options);
             relies.UnionWith(proof.Relies);
+            foreach (string type in proof.AssumesInitialized)
+                if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
+            foreach (string type in proof.AssumesInvariant)
+                if (writers.TryGetValue(type, out var callbacks)) checks.UnionWith(callbacks);
             if (proof.Bound is int b)
                 bounded = Math.Min(bounded ?? int.MaxValue, b);
             if (result != "proved" && proof.AliasNote is string note)
@@ -207,14 +235,15 @@ void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> pee
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var id = world.Resolve(m, h).Def;
     long elapsed = sw.ElapsedMilliseconds;
+    checks.Remove(id);
     if (replace >= 0)
     {
         // A second run must not introduce an unchecked dependency.
-        if (result == "proved" && !relies.SetEquals(done[replace].Relies))
+        if (result == "proved" && (!relies.SetEquals(done[replace].Relies) || !checks.SetEquals(done[replace].Boundaries)))
             result = "skipped: recursive contract dependencies changed";
         elapsed += done[replace].Ms;
     }
-    var outcome = (name, width, id, mustFail, reason, proof.Refuted, result, relies, elapsed, proof.Replays);
+    var outcome = (name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays);
     // With the way inputs coincided, as the result says it.
     var found = result.StartsWith("proved") ? []
         : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList();
@@ -264,7 +293,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute")
-        && !HasContract(h) && !MakesChecked(h))
+        && !boundaries.Contains(h) && !HasContract(h) && !MakesChecked(h))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
         continue;
@@ -275,7 +304,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // The contracts the proofs relied on are proved too, wherever they are
 // (zerocore's own), also when PROVE_ONLY left them out.
 for (int i = 0; i < done.Count; i++)
-    foreach (MethodRef r in done[i].Relies.ToList())
+    foreach (MethodRef r in done[i].Relies.Union(done[i].Boundaries))
         if (!done.Any(o => o.Ref == r && o.Width == done[i].Width))
             Prove(r.M, r.H, done[i].Width);
 // Only the executed calls tell us which contracts depend on one another
@@ -307,11 +336,12 @@ for (bool changed = true; changed;)
             continue;
         // Proved only for spans up to some length is not proved: a caller
         // may pass a longer one.
-        int b = done.FindIndex(o => o.Width == d.Width && o.Result != "proved" && d.Relies.Contains(o.Ref));
+        int b = done.FindIndex(o => o.Width == d.Width && o.Result != "proved" && (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref)));
         if (b < 0)
             continue;
         var broken = done[b];
-        done[i] = d with { Result = $"relies on the contract of {broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
+        string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
+        done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
         changed = true;
     }
 }
@@ -1494,6 +1524,12 @@ sealed partial class Proof(World world, int nativeWidth)
         if (makes && StateMachine(self))
             throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
         bool contracted = Contracts(self).Has || KeepsPrivately(self);
+        var captures = CapturedWriters(self);
+        if (captures.Count > 0 && StateMachine(self))
+            throw new Unsupported($"a state machine that may change captured {string.Join(", ", captures)} with an invariant");
+        if (captures.Count > 0 && (captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
+            throw new Unsupported("a complex closure that may change an object with an invariant");
+        string captured = captures.SingleOrDefault();
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool returnsBool = sig.ReturnType == "Boolean" && marked;
@@ -1501,7 +1537,7 @@ sealed partial class Proof(World world, int nativeWidth)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
         // any fields, never null.
-        string owner = m.TypeName(md.GetDeclaringType());
+        string owner = captured ?? m.TypeName(md.GetDeclaringType());
         if (instance)
             names.Insert(0, "this");
         var args = new Val[sig.ParameterTypes.Length + (instance ? 1 : 0)];
@@ -1510,7 +1546,8 @@ sealed partial class Proof(World world, int nativeWidth)
         var inNames = new string[args.Length];
         for (int i = 0; i < args.Length; i++)
         {
-            slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner } : SlotOf(sig.ParameterTypes[i - (instance ? 1 : 0)]);
+            slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner }
+                : ParameterSlot(sig.ParameterTypes[i - (instance ? 1 : 0)], captured != null);
             // In SMT the inputs are in_<name>: a spec's parameter could be called
             // t0 (a name made here) or "and".
             inNames[i] = "in_" + SmtName(i < names.Count ? names[i] : "a" + i);
@@ -1540,6 +1577,11 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind == 'u')
+            {
+                args[i] = NullLiteral;
+                continue;
+            }
             if (slot.Kind is 'l' or 'p' or 'V')
             {
                 args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, i + (instance ? 0 : 1), slot.Type));
@@ -1657,7 +1699,20 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (concrete is not null && !(concrete.Count == 1 && concrete[0] == slot.Type && Singletons(slot.Type) is null))
                 {
                     if (Shared(i))
-                        throw new Unsupported($"input {InputName(name)}, of several types, that may be another input");
+                    {
+                        // Two children of a recursive union may be the same
+                        // case object. Share the symbolic choice as well.
+                        if (Enumerable.Range(0, args.Length).Any(k => block[k] == block[i] && slots[k].Type != slot.Type))
+                            throw new Unsupported($"input {InputName(name)}, of several types, that may be another input");
+                        if (First(i) != i)
+                        {
+                            args[i] = args[First(i)];
+                            _aliases.Add($"{InputName(name)} is {InputName(inNames[First(i)])}");
+                            continue;
+                        }
+                        mayBeNull &= !Enumerable.Range(0, args.Length).Any(k => block[k] == block[i]
+                            && DeclaredNonNull(self, k + (instance ? 0 : 1), slot.Type));
+                    }
                     Val id = _s.Fresh(name, 32);
                     var cases = new List<int>();
                     foreach (string t in concrete)
@@ -1759,7 +1814,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // does a method made into a function or an interface's method
             // implemented explicitly. A local function called directly may
             // run in the constructor.)
-            if (instance && i == 0 && (IsCtor(self) || IsPrivate(self) && !RunsFinished(self) || inv == self))
+            if (instance && i == 0 && captured == null && (IsCtor(self) || IsPrivate(self) && !RunsFinished(self) || inv == self))
             {
                 // One that may run unfinished keeps it if it held: what it
                 // must show at return is that it still holds then.
@@ -1774,7 +1829,16 @@ sealed partial class Proof(World world, int nativeWidth)
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
         var allocations = m.HasAttribute(h, "NoAllocAttribute") ? AllocationScope.Body : AllocationScope.None;
+        Val receiver = captured == null ? null : args[0];
+        if (captured != null)
+        {
+            // Each closure proves preservation starting from a valid object.
+            // Consumers of that invariant must check all such callbacks.
+            AssumesInvariant.Remove(captured);
+            args[0] = ClosureReceiver(self, captured, receiver);
+        }
         var rets = Run(self, args, [], entry, mem, pass, allocations: allocations);
+        bool checkFields = ChecksInitialization(self);
         CheckPreconditionAllocations();
         // (A string returned too: one made here has no id to stand for it.)
         bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
@@ -1782,6 +1846,10 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             if (returnsBool)
                 _obligations.Add(new(ret.Path, _s.NonZero(ret.Value), "returns false", where, self, -1));
+            if (checkFields)
+                CheckInitialized(self, args[0].Ref?.Mem ?? throw new Unsupported("a constructor with several receiver types"), ret, where);
+            if (captured != null)
+                RunInvariant(InvariantOf(captured), receiver, ret.Path, ret.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
             if (!contracted)
                 continue;
             // The contract block again, after this return: its Ensures, of
@@ -1861,7 +1929,7 @@ sealed partial class Proof(World world, int nativeWidth)
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
                 .Select(t => TrySlotOf(Subst(t, typeArgs)) ?? new Slot(-1, -1, false, 'x') { Why = Subst(t, typeArgs) }).ToArray();
         var sig = md.DecodeSignature(new TypeText(m), null);
-        f.ArgSlots = sig.ParameterTypes.Select(t => SlotOf(Subst(t, typeArgs))).ToArray();
+        f.ArgSlots = sig.ParameterTypes.Select(t => ParameterSlot(Subst(t, typeArgs), method == _self && args.FirstOrDefault()?.Clo != null)).ToArray();
         // An instance method's argument 0 is `this`: a ref to the object, or
         // to the struct.
         if ((md.Attributes & MethodAttributes.Static) == 0)
@@ -2873,7 +2941,9 @@ sealed partial class Proof(World world, int nativeWidth)
         // can make one with null, so its proofs don't take that. A field
         // whose nullable annotation says never null isn't (every store into
         // one is checked, see Stfld); one that says `| null` may be.
-        Module owner = _code is { IsFSharp: true } && AllFSharp(_regions[region].Fields.Type) ? _code : null;
+        var layout = _regions[region].Fields;
+        if (!layout.IsValueType && layout.Fields.Any(field => RequiredField(field.Slot, _code, layout.Type)))
+            AssumesInitialized.Add(layout.Type);
         foreach (var (_, offset, slot) in _regions[region].Fields.Fields)
             if (slot.Kind == 'a')
             {
@@ -2888,7 +2958,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
-                if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
+                if (RequiredField(slot, _code, layout.Type))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
             // A class's string field declared never null isn't. (A struct's
@@ -5092,6 +5162,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (check is null && (PublicCases(DeclaringType(invariant)) || StructUnion(DeclaringType(invariant))))
             return path;
+        if (check is null) AssumesInvariant.Add(DeclaringType(invariant));
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         List<Return> rets;

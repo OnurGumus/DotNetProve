@@ -9,6 +9,8 @@ public sealed class IntStack
 {
     int[] _items;
     int _count;
+    // Checking the non-null array field also exposes the missing capacity guard.
+    [ProveFails("makes an array of negative length")]
     public IntStack(int capacity) { _items = new int[capacity]; }
     public int Count => _count;
     public int Capacity => _items.Length;

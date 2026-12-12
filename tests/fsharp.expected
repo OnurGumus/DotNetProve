@@ -86,6 +86,7 @@ ok   mapDouble (nint 64): proved
 ok   added (nint 64): proved
 ok   pastEnd (nint 64): fails, as it must: indexes a list out of range at Lists::pastEnd IL_0007 when l = { Count = 1073741792 }
 ok   countNonNeg (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   mayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFields::mayBeNull IL_0006 when b = { Maybe = null }, array #1 = 0 items []
@@ -101,6 +102,7 @@ ok   sameEmpty (nint 64): fails, as it must: passes ArrayFields::differ one arra
 ok   freshEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   emptyInput (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   separateEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   .ctor (nint 64): proved
 ok   singleWidens (nint 64): proved
 ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved
@@ -115,6 +117,7 @@ ok   renamed (nint 64): proved (with the contracts of Strings::rename)
 ok   appended (nint 64): proved
 ok   sameCustomer (nint 64): proved
 ok   differentNames (nint 64): fails, as it must: returns false at Strings::differentNames when c = { Name = string #1, Email = string #1, Visits = 0 }, d = { Name = string #2, Email = string #1, Visits = 0 }
+ok   .ctor (nint 64): proved
 ok   squareOfTwo (nint 64): proved
 ok   everyShape (nint 64): proved
 ok   alwaysRound (nint 64): fails, as it must: returns false at Unions::alwaysRound when s = Point
@@ -131,6 +134,8 @@ ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed wh
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
 ok   levelOk (nint 64): proved
 ok   aheadIsPositive (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   .cctor (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)

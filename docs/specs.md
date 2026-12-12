@@ -304,6 +304,13 @@ Two things change once a class has an invariant:
   writes the fields. Use private setters or private fields. An inline helper can still work on a
   half-updated `this` before its caller restores the invariant.
 
+A callback can change an object long after its creator returns. The prover checks
+C# and F# closures that capture one object with an invariant and simple integral
+values. It checks the object again on each return. More complex captures and
+iterator or async state machines that may change a captured object are reported
+as skipped. A proof that depends on such a callback stays unproved, including
+when selected with `--only`.
+
 An invariant isn't inherited from a base class yet.
 
 **Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
@@ -351,12 +358,16 @@ and a spec needs no `Prove.Assume(x is not null)`:
   method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
   included;
 - an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
-- a field typed `Interval` (or `string`, in a class) is read as non-null (until a call writes its
-  object and the prover no longer knows it: then it may be null), and a store of what may be null into it fails
-  (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
-  doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
-  stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
-  `this` to another method before setting it.
+- a non-null object, string or array field in a class must be initialized on every
+  normal constructor return. A constructor that omits an assignment is checked
+  even without a contract. An object initializer runs after the constructor,
+  so initialize these fields inside the constructor or at their declaration.
+  The prover also checks individual stores for null.
+
+When you select a proof with `--only`, the prover includes the constructors it
+relies on in the same assembly. Code outside the proof can still violate an
+annotation, for example by storing `null!` in an unchecked method or sharing
+`this` before construction finishes.
 
 Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
 F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See
