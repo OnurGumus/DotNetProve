@@ -73,8 +73,14 @@ sealed partial class Proof
     Val FoldValue(Slot slot)
     {
         string name = $"fold{_foldNames.Count}";
-        _foldNames.Add(name);
-        return _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+        Val value = FreshScalar(name, slot);
+        // FreshDecimal asserts representability on the raw symbol globally.
+        // Track an alias used only by the fold so QuestionReach follows
+        // actual uses, including later assertions, but ignores those bounds.
+        if (slot.Number == NumberKind.Decimal)
+            value = _s.DecimalValue(value.Smt);
+        _foldNames.Add(value.Smt);
+        return _s.Resize(value, slot.StackWidth, slot.Signed);
     }
 
     // Stay below LINQ Sum's vectorization threshold. With mixed signs,

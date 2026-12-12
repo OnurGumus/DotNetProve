@@ -45,4 +45,7 @@ ok   FoldNullFunction (nint 64): fails, as it must: calls System.Linq.Enumerable
        replay #1 confirmed (ArgumentNullException)
 ok   Overdraft (nint 64): fails, as it must: returns false at FoldReplay::Overdraft
        replay #1 confirmed (returned false)
+ok   IndependentDivision (nint 64): fails, as it must: divides by zero at FoldReplay::IndependentDivision IL_0011 when length = 0 (0x0)
+       replay #1 confirmed (DivideByZeroException)
+ok   DependsOnDecimalFold (nint 64): skipped, as it must: fold invariant inconclusive: returns false at FoldReplay::DependsOnDecimalFold
 exit 1

@@ -131,4 +131,21 @@ static class FoldReplay
         payments[1] = 7;
         return payments.Aggregate(10, (left, p) => left - p) >= 0;
     }
+
+    [ProveFails("divides by zero")]
+    static int IndependentDivision(int length)
+    {
+        Prove.Assume(length >= 0);
+        if (length == 0) return 1 / length;
+        // The decimal fold is only reached on the other branch.
+        _ = new int[length].Aggregate(0m, (total, _) => total);
+        return length;
+    }
+
+    [ProveFails("skipped: fold invariant inconclusive")]
+    static bool DependsOnDecimalFold(int[] items)
+    {
+        Prove.Assume(items != null);
+        return items.Aggregate(1m, (state, _) => -state) == 1m;
+    }
 }
