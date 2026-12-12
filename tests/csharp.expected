@@ -530,6 +530,10 @@ ok   NestedWrite (nint 64): skipped, as it must: the static constructor of Neste
 ok   WideLowBit (nint 64): proved
 ok   UnrelatedToLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinel
 ok   UnrelatedToEmbeddedLayout (nint 64): skipped, as it must: the static constructor of InvalidEmbeddedSentinel
+ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinelOwner
+ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
+ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
+ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

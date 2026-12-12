@@ -9,7 +9,8 @@ sealed partial class Proof
     // This says nothing about the object's identity or field values.
     bool OnlySentinel(Module m, TypeDefinitionHandle owner)
     {
-        var ctor = m.R.GetTypeDefinition(owner).GetMethods()
+        var td = m.R.GetTypeDefinition(owner);
+        var ctor = td.GetMethods()
             .FirstOrDefault(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, ".cctor"));
         if (ctor.IsNil) return false;
         var md = m.R.GetMethodDefinition(ctor);
@@ -20,6 +21,7 @@ sealed partial class Proof
         int args = 0;
         try
         {
+            if (!SentinelLayout(m, td)) return false;
             while (il.RemainingBytes > 0)
             {
                 var op = (ILOpCode)il.ReadByte();
@@ -75,24 +77,31 @@ sealed partial class Proof
         return false;
     }
 
-    // An embedded value type must itself have a supported layout.
-    // Nullable<T> only needs the layout of T here: we never read it.
+    // The prover packs fields without padding or declared sizes. That
+    // model cannot establish that the CLR can load an arbitrary struct.
+    // Restrict embedded values to scalars, enums and their nullable forms.
     bool SentinelValueType(string type)
     {
         const string nullable = "System.Nullable`1<";
         if (type.StartsWith(nullable, StringComparison.Ordinal) && type.EndsWith('>'))
             type = type[nullable.Length..^1];
-        return TrySlotOf(type) is { Kind: 's' };
+        CheckElementName(type); // A user-defined struct can have a primitive's short name.
+        return type is "Boolean" or "Char" or "Byte" or "SByte" or "Int16" or "UInt16" or "Int32" or "UInt32"
+            or "Int64" or "UInt64" or "Single" or "Double" or "IntPtr" or "UIntPtr"
+            || world.Enums.ContainsKey(type) && world.Types.GetValueOrDefault(type) is not null;
     }
 
-    bool SentinelFields(Module m, TypeDefinition td)
+    // Both the owner and the allocated class must load. Static fields
+    // can require the loader to lay out a value type too.
+    bool SentinelLayout(Module m, TypeDefinition td)
     {
+        if (td.BaseType.IsNil || m.TypeName(td.BaseType) != "System.Object"
+            || td.GetGenericParameters().Count != 0 || !td.GetLayout().IsDefault
+            || (td.Attributes & TypeAttributes.LayoutMask) != TypeAttributes.AutoLayout)
+            return false;
         foreach (var h in td.GetFields())
         {
             var field = m.R.GetFieldDefinition(h);
-            if ((field.Attributes & FieldAttributes.Static) != 0) continue;
-            // Reference fields hold only a pointer. A struct's contents
-            // are part of the class layout even if its constructor is empty.
             var sig = m.R.GetBlobReader(field.Signature);
             sig.ReadSignatureHeader();
             byte kind = sig.ReadByte();
@@ -123,11 +132,7 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(ctor.H);
         var owner = md.GetDeclaringType();
         var td = m.R.GetTypeDefinition(owner);
-        if (md.RelativeVirtualAddress == 0 || td.BaseType.IsNil || m.TypeName(td.BaseType) != "System.Object"
-            // Explicit layouts can fail to load before the constructor
-            // runs, for example when a reference overlaps an integer.
-            || (td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout
-            || (td.Attributes & TypeAttributes.Abstract) != 0 || !SentinelFields(m, td)
+        if (md.RelativeVirtualAddress == 0 || (td.Attributes & TypeAttributes.Abstract) != 0 || !SentinelLayout(m, td)
             || InvariantOf(m.TypeName(owner)) != null
             || td.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
             return false;

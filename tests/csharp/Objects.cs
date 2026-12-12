@@ -1019,3 +1019,44 @@ static class InvalidEmbeddedSentinel
     [ProveFails("skipped: the static constructor of InvalidEmbeddedSentinel")]
     static bool UnrelatedToEmbeddedLayout() => true;
 }
+
+// The containing type must also load, including its static fields.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+sealed class InvalidSentinelOwner
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+    static readonly object Sentinel = new();
+    [ProveFails("skipped: the static constructor of InvalidSentinelOwner")]
+    static bool InvalidOwnerLayout() => true;
+}
+
+sealed class EmbeddedOwner
+{
+    public OverlappingValue Value;
+    static readonly object Sentinel = new();
+    [ProveFails("skipped: the static constructor of EmbeddedOwner")]
+    static bool InvalidOwnerField() => true;
+}
+
+sealed class StaticLayout { public static OverlappingValue Value; }
+static class InvalidStaticSentinel
+{
+    static readonly StaticLayout Sentinel = new();
+    static InvalidStaticSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidStaticSentinel")]
+    static bool InvalidStaticField() => true;
+}
+
+// The CLR uses declared sizes even for otherwise empty structs.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Size = int.MaxValue)]
+struct Oversized { }
+struct WrapperOfOversized { public Oversized Value; }
+sealed class ContainsOversized { public WrapperOfOversized Wrapped; }
+static class OversizedSentinel
+{
+    static readonly ContainsOversized Sentinel = new();
+    static OversizedSentinel() { }
+    [ProveFails("skipped: the static constructor of OversizedSentinel")]
+    static bool InvalidNestedSize() => true;
+}
