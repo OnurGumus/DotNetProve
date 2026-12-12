@@ -24,8 +24,9 @@ chain to the code that reads the input, the way the old Code Contracts static ch
 ## How it works
 
 It reads the compiled IL (so C# and F# alike), runs your spec on symbolic inputs, inlines the methods
-it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into bit-vector
-formulas for Z3. Integers are exact: overflow, `MinValue / -1` and shifts are modelled as .NET runs them.
+it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into formulas for Z3.
+Bit vectors model integer overflow, `MinValue / -1` and shifts. Floating-point and decimal operations
+use their own rounding rules.
 
 ## Use
 
@@ -69,6 +70,31 @@ ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enough
 `transfer`'s contract says where every cent goes; `enoughMeansDone` is a wrong belief about it
 ("if `a` can afford `x`, the transfer goes through"), and the counterexample is an `a` holding exactly
 `x`, which the fee on top makes too little. `tests/run.sh` proves the example on every change.
+
+### Proving quicksort in C#
+
+[QuickSort.cs](examples/quicksort/QuickSort.cs) sorts a non-null `byte[]` of any length in place.
+Its public method has two postconditions:
+
+```csharp
+Prove.EnsuresPermutation(a);
+Contract.Ensures(Contract.ForAll(0, a.Length, i => i == 0 || a[i - 1] <= a[i]));
+```
+
+The first says that each byte occurs exactly as often as it did on entry. The second says the
+result is in ascending order. Changing `[1, 1, 2]` into `[1, 2, 2]` would satisfy the second
+and fail the first, as [LostDuplicate](tests/csharp/ForAll.cs) demonstrates.
+
+`Partition` places the original pivot between the two ranges. Each recursive sort carries
+lower and upper bounds so it can prove that its elements stay on the correct side of the pivot.
+Both methods preserve elements outside their range and decrease the range length on every
+recursive call. This proves termination in the model. Deep recursion can still exhaust the
+runtime stack, especially with an already sorted array and a first-element pivot.
+
+```sh
+dotnet build examples/quicksort -c Release
+dotnet prove examples/quicksort/bin/Release/net10.0/QuickSort.dll
+```
 
 ### Write a spec
 
@@ -277,6 +303,32 @@ public static bool Sorted(int[] a, int from)
 a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
 [`tests/csharp/ForAll.cs`](tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](tests/fsharp/ForAll.fs).
 
+In an `Ensures`, use `Contract.OldValue(a[i])` inside `ForAll` or `Exists` to read the element
+as it was on entry to this call. For example, clearing a suffix can leave the prefix untouched:
+
+```csharp
+public static void ClearFramed(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.ForAll(0, from, i => a[i] == Contract.OldValue(a[i])));
+    Contract.Ensures(Contract.ForAll(from, a.Length, i => a[i] == 0));
+    if (from == a.Length) return;
+    a[from] = 0;
+    ClearFramed(a, from + 1);
+}
+```
+
+The recursive call starts **after** the write. Its first postcondition preserves the zero
+at `from`, so the caller can prove the entire suffix is zero. Without that postcondition,
+the recursive call could change the element again.
+
+The index can be an expression, as in `Contract.OldValue(a[hi - 1 - (i - lo)])` in the
+[reversal proof](tests/csharp/ForAll.cs). Keep the operand to array reads, arguments,
+captured values and simple arithmetic. Calls, predicate locals and branches inside the
+operand are skipped as unsupported. A guard outside it, such as
+`i == k || a[i] == Contract.OldValue(a[i])`, works.
+
 How: the lambda's body is run once on a fresh index, and the result is a quantifier over it. Z3 is
 asked first with each quantifier replaced by a Boolean that is held only by its instances at the
 indices in play (every bound, and each quantifier's witness): a weaker question, so its "no
@@ -288,8 +340,87 @@ As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reporte
 lambda must capture something (one that captures nothing is cached in a static field, which the
 prover refuses); it must not write memory; it captures arrays and values (not spans, which C#
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
-index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
-`ForAll<T>(IEnumerable<T>, ...)` isn't read.
+index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
+#### Loop invariants and termination (C# and F#)
+
+Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a
+`while` or `for` body in C# or F#. This loop clears every element for any
+array length. The prover uses induction to check it.
+
+```csharp
+public static void ClearLoop(int[] a)
+{
+    Contract.Requires(a != null);
+    Contract.Ensures(Contract.ForAll(0, a.Length, k => a[k] == 0));
+    for (int i = 0; i < a.Length; i++)
+    {
+        Prove.Invariant(0 <= i && i <= a.Length);
+        Prove.Invariant(Contract.ForAll(0, i, k => a[k] == 0));
+        Prove.Decreases((long)a.Length - i);
+        a[i] = 0;
+    }
+}
+```
+
+Here the invariants describe the state **before the condition is tested**, even for an
+empty array. The first one includes `i == a.Length` because that is how the loop
+exits. The second says the prefix already visited is zero.
+
+F# also supports inclusive integer ranges with `to` and `downto`. This example
+counts the iterations, including the case where `n` is zero.
+
+```fsharp
+[<Prove>]
+let countDown (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable total = 0
+    for i = n downto 1 do
+        Prove.Invariant(1 <= i && i <= n && total = n - i)
+        Prove.Decreases(int64 i)
+        total <- total + 1
+    total = n
+```
+
+When F# emits a separate empty-range check and a final equality test, the
+invariants apply at each body entry. An empty range skips the body. The last
+iteration can exit even if the index wraps at an integer limit. Optimized
+ranges such as `for i in 0 .. a.Length - 1 do` can instead use the same
+pre-test form as the C# example, so include the exit index in the invariant.
+
+The prover checks the invariants on entry, then considers an arbitrary loop
+head satisfying them. When the condition holds, the signed 64-bit measure
+must be nonnegative. Every path back to the test, including `continue`, must
+preserve the invariants and strictly decrease the measure. A false condition,
+`break` or `return` carries its own facts to the code that follows.
+
+Assigned scalar locals and arguments up to 64 bits get fresh values. If the method can
+write memory, the prover conservatively forgets writable memory at the loop
+head. State any facts you need to keep as invariants. A failure marked
+`under invariant` can describe an unreachable state allowed by a weak invariant.
+When a report says `memory (under invariant)`, the array or object contents
+shown are the original inputs. The loop may see different contents allowed
+by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
+[F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
+
+Use Release builds. This version recognizes simple loops with the tests
+described above, including sequential loops. It skips unsupported shapes such as
+nested annotated loops, switches in the same method, and assignments to
+captured variables. Keep conditions and annotations read-only. Like the other
+`Prove` markers, their arguments can still be evaluated at runtime. Unannotated
+loops keep their existing unrolling limit.
+
+#### Permutations of byte arrays (C# and F#)
+
+`Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
+entry. Put it beside the other contracts. For a subrange, also specify that elements outside
+it are unchanged, as in [QuickSort.cs](examples/quicksort/QuickSort.cs).
+
+The prover chooses an arbitrary byte value and tracks its count through writes. A write
+subtracts one if it replaces that value and adds one if it stores that value. The initial
+count can be unknown because only the change matters. At a call the caller can rely on a
+callee's permutation contract. Without it a call that may write the array can lose the
+count information. Other element types are currently unsupported.
 
 #### Nullable annotations
 
@@ -466,7 +597,7 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
 whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
-closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+closed class hierarchies (C# 15's `closed class` too), bounded loops and loops proved by induction.
 
 Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
 cases) defined in another assembly that is read is taken on trust: the factories and constructors there
@@ -530,14 +661,46 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   with a Requires or `Prove.Assume`.
 - Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
 
-It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
+### Floating point and decimal
+
+`float`, `double` and `System.Half` inputs include subnormals, both signs of zero, infinities and
+`NaN`. The prover uses Z3's IEEE floating-point operations for arithmetic and comparisons.
+`Half` arithmetic runs in `float` and rounds back to `Half`. Division by zero can produce infinity
+or `NaN`. You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
+
+```csharp
+[Prove]
+static bool Ordered(float x, float y)
+    => (x < y || x >= y) == !(float.IsNaN(x) || float.IsNaN(y));
+
+[ProveFails("returns false")]
+static bool FloatRounding(float x)
+{
+    Prove.Assume(x == 16777216f);
+    return x + 1 > x;
+}
+```
+
+`decimal` uses a 96-bit coefficient and a scale from 0 to 28. The prover checks `+`, `-`, `*`,
+`/`, `%`, comparisons, integer conversions and rounding to even. Overflow and division by zero
+fail a proof. Values such as `1m` and `1.00m` compare equal.
+
+The prover skips operations that inspect the decimal encoding (including `GetBits` and `Scale`),
+conversions between decimal and binary floating point, and unchecked floating-point casts to
+integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign and payload,
+so properties that depend on those bits can fail. See the [C#](tests/csharp/Numbers.cs) and
+[F#](tests/fsharp/Numbers.fs) specs for more examples.
+
+### Other limits
+
+It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an
 assembly not read could set (public, or protected in a type seen from outside, or internal when the
 assembly has a friend that isn't read). CoreLib's
-throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
+throw paths hit that last one through `System.SR`, which is why `Math.Abs(int)` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 
 Hardware intrinsics: `IsSupported` is taken as false, so what is proved is CoreLib's software path,

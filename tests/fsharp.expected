@@ -9,6 +9,11 @@ ok   negative (nint 64): fails, as it must: makes an array of negative length at
 ok   inputsDiffer (nint 64): fails, as it must: returns false at ArrayFields::inputsDiffer when xs = 0 items [] (when ys is xs)
 ok   differ (nint 64): proved
 ok   sameEmpty (nint 64): fails, as it must: passes ArrayFields::differ one array twice at ArrayFields::sameEmpty IL_0009
+ok   singleWidens (nint 64): proved
+ok   doubleDivision (nint 64): proved
+ok   decimalDifference (nint 64): proved
+ok   decimalPrice (nint 64): proved
+ok   halfClassification (nint 64): proved
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved
@@ -40,9 +45,28 @@ ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its inv
 ok   AboveAbsoluteZero (nint 64): proved
 ok   .cctor (nint 64): proved
 ok   .cctor (nint 64): proved
+ok   countTo (nint 64): proved
+ok   badStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::badStep IL_0012 when n = 1 (0x1), loop IL_0027 local 0 = 0 (under invariant)
+ok   clearLoop (nint 64): proved
+ok   constantMeasure (nint 64): fails, as it must: loop measure does not decrease at Loops::constantMeasure IL_0027 when n = 1 (0x1), loop IL_0031 local 0 = 0 (under invariant)
+ok   countUp (nint 64): proved
+ok   countDown (nint 64): proved
+ok   inclusiveUp (nint 64): proved
+ok   inclusiveDown (nint 64): proved
+ok   clearRange (nint 64): proved
+ok   wrongDirection (nint 64): fails, as it must: loop measure does not decrease at Loops::wrongDirection IL_0030 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 2 (under invariant)
+ok   emptyRange (nint 64): fails, as it must: returns false at Loops::emptyRange when n = 0 (0x0)
+ok   wrongBase (nint 64): fails, as it must: loop invariant fails on entry at Loops::wrongBase IL_0022 when n = 2 (0x2)
+ok   wrongRangeStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::wrongRangeStep IL_0022 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 1 (under invariant)
+ok   memoryOnly (nint 64): fails, as it must: returns false at Loops::memoryOnly when loop IL_0048 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
+ok   flipZero (nint 64): proved
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
+ok   setAt (nint 64): proved
+ok   unchanged (nint 64): fails, as it must: breaks its Ensures (IL_0032) at ForAll::unchanged when a = 1 items [00 00 00 00]
+ok   swap (nint 64): proved
+ok   overwrite (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ForAll::overwrite when a = 1 items [00]
 ok   sum (nint 64): proved (with the contracts of Recursion::sum)
 ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
 ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)

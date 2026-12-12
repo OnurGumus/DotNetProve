@@ -394,3 +394,11 @@ public static class SeparateCallee2
         return s[0] == 1;
     }
 }
+
+public sealed class DecimalBox { public decimal[] D = new decimal[0]; }
+
+public static class DecimalArrayFields
+{
+    // Not yet: a field's arrays aren't laid out as decimal storage.
+    [ProveFails("skipped: field D of DecimalBox, an array of decimals")] static bool Read(DecimalBox b) => b.D.Length >= 0;
+}

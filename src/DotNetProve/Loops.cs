@@ -1,0 +1,330 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+sealed partial class Proof
+{
+    const string LoopInvariant = "Prove::Invariant(Boolean)Void";
+    const string LoopMeasure = "Prove::Decreases(Int64)Void";
+    readonly HashSet<MethodRef> _loopMethods = new();
+    readonly List<(int From, Cond Path, string Name, Slot Slot, string Label)> _loopValues = new();
+    readonly List<(int From, Cond Path, int Cut)> _loopMemory = new();
+
+    sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
+    {
+        public int Local => Code switch
+        {
+            >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => Code - ILOpCode.Ldloc_0,
+            >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 => Code - ILOpCode.Stloc_0,
+            ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Stloc or ILOpCode.Stloc_s
+                or ILOpCode.Ldloca or ILOpCode.Ldloca_s => Operand,
+            _ => -1
+        };
+        public bool LoadsLocal => Code is >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldloc or ILOpCode.Ldloc_s;
+        public bool StoresLocal => Code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc or ILOpCode.Stloc_s;
+    }
+
+    // Release C# and F# compile a while as:
+    //     br test
+    //   header: Invariant(...); ...; Decreases(...)
+    //   body: ...
+    //   test: ...; conditional branch to header
+    //   exit: ...
+    // The annotations describe the state at test, including the final
+    // false test. Recognize the whole shape before cutting any back edge.
+    sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
+    {
+        public int Cut => RangeGuard >= 0 ? Header : Test;
+        public readonly Dictionary<int, int> Invariants = new();
+        public readonly HashSet<(bool Arg, int Slot)> Modified = new();
+        public readonly Dictionary<int, int> Skip = new();
+    }
+
+    Dictionary<int, Loop> ReadLoops(Frame f)
+    {
+        var m = f.Method.M;
+        var il = f.Il;
+        var ins = new List<Instruction>();
+        while (il.RemainingBytes > 0)
+        {
+            int at = il.Offset, op = il.ReadByte();
+            if (op == 0xfe) op = 0xfe00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code == ILOpCode.Switch)
+                throw new Unsupported("a switch in a method with loop invariants");
+            int operand = OperandSize(code) switch
+            {
+                0 => 0, 1 => il.ReadByte(), 2 => il.ReadUInt16(), 4 => il.ReadInt32(),
+                8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
+            };
+            int target = code.IsBranch() ? il.Offset + (code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand) : -1;
+            string call = code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
+                ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
+            ins.Add(new(at, il.Offset, code, operand, call, target));
+        }
+        var loops = new Dictionary<int, Loop>();
+        foreach (var mark in ins.Where(x => x.Call == LoopInvariant))
+        {
+            if (loops.Values.Any(l => l.Invariants.ContainsKey(mark.Pc))) continue;
+            var back = ins.FirstOrDefault(x => x.Pc > mark.Pc && x.Target >= 0 && x.Target <= mark.Pc);
+            int before = ins.FindIndex(x => x.End == back?.Target);
+            if (before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
+                throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
+            var jump = ins[before];
+            int test = jump.Target, rangeGuard = -1;
+            if (jump.Code is not (ILOpCode.Br or ILOpCode.Br_s))
+            {
+                // F# inclusive ranges skip an empty range up front. After
+                // each increment the compiler compares with bound +/- 1,
+                // including wraparound. Run that actual IL in the body.
+                if (!m.IsFSharp || before < 2 || jump.Target != back.End
+                    || jump.Code is not (ILOpCode.Blt or ILOpCode.Blt_s or ILOpCode.Bgt or ILOpCode.Bgt_s)
+                    || back.Code is not (ILOpCode.Bne_un or ILOpCode.Bne_un_s)
+                    || !ins[before - 2].LoadsLocal || !ins[before - 1].LoadsLocal)
+                    throw new Unsupported("unrecognized entry test for an annotated loop");
+                rangeGuard = ins[before - 2].Pc;
+            }
+            else if (test <= mark.Pc || test > back.Pc)
+                throw new Unsupported("Prove.Invariant needs a separate loop condition");
+            var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < test)
+                ?? throw new Unsupported("a loop invariant without Prove.Decreases");
+            var loop = new Loop(jump.End, measure, test, back.End, rangeGuard);
+            if (loops.Values.Any(l => loop.Header < l.Exit && l.Header < loop.Exit))
+                throw new Unsupported("nested loop invariants");
+            loops.Add(loop.Cut, loop);
+            PredicateCaches(m, ins, loop);
+            int part = loop.Header;
+            foreach (var x in ins)
+            {
+                bool inside = x.Pc >= loop.Header && x.Pc < loop.Exit;
+                if (!inside)
+                {
+                    if (x.Target >= loop.Header && x.Target < loop.Exit && x.Target != loop.Test)
+                        throw new Unsupported("a branch into an annotated loop");
+                    continue;
+                }
+                if (x.Pc < measure.End)
+                {
+                    if (x.Call is LoopInvariant or LoopMeasure)
+                    {
+                        if (ins.Any(y => y.Pc >= part && y.Pc < x.Pc && y.Target >= 0
+                            && (y.Target <= y.Pc || y.Target > x.Pc)))
+                            throw new Unsupported("a branch across loop annotations");
+                        if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
+                        part = x.End;
+                    }
+                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !PureAnnotation(m, x))
+                        throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
+                    continue;
+                }
+                if (x.Call is LoopInvariant or LoopMeasure)
+                    throw new Unsupported("a misplaced loop annotation");
+                // Annotations precede the test in the proof but follow it
+                // at run time. A guard like i++ < n would change their reads.
+                if (x.Pc >= loop.Test && !PureAnnotation(m, x))
+                    throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
+                if (x.Target >= 0 && x.Target < loop.Exit &&
+                    !(x.Pc == back.Pc && x.Target == loop.Header) &&
+                    (x.Target <= x.Pc || x.Pc < loop.Test && x.Target > loop.Test))
+                    throw new Unsupported("an additional back edge or jump into the loop test");
+                if (x.StoresLocal) loop.Modified.Add((false, x.Local));
+                if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
+                if (x.Code == ILOpCode.Stfld && ClosureModelled(FieldOwner(FieldName(m, x.Operand))))
+                    throw new Unsupported("a loop modifying captured variables");
+            }
+        }
+        return loops;
+    }
+
+    // Roslyn caches a captured Predicate in a display-class field inside
+    // loops. Recognize only its complete lazy initialization sequence. The
+    // target and method are fixed, so evaluate ldloc/ldftn/newobj directly.
+    // The temporary must not carry a value to any other instruction.
+    void PredicateCaches(Module m, List<Instruction> code, Loop loop)
+    {
+        for (int i = 0; i + 12 < code.Count; i++)
+        {
+            var load = code[i];
+            if (load.Pc < loop.Header || code[i + 12].End > loop.Measure.Pc
+                || load.Local < 0 || load.StoresLocal || load.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s
+                || code[i + 1].Code != ILOpCode.Ldfld || code[i + 2].Code != ILOpCode.Dup
+                || code[i + 3].Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s)
+                || code[i + 3].Target != code[i + 12].End || code[i + 4].Code != ILOpCode.Pop
+                || code[i + 5].Code != load.Code || code[i + 5].Local != load.Local
+                || code[i + 6].Code != load.Code || code[i + 6].Local != load.Local
+                || code[i + 7].Code != ILOpCode.Ldftn || code[i + 8].Code != ILOpCode.Newobj
+                || !IsDelegateCtor(code[i + 8].Call) || code[i + 9].Code != ILOpCode.Dup
+                || !code[i + 10].StoresLocal || code[i + 11].Code != ILOpCode.Stfld
+                || code[i + 11].Operand != code[i + 1].Operand
+                || code[i + 12].Local != code[i + 10].Local || code[i + 12].StoresLocal
+                || code[i + 12].Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                continue;
+            var field = FieldName(m, code[i + 1].Operand);
+            if (!ClosureModelled(FieldOwner(field)) || !field.Contains("::<>9__")
+                || code.Any(x => x.Target > load.Pc && x.Target < code[i + 12].End)
+                || code.Any(x => x.Local == code[i + 10].Local && x != code[i + 10] && x != code[i + 12]))
+                continue;
+            loop.Skip.Add(code[i + 1].Pc, code[i + 7].Pc);
+            loop.Skip.Add(code[i + 9].Pc, code[i + 12].End);
+        }
+    }
+
+    bool PureAnnotation(Module m, Instruction x) => x.Code.IsBranch() || x.Code is
+        ILOpCode.Nop or ILOpCode.Dup or ILOpCode.Ldnull or ILOpCode.Ldlen or ILOpCode.Ldfld or ILOpCode.Ldftn
+        or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
+        or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
+        or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
+        or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
+        or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
+        || x.Code == ILOpCode.Call && (x.Call.StartsWith(ContractType + "ForAll(") || x.Call.StartsWith(ContractType + "Exists("))
+        || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
+            || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
+
+    void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
+    {
+        if (initial.Stack.Count != 0 || _quiet != 0 || _constructing > 0 || _indices.Count > 0 || !_cctorOf.IsNil)
+            throw new Unsupported("an annotated loop in a restricted execution context");
+        // Check initiation before forgetting anything. A fresh value for
+        // every assigned slot and arbitrary writable memory cover all
+        // iterations, including paths that never execute the body.
+        Header(initial.Fork(loop.Header, initial.Path), false, null);
+        var arbitrary = initial.Fork(loop.Header, initial.Path);
+        if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
+        {
+            arbitrary.Mem = Havoc(initial.Mem);
+            // A loop can change only memory, including a byref local.
+            if (arbitrary.Mem != initial.Mem)
+                _loopMemory.Add((_obligations.Count, initial.Path, loop.Cut));
+        }
+        foreach (var (arg, index) in loop.Modified)
+        {
+            Slot slot = (arg ? f.ArgSlots : f.LocalSlots)[index];
+            if (slot.Kind != 's' || IsStruct(slot) || slot.Bits > 64)
+                throw new Unsupported("an annotated loop changing a non-numeric local or argument");
+            if ((arg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
+                continue; // already forgotten with the rest of memory
+            string name = $"loop{_loopValues.Count}";
+            var value = slot.Type == "Boolean" ? _s.Fresh(name, 1) : FreshScalar(name, slot);
+            _loopValues.Add((_obligations.Count, initial.Path, value.Smt, slot, $"loop IL_{loop.Cut:x4} {(arg ? "arg" : "local")} {index}"));
+            (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
+        }
+        Header(arbitrary, true, null);
+
+        void Header(State head, bool assume, Val previous)
+        {
+            if (head.Stack.Count != 0) throw new Unsupported("a nonempty loop header stack");
+            // Fresh Boolean slots have one bit. Check this implicit invariant
+            // too, since a value loaded from raw memory can be noncanonical.
+            if (!assume)
+            {
+                foreach (var (arg, index) in loop.Modified)
+                {
+                    if ((arg ? f.ArgSlots : f.LocalSlots)[index].Type != "Boolean"
+                        || (arg ? f.ArgRegion : f.LocalRegion)[index] >= 0) continue;
+                    Val v = (arg ? head.Args : head.Locals)[index];
+                    Oblige(head, _s.Compare("bvule", v, Smt.Const(1, v.Width)),
+                        "loop Boolean is outside 0 or 1", f.Method, loop.Cut);
+                }
+            }
+            if (loop.RangeGuard >= 0)
+            {
+                // The entry comparison is an implicit invariant, not a
+                // premise we can silently assume on subsequent iterations.
+                head.Pc = loop.RangeGuard;
+                Walk(head, loop.Header, null, guarded =>
+                {
+                    if (guarded.Pc == loop.Header)
+                        Annotations(guarded, assume, previous);
+                    else if (!assume)
+                        Oblige(guarded, Cond.False, "loop index leaves its range", f.Method, loop.RangeGuard);
+                });
+                return;
+            }
+            head.Pc = loop.Header;
+            Annotations(head, assume, previous);
+        }
+
+        void Annotations(State head, bool assume, Val previous)
+        {
+            string check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
+            Walk(head, loop.Measure.Pc, check, end =>
+            {
+                if (end.Stack.Count != 1 || end.Stack[0].Width != 64)
+                    throw new Unsupported("an invalid loop measure");
+                var measure = end.Stack[0];
+                end.Stack.Clear();
+                if (!assume)
+                {
+                    if (previous is not null)
+                        Oblige(end, _s.Compare("bvslt", measure, previous), "loop measure does not decrease", f.Method, loop.Measure.Pc);
+                    return;
+                }
+                if (loop.RangeGuard >= 0)
+                    Iteration(end, measure);
+                else
+                {
+                    end.Pc = loop.Test;
+                    Walk(end, loop.Exit, null, next =>
+                    {
+                        if (next.Pc == loop.Header) Iteration(next, measure);
+                        else exit(next);
+                    });
+                }
+            });
+        }
+
+        void Iteration(State next, Val measure)
+        {
+            Oblige(next, _s.Compare("bvsge", measure, Smt.Const(0, 64)), "negative loop measure", f.Method, loop.Measure.Pc);
+            next.Pc = loop.Measure.End;
+            Walk(next, loop.Test, null, tail =>
+            {
+                if (tail.Pc == loop.Cut) Header(tail, false, measure);
+                else exit(tail); // break or the last iteration of an inclusive range
+            });
+        }
+
+        // Each segment is acyclic. Use the ordinary IL interpreter, including
+        // its bounds checks, call contracts, path splitting and returns.
+        void Walk(State seed, int stop, string check, Action<State> finish)
+        {
+            int start = seed.Pc;
+            var pending = new SortedDictionary<int, List<State>>();
+            void Add(State st)
+            {
+                if (st.Path.K == false) return;
+                if (st.Pc < start || st.Pc >= stop) { finish(st); return; }
+                if (!pending.TryGetValue(st.Pc, out var list)) pending[st.Pc] = list = new();
+                list.Add(st);
+            }
+            Add(seed);
+            while (pending.Count > 0)
+            {
+                var (pc, states) = pending.First();
+                pending.Remove(pc);
+                var joined = states.Where(s => !s.Resolved).ToList();
+                var paths = states.Where(s => s.Resolved).ToList();
+                if (joined.Count > 0) paths.Add(Merge(joined));
+                foreach (var st in paths)
+                {
+                    if (loop.Skip.TryGetValue(pc, out int resume))
+                    {
+                        st.Pc = resume;
+                        Add(st);
+                    }
+                    else if (loop.Invariants.TryGetValue(pc, out int after))
+                    {
+                        if (st.Stack.Count != 1) throw new Unsupported("an invalid loop invariant stack");
+                        Cond c = _s.NonZero(st.Stack[0]);
+                        st.Stack.Clear();
+                        if (check is not null)
+                            Oblige(st, c, check, f.Method, pc);
+                        st.Path = _s.And(st.Path, c);
+                        st.Pc = after;
+                        Add(st);
+                    }
+                    else Step(f.Method.M, f, st, Add, rets);
+                }
+            }
+        }
+    }
+}

@@ -58,5 +58,8 @@ public static class D
     }
 
     [Prove]
-    static bool Skipped(double d) => d == d;
+    static bool Reflexive(double d) => d == d;
+
+    [Prove]
+    static bool Skipped(decimal d) => decimal.GetBits(d)[0] == 0;
 }

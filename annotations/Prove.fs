@@ -27,7 +27,14 @@ type Prove =
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
 
-    // In a recursive function's contract block: a measure that each call
-    // to itself makes smaller, and never below 0, so the recursion ends.
+    // A decreasing measure for a recursive function or an annotated loop.
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Decreases(measure: int64) = ()
+
+    // A postcondition: every byte occurs as often as on entry.
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EnsuresPermutation(a: byte[]) = ()
+
+    // At the start of a while or for body, followed by Decreases.
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Invariant(condition: bool) = ()

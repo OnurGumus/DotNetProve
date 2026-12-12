@@ -1,0 +1,4 @@
+ok   SortAll (nint 64): proved (with the contracts of QuickSort::Sort)
+ok   Partition (nint 64): proved (with the contracts of QuickSort::Partition)
+ok   Sort (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::Sort)
+exit 0
