@@ -98,6 +98,10 @@ ok   MissingFrame (nint 64): skipped, as it must: a writing call to FrameCalls::
 ok   CallInLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at FrameCalls::CallInLoop IL_0041 when loop IL_004a local 0 = 1 (under invariant), loop IL_004a memory (under invariant), a = 2 items [00 00]
 ok   OtherArray (nint 64): fails, as it must: writes outside Prove.Modifies at FrameCalls::OtherArray IL_0025 when a = 1 items [00], b = 1 items [00]
 ok   Both (nint 64): proved
+ok   Scratch (nint 64): proved
+ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
+ok   Mixed (nint 64): proved
+ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

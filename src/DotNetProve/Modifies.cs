@@ -81,14 +81,22 @@ sealed partial class Proof
             string prev = before.TryGetValue(region, out var fn) ? fn : Initial(region);
             if (prev == next) continue;
             string body = $"({prev} a)";
-            bool any = false;
+            Cond empty = Cond.True;
             foreach (var segment in frame.Segments.Values)
-                if (segment.Region == region)
-                {
-                    body = $"(ite (and (bvule {segment.Start.Smt} a) (bvult a {segment.End.Smt})) ({next} a) {body})";
-                    any = true;
-                }
-            after = after.SetItem(region, any ? _s.MemFn(body) : prev);
+            {
+                if (segment.Region != region) continue;
+                Cond same = _s.Compare("=", segment.Start, segment.End);
+                if (same.K == true) continue;
+                empty = _s.And(empty, same);
+                body = $"(ite (and (bvule {segment.Start.Smt} a) (bvult a {segment.End.Smt})) ({next} a) {body})";
+            }
+            string restricted = empty.K == true ? prev : _s.MemFn(body);
+            // The byte-count model is separate from the memory function.
+            // Bounds can coincide only under the caller's path conditions.
+            // Keep the old count then, and the havoc count otherwise.
+            if (_countedByte is not null && empty.K != true)
+                _counts[(region, restricted)] = _s.Ite(empty, ByteCount(region, prev), ByteCount(region, next));
+            after = after.SetItem(region, restricted);
         }
         return after;
     }

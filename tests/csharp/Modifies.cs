@@ -281,3 +281,38 @@ public static class FrameCalls
         a[0] = b[0] = 1;
     }
 }
+
+public static class FramePermutations
+{
+    // Allocate and write local memory so that callers must use the frame.
+    static void Scratch(byte[] a)
+    {
+        Contract.Requires(a != null);
+        Prove.Modifies(a, 0, 0);
+        var scratch = new byte[1];
+        scratch[0] = 42;
+    }
+
+    static void EmptyPermutation(byte[] a)
+    {
+        Contract.Requires(a != null);
+        Prove.EnsuresPermutation(a);
+        Scratch(a);
+    }
+
+    static void Mixed(byte[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        Prove.Modifies(a, 0, 1);
+        a[0] = 1;
+    }
+
+    [ProveFails("breaks Prove.EnsuresPermutation")]
+    static void NonemptyPermutation(byte[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1 && a[0] == 0);
+        Prove.EnsuresPermutation(a);
+        Mixed(a);
+    }
+}

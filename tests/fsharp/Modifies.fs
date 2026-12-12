@@ -89,3 +89,15 @@ let methodLoop (a: byte[]) =
         Prove.Invariant(1 <= i && i <= a.Length)
         Prove.Decreases(int64 a.Length - int64 i)
         a.[i] <- 0uy
+
+// The caller alone knows the two bounds are equal.
+let writeIfNonempty (a: byte[]) (lo: int) (hi: int) =
+    Contract.Requires(not (isNull (a : _ array | null)) && 0 <= lo && lo <= hi && hi <= a.Length)
+    Prove.Modifies(a, lo, hi)
+    Prove.Modifies(a, a.Length, a.Length)
+    if lo < hi then a.[lo] <- 42uy
+
+let emptyPermutation (a: byte[]) (lo: int) (hi: int) =
+    Contract.Requires(not (isNull (a : _ array | null)) && 0 <= lo && lo = hi && hi <= a.Length)
+    Prove.EnsuresPermutation(a)
+    writeIfNonempty a lo hi

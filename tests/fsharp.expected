@@ -45,6 +45,8 @@ ok   setFirst (nint 64): proved
 ok   alias (nint 64): fails, as it must: returns false at ArrayFrames::alias when a = 1 items [00] (when b is a)
 ok   emptyCall (nint 64): proved (with the contracts of ArrayFrames::clearSegment)
 ok   methodLoop (nint 64): proved
+ok   writeIfNonempty (nint 64): proved
+ok   emptyPermutation (nint 64): proved (with the contracts of ArrayFrames::writeIfNonempty)
 ok   countTo (nint 64): proved
 ok   badStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::badStep IL_0012 when n = 1 (0x1), loop IL_0027 local 0 = 0 (under invariant)
 ok   clearLoop (nint 64): proved
