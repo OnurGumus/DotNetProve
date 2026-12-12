@@ -4657,7 +4657,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
-                            || ModelledStringMember(callee.Key))
+                            || ModelledStringMember(callee.Key) || FloatPredicate(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -5102,7 +5102,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 sites.Add(pc);
             }
             if (code is ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
-                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8
+                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
                 or ILOpCode.Ldlen or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8 or ILOpCode.Ldelem
                 or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.Conv_i4 or ILOpCode.Conv_i8
                 || code == ILOpCode.Ldfld && ClosureModelled(FieldOwner(FieldName(m, operand.ReadInt32()))))
@@ -5124,7 +5124,8 @@ sealed partial class Proof(World world, int nativeWidth)
     // the body (an index out of range) is an obligation on q itself: for
     // every q in range. Check decides it without the quantifier first (a
     // Boolean held by its instances), then with it.
-    int _forAlls, _forAllDepth;
+    int _forAlls;
+    readonly Stack<string> _indices = new();
     // The outermost one's: the path at its call, and where its body's
     // definitions start (what a string comparison in a body may be said on).
     Cond _forAllOuterPath = Cond.True;
@@ -5153,14 +5154,14 @@ sealed partial class Proof(World world, int nativeWidth)
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
         List<Return> rets;
-        if (_forAllDepth == 0)
+        if (_indices.Count == 0)
             (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
-        _forAllDepth++;
+        _indices.Push(q);
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
         try { rets = Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry); }
-        finally { _lambdaResult.Pop(); _forAllDepth--; _s.JoinStrings = joins; }
+        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
         for (int k = checksBefore; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
         Cond body = Cond.False;
@@ -5177,7 +5178,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // Inside another one's body it depends on that one's index (each_q
         // mentions it): written as it is, so the outer one's rewriting
         // carries it, and the proof is asked with real quantifiers only.
-        if (_forAllDepth > 0)
+        if (_indices.Count > 0)
         {
             _s.Nested = true;
             Cond inner = _s.Name(real);
@@ -5219,6 +5220,10 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             if (!line.StartsWith("(define-fun ", StringComparison.Ordinal))
             {
+                // A NaN choice is already a function of all enclosing indices.
+                // Rewrite its applications just like any other use of q.
+                if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal))
+                    continue;
                 // A value made in the body (a contracted call's result, its
                 // memory after) is one per index, not one for all: only a
                 // nested quantifier's own variable may be declared here.
@@ -6506,7 +6511,7 @@ sealed partial class Proof(World world, int nativeWidth)
             if (!NotNull(array, $"{does} an element"))
                 return null;
             SpanV a = array.Span ?? throw new Unsupported($"an element of something not an array");
-            if (_forAllDepth == 1 && index.Width == 32)
+            if (_indices.Count == 1 && index.Width == 32)
                 _predicateIndices.Add(index.Smt);
             Val i = _s.Resize(index, 64, true);
             Oblige(st, _s.Compare("bvult", i, _s.Resize(a.Length, 64, false)), $"{does} an array out of range", method, pc);
@@ -7734,7 +7739,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // fact said on it is one of every index (refused): two strings made
         // before the ForAll are what they are on the path that called it,
         // so their facts are said there.
-        if (_forAllDepth > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
+        if (_indices.Count > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
             path = _forAllOuterPath;
         return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem, _s.And(path, _s.And(_s.Not(na), _s.Not(nb))))));
     }

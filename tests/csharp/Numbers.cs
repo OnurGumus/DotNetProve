@@ -177,4 +177,36 @@ public static class Numbers
 
     [Prove]
     static bool StaticLimits() => Limits.Min == -1.5f && Limits.Max == 1.5;
+
+    public static void AddZero(double[] xs)
+    {
+        Contract.Requires(xs != null);
+        Contract.Ensures(Contract.ForAll(0, xs.Length, i => double.IsNaN(xs[i]) || xs[i] + 0.0 == xs[i]));
+    }
+
+    public static void ReplaceBoth(float[] xs, double[] ys)
+    {
+        Contract.Requires(xs != null && ys != null && xs.Length > 0 && ys.Length > 0);
+        Contract.Requires(xs[0] == 0 && ys[0] == 0);
+        Contract.Ensures(Contract.ForAll(0, 1, i => xs[i] == Contract.OldValue(xs[i] + 1.0f)));
+        Contract.Ensures(Contract.Exists(0, 1, i => ys[i] == Contract.OldValue(ys[i] + 2.0)));
+        xs[0] = 1;
+        ys[0] = 2;
+    }
+
+    // With a single shared NaN sign the predicate would hold at one of
+    // the two indices. The model allows their signs to differ.
+    [ProveFails("breaks its Ensures")]
+    public static void IndependentNaNs(double x)
+    {
+        Contract.Requires(x == 0 && !double.IsNegative(x));
+        Contract.Ensures(Contract.Exists(0, 2, i => double.IsNegative(x / x) == (i == 0)));
+    }
+
+    public static void NestedIndices(float x)
+    {
+        Contract.Requires(x == 0);
+        Contract.Ensures(Contract.ForAll(0, 2, i =>
+            Contract.Exists(0, 2, j => i == j && x + 0.0f == x)));
+    }
 }

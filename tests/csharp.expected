@@ -100,6 +100,10 @@ ok   DecimalBoundary (nint 64): proved
 ok   SaturatingCast (nint 64): proved
 ok   ReplaceZero (nint 64): proved
 ok   StaticLimits (nint 64): proved
+ok   AddZero (nint 64): proved
+ok   ReplaceBoth (nint 64): proved
+ok   IndependentNaNs (nint 64): fails, as it must: breaks its Ensures (IL_0047) at Numbers::IndependentNaNs when x = 0
+ok   NestedIndices (nint 64): proved
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }

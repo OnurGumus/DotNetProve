@@ -31,16 +31,33 @@ sealed partial class Proof
         return _floatingTerms.TryGetValue(v.Smt, out string fp) ? fp : $"((_ to_fp {FormatOf(v.Width)}) {v.Smt})";
     }
 
+    // A choice belongs to one operation in one invocation of its lambda.
+    // Sharing a sign across indices could prove a false Exists predicate.
     int _nan;
-    Val FloatResult(string expr, int width)
+    Val NaNBits(int width)
+    {
+        string name = $"nan{_nan++}";
+        if (_indices.Count == 0)
+            return _s.Fresh(name, width);
+        string sorts = string.Join(" ", _indices.Select(_ => "(_ BitVec 32)"));
+        _s.Defs.Append($"(declare-fun {name} ({sorts}) (_ BitVec {width}))\n");
+        return _s.Name($"({name} {string.Join(" ", _indices)})", width);
+    }
+
+    Val FloatResult(string expr, int width, bool canBeNaN = true)
     {
         string fp = _s.Term($"(_ FloatingPoint {FormatOf(width)})", expr);
         // SMT has just one NaN. to_ieee_bv on that value is unspecified,
         // even allowed to be a non-NaN. Allow any quiet NaN sign and payload
         // independently at every operation, including after a conversion.
-        ulong quiet = width switch { 16 => 0x7e00, 32 => 0x7fc00000, _ => 0x7ff8000000000000 };
-        Val nan = _s.Binary("bvor", _s.Fresh($"nan{_nan++}", width), Smt.Const(quiet, width));
-        Val result = _s.Name($"(ite (fp.isNaN {fp}) {nan} (fp.to_ieee_bv {fp}))", width) with { Number = NumberKind.Float };
+        string bits = $"(fp.to_ieee_bv {fp})";
+        if (canBeNaN)
+        {
+            ulong quiet = width switch { 16 => 0x7e00, 32 => 0x7fc00000, _ => 0x7ff8000000000000 };
+            Val nan = _s.Binary("bvor", NaNBits(width), Smt.Const(quiet, width));
+            bits = $"(ite (fp.isNaN {fp}) {nan} {bits})";
+        }
+        Val result = _s.Name(bits, width) with { Number = NumberKind.Float };
         _floatingTerms.Add(result.Smt, fp);
         return result;
     }
@@ -48,8 +65,11 @@ sealed partial class Proof
     Val ToFloat(Val v, int width, bool unsigned = false)
     {
         if (v.Number == NumberKind.Float && v.Width == width) return v;
-        string from = v.Number == NumberKind.Float ? FP(v) : v.Smt;
-        return FloatResult($"((_ {(unsigned ? "to_fp_unsigned" : "to_fp")} {FormatOf(width)}) RNE {from})", width);
+        if (v.Number == NumberKind.Float)
+            return FloatResult($"((_ to_fp {FormatOf(width)}) RNE {FP(v)})", width);
+        // Conversion from an integer cannot yield NaN.
+        string op = unsigned ? "to_fp_unsigned" : "to_fp";
+        return FloatResult($"((_ {op} {FormatOf(width)}) RNE {v})", width, canBeNaN: false);
     }
 
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
@@ -116,6 +136,16 @@ sealed partial class Proof
         Cond c = _s.Name($"(fp.{kind} {FP(a)} {FP(b)})");
         return op.StartsWith("bvu", StringComparison.Ordinal) ? _s.Not(c) : c;
     }
+
+    // These predicates read the operand's bits. Their framework bodies
+    // may use intrinsics for which WritesMemory has no IL to inspect.
+    static bool FloatPredicate(Callee callee)
+        => callee.Sig.ReturnType == "Boolean" && callee.Sig.ParameterTypes is ["Single" or "Double" or "System.Half"]
+           && (callee.Key.StartsWith("System.Single::", StringComparison.Ordinal)
+               || callee.Key.StartsWith("System.Double::", StringComparison.Ordinal)
+               || callee.Key.StartsWith("System.Half::", StringComparison.Ordinal))
+           && MethodName(callee.Key) is "IsNaN" or "IsInfinity" or "IsPositiveInfinity" or "IsNegativeInfinity"
+               or "IsFinite" or "IsNormal" or "IsSubnormal" or "IsZero" or "IsNegative" or "IsPositive";
 
     Val FloatCall(Callee callee, string name, string type, Val a, Val b, State st, Frame f, int pc)
     {
