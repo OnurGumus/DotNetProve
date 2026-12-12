@@ -209,3 +209,51 @@ public sealed class Ratio
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(100 / _d >= 1);
 }
+
+// Reading a pre-existing field supplies the entry invariant. A second
+// read after a write must see that write, including through an alias.
+public sealed class FieldMeter
+{
+    int _level;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_level >= 0);
+
+    public sealed class Rack
+    {
+        FieldMeter _left, _right;
+        public Rack(FieldMeter left, FieldMeter right) { _left = left; _right = right; }
+
+        [Prove] public bool InitiallyValid() => _left == null || _left._level >= 0;
+
+        [ProveFails("it returns breaks its invariant")]
+        public FieldMeter ReturnAlias()
+        {
+            Contract.Requires(_left != null && _right != null);
+            _left._level = -2;
+            return _right;
+        }
+
+        public FieldMeter RepairAndReturn()
+        {
+            Contract.Requires(_left != null);
+            _left._level = -1;
+            _left._level = 3;
+            return _left;
+        }
+
+        public FieldMeter ReturnNull()
+        {
+            Contract.Requires(true);
+            _left = null;
+            return _left;
+        }
+    }
+}
+
+public sealed class SafeCapture
+{
+    int _value;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_value >= 0);
+    public System.Action Reset(int value) => () => _value = value < 0 ? 0 : value;
+    public System.Func<int> Read(int k) => () => _value + k;
+    [Prove] public static bool StillValid(SafeCapture c) => c == null || c._value >= 0;
+}
