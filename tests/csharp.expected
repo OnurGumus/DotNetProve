@@ -102,6 +102,19 @@ ok   Scratch (nint 64): proved
 ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
 ok   Mixed (nint 64): proved
 ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
+ok   CountCells (nint 64): proved
+ok   ClearPrefixes (nint 64): proved
+ok   InnerStuck (nint 64): fails, as it must: loop measure does not decrease at NestedLoops::InnerStuck IL_0042 when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 0 = 0 (under invariant), loop IL_004b local 1 = 0 (under invariant)
+ok   Siblings (nint 64): proved
+ok   ThreeDeep (nint 64): proved
+ok   OuterStuck (nint 64): fails, as it must: loop measure does not decrease at NestedChecks::OuterStuck IL_0022 when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 0 = 0 (under invariant), loop IL_004b local 1 = 1 (under invariant)
+ok   ForgetInnerWrites (nint 64): fails, as it must: returns false at NestedChecks::ForgetInnerWrites when n = 1 (0x1), loop IL_0059 local 2 = 0 (under invariant), loop IL_0059 local 0 = true (under invariant), loop IL_0059 local 1 = 1 (under invariant)
+ok   OuterFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at NestedChecks::OuterFrame IL_0064 when loop IL_0071 local 1 = 0 (under invariant), loop IL_0071 local 0 = 0 (under invariant), loop IL_0069 local 1 = 1 (under invariant), loop IL_0071 memory (under invariant), loop IL_0069 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   InnerReturn (nint 64): fails, as it must: returns false at NestedChecks::InnerReturn when n = 2 (0x2), loop IL_005b local 1 = 0 (under invariant), loop IL_005b local 0 = 0 (under invariant), loop IL_0053 local 1 = 1 (under invariant)
+ok   InnerBreak (nint 64): fails, as it must: returns false at NestedChecks::InnerBreak when n = 2 (0x2), loop IL_005f local 1 = 0 (under invariant), loop IL_005f local 0 = 0 (under invariant), loop IL_0051 local 1 = 1 (under invariant)
+ok   InnerContinue (nint 64): fails, as it must: loop measure does not decrease at NestedEdges::InnerContinue IL_0044 when n = 1 (0x1), loop IL_0058 local 1 = 0 (under invariant), loop IL_0058 local 0 = 0 (under invariant), loop IL_0050 local 1 = 0 (under invariant)
+ok   MissingInnerMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   UnannotatedChild (nint 64): skipped, as it must: an additional back edge or jump into the loop test
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

@@ -5,6 +5,7 @@ sealed partial class Proof
 {
     const string LoopInvariant = "Prove::Invariant(Boolean)Void";
     const string LoopMeasure = "Prove::Decreases(Int64)Void";
+    bool _nestedLoops;
     readonly HashSet<MethodRef> _loopMethods = new();
     readonly List<(int From, Cond Path, string Name, Slot Slot, string Label)> _loopValues = new();
     readonly List<(int From, Cond Path, int Cut)> _loopMemory = new();
@@ -34,6 +35,7 @@ sealed partial class Proof
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
         public int Cut => RangeGuard >= 0 ? Header : Test;
+        public readonly Dictionary<int, Loop> Children = new();
         public readonly Dictionary<int, int> Invariants = new();
         public readonly Dictionary<int, int> Frames = new();
         public readonly HashSet<(bool Arg, int Slot)> Modified = new();
@@ -62,10 +64,17 @@ sealed partial class Proof
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));
         }
-        var loops = new Dictionary<int, Loop>();
+        // Headers occur in source nesting order. A child must fit entirely
+        // in its parent's body, never in the annotations or condition.
+        var roots = new Dictionary<int, Loop>();
+        var loops = new List<Loop>();
+        var enclosing = new Stack<Loop>();
         foreach (var mark in ins.Where(x => x.Call == LoopInvariant))
         {
-            if (loops.Values.Any(l => l.Invariants.ContainsKey(mark.Pc))) continue;
+            while (enclosing.Count > 0 && mark.Pc >= enclosing.Peek().Exit)
+                enclosing.Pop();
+            if (enclosing.TryPeek(out var parent) && mark.Pc < parent.Measure.Pc)
+                continue; // another invariant in the same header
             var back = ins.FirstOrDefault(x => x.Pc > mark.Pc && x.Target >= 0 && x.Target <= mark.Pc);
             int before = ins.FindIndex(x => x.End == back?.Target);
             if (before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
@@ -89,10 +98,24 @@ sealed partial class Proof
             var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < test)
                 ?? throw new Unsupported("a loop invariant without Prove.Decreases");
             var loop = new Loop(jump.End, measure, test, back.End, rangeGuard);
-            if (loops.Values.Any(l => loop.Header < l.Exit && l.Header < loop.Exit))
-                throw new Unsupported("nested loop invariants");
-            loops.Add(loop.Cut, loop);
-            PredicateCaches(m, ins, loop);
+            int entry = rangeGuard >= 0 ? rangeGuard : jump.Pc;
+            if (parent is not null && (entry < parent.Measure.End || loop.Exit > parent.Test || loop.Exit >= parent.Exit))
+                throw new Unsupported("overlapping loop invariants");
+            var siblings = parent?.Children ?? roots;
+            if (siblings.Values.Any(other => entry < other.Exit) || !siblings.TryAdd(loop.Cut, loop))
+                throw new Unsupported("overlapping loop invariants");
+            loops.Add(loop);
+            enclosing.Push(loop);
+        }
+
+        _nestedLoops |= loops.Count > roots.Count;
+        PredicateCaches(m, ins, loops);
+        // Validate from the inside out. Each enclosing induction must forget
+        // everything its children can assign, even on paths that break out.
+        for (int i = loops.Count - 1; i >= 0; i--)
+        {
+            var loop = loops[i];
+            var measure = loop.Measure;
             int part = loop.Header;
             foreach (var x in ins)
             {
@@ -123,15 +146,24 @@ sealed partial class Proof
                         throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
                     continue;
                 }
+                // A child may leave through a break or a forward jump. It
+                // cannot bypass part of the enclosing condition.
+                if (x.Pc < loop.Test && x.Target > loop.Test && x.Target < loop.Exit)
+                    throw new Unsupported("an additional back edge or jump into the loop test");
+                var child = loop.Children.Values.FirstOrDefault(c => c.Header <= x.Pc && x.Pc < c.Exit);
+                if (child is not null)
+                {
+                    if (x.Pc == child.Header) loop.Modified.UnionWith(child.Modified);
+                    continue;
+                }
                 if (x.Call is LoopInvariant or LoopMeasure or Modifies)
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
                 if (x.Pc >= loop.Test && !PureAnnotation(m, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
-                if (x.Target >= 0 && x.Target < loop.Exit &&
-                    !(x.Pc == back.Pc && x.Target == loop.Header) &&
-                    (x.Target <= x.Pc || x.Pc < loop.Test && x.Target > loop.Test))
+                if (x.Target >= 0 && x.Target <= x.Pc &&
+                    !(x.End == loop.Exit && x.Target == loop.Header))
                     throw new Unsupported("an additional back edge or jump into the loop test");
                 if (x.StoresLocal) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
@@ -139,20 +171,22 @@ sealed partial class Proof
                     throw new Unsupported("a loop modifying captured variables");
             }
         }
-        return loops;
+        return roots;
     }
 
     // Roslyn caches a captured Predicate in a display-class field inside
     // loops. Recognize only its complete lazy initialization sequence. The
     // target and method are fixed, so evaluate ldloc/ldftn/newobj directly.
-    // The temporary must not carry a value to any other instruction.
-    void PredicateCaches(Module m, List<Instruction> code, Loop loop)
+    // Roslyn can reuse a temporary in multiple headers. Every use of
+    // that slot must belong to a complete, isolated store/load pair.
+    void PredicateCaches(Module m, List<Instruction> code, List<Loop> loops)
     {
+        var caches = new List<(Loop Loop, int Index)>();
+        var temporaryUses = new HashSet<int>();
         for (int i = 0; i + 12 < code.Count; i++)
         {
             var load = code[i];
-            if (load.Pc < loop.Header || code[i + 12].End > loop.Measure.Pc
-                || load.Local < 0 || load.StoresLocal || load.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s
+            if (!load.LoadsLocal
                 || code[i + 1].Code != ILOpCode.Ldfld || code[i + 2].Code != ILOpCode.Dup
                 || code[i + 3].Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s)
                 || code[i + 3].Target != code[i + 12].End || code[i + 4].Code != ILOpCode.Pop
@@ -162,14 +196,21 @@ sealed partial class Proof
                 || !IsDelegateCtor(code[i + 8].Call) || code[i + 9].Code != ILOpCode.Dup
                 || !code[i + 10].StoresLocal || code[i + 11].Code != ILOpCode.Stfld
                 || code[i + 11].Operand != code[i + 1].Operand
-                || code[i + 12].Local != code[i + 10].Local || code[i + 12].StoresLocal
-                || code[i + 12].Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                || !code[i + 12].LoadsLocal || code[i + 12].Local != code[i + 10].Local)
                 continue;
+            var loop = loops.FirstOrDefault(l => load.Pc >= l.Header && code[i + 12].End <= l.Measure.Pc);
+            if (loop is null) continue;
             var field = FieldName(m, code[i + 1].Operand);
             if (!ClosureModelled(FieldOwner(field)) || !field.Contains("::<>9__")
-                || code.Any(x => x.Target > load.Pc && x.Target < code[i + 12].End)
-                || code.Any(x => x.Local == code[i + 10].Local && x != code[i + 10] && x != code[i + 12]))
+                || code.Any(x => x.Target > load.Pc && x.Target < code[i + 12].End))
                 continue;
+            caches.Add((loop, i));
+            temporaryUses.Add(code[i + 10].Pc);
+            temporaryUses.Add(code[i + 12].Pc);
+        }
+        foreach (var (loop, i) in caches)
+        {
+            if (code.Any(x => x.Local == code[i + 10].Local && !temporaryUses.Contains(x.Pc))) continue;
             loop.Skip.Add(code[i + 1].Pc, code[i + 7].Pc);
             loop.Skip.Add(code[i + 9].Pc, code[i + 12].End);
         }
@@ -323,7 +364,15 @@ sealed partial class Proof
                 if (joined.Count > 0) paths.Add(Merge(joined));
                 foreach (var st in paths)
                 {
-                    if (loop.Skip.TryGetValue(pc, out int resume))
+                    if (loop.Children.TryGetValue(pc, out var child))
+                    {
+                        // Resume the parent only after the child's frame
+                        // has been popped. Returns leave both loops.
+                        var exits = new List<State>();
+                        ProveLoop(f, child, st, exits.Add, rets);
+                        foreach (var nextState in exits) Add(nextState);
+                    }
+                    else if (loop.Skip.TryGetValue(pc, out int resume))
                     {
                         st.Pc = resume;
                         Add(st);
