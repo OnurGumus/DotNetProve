@@ -94,6 +94,12 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.
 
+For a locally constructed `List<string>`, the prover supports empty and capacity
+constructors, `Count`, indexing, `Add`, `Clear` and `ToArray`. An alias sees changes
+to the list. A snapshot has its own storage. The framework `Count` getter can be
+used in a loop invariant for both numeric and string lists. String list inputs
+and fields are skipped.
+
 ## Strings
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
@@ -103,7 +109,12 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
 - Character search returns the first matching UTF-16 code unit at or after the start,
   or −1 if there is none. A start equal to the length is valid. A negative start or
   one beyond the end throws. Search inside a quantified predicate is skipped.
-
+- Fresh `string[]` arrays support length, reads and writes. A list or array stores
+  string references like a string field, including nulls and duplicates. For array
+  inputs and results from contracted calls, the prover tracks nullness and length
+  only. It skips element access through those references, array identity comparisons
+  and conversions to other array types. A `Contract.ForAll` that reads a string
+  element using its bound index is also skipped.
 - Two strings compare char by char when one has a known length of at most 64 (a literal, say).
 - Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
   stored) are equal exactly when their texts are: equal ones have the same length and chars,

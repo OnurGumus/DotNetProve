@@ -76,14 +76,36 @@ sealed partial class World
     // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
     public static string[] SplitArgs(string list)
     {
+#if SELF_PROOF
+        Contract.Requires(list != null);
+        Contract.Ensures(Contract.Result<string[]>() != null);
+        Contract.Ensures(Contract.Result<string[]>().Length >= 1 &&
+            Contract.Result<string[]>().Length <= list.Length + 1);
+        int characters = 0;
+#endif
         var parts = new List<string>();
         int start = 0;
-        while (true)
+        while (start <= list.Length)
         {
+#if SELF_PROOF
+            Prove.Invariant(start >= 0 && start <= list.Length + 1);
+            Prove.Invariant(parts.Count >= 0 && parts.Count <= start);
+            Prove.Invariant(start == 0 || parts.Count > 0);
+            Prove.Invariant(characters == start - parts.Count);
+            Prove.Decreases((long)list.Length - start + 1);
+#endif
             int end = ArgumentEnd(list, start);
             parts.Add(list[start..end]);
-            if (end == list.Length) return parts.ToArray();
+#if SELF_PROOF
+            // Count what was actually stored. Each part also consumes one
+            // separator, including a virtual one after the final part.
+            characters += parts[parts.Count - 1].Length;
+#endif
             start = end + 1;
         }
+#if SELF_PROOF
+        Contract.Assert(characters + parts.Count - 1 == list.Length);
+#endif
+        return parts.ToArray();
     }
 }

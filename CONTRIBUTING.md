@@ -33,8 +33,9 @@ The prover uses its own constant folder during these proofs. As a separate check
 and compare it with `BigInteger` on every pair of words through 8 bits and boundary
 values through 64 bits.
 
-[TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter and
-the scanner that finds top-level commas. The full splitter is exercised at runtime.
+[TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
+top-level commas and the number and lengths of the parts. Runtime checks also
+compare the text of each part with the original parser.
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
 mutation checks and issues found during both trials.
 

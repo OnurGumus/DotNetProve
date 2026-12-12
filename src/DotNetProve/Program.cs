@@ -895,6 +895,7 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public StringSequence Strings { get; init; }
     public TableRef Table { get; init; }
     public Val Some { get; init; }
     public ImmutableStack<Val> Items { get; init; }
@@ -1108,6 +1109,8 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Strings != null || b.Strings != null)
+            throw new Unsupported("different string lists or arrays meet");
         if (a.Items != null || b.Items != null)
             throw new Unsupported("different collection literals meet");
         if (a.Table != null || b.Table != null || a.Some != null || b.Some != null)
@@ -1206,7 +1209,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Strings != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1469,6 +1472,15 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind == 'Q')
+            {
+                if (slot.Type == StringList)
+                    throw new Unsupported("a List<string> input");
+                int seq = i + (instance ? 0 : 1);
+                args[i] = UnknownStringArray(name, DeclaredNonNull(self, seq, slot.Type) ? null : NullInput(name));
+                _inputs.Add((args[i].Strings.Length.Smt, ScalarSlot("Int32"), 32));
+                continue;
+            }
             if (slot.Kind == 'D')
             {
                 int seq = i + (instance ? 0 : 1);
@@ -1700,7 +1712,7 @@ sealed partial class Proof(World world, int nativeWidth)
         var rets = Run(self, args, [], entry, mem, pass, allocations: allocations);
         CheckPreconditionAllocations();
         // (A string returned too: one made here has no id to stand for it.)
-        bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null;
+        bool objectResult = pass?.Result?.Strings != null || pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null;
         foreach (var ret in rets)
         {
             if (returnsBool)
@@ -1720,7 +1732,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Strings != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -1897,7 +1909,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         's' => ZeroScalar(l),
         // (A string local before it is set: null.)
-        't' or 'D' or 'p' or 'l' => NullLiteral,
+        't' or 'Q' or 'D' or 'p' or 'l' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -2075,7 +2087,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         CheckElementName(elemType);
         Slot e = SlotOf(elemType);
-        if (e.Kind != 's')
+        if (e.Kind is not ('s' or 't'))
             throw new Unsupported("an array of something not a number");
         if (IsStruct(e))
             throw new Unsupported("an array of structs, laid out here as no target does");
@@ -2085,6 +2097,11 @@ sealed partial class Proof(World world, int nativeWidth)
         Val len = _s.Resize(n, 32, true);
         if (n.Width > 32)
             Oblige(st, _s.Compare("bvsle", n, Smt.Const(int.MaxValue, n.Width)), "makes an array too long", method, pc);
+        if (e.Kind == 't')
+        {
+            Oblige(st, _s.Compare("bvule", len, Smt.Const(MaxArrayLength, 32)), "makes a string array too long", method, pc);
+            return NewStrings(st, len, ZeroMem());
+        }
         _regions.Add(new($"new {e.Bits / 8}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)e.Bits / 8, 64)),
             Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: e.Bits / 8,
             SharedEmpty: shareEmpty && len.K is null or 0));
@@ -2129,6 +2146,15 @@ sealed partial class Proof(World world, int nativeWidth)
         _listStorage.Add((region, bytes, write));
     }
 
+    // Keep string builders out of the numeric list layout used for
+    // fields, arbitrary inputs and aliasing.
+    string BuilderElement(string element)
+    {
+        if (element != "String") return ListElem(ListPrefix + element + ">");
+        CheckElementName(element);
+        return element;
+    }
+
     // A new empty list (new List<T>(), new List<T>(capacity)).
     Val NewList(State st, string elem, Val capacity, Frame f, int pc)
     {
@@ -2139,6 +2165,7 @@ sealed partial class Proof(World world, int nativeWidth)
             NumericGuard(st, _s.Compare("bvule", capacity, Smt.Const(MaxArrayLength, capacity.Width)),
                 "makes a list with capacity above Array.MaxLength", f, pc);
         }
+        if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
         Layout l = LayoutOf(type);
         _regions.Add(new($"new List<{TypeShort(elem)}> at {Where(f.Method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true));
@@ -2152,7 +2179,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         dies = false;
         if (!callee.Key.StartsWith("System.Collections.Generic.List`1::", StringComparison.Ordinal) || typeArgs.Length != 1
-            || ListElem(ListPrefix + typeArgs[0] + ">") is not string elemType || !callee.HasThis)
+            || BuilderElement(typeArgs[0]) is not string elemType || !callee.HasThis)
             return false;
         RequireFrameworkMember(callee);
         if (_inInvariant > 0)
@@ -2162,8 +2189,11 @@ sealed partial class Proof(World world, int nativeWidth)
         string key = callee.Key;
         string name = key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
         var pts = callee.Sig.ParameterTypes;
+        bool strings = elemType == "String";
+        if (strings && name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Clear" or "ToArray"))
+            throw new Unsupported($"List<string>.{name}");
         Slot es = SlotOf(elemType);
-        int e = es.Bits / 8;
+        int e = strings ? 4 : es.Bits / 8;
         var args = new Val[pts.Length];
         for (int i = args.Length - 1; i >= 0; i--) { args[i] = stack[^1]; stack.RemoveAt(stack.Count - 1); }
         Val self = stack[^1];
@@ -2179,9 +2209,13 @@ sealed partial class Proof(World world, int nativeWidth)
                 return dies = true;
             st.Path = _s.And(st.Path, _s.Not(isNull));
         }
-        if (self.Ref is not { } at || at.Offset.K != 0 || !_regions[at.Mem].IsObject)
+        int k;
+        if (strings && self.Strings is { Length: null } list)
+            k = list.Region;
+        else if (!strings && self.Ref is { } at && at.Offset.K == 0 && _regions[at.Mem].IsObject)
+            k = at.Mem;
+        else
             throw new Unsupported($"List.{name} on something not a list");
-        int k = at.Mem;
         if (_regions[k].PreExisting && name is not ("get_Count" or "Clear"))
             AccessListStorage(k, e, name);
         RefV countAt = new(k, Smt.Const(0, 64));
@@ -2193,7 +2227,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
         RefV ItemAt(Val i) => new(k, _s.Binary("bvadd", Smt.Const(4, 64), _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)e, 64))));
-        Val Elem(Val v) => _s.Resize(v, Math.Max(v.Width, 8 * e), false);
+        Val Elem(Val v) => strings ? StringIdToStore(v, st.Path) : _s.Resize(v, Math.Max(v.Width, 8 * e), false);
         void Check(Cond ok, string what)
         {
             Oblige(st, ok, what, method, pc);
@@ -2211,7 +2245,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 return true;
             case "get_Item" when args.Length == 1:
                 Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
-                stack.Add(ReadScalar(LoadMem(st.Mem, ItemAt(args[0]), e), es));
+                Val item = LoadMem(st.Mem, ItemAt(args[0]), e);
+                stack.Add(strings ? StringOf(item) : ReadScalar(item, es));
                 return true;
             case "set_Item" when args.Length == 2:
                 Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
@@ -2260,7 +2295,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "ToArray" when args.Length == 0:
                 if (f.Allocations != AllocationScope.None)
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(count)));
-                stack.Add(ArrayOfSpan(st, items, elemType));
+                stack.Add(strings ? NewStrings(st, count, st.Mem[k]) : ArrayOfSpan(st, items, elemType));
                 return true;
         }
         throw new Unsupported($"List.{name}");
@@ -5774,6 +5809,11 @@ sealed partial class Proof(World world, int nativeWidth)
     int _results;
     Val FreshResult(string type, Val[] passed = null)
     {
+        if (type == "String[]")
+        {
+            string name = $"result{_results++}";
+            return UnknownStringArray(name, _s.FreshBool(name + "_null"));
+        }
         // A result can wrap an array or object made by the caller, directly
         // or inside another argument. Even an empty write frame permits
         // allocating a wrapper. Its fields need not have pre-entry ids.
@@ -6899,6 +6939,11 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
+        if (type is "String[]" or StringList)
+        {
+            CheckElementName("String");
+            return new Slot(0, 0, false, 'Q') { Type = type };
+        }
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
@@ -7196,7 +7241,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
-            if (a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
+            if (a.Strings != null || b.Strings != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
@@ -7379,7 +7424,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.Strings != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                 }
@@ -7692,8 +7737,16 @@ sealed partial class Proof(World world, int nativeWidth)
                 Val array = Pop();
                 if (!NotNull(array, "reads the length"))
                     return;
-                SpanV a = array.Span ?? throw new Unsupported("ldlen of something not an array");
-                Push(_s.Resize(a.Length, nativeWidth, false));
+                Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
+                Push(_s.Resize(length, nativeWidth, false));
+                Next(); return;
+            }
+            case ILOpCode.Ldelem_ref: case ILOpCode.Stelem_ref:
+            {
+                Val value = code == ILOpCode.Stelem_ref ? Pop() : null;
+                Val index = Pop(), array = Pop();
+                if (!NotNull(array, value is null ? "reads an element" : "writes an element")) return;
+                StringElement(st, f, pc, array, index, value);
                 Next(); return;
             }
             case ILOpCode.Newarr:
@@ -7973,9 +8026,9 @@ sealed partial class Proof(World world, int nativeWidth)
                     Push(closure);
                     Next(); return;
                 }
-                // A list of numbers: empty.
+                // A list of numbers or strings: empty.
                 if (key.StartsWith("System.Collections.Generic.List`1::.ctor(", StringComparison.Ordinal) && callee.TypeArgs.Length == 1
-                    && ListElem(ListPrefix + Subst(callee.TypeArgs[0], f.TypeArgs) + ">") is string listElement && callee.Sig.ParameterTypes is [] or ["Int32"])
+                    && BuilderElement(Subst(callee.TypeArgs[0], f.TypeArgs)) is string listElement && callee.Sig.ParameterTypes is [] or ["Int32"])
                 {
                     RequireFrameworkMember(callee);
                     Val cap = callee.Sig.ParameterTypes.Length == 1 ? Pop() : null;
@@ -8482,6 +8535,10 @@ sealed partial class Proof(World world, int nativeWidth)
 
     Val StoreTo(Val v, Slot slot, string type = null)
     {
+        if (slot.Kind == 'Q')
+            return v.IsNullLiteral || v.Strings is { } seq && (seq.Length is null) == (slot.Type == StringList)
+                ? v : throw new Unsupported("a string list or array from another type");
+        if (v.Strings != null) throw new Unsupported("a string list or array stored as another type");
         if (slot.Kind == 'D')
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')

@@ -10,4 +10,6 @@ ok   GenericArgsAt (nint 32): proved
 ok   GenericArgsAt (nint 64): proved
 ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
+ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
+ok   SplitArgs (nint 64): proved (with the contracts of World::ArgumentEnd)
 exit 0

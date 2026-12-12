@@ -240,7 +240,8 @@ sealed partial class Proof
     bool PureAnnotation(Module m, Instruction x)
     {
         if (x.Code is ILOpCode.Call or ILOpCode.Callvirt &&
-            x.Call is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char")
+            x.Call is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
+                or "System.Collections.Generic.List`1::get_Count()Int32")
         {
             RequireFrameworkMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
             return true;

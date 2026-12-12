@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers six methods at both native widths.
+[expected report](../tests/self.expected) covers seven methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -37,8 +37,15 @@ The loop checks that depth is their difference and that it stops at a comma exac
 when the counts match. Changing the split depth from zero to one broke the assertions
 on both widths. Unbalanced input can have negative depth, as in the original parser.
 
-The list construction and returned array in `SplitArgs` remain outside the proof.
-Runtime checks compare the parser with a linear search and the original split loop
+The `SplitArgs` proof uses the contract of `ArgumentEnd`. It checks that the
+array is non-null and has between one and `list.Length + 1` entries. After each
+append the proof build reads the stored string back and adds its length to a
+running total. At loop exit this total plus one comma per boundary equals the
+input length. Both widths rejected mutations that skipped the final part, added
+an extra part or started every slice at index zero.
+
+The length checks alone cannot distinguish two different strings of equal length.
+Runtime checks compare the actual output with a linear search and the original split loop
 on all 55,987 strings of length zero through six over `a/.,<>`. They also check
 216 triples of known arguments, including nested generics, empty arguments,
 compiler-generated names and Unicode.
@@ -50,10 +57,13 @@ compiler-generated names and Unicode.
 | [#49](https://github.com/OnurGumus/DotNetProve/issues/49) | An unrelated static initializer blocks a pure helper | Keep the production arithmetic in a separate class. |
 | [#50](https://github.com/OnurGumus/DotNetProve/issues/50) | Character search lacked a model | Model the first match or absence in the requested suffix, with null and range checks. |
 | [#51](https://github.com/OnurGumus/DotNetProve/issues/51) | The string receiver diagnostic hid the unsupported call | Include the member signature in the diagnostic. |
-| [#52](https://github.com/OnurGumus/DotNetProve/issues/52) | A local `List<string>` builder is unsupported | Prove the scan separately and exercise the builder at runtime. |
-| [#53](https://github.com/OnurGumus/DotNetProve/issues/53) | String arrays are unsupported | Check the returned strings at runtime. |
+| [#52](https://github.com/OnurGumus/DotNetProve/issues/52) | The splitter needed a local `List<string>` builder | Model a fresh list, its count and elements, and independent `ToArray` snapshots. |
+| [#53](https://github.com/OnurGumus/DotNetProve/issues/53) | The splitter needed a string array result | Model fresh arrays and the lengths of inputs and contracted results. |
 | [#54](https://github.com/OnurGumus/DotNetProve/issues/54) | A compiler-generated switch prevents loop analysis | Move the character pattern into a helper. |
 | [#55](https://github.com/OnurGumus/DotNetProve/issues/55) | Read-only string getters were rejected in annotated loops | Accept framework length and index reads and retain their safety checks. |
 | [#58](https://github.com/OnurGumus/DotNetProve/issues/58) | The CLI function shadowed the annotation type | Rename the CLI function to `ProveMethod`. |
 | [#59](https://github.com/OnurGumus/DotNetProve/issues/59) | Four repeated index reads led to a solver timeout | Pass the character to the pattern helper once. |
 | [#60](https://github.com/OnurGumus/DotNetProve/issues/60) | Character search inside a quantified predicate needs a separate result for each index | Refuse this case until the model can express that dependency. |
+| [#61](https://github.com/OnurGumus/DotNetProve/issues/61) | An unconditional back edge prevents loop induction | Give the splitter an explicit condition that includes a final empty slice. |
+| [#62](https://github.com/OnurGumus/DotNetProve/issues/62) | The loop checker rejected `List<T>.Count` | Allow the framework getter on modelled lists. |
+| [#63](https://github.com/OnurGumus/DotNetProve/issues/63) | `ForAll` skips string elements selected by the predicate index | Check lengths as each part is appended and compare the complete output at runtime. |
