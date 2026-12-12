@@ -17,6 +17,7 @@ public static class QuickSort
     {
         Contract.Requires(a != null && 0 <= lo && lo < hi && hi <= a.Length);
         Contract.Requires(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
+        Prove.Modifies(a, lo, hi);
         Prove.Decreases((long)hi - lo);
         Prove.EnsuresPermutation(a);
         Contract.Ensures(lo <= Contract.Result<int>() && Contract.Result<int>() < hi);
@@ -24,8 +25,6 @@ public static class QuickSort
         Contract.Ensures(Contract.ForAll(lo, Contract.Result<int>(), i => a[i] <= a[Contract.Result<int>()]));
         Contract.Ensures(Contract.ForAll(Contract.Result<int>() + 1, hi, i => a[i] > a[Contract.Result<int>()]));
         Contract.Ensures(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
-        Contract.Ensures(Contract.ForAll(0, lo, i => a[i] == Contract.OldValue(a[i])));
-        Contract.Ensures(Contract.ForAll(hi, a.Length, i => a[i] == Contract.OldValue(a[i])));
 
         if (hi - lo == 1) return lo;
         if (a[lo + 1] <= a[lo])
@@ -43,10 +42,9 @@ public static class QuickSort
     {
         Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
         Contract.Requires(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
+        Prove.Modifies(a, lo, hi);
         Prove.Decreases((long)hi - lo);
         Prove.EnsuresPermutation(a);
-        Contract.Ensures(Contract.ForAll(0, lo, i => a[i] == Contract.OldValue(a[i])));
-        Contract.Ensures(Contract.ForAll(hi, a.Length, i => a[i] == Contract.OldValue(a[i])));
         Contract.Ensures(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
         Contract.Ensures(Contract.ForAll(lo, hi, i => i == lo || a[i - 1] <= a[i]));
         if (hi - lo < 2) return;

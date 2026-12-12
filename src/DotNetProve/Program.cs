@@ -1310,6 +1310,7 @@ sealed class Pass
     public string Invariant;
     public Val Result;  // Contract.Result<T>(): the value returned
     public ImmutableDictionary<int, string> Entry;
+    public WriteFrame Writes;
     public readonly Dictionary<int, Val> Old = new();
     public bool BlockOnly => CallSite is not null || After;
 }
@@ -1725,6 +1726,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
+        bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
+        if (ownFrame)
+            _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
         _calls.Push(method.Key);
         var rets = new List<Return>();
         var pending = new SortedDictionary<int, List<State>>();
@@ -1757,6 +1761,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunOne(st, pc, n);
         }
         _calls.Pop();
+        if (ownFrame) _frames.Pop();
         return rets;
 
         void RunOne(State st, int pc, int n)
@@ -3473,10 +3478,9 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     // Whether the method itself calls Contract.Requires, Ensures,
-    // EndContractBlock or Prove.EnsuresPermutation, and where that block
-    // ends: after the last of them or
-    // of Prove.Decreases (which is part of the block, but alone is no
-    // contract: a method with only it is run inline, where it says nothing).
+    // EndContractBlock, Prove.Modifies or Prove.EnsuresPermutation, and where
+    // that block ends. A method-level Prove.Decreases also extends the block,
+    // but on its own it leaves the method inline.
     (bool Has, int BlockEnd) StatedContract(MethodRef method)
     {
         bool has = false;
@@ -3492,6 +3496,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     _loopMethods.Add(method);
                     inBody = true;
+                }
+                else if (!inBody && key == Modifies)
+                {
+                    _framedMethods.Add(method);
+                    (has, blockEnd) = (true, end);
                 }
                 else if (key == Permutation || key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
@@ -4319,6 +4328,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     pushes = code == ILOpCode.Newobj || callee.Sig.ReturnType != "Void" ? 1 : 0;
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
+                    else if (callee.Key == Modifies)
+                        contract = "Requires"; // Evaluate bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
                         contract = "Ensures";
@@ -5671,6 +5682,8 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("writing something not a number through a ref");
         OneField(at, bytes, v.Number == NumberKind.Decimal ? "System.Decimal" : type is null ? null : StructOf(type));
         Oblige(st, InBounds(at, bytes), "writes outside its memory", f.Method, pc);
+        if (_frames.Count != 0)
+            CheckWrite(st, at.Mem, at.Offset, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)bytes, 64)), f.Method, pc);
         st.Mem = StoreMem(st.Mem, at.Mem, at.Offset, v, bytes);
     }
 
@@ -6488,8 +6501,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 // The block again, for its Ensures: what fails inside it is
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
                 _quiet++;
-                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? HavocReached(mem0, cargs, callee.Def) : mem0, pass); }
+                try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
                 finally { _quiet--; }
                 if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
@@ -7547,6 +7561,13 @@ sealed partial class Proof(World world, int nativeWidth)
         if (key == "Prove::Assume(Boolean)Void")
         {
             AssumeIn(st, _s.NonZero(Pop()), f, "");
+            return true;
+        }
+        if (key == Modifies)
+        {
+            if (f.Pass is not { After: false } pass || pc >= Contracts(f.Method).BlockEnd)
+                throw new Unsupported("Prove.Modifies outside a contract or loop header");
+            DeclareSegment(pass.Writes ??= new WriteFrame(pass.Entry), st, f, pc);
             return true;
         }
         if (key == Permutation)

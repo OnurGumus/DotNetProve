@@ -34,6 +34,19 @@ ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its inv
 ok   AboveAbsoluteZero (nint 64): proved
 ok   .cctor (nint 64): proved
 ok   .cctor (nint 64): proved
+ok   clearSegment (nint 64): proved
+ok   outsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::clearSegment)
+ok   loopOnly (nint 64): proved
+ok   wrongLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at ArrayFrames::wrongLoop IL_0053 when loop IL_0058 local 0 = 1 (under invariant), loop IL_0058 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   writesPastEnd (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::writesPastEnd IL_0025 when a = 2 items [00 00]
+ok   negativeStart (nint 64): fails, as it must: invalid Prove.Modifies range at ArrayFrames::negativeStart IL_001b when a = 1 items [00]
+ok   movingBounds (nint 64): fails, as it must: writes outside loop Prove.Modifies at ArrayFrames::movingBounds IL_004d when loop IL_0052 local 0 = 1 (under invariant), loop IL_0052 memory (under invariant), a = 2 items [00 00]
+ok   setFirst (nint 64): proved
+ok   alias (nint 64): fails, as it must: returns false at ArrayFrames::alias when a = 1 items [00] (when b is a)
+ok   emptyCall (nint 64): proved (with the contracts of ArrayFrames::clearSegment)
+ok   methodLoop (nint 64): proved
+ok   writeIfNonempty (nint 64): proved
+ok   emptyPermutation (nint 64): proved (with the contracts of ArrayFrames::writeIfNonempty)
 ok   countTo (nint 64): proved
 ok   badStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::badStep IL_0012 when n = 1 (0x1), loop IL_0027 local 0 = 0 (under invariant)
 ok   clearLoop (nint 64): proved
