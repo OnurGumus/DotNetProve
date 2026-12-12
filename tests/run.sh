@@ -5,10 +5,11 @@
 # (timings left out).
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
+#         tests/run.sh --self       (only the prover's own contracts)
 # Needs:  the .NET 10 SDK (or newer) and z3 on PATH, or in $Z3.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-update=${1:-}
+mode=${1:-}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -19,18 +20,27 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in csharp fsharp zero reference broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
+for name in self csharp fsharp zero reference broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
-    [ -d "$dir" ] || dir="$root/$name"
-    projs=("$dir"/*.?sproj)
-    [ ${#projs[@]} -eq 1 ] && [ -f "${projs[0]}" ] || { echo "$name: needs exactly one project"; exit 2; }
-    proj=${projs[0]}
+    build=(-c Release -v quiet -nologo)
+    if [ "$name" = self ]; then
+        # The normal tool reads a second build as IL. Keep its intermediates
+        # separate so subsequent tool builds never pick up contract calls.
+        proj="$root/src/DotNetProve/DotNetProve.csproj"
+        build+=(--artifacts-path "$work/self-build" -p:SelfProof=true)
+    else
+        [ -d "$dir" ] || dir="$root/$name"
+        projs=("$dir"/*.?sproj)
+        [ ${#projs[@]} -eq 1 ] && [ -f "${projs[0]}" ] || { echo "$name: needs exactly one project"; exit 2; }
+        proj=${projs[0]}
+    fi
     out="$work/${name//\//_}"
-    dotnet build "$dir" -c Release -o "$out" -v quiet -nologo > "$work/build.log" 2>&1 \
+    dotnet build "$proj" -o "$out" "${build[@]}" > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
     code=0
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
+    [ "$name" = self ] && options+=(--widths 32,64)
     [ "$name" = zero ] && options+=(--widths 32,64)
     [ "$name" = diagnostics ] && options=(--report msbuild)
     [ "$name" = replay ] && options+=(--replay)
@@ -40,7 +50,12 @@ for name in csharp fsharp zero reference broken broken-fsharp diagnostics replay
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
-    if [ "$update" = "--update" ]; then
+    if [ "$name" = self ] && [ "$code" != 0 ]; then
+        cat "$out.txt"
+        echo "FAIL self"
+        exit 1
+    fi
+    if [ "$mode" = "--update" ]; then
         cp "$out.txt" "$dir.expected"
         echo "updated ${dir#"$root"/}.expected"
     elif diff -u "$dir.expected" "$out.txt"; then
@@ -49,7 +64,10 @@ for name in csharp fsharp zero reference broken broken-fsharp diagnostics replay
         echo "FAIL $name"
         status=1
     fi
-    if [ "$name" = replay ]; then
+    if [ "$name" = self ]; then
+        dotnet run --project "$dir" -c Release
+        if [ "$mode" = "--self" ]; then break; fi
+    elif [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi
 done

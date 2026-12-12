@@ -100,6 +100,12 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.
 
+For a locally constructed `List<string>`, the prover supports empty and capacity
+constructors, `Count`, indexing, `Add`, `Clear` and `ToArray`. An alias sees changes
+to the list. A snapshot has its own storage. The framework `Count` getter can be
+used in a loop invariant for both numeric and string lists. String list inputs
+and fields are skipped.
+
 ## F# lists, options and results
 
 An immutable list input has a symbolic length and an element at each index.
@@ -139,8 +145,21 @@ See the [F# cases](../tests/fsharp/Functional.fs) and [LINQ cases](../tests/csha
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
-`Substring`, and F#'s `String.length`.
+`Substring`, `IndexOf(char)`, `IndexOf(char, int)` and F#'s `String.length`.
 
+- Character search returns the first matching UTF-16 code unit at or after the start,
+  or −1 if there is none. A start equal to the length is valid. A negative start or
+  one beyond the end throws. Search inside a quantified predicate is skipped.
+- Fresh `string[]` arrays support length, reads and writes. A list or array stores
+  string references like a string field, including nulls and duplicates. For array
+  inputs and results from contracted calls, the prover tracks nullness and length
+  only. It skips element access through those references, array identity comparisons
+  and conversions to other array types.
+- `Contract.ForAll` and `Contract.Exists` can read elements of fresh string arrays
+  and local string lists at the bound index. They can test for null, compare text
+  and read lengths and characters. A variable-length substring or concatenation
+  stored in one of these collections retains its characters. See the
+  [string sequence tests](../tests/csharp/StringSequences.cs).
 - Two strings compare char by char when one has a known length of at most 64 (a literal, say).
 - Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
   stored) are equal exactly when their texts are: equal ones have the same length and chars,
@@ -154,8 +173,10 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   constant of at most 64 (one made of literals, not `s + "!"`).
 - A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
   used after it (skipped); one that meets another made string of the same memory is a new string
-  when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
-  strings at its index is skipped.
+  when stored (not either of the two). Inside quantified predicates, joining two
+  strings is skipped. Comparing two whole stored strings selected by a predicate
+  index checks length and contents. This can require a nested quantifier over
+  the bytes of each pair.
 - Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
   literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
 - A literal longer than 256 chars is known by its first 256 when compared with or joined to a string

@@ -726,6 +726,66 @@ ok   StoredMadeSubstring (nint 64): proved
 ok   EqInForAll (nint 64): proved
 ok   ForAllSame (nint 64): proved
 ok   ForAllNotEq (nint 64): fails, as it must: returns false at StringReview17::ForAllNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (131041 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   FirstInSuffix (nint 64): proved
+ok   SearchAtEnd (nint 64): proved
+ok   SearchUtf16 (nint 64): proved
+ok   SearchSlice (nint 64): proved
+ok   SearchWrongHit (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchWrongHit
+ok   SearchWrongMiss (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchWrongMiss
+ok   SearchAlwaysFound (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchAlwaysFound
+ok   SearchBeforeStart (nint 64): fails, as it must: starts IndexOf out of range at StringSearchSpecs::SearchBeforeStart IL_0008
+ok   SearchAfterEnd (nint 64): fails, as it must: starts IndexOf out of range at StringSearchSpecs::SearchAfterEnd IL_0008
+ok   SearchNull (nint 64): fails, as it must: calls IndexOf of null at StringSearchSpecs::SearchNull IL_0003 when text = null
+ok   SearchBadInvariant (nint 64): fails, as it must: indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when text = "" (0 chars)
+       indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 536870910 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870910 chars)
+       indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 535822335 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (535822336 chars)
+ok   QuantifiedSearch (nint 64): skipped, as it must: String.IndexOf inside a quantified predicate
+ok   UnsupportedLastIndex (nint 64): skipped, as it must: unsupported instance call to System.String::LastIndexOf(Char)Int32
+ok   StringArrayLength (nint 64): proved
+ok   StringBuilderItems (nint 64): proved
+ok   StringArraySlots (nint 64): proved
+ok   StringSnapshots (nint 64): proved
+ok   StoredStringSlice (nint 64): proved
+ok   CountInLoop (nint 64): proved
+ok   BuildPair (nint 64): proved
+ok   PairLength (nint 64): proved (with the contracts of StringSequenceSpecs::BuildPair)
+ok   StringSnapshotWrong (nint 64): fails, as it must: returns false at StringSequenceSpecs::StringSnapshotWrong
+ok   StringAliasWrong (nint 64): fails, as it must: returns false at StringSequenceSpecs::StringAliasWrong
+ok   StringWrongLength (nint 64): fails, as it must: breaks its Ensures (IL_0014) at StringSequenceSpecs::StringWrongLength
+ok   EmptyStringsRead (nint 64): fails, as it must: indexes a list out of range at StringSequenceSpecs::EmptyStringsRead IL_0006
+ok   EmptyPartsRead (nint 64): fails, as it must: reads a string array out of range at StringSequenceSpecs::EmptyPartsRead IL_0007
+ok   BadPartWrite (nint 64): fails, as it must: writes a string array out of range at StringSequenceSpecs::BadPartWrite IL_000c
+ok   StringInputItem (nint 64): skipped, as it must: reference element access outside a fresh string array
+ok   StringListInput (nint 64): skipped, as it must: a List<string> input
+ok   CompareSnapshots (nint 64): skipped, as it must: comparing collection or option references
+ok   SortStrings (nint 64): skipped, as it must: List<string>.Sort
+ok   StringNullResult (nint 64): fails, as it must: breaks its Ensures (IL_0008) at StringSequenceGuards::StringNullResult
+ok   StringDuplicateWrong (nint 64): fails, as it must: returns false at StringSequenceGuards::StringDuplicateWrong
+ok   DistinctTextWrong (nint 64): fails, as it must: returns false at StringSequenceGuards::DistinctTextWrong
+ok   StringCovariantWrite (nint 64): skipped, as it must: a string list or array stored as another type
+ok   StringFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at StringSequenceGuards::StringFrame IL_0037 when loop IL_003c local 1 = 0 (under invariant), loop IL_003c memory (under invariant), allowed = 0 items []
+ok   NullStringsLength (nint 64): fails, as it must: reads the length of null at StringSequenceGuards::NullStringsLength IL_0001 when xs = null
+ok   SamePieces (nint 64): proved
+ok   PresentPieces (nint 64): proved
+ok   DifferentPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::DifferentPieces
+ok   MissingPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::MissingPiece
+ok   SymbolicPieces (nint 64): proved
+ok   PieceCharacters (nint 64): proved
+ok   StoredSuffix (nint 64): proved
+ok   SameListPieces (nint 64): proved
+ok   WrongPieceCharacter (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongPieceCharacter
+ok   ExistsPiece (nint 64): proved
+ok   NoSuchPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::NoSuchPiece
+ok   BadPieceBound (nint 64): fails, as it must: reads a string array out of range at QuantifiedStrings/<>c__DisplayClass11_0::<BadPieceBound>b__0 IL_0007
+ok   NullPieceMember (nint 64): fails, as it must: reads the Length of null at QuantifiedStrings/<>c__DisplayClass12_0::<NullPieceMember>b__0 IL_0008
+ok   WrongListPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongListPiece
+ok   ChangesListInPredicate (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
+ok   DistinctSequenceNames (nint 64): proved
+ok   DistinctLengthReport (nint 64): fails, as it must: returns false at QuantifiedStrings::DistinctLengthReport when a.Length = 2, a_len = 3 (0x3)
+ok   EqualStoredPieces (nint 64): proved
+ok   UnequalStoredPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::UnequalStoredPieces
+ok   MatchListSnapshot (nint 64): proved
+ok   WrongStoredSuffix (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongStoredSuffix when start = 1 (0x1)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

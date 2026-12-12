@@ -93,7 +93,7 @@ sealed partial class Proof
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
-            Val min = Smt.Const(signed ? sign : 0, bits), max = Smt.Const(signed ? sign - 1 : Smt.Mask(bits), bits);
+            Val min = Smt.Const(signed ? sign : 0, bits), max = Smt.Const(signed ? sign - 1 : ConstantBits.Mask(bits), bits);
             result = _s.Ite(ok, result, _s.Ite(_s.Name($"(fp.isNaN {x})"), Smt.Const(0, bits),
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }
