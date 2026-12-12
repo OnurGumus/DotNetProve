@@ -77,7 +77,20 @@ public static class SpanMemberSpecs
     [ProveFails("skipped: a possibly shared empty array")]
     static bool EmptyCopiesDiffer() => Span<int>.Empty.ToArray() != Span<int>.Empty.ToArray();
     [ProveFails("skipped: a possibly shared empty array")]
-    static bool CopiesDiffer(Span<int> s) => s.ToArray() != s.ToArray();
+    static bool CopiesDiffer(Span<int> s) => s.Length > 10 || s.ToArray() != s.ToArray();
+
+    [ProveFails("copies a span longer than")]
+    static bool OversizeSpanCopy(Span<byte> s) => s.Length != int.MaxValue || s.ToArray().Length == s.Length;
+
+    [ProveFails("copies a span longer than")]
+    static bool OversizeByteView(Span<byte> s, int[] a)
+    {
+        if (a.Length == 0 || s.Length != 2_147_483_600) return true;
+        byte old = s[0];
+        a[0] = 0;
+        return old == s[0] || s.ToArray().Length == s.Length;
+    }
+
     [Prove] static bool DecimalFill()
     {
         decimal[] a = new decimal[1];
@@ -138,6 +151,23 @@ public static class SpanMemberSpecs
     }
     [ProveFails("copies an array out of range")] static void ArrayCopyPast(int[] a, int[] b) => Array.Copy(a, b, 1);
     [ProveFails("passes null to Array.Copy")] static void ArrayCopyNull(int[]? a, int[] b) => Array.Copy(a!, b, 0);
+    [ProveFails("passes null to Array.Copy")]
+    static bool NullCopyStops()
+    {
+        Array.Copy(null!, new int[1], 0);
+        Span<int> unreachable = stackalloc int[1];
+        return unreachable.IsEmpty;
+    }
+
+    [Prove] static void ReversePermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().Reverse();
+    }
+
+    static Span<T> MakeGenericSpan<T>(T[] a) => new Span<T>(a);
+    [Prove] static bool GenericSpanLength(int[] a) => MakeGenericSpan(a).Length == a.Length;
+
     [Prove] static bool ArrayCopyRange(int[] a, int[] b)
     {
         if (a.Length < 2 || b.Length < 3) return true;

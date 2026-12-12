@@ -405,6 +405,8 @@ ok   CopyShort (nint 64): fails, as it must: copies a span to a shorter one at S
 ok   TryCopy (nint 64): proved
 ok   EmptyCopiesDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   CopiesDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   OversizeSpanCopy (nint 64): fails, as it must: copies a span longer than .NET's longest array at SpanMemberSpecs::OversizeSpanCopy IL_0010 when s = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   OversizeByteView (nint 64): fails, as it must: copies a span longer than .NET's longest array at SpanMemberSpecs::OversizeByteView IL_002e when a = 2147483647 items [04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], s = 2147483600 items from byte 0 of s's memory [04 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   DecimalFill (nint 64): proved
 ok   DecimalSeq (nint 64): skipped, as it must: SequenceEqual on decimal spans
 ok   ToArrayCopies (nint 64): proved
@@ -422,6 +424,9 @@ ok   Reversed (nint 64): proved
 ok   ArrayCopy (nint 64): proved
 ok   ArrayCopyPast (nint 64): fails, as it must: copies an array out of range at SpanMemberSpecs::ArrayCopyPast IL_0003 when a = 0 items [] (when b is a)
 ok   ArrayCopyNull (nint 64): fails, as it must: passes null to Array.Copy at SpanMemberSpecs::ArrayCopyNull IL_0003 when a = null, b = 0 items []
+ok   NullCopyStops (nint 64): fails, as it must: passes null to Array.Copy at SpanMemberSpecs::NullCopyStops IL_0008
+ok   ReversePermutation (nint 64): proved
+ok   GenericSpanLength (nint 64): proved
 ok   ArrayCopyRange (nint 64): proved
 ok   LenNonNeg (nint 64): proved
 ok   MaybeNull (nint 64): proved

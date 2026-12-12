@@ -731,7 +731,8 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
   otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
 - `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
   value: not that it is the first, nor that -1 means none holds it (false failures only).
-- `ToArray` can reuse an empty array. Reference comparisons and separation checks that depend on
+- `ToArray` reports spans that may exceed `Array.MaxLength`. It can reuse an empty array.
+  Reference comparisons and separation checks that depend on
   the identity of a possibly shared empty array are skipped.
 - `stackalloc` isn't modelled (#2).
 

@@ -823,6 +823,7 @@ sealed class World
         MethodSignature<string> sig;
         MethodDefinitionHandle? local = null;
         string referencedAssembly = null;
+        Module localOwner = null;
         if (token.Kind == HandleKind.MethodDefinition)
         {
             // A method of this assembly: that one, whatever others define.
@@ -848,6 +849,8 @@ sealed class World
                     && blob.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle)
                     owner = blob.ReadTypeHandle();
             }
+            if (owner.Kind == HandleKind.TypeDefinition)
+                localOwner = m;
             if (owner.Kind == HandleKind.TypeReference
                 && m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope)
                 referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
@@ -865,10 +868,10 @@ sealed class World
         }
         string key = Key(type, name, sig);
         if (local is { } own)
-            return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance);
+            return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
         if (_ambiguous.Contains(key))
             throw new Unsupported("a call to " + key + ", which more than one assembly defines");
-        return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly);
+        return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
     }
 
     // Where a generic instance's arguments start: the first '<' that doesn't
@@ -898,7 +901,7 @@ sealed class World
     }
 }
 
-sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis, string ReferencedAssembly = null);
+sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis, string ReferencedAssembly = null, Module LocalOwner = null);
 
 // ---------------------------------------------------------------- terms
 
@@ -2203,6 +2206,10 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         // A name-based lookup can find a CoreLib method even when an
         // unread assembly actually owns the referenced method.
+        if (callee.LocalOwner is { } owner && owner == callee.Def?.M
+            && owner.R.GetString(owner.R.GetAssemblyDefinition().Name) is "System.Private.CoreLib" or "mscorlib"
+            && world.Types.TryGetValue("System.Object", out var root) && root?.M == owner)
+            return;
         if (callee.ReferencedAssembly is "System.Runtime" or "System.Memory" or "System.Private.CoreLib" or "netstandard" or "mscorlib"
             && (callee.Def is null || world.Types.TryGetValue("System.Object", out var core) && core?.M == callee.Def.M))
             return;
@@ -2230,8 +2237,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (arr.IsNullLiteral || isNull.K != false)
                 {
                     Oblige(st, _s.Not(isNull), "passes null to Array.Copy", f.Method, pc);
-                    if (isNull.K == true) return true;
                     st.Path = _s.And(st.Path, _s.Not(isNull));
+                    if (isNull.K == true) return true;
                 }
             }
             if (src.Span is not { } s || dst.Span is not { } d || WholeArray(src) is not int rs || WholeArray(dst) is not int rd
@@ -2280,6 +2287,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 string prev = st.Mem.TryGetValue(x.Mem, out string m) ? m : Initial(x.Mem);
                 string e = $"(_ bv{elem} 64)", last = _s.Binary("bvsub", _s.Resize(x.Length, 64, false), Smt.Const(1, 64)).Smt;
                 WriteSpan(st, x, f.Method, pc, rel => $"({prev} (bvadd {x.Start.Smt} (bvadd (bvmul (bvsub {last} (bvudiv {rel} {e})) {e}) (bvurem {rel} {e}))))");
+                // Reversing any subrange preserves the whole region's byte counts.
+                if (_countedByte is not null && st.Mem.TryGetValue(x.Mem, out string reversed))
+                    _counts[(x.Mem, reversed)] = ByteCount(x.Mem, prev);
                 return true;
             }
             case "SequenceEqual" when pts.Length == 2 && pts.All(IsSpan) && integral:
@@ -7650,7 +7660,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     RequireFrameworkMember(callee);
                     var sa = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = sa.Length - 1; i >= 0; i--) sa[i] = Pop();
-                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(callee.TypeArgs[0]), method, pc));
+                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(Subst(callee.TypeArgs[0], f.TypeArgs)), method, pc));
                     Next(); return;
                 }
                 if (callee.Def is null || callee.TypeArgs.Length > 0)
@@ -8750,6 +8760,15 @@ sealed partial class Proof(World world, int nativeWidth)
                 return true;
             }
             case "ToArray" when args.Length == 0:
+                // Native memory and byte views of wider array elements
+                // can both give spans longer than Array.MaxLength.
+                Region backing = _regions[span.Mem];
+                if (backing.ArrayOf is null || span.ElemBytes < backing.ElemBytes)
+                {
+                    Cond fits = _s.Compare("bvule", span.Length, Smt.Const((ulong)Array.MaxLength, 32));
+                    Oblige(st, fits, "copies a span longer than .NET's longest array", f.Method, pc);
+                    st.Path = _s.And(st.Path, fits);
+                }
                 stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
                 return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):
