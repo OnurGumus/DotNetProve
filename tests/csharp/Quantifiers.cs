@@ -29,4 +29,11 @@ public static class ListPredicates
         Prove.Assume(xs != null && xs.Count > 0);
         return xs.All(x => (xs[0] = x) == x);
     }
+
+    [ProveFails("skipped: Prove.UpTo inside a quantified predicate")]
+    static bool CannotHideListItem()
+    {
+        var xs = new List<int> { 11 };
+        return !xs.Any(v => { Prove.UpTo(v, 10); return true; });
+    }
 }
