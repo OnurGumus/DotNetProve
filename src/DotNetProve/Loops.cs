@@ -75,7 +75,9 @@ sealed partial class Proof
                 0 => 0, 1 => il.ReadByte(), 2 => il.ReadUInt16(), 4 => il.ReadInt32(),
                 8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
-            int target = code.IsBranch() ? il.Offset + (code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand) : -1;
+            int target = code.IsBranch()
+                ? IlDecoder.BranchTarget(il.Offset, code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand, il.Length)
+                : -1;
             string call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));

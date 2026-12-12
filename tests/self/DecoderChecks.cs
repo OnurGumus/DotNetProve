@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+
+static class DecoderChecks
+{
+    static HashSet<int> Decode(byte[] bytes)
+    {
+        using var image = new PEReader(ImmutableArray.CreateRange(bytes));
+        return IlDecoder.BranchTargets(image.GetEntireImage().GetReader());
+    }
+
+    static void Reject(params byte[] bytes)
+    {
+        try { Decode(bytes); }
+        catch (BadImageFormatException) { return; }
+        throw new Exception($"Accepted invalid IL {Convert.ToHexString(bytes)}");
+    }
+
+    public static void Run()
+    {
+        // The runtime's operand descriptions are independent of both the
+        // named opcode switch and the numeric ranges in its contract.
+        var codes = typeof(OpCodes).GetFields().Select(f => f.GetValue(null)).OfType<OpCode>()
+            .ToDictionary(op => (ushort)op.Value);
+        foreach (var code in Enum.GetValues<ILOpCode>())
+        {
+            var op = codes[(ushort)code];
+            int width = op.OperandType switch
+            {
+                OperandType.InlineNone => 0,
+                OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+                OperandType.InlineVar => 2,
+                OperandType.InlineI8 or OperandType.InlineR => 8,
+                OperandType.InlineSwitch => IlDecoder.SwitchSize(0),
+                OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI or OperandType.InlineMethod
+                    or OperandType.InlineSig or OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType
+                    or OperandType.ShortInlineR => 4,
+                _ => throw new Exception($"Unhandled operand of {op}")
+            };
+            if (code != ILOpCode.Switch && IlDecoder.FixedOperandSize((int)code) != width)
+                throw new Exception($"Wrong operand size for {op}");
+            var bytes = new byte[op.Size + width + 1];
+            if (op.Size == 2) bytes[0] = 0xfe;
+            bytes[op.Size - 1] = (byte)op.Value;
+            bytes[^1] = 0x2a;
+            var targets = Decode(bytes);
+            bool branch = op.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget;
+            if (!targets.SetEquals(branch ? [bytes.Length - 1] : Array.Empty<int>()))
+                throw new Exception($"Wrong branch target for {op}");
+            for (int n = 1; n < bytes.Length - 1; n++)
+                Reject(bytes[..n]);
+        }
+
+        Reject();
+        Reject(0xfe);
+        Reject(0x24);
+        Reject(0xfe, 0xff);
+        Reject(0xfe, 0x13);                         // dangling volatile.
+        Reject(0x2b, 0);                            // one past the end
+        Reject(0x2b, 0xfd, 0x2a);                   // before the beginning
+        Reject(0x38, 0xfc, 0xff, 0xff, 0xff, 0x2a); // inside a branch operand
+        Reject(0x2b, 2, 0xfe, 0x13, 0x4a, 0x2a);   // after a prefix
+        Reject(0x45, 1, 0, 0, 0, 0, 0, 0);          // incomplete table
+        Reject(0x45, 0, 0, 0, 0x40, 0x2a);          // count times four wraps
+        Reject(0x45, 0xff, 0xff, 0xff, 0xff, 0x2a);
+        Reject(0x45, 1, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0x2a);
+        if (!Decode([0x2b, 0xfe]).SetEquals([0]) ||
+            !Decode([0x2b, 0, 0xfe, 0x13, 0x4a, 0x2a]).SetEquals([2]) ||
+            !Decode([0, 0x45, 2, 0, 0, 0, 0xf2, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x2a]).SetEquals([0, 14]))
+            throw new Exception("Wrong relative branch base");
+        if (IlDecoder.SwitchSize(536870910) != 2147483644 || IlDecoder.SwitchSize(536870911) != -1 ||
+            IlDecoder.BranchTarget(1, int.MaxValue, int.MaxValue) != -1 ||
+            IlDecoder.BranchTarget(int.MaxValue, int.MinValue, int.MaxValue) != -1 ||
+            IlDecoder.InstructionEnd(int.MaxValue, 2, 0, int.MaxValue) != -1)
+            throw new Exception("Wrong decoder bounds");
+        Console.WriteLine("ok   self IL decoder");
+    }
+}
