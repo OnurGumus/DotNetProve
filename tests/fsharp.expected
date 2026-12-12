@@ -1,3 +1,11 @@
+ok   lengthNonNeg (nint 64): proved
+ok   mayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFields::mayBeNull IL_0006 when b = { Maybe = null }, array #1 = 0 items []
+ok   nullChecked (nint 64): proved
+ok   writeRead (nint 64): proved
+ok   shared (nint 64): fails, as it must: returns false at ArrayFields::shared when a = { Items = array #1, Count = 0 }, array #1 = 1 items [00 00 00 00] (when b is a)
+ok   made (nint 64): proved
+ok   lastIsInRange (nint 64): proved
+ok   negative (nint 64): fails, as it must: makes an array of negative length at ArrayFields::negative IL_0001 when n = -2147483648 (0x80000000)
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved

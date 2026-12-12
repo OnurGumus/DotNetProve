@@ -482,6 +482,20 @@ case, a struct case boxed. On a target framework without the union and `closed` 
 them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
 `<LangVersion>preview</LangVersion>`.
 
+Arrays of numbers can be held in fields of classes and structs (C# and F#). A field read gives
+one of the arrays it can hold: an array passed in, one met in another field, one the spec made and
+stored, or one not seen before (any length and contents), or null as the field's type allows. Two
+fields, or a field and an argument, may hold one array, and a write through one is seen through the
+other. `Array.zeroCreate` is modelled for F#.
+
+- At most 4 arrays of each element type are met in fields; a spec that reaches more fails ("reaches
+  more int[] arrays").
+- A span argument may be over an array a field holds: with a span argument, a spec that writes memory
+  and reads an array field is skipped unless it is marked `[SeparateInputs]`.
+- A constructor replayed to learn a `readonly` field (see objects) that reads an array field gives no
+  facts: those fields are then any value (false failures only).
+- Arrays of strings, objects or structs aren't modelled.
+
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`.

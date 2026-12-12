@@ -8,6 +8,43 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   PushThenPeek (nint 64): proved
+ok   PushFull (nint 64): proved
+ok   LengthNonNeg (nint 64): proved
+ok   SameTwice (nint 64): proved
+ok   SameRef (nint 64): proved
+ok   WriteRead (nint 64): proved
+ok   PastEnd (nint 64): fails, as it must: reads an array out of range at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
+       reads outside its memory at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
+ok   MaybeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::MaybeNull IL_0006 when b = { Data = an array not modelled, Bytes = null }, array #1 = 0 items []
+ok   NullChecked (nint 64): proved
+ok   TwoBuffers (nint 64): fails, as it must: returns false at ArrayFieldSpecs::TwoBuffers when a = { Data = array #1, Bytes = null }, array #1 = 1 items [00 00 00 00] (when b is a)
+ok   InputAlias (nint 64): fails, as it must: returns false at ArrayFieldSpecs::InputAlias when b = { Data = xs, Bytes = null }, xs = 1 items [00 00 00 00], array #1 = 0 items []
+ok   StoreRead (nint 64): proved
+ok   StoreNew (nint 64): proved
+ok   InStruct (nint 64): proved
+ok   StructMayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::StructMayBeNull IL_0006 when w = { Items = null, Start = 0 }, array #1 = 0 items []
+ok   Joined (nint 64): proved
+ok   JoinedWrite (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   Push (nint 64): proved
+ok   Pop (nint 64): proved
+ok   PushUnchecked (nint 64): fails, as it must: writes an array out of range at BoundedStack::PushUnchecked IL_0018 when x = 0 (0x0), this = { _items = array #1, _count = 2147418110 }, array #1 = 2147418110 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 0 items []
+       writes outside its memory at BoundedStack::PushUnchecked IL_0018 when x = 0 (0x0), this = { _items = array #1, _count = 1073741824 }, array #1 = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 0 items []
+       breaks the invariant of BoundedStack (IL_001f) at BoundedStack::PushUnchecked when x = 0 (0x0), this = { _items = array #1, _count = 2 }, array #1 = 2 items [00 00 00 00 00 00 00 00], array #2 = 0 items []
+ok   Skip (nint 64): fails, as it must: breaks the invariant of BoundedStack (IL_001f) at BoundedStack::Skip when this = { _items = array #1, _count = 723517439 }, array #1 = 723517439 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 157705 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   Clear (nint 64): proved
+ok   Fill (nint 64): proved
+ok   AfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::AfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00], array #2 = 1 items [FF FF FF FF]
+ok   LocalAfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::LocalAfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00]
+ok   Five (nint 64): fails, as it must: reaches more Int32[] arrays than the 4 modelled at ArrayFieldSpecs2::Five IL_002a when a = { Data = array #1, Bytes = null }, b = { Data = array #2, Bytes = null }, c = { Data = array #3, Bytes = null }, d = { Data = array #2, Bytes = null }, e = { Data = an array not modelled, Bytes = null }, array #1 = 0 items [], array #2 = 0 items [], array #3 = 0 items [], array #4 = 0 items []
+ok   Escaped (nint 64): proved
+ok   SpanAndField (nint 64): skipped, as it must: span s may be over a field of b: mark the spec [SeparateInputs] if what it calls requires it isn't
+ok   SpanAndStruct (nint 64): skipped, as it must: an array field, where a span input may be over it: mark the spec [SeparateInputs] if what it calls requires it isn't
+ok   AsSpan (nint 64): proved
+ok   PickWrite (nint 64): proved
+ok   PickOther (nint 64): fails, as it must: returns false at ArrayInputJoins::PickOther when pick = false, xs = 1 items [00 00 00 00] (when ys is xs)
+ok   PickSpan (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)
