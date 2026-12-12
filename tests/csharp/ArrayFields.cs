@@ -373,6 +373,22 @@ public static class CopilotRound3
         object x = q ? (object)j : o, y = q ? o : (object)j;
         return x == y || x != y;
     }
+    // The array and its span rejoin with the same id. Reading the
+    // array's length first must leave the span subject to separation.
+    [ProveFails("skipped: a span over an array passed to")]
+    static bool JoinedOverField(IntWindow w, bool pick, bool use)
+    {
+        int[] xs = new int[1];
+        w.Items = xs;
+        int[]? ys = use ? xs : null;
+        if (ys == null || ys.Length == 0) return true;
+        int[] a;
+        Span<int> s;
+        if (pick) { a = xs; s = xs; }
+        else { a = ys; s = ys; }
+        if (a.Length == 0) return true;
+        return SeparateCallee2.FillW(s, w);
+    }
     // A span input forwarded next to a struct that may hold its array.
     [ProveFails("skipped: a span over an array passed to")] static bool Forward(Span<int> s, IntWindow w) => SeparateCallee2.FillW(s, w);
     // An array kept in an object field.

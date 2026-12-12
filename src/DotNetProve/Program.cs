@@ -7525,10 +7525,24 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         Val id = new(o.Smt, 32, o.K);
         Cond any = Cond.False;
-        void Fork(Cond c, Val with)
+        void Fork(Cond c, int? region)
         {
             State s = st.Fork(st.Pc, _s.And(st.Path, c));
-            Val Swap(Val v) => v is { Obj: not null, Ref: null } && v.Smt == o.Smt ? with : v;
+            Val Swap(Val v)
+            {
+                if (v is not { Obj: not null, Ref: null } || v.Smt != o.Smt)
+                    return v;
+                // A whole-array span and its array may have joined on the
+                // same id. Resolve each according to its own kind.
+                if (region is not int k)
+                    return v.Obj.Type == "array span"
+                        ? new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32),
+                            v.Obj.Regions.Select(r => _regions[r].ElemBytes).FirstOrDefault(1)), Null: Cond.True)
+                        : NullLiteral;
+                return _regions[k].ArrayOf is not null
+                    ? new(v.Obj.Type == "array" ? "array" : "span", 0, null, Span: new(k, Smt.Const(0, 64), _regions[k].ArrayLen, _regions[k].ElemBytes))
+                    : new(v.Smt, 0, null, Ref: new(k, Smt.Const(0, 64)), Null: Cond.False, Obj: v.Obj);
+            }
             for (int i = 0; i < s.Stack.Count; i++) s.Stack[i] = Swap(s.Stack[i]);
             for (int i = 0; i < s.Args.Length; i++) s.Args[i] = Swap(s.Args[i]);
             for (int i = 0; i < s.Locals.Length; i++) s.Locals[i] = Swap(s.Locals[i]);
@@ -7539,15 +7553,10 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             Cond isK = _s.Compare("=", id, IdOf(k));
             any = _s.Or(any, isK);
-            Fork(isK, _regions[k].ArrayOf is not null
-                ? new(o.Obj.Type == "array" ? "array" : "span", 0, null, Span: new(k, Smt.Const(0, 64), _regions[k].ArrayLen, _regions[k].ElemBytes))
-                : new(o.Smt, 0, null, Ref: new(k, Smt.Const(0, 64)), Null: Cond.False, Obj: o.Obj));
+            Fork(isK, k);
         }
         Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
-        // (A span of a null array: an empty one, of no memory.)
-        Fork(isNull, o.Obj.Type == "array span"
-            ? new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), o.Obj.Regions.Select(k => _regions[k].ElemBytes).FirstOrDefault(1)), Null: Cond.True)
-            : NullLiteral);
+        Fork(isNull, null);
         // Past what is modelled: a failure even where the callee's own
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
