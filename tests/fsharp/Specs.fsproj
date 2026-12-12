@@ -15,5 +15,6 @@
     <Compile Include="Unions.fs" />
     <Compile Include="Strings.fs" />
     <Compile Include="ArrayFields.fs" />
+    <Compile Include="Lists.fs" />
   </ItemGroup>
 </Project>

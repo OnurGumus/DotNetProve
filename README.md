@@ -508,6 +508,20 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
   value: not that it is the first, nor that -1 means none holds it (false failures only).
 - `stackalloc` isn't modelled (#2).
 
+`List<T>` (F#'s `ResizeArray`) of numbers is modelled as .NET defines it: `new List<T>()`,
+`new List<T>(capacity)`, collection initializers, `Count`, the indexer, `Add`, `Insert`, `RemoveAt`,
+`Clear`, `Contains`, `IndexOf` and `ToArray`, each with the throws .NET has. A list's elements are its
+own: it is an object whose memory holds its `Count` and then its elements, so two references are one
+list only when they are one object.
+
+- A list can't grow past .NET's longest array: `Add` and `Insert` on a list whose `Count` isn't bounded
+  are reported ("grows a list past .NET's longest array"); bound it with a `Requires` or `Assume`.
+- `Contains` and `IndexOf` are exact only when `Count` is a known constant of at most 64; otherwise as
+  for spans.
+- `foreach`, LINQ, interfaces (`IList<T>`, `IReadOnlyList<T>`), `Capacity`, `Sort`,
+  `CollectionsMarshal` and a class derived from `List<T>` aren't modelled: a spec that uses them is
+  skipped. Other collections (`Dictionary`, `HashSet`, ...) aren't modelled either.
+
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`.

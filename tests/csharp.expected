@@ -61,6 +61,31 @@ ok   ClearAll (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   Min (nint 64): proved
 ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 4 items [00 00 00 80 01 00 00 00 40 40 20 00 00 00 00 60]
 ok   Sorted (nint 64): proved (with the contracts of ForAllSorted::Sorted)
+ok   Deposit (nint 64): proved
+ok   Last (nint 64): proved
+ok   First (nint 64): fails, as it must: indexes a list out of range at Ledger::First IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
+ok   .ctor (nint 64): proved
+ok   CountNonNeg (nint 64): proved
+ok   AddThenRead (nint 64): proved
+ok   AddToInput (nint 64): proved
+ok   AddUnbounded (nint 64): fails, as it must: grows a list past .NET's longest array at ListSpecs::AddUnbounded IL_0002 when l = { Count = 2147483591 }
+ok   ReadPast (nint 64): fails, as it must: indexes a list out of range at ListSpecs::ReadPast IL_0007 when l = { Count = 1073741792 }
+ok   WriteNegative (nint 64): fails, as it must: indexes a list out of range at ListSpecs::WriteNegative IL_0003 when l = { Count = 1073741792 }
+ok   OfNull (nint 64): fails, as it must: calls List.get_Count on null at ListSpecs::OfNull IL_0001 when l = null
+ok   NegativeCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeCapacity IL_0001 when n = -2147483648 (0x80000000)
+ok   SetGet (nint 64): proved
+ok   InsertShifts (nint 64): proved
+ok   InsertPast (nint 64): fails, as it must: inserts into a list out of range at ListSpecs::InsertPast IL_000a when l = { Count = 4065 }
+ok   RemoveShifts (nint 64): proved
+ok   RemovePast (nint 64): fails, as it must: removes from a list out of range at ListSpecs::RemovePast IL_0007 when l = { Count = 1073741792 }
+ok   Cleared (nint 64): proved
+ok   Finds (nint 64): proved
+ok   FindsFirst (nint 64): fails, as it must: returns false at ListSpecs::FindsFirst
+ok   FoundHolds (nint 64): proved
+ok   ToArrayCopies (nint 64): proved
+ok   TwoLists (nint 64): fails, as it must: returns false at ListSpecs::TwoLists when a = { Count = 992 } (when b is a)
+ok   LedgerDeposits (nint 64): proved (with the contracts of Ledger::Deposit)
+ok   TagKept (nint 64): skipped, as it must: TaggedList, a class derived from List<T>
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
