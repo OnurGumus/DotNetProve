@@ -19,6 +19,16 @@ FAIL AfterResume (nint 64): relies on the object checks in IteratorCounter/<Clea
 FAIL Drain (nint 64): skipped: no IL body: System.Environment::get_CurrentManagedThreadId()Int32
 FAIL ClearLater (nint 64): skipped: the address of a IteratorCounter/<ClearLater>d__4
 ok   .ctor (nint 64): proved
+FAIL DirectValid (nint 64): relies on the object checks in DirectCounter::<DecOne>b__2_0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL <DecOne>b__2_0 (nint 64): breaks the invariant of DirectCounter (IL_000c) at DirectCounter::<DecOne>b__2_0 when this = { _n = 0 }
+FAIL HeldValid (nint 64): relies on the object checks in HeldCounter/<>c__DisplayClass3_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
+FAIL Invalid (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL .ctor (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL Change (nint 64): skipped: [ContractInvariantMethod] Invalid of Malformed: an instance method with no parameters
+FAIL MixedValid (nint 64): relies on the object checks in MixedCounter/<>c__DisplayClass2_0::<Change>b__0, which is not proved
+ok   .ctor (nint 64): proved
 ok   Id (nint 64): proved
 FAIL EqualElements (nint 64): skipped: a Contract.ForAll whose body makes a value of its own ((declare-const result0 (_ BitVec 32))): a call with a contract in its lambda?
 FAIL OneOfTwo (nint 64): skipped: two different lambdas (or closures) meet where paths join
@@ -79,6 +89,9 @@ FAIL <Dec>b__0 (nint 64): breaks the invariant of captured DeferredCounter (IL_0
 ok   <Reset>b__0 (nint 64): proved
 FAIL MoveNext (nint 64): skipped: a state machine that may change captured IteratorCounter with an invariant
 FAIL MoveNext (nint 64): skipped: a state machine that may change captured IteratorCounter with an invariant
+FAIL .ctor (nint 64): relies on the object checks in HeldCounter/<>c__DisplayClass3_0::<Change>b__0, which is not proved
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
+FAIL <Change>b__0 (nint 64): skipped: a complex closure that may change an object with an invariant
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure
 FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) at Interval/ByInterface::IIntervalMaker.Make IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }

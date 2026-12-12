@@ -170,9 +170,10 @@ var probe = new Proof(world, 64);
 var initializers = new Dictionary<string, HashSet<MethodRef>>();
 var writers = new Dictionary<string, HashSet<MethodRef>>();
 var boundaries = new HashSet<MethodDefinitionHandle>();
+var unknownWriters = new HashSet<MethodRef>();
 foreach (var h in specs.R.MethodDefinitions)
 {
-    MethodRef method;
+    var method = world.Resolve(specs, h).Def;
     void Register(Dictionary<string, HashSet<MethodRef>> checks, string type)
     {
         if (!checks.TryGetValue(type, out var set)) checks[type] = set = new();
@@ -181,12 +182,17 @@ foreach (var h in specs.R.MethodDefinitions)
     }
     try
     {
-        method = world.Resolve(specs, h).Def;
         if (probe.ChecksInitialization(method))
             Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()));
-        foreach (var type in probe.CapturedWriters(method)) Register(writers, type);
+        foreach (var type in probe.CapturedWriters(method, out _)) Register(writers, type);
     }
-    catch (Unsupported) { boundaries.Add(h); }
+    catch (Unsupported)
+    {
+        // No complete target set. Schedule this method whenever a proof
+        // uses an invariant, even when only the consumer was requested.
+        unknownWriters.Add(method);
+        boundaries.Add(h);
+    }
 }
 var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
@@ -218,6 +224,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> pee
             relies.UnionWith(proof.Relies);
             foreach (string type in proof.AssumesInitialized)
                 if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
+            if (proof.AssumesInvariant.Count != 0) checks.UnionWith(unknownWriters);
             foreach (string type in proof.AssumesInvariant)
                 if (writers.TryGetValue(type, out var callbacks)) checks.UnionWith(callbacks);
             if (proof.Bound is int b)
@@ -1524,10 +1531,14 @@ sealed partial class Proof(World world, int nativeWidth)
         if (makes && StateMachine(self))
             throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
         bool contracted = Contracts(self).Has || KeepsPrivately(self);
-        var captures = CapturedWriters(self);
+        var captures = CapturedWriters(self, out bool indirect);
         if (captures.Count > 0 && StateMachine(self))
             throw new Unsupported($"a state machine that may change captured {string.Join(", ", captures)} with an invariant");
-        if (captures.Count > 0 && (captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
+        // A lambda compiled directly onto its receiver already has the
+        // normal receiver obligation. Only its consumers need a new edge.
+        if (!indirect && captures.Count == 1 && captures.Contains(DeclaringType(self)) && KeepsInvariant(self, out _))
+            captures.Clear();
+        if (captures.Count > 0 && (indirect || captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
             throw new Unsupported("a complex closure that may change an object with an invariant");
         string captured = captures.SingleOrDefault();
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");

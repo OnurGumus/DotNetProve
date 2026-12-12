@@ -43,3 +43,40 @@ public sealed class IteratorCounter
         _n = -1;
     }
 }
+
+public sealed class DirectCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public Action DecOne() => () => _n = -1;
+    [Prove] public static bool DirectValid(DirectCounter c) => c._n >= 0;
+}
+
+public sealed class HeldCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+
+    public sealed class Box(HeldCounter counter)
+    {
+        public HeldCounter Counter = counter;
+        public Box? Next; // Discovery must stop on a cycle.
+    }
+
+    public static Action Change(Box box) => () => box.Counter._n = -1;
+    [Prove] public static bool HeldValid(HeldCounter c) => c._n >= 0;
+}
+
+public sealed class Malformed
+{
+    [ContractInvariantMethod] void Invalid(int n) => Contract.Invariant(n >= 0);
+}
+
+public sealed class MixedCounter
+{
+    int _n;
+    [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
+    public static Action Change(Malformed other, MixedCounter c) =>
+        () => c._n = other == null ? 0 : -1;
+    [Prove] public static bool MixedValid(MixedCounter c) => c._n >= 0;
+}

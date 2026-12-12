@@ -40,39 +40,62 @@ sealed partial class Proof
         }
     }
 
-    // Compiler-generated code may run long after the enclosing method
-    // returns. Find invariant-bearing objects captured directly or through
-    // another closure (e.g. an async lambda's display class).
-    public HashSet<string> CapturedWriters(MethodRef method)
+    // A callback can run after its creator returns. Track what it could
+    // change even when its capture is too complex to model. Walk holders
+    // as well as compiler-generated closures, including cyclic object graphs.
+    public HashSet<string> CapturedWriters(MethodRef method, out bool indirect)
     {
+        indirect = false;
         var result = new HashSet<string>();
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
-        if (md.RelativeVirtualAddress == 0 || IsCtor(method)) return result;
-        if (StateMachine(method))
+        if (md.RelativeVirtualAddress == 0 || IsCtor(method) || (md.Attributes & MethodAttributes.Static) != 0)
+            return result;
+        bool machine = StateMachine(method);
+        if (machine)
         {
-            // The user body is in MoveNext. An iterator can also put
-            // user code in a finally helper invoked during disposal.
+            // Iterators can also put user code in finally helpers.
             string name = m.R.GetString(md.Name);
             if (name != "MoveNext" && !name.StartsWith("<>m__Finally", StringComparison.Ordinal)) return result;
         }
-        else if (!(FunctionBody(method) || LocalFunction(method)) || !Captures(method))
+        else if (!FunctionBody(method) && !(LocalFunction(method) && CalledOutside(method)))
             return result;
+
         var seen = new HashSet<string>();
-        void Visit(string type)
+        var pending = new Stack<(string Type, int Depth)>();
+        pending.Push((DeclaringType(method), 0));
+        int directDepth = machine || Captures(method) ? 1 : 0;
+        while (pending.TryPop(out var node))
         {
-            if (!seen.Add(type) || !world.Types.TryGetValue(OpenName(type), out var def) || def is not var (dm, th)) return;
-            foreach (var h in dm.R.GetTypeDefinition(th).GetFields())
+            var (type, depth) = node;
+            if (!world.Types.TryGetValue(OpenName(type), out var def) || def is not var (dm, th)) continue;
+            // Keep looking at sibling fields after a bad declaration. A
+            // skipped writer still invalidates proofs of the other targets.
+            try
+            {
+                if (InvariantOf(type) is { } inv)
+                {
+                    result.Add(DeclaringType(inv));
+                    if (depth != directDepth || DeclaringType(inv) != type) indirect = true;
+                }
+            }
+            catch (Unsupported)
+            {
+                result.Add(type);
+                indirect = true;
+            }
+            if (!seen.Add(type)) continue;
+            var td = dm.R.GetTypeDefinition(th);
+            if (!td.BaseType.IsNil) pending.Push((dm.TypeName(td.BaseType), depth + 1));
+            foreach (var h in td.GetFields())
             {
                 var field = dm.R.GetFieldDefinition(h);
                 if ((field.Attributes & FieldAttributes.Static) != 0) continue;
-                if (dm.R.GetString(field.Name) == "<>2__current") continue; // yielded result
+                if (machine && depth == 0 && dm.R.GetString(field.Name) == "<>2__current") continue;
                 string ft = field.DecodeSignature(new TypeText(dm), null);
-                if (IsClosureType(ft)) Visit(ft);
-                else if (InvariantOf(ft) != null) result.Add(ft);
+                pending.Push((ft, depth + 1));
             }
         }
-        Visit(DeclaringType(method));
         if (result.Count > 0 && !WritesMemory(method)) result.Clear();
         return result;
     }
