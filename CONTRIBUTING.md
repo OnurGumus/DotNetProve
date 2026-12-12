@@ -33,16 +33,10 @@ The prover uses its own constant folder during these proofs. As a separate check
 and compare it with `BigInteger` on every pair of words through 8 bits and boundary
 values through 64 bits.
 
-### What blocked further proofs
-
-- The static initializer of `Smt` constructs a `Val`. Even the pure mask helper was
-  skipped there. Keeping the arithmetic in a separate class lets the prover check it
-  without making assumptions about that initializer.
-- A contract on `World.GenericArgsAt` needs the search result to be either −1 or
-  a valid index of `'<'`. A minimal call to `s.IndexOf('<', start)` with non-null
-  `s` and `0 <= start <= s.Length` currently reports `a call on something not an object`.
-  A useful next step is to model this overload and report the unsupported method
-  by name when the verifier cannot follow a string call.
+[TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter and
+the scanner that finds top-level commas. The full splitter is exercised at runtime.
+See the [self-verification notes](docs/self-verification.md) for proof boundaries,
+mutation checks and issues found during both trials.
 
 ## Releasing
 

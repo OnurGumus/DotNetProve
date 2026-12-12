@@ -690,6 +690,21 @@ ok   StoredMadeSubstring (nint 64): proved
 ok   EqInForAll (nint 64): proved
 ok   ForAllSame (nint 64): proved
 ok   ForAllNotEq (nint 64): fails, as it must: returns false at StringReview17::ForAllNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (131041 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   FirstInSuffix (nint 64): proved
+ok   SearchAtEnd (nint 64): proved
+ok   SearchUtf16 (nint 64): proved
+ok   SearchSlice (nint 64): proved
+ok   SearchWrongHit (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchWrongHit
+ok   SearchWrongMiss (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchWrongMiss
+ok   SearchAlwaysFound (nint 64): fails, as it must: returns false at StringSearchSpecs::SearchAlwaysFound
+ok   SearchBeforeStart (nint 64): fails, as it must: starts IndexOf out of range at StringSearchSpecs::SearchBeforeStart IL_0008
+ok   SearchAfterEnd (nint 64): fails, as it must: starts IndexOf out of range at StringSearchSpecs::SearchAfterEnd IL_0008
+ok   SearchNull (nint 64): fails, as it must: calls IndexOf of null at StringSearchSpecs::SearchNull IL_0003 when text = null
+ok   SearchBadInvariant (nint 64): fails, as it must: indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when text = "" (0 chars)
+       indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 536870910 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870910 chars)
+       indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 535822335 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (535822336 chars)
+ok   QuantifiedSearch (nint 64): skipped, as it must: String.IndexOf inside a quantified predicate
+ok   UnsupportedLastIndex (nint 64): skipped, as it must: unsupported instance call to System.String::LastIndexOf(Char)Int32
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

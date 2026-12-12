@@ -171,7 +171,7 @@ var widths = options.Widths;
 // Per entry of done: each problem and where it is (--report msbuild).
 var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
 var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms, List<string> Replays)>();
-void Prove(Module m, MethodDefinitionHandle h, int width)
+void ProveMethod(Module m, MethodDefinitionHandle h, int width)
 {
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string reason);
     var sw = Stopwatch.StartNew();
@@ -248,14 +248,14 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         continue;
     ran++;
     foreach (int width in widths)
-        Prove(specs, h, width);
+        ProveMethod(specs, h, width);
 }
 // The contracts the proofs relied on are proved too, wherever they are
 // (zerocore's own), also when PROVE_ONLY left them out.
 for (int i = 0; i < done.Count; i++)
     foreach (MethodRef r in done[i].Relies.ToList())
         if (!done.Any(o => o.Ref == r && o.Width == done[i].Width))
-            Prove(r.M, r.H, done[i].Width);
+            ProveMethod(r.M, r.H, done[i].Width);
 // A proof that called a method with a contract took that contract on
 // trust: it holds only if the method keeps it. A method whose contract
 // failed or was skipped makes everything that relied on it unproved,
@@ -666,7 +666,7 @@ sealed class TypeText(Module m) : ISignatureTypeProvider<string, object>
 
 sealed record MethodRef(Module M, MethodDefinitionHandle H, string Key);
 
-sealed class World
+sealed partial class World
 {
     readonly Dictionary<string, MethodRef> _byKey = new();
     // Keys more than one assembly defines: a reference to one can't be told
@@ -878,32 +878,6 @@ sealed class World
         if (_ambiguous.Contains(key))
             throw new Unsupported("a call to " + key + ", which more than one assembly defines");
         return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
-    }
-
-    // Where a generic instance's arguments start: the first '<' that doesn't
-    // start a name (C# names its closures <>c__..., after a '/' or first).
-    // (List`1/Enumerator<Int32>: the nested name has no `N of its own.)
-    public static int GenericArgsAt(string type)
-    {
-        for (int i = type.IndexOf('<'); i >= 0; i = type.IndexOf('<', i + 1))
-            if (i > 0 && type[i - 1] is not ('/' or '.' or '<' or ','))
-                return i;
-        return -1;
-    }
-
-    // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
-    public static string[] SplitArgs(string list)
-    {
-        var parts = new List<string>();
-        int depth = 0, start = 0;
-        for (int i = 0; i < list.Length; i++)
-        {
-            if (list[i] == '<') depth++;
-            else if (list[i] == '>') depth--;
-            else if (list[i] == ',' && depth == 0) { parts.Add(list[start..i]); start = i + 1; }
-        }
-        parts.Add(list[start..]);
-        return parts.ToArray();
     }
 }
 
@@ -5449,7 +5423,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee.Key) && (callee.Def is null
+                        writes = !ModelledStringMember(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1)));
                         continue;
                     }
@@ -5467,7 +5441,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
-                            || ModelledStringMember(callee.Key) || FloatPredicate(callee) || DecimalComparison(callee))
+                            || ModelledStringMember(callee) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -5709,7 +5683,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     case ILOpCode.Callvirt:
                     {
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        if (ModelledStringMember(callee.Key))
+                        if (ModelledStringMember(callee))
                             continue;
                         // One an override may replace runs code whose
                         // object's fields the caller can't see: no.
@@ -5728,7 +5702,7 @@ sealed partial class Proof(World world, int nativeWidth)
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledStringMember(callee.Key))
+                            || ModelledStringMember(callee))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
                         continue;
@@ -8087,7 +8061,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     // call (not callvirt) doesn't check: `this` may stay null.
                     cargs[0] = self.Ref is { } at ? new("this", 0, null, Ref: at, Null: code == ILOpCode.Call ? self.Null : null)
                         : self.Obj is not null ? self
-                        : throw new Unsupported("a call on something not an object");
+                        : throw new Unsupported(key.StartsWith("System.String::", StringComparison.Ordinal)
+                            ? "unsupported instance call to " + key : "a call on something not an object");
                 }
                 if (!Invoke(callee, cargs, methodArgs, out Val result))
                     return;
@@ -8759,7 +8734,7 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             return true;
         }
-        if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
+        if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies))
             return true;
@@ -8815,18 +8790,27 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // The members of String (and F#'s String.length) the prover models:
     // they write no memory and reach none but their strings'.
-    static bool ModelledStringMember(string key) => key is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
-        or "System.String::IsNullOrEmpty(String)Boolean" or "System.String::op_Equality(String,String)Boolean"
-        or "System.String::op_Inequality(String,String)Boolean" or "System.String::Equals(String,String)Boolean"
-        or "System.String::Equals(String)Boolean" or "System.String::Concat(String,String)String"
-        or "System.String::Concat(String,String,String)String" or "System.String::Concat(String,String,String,String)String"
-        or "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String"
-        or "Microsoft.FSharp.Core.StringModule::Length(String)Int32";
+    bool ModelledStringMember(Callee callee)
+    {
+        if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32")
+        {
+            RequireFrameworkMember(callee);
+            return true;
+        }
+        return callee.Key is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
+            or "System.String::IsNullOrEmpty(String)Boolean" or "System.String::op_Equality(String,String)Boolean"
+            or "System.String::op_Inequality(String,String)Boolean" or "System.String::Equals(String,String)Boolean"
+            or "System.String::Equals(String)Boolean" or "System.String::Concat(String,String)String"
+            or "System.String::Concat(String,String,String)String" or "System.String::Concat(String,String,String,String)String"
+            or "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String"
+            or "Microsoft.FSharp.Core.StringModule::Length(String)Int32";
+    }
 
     // String's members, as .NET documents them (ordinal comparisons; Concat
     // takes null as empty).
-    bool StringMember(string key, State st, Frame f, int pc, out bool dies)
+    bool StringMember(Callee callee, State st, Frame f, int pc, out bool dies)
     {
+        string key = callee.Key;
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
@@ -8881,6 +8865,33 @@ sealed partial class Proof(World world, int nativeWidth)
                 for (int i = parts.Length - 1; i >= 0; i--)
                     parts[i] = Pop();
                 stack.Add(Concat(parts, st, f, pc));
+                return true;
+            }
+            case "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32":
+            {
+                RequireFrameworkMember(callee);
+                // One fresh result cannot stand for every bound index.
+                if (_indices.Count != 0)
+                    throw new Unsupported("String.IndexOf inside a quantified predicate");
+                Val start = key.Contains(",") ? Pop() : Smt.Const(0, 32);
+                Val needle = _s.Resize(Pop(), 16, false);
+                Val s = Pop();
+                if (!Live(s, "calls IndexOf", ref dies)) return true;
+                SpanV text = Text(s, "IndexOf");
+                StringThrows(st, _s.Compare("bvule", start, text.Length), "starts IndexOf out of range", method, pc);
+
+                // A hit must be in the requested suffix. Everything before
+                // it in that suffix (the entire suffix on a miss) differs.
+                Val result = _s.Fresh($"char_index{_sameSpans++}", 32);
+                Cond missing = _s.Compare("=", result, Smt.Const(uint.MaxValue, 32));
+                Cond Matches(Val i) => _s.Compare("=", ElementOf(st, text, i), needle);
+                Cond hit = _s.And(_s.Compare("bvule", start, result),
+                    _s.And(_s.Compare("bvult", result, text.Length), Matches(result)));
+                st.Path = _s.And(st.Path, _s.Or(missing, hit));
+                Val end = _s.Ite(missing, text.Length, result);
+                Cond first = Quantify(start, end, st, f, false, false, (i, _) => _s.Not(Matches(i)));
+                st.Path = _s.And(st.Path, first);
+                stack.Add(result);
                 return true;
             }
             case "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String":

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 
 // Execute the production helpers without contracts or Z3. Use unbounded
@@ -47,3 +49,56 @@ for (int w = 0; w <= 128; w++)
     }
 }
 Console.WriteLine("ok   self against BigInteger");
+
+// Compare GenericArgsAt with a linear scan, including adjacent brackets,
+// compiler-generated names and malformed inputs. SplitArgs is checked
+// against known pieces and the original single-pass algorithm.
+static void CheckName(string name)
+{
+    int expected = -1;
+    for (int i = 1; i < name.Length; i++)
+        if (name[i] == '<' && !"/.<,".Contains(name[i - 1]))
+        {
+            expected = i;
+            break;
+        }
+    if (World.GenericArgsAt(name) != expected)
+        throw new Exception($"Wrong generic argument offset for '{name}'");
+
+    var pieces = new List<string>();
+    int start = 0, depth = 0;
+    for (int i = 0; i < name.Length; i++)
+    {
+        if (name[i] == '<') depth++;
+        else if (name[i] == '>') depth--;
+        else if (name[i] == ',' && depth == 0)
+        {
+            pieces.Add(name[start..i]);
+            start = i + 1;
+        }
+    }
+    pieces.Add(name[start..]);
+    if (!World.SplitArgs(name).SequenceEqual(pieces))
+        throw new Exception($"Wrong split for '{name}'");
+}
+
+static void CheckNames(string prefix, int remaining)
+{
+    CheckName(prefix);
+    if (remaining > 0)
+        foreach (char c in "a/.,<>") CheckNames(prefix + c, remaining - 1);
+}
+
+CheckNames("", 6);
+CheckName("System.Collections.Generic.List`1/Enumerator<Int32>");
+CheckName("Outer/<>c__DisplayClass0_0<T>");
+string[] arguments = ["", "A", "Box<T>", "Pair<A,Pair<B,C>>", "Outer/<>c<X,Y>", "Ω<😀>"];
+foreach (string a in arguments)
+    foreach (string b in arguments)
+        foreach (string c in arguments)
+        {
+            string list = $"{a},{b},{c}";
+            if (!World.SplitArgs(list).SequenceEqual(new[] { a, b, c }))
+                throw new Exception($"Wrong argument boundaries for '{list}'");
+        }
+Console.WriteLine("ok   self type name parsing");

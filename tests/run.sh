@@ -27,7 +27,7 @@ for name in self csharp fsharp reference broken broken-fsharp diagnostics replay
         # The normal tool reads a second build as IL. Keep its intermediates
         # separate so subsequent tool builds never pick up contract calls.
         proj="$root/src/DotNetProve/DotNetProve.csproj"
-        build+=(--artifacts-path "$work/self-build" -p:DefineConstants=CONTRACTS_FULL)
+        build+=(--artifacts-path "$work/self-build" -p:SelfProof=true)
     else
         [ -d "$dir" ] || dir="$root/$name"
         projs=("$dir"/*.?sproj)

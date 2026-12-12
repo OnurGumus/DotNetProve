@@ -373,3 +373,39 @@ public static class StringReview17
     // Not proved by it: one index's body says nothing of the rest.
     [ProveFails("returns false")] static bool ForAllNotEq(string a, string b) => Contract.ForAll(0, 1, i => a == b);
 }
+
+public static class StringSearchSpecs
+{
+    [Prove] static bool FirstInSuffix(string text, char value, int start)
+    {
+        Contract.Requires(start >= 0 && start <= text.Length);
+        int p = text.IndexOf(value, start);
+        return (p == -1 || (p >= start && p < text.Length && text[p] == value)) &&
+            Contract.ForAll(start, p < 0 ? text.Length : p, j => text[j] != value);
+    }
+
+    [Prove] static bool SearchAtEnd(string text, char c) => text.IndexOf(c, text.Length) == -1;
+    [Prove] static bool SearchUtf16() => "a\0b\0".IndexOf('\0') == 1 &&
+        "a😀b😀".IndexOf('\ude00', 3) == 5;
+    [Prove] static bool SearchSlice() => "abaac".Substring(1, 3).IndexOf('a') == 1;
+    [ProveFails("returns false")] static bool SearchWrongHit() => "abaca".IndexOf('a', 1) == 4;
+    [ProveFails("returns false")] static bool SearchWrongMiss() => "abc".IndexOf('b') == -1;
+    [ProveFails("returns false")] static bool SearchAlwaysFound() => "abc".IndexOf('z') >= 0;
+    [ProveFails("starts IndexOf out of range")] static int SearchBeforeStart() => "abc".IndexOf('a', -1);
+    [ProveFails("starts IndexOf out of range")] static int SearchAfterEnd() => "abc".IndexOf('a', 4);
+    [ProveFails("null")] static int SearchNull(string? text) => text!.IndexOf('a');
+    [ProveFails("indexes a string out of range")]
+    static void SearchBadInvariant(string text)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            Prove.Invariant(i >= 0 && i <= text.Length && text[i] == text[i]);
+            Prove.Decreases((long)text.Length - i);
+        }
+    }
+
+    [ProveFails("skipped: String.IndexOf inside a quantified predicate")]
+    static bool QuantifiedSearch(string text) => Contract.ForAll(0, text.Length, i => text.IndexOf(text[i]) <= i);
+    [ProveFails("skipped: System.String::LastIndexOf(Char)Int32")]
+    static int UnsupportedLastIndex(string text, char c) => text.LastIndexOf(c);
+}

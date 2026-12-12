@@ -98,7 +98,11 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
-`Substring`, and F#'s `String.length`.
+`Substring`, `IndexOf(char)`, `IndexOf(char, int)` and F#'s `String.length`.
+
+- Character search returns the first matching UTF-16 code unit at or after the start,
+  or −1 if there is none. A start equal to the length is valid. A negative start or
+  one beyond the end throws. Search inside a quantified predicate is skipped.
 
 - Two strings compare char by char when one has a known length of at most 64 (a literal, say).
 - Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once

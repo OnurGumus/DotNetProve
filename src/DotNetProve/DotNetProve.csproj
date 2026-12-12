@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);SELF_PROOF;CONTRACTS_FULL</DefineConstants>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>disable</Nullable>
@@ -23,6 +24,7 @@
     <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(RuntimeIdentifier)/</Z3Dir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
