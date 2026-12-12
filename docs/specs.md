@@ -289,9 +289,12 @@ What the prover does with an invariant:
   A method that can write memory must preserve it on every normal return, even if the method
   returns `void` or reassigns the parameter. The prover also checks externally callable methods
   without a contract for this, while still reading their bodies at calls.
-- **Fields and results.** An object reached through a field can rely on its invariant at method
-  entry. Reading the field again after a write through an alias does not restore the invariant.
+- **Fields and results.** A contract can rely on the entry invariant of an object held in a direct
+  field of the receiver or a reference argument. The caller must establish it before the call.
+  Reading the field again after a write through an alias does not restore the invariant.
   A contracted method must establish the declared result type's invariant on return.
+  If a call may change arbitrary memory, a field first read afterward can require an explicit
+  guarantee from that call. The prover also makes no such assumption for deeper field chains.
 
 Two things change once a class has an invariant:
 

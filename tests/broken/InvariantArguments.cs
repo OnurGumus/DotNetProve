@@ -75,6 +75,36 @@ public sealed class Reading
             return _item;
         }
 
+        Reading GetItem() { Contract.Requires(true); return _item; }
+
+        public Reading ViaGetter()
+        {
+            Contract.Requires(_item != null);
+            _item._n = -1;
+            return GetItem();
+        }
+
+        public Reading ReadItem() { Contract.Requires(true); return _item; }
+
+        public Reading ViaPublicGetter()
+        {
+            Contract.Requires(_item != null);
+            _item._n = -1;
+            return ReadItem();
+        }
+
+        void BreakItem()
+        {
+            Contract.Requires(true);
+            if (_item != null) _item._n = -1;
+        }
+
+        [Prove] public bool FirstReadAfterWrite()
+        {
+            BreakItem();
+            return _item == null || _item._n >= 0;
+        }
+
         [Prove] public bool ValidOnRead() => _item == null || _item._n >= 0;
 
         [Prove] public bool TrustFieldReturn()

@@ -1742,6 +1742,9 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             args[i] = v;
         }
+        // A union input can occupy several pooled regions. All inputs
+        // follow the entry rules below, even through a wrapper field.
+        _firstNonInput = _regions.Count;
         _entryMemory = mem;
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
         // Objects given in hold their type's invariant (see InvariantOf):
@@ -2668,21 +2671,62 @@ sealed partial class Proof(World world, int nativeWidth)
     // pre-existing target held its invariant at entry. Use that snapshot
     // on every path. Inputs (including unfinished receivers)
     // have their own entry rules, and fresh objects have no such guarantee.
+    int _firstNonInput;
     ImmutableDictionary<int, string> _entryMemory;
-    Val FieldObject(State st, Val id, string type, string key, string where)
+    Val FieldObject(State st, RefV field, string type, string where)
     {
-        Val value = ObjectFrom(id, type, key);
-        if (_inInvariant == 0 && _entryMemory != null && InvariantOf(type) is { } inv)
+        string version = st.Mem.TryGetValue(field.Mem, out string fn) ? fn : Initial(field.Mem);
+        Val id = LoadMem(st.Mem, field, 4);
+        Val value = ObjectFrom(id, type, $"{version} {field.Offset.Smt}");
+        // CheckFieldInputs establishes only direct object fields of
+        // inputs. A field reached through another object has no such fact.
+        // Havoc only versions regions already materialized. A newly
+        // discovered target may now contain arbitrary bytes, even though
+        // Initial still supplies its memory. Withhold the entry assumption.
+        if (_inInvariant == 0 && !_escapedAll && field.Mem < _firstNonInput
+            && _regions[field.Mem].Fields is { IsValueType: false } layout
+            && layout.Fields.Any(f => f.Slot.Kind == 'o' && f.Slot.Type == type && (ulong)f.Offset == field.Offset.K)
+            && ArgumentInvariant(type) is { } inv)
+        {
+            Val original = LoadMem(_entryMemory, field, 4);
             foreach (int k in ObjectRegions(value))
             {
-                if (!_poolMem.ContainsKey(k)) continue;
-                Cond selected = _s.Compare("=", id, IdOf(k));
+                if (k < _firstNonInput || !_poolMem.ContainsKey(k)) continue;
+                Cond selected = _s.Compare("=", original, IdOf(k));
                 if (selected.K == false) continue;
                 Val target = new("object", 0, null, Ref: new(k, Smt.Const(0, 64)));
                 Cond held = RunInvariant(inv, target, _s.And(st.Path, selected), _entryMemory, null, where);
                 st.Path = _s.Or(_s.And(st.Path, _s.Not(selected)), held);
             }
+        }
         return value;
+    }
+
+    // A contracted getter can rely on a field's entry invariant. Its
+    // caller might have broken that invariant through an alias, even
+    // when the getter itself writes nothing. Check the current target.
+    void CheckFieldInputs(State st, Val arg, MethodRef callee, MethodRef method, int pc)
+    {
+        if (arg == null || arg.IsNullLiteral || arg.Ref == null && arg.Obj == null)
+            return;
+        foreach (int k in ObjectRegions(arg))
+        {
+            if (_regions[k].Fields is not { IsValueType: false } layout) continue;
+            foreach (var (_, offset, slot) in layout.Fields)
+            {
+                if (slot.Kind != 'o' || ArgumentInvariant(slot.Type) is not { } inv)
+                    continue;
+                Val id = ObjectId(arg) ?? throw new Unsupported("a contract field on a partial object");
+                Cond selected = _s.Compare("=", id, IdOf(k));
+                Cond other = _s.And(st.Path, _s.Not(selected));
+                st.Path = _s.And(st.Path, selected);
+                string where = Where(method, pc);
+                Val obj = FieldObject(st, new(k, Smt.Const((ulong)offset, 64)), slot.Type, where);
+                Cond valid = RunInvariant(inv, obj, st.Path, st.Mem,
+                    $"breaks the invariant of {TypeShort(slot.Type)} before calling {Short(callee.Key)}", where, method, pc);
+                st.Path = _s.Or(other, valid);
+            }
+        }
     }
 
     // The memory of an object first met in a field, as it was before the
@@ -7583,6 +7627,8 @@ sealed partial class Proof(World world, int nativeWidth)
                             Where(method, pc), method, pc);
                     }
                 }
+                foreach (var arg in cargs)
+                    CheckFieldInputs(st, arg, callee.Def, method, pc);
                 // Proved for spans in separate memory: they must be.
                 if (callee.Def.M.HasAttribute(callee.Def.H, "SeparateInputsAttribute"))
                 {
@@ -8428,9 +8474,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
                         Val id = _s.Name($"((_ extract {8 * offset + 31} {8 * offset}) {o.Smt})", 32);
-                        Push(slot.Kind == 'z' ? StringOf(id)
-                            : slot.Kind == 'a' ? ArrayFrom(id, slot, $"value {o.Smt} {offset}")
-                            : FieldObject(st, id, slot.Type, $"value {o.Smt} {offset}", Where(method, pc)));
+                        Push(slot.Kind == 'z' ? StringOf(id) : slot.Kind == 'a' ? ArrayFrom(id, slot, $"value {o.Smt} {offset}") : ObjectFrom(id, slot.Type, $"value {o.Smt} {offset}"));
                         Next(); return;
                     }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
@@ -8495,8 +8539,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     if (code == ILOpCode.Ldfld)
                     {
                         Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
-                        string version = st.Mem.TryGetValue(field.Mem, out string fn) ? fn : Initial(field.Mem);
-                        Push(FieldObject(st, LoadMem(st.Mem, field, 4), slot.Type, $"{version} {field.Offset.Smt}", Where(method, pc)));
+                        Push(FieldObject(st, field, slot.Type, Where(method, pc)));
                     }
                     else
                     {

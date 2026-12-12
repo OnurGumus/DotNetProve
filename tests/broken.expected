@@ -65,6 +65,12 @@ ok   P (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Linked::P w
 FAIL One (nint 64): skipped: IL Stsfld in SelfKept::.ctor
 ok   ISelfMaker.Make (nint 64): fails, as it must: new SelfKept breaks its invariant (IL_001d) at SelfKept::ISelfMaker.Make IL_000c when this = { _self = null, Lo = 1073741825, Hi = 1073741824 }
 FAIL FieldReturn (nint 64): the Reading it returns breaks its invariant (IL_000c) at Reading/Holder::FieldReturn when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }
+ok   GetItem (nint 64): proved
+FAIL ViaGetter (nint 64): breaks the invariant of Reading before calling Reading/Holder::GetItem (IL_000c) at Reading/Holder::ViaGetter IL_001b when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }
+ok   ReadItem (nint 64): proved
+FAIL ViaPublicGetter (nint 64): breaks the invariant of Reading before calling Reading/Holder::ReadItem (IL_000c) at Reading/Holder::ViaPublicGetter IL_001b when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }
+ok   BreakItem (nint 64): proved
+FAIL FirstReadAfterWrite (nint 64): returns false at Reading/Holder::FirstReadAfterWrite when this = { _item = Reading#1 }, Reading#1 = { _n = 0 }
 ok   ValidOnRead (nint 64): proved
 FAIL TrustFieldReturn (nint 64): relies on the contract of Reading/Holder::FieldReturn, which is not proved
 FAIL <StillZero>g__Inc|0 (nint 64): skipped: a closure field of something not a closure

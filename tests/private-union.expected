@@ -1,0 +1,4 @@
+ok   .cctor (nint 64): proved
+ok   WrapSelf (nint 64): fails, as it must: the WrappedReading it returns breaks its invariant (IL_0023) at Receiver/WrappedReading::WrapSelf when this = Sample { _n = -2147483648 }
+ok   .ctor (nint 64): proved
+exit 0
