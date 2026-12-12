@@ -7451,7 +7451,13 @@ sealed partial class Proof(World world, int nativeWidth)
                     Val fn = Pop(), target = Pop();
                     if (fn.Del is null)
                         throw new Unsupported("a delegate of a method pointer not from ldftn");
-                    Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fn.Del.Fn)));
+                    // A closed instance delegate needs its receiver even if
+                    // the caller never invokes it (e.g. All on an empty array).
+                    MethodRef fnMethod = fn.Del.Fn;
+                    if ((fnMethod.M.R.GetMethodDefinition(fnMethod.H).Attributes & MethodAttributes.Static) == 0
+                        && !NotNull(target, "creates a delegate for an instance method"))
+                        return;
+                    Push(new Val("delegate", 0, null, Del: new(target.IsNullLiteral ? null : target, fnMethod)));
                     Next(); return;
                 }
                 if (callee.Def is not null && ClosureModelled(DeclaringType(callee.Def)))

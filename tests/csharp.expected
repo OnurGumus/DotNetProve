@@ -118,6 +118,8 @@ ok   ResetLine (nint 64): proved
 ok   CreditLimit (nint 64): proved
 ok   CannotAssumeAwayLines (nint 64): skipped, as it must: an assumption inside a quantified predicate
 ok   ReadLine (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   MissingRule (nint 64): fails, as it must: creates a delegate for an instance method of null at PaymentRule::MissingRule IL_000f
+ok   PresentRule (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved

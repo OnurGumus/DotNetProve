@@ -123,3 +123,19 @@ sealed class InvoiceAmounts
         return invoice.Lines[0];
     }
 }
+
+sealed class PaymentRule
+{
+    bool Accepts(int amount) => amount > 0;
+
+    // Creating the delegate throws before the empty array can short-circuit.
+    [ProveFails("creates a delegate for an instance method of null")]
+    static bool MissingRule()
+    {
+        PaymentRule rule = null;
+        return new int[0].All(rule.Accepts);
+    }
+
+    [Prove]
+    static bool PresentRule() => new int[0].All(new PaymentRule().Accepts);
+}
