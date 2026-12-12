@@ -113,8 +113,12 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   string references like a string field, including nulls and duplicates. For array
   inputs and results from contracted calls, the prover tracks nullness and length
   only. It skips element access through those references, array identity comparisons
-  and conversions to other array types. A `Contract.ForAll` that reads a string
-  element using its bound index is also skipped.
+  and conversions to other array types.
+- `Contract.ForAll` and `Contract.Exists` can read elements of fresh string arrays
+  and local string lists at the bound index. They can test for null, compare text
+  and read lengths and characters. A variable-length substring or concatenation
+  stored in one of these collections retains its characters. See the
+  [string sequence tests](../tests/csharp/StringSequences.cs).
 - Two strings compare char by char when one has a known length of at most 64 (a literal, say).
 - Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
   stored) are equal exactly when their texts are: equal ones have the same length and chars,
@@ -128,8 +132,10 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   constant of at most 64 (one made of literals, not `s + "!"`).
 - A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
   used after it (skipped); one that meets another made string of the same memory is a new string
-  when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
-  strings at its index is skipped.
+  when stored (not either of the two). Inside quantified predicates, joining two
+  strings is skipped. For pairs of whole strings selected by the index, different
+  text classes need no explicit differing character in the model. This can cause
+  false failures when proving equality from character comparisons alone.
 - Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
   literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
 - A literal longer than 256 chars is known by its first 256 when compared with or joined to a string

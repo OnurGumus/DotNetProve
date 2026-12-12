@@ -44,7 +44,22 @@ running total. At loop exit this total plus one comma per boundary equals the
 input length. Both widths rejected mutations that skipped the final part, added
 an extra part or started every slice at index zero.
 
-The length checks alone cannot distinguish two different strings of equal length.
+The proof build also reads each part back and compares every UTF-16 code unit
+with the input slice selected by `ArgumentEnd`. A separate array remembers the
+verified strings. The loop invariant requires each previous entry to remain
+non-null and keep its reference. After `ToArray`, a quantified assertion checks
+the text at each output position against that array. Replacing every slice with
+a prefix of the same length broke the character check at both widths.
+Overwriting an earlier list entry broke the loop invariant. Changing the first
+entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
+64-bit solver timed out at 60 seconds per query and found a counterexample
+when restricted to the empty input. The unmodified proof has no such restriction.
+
+These assertions check the implementation. Callers using only the method's
+postconditions learn the array's nullness and length bounds. The scanner checks
+comma decisions inside its loop, while its contract with `SplitArgs` covers
+the index bounds and the comma or end condition.
+
 Runtime checks compare the actual output with a linear search and the original split loop
 on all 55,987 strings of length zero through six over `a/.,<>`. They also check
 216 triples of known arguments, including nested generics, empty arguments,
@@ -66,4 +81,7 @@ compiler-generated names and Unicode.
 | [#60](https://github.com/OnurGumus/DotNetProve/issues/60) | Character search inside a quantified predicate needs a separate result for each index | Refuse this case until the model can express that dependency. |
 | [#61](https://github.com/OnurGumus/DotNetProve/issues/61) | An unconditional back edge prevents loop induction | Give the splitter an explicit condition that includes a final empty slice. |
 | [#62](https://github.com/OnurGumus/DotNetProve/issues/62) | The loop checker rejected `List<T>.Count` | Allow the framework getter on modelled lists. |
-| [#63](https://github.com/OnurGumus/DotNetProve/issues/63) | `ForAll` skips string elements selected by the predicate index | Check lengths as each part is appended and compare the complete output at runtime. |
+| [#63](https://github.com/OnurGumus/DotNetProve/issues/63) | `ForAll` skips string elements selected by the predicate index | Carry the id, length and characters through each predicate instance. |
+| [#64](https://github.com/OnurGumus/DotNetProve/issues/64) | Predicate analysis treated a list index read as a possible write | Recognize the framework string list indexer and count getter. |
+| [#65](https://github.com/OnurGumus/DotNetProve/issues/65) | Storing a variable-length slice lost its text | Relate the stored characters to the source over the slice's full length. |
+| [#66](https://github.com/OnurGumus/DotNetProve/issues/66) | Checking character and part indices together slowed the solver | Try witness indices first and keep all instances for the quantified retry. |

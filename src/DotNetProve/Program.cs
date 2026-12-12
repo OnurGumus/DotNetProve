@@ -987,10 +987,11 @@ sealed class Smt
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<string> WitnessIndices = new();
-    public string QuantifierHints()
+    public string QuantifierHints(bool witnessesOnly = false)
     {
-        var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Distinct().ToList();
+        var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList()
+            : Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
+                .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -2173,6 +2174,16 @@ sealed partial class Proof(World world, int nativeWidth)
         return new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)));
     }
 
+    bool StringListRead(Callee callee)
+    {
+        if (callee.TypeArgs is not ["String"] || !callee.HasThis ||
+            callee.Key is not ("System.Collections.Generic.List`1::get_Item(Int32)!0"
+                or "System.Collections.Generic.List`1::get_Count()Int32"))
+            return false;
+        RequireFrameworkMember(callee);
+        return true;
+    }
+
     // The elements follow Count in the model. AccessListStorage guards
     // against aliases to the backing array that this layout cannot express.
     bool ListMember(Callee callee, string[] typeArgs, State st, Frame f, int pc, out bool dies)
@@ -2227,7 +2238,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
         RefV ItemAt(Val i) => new(k, _s.Binary("bvadd", Smt.Const(4, 64), _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)e, 64))));
-        Val Elem(Val v) => strings ? StringIdToStore(v, st.Path) : _s.Resize(v, Math.Max(v.Width, 8 * e), false);
+        Val Elem(Val v) => strings ? SequenceStringId(v, st, f) : _s.Resize(v, Math.Max(v.Width, 8 * e), false);
         void Check(Cond ok, string what)
         {
             Oblige(st, ok, what, method, pc);
@@ -3589,11 +3600,21 @@ sealed partial class Proof(World world, int nativeWidth)
             return known;
         StringFns();
         Val len = _s.Name($"(str_len {id.Smt})", 32);
-        // (Written with str_len itself: a fact of every string, see OverIndex.)
-        _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{MaxStringLength} 32)))\n");
+        // Within a predicate the id can depend on the bound index.
+        // Put the bound in its length expression so OverIndex carries it
+        // to each instance. Real lengths always take the first branch.
+        if (_indices.Count != 0)
+        {
+            Val max = Smt.Const(MaxStringLength, 32);
+            len = _s.Ite(_s.Compare("bvule", len, max), len, max);
+        }
+        else
+        {
+            _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{MaxStringLength} 32)))\n");
+            if (nativeWidth < 64)
+                _s.Defs.Append($"(assert (bvult (bvmul ((_ zero_extend 32) (str_len {id.Smt})) (_ bv2 64)) (_ bv{1UL << nativeWidth} 64)))\n");
+        }
         Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const(2, 64));
-        if (nativeWidth < 64)
-            _s.Defs.Append($"(assert (bvult (bvmul ((_ zero_extend 32) (str_len {id.Smt})) (_ bv2 64)) (_ bv{1UL << nativeWidth} 64)))\n");
         _regions.Add(new($"string {id.Smt}", size));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
@@ -5458,7 +5479,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && (callee.Def is null
+                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1)));
                         continue;
                     }
@@ -5476,7 +5497,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
-                            || ModelledStringMember(callee) || FloatPredicate(callee) || DecimalComparison(callee))
+                            || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -8997,9 +9018,11 @@ sealed partial class Proof(World world, int nativeWidth)
         // fact said on it is one of every index (refused): two strings made
         // before the ForAll are what they are on the path that called it,
         // so their facts are said there.
-        if (_indices.Count > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
+        bool indexed = _indices.Count > 0 && !(MadeBeforeForAll(x) && MadeBeforeForAll(y));
+        if (_indices.Count > 0 && !indexed)
             path = _forAllOuterPath;
-        return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem, _s.And(path, _s.And(_s.Not(na), _s.Not(nb))))));
+        Cond live = _s.And(_s.Not(na), _s.Not(nb));
+        return _s.Or(_s.And(na, nb), _s.And(live, SameText(x, y, mem, _s.And(path, live), indexed)));
     }
 
     // Does a string's every part (start, length, id) name only what was
@@ -9025,7 +9048,7 @@ sealed partial class Proof(World world, int nativeWidth)
     // threw).
     int _sameTexts, _textDiffs;
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
-    Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when)
+    Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
     {
         if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
             return Cond.True;
@@ -9046,6 +9069,11 @@ sealed partial class Proof(World world, int nativeWidth)
         if (xId is not null && yId is not null)
         {
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
+            // Equality of text classes is a function of the two ids.
+            // A single fresh index witnessing inequality cannot describe
+            // every pair selected by a predicate. Omit that extra fact.
+            if (indexed && x.Id != null && y.Id != null)
+                return same;
             // (A witness for each pair of memories: one string can be read
             // through two, a made one's own and its id's.)
             var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem, when.Smt) : (yId.Smt, xId.Smt, y.Mem, x.Mem, when.Smt);
@@ -9362,7 +9390,11 @@ sealed partial class Proof(World world, int nativeWidth)
         // A large set of instances is shared by every obligation. Let Z3
         // reuse it across push/pop instead of bit-blasting it from scratch
         // at every check. The second round still uses the real quantifiers.
-        string hints = _s.QuantifierHints();
+        // When a store relates a string to its source, the predicates
+        // range over both character and collection indices. Trying every
+        // endpoint of one domain in the other expands many unrelated reads.
+        // Start with witnesses only and retain all instances on the retry.
+        string hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
         // The crossover is a performance heuristic. Small proofs such as
         // Sorted are much faster with the original bit-vector tactic.
         // Nested induction often relates two fresh sets of counters by
@@ -9387,6 +9419,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 string real = _s.Defs.ToString();
                 foreach (var x in _s.Quantifiers)
                     real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                if (_quantifiedStringStore) hints = _s.QuantifierHints();
                 var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;

@@ -132,3 +132,111 @@ public static class StringSequenceGuards
 
     [ProveFails("reads the length of null")] static int NullStringsLength(string[]? xs) => xs!.Length;
 }
+
+public static class QuantifiedStrings
+{
+    [Prove] static bool SamePieces()
+    {
+        var a = new List<string> { "a", "a" }.ToArray();
+        return Contract.ForAll(0, a.Length, i => a[i] == "a");
+    }
+
+    [Prove] static bool PresentPieces()
+    {
+        var a = new[] { "first", "second" };
+        return Contract.ForAll(0, a.Length, i => a[i] != null);
+    }
+
+    [ProveFails("returns false")] static bool DifferentPieces()
+    {
+        var a = new[] { "a", "b" };
+        return Contract.ForAll(0, a.Length, i => a[i] == "a");
+    }
+
+    [ProveFails("returns false")] static bool MissingPiece()
+    {
+        var a = new string?[] { "a", null };
+        return Contract.ForAll(0, a.Length, i => a[i] != null);
+    }
+
+    [Prove] static bool SymbolicPieces(string s)
+    {
+        var a = new[] { s, s };
+        return Contract.ForAll(0, a.Length, i => a[i] == s);
+    }
+
+    [Prove] static bool PieceCharacters()
+    {
+        var a = new[] { "ax", "by" };
+        return Contract.ForAll(0, a.Length, i => a[i].Length == 2 && a[i][1] == "xy"[i]);
+    }
+
+    [Prove] static bool StoredSuffix(string text, int start)
+    {
+        Contract.Requires(0 <= start && start <= text.Length);
+        var a = new[] { text.Substring(start) };
+        return Contract.ForAll(0, a[0].Length, i => a[0][i] == text[start + i]);
+    }
+
+    [Prove] static bool SameListPieces()
+    {
+        var a = new List<string> { "a", "a" };
+        return Contract.ForAll(0, a.Count, i => a[i] == "a");
+    }
+
+    [ProveFails("returns false")] static bool WrongPieceCharacter()
+    {
+        var a = new[] { "ax", "by" };
+        return Contract.ForAll(0, a.Length, i => a[i][1] == 'x');
+    }
+
+    [Prove] static bool ExistsPiece()
+    {
+        var a = new string?[] { null, "x", "y" };
+        return Contract.Exists(0, a.Length, i => a[i] == "y");
+    }
+
+    [ProveFails("returns false")] static bool NoSuchPiece()
+    {
+        var a = new[] { "x", "y" };
+        return Contract.Exists(0, a.Length, i => a[i] == "z");
+    }
+
+    [ProveFails("reads a string array out of range")] static void BadPieceBound()
+    {
+        var a = new[] { "x" };
+        _ = Contract.ForAll(0, 2, i => a[i] != null);
+    }
+
+    [ProveFails("reads the Length of null")] static void NullPieceMember()
+    {
+        var a = new string?[] { "x", null };
+        _ = Contract.ForAll(0, a.Length, i => a[i]!.Length > 0);
+    }
+
+    [ProveFails("returns false")] static bool WrongListPiece()
+    {
+        var a = new List<string> { "x", "y" };
+        return Contract.ForAll(0, a.Count, i => a[i] == "x");
+    }
+
+    [ProveFails("skipped: lambda writes memory")] static bool ChangesListInPredicate()
+    {
+        var a = new List<string> { "a" };
+        return Contract.ForAll(0, a.Count, i => { a[i] = "b"; return true; });
+    }
+
+    [Prove] static bool MatchListSnapshot(string x, string y)
+    {
+        var a = new List<string> { x, y };
+        var copy = a.ToArray();
+        return Contract.ForAll(0, copy.Length, i => copy[i] == a[i]);
+    }
+
+    [ProveFails("returns false")] static bool WrongStoredSuffix(int start)
+    {
+        Contract.Requires(start == 1);
+        var a = new List<string> { "xy".Substring(start) };
+        return Contract.ForAll(0, a[0].Length, i => a[0][i] == "xy"[i]);
+    }
+}

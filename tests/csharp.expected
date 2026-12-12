@@ -729,6 +729,23 @@ ok   DistinctTextWrong (nint 64): fails, as it must: returns false at StringSequ
 ok   StringCovariantWrite (nint 64): skipped, as it must: a string list or array stored as another type
 ok   StringFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at StringSequenceGuards::StringFrame IL_0037 when loop IL_003c local 1 = 0 (under invariant), loop IL_003c memory (under invariant), allowed = 0 items []
 ok   NullStringsLength (nint 64): fails, as it must: reads the length of null at StringSequenceGuards::NullStringsLength IL_0001 when xs = null, xs_len = 0 (0x0)
+ok   SamePieces (nint 64): proved
+ok   PresentPieces (nint 64): proved
+ok   DifferentPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::DifferentPieces
+ok   MissingPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::MissingPiece
+ok   SymbolicPieces (nint 64): proved
+ok   PieceCharacters (nint 64): proved
+ok   StoredSuffix (nint 64): proved
+ok   SameListPieces (nint 64): proved
+ok   WrongPieceCharacter (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongPieceCharacter
+ok   ExistsPiece (nint 64): proved
+ok   NoSuchPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::NoSuchPiece
+ok   BadPieceBound (nint 64): fails, as it must: reads a string array out of range at QuantifiedStrings/<>c__DisplayClass11_0::<BadPieceBound>b__0 IL_0007
+ok   NullPieceMember (nint 64): fails, as it must: reads the Length of null at QuantifiedStrings/<>c__DisplayClass12_0::<NullPieceMember>b__0 IL_0008
+ok   WrongListPiece (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongListPiece
+ok   ChangesListInPredicate (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
+ok   MatchListSnapshot (nint 64): proved
+ok   WrongStoredSuffix (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongStoredSuffix when start = 1 (0x1)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

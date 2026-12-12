@@ -73,6 +73,22 @@ sealed partial class World
         return list.Length;
     }
 
+#if SELF_PROOF
+    // Check each stored slice against the input, including every UTF-16
+    // code unit. Keep these captures out of the production parser.
+    static void CheckPart(string text, int start, int end, string part)
+    {
+        Contract.Assert(part.Length == end - start);
+        Contract.Assert(Contract.ForAll(0, part.Length, i => part[i] == text[start + i]));
+    }
+
+    static void CheckSnapshot(string[] verified, int count, string[] result)
+    {
+        Contract.Assert(result.Length == count);
+        Contract.Assert(Contract.ForAll(0, result.Length, i => result[i] != null && result[i] == verified[i]));
+    }
+#endif
+
     // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
     public static string[] SplitArgs(string list)
     {
@@ -82,6 +98,8 @@ sealed partial class World
         Contract.Ensures(Contract.Result<string[]>().Length >= 1 &&
             Contract.Result<string[]>().Length <= list.Length + 1);
         int characters = 0;
+        // Remember each checked string so later iterations must preserve it.
+        var verified = new string[list.Length + 1];
 #endif
         var parts = new List<string>();
         int start = 0;
@@ -92,6 +110,7 @@ sealed partial class World
             Prove.Invariant(parts.Count >= 0 && parts.Count <= start);
             Prove.Invariant(start == 0 || parts.Count > 0);
             Prove.Invariant(characters == start - parts.Count);
+            Prove.Invariant(Contract.ForAll(0, parts.Count, i => parts[i] != null && (object)parts[i] == verified[i]));
             Prove.Decreases((long)list.Length - start + 1);
 #endif
             int end = ArgumentEnd(list, start);
@@ -99,6 +118,8 @@ sealed partial class World
 #if SELF_PROOF
             // Count what was actually stored. Each part also consumes one
             // separator, including a virtual one after the final part.
+            CheckPart(list, start, end, parts[parts.Count - 1]);
+            verified[parts.Count - 1] = parts[parts.Count - 1];
             characters += parts[parts.Count - 1].Length;
 #endif
             start = end + 1;
@@ -106,6 +127,10 @@ sealed partial class World
 #if SELF_PROOF
         Contract.Assert(characters + parts.Count - 1 == list.Length);
 #endif
-        return parts.ToArray();
+        var result = parts.ToArray();
+#if SELF_PROOF
+        CheckSnapshot(verified, parts.Count, result);
+#endif
+        return result;
     }
 }

@@ -29,6 +29,26 @@ sealed partial class Proof
         return new Val("strings", 0, null, Null: nil) { Strings = new(-1, length) };
     }
 
+    bool _quantifiedStringStore;
+
+    // Preserve the text of a slice or concatenation stored in a list or
+    // array. StringIdToStore already handles short constant lengths. For
+    // other lengths relate the bytes only on this store's non-null path.
+    Val SequenceStringId(Val value, State st, Frame f)
+    {
+        Val id = StringIdToStore(value, st.Path);
+        if (value.Span is { } source && source.Length.K is not (<= 64)
+            && _madeIds.TryGetValue(source, out var made))
+        {
+            _quantifiedStringStore = true;
+            SpanV stored = StringOf(made.Id).Span;
+            Cond same = Quantify(Smt.Const(0, 32), source.Length, st, f, false, false,
+                (i, _) => _s.Compare("=", ElementOf(st, stored, i), ElementOf(st, source, i)));
+            st.Path = _s.And(st.Path, _s.Or(Smt.NullOf(value), same));
+        }
+        return id;
+    }
+
     void StringElement(State st, Frame f, int pc, Val array, Val index, Val value)
     {
         if (array.Strings is not { Length: { } length, Region: >= 0 } seq)
@@ -47,7 +67,7 @@ sealed partial class Proof
         else
         {
             CheckWrite(st, seq.Region, offset, _s.Binary("bvadd", offset, Smt.Const(4, 64)), f.Method, pc);
-            st.Mem = StoreMem(st.Mem, seq.Region, offset, StringIdToStore(value, st.Path), 4);
+            st.Mem = StoreMem(st.Mem, seq.Region, offset, SequenceStringId(value, st, f), 4);
         }
     }
 }

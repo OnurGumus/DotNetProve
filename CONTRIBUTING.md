@@ -34,8 +34,9 @@ and compare it with `BigInteger` on every pair of words through 8 bits and bound
 values through 64 bits.
 
 [TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
-top-level commas and the number and lengths of the parts. Runtime checks also
-compare the text of each part with the original parser.
+top-level commas and the number, lengths and contents of the parts. The proof
+checks each slice and the returned array. Runtime checks also compare each part
+with the original parser.
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
 mutation checks and issues found during both trials.
 
