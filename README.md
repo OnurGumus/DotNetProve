@@ -765,6 +765,35 @@ because another reference can change them without calling a method on the owner.
   facts: those fields are then any value (false failures only).
 - Arrays of strings, objects or structs aren't modelled.
 
+Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
+`Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and
+strings), `Fill`, `Clear`, `CopyTo`/`TryCopyTo` (as memmove), `ToArray`, `Reverse`, `SequenceEqual`,
+`StartsWith`, `IndexOf` and `Contains` (integers and chars), and `Array.Copy` of arrays of one element
+type. Each throw .NET has (a range past the end, a destination too short, null) is reported.
+
+- `SequenceEqual`/`StartsWith` compare element by element when a length is known and at most 64;
+  otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
+- `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
+  value: not that it is the first, nor that -1 means none holds it (false failures only).
+- `ToArray` reports spans that may exceed `Array.MaxLength`. It can reuse an empty array.
+  Reference comparisons and separation checks that depend on
+  the identity of a possibly shared empty array are skipped.
+- `stackalloc` isn't modelled (#2).
+
+For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
+empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
+`RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
+either reference changes what both observe and must respect `Prove.Modifies`.
+
+- Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
+  list, use a guard or a precondition that leaves room for another element.
+- `Contains` and `IndexOf` support integral elements. The search is exact for a known
+  count of at most 64. Otherwise a reported index must hold the element, but the
+  prover may miss a match or report a later one.
+- The prover skips list reads in object invariants because an alias can change the
+  list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
+  and classes derived from `List<T>`.
+
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`.
@@ -902,8 +931,8 @@ let filteredPositive (xs: int list) =
 - `option`, `voption` and `Result` support the same input payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
-- `List.forall`, `List.exists` and LINQ `All` and `Any` with a predicate on an
-  integral array use quantified checks. Use pure predicates that are safe on
+- `List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays
+  and `List<T>` use quantified checks. Use pure predicates that are safe on
   every element. The prover can check a predicate even on elements that a
   short-circuiting traversal would skip. For optimized F# loops it recognizes
   simple comparisons on the head with an unchanged environment and a tail step.
@@ -915,7 +944,7 @@ See the [F# cases](tests/fsharp/Functional.fs) and [LINQ cases](tests/csharp/Qua
 
 ### Other limits
 
-It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, other unsupported
+It **skips** a spec that reaches other members of `String`, unsupported collections, other unsupported
 generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported

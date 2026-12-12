@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 
 public static class Quantifiers
@@ -27,4 +28,17 @@ public static class GuardedPredicates
         Prove.Assume(a != null && a.Length > 0);
         return a.All(x => (a[0] = x) == x);
     }
+
+    [Prove]
+    static bool AnyMatchesCount(List<int> xs) => xs == null || xs.Any() == (xs.Count != 0);
+
+    [Prove]
+    static bool AddedIsPresent(int x)
+    {
+        var xs = new List<int> { 1, x };
+        return xs.Any(v => v == x) && xs.All(v => v == 1 || v == x);
+    }
+
+    [ProveFails("returns false")]
+    static bool EmptyListHasItem() => new List<int>().Any();
 }

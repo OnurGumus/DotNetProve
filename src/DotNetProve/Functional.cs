@@ -18,6 +18,7 @@ sealed partial class Proof
 
     Slot FunctionalScalar(string type)
     {
+        CheckElementName(type);
         Slot slot = SlotOf(type);
         if (slot.Kind != 's' || IsStruct(slot) || slot.Number != NumberKind.Bits || slot.Bits > 64 || type.EndsWith('*'))
             throw new Unsupported("functional collection element of type " + type);
@@ -361,7 +362,8 @@ sealed partial class Proof
         string key = Short(c.Key);
         bool loop = ListPredicateLoop(c, out bool exists);
         bool linq = key is "System.Linq.Enumerable::All" or "System.Linq.Enumerable::Any"
-            && c.ReferencedAssembly == "System.Linq" && c.Sig.ParameterTypes.Length == 2;
+            && c.ReferencedAssembly == "System.Linq" && c.MethodArgs.Length == 1
+            && (c.Sig.ParameterTypes.Length == 2 || key.EndsWith("::Any", StringComparison.Ordinal) && c.Sig.ParameterTypes.Length == 1);
         bool filter = key == ListModule + "::Filter";
         if (!loop && !linq && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
@@ -374,14 +376,27 @@ sealed partial class Proof
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "enumerates a null collection", f, pc);
         if (st.Path.K == false) return true;
         ListV list;
-        if (linq && source.Span is { } array && source.Smt == "array")
+        if (source.List != null)
+            list = source.List;
+        else if (linq)
         {
-            Slot element = FunctionalScalar(c.MethodArgs[0]);
-            if (array.ElemBytes * 8 != element.Bits) throw new Unsupported("an incompatible LINQ element type");
-            Val Offset(Val i) => _s.Binary("bvadd", array.Start, _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)array.ElemBytes, 64)));
-            list = new(array.Length, i => ReadScalar(LoadMem(st.Mem, new(array.Mem, Offset(i)), array.ElemBytes), element));
+            string type = Subst(c.MethodArgs[0], f.TypeArgs);
+            Slot element = FunctionalScalar(type);
+            SpanV elements;
+            if (source.Span != null && source.Smt == "array")
+                elements = source.Span;
+            else if (source.Ref is { Offset.K: 0 } at && _regions[at.Mem].Fields?.Type == ListPrefix + type + ">")
+                elements = ListElements(st, at.Mem, element.Bits / 8);
+            else throw new Unsupported("a predicate over an unknown sequence");
+            if (elements.ElemBytes * 8 != element.Bits) throw new Unsupported("an incompatible LINQ element type");
+            list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
         }
-        else list = source.List ?? throw new Unsupported("a predicate over an unknown sequence");
+        else throw new Unsupported("a predicate over an unknown list");
+        if (linq && n == 1)
+        {
+            stack.Add(_s.FromCond(_s.NonZero(Indexed(list).Length)));
+            return true;
+        }
         DelegateV d = loop ? null : PredicateDelegate(linq ? args[1] : args[0]);
         if (!loop)
         {
