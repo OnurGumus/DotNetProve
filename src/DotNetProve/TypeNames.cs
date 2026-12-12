@@ -85,7 +85,7 @@ sealed partial class World
     static void CheckSnapshot(string[] verified, int count, string[] result)
     {
         Contract.Assert(result.Length == count);
-        Contract.Assert(Contract.ForAll(0, result.Length, i => result[i] != null && result[i] == verified[i]));
+        Contract.Assert(Contract.ForAll(0, result.Length, i => result[i] != null && (object)result[i] == verified[i]));
     }
 #endif
 

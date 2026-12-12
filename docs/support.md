@@ -174,9 +174,9 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
 - A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
   used after it (skipped); one that meets another made string of the same memory is a new string
   when stored (not either of the two). Inside quantified predicates, joining two
-  strings is skipped. For pairs of whole strings selected by the index, different
-  text classes need no explicit differing character in the model. This can cause
-  false failures when proving equality from character comparisons alone.
+  strings is skipped. Comparing two whole stored strings selected by a predicate
+  index checks length and contents. This can require a nested quantifier over
+  the bytes of each pair.
 - Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
   literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
 - A literal longer than 256 chars is known by its first 256 when compared with or joined to a string

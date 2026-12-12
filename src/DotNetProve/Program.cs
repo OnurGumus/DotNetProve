@@ -1451,7 +1451,9 @@ sealed partial class Proof(World world, int nativeWidth)
             slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner } : SlotOf(sig.ParameterTypes[i - (instance ? 1 : 0)]);
             // In SMT the inputs are in_<name>: a spec's parameter could be called
             // t0 (a name made here) or "and".
-            inNames[i] = "in_" + SmtName(i < names.Count ? names[i] : "a" + i);
+            // A string array also declares _len and _null. Keep both
+            // separate from user parameters such as a_len and a_null.
+            inNames[i] = (slots[i].Kind == 'Q' ? "sq_" : "in_") + SmtName(i < names.Count ? names[i] : "a" + i);
         }
         // Inputs that a caller could make one: the same object twice, one
         // array twice, spans over the same memory. This run proves one way
@@ -9133,11 +9135,16 @@ sealed partial class Proof(World world, int nativeWidth)
         if (xId is not null && yId is not null)
         {
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
-            // Equality of text classes is a function of the two ids.
-            // A single fresh index witnessing inequality cannot describe
-            // every pair selected by a predicate. Omit that extra fact.
+            // Distinct ids can have identical contents. Bind the byte
+            // position inside the predicate so each pair has its own
+            // witness to inequality. Equal classes already share all bytes.
             if (indexed && x.Id != null && y.Id != null)
-                return same;
+            {
+                _s.Nested = true;
+                string bytes = $"(bvshl ((_ zero_extend 32) {x.Length.Smt}) (_ bv1 64))";
+                Cond equalBytes = new($"(forall ((pos (_ BitVec 64))) (=> (bvult pos {bytes}) (= (str_byte {xId.Smt} pos) (str_byte {yId.Smt} pos))))", null);
+                return _s.Or(same, _s.And(sameLen, equalBytes));
+            }
             // (A witness for each pair of memories: one string can be read
             // through two, a made one's own and its id's.)
             var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem, when.Smt) : (yId.Smt, xId.Smt, y.Mem, x.Mem, when.Smt);
@@ -9643,7 +9650,7 @@ sealed partial class Proof(World world, int nativeWidth)
         return sb.ToString();
     }
 
-    // An input's name (in_<SmtName>) as written in the source.
+    // An input's name (in_<SmtName> or sq_<SmtName>) as written in the source.
     static string InputName(string inName)
         => System.Text.RegularExpressions.Regex.Replace(inName[3..], @"\$([0-9a-f]+)\$", g => ((char)Convert.ToInt32(g.Groups[1].Value, 16)).ToString());
 
@@ -9711,6 +9718,13 @@ sealed partial class Proof(World world, int nativeWidth)
             // z3 writes #x.. or #b..; (_ bvN W) is valid SMT-LIB too. Anything
             // else is shown as z3 wrote it rather than guessed.
             if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
+            if (name.StartsWith("sq_", StringComparison.Ordinal) && name.EndsWith("_len", StringComparison.Ordinal))
+            {
+                string array = name[..^4];
+                if (!nulls.Contains(array))
+                    parts.Add($"{InputName(array)}.Length = {k}");
+                continue;
+            }
             if (_tableInputs.TryGetValue(name, out var table))
             {
                 if (!nulls.Contains(table.Name))

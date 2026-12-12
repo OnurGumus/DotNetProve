@@ -48,7 +48,7 @@ The proof build also reads each part back and compares every UTF-16 code unit
 with the input slice selected by `ArgumentEnd`. A separate array remembers the
 verified strings. The loop invariant requires each previous entry to remain
 non-null and keep its reference. After `ToArray`, a quantified assertion checks
-the text at each output position against that array. Replacing every slice with
+the string reference at each output position against that array. Replacing every slice with
 a prefix of the same length broke the character check at both widths.
 Overwriting an earlier list entry broke the loop invariant. Changing the first
 entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
@@ -85,3 +85,6 @@ compiler-generated names and Unicode.
 | [#64](https://github.com/OnurGumus/DotNetProve/issues/64) | Predicate analysis treated a list index read as a possible write | Recognize the framework string list indexer and count getter. |
 | [#65](https://github.com/OnurGumus/DotNetProve/issues/65) | Storing a variable-length slice lost its text | Relate the stored characters to the source over the slice's full length. |
 | [#66](https://github.com/OnurGumus/DotNetProve/issues/66) | Checking character and part indices together slowed the solver | Try witness indices first and keep all instances for the quantified retry. |
+| [#68](https://github.com/OnurGumus/DotNetProve/issues/68) | Distinct string classes can contain the same text | Compare every byte when a quantified predicate compares two stored strings of equal length. |
+| [#69](https://github.com/OnurGumus/DotNetProve/issues/69) | String array metadata could reuse a scalar parameter name | Use a separate prefix for string array input symbols. |
+| [#73](https://github.com/OnurGumus/DotNetProve/issues/73) | A counterexample printed the array length and a scalar with the same name | Label the length as `a.Length` and omit it when the array is null. |

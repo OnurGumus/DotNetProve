@@ -226,6 +226,27 @@ public static class QuantifiedStrings
         return Contract.ForAll(0, a.Count, i => { a[i] = "b"; return true; });
     }
 
+    [Prove] static bool DistinctSequenceNames(string[]? a, int a_len, bool a_null)
+        => a == null || a.Length >= 0;
+
+    [ProveFails("returns false")] static bool DistinctLengthReport(string[] a, int a_len)
+    {
+        Contract.Requires(a.Length == 2 && a_len == 3);
+        return a.Length == a_len;
+    }
+
+    [Prove] static bool EqualStoredPieces()
+    {
+        var xs = new[] { "abc".Substring(1), "bc" };
+        return Contract.ForAll(0, 2, i => xs[i] == xs[0]);
+    }
+
+    [ProveFails("returns false")] static bool UnequalStoredPieces()
+    {
+        var xs = new[] { "abc".Substring(1), "bd" };
+        return Contract.ForAll(0, 2, i => xs[i] == xs[0]);
+    }
+
     [Prove] static bool MatchListSnapshot(string x, string y)
     {
         var a = new List<string> { x, y };
