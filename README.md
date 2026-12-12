@@ -488,7 +488,9 @@ at most 64 (a literal, say). Otherwise the prover knows only that equal strings 
 and the same char at each index the spec reads of either (directly or through `Substring`), so a spec that needs more about two unknown strings
 fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
 and its text only if it is 64 chars or fewer. Other members of `String` (`StartsWith`, `IndexOf`,
-`Format`, interpolation) are skipped.
+`Format`, interpolation) are skipped. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
+a proof covers only the paths where `Concat` stays within that, not the ones where it would throw
+`OutOfMemoryException`.
 
 It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
