@@ -6564,7 +6564,9 @@ sealed partial class Proof(World world, int nativeWidth)
             if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
                 throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             // (Two arrays: by id too.)
-            if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null || WholeArray(a) is not null && WholeArray(b) is not null)
+            if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null
+                || WholeArray(a) is not null && (WholeArray(b) is not null || b.Ref is not null)
+                || WholeArray(b) is not null && a.Ref is not null)
             {
                 // A reference that is one of several objects: by id. Of two
                 // types no object can be both (classes neither derived from

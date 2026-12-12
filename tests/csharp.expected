@@ -45,9 +45,9 @@ ok   AsSpan (nint 64): proved
 ok   PickWrite (nint 64): proved
 ok   PickOther (nint 64): fails, as it must: returns false at ArrayInputJoins::PickOther when pick = false, xs = 1 items [00 00 00 00] (when ys is xs)
 ok   PickSpan (nint 64): proved
-ok   NativeAlias (nint 64): skipped, as it must: ambiguous element type IntPtr
+ok   NativeAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   QualifiedEnumAlias (nint 64): skipped, as it must: ambiguous element type System.UIntPtr
-ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type IntPtr
+ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   IsZero (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   ChangedThroughAlias (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   InputsDiffer (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDiffer when xs = 0 items [] (when ys is xs)

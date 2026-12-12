@@ -254,24 +254,24 @@ public static class ArrayInputJoins
     }
 }
 
-// The name IntPtr also denotes nint in decoded signatures.
-enum IntPtr : byte { Zero }
+// The name UIntPtr also denotes nuint in decoded signatures.
+enum UIntPtr : byte { Zero }
 namespace System { enum UIntPtr : byte { Zero } }
-sealed class AmbiguousBuffer { public IntPtr[] Data = new IntPtr[1]; }
+sealed class AmbiguousBuffer { public UIntPtr[] Data = new UIntPtr[1]; }
 static class AmbiguousArrays
 {
-    [ProveFails("skipped: ambiguous element type IntPtr")]
-    static bool NativeAlias(nint[] a, nuint[] b) => (object)a != (object)b;
+    [ProveFails("skipped: ambiguous element type UIntPtr")]
+    static bool NativeAlias(nuint[] a, nint[] b) => (object)a != (object)b;
 
     [ProveFails("skipped: ambiguous element type System.UIntPtr")]
     static bool QualifiedEnumAlias(System.UIntPtr[] a, byte[] b) => (object)a != (object)b;
 
-    [ProveFails("skipped: ambiguous element type IntPtr")]
+    [ProveFails("skipped: ambiguous element type UIntPtr")]
     static bool EnumFieldAlias(AmbiguousBuffer h, byte[] a)
     {
         if (a.Length == 0 || h.Data.Length == 0) return true;
         a[0] = 1;
-        h.Data[0] = IntPtr.Zero;
+        h.Data[0] = UIntPtr.Zero;
         return a[0] == 1;
     }
 }
