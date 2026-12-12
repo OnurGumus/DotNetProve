@@ -19,7 +19,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in csharp fsharp broken broken-fsharp diagnostics examples/bank examples/quicksort; do
+for name in csharp fsharp broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     [ -d "$dir" ] || dir="$root/$name"
     projs=("$dir"/*.?sproj)
@@ -30,9 +30,10 @@ for name in csharp fsharp broken broken-fsharp diagnostics examples/bank example
         || { cat "$work/build.log"; exit 2; }
     code=0
     # diagnostics: every spec fails, each also as file(line,col): error.
-    report=text
-    [ "$name" = diagnostics ] && report=msbuild
-    dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" --report $report > "$out.out" 2>&1 || code=$?
+    options=(--report text)
+    [ "$name" = diagnostics ] && options=(--report msbuild)
+    [ "$name" = replay ] && options+=(--replay)
+    dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" "${options[@]}" > "$out.out" 2>&1 || code=$?
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
@@ -44,6 +45,9 @@ for name in csharp fsharp broken broken-fsharp diagnostics examples/bank example
     else
         echo "FAIL $name"
         status=1
+    fi
+    if [ "$name" = replay ]; then
+        bash "$dir/worker.sh" "$work"
     fi
 done
 exit $status

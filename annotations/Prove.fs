@@ -31,6 +31,10 @@ type Prove =
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Decreases(measure: int64) = ()
 
+    // Permit writes to [fromInclusive, toExclusive) in a method or loop.
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Modifies(array: 'T[], fromInclusive: int, toExclusive: int) = ()
+
     // A postcondition: every byte occurs as often as on entry.
     [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
     static member EnsuresPermutation(a: byte[]) = ()

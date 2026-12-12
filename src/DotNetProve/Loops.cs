@@ -35,6 +35,7 @@ sealed partial class Proof
     {
         public int Cut => RangeGuard >= 0 ? Header : Test;
         public readonly Dictionary<int, int> Invariants = new();
+        public readonly Dictionary<int, int> Frames = new();
         public readonly HashSet<(bool Arg, int Slot)> Modified = new();
         public readonly Dictionary<int, int> Skip = new();
     }
@@ -104,19 +105,25 @@ sealed partial class Proof
                 }
                 if (x.Pc < measure.End)
                 {
-                    if (x.Call is LoopInvariant or LoopMeasure)
+                    if (x.Call is LoopInvariant or LoopMeasure or Modifies)
                     {
                         if (ins.Any(y => y.Pc >= part && y.Pc < x.Pc && y.Target >= 0
                             && (y.Target <= y.Pc || y.Target > x.Pc)))
                             throw new Unsupported("a branch across loop annotations");
                         if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
+                        if (x.Call == Modifies)
+                        {
+                            if (loop.Invariants.Count == 0)
+                                throw new Unsupported("put loop Prove.Modifies after Prove.Invariant");
+                            loop.Frames.Add(x.Pc, x.End);
+                        }
                         part = x.End;
                     }
                     else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !PureAnnotation(m, x))
                         throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
                     continue;
                 }
-                if (x.Call is LoopInvariant or LoopMeasure)
+                if (x.Call is LoopInvariant or LoopMeasure or Modifies)
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
@@ -194,11 +201,20 @@ sealed partial class Proof
         // Check initiation before forgetting anything. A fresh value for
         // every assigned slot and arbitrary writable memory cover all
         // iterations, including paths that never execute the body.
+        // A loop frame protects entry memory, including arrays allocated
+        // earlier in this method. Address-taken scalar slots stay arbitrary.
+        var writes = loop.Frames.Count == 0 ? null : new WriteFrame(
+            initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true);
+        bool entering = true;
         Header(initial.Fork(loop.Header, initial.Path), false, null);
+        entering = false;
+        if (writes is not null) _frames.Push(writes);
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
         {
             arbitrary.Mem = Havoc(initial.Mem);
+            foreach (var frame in _frames)
+                arbitrary.Mem = RestrictWrites(frame, initial.Mem, arbitrary.Mem);
             // A loop can change only memory, including a byref local.
             if (arbitrary.Mem != initial.Mem)
                 _loopMemory.Add((_obligations.Count, initial.Path, loop.Cut));
@@ -216,6 +232,7 @@ sealed partial class Proof
             (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
         }
         Header(arbitrary, true, null);
+        if (writes is not null) _frames.Pop();
 
         void Header(State head, bool assume, Val previous)
         {
@@ -318,6 +335,15 @@ sealed partial class Proof
                     if (loop.Skip.TryGetValue(pc, out int resume))
                     {
                         st.Pc = resume;
+                        Add(st);
+                    }
+                    else if (loop.Frames.TryGetValue(pc, out int next))
+                    {
+                        // The frame is a snapshot, never enlarged by a later
+                        // value of the index or another modified variable.
+                        if (entering) DeclareSegment(writes, st, f, pc);
+                        else st.Stack.Clear();
+                        st.Pc = next;
                         Add(st);
                     }
                     else if (loop.Invariants.TryGetValue(pc, out int after))

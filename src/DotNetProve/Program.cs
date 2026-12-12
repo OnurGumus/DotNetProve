@@ -151,6 +151,9 @@ using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Text;
 
+if (args is ["--replay-worker"])
+    return CounterexampleReplay.Worker();
+
 if (Cli.Parse(args) is not { } options)
     return 2;
 
@@ -167,7 +170,7 @@ var widths = options.Widths;
 // may define one helper's name, and a proof of one isn't of the other.
 // Per entry of done: each problem and where it is (--report msbuild).
 var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
-var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms)>();
+var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms, List<string> Replays)>();
 void Prove(Module m, MethodDefinitionHandle h, int width)
 {
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string reason);
@@ -187,7 +190,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
             if (c > 0)
                 proof = new Proof(world, width) { AliasCase = c };
             proof.RunSpec(m, h, z3);
-            result = proof.Check(z3);
+            result = proof.Check(options);
             relies.UnionWith(proof.Relies);
             if (proof.Bound is int b)
                 bounded = Math.Min(bounded ?? int.MaxValue, b);
@@ -202,7 +205,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
         result = "skipped: " + e.Message + (proof.AliasNote is string note ? $" (when {note})" : "");
     }
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
-    done.Add((name, width, world.Resolve(m, h).Def, mustFail, reason, proof.Refuted, result, relies, sw.ElapsedMilliseconds));
+    done.Add((name, width, world.Resolve(m, h).Def, mustFail, reason, proof.Refuted, result, relies, sw.ElapsedMilliseconds, proof.Replays));
     // With the way inputs coincided, as the result says it.
     doneFound.Add(result.StartsWith("proved") ? []
         : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList());
@@ -303,6 +306,8 @@ for (int di = 0; di < done.Count; di++)
     if (!ok)
         failures++;
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
+    foreach (string replay in d.Replays)
+        Console.WriteLine("       " + replay);
     if (!ok && options.Msbuild)
     {
         // As a compiler's errors, at the line each problem is at (or the
@@ -1343,6 +1348,7 @@ sealed class Pass
     public string Invariant;
     public Val Result;  // Contract.Result<T>(): the value returned
     public ImmutableDictionary<int, string> Entry;
+    public WriteFrame Writes;
     public readonly Dictionary<int, Val> Old = new();
     public bool BlockOnly => CallSite is not null || After;
 }
@@ -1434,6 +1440,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // array twice, spans over the same memory. This run proves one way
         // they can coincide (AliasCase); the driver runs every way.
         int[] block = AliasBlocks(m, h, self, slots);
+        _parameters = (inNames, slots, block);
         var blockRegion = new Dictionary<int, (int Region, Val Size, Val OwnerLen, Cond OwnerNull)>();
         bool Shared(int i) => block[i] >= 0 && block.Count(b => b == block[i]) > 1;
         int First(int i) => Array.IndexOf(block, block[i]);
@@ -1767,6 +1774,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
+        bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
+        if (ownFrame)
+            _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
         _calls.Push(method.Key);
         var rets = new List<Return>();
         var pending = new SortedDictionary<int, List<State>>();
@@ -1801,6 +1811,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunOne(st, pc, n);
         }
         _calls.Pop();
+        if (ownFrame) _frames.Pop();
         return rets;
 
         void RunOne(State st, int pc, int n)
@@ -3679,10 +3690,9 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     // Whether the method itself calls Contract.Requires, Ensures,
-    // EndContractBlock or Prove.EnsuresPermutation, and where that block
-    // ends: after the last of them or
-    // of Prove.Decreases (which is part of the block, but alone is no
-    // contract: a method with only it is run inline, where it says nothing).
+    // EndContractBlock, Prove.Modifies or Prove.EnsuresPermutation, and where
+    // that block ends. A method-level Prove.Decreases also extends the block,
+    // but on its own it leaves the method inline.
     (bool Has, int BlockEnd) StatedContract(MethodRef method)
     {
         bool has = false;
@@ -3698,6 +3708,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     _loopMethods.Add(method);
                     inBody = true;
+                }
+                else if (!inBody && key == Modifies)
+                {
+                    _framedMethods.Add(method);
+                    (has, blockEnd) = (true, end);
                 }
                 else if (key == Permutation || key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
@@ -4530,6 +4545,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     pushes = code == ILOpCode.Newobj || callee.Sig.ReturnType != "Void" ? 1 : 0;
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
+                    else if (callee.Key == Modifies)
+                        contract = "Requires"; // Evaluate bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
                         contract = "Ensures";
@@ -5526,6 +5543,8 @@ sealed partial class Proof(World world, int nativeWidth)
 
     bool ContractMember(string name, int count, State st, Frame f, int pc)
     {
+        if (name is not ("ForAll" or "Exists"))
+            _requiresRewriter = true;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         switch (name)
@@ -5897,6 +5916,8 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("writing something not a number through a ref");
         OneField(at, bytes, v.Number == NumberKind.Decimal ? "System.Decimal" : type is null ? null : StructOf(type));
         Oblige(st, InBounds(at, bytes), "writes outside its memory", f.Method, pc);
+        if (_frames.Count != 0)
+            CheckWrite(st, at.Mem, at.Offset, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)bytes, 64)), f.Method, pc);
         st.Mem = StoreMem(st.Mem, at.Mem, at.Offset, v, bytes);
     }
 
@@ -6818,8 +6839,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 // The block again, for its Ensures: what fails inside it is
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
                 _quiet++;
-                try { crets = Run(callee.Def, cargs, methodArgs, path, WritesMemory(callee.Def) ? HavocReached(mem0, cargs, callee.Def) : mem0, pass); }
+                try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
                 finally { _quiet--; }
                 if (keeps && !unfinished)
                     crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
@@ -7924,6 +7946,13 @@ sealed partial class Proof(World world, int nativeWidth)
             AssumeIn(st, _s.NonZero(Pop()), f, "");
             return true;
         }
+        if (key == Modifies)
+        {
+            if (f.Pass is not { After: false } pass || pc >= Contracts(f.Method).BlockEnd)
+                throw new Unsupported("Prove.Modifies outside a contract or loop header");
+            DeclareSegment(pass.Writes ??= new WriteFrame(pass.Entry), st, f, pc);
+            return true;
+        }
         if (key == Permutation)
         {
             Val array = Pop();
@@ -8423,8 +8452,9 @@ sealed partial class Proof(World world, int nativeWidth)
     // Each problem Check found, with where it is (for --report msbuild).
     public readonly List<(string Text, MethodRef At, int Pc)> Found = new();
 
-    public string Check(string z3)
+    public string Check(Options options)
     {
+        string z3 = options.Z3;
         if (_obligations.Count == 0)
             return "proved";
         // An answer of "unknown" (out of time) fails like a counterexample.
@@ -8488,15 +8518,20 @@ sealed partial class Proof(World world, int nativeWidth)
             var o = _obligations[index];
             if (answer == "unsat")
                 continue;
+            bool underInvariant = false;
             if (answer == "sat")
             {
                 sat = true;
-                problems.Add($"{o.What} at {o.Where}" + (Describe(model, index) is { Length: > 0 } shown ? $" when {shown}" : ""));
+                problems.Add($"{o.What} at {o.Where}" + (Describe(model, index, out underInvariant) is { Length: > 0 } shown ? $" when {shown}" : ""));
             }
             else
                 problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
             if (!Found.Any(x => x.Text == problems[^1]))
+            {
                 Found.Add((problems[^1], o.AtMethod, o.AtPc));
+                if (options.Replay && answer == "sat")
+                    Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
+            }
         }
         Refuted = sat;
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
@@ -8645,8 +8680,9 @@ sealed partial class Proof(World world, int nativeWidth)
         return v;
     }
 
-    string Describe(string model, int obligation)
+    string Describe(string model, int obligation, out bool underInvariant)
     {
+        underInvariant = false;
         _mentioned.Clear();
         _stringNumbers.Clear();
         _stringInputIds.Clear();
@@ -8690,13 +8726,17 @@ sealed partial class Proof(World world, int nativeWidth)
         foreach (var (from, path, name, slot, label) in _loopValues)
         {
             if (obligation < from || model.Contains($"({path.Smt} false)")) continue;
+            underInvariant = true;
             var match = System.Text.RegularExpressions.Regex.Match(model, $@"\({name} (#x[0-9a-f]+|#b[01]+)\)");
             if (match.Success && Literal(match.Groups[1].Value) is BigInteger k)
                 parts.Add($"{label} = {Shown(k, slot)} (under invariant)");
         }
         foreach (var (from, path, cut) in _loopMemory)
             if (obligation >= from && !model.Contains($"({path.Smt} false)"))
+            {
+                underInvariant = true;
                 parts.Add($"loop IL_{cut:x4} memory (under invariant)");
+            }
         foreach (var (name, layout) in _objectInputs)
         {
             if (nulls.Contains(name))
