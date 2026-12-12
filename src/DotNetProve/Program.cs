@@ -8161,6 +8161,10 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         if (key == "Prove::UpTo(Int32,Int32)Void")
         {
+            // Narrowing the path for one symbolic element would erase
+            // matches while still claiming a proof about the entire array.
+            if (_indices.Count > 0)
+                throw new Unsupported("Prove.UpTo inside a quantified predicate");
             // A length bound, shown with the result: proved up to it only.
             Val max = Pop(), length = Pop();
             if (max.K is not ulong k)

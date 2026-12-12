@@ -25,4 +25,14 @@ ok   DuplicateKey (nint 64): fails, as it must: adds a duplicate dictionary key 
        replay #1 confirmed (ArgumentException)
 ok   Requires (nint 64): fails, as it must: returns false at Specs::Requires when x = 1 (0x1)
        replay #1 skipped (requires runtime contract rewriting)
+ok   MissingReceiver (nint 64): fails, as it must: creates a delegate for an instance method of null at PredicateReplay::MissingReceiver IL_000f
+       replay #1 confirmed (ArgumentException)
+ok   AllNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::All on null at PredicateReplay::AllNullSource IL_0020
+       replay #1 confirmed (ArgumentNullException)
+ok   AnyNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Any on null at PredicateReplay::AnyNullSource IL_0001
+       replay #1 confirmed (ArgumentNullException)
+ok   AllNullPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable::All with a null predicate at PredicateReplay::AllNullPredicate IL_0007
+       replay #1 confirmed (ArgumentNullException)
+ok   AnyNullPredicate (nint 64): fails, as it must: calls System.Linq.Enumerable::Any with a null predicate at PredicateReplay::AnyNullPredicate IL_0007
+       replay #1 confirmed (ArgumentNullException)
 exit 1

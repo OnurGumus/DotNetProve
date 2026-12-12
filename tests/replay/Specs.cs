@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 static class Specs
 {
@@ -79,4 +80,28 @@ static class Specs
         Contract.Requires(x > 0);
         return x != 1;
     }
+}
+
+sealed class PredicateReplay
+{
+    bool Positive(int amount) => amount > 0;
+
+    [ProveFails("creates a delegate for an instance method of null")]
+    static bool MissingReceiver()
+    {
+        PredicateReplay rule = null;
+        return new int[0].All(rule.Positive);
+    }
+
+    [ProveFails("calls System.Linq.Enumerable::All on null")]
+    static bool AllNullSource() => Enumerable.All((int[])null, x => x > 0);
+
+    [ProveFails("calls System.Linq.Enumerable::Any on null")]
+    static bool AnyNullSource() => Enumerable.Any((int[])null);
+
+    [ProveFails("calls System.Linq.Enumerable::All with a null predicate")]
+    static bool AllNullPredicate() => new int[0].All(null);
+
+    [ProveFails("calls System.Linq.Enumerable::Any with a null predicate")]
+    static bool AnyNullPredicate() => new int[0].Any(null);
 }

@@ -373,6 +373,7 @@ guarantees the limit for that line. The [C#](tests/csharp/ArrayPredicates.cs) an
 On an empty array, `All` and `Array.forall` return true, while `Any` and
 `Array.exists` return false. LINQ's parameterless `Any()` checks for a nonempty
 array. A predicate can capture a limit or other values. It must be read-only.
+Put assumptions and `Prove.UpTo` bounds outside the predicate.
 The prover checks for exceptions only up to and including the first element
 that decides the result.
 

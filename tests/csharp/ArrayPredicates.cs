@@ -139,3 +139,15 @@ sealed class PaymentRule
     [Prove]
     static bool PresentRule() => new int[0].All(new PaymentRule().Accepts);
 }
+
+static class PredicateBounds
+{
+    // A bound on the element must not hide the only match.
+    [ProveFails("skipped: Prove.UpTo inside a quantified predicate")]
+    static bool CannotBoundAwayLines()
+    {
+        int[] amounts = new int[1];
+        amounts[0] = 11;
+        return !amounts.Any(x => { Prove.UpTo(x, 10); return true; });
+    }
+}
