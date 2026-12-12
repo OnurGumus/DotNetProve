@@ -62,4 +62,9 @@ public static class D
 
     [Prove]
     static bool Skipped(decimal d) => decimal.GetBits(d)[0] == 0;
+
+    [NoAlloc]
+    static int Allocating(int n) => n == 7 ? MakeBuffer().Length : n;
+
+    static int[] MakeBuffer() => new int[1];
 }

@@ -17,4 +17,6 @@ FAIL Reflexive (nint 64): returns false at D::Reflexive when d = NaN
 tests/diagnostics/Failures.cs(61,40): error PROVE001: Reflexive (nint 64): returns false at D::Reflexive when d = NaN
 FAIL Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]
 tests/diagnostics/Failures.cs(64,39): error PROVE001: Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]
+FAIL Allocating (nint 64): allocates: new array at D::MakeBuffer IL_0001 when n = 7 (0x7)
+tests/diagnostics/Failures.cs(69,34): error PROVE001: Allocating (nint 64): allocates: new array at D::MakeBuffer IL_0001 when n = 7 (0x7)
 exit 1

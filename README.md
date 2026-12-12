@@ -144,6 +144,32 @@ has no static constructor, and its equality is the generated one along its whole
 `Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
 as the compiler's.
 
+#### Checking allocations (C# and F#)
+
+Mark a method or constructor with `[NoAlloc]` in C# or `[<NoAlloc>]` in F#. The prover checks it
+even without a contract or a `[Prove]` attribute. A Boolean method may return false. Add
+`[Prove]` to require a true result as well.
+
+```csharp
+[NoAlloc]
+static int ScratchSize(int n)
+{
+    Contract.Requires(n >= 0 && n <= 8);
+    return n <= 8 ? 8 : new byte[n].Length;
+}
+```
+
+The precondition rules out the allocation. Remove the upper bound and the prover reports an
+input that reaches `new byte[n]`. An allocation in an inline helper is reported at the helper's
+source line. A call proved through a contract needs a `[NoAlloc]` promise on the callee too,
+and the prover checks that promise even with `--only`.
+
+The check covers array and class creation, boxing a value, and known native allocators such as
+`NativeMemory.Alloc`, `Marshal.AllocHGlobal` and `malloc`. Constructing a struct checks its
+constructor. The prover conservatively counts operations that may allocate, including string
+concatenation and collection growth. It checks the IL it models, excluding runtime overhead,
+JIT optimizations and one-time type initialization. Unsupported code can still cause a skip.
+
 #### Classes and object invariants (C#)
 
 An ordinary class with state works the same way. `[ContractInvariantMethod]` with `Contract.Invariant`
@@ -705,8 +731,8 @@ Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of
 ```
 
 A broken invariant or `Ensures` points at its own line, a broken `Requires` at the call, a spec that
-returns false or is skipped at the method. A missing z3 is `error PROVE002`; nothing to prove (no spec,
-no contract: was `CONTRACTS_FULL` defined?) is `error PROVE003`.
+returns false or is skipped at the method. A missing z3 is `error PROVE002`. If the prover finds
+no spec, `[NoAlloc]` method or contract, it reports `error PROVE003`. Check that `CONTRACTS_FULL` is defined.
 
 By default it reads every assembly beside the specs that has IL, plus the `System.Private.CoreLib` of
 the .NET version the specs target (the newest installed patch of it, a release before any preview: a `net8.0` library is

@@ -236,11 +236,12 @@ bool MakesChecked(MethodDefinitionHandle h)
 }
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
-    // A [Prove] spec, any method of the specs that states a contract, and
+    // A [Prove] spec, a [NoAlloc] method, a method stating a contract, and
     // any callable from outside that makes an object whose invariant is
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
+        && !specs.HasAttribute(h, "NoAllocAttribute")
         && !HasContract(h) && !MakesChecked(h))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
@@ -331,7 +332,7 @@ for (int di = 0; di < done.Count; di++)
 // build whose contracts compiled away (no CONTRACTS_FULL).
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [NoAlloc] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -1350,6 +1351,10 @@ sealed class Frame
     public ImmutableDictionary<int, string> LambdaEntry;
     public HashSet<int> OldSites;
     public int BlockEnd;
+    public AllocationScope Allocations;
+    public AllocationScope AllocationsAt(int pc) =>
+        Allocations == AllocationScope.Body && pc < BlockEnd && Pass is { After: false }
+            ? AllocationScope.Preconditions : Allocations;
 }
 
 // The contract block runs before a method's body (Requires hold, OldValue
@@ -1710,7 +1715,9 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
-        var rets = Run(self, args, [], entry, mem, pass);
+        var allocations = m.HasAttribute(h, "NoAllocAttribute") ? AllocationScope.Body : AllocationScope.None;
+        var rets = Run(self, args, [], entry, mem, pass, allocations: allocations);
+        CheckPreconditionAllocations();
         // (A string returned too: one made here has no id to stand for it.)
         bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null;
         foreach (var ret in rets)
@@ -1727,7 +1734,7 @@ sealed partial class Proof(World world, int nativeWidth)
             if (objectResult)
                 pass.Result = ret.Value;
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.Value));
-            Run(self, args, [], path, ret.Mem, pass);
+            Run(self, args, [], path, ret.Mem, pass, allocations: allocations);
             if (keeps)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
@@ -1758,7 +1765,7 @@ sealed partial class Proof(World world, int nativeWidth)
     // Runs a method on these arguments, under this path and memory; returns
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass pass = null,
-        ImmutableDictionary<int, string> lambdaEntry = null)
+        ImmutableDictionary<int, string> lambdaEntry = null, AllocationScope allocations = AllocationScope.None)
     {
         if (_calls.Count > MaxDepth)
             throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
@@ -1775,7 +1782,7 @@ sealed partial class Proof(World world, int nativeWidth)
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
             throw new Unsupported("try blocks in " + method.Key);
-        var f = new Frame { Method = method, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass };
+        var f = new Frame { Method = method, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass, Allocations = allocations };
         if (pass is { After: false })
             pass.Entry = mem;
         if (lambdaEntry is not null)
@@ -1783,7 +1790,7 @@ sealed partial class Proof(World world, int nativeWidth)
             f.LambdaEntry = lambdaEntry;
             f.OldSites = LambdaOldSites(m, f.Il);
         }
-        if (pass is { BlockOnly: true })
+        if (pass is { BlockOnly: true } || allocations == AllocationScope.Body && pass is not null)
             f.BlockEnd = Contracts(method).BlockEnd;
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
@@ -5647,6 +5654,7 @@ sealed partial class Proof(World world, int nativeWidth)
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));
+        ExcludePreconditionFailure(f, st, c);
         st.Path = _s.And(st.Path, c);
     }
 
@@ -5942,7 +5950,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     st.Path = _s.And(st.Path, c);
                 }
                 else
+                {
+                    ExcludePreconditionFailure(f, st, c);
                     st.Path = _s.And(st.Path, c);  // the method's own Requires
+                }
                 return true;
             }
             case "Ensures":
@@ -7120,6 +7131,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (cargs.Any(a => a?.Clo is not null || a?.Del?.Target?.Clo is not null))
                     throw new Unsupported($"a lambda's captured variables passed to {Short(callee.Key)}, which has a contract");
                 Relies.Add(callee.Def);
+                if (f.Allocations != AllocationScope.None && !callee.Def.M.HasAttribute(callee.Def.H, "NoAllocAttribute"))
+                    Allocates(st, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoAlloc]", f, pc);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
                 if (callee.Def == _self && st.Path.K != false && _measuredWhen.K != true)
@@ -7245,7 +7258,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
             }
             else
-                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem);
+                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, allocations: f.AllocationsAt(pc));
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
@@ -7451,6 +7464,7 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             case ILOpCode.Newarr:
             {
+                if (Allocates(st, "new array", f, pc)) return;
                 int elemToken = r.ReadInt32();
                 Push(NewArray(st, Subst(m.TypeName(MetadataTokens.EntityHandle(elemToken)), f.TypeArgs), Pop(), method, pc));
                 Next(); return;
@@ -7669,10 +7683,15 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Throw:
                 if (!OldStyleRequires(f, pc))
                     Oblige(st, Cond.False, "throws", method, pc);
+                else
+                    ExcludePreconditionFailure(f, st, Cond.False);
                 return;
             case ILOpCode.Newobj:
             {
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (f.Allocations != AllocationScope.None && AllocatingConstructor(callee)
+                    && Allocates(st, "new " + callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)], f, pc))
+                    return;
                 if (TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
@@ -7815,6 +7834,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     Next(); return;
                 }
                 Slot slot = SlotOf(type);
+                if (Allocates(st, "boxes " + type, f, pc)) return;
                 if (slot.Type is null || !world.Types.ContainsKey(slot.Type) || world.Enums.ContainsKey(slot.Type))
                     throw new Unsupported("boxing a " + type);
                 Layout l = LayoutOf(type);
@@ -8326,6 +8346,17 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (f.Allocations != AllocationScope.None && IsNativeAlloc(Short(key)))
+        {
+            dies = Allocates(st, "calls " + Short(key), f, pc);
+            if (!dies)
+            {
+                // A throw later in the contract block may exclude this path.
+                for (int i = ArgCount(key); i > 0; i--) Pop();
+                stack.Add(_s.Fresh($"allocated{_results++}", nativeWidth));
+            }
+            return true;
+        }
         if (TableMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (NumericCall(callee, st, f, pc))
@@ -8453,7 +8484,9 @@ sealed partial class Proof(World world, int nativeWidth)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
             && callee.ReferencedAssembly == "FSharp.Core" && !callee.HasThis && methodArgs.Length == 1)
         {
-            stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc, shareEmpty: true));
+            dies = Allocates(st, "new array", f, pc);
+            if (!dies)
+                stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc, shareEmpty: true));
             return true;
         }
         // F#'s String.length: 0 for null.
@@ -8587,6 +8620,9 @@ sealed partial class Proof(World world, int nativeWidth)
                     stack.Add(LiteralString(""));
                     return true;
                 }
+                if (f.Allocations != AllocationScope.None)
+                    Allocates(st, "calls System.String::Substring", f, pc,
+                        _s.Or(_s.Not(_s.NonZero(length)), _s.Compare("=", length, text.Length)));
                 stack.Add(new("string", 0, null, Span: new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2)));
                 return true;
             }
@@ -8683,6 +8719,8 @@ sealed partial class Proof(World world, int nativeWidth)
     // longest string: reported.)
     Val Concat(Val[] parts, State st, Frame f, int pc)
     {
+        // Even an empty operand can allocate on zerocore.
+        Allocates(st, "calls System.String::Concat", f, pc);
         // As .NET: with every other part null or empty, the one string that
         // isn't (never null itself) is the result; all of them, "".
         bool Empty(Val p) => p.IsNullLiteral || p.Span is { ElemBytes: 2 } e && e.Length.K == 0 && p.Null is not { K: not false };
@@ -8841,6 +8879,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     Oblige(st, fits, "copies a span longer than .NET's longest array", f.Method, pc);
                     st.Path = _s.And(st.Path, fits);
                 }
+                if (f.Allocations != AllocationScope.None)
+                    Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(span.Length)));
                 stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
                 return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):
