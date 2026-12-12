@@ -25,9 +25,11 @@ A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
 
-Interfaces are never closed (an `IDynamicInterfaceCastable` or COM object may be cast to any), nor are
+On .NET, interfaces stay open because `IDynamicInterfaceCastable` and COM can supply implementations
+at runtime. With zerocore, the prover can enumerate the implementations of an internal interface
+when the assemblies it reads cover the whole hierarchy. Public interfaces stay open.
 `Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
-(their objects have classes not in the metadata read).
+also stay open because their objects can have classes missing from the metadata.
 
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
 case, a struct case boxed. On a target framework without the union and `closed` support types, declare

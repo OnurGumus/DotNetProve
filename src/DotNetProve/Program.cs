@@ -3194,10 +3194,10 @@ sealed partial class Proof(World world, int nativeWidth)
             return [type];
         if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
             return null;
-        // An interface: an IDynamicInterfaceCastable object (of a class in
-        // any assembly) may be cast to it, and a COM object to one that
-        // derives from it, with no class that implements it in metadata.
-        if ((td.Attributes & TypeAttributes.Interface) != 0)
+        // On .NET, IDynamicInterfaceCastable and COM can supply implementations
+        // absent from metadata. Zerocore uses only the static interface map.
+        bool isInterface = (td.Attributes & TypeAttributes.Interface) != 0;
+        if (isInterface && !UsesZeroCore())
             return null;
         var list = new List<string>();
         // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
@@ -3213,12 +3213,12 @@ sealed partial class Proof(World world, int nativeWidth)
             string name = mm.TypeName(th);
             // A struct that implements it is one too, boxed: not laid out
             // as the hierarchy's classes are.
-            // Unknown (a base or interface on the way has a name two
-            // assemblies read define): it may be one, so the set isn't known.
-            // Its own name may be one too (every assembly has the compiler's
-            // embedded attributes): it is looked at by its definition.
+            // An unresolved interface chain may hide an implementation.
+            // For a closed class only ambiguous names matter (see below).
+            // Look at each candidate by definition, since the compiler's
+            // embedded attributes can have the same names in many assemblies.
             bool? isA = IsA(mm, t, type);
-            if (isA is null && NamesTwice(mm, t))
+            if (isA is null && (isInterface || NamesTwice(mm, t)))
                 return null;
             if (IsValueType(mm, t))
             {
@@ -3243,6 +3243,15 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     const string Idic = "System.Runtime.InteropServices.IDynamicInterfaceCastable";
+
+    // Both runtimes ship a System.Private.CoreLib.dll, and --raw accepts
+    // either. Identify zerocore by its runtime types in Object's own module.
+    bool UsesZeroCore() =>
+        world.Types.GetValueOrDefault("System.Object") is { } core
+        && core.M.R.GetTypeDefinition(core.H).BaseType.IsNil && !ReferenceAssembly(core.M)
+        && world.Types.GetValueOrDefault("System.Runtime.Platform")?.M == core.M
+        && world.Types.GetValueOrDefault("Internal.Runtime.MethodTable")?.M == core.M
+        && !world.Types.ContainsKey(Idic);
 
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
@@ -3352,7 +3361,8 @@ sealed partial class Proof(World world, int nativeWidth)
         // that doesn't know `closed` but honours that (C# 11 on, VB) can't
         // call them; one a derived class could call without it opens it.
         // (Older compilers and IL are outside what is checked: README.)
-        if (m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
+        if ((td.Attributes & TypeAttributes.Interface) == 0
+            && m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.IsClosedTypeAttribute")
             && td.GetMethods().All(mh => m.R.GetMethodDefinition(mh) is var cd
                 && (m.R.GetString(cd.Name) != ".ctor"
                     || (cd.Attributes & MethodAttributes.MemberAccessMask) is not (MethodAttributes.Public or MethodAttributes.Family or MethodAttributes.FamORAssem)

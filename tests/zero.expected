@@ -1,0 +1,13 @@
+ok   StepThrough (nint 32): proved
+ok   StepThrough (nint 64): proved
+ok   MissesHidden (nint 32): fails, as it must: returns false at Dispatch::MissesHidden when s = StepB { }
+ok   MissesHidden (nint 64): fails, as it must: returns false at Dispatch::MissesHidden when s = StepB { }
+ok   MissesOverride (nint 32): fails, as it must: returns false at Dispatch::MissesOverride when s = StepC { }
+ok   MissesOverride (nint 64): fails, as it must: returns false at Dispatch::MissesOverride when s = StepC { }
+ok   OpenInterface (nint 32): skipped, as it must: a virtual call to IOpen::Step
+ok   OpenInterface (nint 64): skipped, as it must: a virtual call to IOpen::Step
+ok   OpenImplementation (nint 32): skipped, as it must: a virtual call to IExtensible::Step
+ok   OpenImplementation (nint 64): skipped, as it must: a virtual call to IExtensible::Step
+ok   BoxedImplementation (nint 32): skipped, as it must: a virtual call to IBoxed::Step
+ok   BoxedImplementation (nint 64): skipped, as it must: a virtual call to IBoxed::Step
+exit 0
