@@ -405,12 +405,56 @@ shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
 [F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
-Use Release builds. This version recognizes simple loops with the tests
-described above, including sequential loops. It skips unsupported shapes such as
-nested annotated loops, switches in the same method, and assignments to
-captured variables. Keep conditions and annotations read-only. Like the other
-`Prove` markers, their arguments can still be evaluated at runtime. Unannotated
-loops keep their existing unrolling limit.
+Use Release builds. The prover recognizes the tests described above in
+sequential and nested loops. It skips switches in the same method and
+assignments to captured variables. Keep conditions and annotations read-only.
+The arguments to `Prove` markers can still be evaluated at runtime.
+
+#### Nested loops (C# and F#)
+
+Give each loop its own invariant and decreasing measure. This example counts
+every cell in a rectangle for any nonnegative pair of `int` dimensions,
+including zero rows or columns. The 64-bit counters can hold the product.
+
+```csharp
+public static long CountCells(int rows, int cols)
+{
+    Contract.Requires(rows >= 0 && cols >= 0);
+    Contract.Ensures(Contract.Result<long>() == (long)rows * cols);
+    long count = 0;
+    for (long i = 0; i != rows; i++)
+    {
+        Prove.Invariant(0 <= i && i <= rows);
+        Prove.Invariant(count == i * cols);
+        Prove.Decreases(rows - i);
+        for (long j = 0; j != cols; j++)
+        {
+            Prove.Invariant(0 <= j && j <= cols);
+            Prove.Invariant(count == i * cols + j);
+            Prove.Decreases(cols - j);
+            count++;
+        }
+    }
+    return count;
+}
+```
+
+The outer invariant counts completed rows. The inner invariant adds the
+columns already visited in the current row. When the inner loop exits,
+`j == cols`, so incrementing `i` restores the outer invariant. Each loop
+proves termination separately.
+
+The [F# version](tests/fsharp/NestedLoops.fs) uses a `while` loop for rows
+and `downto` for columns. Its inner invariant counts `cols - j` visited
+columns. Both [C#](tests/csharp/NestedLoops.cs) and F# also prove a nested
+array update with `Contract.ForAll` at both levels.
+
+An outer loop must account for variables assigned by its inner loops. A
+write must satisfy every enclosing `Prove.Modifies` declaration. An inner
+`break` resumes the enclosing body, and a `return` leaves the method.
+Annotate every loop inside an annotated loop. An unannotated inner back
+edge causes the proof to be skipped. Fully unannotated loops retain their
+existing unrolling limit.
 
 #### Array frame conditions (C# and F#)
 
@@ -457,8 +501,8 @@ let loopOnly (a: int[]) =
 ```
 
 The frame is fixed on entry to the method or loop. Repeat the declaration to
-permit several segments on one or more arrays. A loop must respect both its
-own frame and its method's frame. Writes through aliases count, even if the
+permit several segments on one or more arrays. A loop must respect its own
+frame, any enclosing loop frames and its method's frame. Writes through aliases count, even if the
 code restores the original value. Local scalar updates and new allocations
 are allowed.
 

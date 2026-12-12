@@ -8548,7 +8548,11 @@ sealed partial class Proof(World world, int nativeWidth)
         string hints = _s.QuantifierHints();
         // The crossover is a performance heuristic. Small proofs such as
         // Sorted are much faster with the original bit-vector tactic.
-        string check = _s.Quantifiers.Count >= 10 ? "(check-sat)" : _s.CheckSat;
+        // Nested induction often relates two fresh sets of counters by
+        // equalities. Eliminate those before expanding bit-vector products.
+        string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
+            : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
+            : _s.CheckSat;
         string failure = null;
         var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
             : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);

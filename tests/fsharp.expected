@@ -48,6 +48,18 @@ ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its inv
 ok   AboveAbsoluteZero (nint 64): proved
 ok   .cctor (nint 64): proved
 ok   .cctor (nint 64): proved
+ok   countCells (nint 64): proved
+ok   clearPrefixes (nint 64): proved
+ok   innerStuck (nint 64): fails, as it must: loop measure does not decrease at NestedLoops::innerStuck IL_0055 when n = 2 (0x2), loop IL_0012 local 3 = 0 (under invariant), loop IL_0012 local 2 = 0 (under invariant), loop IL_0012 local 1 = 2 (under invariant), loop IL_003c local 3 = 2 (under invariant)
+ok   triangularRanges (nint 64): proved
+ok   threeDeep (nint 64): proved
+ok   innerBase (nint 64): fails, as it must: loop invariant fails on entry at NestedLoops::innerBase IL_0046 when n = 2 (0x2), loop IL_0012 local 2 = 0 (under invariant), loop IL_0012 local 1 = 1 (under invariant)
+ok   innerStep (nint 64): fails, as it must: loop invariant is not preserved at NestedLoops::innerStep IL_003d when n = 2 (0x2), loop IL_0012 local 3 = 0 (under invariant), loop IL_0012 local 2 = 0 (under invariant), loop IL_0012 local 1 = 1 (under invariant), loop IL_0039 local 3 = 1 (under invariant)
+ok   outerStuck (nint 64): fails, as it must: loop measure does not decrease at NestedLoops::outerStuck IL_002b when n = 2 (0x2), loop IL_0012 local 3 = 0 (under invariant), loop IL_0012 local 2 = 0 (under invariant), loop IL_0012 local 1 = 1 (under invariant), loop IL_0039 local 3 = 1 (under invariant)
+ok   forgetInnerWrites (nint 64): fails, as it must: returns false at NestedLoops::forgetInnerWrites when n = 1 (0x1), loop IL_0069 local 3 = 0 (under invariant), loop IL_0069 local 2 = 0 (under invariant), loop IL_0069 local 0 = true (under invariant), loop IL_0069 local 1 = 1 (under invariant)
+ok   outerFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at NestedLoops::outerFrame IL_008d when loop IL_0026 local 3 = 0 (under invariant), loop IL_0026 local 2 = 0 (under invariant), loop IL_0026 local 1 = 1 (under invariant), loop IL_0061 local 3 = 1 (under invariant), loop IL_0026 memory (under invariant), loop IL_0061 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   missingInnerMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   outerStep (nint 64): fails, as it must: loop invariant is not preserved at NestedLoops::outerStep IL_0022 when n = 1 (0x1), loop IL_006a local 2 = 0 (under invariant), loop IL_006a local 1 = 0 (under invariant), loop IL_006a local 0 = 0 (under invariant), loop IL_0062 local 1 = 1 (under invariant), loop IL_0062 local 2 = 1 (under invariant)
 ok   clearSegment (nint 64): proved
 ok   outsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::clearSegment)
 ok   loopOnly (nint 64): proved
