@@ -16,10 +16,10 @@ sealed partial class Proof
         bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key is ArrayFoldCall or ListFoldCall;
         if (types.Length != 2 || !fs && !LinqAggregate(c)) return false;
         string input = types[0], state = types[1];
-        if (!SumType(state) && state != "Boolean" && AccumulatorLayout(SlotOf(state)) == null)
+        Slot slot = SlotOf(state);
+        if (!SumType(state) && state != "Boolean" && !EnumState(slot) && AccumulatorLayout(slot) == null)
             throw new Unsupported("fold accumulator of type " + state);
         var last = PopNumber(st);
-        Slot slot = SlotOf(state);
         var seed = StoreTo(PopNumber(st), slot);
         var first = PopNumber(st);
         var (source, fn) = fs ? (last, first) : (first, last);
@@ -57,18 +57,7 @@ sealed partial class Proof
             return dies = true;
         }
         string signature = $"({state},{input}){state}";
-        DelegateV d = fn.Del;
-        if (fs && fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
-        {
-            // Both F# folds adapt an optimized two-argument closure.
-            // An unrelated overload named Invoke is not its implementation.
-            var md = invoke.M.R.GetMethodDefinition(invoke.H);
-            var owner = invoke.M.R.GetTypeDefinition(md.GetDeclaringType());
-            if (invoke.M.TypeName(owner.BaseType) == $"Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3<{state},{input},{state}>"
-                && (md.Attributes & (System.Reflection.MethodAttributes.Virtual | System.Reflection.MethodAttributes.NewSlot))
-                    == System.Reflection.MethodAttributes.Virtual)
-                d = new(fn, invoke);
-        }
+        DelegateV d = fs ? OptimizedFolder(fn, state, input) : fn.Del;
         if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn, slot))
             throw new Unsupported("fold requires a read-only accumulator function");
         st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
@@ -79,6 +68,24 @@ sealed partial class Proof
             return result;
         }));
         return true;
+    }
+
+    DelegateV OptimizedFolder(Val fn, string state, string input)
+    {
+        string signature = $"({state},{input}){state}";
+        DelegateV d = null;
+        if (fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
+        {
+            // Both F# folds adapt an optimized two-argument closure.
+            // An unrelated overload named Invoke is not its implementation.
+            var md = invoke.M.R.GetMethodDefinition(invoke.H);
+            var owner = invoke.M.R.GetTypeDefinition(md.GetDeclaringType());
+            if (invoke.M.TypeName(owner.BaseType) == $"Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3<{state},{input},{state}>"
+                && (md.Attributes & (System.Reflection.MethodAttributes.Virtual | System.Reflection.MethodAttributes.NewSlot))
+                    == System.Reflection.MethodAttributes.Virtual)
+                d = new(fn, invoke);
+        }
+        return d;
     }
 
     // A filter retains the source indices. Only selected elements can
@@ -142,6 +149,7 @@ sealed partial class Proof
 
     List<Func<Val, Val, Cond>> ScalarFacts(Slot slot, Val seed)
     {
+        if (EnumState(slot)) return EnumFacts(slot, seed);
         Val zero = ZeroScalar(slot);
         Cond Le(Val x, Val y) => slot.Number == NumberKind.Decimal
             ? _s.Name($"(<= {x} {y})") : _s.Compare("bvsle", x, y);

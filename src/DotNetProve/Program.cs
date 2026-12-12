@@ -751,7 +751,9 @@ sealed class World
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
-    // A compiler delegate cache must have exactly one initialization site.
+    // Multiple writes disqualify a delegate cache unless every site
+    // constructs the same static method group.
+    public readonly Dictionary<string, List<(Module M, int Body, int Load, int Store)>> MethodGroupSites = new();
     public readonly HashSet<string> ReassignedStatics = new();
 
     // The methods of each module that some module read makes into
@@ -848,9 +850,15 @@ sealed class World
                 // are its initial values (Proof.Statics), not a change.
                 bool cctor = m.R.GetString(md0.Name) == ".cctor";
                 string own = m.TypeName(md0.GetDeclaringType()) + "::";
-                foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                foreach (var (field, load, store) in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                     {
+                        if (field.Contains("/<>O::<", StringComparison.Ordinal))
+                        {
+                            if (!MethodGroupSites.TryGetValue(field, out var sites))
+                                MethodGroupSites[field] = sites = new();
+                            sites.Add((m, body0, load, store));
+                        }
                         if (!StoredStatics.Add(field))
                             ReassignedStatics.Add(field);
                     }
@@ -1995,8 +2003,8 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false) : null;
-        var scans = code is null ? null : PredicateScans(f, code);
+        var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
+        var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
         var listFolds = code is null ? null : ListFoldLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
@@ -4026,22 +4034,33 @@ sealed partial class Proof(World world, int nativeWidth)
     // The static fields a method may store to: by stsfld, or through their
     // address (ldsflda), unless the next instruction only reads through it
     // (ldind, ldobj, Volatile.Read). "Type::field", as FieldName gives it.
-    public static List<string> StoredStatics(Module m, BlobReader il)
+    public static List<(string Field, int Load, int Store)> StoredStatics(Module m, BlobReader il)
     {
-        var found = new List<string>();
+        // Remember the preceding ldsfld so cache validation can compare
+        // initializer bytes starting at a known instruction boundary.
+        var found = new List<(string, int, int)>();
+        int load = -1;
         while (il.RemainingBytes > 0)
         {
             int op = il.ReadByte();
             if (op == 0xFE)
                 op = 0xFE00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code == ILOpCode.Stsfld)
-                found.Add(FieldName(m, il.ReadInt32()));
+            if (code == ILOpCode.Ldsfld)
+            {
+                load = il.Offset - 1;
+                il.ReadInt32();
+            }
+            else if (code == ILOpCode.Stsfld)
+            {
+                int store = il.Offset - 1;
+                found.Add((FieldName(m, il.ReadInt32()), load, store));
+            }
             else if (code == ILOpCode.Ldsflda)
             {
                 string field = FieldName(m, il.ReadInt32());
                 if (!OnlyReads(m, il))
-                    found.Add(field);
+                    found.Add((field, -1, -1));
             }
             else if (code == ILOpCode.Switch)
             {
@@ -7240,7 +7259,7 @@ sealed partial class Proof(World world, int nativeWidth)
             return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'p') { Type = type };
-        if (ClosureModelled(type))
+        if (ClosureModelled(type) || EnumFolderType(type))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
             return new(0, 0, false, 't', 2);
@@ -9016,7 +9035,8 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
-        if (CollectionFold(callee, methodArgs, st, f, pc, out dies)
+        if (EnumFolderCall(callee, typeArgs, st, f, pc, out dies)
+            || CollectionFold(callee, methodArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (f.Allocations != AllocationScope.None && IsNativeAlloc(callee))

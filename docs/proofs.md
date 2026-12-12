@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Record accumulators](#record-accumulators) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Record accumulators](#record-accumulators) · [Order state machines](#order-state-machines) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -312,9 +312,10 @@ and rechecks the others with the weaker assumptions. It also checks
 operations such as division and checked addition at each possible step,
 even when the caller discards the final value.
 
-Use an array of numbers or records and a read-only function. The accumulator
-can be an `int`, `long`, `decimal`, `bool` or a [record](#record-accumulators). Put assumptions before the fold. The
-supported LINQ overload takes a seed and a two-argument function. F#
+Use an array of numbers, enums or records and a read-only function. The
+accumulator can be an `int`, `long`, `decimal`, `bool`, [CLR enum](#order-state-machines)
+or [record](#record-accumulators). Put assumptions before the fold.
+The supported LINQ overload takes a seed and a two-argument function. F#
 can emit either a call or an optimized loop. Other loop shapes use
 ordinary bounded execution. If the inferred bounds allow a failure that
 might be unreachable, the prover reports a skip. For a custom invariant,
@@ -408,7 +409,7 @@ payments, the equation fails the step check. If a counter starts at one,
 the equation already fails at the seed. Neither case establishes the claim.
 
 The same rules apply to arrays. Use flat structs or sealed records with
-`int`, `long`, `bool` or `decimal` fields. Build a new value from the old fields
+`int`, `long`, `bool`, `decimal` or CLR enum fields. Build a new value from the old fields
 or use a record update in F# or a C# record struct. A reference seed should
 be a fresh, non-null object. Constructors in the step may copy arguments
 into fields. Object identity, mutation through aliases, nested records
@@ -417,6 +418,74 @@ and types with object invariants are outside this model.
 See the [C#](../tests/csharp/RecordFolds.cs) and [F#](../tests/fsharp/RecordFolds.fs)
 tests for decimal receipts, a running total with a count, and incorrect
 classifications.
+
+## Order state machines
+
+Can an order ship without a payment? Start with a pure function that takes
+the current status and one command. The [C# example](../tests/csharp/OrderStates.cs)
+and [F# example](../tests/fsharp/OrderStates.fs) use these rules.
+
+| Current status | Command | Next status |
+| --- | --- | --- |
+| Pending | Pay | Paid |
+| Pending | Cancel | Cancelled |
+| Paid | Ship | Shipped |
+| Paid | Refund | Refunded |
+
+Every other combination leaves the status unchanged. A single call can
+establish that only a paid order can enter `Shipped`. To check a whole
+history, fold the same function over the commands. For instance, can any
+sequence of commands revive a cancelled order?
+
+```csharp
+[Prove]
+static bool CancelledStaysCancelled(Command[] commands)
+{
+    Prove.Assume(commands != null);
+    return commands.Aggregate(Status.Cancelled, Apply) == Status.Cancelled;
+}
+```
+
+```fsharp
+[<Prove>]
+let cancelledStaysCancelled (commands: Command[]) =
+    Array.fold apply Status.Cancelled commands = Status.Cancelled
+```
+
+Both proofs cover arbitrary lengths, including an empty history. The list
+examples use `All` or `List.forall` to exclude `Pay` from the input. Starting
+at `Pending`, the only possible final states are then `Pending` and
+`Cancelled`.
+
+To check the payment rule **without restricting the input**, carry a flag
+alongside the status. Start with `PaymentSeen` false and set it on every
+`Pay` command. Here is the F# version.
+
+```fsharp
+type History = { State: Status; PaymentSeen: bool }
+
+[<Prove>]
+let shipmentRequiresPayment (commands: Command[]) =
+    let result =
+        commands |> Array.fold (fun h c ->
+            { State = apply h.State c; PaymentSeen = h.PaymentSeen || c = Command.Pay }
+        ) { State = Status.Pending; PaymentSeen = false }
+    result.State <> Status.Shipped || result.PaymentSeen
+```
+
+The prover checks which state and flag combinations can be ruled out at
+the seed and after each step. Here both `Paid` and `Shipped` require
+`PaymentSeen`. If the update forgets to set the flag, the proof becomes
+inconclusive. The rule gives no guarantee that an order eventually ships.
+For example, `[Pay, Ship]` ends at `Shipped` while `[Ship, Pay]` ends at `Paid`.
+
+Use CLR enums in both languages and a read-only folder. The transition
+can be a static function of two enums returning the state enum. The
+prover considers the declared values as candidates and checks each
+invariant by induction. An unnamed value such as `(Status)99` can still
+be a seed or a result. If the surviving invariants are too weak, the
+prover reports an inconclusive fold. A short concrete history can give
+a replayable counterexample.
 
 ## Loop invariants and termination
 

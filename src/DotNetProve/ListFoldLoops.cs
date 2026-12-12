@@ -3,7 +3,7 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps);
+    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps, bool Assumes);
 
     // fsc can inline List.fold. Match the initial tail read as well as the
     // back edge so an unrelated or stale tail cannot determine the length.
@@ -47,7 +47,7 @@ sealed partial class Proof
             if (start >= loop.Count - 7) continue;
             var body = loop.GetRange(start, loop.Count - 7 - start);
             var temps = new List<int>();
-            bool allowed = true;
+            bool allowed = true, assumes = false;
             for (int j = 0; j < body.Count; j++)
             {
                 var x = body[j];
@@ -58,11 +58,11 @@ sealed partial class Proof
                     if (t == total || !ArrayTemporary(f, code, body, j)) allowed = false;
                     temps.Add(t);
                 }
-                else if (!ReadsTemporary(body, j, temps) && !FoldExpression(f.Method.M, x, slot) || x.Code.IsBranch() && x.Target > loop[^7].Pc)
+                else if (!ReadsTemporary(body, j, temps) && !FoldLoopExpression(f.Method.M, x, slot, loop[^7].Pc, ref assumes))
                     allowed = false;
             }
             if (allowed)
-                (loops ??= new())[loop[0].Pc] = new(cursor, tail, total, body[0].Pc, loop[^7].Pc, back.End, head, temps.ToArray());
+                (loops ??= new())[loop[0].Pc] = new(cursor, tail, total, body[0].Pc, loop[^7].Pc, back.End, head, temps.ToArray(), assumes);
         }
         return loops;
     }
@@ -72,6 +72,7 @@ sealed partial class Proof
         Val source = st.Locals[loop.Cursor];
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls Microsoft.FSharp.Collections.ListModule::Fold on null", f, st.Pc);
         if (st.Path.K == false) return;
+        if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
         ListV items = source.List ?? throw new Unsupported("fold on an unknown F# list");
         Slot slot = f.LocalSlots[loop.Total];
         st.Locals[loop.Total] = FoldItems(st, items, slot, st.Locals[loop.Total], (acc, value, path) =>

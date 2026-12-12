@@ -12,6 +12,7 @@ sealed partial class Proof
 
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
     {
+        public int[] SwitchTargets { get; init; }
         public int Argument => Code switch
         {
             >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3 => Code - ILOpCode.Ldarg_0,
@@ -48,7 +49,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    List<Instruction> Instructions(Frame f, bool annotated)
+    List<Instruction> Instructions(Frame f, bool annotated, bool forwardSwitches = false)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -58,6 +59,21 @@ sealed partial class Proof
             int at = il.Offset, op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
+            if (code == ILOpCode.Switch && forwardSwitches)
+            {
+                int count = il.ReadInt32();
+                if (count < 0 || count > il.RemainingBytes / 4) return null;
+                int end = il.Offset + 4 * count;
+                var targets = new int[count];
+                for (int k = 0; k < count; k++)
+                {
+                    int delta = il.ReadInt32();
+                    if (delta < 0 || delta >= il.Length - end) return null;
+                    targets[k] = end + delta;
+                }
+                ins.Add(new(at, end, code, count, null, -1) { SwitchTargets = targets });
+                continue;
+            }
             if (code == ILOpCode.Switch)
                 return annotated ? throw new Unsupported("a switch in a method with loop invariants") : null;
             int operand = OperandSize(code) switch

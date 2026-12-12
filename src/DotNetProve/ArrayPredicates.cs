@@ -14,38 +14,68 @@ sealed partial class Proof
 
     static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c);
 
-    // Roslyn caches a non-capturing lambda. Its sole store constructs the
-    // same delegate on the same singleton every time. Recognize the entire
+    // Roslyn can reuse one cache field at several call sites. Require
+    // byte-identical initializers in the same module (same tokens), with
+    // no jump into the middle and no writes through the field's address.
+    bool SameMethodGroup(string name, Module m, int pc, int end, int body)
+    {
+        var source = m.Pe.GetMethodBody(body).GetILReader();
+        source.Offset = pc;
+        var bytes = source.ReadBytes(end - pc);
+        foreach (var (owner, at, load, store) in world.MethodGroupSites[name])
+        {
+            if (owner != m || load < 0 || store + 5 - load != bytes.Length) return false;
+            var il = m.Pe.GetMethodBody(at).GetILReader();
+            if (BranchTargets(il).Any(t => t > load && t < load + bytes.Length)) return false;
+            il.Offset = load;
+            if (!il.ReadBytes(bytes.Length).SequenceEqual(bytes)) return false;
+        }
+        return true;
+    }
+
+    // Roslyn caches a non-capturing lambda or a static method group.
+    // Every store must use a fixed target. Recognize the entire
     // initializer, including the use, without allowing general static writes.
     bool CachedLinqDelegate(MethodRef method, int pc, int token, ref BlobReader rest, out Val predicate)
     {
         predicate = null;
         Module m = method.M;
         string name = FieldName(m, token);
-        if (!name.Contains("/<>c::<>9__", StringComparison.Ordinal) || world.ReassignedStatics.Contains(name)
+        bool group = name.Contains("/<>O::<", StringComparison.Ordinal);
+        if ((!group && (!name.Contains("/<>c::<>9__", StringComparison.Ordinal) || world.ReassignedStatics.Contains(name)))
             || MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.FieldDefinition } h
             || SettableOutside(m, m.R.GetFieldDefinition((FieldDefinitionHandle)h)))
             return false;
         var r = rest;
-        if (r.RemainingBytes < 32 || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Brtrue_s
-            || r.ReadSByte() != 23 || r.ReadByte() != (byte)ILOpCode.Pop || r.ReadByte() != (byte)ILOpCode.Ldsfld)
+        int skip = group ? 19 : 23;
+        if (r.RemainingBytes < skip + 8 || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Brtrue_s
+            || r.ReadSByte() != skip || r.ReadByte() != (byte)ILOpCode.Pop
+            || r.ReadByte() != (byte)(group ? ILOpCode.Ldnull : ILOpCode.Ldsfld))
             return false;
-        int singleton = r.ReadInt32();
-        if (FieldName(m, singleton) != FieldOwner(name) + "::<>9" || r.ReadByte() != 0xfe || r.ReadByte() != 6)
+        int singleton = group ? 0 : r.ReadInt32();
+        if ((!group && FieldName(m, singleton) != FieldOwner(name) + "::<>9") || r.ReadByte() != 0xfe || r.ReadByte() != 6)
             return false;
         var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
-        if (fn.Def is null || !fn.HasThis || DeclaringType(fn.Def) != FieldOwner(name)
+        if (fn.Def is null || fn.HasThis == group || !group && DeclaringType(fn.Def) != FieldOwner(name)
+            || group && (fn.TypeArgs.Length != 0 || fn.MethodArgs.Length != 0)
             || r.ReadByte() != (byte)ILOpCode.Newobj || !IsDelegateCtor(world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32())).Key, strict: true)
             || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Stsfld || r.ReadInt32() != token)
             return false;
         int end = r.Offset;
+        int body = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
         if (r.ReadByte() != (byte)ILOpCode.Call || !UsesLinqDelegate(world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32())))
-            || BranchTargets(m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader()).Any(at => at > pc && at < end))
+            || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
+            || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))
             return false;
-        StaticField(m, singleton, out string field);
         var th = m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType();
-        if (!Statics(m, th).TryGetValue(field, out var target) || target.Ref is null || Statics(m, th).ContainsKey(name))
-            return false;
+        var statics = Statics(m, th);
+        if (statics == null || statics.ContainsKey(name)) return false;
+        Val target = null;
+        if (!group)
+        {
+            StaticField(m, singleton, out string field);
+            if (!statics.TryGetValue(field, out target) || target.Ref is null) return false;
+        }
         predicate = new("delegate", 0, null, Del: new(target, fn.Def));
         rest.Offset = end;
         return true;

@@ -111,7 +111,8 @@ sealed partial class Proof
         // A branch can skip a temporary only if it skips all of its
         // uses. The surrounding recognizer requires forward jumps.
         int lastUse = body.Last(x => x.Local == t).Pc;
-        if (body.Take(j).Any(x => x.Code.IsBranch() && x.Target > body[j].Pc && x.Target <= lastUse))
+        bool Bypasses(int target) => target > body[j].Pc && target <= lastUse;
+        if (body.Take(j).Any(x => Bypasses(x.Target) || x.SwitchTargets?.Any(Bypasses) == true))
             return false;
         if (f.LocalRegion[t] < 0) return true;
         return IsStruct(slot) && !code.Any(x => x.Local == t && (x.Pc < body[0].Pc || x.Pc > body[^1].Pc));

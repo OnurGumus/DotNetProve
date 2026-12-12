@@ -49,8 +49,9 @@ The prover skips reference comparisons and separation checks when this could mat
 Numeric arrays and [arrays of records](proofs.md#invoice-lines-as-records) support [element predicates](proofs.md#array-predicates),
 [integer and decimal sums](proofs.md#invoice-totals) and
 [seeded folds](proofs.md#folds-over-arrays) in C# and F#. Decimal sums
-require a proven length of at most eight. Folds can prove inductive
-bounds on a scalar accumulator for arrays of any length.
+require a proven length of at most eight. For arrays of any length, folds
+can prove bounds on numeric accumulators and [state transitions](proofs.md#order-state-machines)
+over enum commands.
 
 Object invariants can use an array's length. Reading its elements in an invariant is unsupported
 because another reference can change them without calling a method on the owner.
@@ -96,7 +97,10 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
 
 Seeded folds over arrays and lists can carry a [record accumulator](proofs.md#record-accumulators).
 The prover checks field bounds and whether two initially zero counters of the
-same width add up to the number of items processed.
+same width add up to the number of items processed. An accumulator can also
+be a CLR enum or contain one. For [order state machines](proofs.md#order-state-machines),
+the prover can relate an enum state to a Boolean field tracking a past event.
+Unnamed enum values remain possible unless the proof rules them out.
 
 For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
 empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
@@ -105,8 +109,8 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
-- [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral elements
-  and a read-only folder. The model assumes ordinary `List<T>` enumeration.
+- [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral or enum
+  elements and a read-only folder. The model assumes ordinary `List<T>` enumeration.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the
   prover may miss a match or report a later one.

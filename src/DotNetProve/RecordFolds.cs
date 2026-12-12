@@ -5,7 +5,7 @@ using System.Reflection.Metadata.Ecma335;
 sealed partial class Proof
 {
     bool ScalarAccumulator(Slot slot) => slot == ScalarSlot("Int32") || slot == ScalarSlot("Int64")
-        || slot == ScalarSlot("Decimal") || slot.Type == "Boolean";
+        || slot == ScalarSlot("Decimal") || slot.Type == "Boolean" || EnumState(slot);
 
     // Structs already travel as packed bits. A sealed reference record
     // uses the same field snapshot as a record read from an array.
@@ -21,11 +21,33 @@ sealed partial class Proof
         return layout;
     }
 
-    // Only extend the read-only expression language by construction of the
-    // accumulator itself. Check the complete constructor body, then use the
-    // ordinary interpreter to execute it (including allocation checks).
+    // An optimized F# update may contain a switch or an invocation of
+    // the adapted folder. Reject an inlined assumption when reaching
+    // the fold, even if it would discard the illegal transition.
+    bool FoldLoopExpression(Module m, Instruction x, Slot slot, int end, ref bool assumes)
+    {
+        if (x.SwitchTargets is { } targets)
+            return EnumState(slot) && targets.All(t => t <= end);
+        if (x.Target > end) return false;
+        if (EnumState(slot) && x.Code is ILOpCode.Call or ILOpCode.Callvirt)
+        {
+            var method = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+            if (method.Key == "Prove::Assume(Boolean)Void")
+            {
+                assumes = true;
+                return true;
+            }
+            if (FolderInvoke(method)) return EnumFolderTypes(method.TypeArgs) && method.TypeArgs[0] == slot.Type;
+        }
+        return FoldExpression(m, x, slot);
+    }
+
+    // In addition to read-only transitions, allow construction of the
+    // accumulator itself. Check the complete constructor body, then use
+    // the ordinary interpreter to execute it (including allocation checks).
     bool FoldExpression(Module m, Instruction x, Slot slot)
     {
+        if (x.Code == ILOpCode.Call && Transition(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)))) return true;
         if (SumExpression(m, x)) return true;
         if (x.Code != ILOpCode.Newobj || slot.Type == null) return false;
         var c = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
@@ -84,6 +106,8 @@ sealed partial class Proof
         var layout = AccumulatorLayout(slot) ?? throw new Unsupported("fold accumulator of type " + slot.Type);
         var facts = new List<Func<Val, Val, Cond>>();
         var counters = new List<Func<Val, Val>>();
+        var states = new List<(Slot Slot, Func<Val, Val> Get)>();
+        var flags = new List<Func<Val, Val>>();
         foreach (var (_, offset, field) in layout.Fields)
         {
             var cache = new Dictionary<string, Val>();
@@ -96,6 +120,8 @@ sealed partial class Proof
                 return cache[data.Smt] = ReadScalar(packed, field);
             }
             Val initial = Get(seed);
+            if (EnumState(field)) states.Add((field, Get));
+            if (field.Type == "Boolean") flags.Add(Get);
             // Packed seeds lose literal constants. Establish zero at entry
             // before proposing any count or total bounds for this field.
             if (field == ScalarSlot("Int32") || field == ScalarSlot("Int64"))
@@ -109,6 +135,19 @@ sealed partial class Proof
             foreach (var candidate in ScalarFacts(field, initial))
                 facts.Add((state, k) => candidate(Get(state), k));
         }
+        // A flag can record an event that must precede a state, e.g.
+        // shipped implies payment seen. A pair already present at the
+        // seed cannot be excluded. Check every exclusion on the step.
+        foreach (var (type, state) in states)
+            foreach (Val value in StateValues(type))
+                foreach (var flag in flags)
+                    foreach (bool set in new[] { false, true })
+                    {
+                        Cond Pair(Val x) => _s.And(_s.Compare("=", state(x), value),
+                            set ? _s.NonZero(flag(x)) : _s.Not(_s.NonZero(flag(x))));
+                        Cond initial = Pair(seed);
+                        facts.Add((x, _) => _s.Or(initial, _s.Not(Pair(x))));
+                    }
         // Two initially zero fields may classify each item into one of
         // two buckets. Verify the equation by induction, just like bounds.
         for (int i = 0; i < counters.Count; i++)

@@ -595,6 +595,21 @@ ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor o
 ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
 ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
 ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
+ok   OnlyPaidShips (nint 64): proved
+ok   CancelledStaysCancelled (nint 64): proved
+ok   CannotShipWithoutPayment (nint 64): proved
+ok   TerminalState (nint 64): proved
+ok   ShipmentRequiresPayment (nint 64): proved
+ok   ForgotPayment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::ForgotPayment
+ok   PaidThenShip (nint 64): proved
+ok   RefundThenShip (nint 64): proved
+ok   PaymentAlwaysShips (nint 64): fails, as it must: returns false at OrderStates::PaymentAlwaysShips
+ok   CannotReachShipment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::CannotReachShipment
+ok   UnnamedResult (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::UnnamedResult
+ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::UnnamedSeed
+ok   SparseStates (nint 64): proved
+ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   InlineCommands (nint 64): proved
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

@@ -7,7 +7,7 @@ sealed partial class Proof
     // forward loop. Specialize a checked sum only if its projection does
     // not depend on the running total. Otherwise execute the whole update.
     sealed record ReductionLoop(int Index, int Total, Instruction Source, int Start, int Store, int Exit,
-        int[] Temps, int Projection, int Add);
+        int[] Temps, int Projection, int Add, bool Assumes);
 
     Dictionary<int, ReductionLoop> ReductionLoops(Frame f, List<Instruction> code)
     {
@@ -32,7 +32,7 @@ sealed partial class Proof
                 continue;
             var body = loop.GetRange(0, loop.Count - 9);
             var last = body[^1];
-            bool sum = ScalarAccumulator(slot) && body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
+            bool sum = ScalarAccumulator(slot) && !EnumState(slot) && body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
                 && (slot.Number == NumberKind.Decimal
                     ? last.Code == ILOpCode.Call && SumExpression(f.Method.M, last)
                         && world.Resolve(f.Method.M, MetadataTokens.EntityHandle(last.Operand)).Key
@@ -44,7 +44,7 @@ sealed partial class Proof
             // Each assignment must dominate every use, with no
             // dependence on its previous iteration.
             var temps = new List<int>();
-            bool allowed = true, element = false;
+            bool allowed = true, assumes = false, element = false;
             for (int j = 0; j < body.Count; j++)
             {
                 var x = body[j];
@@ -64,12 +64,12 @@ sealed partial class Proof
                         allowed = false;
                     temps.Add(t);
                 }
-                else if (!ReadsTemporary(body, j, temps) && !FoldExpression(f.Method.M, x, slot) || x.Code.IsBranch() && x.Target > loop[^9].Pc)
+                else if (!ReadsTemporary(body, j, temps) && !FoldLoopExpression(f.Method.M, x, slot, loop[^9].Pc, ref assumes))
                     allowed = false;
             }
             if (!allowed || !sum && !element) continue;
             (loops ??= new())[loop[^4].Pc] = new(index, total, source, body[0].Pc, loop[^9].Pc, back.End,
-                temps.ToArray(), sum ? body[1].Pc : -1, last.Pc);
+                temps.ToArray(), sum ? body[1].Pc : -1, last.Pc, assumes);
         }
         return loops;
     }
@@ -83,6 +83,7 @@ sealed partial class Proof
         if (WholeArray(source) is null) return false;
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads the length of null", f, load.Pc);
         if (st.Path.K == false) return true;
+        if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
         var length = source.Span.Length;
         Slot slot = f.LocalSlots[loop.Total];
         bool sum = loop.Projection >= 0 && (initial.Number == NumberKind.Decimal || initial.K == 0);
