@@ -338,6 +338,13 @@ public static class StringReview16
         x.Note = t;
         return x.Note == t;
     }
+    // The same for a Concat that may overflow (proved falsely before).
+    [ProveFails("makes a string longer than .NET allows")] static bool ConcatStoreEq(NoteBox x, string s, string r)
+    {
+        string t = s + r;
+        x.Note = t;
+        return x.Note == t;
+    }
     // A made string stored is the one read back, by reference too.
     [Prove] static bool StoredMadeSame(NoteBox x, string s)
     {

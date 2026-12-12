@@ -250,6 +250,7 @@ ok   EmptySubstring (nint 64): proved
 ok   LongLiteralOrNull (nint 64): proved
 ok   NullJoinStore (nint 64): fails, as it must: returns false at StringReview16::NullJoinStore when b = { Note = null }, s = "" (0 chars)
 ok   SubStoreEq (nint 64): fails, as it must: takes a substring out of range at StringReview16::SubStoreEq IL_0002 when x = { Note = null }, s = "" (0 chars)
+ok   ConcatStoreEq (nint 64): fails, as it must: makes a string longer than .NET allows at StringReview16::ConcatStoreEq IL_0002 when x = { Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars), r = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870896 chars)
 ok   StoredMadeSame (nint 64): proved
 ok   StoredMadeSubstring (nint 64): proved
 ok   Abs (nint 64): proved
