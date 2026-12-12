@@ -826,6 +826,7 @@ ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::Pay
 ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   InitiallyValid (nint 64): proved
 ok   ReturnAlias (nint 64): fails, as it must: the FieldMeter it returns breaks its invariant (IL_000c) at FieldMeter/Rack::ReturnAlias when this = { _left = FieldMeter#1, _right = FieldMeter#1 }, FieldMeter#1 = { _level = 0 }
 ok   RepairAndReturn (nint 64): proved
