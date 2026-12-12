@@ -10,12 +10,10 @@ sealed partial class Proof
     sealed record Scan(int Start, int Success, int Failure, int Index, int Found = -1,
         Instruction Array = null, int Exit = -1, int Temporary = -1);
 
-    Dictionary<int, Scan> PredicateScans(Frame f)
+    Dictionary<int, Scan> PredicateScans(Frame f, List<Instruction> code)
     {
-        if (Instructions(f, annotated: false) is not { } code)
-            return null;
         Dictionary<int, Scan> scans = null;
-        foreach (var back in code.Where(x => x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s && x.Target < x.Pc))
+        foreach (var back in code.Where(x => (x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s) && x.Target < x.Pc))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
             // The compiler can put the test before or after the body.

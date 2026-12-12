@@ -37,15 +37,22 @@ sealed partial class Proof
         return ShowDecimal((v >> 127 == 0 ? 1 : -1) * (v & MaxCoefficient) * BigInteger.Pow(10, power));
     }
 
-    // Avoid a costly Int -> bytes -> Int proof for an immediate read.
-    // Each memory update gets a distinct version, even through aliases.
-    readonly Dictionary<(string Version, string Offset), Val> _storedDecimals = new();
+    // Avoid an Int -> bytes -> Int round trip when summing stored amounts.
+    // Each write gets a distinct version, even through aliases. Follow only
+    // full decimal stores at known disjoint addresses.
+    readonly Dictionary<string, (string Previous, Val Offset, Val Value)> _storedDecimals = new();
 
     Val LoadScalar(ImmutableDictionary<int, string> memory, RefV at, Slot slot)
     {
-        if (slot.Number == NumberKind.Decimal && memory.TryGetValue(at.Mem, out string version)
-            && _storedDecimals.TryGetValue((version, at.Offset.Smt), out Val stored))
-            return stored;
+        if (slot.Number == NumberKind.Decimal && _inInvariant == 0 && memory.TryGetValue(at.Mem, out string version))
+            while (_storedDecimals.TryGetValue(version, out var store))
+            {
+                if (store.Offset.Smt == at.Offset.Smt) return store.Value;
+                if (store.Offset.K is not ulong a || at.Offset.K is not ulong b
+                    || unchecked(a - b) < 16 || unchecked(b - a) < 16)
+                    break;
+                version = store.Previous;
+            }
         return ReadScalar(LoadMem(memory, at, slot.Bits / 8), slot);
     }
 

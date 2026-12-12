@@ -1015,10 +1015,11 @@ sealed class Smt
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<string> WitnessIndices = new();
+    public readonly List<string> SumIndices = new();
     public string QuantifierHints()
     {
         var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Distinct().ToList();
+            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -1841,7 +1842,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var scans = m.IsFSharp && loops is null ? PredicateScans(f) : null;
+        var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false) : null;
+        var scans = code is null ? null : PredicateScans(f, code);
+        var sums = code is null ? null : SumLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
         if (ownFrame)
             _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
@@ -1921,6 +1924,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 return;
             }
             if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
+                return;
+            if (sums is not null && sums.TryGetValue(pc, out var sum) && RunSum(sum, f, st, Add))
                 return;
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
@@ -5170,7 +5175,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 else if (code == ILOpCode.Ldsfld)
                 {
                     int token = il.ReadInt32();
-                    CachedPredicate(method, start, token, ref il, out _);
+                    CachedLinqDelegate(method, start, token, ref il, out _);
                 }
                 else if (code == ILOpCode.Stfld)
                     closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
@@ -6012,9 +6017,12 @@ sealed partial class Proof(World world, int nativeWidth)
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
+    static Val[] DelegateArgs(DelegateV d, Val value) => d.Target is { } t
+        ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+
     Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
     {
-        Val[] args = d.Target is { } t ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, value] : [value];
+        Val[] args = DelegateArgs(d, value);
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         return PredicateResult(Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, allocations: outer.AllocationsAt(st.Pc)));
     }
@@ -6507,7 +6515,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (count is not null)
             _counts[(region, next)] = count;
         if (v.Number == NumberKind.Decimal && bytes == 16)
-            _storedDecimals[(next, offset.Smt)] = v;
+            _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
     }
 
@@ -6581,7 +6589,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path)
+    string Answer(Cond path, int limitMs = 60000)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -6590,7 +6598,7 @@ sealed partial class Proof(World world, int nativeWidth)
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
         try
         {
-            File.WriteAllText(tmp, $"(set-option :timeout {seconds * 1000})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
+            File.WriteAllText(tmp, $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}(assert {path.Smt})\n{_s.CheckSat}\n");
             var psi = new ProcessStartInfo(_z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
             var errors = p.StandardError.ReadToEndAsync();
@@ -7135,6 +7143,17 @@ sealed partial class Proof(World world, int nativeWidth)
         return (_s.Resize(a, w, true), _s.Resize(b, w, true));
     }
 
+    Val CheckedArithmetic(string kind, Val a, Val b, bool signed, State st, Frame f, int pc)
+    {
+        // Exact result in twice the width, then: does it fit?
+        int w = a.Width;
+        Val wa = _s.Resize(a, 2 * w, signed), wb = _s.Resize(b, 2 * w, signed);
+        Val exact = _s.Binary("bv" + kind, wa, wb);
+        Val res = _s.Resize(exact, w, false);
+        Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
+        return res;
+    }
+
     void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets)
     {
         MethodRef method = f.Method;
@@ -7653,7 +7672,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
-                if (CachedPredicate(method, pc, token, ref r, out Val predicate))
+                if (CachedLinqDelegate(method, pc, token, ref r, out Val predicate))
                 {
                     // The initializer constructs a delegate on the first call.
                     if (Allocates(st, "new cached delegate", f, pc)) return;
@@ -7885,13 +7904,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 (a, b) = Same(a, b);
                 bool signed = code is ILOpCode.Add_ovf or ILOpCode.Sub_ovf or ILOpCode.Mul_ovf;
                 string kind = code.ToString().StartsWith("Add") ? "add" : code.ToString().StartsWith("Sub") ? "sub" : "mul";
-                // Exact result in twice the width, then: does it fit?
-                int w = a.Width;
-                Val wa = _s.Resize(a, 2 * w, signed), wb = _s.Resize(b, 2 * w, signed);
-                Val exact = _s.Binary("bv" + kind, wa, wb);
-                Val res = _s.Resize(exact, w, false);
-                Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", method, pc);
-                Push(res); Next(); return;
+                Push(CheckedArithmetic(kind, a, b, signed, st, f, pc)); Next(); return;
             }
             case ILOpCode.Conv_r4: Push(ToFloat(Pop(), 32)); Next(); return;
             case ILOpCode.Conv_r8: Push(ToFloat(Pop(), 64)); Next(); return;
@@ -8812,7 +8825,8 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
             return true;
-        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies))
+        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
+            || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
@@ -9354,23 +9368,23 @@ sealed partial class Proof(World world, int nativeWidth)
             : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
             : _s.CheckSat;
         string failure = null;
+        string definitions = _s.Defs.ToString();
         var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
-            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
+            : Ask(z3, definitions + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
         if (failure is not null)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
         {
             // A sat whose question reaches no quantifier's Boolean is the real
             // question's: kept. Only the others are asked again.
-            var reaches = QuantifierReach();
+            var reaches = QuestionReach(definitions, _s.Quantifiers.Select(x => x.Name));
             var again = answers.Where(a => a.Value.Answer != "unsat"
                 && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
-                string real = _s.Defs.ToString();
                 foreach (var x in _s.Quantifiers)
-                    real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
-                var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
+                    definitions = definitions.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                var second = Ask(z3, definitions + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
                 // Round 2's answer is the one for these: round 1's sat may be
@@ -9382,6 +9396,9 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         var problems = new List<string>();
         bool sat = false;
+        string uncertainSum = null;
+        var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(definitions, _sumTotals.Concat(_s.SumIndices)) : null;
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
         {
             var o = _obligations[index];
@@ -9390,6 +9407,13 @@ sealed partial class Proof(World world, int nativeWidth)
             bool underInvariant = false;
             if (answer == "sat")
             {
+                // A sum interval can contain values no concrete array
+                // produces. Never present one as a counterexample.
+                if (reachesSum?.Invoke(o) == true)
+                {
+                    uncertainSum ??= o.What + " at " + o.Where;
+                    continue;
+                }
                 sat = true;
                 problems.Add($"{o.What} at {o.Where}" + (Describe(model, index, out underInvariant) is { Length: > 0 } shown ? $" when {shown}" : ""));
             }
@@ -9403,28 +9427,28 @@ sealed partial class Proof(World world, int nativeWidth)
             }
         }
         Refuted = sat;
+        if (problems.Count == 0 && uncertainSum is not null)
+            throw new Unsupported("integer sum bounds inconclusive: " + uncertainSum);
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }
 
     // Whether an obligation's question (its path, its property, and every
-    // assertion made for all questions) reaches a quantifier's Boolean
-    // through the definitions.
-    Func<Obligation, bool> QuantifierReach()
+    // assertion made for all questions) depends on any of the given names.
+    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names)
     {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
         // versions run thousands long).
-        var quantified = _s.Quantifiers.Select(x => x.Name).ToHashSet();
-        var reaches = new HashSet<string>();
+        var reaches = names.ToHashSet();
         bool global = false;
         bool Uses(string text)
         {
             foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
-                if (quantified.Contains(mt.Value) || reaches.Contains(mt.Value))
+                if (reaches.Contains(mt.Value))
                     return true;
             return false;
         }
-        foreach (string line in _s.Defs.ToString().Split('\n'))
+        foreach (string line in definitions.Split('\n'))
             if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
             {
                 if (Uses(line[(12 + name.Length)..]))

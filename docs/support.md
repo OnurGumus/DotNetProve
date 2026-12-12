@@ -46,6 +46,10 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
+Numeric arrays support [element predicates](proofs.md#array-predicates) and
+[integer and decimal sums](proofs.md#invoice-totals) in C# and F#. Decimal
+sums require a proven length of at most eight.
+
 Object invariants can use an array's length. Reading its elements in an invariant is unsupported
 because another reference can change them without calling a method on the owner.
 

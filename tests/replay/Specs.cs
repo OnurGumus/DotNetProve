@@ -105,3 +105,12 @@ sealed class PredicateReplay
     [ProveFails("calls System.Linq.Enumerable::Any with a null predicate")]
     static bool AnyNullPredicate() => new int[0].Any(null);
 }
+
+static class SumReplay
+{
+    [ProveFails("calls System.Linq.Enumerable::Sum on null")]
+    static int SumNullSource() => Enumerable.Sum((int[])null);
+
+    [ProveFails("calls System.Linq.Enumerable::Sum with a null selector")]
+    static int SumNullSelector() => new int[0].Sum((Func<int, int>)null);
+}

@@ -154,6 +154,21 @@ ok   wrongBase (nint 64): fails, as it must: loop invariant fails on entry at Lo
 ok   wrongRangeStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::wrongRangeStep IL_0022 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 1 (under invariant)
 ok   memoryOnly (nint 64): fails, as it must: returns false at Loops::memoryOnly when loop IL_0048 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
 ok   flipZero (nint 64): proved
+ok   invoiceTotal (nint 64): proved
+ok   totalCents (nint 64): proved
+ok   lineCount (nint 64): proved
+ok   flatShipping (nint 64): proved
+ok   emptyInvoice (nint 64): proved
+ok   oneOrNone (nint 64): proved
+ok   discount (nint 64): proved
+ok   overflowBeforeRefund (nint 64): fails, as it must: overflows (checked arithmetic) at ArraySums::overflowBeforeRefund IL_0035
+ok   decimalSumOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at ArraySums::decimalSumOverflow IL_004f
+ok   invalidRate (nint 64): fails, as it must: divides by zero at ArraySums::invalidRate IL_002b
+ok   ignoresRefund (nint 64): fails, as it must: returns false at ArraySums::ignoresRefund
+ok   unboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconclusive: cannot bound every partial sum against overflow at ArraySums::unboundedAmounts IL_001f
+ok   unboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
+ok   knownInvoice (nint 64): proved
+ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::assumesFixedPrice
 ok   validAmounts (nint 64): proved
 ok   withinLimit (nint 64): proved
 ok   overLimit (nint 64): proved

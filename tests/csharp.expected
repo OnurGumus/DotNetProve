@@ -121,6 +121,25 @@ ok   ReadLine (nint 64): skipped, as it must: reading array contents in an objec
 ok   MissingRule (nint 64): fails, as it must: creates a delegate for an instance method of null at PaymentRule::MissingRule IL_000f
 ok   PresentRule (nint 64): proved
 ok   CannotBoundAwayLines (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
+ok   InvoiceTotal (nint 64): proved
+ok   TotalCents (nint 64): proved
+ok   LineCount (nint 64): proved
+ok   FlatShipping (nint 64): proved
+ok   EmptyInvoice (nint 64): proved
+ok   OneOrNone (nint 64): proved
+ok   Discount (nint 64): proved
+ok   OverflowBeforeRefund (nint 64): fails, as it must: overflows (checked arithmetic) at ArraySums::OverflowBeforeRefund IL_0016
+ok   DecimalSumOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at ArraySums::DecimalSumOverflow IL_0023
+ok   InvalidRate (nint 64): fails, as it must: divides by zero at ArraySums/<>c::<InvalidRate>b__9_0 IL_0003
+ok   IgnoresRefund (nint 64): fails, as it must: returns false at ArraySums::IgnoresRefund
+ok   MissingLines (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum on null at ArraySums::MissingLines IL_0001
+ok   MissingSelector (nint 64): fails, as it must: calls System.Linq.Enumerable::Sum with a null selector at ArraySums::MissingSelector IL_0007
+ok   ChangesTotal (nint 64): skipped, as it must: Sum requires a read-only numeric selector
+ok   UnboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconclusive: cannot bound every partial sum against overflow at ArraySums::UnboundedAmounts IL_000a
+ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
+ok   KnownInvoice (nint 64): proved
+ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
+ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
