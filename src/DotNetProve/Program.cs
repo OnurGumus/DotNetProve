@@ -8676,6 +8676,9 @@ sealed partial class Proof(World world, int nativeWidth)
             || key.StartsWith("System.Span`1::", StringComparison.Ordinal)
             || key.StartsWith("System.ReadOnlySpan`1::", StringComparison.Ordinal))
             RequireFrameworkMember(callee);
+        // The list model has no separate backing-array reference to export.
+        if (key.StartsWith("System.Runtime.InteropServices.CollectionsMarshal::AsSpan(", StringComparison.Ordinal))
+            throw new Unsupported("CollectionsMarshal.AsSpan exposes list storage");
         if (MemoryMember(callee, methodArgs, st, f, pc) || ListMember(callee, typeArgs, st, f, pc, out dies))
             return true;
         string name = Short(key)[(key.IndexOf("::", StringComparison.Ordinal) + 2)..];
