@@ -192,6 +192,18 @@ ok   unboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconcl
 ok   unboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
 ok   knownInvoice (nint 64): proved
 ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::assumesFixedPrice
+ok   paymentsNeverOverdraw (nint 64): proved
+ok   withdrawals (nint 64): proved
+ok   countPaid (nint 64): proved
+ok   emptySeed (nint 64): proved
+ok   leftToRight (nint 64): proved
+ok   acceptsOverdraft (nint 64): fails, as it must: returns false at ArrayFolds::acceptsOverdraft
+ok   decimalPayments (nint 64): proved
+ok   smallest (nint 64): proved
+ok   validLines (nint 64): proved
+ok   totalCredits (nint 64): proved
+ok   firstStepIsNotEnough (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ArrayFolds::firstStepIsNotEnough
+ok   countLines (nint 64): proved
 ok   validAmounts (nint 64): proved
 ok   withinLimit (nint 64): proved
 ok   overLimit (nint 64): proved

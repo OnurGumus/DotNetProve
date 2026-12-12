@@ -35,6 +35,7 @@ The gray `//` comment records the earlier failure. The red diagnostic has cleare
 | Question | Example |
 | --- | --- |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
+| Can a sequence of payments overdraw an account? | [C# Aggregate and F# Array.fold](docs/proofs.md#folds-over-arrays) |
 | Can adding invoice lines overflow? | [Invoice totals in C# and F#](docs/proofs.md#invoice-totals) |
 | Can a transfer charge a frozen account? | [F# bank transfers](docs/examples.md#f-bank) |
 | Can a sort lose a duplicate and still look sorted? | [C# quicksort](docs/examples.md#c-quicksort) |

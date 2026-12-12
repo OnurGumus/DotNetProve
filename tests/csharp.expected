@@ -102,6 +102,25 @@ ok   Forward (nint 64): skipped, as it must: a span over an array passed to Sepa
 ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
 ok   FillW (nint 64): proved
 ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
+ok   PaymentsNeverOverdraw (nint 64): proved
+ok   Withdrawals (nint 64): proved
+ok   CountPaid (nint 64): proved
+ok   EmptySeed (nint 64): proved
+ok   LeftToRight (nint 64): proved
+ok   AcceptsOverdraft (nint 64): fails, as it must: returns false at ArrayFolds::AcceptsOverdraft
+ok   DecimalPayments (nint 64): proved
+ok   Smallest (nint 64): proved
+ok   ValidLines (nint 64): proved
+ok   TotalCredits (nint 64): proved
+ok   FoldOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ArrayFolds/<>c::<FoldOverflow>b__10_0 IL_0002
+ok   EveryLine (nint 64): fails, as it must: divides by zero at ArrayFolds/<>c::<EveryLine>b__11_0 IL_0004
+ok   MissingSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate on null at ArrayFolds::MissingSource IL_0021
+ok   MissingFunction (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at ArrayFolds::MissingFunction IL_0008
+ok   MutatesState (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   AssumesAwayErrors (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   FirstStepIsNotEnough (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ArrayFolds::FirstStepIsNotEnough
+ok   IgnoresOverflow (nint 64): skipped, as it must: fold invariant inconclusive: overflows (checked arithmetic) at ArrayFolds/<>c::<IgnoresOverflow>b__17_0 IL_0002
+ok   CountLines (nint 64): proved
 ok   ValidAmounts (nint 64): proved
 ok   WithinLimit (nint 64): proved
 ok   OverLimit (nint 64): proved
