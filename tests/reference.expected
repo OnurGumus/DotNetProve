@@ -1,0 +1,3 @@
+ok   ShapeNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::ShapeNull when s = { }
+ok   ShapeNonNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::ShapeNonNull when k = 3 (0x3), s = { }
+exit 0
