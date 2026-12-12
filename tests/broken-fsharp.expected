@@ -8,6 +8,7 @@ ok   neverBroken (nint 64): skipped, as it must: the static constructor of Recor
 ok   neverBroken4 (nint 64): skipped, as it must: the static constructor of Records/Odd4
 ok   neverBroken5 (nint 64): skipped, as it must: the static constructor of Records/Odd5
 ok   crimsonIsTheOne (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
+ok   badTemperature (nint 64): skipped, as it must: the static constructor of Records/Thermo
 FAIL .ctor (nint 64): breaks the invariant of Range (IL_0011) at Records/Range::.ctor when lo = 1 (0x1), hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Level (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::set_Level when value = -2147483648 (0x80000000), this = { Level = 0 }
 FAIL .ctor (nint 64): breaks the invariant of Gauge (IL_000c) at Records/Gauge::.ctor when level = -2147483648 (0x80000000), this = { Level = 0 }
@@ -19,15 +20,15 @@ FAIL Make (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Readi
 FAIL .ctor (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742097 (0xBFFFFEEF), this = { Held = null }
 FAIL Invoke (nint 64): skipped: a value of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Records/Reading>
 FAIL Invoke (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
-FAIL .cctor (nint 64): skipped: the static constructor of <StartupCode$Specs>.$Records
+FAIL .cctor (nint 64): relies on the contract of <StartupCode$Specs>.$Records::.cctor, which is not proved
 FAIL .cctor (nint 64): new _Blank breaks its invariant (IL_0011) at Records/Mark::.cctor IL_0000
 FAIL NewScored (nint 64): skipped: the static constructor of Records/Mark
 FAIL .cctor (nint 64): new _Broken breaks its invariant (IL_0020) at Records/Odd::.cctor IL_0000
 FAIL .cctor (nint 64): new Odd4 breaks its invariant (IL_0035) at Records/Odd4::.cctor IL_0001
 FAIL .cctor (nint 64): skipped: the static constructor of Records/Odd5
 ok   .ctor (nint 64): proved
-FAIL Invoke (nint 64): breaks the invariant of captured CapturedCounter (IL_000c) at Records/Change@218::Invoke when k = -2147483648 (0x80000000), this = { n = 0 }
+FAIL Invoke (nint 64): breaks the invariant of captured CapturedCounter (IL_000c) at Records/Change@217::Invoke when k = -2147483648 (0x80000000), this = { n = 0 }
 FAIL .ctor (nint 64): leaves non-null field Records/MissingCounter::Counter null at Records/MissingCounter::.ctor when this = { Counter = null }
 FAIL makeVia (nint 64): new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001 when d = -1073742096 (0xBFFFFEF0)
-FAIL .cctor (nint 64): skipped: the static constructor of Records/Thermo
+FAIL .cctor (nint 64): new Temp breaks its invariant (IL_0027) at Records/Thermo::NewTemp IL_0001
 exit 1

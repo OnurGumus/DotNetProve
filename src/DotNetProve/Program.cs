@@ -751,6 +751,8 @@ sealed class World
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
     public readonly HashSet<string> StoredStatics = new();
+    // A file initializer can store an F# union's progress flag many times.
+    public readonly Dictionary<string, (Module, MethodDefinitionHandle)> SoleStaticWriter = new();
     // A compiler delegate cache must have exactly one initialization site.
     public readonly HashSet<string> ReassignedStatics = new();
 
@@ -851,8 +853,14 @@ sealed class World
                 foreach (string field in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                     {
-                        if (!StoredStatics.Add(field))
+                        if (StoredStatics.Add(field))
+                            SoleStaticWriter[field] = (m, h);
+                        else
+                        {
                             ReassignedStatics.Add(field);
+                            if (SoleStaticWriter.GetValueOrDefault(field) != (m, h))
+                                SoleStaticWriter.Remove(field);
+                        }
                     }
                 // One a static constructor makes counts as made outside unless
                 // that is its own type's, or that of a type it is nested in
@@ -4157,7 +4165,9 @@ sealed partial class Proof(World world, int nativeWidth)
         // throw; it isn't modeled (as in Run).
         if (Statics(m, fd.GetDeclaringType()) is null)
             throw new Unsupported("the static constructor of " + m.TypeName(fd.GetDeclaringType()));
-        if (world.StoredStatics.Contains(name))
+        if (world.StoredStatics.Contains(name) && !(UnionFile(m, fd.GetDeclaringType()) is { } file
+            && world.SoleStaticWriter.GetValueOrDefault(name) == (m, file.H)
+            && Statics(m, fd.GetDeclaringType()).ContainsKey(name)))
             throw new Unsupported("static field " + name + ", which a method may set");
         // Only the assemblies read are searched for stores: one that isn't
         // readonly and that code outside them can reach may be set there.
@@ -4283,11 +4293,13 @@ sealed partial class Proof(World world, int nativeWidth)
         var pending = new List<(MethodRef Invariant, Val Obj, ImmutableDictionary<int, string> Mem, string Type)>();
         var cmd = m.R.GetMethodDefinition(cctor);
         var il = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress).GetILReader();
+        bool fileBody = false;
         try
         {
             while (il.RemainingBytes > 0)
             {
                 int op = il.ReadByte();
+                if (fileBody && op == 0xFE) op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
                 switch (code)
                 {
@@ -4311,9 +4323,13 @@ sealed partial class Proof(World world, int nativeWidth)
                     case ILOpCode.Ldnull:
                         stack.Add(NullLiteral);
                         break;
+                    case ILOpCode.Volatile when fileBody:
+                        break;
+                    case ILOpCode.Call when fileBody:
                     case ILOpCode.Newobj:
                     {
                         var token = MetadataTokens.EntityHandle(il.ReadInt32());
+                        if (code == ILOpCode.Call) token = CaseConstructor(m, th, token);
                         // The lambdas' cache (C#'s <>c, whose name the keys
                         // can't hold): no fields, a constructor that only
                         // calls object's. Made, not run.
@@ -4376,6 +4392,24 @@ sealed partial class Proof(World world, int nativeWidth)
                     {
                         int fieldToken = il.ReadInt32();
                         string name = FieldName(m, fieldToken);
+                        // Continue into the file constructor only at the
+                        // verified trigger. When that file is itself being
+                        // proved it will perform these stores directly.
+                        if (!fileBody && il.RemainingBytes == 7 && UnionFile(m, th) is { } startup
+                            && name == DeclaringType(startup) + "::init@" && stack.Count == 1)
+                        {
+                            stack.Clear();
+                            if (_self == startup)
+                                il.Offset += 6; // leave the final ret
+                            else
+                            {
+                                var file = m.Pe.GetMethodBody(m.R.GetMethodDefinition(startup.H).RelativeVirtualAddress);
+                                if (file.ExceptionRegions.Length != 0) return _statics[(m, th)] = null;
+                                il = file.GetILReader();
+                                fileBody = true;
+                            }
+                            break;
+                        }
                         if (!name.StartsWith(own, StringComparison.Ordinal))
                             return _statics[(m, th)] = null;
                         // Set on the thread that ran it only: others see zero.
@@ -7886,6 +7920,13 @@ sealed partial class Proof(World world, int nativeWidth)
         switch (code)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: case ILOpCode.Tail: Next(); return;
+            case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && r.RemainingBytes == 6
+                && UnionFile(m, _cctorOf) is { } startup && FieldName(m, PeekToken(r)) == DeclaringType(startup) + "::init@":
+                // The value is immediately popped. Verify the file too.
+                Relies.Add(startup);
+                r.ReadInt32();
+                Push(Smt.Const(0, 32));
+                Next(); return;
             case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && PeekToken(r) is int ownToken
                 && MetadataTokens.EntityHandle(ownToken).Kind == HandleKind.FieldDefinition
                 && FieldName(m, ownToken) is var own && own.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal):
@@ -7957,7 +7998,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     Pop();
                     Next(); return;
                 }
-                if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal))
+                if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal)
+                    && UnionFile(m, m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(storeToken)).GetDeclaringType()) != method)
                     throw new Unsupported("a static constructor that sets another type's field " + name);
                 Val value = Pop();
                 {
