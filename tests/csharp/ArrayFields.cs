@@ -363,3 +363,34 @@ public static class ArraysAsObjects
     [ProveFails("skipped: comparing an array with a reference|returns false")] static bool ObjField4(int[] a, int[] b, int[] c, int[] d, ObjHolder h)
         => h == null || a == null || !(h.O == (object)a && h.O == (object)b);
 }
+
+public static class CopilotRound3
+{
+    // Two references each an array or an object: not compared.
+    [ProveFails("skipped: comparing an array with a reference")] static bool MixedJoins(int[] a, int[] b, object o, bool p, bool q)
+    {
+        int[] j = p ? a : b;
+        object x = q ? (object)j : o, y = q ? o : (object)j;
+        return x == y || x != y;
+    }
+    // A span input forwarded next to a struct that may hold its array.
+    [ProveFails("skipped: a span over an array passed to")] static bool Forward(Span<int> s, IntWindow w) => SeparateCallee2.FillW(s, w);
+    // An array kept in an object field.
+    [ProveFails("skipped: an array kept in a field")] static bool StoreThenCast(ObjHolder h, int[] a)
+    {
+        h.O = a;
+        return h.O is int[];
+    }
+}
+
+public static class SeparateCallee2
+{
+    [SeparateInputs] public static bool FillW(Span<int> s, IntWindow w)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        if (s.Length == 0 || w.Items == null || w.Items.Length == 0) return true;
+        s[0] = 1;
+        w.Items[0] = 2;
+        return s[0] == 1;
+    }
+}

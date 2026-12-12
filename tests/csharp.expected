@@ -75,6 +75,10 @@ ok   Arr5 (nint 64): skipped, as it must: comparing an array with a reference of
 ok   ObjVsField (nint 64): skipped, as it must: comparing an array with a reference of type IntBuffer (when o is b)
 ok   ArrIn1 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
 ok   ObjField4 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object (when b is a, c is a, d is a)
+ok   MixedJoins (nint 64): skipped, as it must: comparing an array with a reference of type not known (when b is a)
+ok   Forward (nint 64): skipped, as it must: a span over an array passed to SeparateCallee2::FillW, which is [SeparateInputs], with an argument that may hold that array
+ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
+ok   FillW (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)

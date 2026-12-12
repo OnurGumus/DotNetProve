@@ -6334,7 +6334,7 @@ sealed class Proof(World world, int nativeWidth)
                 // free), so whether it is that array isn't modelled.
                 string RefKind(Val v) => WholeArray(v) is not null || v.Obj?.Type is "array" or "array span" ? "array"
                     : v.Obj is { Type: null } && ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null) ? null : "object";
-                if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && ka != kb && (ka != "object" || kb != "object"))
+                if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && (ka is null || kb is null || ka != kb))
                     throw new Unsupported($"comparing an array with a reference of type {DeclaredType(ka == "array" ? b : a) ?? "not known"}");
                 if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
                     throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
@@ -6501,7 +6501,10 @@ sealed class Proof(World world, int nativeWidth)
                     // a ref, a struct with array fields), can't be shown to
                     // be. (The spec's own span inputs are over no
                     // field's array: it is refused or [SeparateInputs].)
-                    if (cargs.Any(a => a.Span is { } sp && a.Smt != "array" && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null)
+                    // (A span input of the spec's may be over one too,
+                    // unless it is refused or [SeparateInputs].)
+                    if (cargs.Any(a => a.Span is { } sp && a.Smt != "array" && sp.Mem < _regions.Count
+                            && (_regions[sp.Mem].ArrayOf is not null || _spansOverArrays && !_stringMem.Contains(sp.Mem)))
                         && (cargs.Any(a => a.Span is null && (a.Obj is not null || a.Ref is not null || a.Held is not null || a.Clo is not null || a.Del is not null))
                             // (A struct passed by value is its fields' bits.)
                             || callee.Sig.ParameterTypes.Any(t => HoldsObjects(Subst(t, methodArgs)))))
@@ -7473,6 +7476,10 @@ sealed class Proof(World world, int nativeWidth)
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
             return v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? v : throw new Unsupported("a ref from something else");
+        // (An array kept in an object field: a read of it gives objects
+        // only, so not yet.)
+        if (slot.Kind == 'o' && (WholeArray(v) is not null || v.Obj?.Type is "array" or "array span" || ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null)))
+            throw new Unsupported("an array kept in a field of type " + (slot.Type ?? "object"));
         if (slot.Kind == 'o')
             return v.IsNullLiteral || ObjectId(v) is not null ? v : throw new Unsupported("an object field set to something not an object");
         if (slot.Kind is 't' or 'z')
