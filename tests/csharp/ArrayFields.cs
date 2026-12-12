@@ -320,3 +320,27 @@ public static class AliasJoins
         return b.Data == xs;
     }
 }
+
+public static class ManyArrays
+{
+    // Six int[] that only are read: taken as separate, not 203 ways.
+    [Prove] static bool SumFirst(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f)
+        => a.Length == 0 || a[0] == a[0];
+    // But two of them compared by reference is refused.
+    [ProveFails("skipped: comparing two array arguments by reference")] static bool Differ(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f)
+        => a != b;
+    [Prove, SeparateInputs] static bool DifferSeparate(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f)
+        => a != b;
+    // A [SeparateInputs] callee took its arrays as different ones.
+    [SeparateInputs] static bool Apart(int[] x, int[] y) { Contract.Ensures(Contract.Result<bool>()); return x != y; }
+    [ProveFails("one array twice|spans that share memory")] static bool PassedTwice(int[] xs) => Apart(xs, xs);
+    [ProveFails("one array twice")] static bool SameEmpty() { var e = new int[0]; return Apart(e, e); }
+    [SeparateInputs] static bool NotBoth(int[] a, int[] b, IntBuffer h)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return !(h.Data == a && h.Data == b);
+    }
+    [ProveFails("one array twice")] static bool ViaField(IntBuffer h) { var e = new int[0]; h.Data = e; return NotBoth(e, e, h); }
+    [ProveFails("skipped: two array arguments, that may be one array")] static bool ApartMany(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f)
+        => Apart(a, b);
+}

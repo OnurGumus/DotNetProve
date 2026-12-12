@@ -489,6 +489,11 @@ fields, or a field and an argument, may hold one array, and a write through one 
 other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
 unless the spec is marked `[SeparateInputs]`. `Array.zeroCreate` is modelled for F#.
 
+- A spec that only reads more than 4 arrays takes them as separate (every way they could be one is
+  too many to run), and comparing two of them by reference is skipped.
+- A call to a `[SeparateInputs]` method must not pass it one array twice (even an empty one), nor a
+  span over an array next to an argument that may hold it.
+
 - At most 4 arrays of each element type are met in fields; a spec that reaches more fails ("reaches
   more int[] arrays").
 - A span argument may be over an array a field holds: with a span argument, a spec that writes memory

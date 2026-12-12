@@ -16,6 +16,11 @@ type ProveFailsAttribute(reason: string) =
     new() = ProveFailsAttribute(null)
     member _.Reason = reason
 
+// Its span and array inputs never overlap, nor are one array (an API
+// that requires that).
+[<AttributeUsage(AttributeTargets.Method)>]
+type SeparateInputsAttribute() = inherit Attribute()
+
 // NoInlining: fsc inlines an empty method, and the call is the mark.
 [<AbstractClass; Sealed>]
 type Prove =

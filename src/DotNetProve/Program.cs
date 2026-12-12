@@ -1483,6 +1483,8 @@ sealed class Proof(World world, int nativeWidth)
                     _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                 // (An array: one a field may hold too.)
                 _regions.Add(slot.Type == "array" ? new(name, size, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size));
+                if (slot.Type == "array")
+                    _inputArrays.Add(_regions.Count - 1);
                 mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
                 _spanInputs.Add((name, slot.ElemBytes, name + "_mem", null));
                 args[i] = new(slot.Type == "array" ? "array" : "span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
@@ -1890,6 +1892,10 @@ sealed class Proof(World world, int nativeWidth)
     // Spans passed to the spec that may be over an array a field holds
     // (Run sets it): such a field isn't modelled.
     bool _spansOverArrays;
+    // Array inputs taken as separate though a caller may pass one twice
+    // (AliasBlocks), and their regions: two of them mustn't be compared.
+    bool _arraysApart;
+    readonly HashSet<int> _inputArrays = new();
     int _poolArrays;
     // Pool arrays shown in a counterexample: their name there.
     readonly Dictionary<string, string> _arrayNames = new();
@@ -5830,12 +5836,17 @@ sealed class Proof(World world, int nativeWidth)
         // API requires them separate.)
         bool separate = m.HasAttribute(h, "SeparateInputsAttribute");
         bool spans = WritesMemory(self) && !separate;
+        // (Many arrays only read: the ways they can be one grow fast (6:
+        // 203). Taken as separate instead, and two of them compared by
+        // reference is refused (_arraysApart).)
+        bool arrays = spans || !separate && Enumerable.Range(0, n).Count(i => slots[i] is { Kind: 'S', Type: "array" }) <= 4;
+        _arraysApart = !separate && !arrays;
         // A class constructor's object is new: none of its arguments.
         var md = m.R.GetMethodDefinition(h);
         bool newThis = !md.Attributes.HasFlag(MethodAttributes.Static) && m.R.GetString(md.Name) == ".ctor";
         var candidates = Enumerable.Range(0, n).Where(i => !(newThis && i == 0) && (
             slots[i].Kind == 'r' && slots[i].Type is not null && !LayoutOf(slots[i].Type).IsValueType
-            || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && !separate))).ToList();
+            || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && arrays))).ToList();
         bool CanBeOne(int a, int b)
         {
             Slot x = slots[a], y = slots[b];
@@ -6317,6 +6328,8 @@ sealed class Proof(World world, int nativeWidth)
                 // the other, say), only when both are null.
                 Val ia = ObjectId(a) ?? throw new Unsupported("comparing an object reference with something else");
                 Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
+                if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
+                    throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
                 if (op != "=")
                     throw new Unsupported("comparing references by " + op);
                 if (DeclaredType(a) is string ta && DeclaredType(b) is string tb && ta != tb && ta != "array" && tb != "array" && !Related(ta, tb) && !Related(tb, ta)
@@ -6485,6 +6498,21 @@ sealed class Proof(World world, int nativeWidth)
                             // (A struct passed by value is its fields' bits.)
                             || callee.Sig.ParameterTypes.Any(t => HoldsObjects(Subst(t, methodArgs)))))
                         throw new Unsupported($"a span over an array passed to {Short(callee.Def.Key)}, which is [SeparateInputs], with an argument that may hold that array");
+                    // Its array arguments it took as different arrays (empty
+                    // ones too, which no memory check tells apart).
+                    var arrays = cargs.Where(a => WholeArray(a) is not null || a.Obj?.Type == "array").ToList();
+                    for (int i = 0; i < arrays.Count; i++)
+                        for (int j = i + 1; j < arrays.Count; j++)
+                        {
+                            int[] ri = ObjectRegions(arrays[i]), rj = ObjectRegions(arrays[j]);
+                            if (_arraysApart && ri.Any(x => _inputArrays.Contains(x) && rj.Any(y => y != x && _inputArrays.Contains(y))))
+                                throw new Unsupported($"two array arguments, that may be one array, passed to {Short(callee.Def.Key)}, which is [SeparateInputs]: mark the spec [SeparateInputs] too");
+                            Val ia = ObjectId(arrays[i]), ib = ObjectId(arrays[j]);
+                            if (ia is null || ib is null)
+                                throw new Unsupported($"an array passed to {Short(callee.Def.Key)}, which is [SeparateInputs], that can't be told from the others");
+                            Oblige(st, _s.Or(_s.Compare("=", ia, Smt.Const(0, 32)), _s.Not(_s.Compare("=", ia, ib))),
+                                $"passes {Short(callee.Def.Key)} one array twice", method, pc);
+                        }
                     // (Strings aren't written: they may share.)
                     var spans = cargs.Where(a => a.Span is { } sp && !_stringMem.Contains(sp.Mem)).Select(a => a.Span).ToList();
                     for (int i = 0; i < spans.Count; i++)

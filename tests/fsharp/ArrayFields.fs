@@ -49,3 +49,11 @@ let negative (n: int) = (Array.zeroCreate<int> n).Length
 
 [<ProveFails("returns false")>]
 let inputsDiffer (xs: int[]) (ys: int[]) = not (LanguagePrimitives.PhysicalEquality xs ys)
+
+[<SeparateInputs>]
+let differ (a: int[]) (b: int[]) =
+    Contract.Ensures(Contract.Result<bool>())
+    not (LanguagePrimitives.PhysicalEquality a b)
+
+[<ProveFails("one array twice")>]
+let sameEmpty () = let e = Array.zeroCreate<int> 0 in differ e e

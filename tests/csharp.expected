@@ -59,6 +59,16 @@ ok   Two (nint 64): proved
 ok   TwoOver (nint 64): fails, as it must: passes SeparateCallee::Two spans that share memory at SeparateCallee::TwoOver IL_000c when xs = 1 items [00 00 00 00]
 ok   StoreJoined (nint 64): proved
 ok   StoreJoinedWrong (nint 64): fails, as it must: returns false at AliasJoins::StoreJoinedWrong when p = false, b = { Data = an array not modelled, Bytes = null }, xs = 0 items [], ys = 0 items [], array #1 = 0 items []
+ok   SumFirst (nint 64): proved
+ok   Differ (nint 64): skipped, as it must: comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice
+ok   DifferSeparate (nint 64): proved
+ok   Apart (nint 64): proved
+ok   PassedTwice (nint 64): fails, as it must: passes ManyArrays::Apart one array twice at ManyArrays::PassedTwice IL_0002 when xs = 0 items []
+       passes ManyArrays::Apart spans that share memory at ManyArrays::PassedTwice IL_0002 when xs = 33554432 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   SameEmpty (nint 64): fails, as it must: passes ManyArrays::Apart one array twice at ManyArrays::SameEmpty IL_0007
+ok   NotBoth (nint 64): proved
+ok   ViaField (nint 64): fails, as it must: passes ManyArrays::NotBoth one array twice at ManyArrays::ViaField IL_0011 when h = { Data = an array not modelled, Bytes = null }
+ok   ApartMany (nint 64): skipped, as it must: two array arguments, that may be one array, passed to ManyArrays::Apart, which is [SeparateInputs]: mark the spec [SeparateInputs] too
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)
