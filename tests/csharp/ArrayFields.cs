@@ -430,6 +430,77 @@ public static class CopilotRound3
     static bool SameBytes(byte[]? x, byte[]? y) => x == y;
     [Prove] static bool SameNullableField(IntBuffer b) => SameBytes(b.Bytes, b.Bytes);
 
+    static ref int FirstItem(IntBuffer b) => ref b.Data[0];
+
+    [Prove] static bool ReturnedByRef(IntBuffer b, int[] other)
+    {
+        if (b.Data.Length == 0) return true;
+        FirstItem(b) = 7;
+        return b.Data[0] == 7;
+    }
+
+    [ProveFails("returns false")] static bool ReturnedAlias(IntBuffer b, int[] other)
+    {
+        if (b.Data.Length == 0 || other.Length == 0) return true;
+        other[0] = 3;
+        FirstItem(b) = 7;
+        return other[0] == 3;
+    }
+
+    [Prove] static bool LoopOverField(IntBuffer b, int[] other)
+    {
+        Span<int> s = b.Data;
+        int n = s.Length;
+        int i = 0;
+        while (i < n)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Decreases(n - i);
+            s[i] = i;
+            i++;
+        }
+        return i == n;
+    }
+
+    [ProveFails("skipped: an annotated loop changing a span")] static bool ResetFieldSpan(IntBuffer b, int[] other)
+    {
+        Span<int> s = b.Data;
+        int n = s.Length;
+        int i = 0;
+        while (i < n)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Decreases(n - i);
+            s[i] = i;
+            s = default;
+            i++;
+        }
+        return s.Length == n;
+    }
+
+    static T Reset<T>(T value, int n) where T : allows ref struct
+    {
+        int i = 0;
+        while (i < n)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Decreases(n - i);
+            value = default!;
+            i++;
+        }
+        return value;
+    }
+
+    [ProveFails("skipped: an annotated loop changing a span")]
+    static bool ResetGenericSpan(IntBuffer b)
+    {
+        Span<int> s = b.Data;
+        return Reset(s, 1).Length == s.Length;
+    }
+
+    [ProveFails("skipped: an annotated loop changing a span")]
+    static bool ResetGenericArray(IntBuffer b) => Reset(b.Data, 1) != null;
+
     static Span<int> Tail(IntBuffer b)
     {
         int[] a = b.Data;

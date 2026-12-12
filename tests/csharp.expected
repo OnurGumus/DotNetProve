@@ -82,6 +82,12 @@ ok   ArrIn1 (nint 64): skipped, as it must: comparing an array with a reference 
 ok   ObjField4 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object (when b is a, c is a, d is a)
 ok   OldArrayNeverPresent (nint 64): fails, as it must: breaks its Ensures (IL_000e) at CopilotRound3::OldArrayNeverPresent when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
 ok   SameNullableField (nint 64): proved
+ok   ReturnedByRef (nint 64): proved
+ok   ReturnedAlias (nint 64): fails, as it must: returns false at CopilotRound3::ReturnedAlias when b = { Data = other, Bytes = null }, other = 1 items [00 00 00 00], array #1 = 0 items []
+ok   LoopOverField (nint 64): proved
+ok   ResetFieldSpan (nint 64): skipped, as it must: an annotated loop changing a span or array by address
+ok   ResetGenericSpan (nint 64): skipped, as it must: an annotated loop changing a span or array by address
+ok   ResetGenericArray (nint 64): skipped, as it must: an annotated loop changing a span or array by address
 ok   TailWrites (nint 64): proved
 ok   TailAlias (nint 64): fails, as it must: returns false at CopilotRound3::TailAlias when b = { Data = other, Bytes = null }, other = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #1 = 0 items []
 ok   MixedJoins (nint 64): skipped, as it must: comparing an array with a reference of type not known (when b is a)

@@ -5722,14 +5722,13 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Which arrays' memory a state's refs and spans (but whole arrays,
     // which meet as one of either) are into: paths alike in this merge.
+    int ArrayMemory(Val v)
+        => v?.Ref is { } at && at.Mem < _regions.Count && _regions[at.Mem].ArrayOf is not null ? at.Mem
+         : v?.Span is { } sp && v.Obj is null && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null && Whole(v) is null ? sp.Mem
+         : -1;
+
     string ArrayMemories(State st)
-    {
-        int Of(Val v)
-            => v.Ref is { } at && at.Mem < _regions.Count && _regions[at.Mem].ArrayOf is not null ? at.Mem
-             : v.Span is { } sp && v.Obj is null && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null && Whole(v) is null ? sp.Mem
-             : -1;
-        return string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(v => v is null ? -1 : Of(v)));
-    }
+        => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(ArrayMemory));
 
     State Merge(List<State> states)
     {
@@ -6841,18 +6840,17 @@ sealed partial class Proof(World world, int nativeWidth)
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
-            // A slice returned from one of several arrays must travel
+            // A slice or ref returned from one of several arrays must travel
             // with its own path and memory. Let ArrayMemories group them
             // at the caller's next instruction, before any merge.
-            if (crets.Count > 1 && crets.Any(ret => ret.Value?.Span is { } sp
-                    && _regions[sp.Mem].ArrayOf is not null && Whole(ret.Value) is null)
-                && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { Kind: 'S', Type: null } spanSlot)
+            if (crets.Count > 1 && crets.Any(ret => ArrayMemory(ret.Value) >= 0)
+                && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { Kind: 'S' or 'r', Type: null } returnSlot)
             {
                 foreach (var ret in crets)
                 {
                     State next = st.Fork(r.Offset, ret.Path);
                     next.Mem = ret.Mem;
-                    next.Stack.Add(StoreTo(ret.Value, spanSlot));
+                    next.Stack.Add(StoreTo(ret.Value, returnSlot));
                     add(next);
                 }
                 return false;

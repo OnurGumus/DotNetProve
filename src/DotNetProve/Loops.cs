@@ -126,6 +126,14 @@ sealed partial class Proof
                     !(x.Pc == back.Pc && x.Target == loop.Header) &&
                     (x.Target <= x.Pc || x.Pc < loop.Test && x.Target > loop.Test))
                     throw new Unsupported("an additional back edge or jump into the loop test");
+                // Span locals live outside ordinary memory. initobj and
+                // an in-place constructor can replace one without stloc,
+                // so forgetting writable memory doesn't cover the change.
+                if (x.Code == ILOpCode.Initobj
+                    && TrySlotOf(Subst(m.TypeName(MetadataTokens.EntityHandle(x.Operand)), f.TypeArgs)) is { Kind: 'S' }
+                    || x.Code == ILOpCode.Call && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
+                        || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
+                    throw new Unsupported("an annotated loop changing a span or array by address");
                 if (x.StoresLocal) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
                 if (x.Code == ILOpCode.Stfld && ClosureModelled(FieldOwner(FieldName(m, x.Operand))))
@@ -303,7 +311,8 @@ sealed partial class Proof
                 pending.Remove(pc);
                 var joined = states.Where(s => !s.Resolved).ToList();
                 var paths = states.Where(s => s.Resolved).ToList();
-                if (joined.Count > 0) paths.Add(Merge(joined));
+                foreach (var group in joined.GroupBy(ArrayMemories))
+                    paths.Add(Merge(group.ToList()));
                 foreach (var st in paths)
                 {
                     if (loop.Skip.TryGetValue(pc, out int resume))
