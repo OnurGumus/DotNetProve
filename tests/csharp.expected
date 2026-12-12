@@ -16,13 +16,13 @@ ok   SameRef (nint 64): proved
 ok   WriteRead (nint 64): proved
 ok   PastEnd (nint 64): fails, as it must: reads an array out of range at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
        reads outside its memory at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
-ok   MaybeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::MaybeNull IL_0006 when b = { Data = an array not modelled, Bytes = null }, array #1 = 0 items []
+ok   NullableArrayLength (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::NullableArrayLength IL_0006 when b = { Data = an array not modelled, Bytes = null }, array #1 = 0 items []
 ok   NullChecked (nint 64): proved
 ok   TwoBuffers (nint 64): fails, as it must: returns false at ArrayFieldSpecs::TwoBuffers when a = { Data = array #1, Bytes = null }, array #1 = 1 items [00 00 00 00] (when b is a)
 ok   InputAlias (nint 64): fails, as it must: returns false at ArrayFieldSpecs::InputAlias when b = { Data = xs, Bytes = null }, xs = 1 items [00 00 00 00], array #1 = 0 items []
 ok   StoreRead (nint 64): proved
 ok   StoreNew (nint 64): proved
-ok   InStruct (nint 64): proved
+ok   ArrayInStruct (nint 64): proved
 ok   StructMayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::StructMayBeNull IL_0006 when w = { Items = null, Start = 0 }, array #1 = 0 items []
 ok   Joined (nint 64): proved
 ok   JoinedWrite (nint 64): proved
@@ -34,7 +34,7 @@ ok   PushUnchecked (nint 64): fails, as it must: writes an array out of range at
        breaks the invariant of BoundedStack (IL_001f) at BoundedStack::PushUnchecked when x = 0 (0x0), this = { _items = array #1, _count = 2 }, array #1 = 2 items [00 00 00 00 00 00 00 00], array #2 = 0 items []
 ok   Skip (nint 64): fails, as it must: breaks the invariant of BoundedStack (IL_001f) at BoundedStack::Skip when this = { _items = array #1, _count = 723517439 }, array #1 = 723517439 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 157705 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   Clear (nint 64): proved
-ok   Fill (nint 64): proved
+ok   FillItems (nint 64): proved
 ok   AfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::AfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00], array #2 = 1 items [FF FF FF FF]
 ok   LocalAfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::LocalAfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00]
 ok   Five (nint 64): fails, as it must: reaches more Int32[] arrays than the 4 modelled at ArrayFieldSpecs2::Five IL_002a when a = { Data = array #1, Bytes = null }, b = { Data = array #2, Bytes = null }, c = { Data = array #3, Bytes = null }, d = { Data = array #2, Bytes = null }, e = { Data = an array not modelled, Bytes = null }, array #1 = 0 items [], array #2 = 0 items [], array #3 = 0 items [], array #4 = 0 items []
@@ -56,10 +56,10 @@ ok   InputsDifferJoin (nint 64): fails, as it must: returns false at ArrayInputI
 ok   BothAlias (nint 64): fails, as it must: returns false at ArrayInputIds::BothAlias when b = { Data = xs, Bytes = null }, xs = 0 items [], array #1 = 0 items [] (when ys is xs)
 ok   SeparateDiffer (nint 64): proved
 ok   SameIsSame (nint 64): proved
-ok   Fill (nint 64): proved
-ok   OverField (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::Fill, which is [SeparateInputs], with an argument that may hold that array
-ok   FillW (nint 64): proved
-ok   ViaStruct (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::FillW, which is [SeparateInputs], with an argument that may hold that array
+ok   FillSeparateBuffer (nint 64): proved
+ok   OverField (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::FillSeparateBuffer, which is [SeparateInputs], with an argument that may hold that array
+ok   FillSeparateWindow (nint 64): proved
+ok   ViaStruct (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::FillSeparateWindow, which is [SeparateInputs], with an argument that may hold that array
 ok   Two (nint 64): proved
 ok   TwoOver (nint 64): fails, as it must: passes SeparateCallee::Two spans that share memory at SeparateCallee::TwoOver IL_000c when xs = 1 items [00 00 00 00]
 ok   StoreJoined (nint 64): proved

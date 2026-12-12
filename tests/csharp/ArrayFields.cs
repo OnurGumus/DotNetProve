@@ -60,7 +60,7 @@ public static class ArrayFieldSpecs
     // An index past its end throws.
     [ProveFails("reads an array out of range|reads outside its memory")] static int PastEnd(IntBuffer b) => b.Data[0];
     // A nullable array field may be null.
-    [ProveFails("null")] static int MaybeNull(IntBuffer b) => b.Bytes!.Length;
+    [ProveFails("null")] static int NullableArrayLength(IntBuffer b) => b.Bytes!.Length;
     [Prove] static bool NullChecked(IntBuffer b) => b.Bytes == null || b.Bytes.Length >= 0;
     // Two objects' fields may hold one array: a write through one is seen
     // through the other.
@@ -92,7 +92,7 @@ public static class ArrayFieldSpecs
         return b.Data.Length == 3 && b.Data[1] == 9 && b.Data[0] == 0;
     }
     // A struct's array field.
-    [Prove] static bool InStruct(IntWindow w) => w.Items == null || w.Items.Length >= 0;
+    [Prove] static bool ArrayInStruct(IntWindow w) => w.Items == null || w.Items.Length >= 0;
     [ProveFails("null")] static int StructMayBeNull(IntWindow w) => w.Items.Length;
     // Joined paths: one of two arrays, still usable.
     [Prove] static bool Joined(IntBuffer a, IntBuffer b, bool pick)
@@ -162,7 +162,7 @@ public sealed class BoundedStack
 public sealed class ArrayHolder
 {
     public int[] Items = new int[1];
-    public void Fill(int v)
+    public void FillItems(int v)
     {
         Contract.Ensures(true);
         if (Items.Length > 0)
@@ -177,7 +177,7 @@ public static class ArrayFieldSpecs2
     {
         if (h.Items.Length == 0) return true;
         int before = h.Items[0];
-        h.Fill(3);
+        h.FillItems(3);
         // (The call may have stored another array, or null.)
         return h.Items == null || h.Items.Length == 0 || h.Items[0] == before;
     }
@@ -187,7 +187,7 @@ public static class ArrayFieldSpecs2
         int[] a = h.Items;
         if (a.Length == 0) return true;
         a[0] = 1;
-        h.Fill(3);
+        h.FillItems(3);
         return a[0] == 1;
     }
     // Five buffers: more arrays than modelled.
@@ -331,7 +331,7 @@ public static class ArrayInputIds
 public static class SeparateCallee
 {
     // Proved taking s over none of b's arrays.
-    [SeparateInputs] static void Fill(IntBuffer b, Span<int> s)
+    [SeparateInputs] static void FillSeparateBuffer(IntBuffer b, Span<int> s)
     {
         Contract.Requires(s.Length > 0 && b.Data.Length > 0);
         Contract.Ensures(s[0] == 1);
@@ -342,11 +342,11 @@ public static class SeparateCallee
     [ProveFails("skipped: a span over an array passed to")] static bool OverField(IntBuffer b)
     {
         if (b.Data.Length == 0) return true;
-        Fill(b, b.Data);
+        FillSeparateBuffer(b, b.Data);
         return b.Data[0] == 1;
     }
     // Nor next to a struct holding it, passed by value.
-    [SeparateInputs] static bool FillW(Span<int> s, IntWindow w)
+    [SeparateInputs] static bool FillSeparateWindow(Span<int> s, IntWindow w)
     {
         Contract.Ensures(Contract.Result<bool>());
         if (s.Length == 0 || w.Items == null || w.Items.Length == 0) return true;
@@ -357,7 +357,7 @@ public static class SeparateCallee
     [ProveFails("skipped: a span over an array passed to")] static bool ViaStruct(IntWindow w)
     {
         if (w.Items == null || w.Items.Length == 0) return true;
-        return FillW(w.Items, w);
+        return FillSeparateWindow(w.Items, w);
     }
     // Two spans over one array still checked apart.
     [SeparateInputs] static void Two(Span<int> a, Span<int> b) { Contract.Requires(true); }
