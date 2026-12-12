@@ -2408,6 +2408,12 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             return all.Distinct().ToList();
         }
+        // Types the runtime makes instances of without a class in metadata
+        // (int[] is an Array, a boxed enum an Enum, a struct a ValueType, a
+        // delegate's type may be in an assembly not read): open, though no
+        // one else can call their constructors.
+        if (type is "System.Array" or "System.Enum" or "System.ValueType" or "System.Delegate" or "System.MulticastDelegate")
+            return null;
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             return null;
         var td = m.R.GetTypeDefinition(h);

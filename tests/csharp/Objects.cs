@@ -739,3 +739,14 @@ static class RecursiveFrames
         return b.Coins == b0;
     }
 }
+
+// Classes whose instances the runtime makes (arrays, boxed enums and
+// structs) are open: none of these is proved.
+static class RuntimeMadeTypes
+{
+    [ProveFails] static bool ArrNull(System.Array? o) => o == null;
+    [ProveFails] static bool ArrNullK(System.Array? o, int k) => o == null || k != 3;
+    [ProveFails] static bool ArrNonNull(System.Array o, int k) => k != 3;
+    [ProveFails] static bool EnumNull(System.Enum? e) => e == null;
+    [ProveFails] static bool ValueNull(System.ValueType? v) => v == null;
+}
