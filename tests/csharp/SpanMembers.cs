@@ -4,6 +4,16 @@
 using System;
 using System.Diagnostics.Contracts;
 
+namespace System
+{
+    static class MemoryExtensions
+    {
+        public static Span<T> AsSpan<T>(int[] a) => default;
+        [ProveFails("skipped: an unrecognized implementation")]
+        static bool LocalSpanLength() => AsSpan<int>(new int[1]).Length == 1;
+    }
+}
+
 public static class SpanMemberSpecs
 {
     [Prove] static bool AsSpanWrites(int[] a) { if (a.Length == 0) return true; var s = a.AsSpan(); s[0] = 1; return a[0] == 1; }
@@ -13,6 +23,25 @@ public static class SpanMemberSpecs
     [Prove] static bool NullAsSpan() { int[]? a = null; return a.AsSpan().Length == 0; }
     [Prove] static bool StringAsSpan(string t) => t.AsSpan().Length == t.Length;
     [Prove] static bool EmptyIsEmpty() => Span<int>.Empty.Length == 0 && ReadOnlySpan<byte>.Empty.IsEmpty;
+
+    [ProveFails("writes outside Prove.Modifies")] static void FillOutsideFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().Fill(1);
+    }
+    [Prove] static void FillInsideFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 1);
+        a.AsSpan(0, 1).Clear();
+    }
+    [Prove] static void FailedCopyPreservesFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().TryCopyTo(a.AsSpan(0, 0));
+    }
 
     // Fill and Clear write the span, and only it.
     [Prove] static bool FillPart(int[] a)
@@ -45,7 +74,20 @@ public static class SpanMemberSpecs
         return ok == (a.Length <= b.Length) && (!ok || a.Length == 0 || b[0] == a[0]);
     }
 
-    // ToArray: a new array; writing it leaves the span.
+    [ProveFails("skipped: a possibly shared empty array")]
+    static bool EmptyCopiesDiffer() => Span<int>.Empty.ToArray() != Span<int>.Empty.ToArray();
+    [ProveFails("skipped: a possibly shared empty array")]
+    static bool CopiesDiffer(Span<int> s) => s.ToArray() != s.ToArray();
+    [Prove] static bool DecimalFill()
+    {
+        decimal[] a = new decimal[1];
+        a.AsSpan().Fill(1m);
+        return a.AsSpan().ToArray()[0] == 1m;
+    }
+    [ProveFails("skipped: SequenceEqual on decimal spans")]
+    static bool DecimalSeq(Span<decimal> s) => s.SequenceEqual(s);
+
+    // A nonempty span gives a fresh array. Writing it leaves the span.
     [Prove] static bool ToArrayCopies(int[] a)
     {
         if (a.Length == 0) return true;

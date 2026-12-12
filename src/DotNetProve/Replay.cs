@@ -1,0 +1,290 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Numerics;
+using System.Reflection;
+using System.Reflection.Metadata.Ecma335;
+using System.Runtime.Loader;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+sealed record ReplayArgument(string[] Values, int Alias = -1, bool Intern = false);
+sealed record ReplayRequest(string[] Assemblies, Guid ModuleId, int Token, ReplayArgument[] Arguments);
+
+sealed partial class Proof
+{
+    public readonly List<string> Replays = new();
+    (string[] Names, Slot[] Slots, int[] Blocks) _parameters;
+    bool _requiresRewriter;
+
+    string Replay(Options options, string problem, string model, bool underInvariant)
+    {
+        if (underInvariant)
+            return "skipped (loop state may be unreachable)";
+        if (nativeWidth != IntPtr.Size * 8)
+            return "skipped (different native integer width)";
+        var md = _code.R.GetMethodDefinition(_self.H);
+        if (!md.Attributes.HasFlag(MethodAttributes.Static) ||
+            !(_code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "ProveFailsAttribute")))
+            return "skipped (requires a marked static spec)";
+        if (_requiresRewriter || Relies.Count != 0)
+            return "skipped (requires runtime contract rewriting)";
+
+        string expected = problem switch
+        {
+            "returns false" => "returned false",
+            "divides by zero" => nameof(DivideByZeroException),
+            "divides MinValue by -1" or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
+                or "overflows (checked arithmetic)" or "overflows (checked conversion)" => nameof(OverflowException),
+            "reads an array out of range" or "writes an array out of range" => nameof(IndexOutOfRangeException),
+            _ when problem.EndsWith(" of null", StringComparison.Ordinal) => nameof(NullReferenceException),
+            _ => null
+        };
+        if (expected is null)
+            return "skipped (no corresponding runtime outcome)";
+
+        try
+        {
+            var id = _code.R.GetGuid(_code.R.GetModuleDefinition().Mvid);
+            var request = new ReplayRequest(options.Assemblies.ToArray(), id, MetadataTokens.GetToken(_self.H), ReplayArguments(model));
+            return CounterexampleReplay.Run(request, expected);
+        }
+        catch (Unsupported ex) { return $"skipped ({ex.Message})"; }
+        // A failed replay must never change the result of the proof.
+        catch (Exception ex) { return $"inconclusive ({ex.GetType().Name})"; }
+    }
+
+    // Read the get-value response directly. Keep bit patterns (including -0
+    // and NaNs) intact and never fill in bytes missing from a partial model.
+    ReplayArgument[] ReplayArguments(string model)
+    {
+        BigInteger Read(string term)
+        {
+            var match = Regex.Match(model, @"\(" + term + @"\s+(#x[0-9a-fA-F]+|#b[01]+|\(_ bv\d+ \d+\)|\(- \d+\)|\d+|true|false)\)");
+            if (!match.Success)
+                throw new Unsupported("incomplete input model");
+            string value = match.Groups[1].Value;
+            return value switch
+            {
+                "true" => 1,
+                "false" => 0,
+                _ when value.StartsWith("(- ") => -BigInteger.Parse(value[3..^1], CultureInfo.InvariantCulture),
+                _ => Literal(value) ?? BigInteger.Parse(value, CultureInfo.InvariantCulture)
+            };
+        }
+
+        var (names, slots, blocks) = _parameters;
+        var args = new ReplayArgument[names.Length];
+        var strings = new Dictionary<BigInteger, int>();
+        for (int i = 0; i < names.Length; i++)
+        {
+            Slot slot = slots[i];
+            string name = Regex.Escape(names[i]);
+            if (slot.Kind == 's' && !IsStruct(slot))
+            {
+                BigInteger n = Read(name);
+                args[i] = new([slot.Number == NumberKind.Decimal ? ShowDecimal(n) : n.ToString(CultureInfo.InvariantCulture)]);
+                continue;
+            }
+            bool text = slot.Kind == 't', intern = false;
+            if (text)
+            {
+                BigInteger id = Read(name);
+                if (id.IsZero) { args[i] = new(null); continue; }
+                if (!strings.TryAdd(id, i)) { args[i] = new(null, strings[id]); continue; }
+                intern = _literalIds.Values.Any(lit => Read(Regex.Escape(lit.Smt)) == id);
+            }
+            else
+            {
+                int owner = blocks[i] < 0 ? i : Array.IndexOf(blocks, blocks[i]);
+                if (owner < i)
+                {
+                    args[i] = new(null, owner);
+                    continue;
+                }
+                if (_nullInputs.Contains(names[i]) && !Read(name + "_null").IsZero)
+                {
+                    args[i] = new(null);
+                    continue;
+                }
+                if (slot.Kind != 'S' || slot.Type != "array")
+                    throw new Unsupported("unsupported argument type");
+            }
+            int size = text ? 2 : slot.ElemBytes;
+            BigInteger length = Read(text ? $@"\(str_len {name}\)" : name + "_len");
+            if (length > (text ? 32 : 16) / size)
+                throw new Unsupported("only a prefix of the input is available");
+            string fn = text ? "str_byte " + name : name + "_mem";
+            var elements = new string[(int)length];
+            for (int j = 0; j < elements.Length; j++)
+            {
+                BigInteger n = 0;
+                for (int b = size - 1; b >= 0; b--)
+                {
+                    int k = j * size + b;
+                    n = (n << 8) | Read($@"\({fn} (?:\(_ bv{k} 64\)|#x{k:x16})\)");
+                }
+                elements[j] = slot.Elem == "Decimal" ? ShowPackedDecimal(n) : n.ToString(CultureInfo.InvariantCulture);
+            }
+            args[i] = new(elements, Intern: intern);
+        }
+        return args;
+    }
+}
+
+// Only the worker loads executable spec code. A fresh process per witness
+// also keeps static fields from leaking between replays.
+static class CounterexampleReplay
+{
+    public static string Run(ReplayRequest request, string expected)
+    {
+        string exe = Environment.ProcessPath;
+        var start = new ProcessStartInfo(exe)
+        {
+            UseShellExecute = false, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
+        };
+        if (string.Equals(Path.GetFileNameWithoutExtension(exe), "dotnet", StringComparison.OrdinalIgnoreCase))
+            start.ArgumentList.Add(typeof(CounterexampleReplay).Assembly.Location);
+        start.ArgumentList.Add("--replay-worker");
+        using var process = Process.Start(start);
+        async Task<string> Exchange()
+        {
+            // A spec or native dependency could write directly to stdout.
+            // Drain it, but retain only a bounded worker response.
+            var buffer = new char[4096];
+            var output = process.StandardOutput.ReadBlockAsync(buffer, 0, buffer.Length);
+            var errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null);
+            await process.StandardInput.WriteAsync(JsonSerializer.Serialize(request));
+            process.StandardInput.Close();
+            int count = await output;
+            if (count == buffer.Length)
+                await process.StandardOutput.BaseStream.CopyToAsync(Stream.Null);
+            await Task.WhenAll(process.WaitForExitAsync(), errors);
+            return count == buffer.Length ? null : new string(buffer, 0, count);
+        }
+        try
+        {
+            string result = Exchange().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            if (process.ExitCode != 0 || string.IsNullOrEmpty(result))
+                return "inconclusive (worker failed)";
+            string observed = JsonSerializer.Deserialize<string>(result);
+            if (observed is null)
+                return "skipped (unsupported signature)";
+            return observed == expected ? $"confirmed ({observed})" : $"mismatch (expected {expected}, observed {observed})";
+        }
+        catch (TimeoutException) { return "inconclusive (worker timed out)"; }
+        finally
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(1000);
+            }
+        }
+    }
+
+    public static int Worker()
+    {
+        var output = Console.Out;
+        Console.SetOut(TextWriter.Null);
+        Console.SetError(TextWriter.Null);
+        try
+        {
+            var request = JsonSerializer.Deserialize<ReplayRequest>(Console.In.ReadToEnd());
+            var context = AssemblyLoadContext.Default;
+            context.Resolving += (ctx, name) =>
+            {
+                foreach (string path in request.Assemblies.Skip(1))
+                    if (string.Equals(Path.GetFileNameWithoutExtension(path), name.Name, StringComparison.OrdinalIgnoreCase))
+                        return ctx.LoadFromAssemblyPath(path);
+                return null;
+            };
+            var module = context.LoadFromAssemblyPath(request.Assemblies[^1]).ManifestModule;
+            if (module.ModuleVersionId != request.ModuleId)
+                return 1;
+            var method = (MethodInfo)module.ResolveMethod(request.Token);
+            output.Write(JsonSerializer.Serialize(Invoke(method, request.Arguments)));
+            return 0;
+        }
+        catch { return 1; }
+    }
+
+    static string Invoke(MethodInfo method, ReplayArgument[] inputs)
+    {
+        if (!method.IsStatic || method.ContainsGenericParameters || method.ReturnType.IsByRefLike)
+            return null;
+        var parameters = method.GetParameters();
+        var args = new object[inputs.Length];
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            Type type = parameters[i].ParameterType;
+            var (values, alias, intern) = inputs[i];
+            if (type.IsByRef || type.IsByRefLike || type.IsPointer)
+                return null;
+            if (alias >= 0)
+                args[i] = args[alias];
+            else if (values is null)
+                args[i] = null;
+            else if (type == typeof(string) || type.IsSZArray)
+            {
+                Type element = type == typeof(string) ? typeof(char) : type.GetElementType();
+                Array array = Array.CreateInstance(element, values.Length);
+                for (int j = 0; j < values.Length; j++)
+                {
+                    object value = Scalar(element, values[j]);
+                    if (value is null) return null;
+                    array.SetValue(value, j);
+                }
+                if (type == typeof(string))
+                {
+                    string text = new((char[])array);
+                    args[i] = intern ? string.Intern(text) : text;
+                }
+                else
+                    args[i] = array;
+            }
+            else if ((args[i] = Scalar(type, values.Single())) is null)
+                return null;
+        }
+        try
+        {
+            return method.Invoke(null, args) switch
+            {
+                false => "returned false",
+                true => "returned true",
+                _ => "returned normally"
+            };
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException != null)
+        {
+            if (ex.InnerException is FileNotFoundException or FileLoadException or TypeLoadException
+                or MissingMemberException or BadImageFormatException or DllNotFoundException)
+                throw;
+            var type = ex.InnerException.GetType();
+            return type.Assembly == typeof(Exception).Assembly ? type.Name : $"threw {type.FullName}";
+        }
+    }
+
+    static object Scalar(Type type, string value)
+    {
+        if (type == typeof(decimal)) return decimal.Parse(value, CultureInfo.InvariantCulture);
+        if (type.IsEnum) return Enum.ToObject(type, Scalar(Enum.GetUnderlyingType(type), value));
+        ulong bits = ulong.Parse(value, CultureInfo.InvariantCulture);
+        if (type == typeof(Half)) return BitConverter.UInt16BitsToHalf((ushort)bits);
+        if (type == typeof(float)) return BitConverter.UInt32BitsToSingle((uint)bits);
+        if (type == typeof(double)) return BitConverter.UInt64BitsToDouble(bits);
+        if (type == typeof(bool)) return bits != 0;
+        if (type == typeof(char)) return (char)bits;
+        if (type == typeof(byte)) return (byte)bits;
+        if (type == typeof(sbyte)) return (sbyte)bits;
+        if (type == typeof(ushort)) return (ushort)bits;
+        if (type == typeof(short)) return (short)bits;
+        if (type == typeof(uint)) return (uint)bits;
+        if (type == typeof(int)) return (int)bits;
+        if (type == typeof(ulong)) return bits;
+        if (type == typeof(long)) return (long)bits;
+        if (type == typeof(nuint)) return (nuint)bits;
+        if (type == typeof(nint)) return (nint)bits;
+        return null;
+    }
+}

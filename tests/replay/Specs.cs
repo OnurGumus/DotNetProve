@@ -1,0 +1,71 @@
+using System;
+using System.Diagnostics.Contracts;
+
+static class Specs
+{
+    [Prove]
+    static bool Holds(int n) => n + 1 != n;
+
+    [Prove]
+    static bool SignedZero(double d) => d != 0 || 1 / d > 0;
+
+    [ProveFails("returns false")]
+    static bool Rounding(float f, Half h, decimal d)
+        => f != 16777216f || h != Half.MaxValue || d != -0.25m || f + 1 > f;
+
+    [ProveFails("overflows")]
+    static int ConvertNaN(float f)
+    {
+        Prove.Assume(float.IsNaN(f));
+        return checked((int)f);
+    }
+
+    // .NET never reaches the second failure. A different failure with
+    // the same input must not confirm it.
+    [ProveFails("divides by zero|returns false")]
+    static bool EarlierFailure(int x)
+    {
+        Prove.Assume(x == 0);
+        _ = 1 / x;
+        return false;
+    }
+
+    [ProveFails("returns false")]
+    static bool Shared(int[] a, int[] b)
+    {
+        Prove.Assume(a != null && b != null && a.Length == 1 && b.Length == 1 && a[0] == -1);
+        b[0] = 0;
+        return a[0] == -1;
+    }
+
+    [ProveFails("returns false")]
+    static bool Text(string s) => s != "a\0\u03bb";
+
+    [ProveFails("of null")]
+    static int Null(string s) => s.Length;
+
+    [ProveFails("returns false")]
+    static bool Prefix(byte[] a) => a == null || a.Length != 17;
+
+    // The invariant forgets the relation between the counter and the
+    // result. The model can choose an unreachable result on loop exit.
+    [ProveFails("returns false")]
+    static bool Induction()
+    {
+        int total = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(i >= 0 && i <= 2);
+            Prove.Decreases(2L - i);
+            total++;
+        }
+        return total == 2;
+    }
+
+    [ProveFails("returns false")]
+    static bool Requires(int x)
+    {
+        Contract.Requires(x > 0);
+        return x != 1;
+    }
+}

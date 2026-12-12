@@ -24,8 +24,9 @@ chain to the code that reads the input, the way the old Code Contracts static ch
 ## How it works
 
 It reads the compiled IL (so C# and F# alike), runs your spec on symbolic inputs, inlines the methods
-it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into bit-vector
-formulas for Z3. Integers are exact: overflow, `MinValue / -1` and shifts are modelled as .NET runs them.
+it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into formulas for Z3.
+Bit vectors model integer overflow, `MinValue / -1` and shifts. Floating-point and decimal operations
+use their own rounding rules.
 
 ## Use
 
@@ -69,6 +70,33 @@ ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enough
 `transfer`'s contract says where every cent goes; `enoughMeansDone` is a wrong belief about it
 ("if `a` can afford `x`, the transfer goes through"), and the counterexample is an `a` holding exactly
 `x`, which the fee on top makes too little. `tests/run.sh` proves the example on every change.
+
+### Proving quicksort in C#
+
+[QuickSort.cs](examples/quicksort/QuickSort.cs) sorts a non-null `byte[]` of any length in place.
+Its public method has two postconditions:
+
+```csharp
+Prove.EnsuresPermutation(a);
+Contract.Ensures(Contract.ForAll(0, a.Length, i => i == 0 || a[i - 1] <= a[i]));
+```
+
+The first says that each byte occurs exactly as often as it did on entry. The second says the
+result is in ascending order. Changing `[1, 1, 2]` into `[1, 2, 2]` would satisfy the second
+and fail the first, as [LostDuplicate](tests/csharp/ForAll.cs) demonstrates.
+
+`Partition` places the original pivot between the two ranges. Each recursive sort carries
+lower and upper bounds so it can prove that its elements stay on the correct side of the pivot.
+Both methods declare `Prove.Modifies(a, lo, hi)`. This lets each recursive call rely on the
+pivot and the other partition staying untouched when they lie outside the call's range.
+Each recursive call decreases the range length. This proves termination in the model. Deep
+recursion can still exhaust the runtime stack, especially with an already sorted array and a
+first-element pivot.
+
+```sh
+dotnet build examples/quicksort -c Release
+dotnet prove examples/quicksort/bin/Release/net10.0/QuickSort.dll
+```
 
 ### Write a spec
 
@@ -277,6 +305,32 @@ public static bool Sorted(int[] a, int from)
 a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
 [`tests/csharp/ForAll.cs`](tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](tests/fsharp/ForAll.fs).
 
+In an `Ensures`, use `Contract.OldValue(a[i])` inside `ForAll` or `Exists` to read the element
+as it was on entry to this call. For example, clearing a suffix can leave the prefix untouched:
+
+```csharp
+public static void ClearFramed(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.ForAll(0, from, i => a[i] == Contract.OldValue(a[i])));
+    Contract.Ensures(Contract.ForAll(from, a.Length, i => a[i] == 0));
+    if (from == a.Length) return;
+    a[from] = 0;
+    ClearFramed(a, from + 1);
+}
+```
+
+The recursive call starts **after** the write. Its first postcondition preserves the zero
+at `from`, so the caller can prove the entire suffix is zero. Without that postcondition,
+the recursive call could change the element again.
+
+The index can be an expression, as in `Contract.OldValue(a[hi - 1 - (i - lo)])` in the
+[reversal proof](tests/csharp/ForAll.cs). Keep the operand to array reads, arguments,
+captured values and simple arithmetic. Calls, predicate locals and branches inside the
+operand are skipped as unsupported. A guard outside it, such as
+`i == k || a[i] == Contract.OldValue(a[i])`, works.
+
 How: the lambda's body is run once on a fresh index, and the result is a quantifier over it. Z3 is
 asked first with each quantifier replaced by a Boolean that is held only by its instances at the
 indices in play (every bound, and each quantifier's witness): a weaker question, so its "no
@@ -288,8 +342,143 @@ As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reporte
 lambda must capture something (one that captures nothing is cached in a static field, which the
 prover refuses); it must not write memory; it captures arrays and values (not spans, which C#
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
-index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
-`ForAll<T>(IEnumerable<T>, ...)` isn't read.
+index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
+#### Loop invariants and termination (C# and F#)
+
+Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a
+`while` or `for` body in C# or F#. This loop clears every element for any
+array length. The prover uses induction to check it.
+
+```csharp
+public static void ClearLoop(int[] a)
+{
+    Contract.Requires(a != null);
+    Contract.Ensures(Contract.ForAll(0, a.Length, k => a[k] == 0));
+    for (int i = 0; i < a.Length; i++)
+    {
+        Prove.Invariant(0 <= i && i <= a.Length);
+        Prove.Invariant(Contract.ForAll(0, i, k => a[k] == 0));
+        Prove.Decreases((long)a.Length - i);
+        a[i] = 0;
+    }
+}
+```
+
+Here the invariants describe the state **before the condition is tested**, even for an
+empty array. The first one includes `i == a.Length` because that is how the loop
+exits. The second says the prefix already visited is zero.
+
+F# also supports inclusive integer ranges with `to` and `downto`. This example
+counts the iterations, including the case where `n` is zero.
+
+```fsharp
+[<Prove>]
+let countDown (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable total = 0
+    for i = n downto 1 do
+        Prove.Invariant(1 <= i && i <= n && total = n - i)
+        Prove.Decreases(int64 i)
+        total <- total + 1
+    total = n
+```
+
+When F# emits a separate empty-range check and a final equality test, the
+invariants apply at each body entry. An empty range skips the body. The last
+iteration can exit even if the index wraps at an integer limit. Optimized
+ranges such as `for i in 0 .. a.Length - 1 do` can instead use the same
+pre-test form as the C# example, so include the exit index in the invariant.
+
+The prover checks the invariants on entry, then considers an arbitrary loop
+head satisfying them. When the condition holds, the signed 64-bit measure
+must be nonnegative. Every path back to the test, including `continue`, must
+preserve the invariants and strictly decrease the measure. A false condition,
+`break` or `return` carries its own facts to the code that follows.
+
+Assigned scalar locals and arguments up to 64 bits get fresh values. If the method can
+write memory, the prover forgets writable memory at the loop head. You can limit
+this with `Prove.Modifies`. State facts about the writable part as invariants. A failure marked
+`under invariant` can describe an unreachable state allowed by a weak invariant.
+When a report says `memory (under invariant)`, the array or object contents
+shown are the original inputs. The loop may see different contents allowed
+by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
+[F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
+
+Use Release builds. This version recognizes simple loops with the tests
+described above, including sequential loops. It skips unsupported shapes such as
+nested annotated loops, switches in the same method, and assignments to
+captured variables. Keep conditions and annotations read-only. Like the other
+`Prove` markers, their arguments can still be evaluated at runtime. Unannotated
+loops keep their existing unrolling limit.
+
+#### Array frame conditions (C# and F#)
+
+`Prove.Modifies(a, lo, hi)` permits writes to the elements of `a` from `lo`
+through `hi - 1`. The verifier checks that the array exists on entry and that
+`0 <= lo <= hi <= a.Length`. Equal bounds permit no writes. Define
+`CONTRACTS_FULL` so the compiler includes the declaration.
+
+Put it after the method's preconditions. Here a caller knows that clearing a
+segment leaves every element outside it untouched. The postcondition tells
+the caller what happens inside.
+
+```csharp
+public static void ClearSegment(int[] a, int lo, int hi)
+{
+    Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
+    Prove.Modifies(a, lo, hi);
+    Contract.Ensures(Contract.ForAll(lo, hi, k => a[k] == 0));
+    for (int i = lo; i < hi; i++)
+    {
+        Prove.Invariant(lo <= i && i <= hi);
+        Prove.Invariant(Contract.ForAll(lo, i, k => a[k] == 0));
+        Prove.Decreases((long)hi - i);
+        a[i] = 0;
+    }
+}
+```
+
+For a single loop, put the declaration between `Prove.Invariant` and
+`Prove.Decreases`. Here the loop frame is enough to prove the first element
+is unchanged for every nonempty array.
+
+```fsharp
+[<Prove>]
+let loopOnly (a: int[]) =
+    Prove.Assume(not (isNull (a : _ array | null)) && a.Length > 0)
+    let old = a.[0]
+    for i = a.Length - 1 downto 1 do
+        Prove.Invariant(1 <= i && i < a.Length)
+        Prove.Modifies(a, 1, a.Length)
+        Prove.Decreases(int64 i)
+        a.[i] <- 0
+    a.[0] = old
+```
+
+The frame is fixed on entry to the method or loop. Repeat the declaration to
+permit several segments on one or more arrays. A loop must respect both its
+own frame and its method's frame. Writes through aliases count, even if the
+code restores the original value. Local scalar updates and new allocations
+are allowed.
+
+A helper with a contract that may write memory needs its own frame inside a
+framed method or loop. The verifier checks that the helper's permissions fit
+the caller's and skips the proof if those permissions are missing. Helpers
+without contracts are checked inline. See the [C#](tests/csharp/Modifies.cs)
+and [F#](tests/fsharp/Modifies.fs) proofs and counterexamples.
+
+#### Permutations of byte arrays (C# and F#)
+
+`Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
+entry. Put it beside the other contracts. For a subrange, use
+`Prove.Modifies(a, lo, hi)` to protect elements outside it, as in [QuickSort.cs](examples/quicksort/QuickSort.cs).
+
+The prover chooses an arbitrary byte value and tracks its count through writes. A write
+subtracts one if it replaces that value and adds one if it stores that value. The initial
+count can be unknown because only the change matters. At a call the caller can rely on a
+callee's permutation contract. Without it a call that may write the array can lose the
+count information. Other element types are currently unsupported.
 
 #### Nullable annotations
 
@@ -437,8 +626,30 @@ languages and the prover reads them the same way.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
+                         [--only name] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]
 ```
+
+Use `--replay` **only with trusted assemblies and dependencies**. It runs the compiled spec on
+each supported counterexample in a fresh .NET process with your permissions. The process has
+a five-second timeout and can have side effects. By default the prover only reads the IL.
+
+```text
+dotnet prove Specs.dll --only SignedZero --replay
+FAIL SignedZero (nint 64): returns false at Specs::SignedZero when d = -0 [275 ms]
+       replay #1 confirmed (returned false)
+```
+
+Replay numbers follow the problems listed for each method. A confirmation means .NET returned
+`false` or threw the predicted exception type. Replay checks the outcome only, without checking
+the exact throw site. A mismatch shows what happened instead. The proof verdict, exit code and
+MSBuild errors stay the same. A timeout or a worker failure is reported as inconclusive.
+
+Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
+Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
+strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.
+Longer inputs have only a prefix in the model. Replay skips those, unsupported signatures and
+methods that need runtime contract rewriting. It also skips states introduced by loop induction,
+since the input alone may never reach the state allowed by the invariant.
 
 `--report msbuild` also prints each problem as a compiler error at its source line, read from the
 portable PDB (beside the assembly or embedded), so an editor's error list and `dotnet build` output
@@ -466,7 +677,7 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
 whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
-closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+closed class hierarchies (C# 15's `closed class` too), bounded loops and loops proved by induction.
 
 Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
 cases) defined in another assembly that is read is taken on trust: the factories and constructors there
@@ -477,6 +688,10 @@ A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
 
+Interfaces are never closed (an `IDynamicInterfaceCastable` or COM object may be cast to any), nor are
+`Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
+(their objects have classes not in the metadata read).
+
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
 case, a struct case boxed. On a target framework without the union and `closed` support types, declare
 them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
@@ -486,7 +701,17 @@ Arrays of numbers can be held in fields of classes and structs (C# and F#). A fi
 one of the arrays it can hold: an array passed in, one met in another field, one the spec made and
 stored, or one not seen before (any length and contents), or null as the field's type allows. Two
 fields, or a field and an argument, may hold one array, and a write through one is seen through the
-other. `Array.zeroCreate` is modelled for F#.
+other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
+unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
+The prover skips reference comparisons and separation checks when this could matter.
+
+Object invariants can use an array's length. Reading its elements in an invariant is unsupported
+because another reference can change them without calling a method on the owner.
+
+- A spec that only reads more than 4 arrays takes them as separate (every way they could be one is
+  too many to run), and comparing two of them by reference is skipped.
+- A call to a `[SeparateInputs]` method must not pass it one array twice (even an empty one), nor a
+  span over an array next to an argument that may hold it.
 
 - At most 4 arrays of each element type are met in fields; a spec that reaches more fails ("reaches
   more int[] arrays").
@@ -506,6 +731,8 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
   otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
 - `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
   value: not that it is the first, nor that -1 means none holds it (false failures only).
+- `ToArray` can reuse an empty array. Reference comparisons and separation checks that depend on
+  the identity of a possibly shared empty array are skipped.
 - `stackalloc` isn't modelled (#2).
 
 Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
@@ -536,14 +763,46 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   with a Requires or `Prove.Assume`.
 - Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
 
-It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
+### Floating point and decimal
+
+`float`, `double` and `System.Half` inputs include subnormals, both signs of zero, infinities and
+`NaN`. The prover uses Z3's IEEE floating-point operations for arithmetic and comparisons.
+`Half` arithmetic runs in `float` and rounds back to `Half`. Division by zero can produce infinity
+or `NaN`. You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
+
+```csharp
+[Prove]
+static bool Ordered(float x, float y)
+    => (x < y || x >= y) == !(float.IsNaN(x) || float.IsNaN(y));
+
+[ProveFails("returns false")]
+static bool FloatRounding(float x)
+{
+    Prove.Assume(x == 16777216f);
+    return x + 1 > x;
+}
+```
+
+`decimal` uses a 96-bit coefficient and a scale from 0 to 28. The prover checks `+`, `-`, `*`,
+`/`, `%`, comparisons, integer conversions and rounding to even. Overflow and division by zero
+fail a proof. Values such as `1m` and `1.00m` compare equal.
+
+The prover skips operations that inspect the decimal encoding (including `GetBits` and `Scale`),
+conversions between decimal and binary floating point, and unchecked floating-point casts to
+integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign and payload,
+so properties that depend on those bits can fail. See the [C#](tests/csharp/Numbers.cs) and
+[F#](tests/fsharp/Numbers.fs) specs for more examples.
+
+### Other limits
+
+It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an
 assembly not read could set (public, or protected in a type seen from outside, or internal when the
 assembly has a friend that isn't read). CoreLib's
-throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
+throw paths hit that last one through `System.SR`, which is why `Math.Abs(int)` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 
 Hardware intrinsics: `IsSupported` is taken as false, so what is proved is CoreLib's software path,

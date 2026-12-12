@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the tool and the spec projects in tests/ (and the examples in
 # examples/), runs dotnet-prove on each and compares its report with
-# <dir>.expected beside it: tests/<name>.expected, examples/bank.expected
+# <dir>.expected beside it: tests/<name>.expected, examples/<name>.expected
 # (timings left out).
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
@@ -18,8 +18,8 @@ dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo
 status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
-# examples/bank is checked too: the example in the README must keep proving.
-for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
+# Both examples in the README must keep proving.
+for name in csharp fsharp reference broken broken-fsharp diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     [ -d "$dir" ] || dir="$root/$name"
     projs=("$dir"/*.?sproj)
@@ -30,9 +30,12 @@ for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
         || { cat "$work/build.log"; exit 2; }
     code=0
     # diagnostics: every spec fails, each also as file(line,col): error.
-    report=text
-    [ "$name" = diagnostics ] && report=msbuild
-    dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" --report $report > "$out.out" 2>&1 || code=$?
+    options=(--report text)
+    [ "$name" = diagnostics ] && options=(--report msbuild)
+    [ "$name" = replay ] && options+=(--replay)
+    # Neighbour discovery intentionally skips reference assemblies.
+    [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
+    dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" "${options[@]}" > "$out.out" 2>&1 || code=$?
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
@@ -44,6 +47,9 @@ for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
     else
         echo "FAIL $name"
         status=1
+    fi
+    if [ "$name" = replay ]; then
+        bash "$dir/worker.sh" "$work"
     fi
 done
 exit $status

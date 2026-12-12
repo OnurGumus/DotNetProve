@@ -16,13 +16,13 @@ ok   SameRef (nint 64): proved
 ok   WriteRead (nint 64): proved
 ok   PastEnd (nint 64): fails, as it must: reads an array out of range at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
        reads outside its memory at ArrayFieldSpecs::PastEnd IL_0007 when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
-ok   MaybeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::MaybeNull IL_0006 when b = { Data = an array not modelled, Bytes = null }, array #1 = 0 items []
+ok   NullableArrayLength (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::NullableArrayLength IL_0006 when b = { Data = an array not modelled, Bytes = null }, array #1 = 0 items []
 ok   NullChecked (nint 64): proved
 ok   TwoBuffers (nint 64): fails, as it must: returns false at ArrayFieldSpecs::TwoBuffers when a = { Data = array #1, Bytes = null }, array #1 = 1 items [00 00 00 00] (when b is a)
 ok   InputAlias (nint 64): fails, as it must: returns false at ArrayFieldSpecs::InputAlias when b = { Data = xs, Bytes = null }, xs = 1 items [00 00 00 00], array #1 = 0 items []
 ok   StoreRead (nint 64): proved
 ok   StoreNew (nint 64): proved
-ok   InStruct (nint 64): proved
+ok   ArrayInStruct (nint 64): proved
 ok   StructMayBeNull (nint 64): fails, as it must: reads the length of null at ArrayFieldSpecs::StructMayBeNull IL_0006 when w = { Items = null, Start = 0 }, array #1 = 0 items []
 ok   Joined (nint 64): proved
 ok   JoinedWrite (nint 64): proved
@@ -34,7 +34,7 @@ ok   PushUnchecked (nint 64): fails, as it must: writes an array out of range at
        breaks the invariant of BoundedStack (IL_001f) at BoundedStack::PushUnchecked when x = 0 (0x0), this = { _items = array #1, _count = 2 }, array #1 = 2 items [00 00 00 00 00 00 00 00], array #2 = 0 items []
 ok   Skip (nint 64): fails, as it must: breaks the invariant of BoundedStack (IL_001f) at BoundedStack::Skip when this = { _items = array #1, _count = 723517439 }, array #1 = 723517439 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 157705 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   Clear (nint 64): proved
-ok   Fill (nint 64): proved
+ok   FillItems (nint 64): proved
 ok   AfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::AfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00], array #2 = 1 items [FF FF FF FF]
 ok   LocalAfterCall (nint 64): fails, as it must: returns false at ArrayFieldSpecs2::LocalAfterCall when h = { Items = array #1 }, array #1 = 1 items [00 00 00 00]
 ok   Five (nint 64): fails, as it must: reaches more Int32[] arrays than the 4 modelled at ArrayFieldSpecs2::Five IL_002a when a = { Data = array #1, Bytes = null }, b = { Data = array #2, Bytes = null }, c = { Data = array #3, Bytes = null }, d = { Data = array #2, Bytes = null }, e = { Data = an array not modelled, Bytes = null }, array #1 = 0 items [], array #2 = 0 items [], array #3 = 0 items [], array #4 = 0 items []
@@ -45,6 +45,63 @@ ok   AsSpan (nint 64): proved
 ok   PickWrite (nint 64): proved
 ok   PickOther (nint 64): fails, as it must: returns false at ArrayInputJoins::PickOther when pick = false, xs = 1 items [00 00 00 00] (when ys is xs)
 ok   PickSpan (nint 64): proved
+ok   NativeAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
+ok   QualifiedEnumAlias (nint 64): skipped, as it must: ambiguous element type System.UIntPtr
+ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
+ok   IsZero (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   ChangedThroughAlias (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   Window (nint 64): proved
+ok   Buffer (nint 64): proved
+ok   WindowWrongLength (nint 64): fails, as it must: returns false at ArrayFactories::WindowWrongLength when array #1 = 99 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   BufferWrongLength (nint 64): fails, as it must: returns false at ArrayFactories::BufferWrongLength when array #1 = 99 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   WindowLength (nint 64): proved (with the contracts of ArrayFactories::Window)
+ok   BufferLength (nint 64): proved (with the contracts of ArrayFactories::Buffer)
+ok   InputsDiffer (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDiffer when xs = 0 items [] (when ys is xs)
+ok   InputsDifferRefEq (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferRefEq when xs = 0 items [] (when ys is xs)
+ok   InputsDifferJoin (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferJoin when p = false, xs = 0 items [] (when ys is xs)
+ok   BothAlias (nint 64): fails, as it must: returns false at ArrayInputIds::BothAlias when b = { Data = xs, Bytes = null }, xs = 0 items [], array #1 = 0 items [] (when ys is xs)
+ok   SeparateDiffer (nint 64): proved
+ok   SameIsSame (nint 64): proved
+ok   FillSeparateBuffer (nint 64): proved
+ok   OverField (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::FillSeparateBuffer, which is [SeparateInputs], with an argument that may hold that array
+ok   FillSeparateWindow (nint 64): proved
+ok   ViaStruct (nint 64): skipped, as it must: a span over an array passed to SeparateCallee::FillSeparateWindow, which is [SeparateInputs], with an argument that may hold that array
+ok   Two (nint 64): proved
+ok   TwoOver (nint 64): fails, as it must: passes SeparateCallee::Two spans that share memory at SeparateCallee::TwoOver IL_000c when xs = 1 items [00 00 00 00]
+ok   StoreJoined (nint 64): proved
+ok   StoreJoinedWrong (nint 64): fails, as it must: returns false at AliasJoins::StoreJoinedWrong when p = false, b = { Data = an array not modelled, Bytes = null }, xs = 0 items [], ys = 0 items [], array #1 = 0 items []
+ok   SumFirst (nint 64): proved
+ok   Differ (nint 64): skipped, as it must: comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice
+ok   DifferSeparate (nint 64): proved
+ok   Apart (nint 64): proved
+ok   PassedTwice (nint 64): fails, as it must: passes ManyArrays::Apart one array twice at ManyArrays::PassedTwice IL_0002 when xs = 0 items []
+       passes ManyArrays::Apart spans that share memory at ManyArrays::PassedTwice IL_0002 when xs = 33554432 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   SameEmpty (nint 64): fails, as it must: passes ManyArrays::Apart one array twice at ManyArrays::SameEmpty IL_0007
+ok   NotBoth (nint 64): proved
+ok   ViaField (nint 64): fails, as it must: passes ManyArrays::NotBoth one array twice at ManyArrays::ViaField IL_0011 when h = { Data = an array not modelled, Bytes = null }
+ok   ApartMany (nint 64): skipped, as it must: two array arguments, that may be one array, passed to ManyArrays::Apart, which is [SeparateInputs]: mark the spec [SeparateInputs] too
+ok   ObjField5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object
+ok   RefEq5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object
+ok   Arr5 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
+ok   ObjVsField (nint 64): skipped, as it must: comparing an array with a reference of type IntBuffer (when o is b)
+ok   ArrIn1 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
+ok   ObjField4 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object (when b is a, c is a, d is a)
+ok   OldArrayNeverPresent (nint 64): fails, as it must: breaks its Ensures (IL_000e) at CopilotRound3::OldArrayNeverPresent when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
+ok   SameNullableField (nint 64): proved
+ok   ReturnedByRef (nint 64): proved
+ok   ReturnedAlias (nint 64): fails, as it must: returns false at CopilotRound3::ReturnedAlias when b = { Data = other, Bytes = null }, other = 1 items [00 00 00 00], array #1 = 0 items []
+ok   LoopOverField (nint 64): proved
+ok   ResetFieldSpan (nint 64): skipped, as it must: an annotated loop changing a span or array by address
+ok   ResetGenericSpan (nint 64): skipped, as it must: an annotated loop changing a span or array by address
+ok   ResetGenericArray (nint 64): skipped, as it must: an annotated loop changing a span or array by address
+ok   TailWrites (nint 64): proved
+ok   TailAlias (nint 64): fails, as it must: returns false at CopilotRound3::TailAlias when b = { Data = other, Bytes = null }, other = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #1 = 0 items []
+ok   MixedJoins (nint 64): skipped, as it must: comparing an array with a reference of type not known (when b is a)
+ok   JoinedOverField (nint 64): skipped, as it must: a span over an array passed to SeparateCallee2::FillW, which is [SeparateInputs], with an argument that may hold that array
+ok   Forward (nint 64): skipped, as it must: a span over an array passed to SeparateCallee2::FillW, which is [SeparateInputs], with an argument that may hold that array
+ok   StoreThenCast (nint 64): skipped, as it must: an array kept in a field of type System.Object
+ok   FillW (nint 64): proved
+ok   Read (nint 64): skipped, as it must: field D of DecimalBox, an array of decimals
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)
@@ -56,11 +113,89 @@ ok   Bad (nint 64): fails, as it must: breaks the Requires of ForAllBasics::Firs
 ok   NotAll (nint 64): fails, as it must: breaks its Ensures (IL_004e) at ForAllBasics::NotAll when a = 3 items [01 01 01 01 00 01 08 01 40 01 08 02]
 ok   Clear (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   ClearFirst (nint 64): fails, as it must: breaks its Ensures (IL_005a) at ForAllRecursion::ClearFirst when from = 33554430 (0x1FFFFFE), a = 33554431 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   ClearFramed (nint 64): proved (with the contracts of ForAllRecursion::ClearFramed)
 ok   AllNonNeg (nint 64): proved (with the contracts of ForAllRecursion::AllNonNeg)
 ok   ClearAll (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   Min (nint 64): proved
 ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 4 items [00 00 00 80 01 00 00 00 40 40 20 00 00 00 00 60]
 ok   Sorted (nint 64): proved (with the contracts of ForAllSorted::Sorted)
+ok   Swap (nint 64): proved
+ok   SwapTwice (nint 64): proved (with the contracts of QuantifiedOld::Swap)
+ok   Flip (nint 64): proved
+ok   WrongFrame (nint 64): fails, as it must: breaks its Ensures (IL_0042) at QuantifiedOld::WrongFrame when a = 2 items [00 00 00 00 01 00 00 10]
+ok   BadOldIndex (nint 64): fails, as it must: reads an array out of range at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
+       reads outside its memory at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
+ok   BranchInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   OldIndex (nint 64): proved
+ok   SwapPair (nint 64): proved
+ok   SetLast (nint 64): proved
+ok   Reverse (nint 64): proved (with the contracts of ReverseArray::Reverse)
+ok   LostDuplicate (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::LostDuplicate when a = 3 items [01 01 02]
+ok   CompareSwap (nint 64): proved
+ok   LostBeforeCall (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::LostBeforeCall when a = 2 items [00 01]
+ok   ConditionalLoss (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::ConditionalLoss when overwrite = true, a = 1 items [01]
+ok   AliasCount (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::AliasCount when a = 1 items [01] (when b is a)
+ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at ArrayContractTraps::AliasFrame when a = 1 items [01] (when b is a)
+ok   DropFirst (nint 64): proved
+ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
+ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   CountTo (nint 64): proved
+ok   ClearLoop (nint 64): proved
+ok   Down (nint 64): proved
+ok   BadInitial (nint 64): fails, as it must: loop invariant fails on entry at LoopChecks::BadInitial IL_0011 when n = 0 (0x0)
+ok   BadStep (nint 64): fails, as it must: loop invariant is not preserved at LoopChecks::BadStep IL_0011 when n = 1 (0x1), loop IL_0024 local 0 = 0 (under invariant)
+ok   Stuck (nint 64): fails, as it must: loop measure does not decrease at LoopChecks::Stuck IL_0019 when n = 1 (0x1), loop IL_0027 arg 0 = 1 (under invariant)
+ok   Negative (nint 64): fails, as it must: negative loop measure at LoopChecks::Negative IL_0023 when n = 1073741824 (0x40000000), loop IL_002d arg 0 = 1073741824 (under invariant)
+ok   MissingMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   TwoLoops (nint 64): proved
+ok   EarlyExit (nint 64): fails, as it must: returns false at LoopExits::EarlyExit when n = 2 (0x2), loop IL_0032 local 0 = 1 (under invariant)
+ok   WeakInvariant (nint 64): fails, as it must: returns false at LoopExits::WeakInvariant when n = 5 (0x5), loop IL_0034 local 1 = -6 (under invariant), loop IL_0034 local 0 = 5 (under invariant)
+ok   WrongArray (nint 64): fails, as it must: loop invariant is not preserved at LoopExits::WrongArray IL_006c when loop IL_008f local 1 = 0 (under invariant), loop IL_008f memory (under invariant), a = 1 items [00 00 00 00]
+ok   WriteInInvariant (nint 64): skipped, as it must: loop annotations must come first and be read-only (Starg_s at IL_0006)
+ok   Lockstep (nint 64): proved
+ok   CountCaller (nint 64): proved (with the contracts of Loops::CountTo)
+ok   EarlyReturn (nint 64): fails, as it must: returns false at LoopInduction::EarlyReturn when n = 2 (0x2), loop IL_0034 local 0 = 1 (under invariant)
+ok   ForgetWrites (nint 64): fails, as it must: returns false at LoopInduction::ForgetWrites when loop IL_0044 local 0 = 1 (under invariant), loop IL_0044 memory (under invariant), a = 1 items [00 00 00 00]
+ok   ConditionalInvariant (nint 64): skipped, as it must: a branch across loop annotations
+ok   InclusiveEnd (nint 64): fails, as it must: loop invariant is not preserved at LoopBounds::InclusiveEnd IL_0017 when n = 2147483647 (0x7FFFFFFF), loop IL_002d local 0 = 2147483647 (under invariant)
+ok   GuardWrites (nint 64): skipped, as it must: a loop condition must be read-only (Stloc_0 at IL_0043)
+ok   BooleanLocal (nint 64): proved
+ok   MemoryOnly (nint 64): fails, as it must: returns false at LoopState::MemoryOnly when loop IL_0042 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
+ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::AddressTaken when n = 1 (0x1), loop IL_0025 memory (under invariant)
+ok   FlipZero (nint 64): proved
+ok   ClearSegment (nint 64): proved
+ok   OutsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   LoopOnly (nint 64): proved
+ok   WrongLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at ArrayFrames::WrongLoop IL_0045 when loop IL_004a local 0 = 1 (under invariant), loop IL_004a memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   Restored (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::Restored IL_0020 when a = 2 items [00 00]
+       writes outside Prove.Modifies at ArrayFrames::Restored IL_0024 when a = 2 items [00 00]
+ok   Backwards (nint 64): fails, as it must: invalid Prove.Modifies range at ArrayFrames::Backwards IL_0014 when a = 1 items [00]
+ok   SetFirst (nint 64): proved
+ok   InsideMayChange (nint 64): fails, as it must: returns false at ArrayFrames::InsideMayChange when a = 1 items [00]
+ok   Nested (nint 64): proved (with the contracts of ArrayFrames::SetFirst)
+ok   WiderCall (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::WiderCall IL_001a when a = 2 items [00 00]
+ok   InlineWrite (nint 64): fails, as it must: writes outside Prove.Modifies at ArrayFrames::WriteAt IL_0003 when a = 2 items [00 00]
+ok   Ends (nint 64): proved
+ok   GapKept (nint 64): proved (with the contracts of ArrayFrames::Ends)
+ok   Alias (nint 64): fails, as it must: returns false at FrameChecks::Alias when a = 1 items [00] (when b is a)
+ok   Separate (nint 64): proved (with the contracts of ArrayFrames::SetFirst)
+ok   ThroughRef (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::ThroughRef IL_0022 when a = 2 items [00 00 00 00 00 00 00 00]
+ok   EmptyFrame (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::EmptyFrame IL_001c when a = 1 items [00 00 00 00]
+ok   MovingBounds (nint 64): fails, as it must: writes outside loop Prove.Modifies at FrameChecks::MovingBounds IL_0043 when loop IL_0048 local 0 = 1 (under invariant), loop IL_0048 memory (under invariant), a = 2 items [00 00]
+ok   OuterFrame (nint 64): fails, as it must: writes outside Prove.Modifies at FrameChecks::OuterFrame IL_004b when loop IL_0050 local 0 = 1 (under invariant), loop IL_0050 memory (under invariant), a = 2 items [00 00]
+ok   PastLength (nint 64): fails, as it must: invalid Prove.Modifies range at FrameChecks::PastLength IL_0014 when a = 1 items [00]
+ok   NullFrame (nint 64): fails, as it must: invalid Prove.Modifies range at FrameChecks::NullFrame IL_000c when a = null
+ok   EmptyCall (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   MethodLoop (nint 64): proved
+ok   Unframed (nint 64): proved
+ok   MissingFrame (nint 64): skipped, as it must: a writing call to FrameCalls::Unframed without Prove.Modifies inside a frame
+ok   CallInLoop (nint 64): fails, as it must: writes outside loop Prove.Modifies at FrameCalls::CallInLoop IL_0041 when loop IL_004a local 0 = 1 (under invariant), loop IL_004a memory (under invariant), a = 2 items [00 00]
+ok   OtherArray (nint 64): fails, as it must: writes outside Prove.Modifies at FrameCalls::OtherArray IL_0025 when a = 1 items [00], b = 1 items [00]
+ok   Both (nint 64): proved
+ok   Scratch (nint 64): proved
+ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
+ok   Mixed (nint 64): proved
+ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
@@ -85,6 +220,41 @@ ok   Of (nint 64): proved
 ok   set_H (nint 64): proved
 ok   get_P (nint 64): proved
 ok   SetNull (nint 64): proved (with the contracts of Slots::set_H)
+ok   Ordered (nint 64): proved
+ok   DoubleEquality (nint 64): proved
+ok   SignedZero (nint 64): proved
+ok   FloatArray (nint 64): proved
+ok   FloatRounding (nint 64): fails, as it must: returns false at Numbers::FloatRounding when x = 16777216
+ok   FloatRemainder (nint 64): proved
+ok   HalfWidens (nint 64): proved
+ok   HalfOverflow (nint 64): fails, as it must: returns false at Numbers::HalfOverflow when x = 65504
+ok   ConvertInt (nint 64): proved
+ok   Magnitude (nint 64): proved
+ok   MagnitudeCaller (nint 64): proved (with the contracts of Numbers::Magnitude)
+ok   DecimalOrder (nint 64): proved
+ok   DecimalScale (nint 64): proved
+ok   DecimalTies (nint 64): proved
+ok   DecimalOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at Numbers::DecimalOverflow IL_001b when x = 79228162514264337593543950335
+ok   DecimalDivision (nint 64): fails, as it must: divides by zero at Numbers::DecimalDivision IL_0006 when x = 0
+ok   DecimalRemainder (nint 64): proved
+ok   PlusZero (nint 64): proved
+ok   TimesOne (nint 64): proved
+ok   DecimalDiscount (nint 64): proved
+ok   Cost (nint 64): proved
+ok   DecimalRecord (nint 64): proved
+ok   DecimalRoundToEven (nint 64): proved
+ok   DecimalCast (nint 64): fails, as it must: overflows (decimal conversion) at Numbers::DecimalCast IL_001a when x = -2147483649
+ok   FloatCast (nint 64): fails, as it must: overflows (checked conversion) at Numbers::FloatCast IL_000c when x = NaN
+ok   DecimalArray (nint 64): proved
+ok   ClampZero (nint 64): proved
+ok   DecimalBoundary (nint 64): proved
+ok   SaturatingCast (nint 64): proved
+ok   ReplaceZero (nint 64): proved
+ok   StaticLimits (nint 64): proved
+ok   AddZero (nint 64): proved
+ok   ReplaceBoth (nint 64): proved
+ok   IndependentNaNs (nint 64): fails, as it must: breaks its Ensures (IL_0047) at Numbers::IndependentNaNs when x = 0
+ok   NestedIndices (nint 64): proved
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }
@@ -106,7 +276,7 @@ ok   SameOfNewWrong (nint 64): fails, as it must: returns false at Objects::Same
 ok   Fresh (nint 64): proved
 ok   FreshIsNotKept (nint 64): proved (with the contracts of Objects::Fresh)
 ok   FifthReadAsNode (nint 64): fails, as it must: returns false at Objects::FifthReadAsNode when a = { Tag = 0, N = Chain#1, Any = null }, Chain#1 = { Tag = 0, N = Chain#2, Any = null }, Chain#2 = { Tag = 0, N = Chain#3, Any = null }, Chain#3 = { Tag = 0, N = Chain#4, Any = null }, Chain#4 = { Tag = 0, N = an object not modelled, Any = null }
-ok   StepThrough (nint 64): proved
+ok   StepThrough (nint 64): skipped, as it must: a virtual call to IStep::Step
 ok   StepKept (nint 64): fails, as it must: returns false at Objects::StepKept when t = { N = 0 }
 ok   HitOf (nint 64): proved
 ok   HitKept (nint 64): fails, as it must: returns false at Objects::HitKept when t = { N = 0 }
@@ -139,6 +309,31 @@ ok   ZeroFirst (nint 64): proved
 ok   EitherArrayKept (nint 64): fails, as it must: returns false at FrameEdges::EitherArrayKept when c = false, x = 1 items [00 00 00 00] (when y is x)
 ok   Ping (nint 64): skipped, as it must: calls nest too deep (recursion?) in Pinger::Pong(Int32)Void
 ok   PurseKeptAfterPing (nint 64): fails, as it must: returns false at RecursiveFrames::PurseKeptAfterPing when a = { N = 256 }, b = { Coins = -2147483648 }
+ok   ArrNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNull when o = { }
+ok   ArrNullK (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNullK when k = 3 (0x3), o = { }
+ok   ArrNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ArrNonNull when k = 3 (0x3), o = { }
+ok   EnumNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::EnumNull when e = { }
+ok   EnumNotNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::EnumNotNull when e = null
+ok   DelegateNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::DelegateNull when d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0 }
+ok   DelegateNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::DelegateNonNull when k = 3 (0x3), d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0 }
+ok   MultiNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::MultiNull when d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0, _invocationList = null, _invocationCount = 0 }
+ok   MultiNonNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::MultiNonNull when k = 3 (0x3), d = { _target = null, _methodBase = null, _methodPtr = 0, _methodPtrAux = 0, _invocationList = null, _invocationCount = 0 }
+ok   ValueNull (nint 64): fails, as it must: returns false at RuntimeMadeTypes::ValueNull when v = { }
+ok   FooIsOne (nint 64): skipped, as it must: a virtual call to IFooDyn::Get
+ok   FooIsOneClass (nint 64): skipped, as it must: a type test (FooOne) of in_f, an open interface
+ok   PubTest (nint 64): skipped, as it must: a type test (IPubDyn) of in_d, which may be of a type derived from DynPub
+ok   UnkNull (nint 64): fails, as it must: returns false at DynamicInterfaces::UnkNull when h = { }
+ok   NoImplNull (nint 64): fails, as it must: returns false at OpenInterfaces::NoImplNull when h = { }
+ok   OneIsOnlyOne (nint 64): skipped, as it must: a type test (OnlyOneDyn) of in_h, an open interface
+ok   ComBaseNull (nint 64): fails, as it must: returns false at OpenInterfaces::ComBaseNull when h = { }
+ok   CoKTest (nint 64): skipped, as it must: a type test (IComDerDyn) of in_c, which may be of a type derived from CoKDyn
+ok   DynReverse (nint 64): skipped, as it must: a type test (DynAliasClass) of in_x, an open interface
+ok   ComReverse (nint 64): skipped, as it must: a type test (CoAlias) of in_x, an open interface
+ok   DynBase (nint 64): skipped, as it must: a type test (IFooAlias) of in_x, an open interface
+ok   NullableName (nint 64): skipped, as it must: a type test with ambiguous nullable argument UInt16
+ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
+ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
+ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -199,12 +394,19 @@ ok   CtorPast (nint 64): fails, as it must: makes a span out of range at SpanMem
 ok   NullAsSpan (nint 64): proved
 ok   StringAsSpan (nint 64): proved
 ok   EmptyIsEmpty (nint 64): proved
+ok   FillOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at SpanMemberSpecs::FillOutsideFrame IL_001c when a = 8192 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   FillInsideFrame (nint 64): proved
+ok   FailedCopyPreservesFrame (nint 64): proved
 ok   FillPart (nint 64): proved
 ok   FillPastIt (nint 64): fails, as it must: returns false at SpanMemberSpecs::FillPastIt when a = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   ClearBytes (nint 64): proved
 ok   CopyOverlap (nint 64): proved
 ok   CopyShort (nint 64): fails, as it must: copies a span to a shorter one at SpanMemberSpecs::CopyShort IL_0003 when a = 2146959359 items from byte 0 of a's memory [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], b = 2146959358 items from byte 4611686018423193601 of a's memory [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b shares memory with a)
 ok   TryCopy (nint 64): proved
+ok   EmptyCopiesDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   CopiesDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   DecimalFill (nint 64): proved
+ok   DecimalSeq (nint 64): skipped, as it must: SequenceEqual on decimal spans
 ok   ToArrayCopies (nint 64): proved
 ok   SeqSelf (nint 64): proved
 ok   SeqAny (nint 64): fails, as it must: returns false at SpanMemberSpecs::SeqAny when a = 1 items from byte 9223372036854775810 of a's memory [D9 D9 D9 D1], b = 0 items from byte 9223372036854775807 of a's memory [] (when b shares memory with a)
@@ -361,5 +563,7 @@ ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHel
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
 ok   Clear (nint 64): proved
 ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 0 }
+ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
+ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved
 exit 0
