@@ -915,3 +915,148 @@ static class OpenAliases
     [ProveFails] static bool ComAlias(IFooAlias x, CoAlias y) => x == null || (object)x != (object)y;
     [ProveFails] static bool StructIs(SVBox s) { object o = s; return !(o is SVBox?); }
 }
+
+// A helper can run after harmless type initialization even when the
+// verifier cannot model the object stored in the static field.
+static class ObjectSentinel
+{
+    static readonly object Sentinel = new();
+    [Prove] static bool LowBit(int n) => (n & 1) >= 0;
+    [ProveFails("returns false")] static bool LowBitAlwaysZero(int n) => (n & 1) == 0;
+
+    // An argument can be the sentinel. Don't assume a fresh identity.
+    [ProveFails("skipped: the static constructor of ObjectSentinel")]
+    static bool NotSentinel(object x) => x != Sentinel;
+}
+
+// Like Smt.Mixed, including a default nullable argument.
+sealed record Marker(string Name, int Width, ulong? Bits, object Tag);
+static class RecordSentinel
+{
+    static readonly Marker Mixed = new("mixed", 0, null, null);
+    [Prove] static bool MaskLowByte(ulong x) => (x & 255) <= 255;
+}
+
+sealed class ThrowsOnCreation
+{
+    public ThrowsOnCreation() => throw new System.InvalidOperationException();
+}
+static class ThrowingSentinel
+{
+    static readonly ThrowsOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of ThrowingSentinel")]
+    static bool UnrelatedToThrow() => true;
+}
+
+static class SharedState { public static int Value; }
+sealed class WritesOnCreation
+{
+    public WritesOnCreation() => SharedState.Value = 1;
+}
+static class WritingSentinel
+{
+    static readonly WritesOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of WritingSentinel")]
+    static bool UnrelatedToWrite() => true;
+}
+
+static class WritesAfterSentinel
+{
+    static readonly object Sentinel = new();
+    static WritesAfterSentinel() => SharedState.Value = 1;
+    [ProveFails("skipped: the static constructor of WritesAfterSentinel")]
+    static bool LaterWrite() => true;
+}
+
+// Even a plain instance constructor can trigger a second initializer.
+sealed class InitializesOnCreation
+{
+    static InitializesOnCreation() => SharedState.Value = 2;
+}
+static class NestedSentinel
+{
+    static readonly InitializesOnCreation Sentinel = new();
+    [ProveFails("skipped: the static constructor of NestedSentinel")]
+    static bool NestedWrite() => true;
+}
+
+// C# can load a small 64-bit literal as a 32-bit constant and widen it.
+sealed record WideMarker(long Signed, ulong Unsigned);
+static class WideSentinel
+{
+    static readonly WideMarker Sentinel = new(-1L, 0xffffffffUL);
+    [Prove] static bool WideLowBit(int n) => (n & 1) >= 0;
+}
+
+// Loading a type with overlapping reference and integer fields can fail
+// before its otherwise empty constructor runs.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+sealed class OverlappingFields
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+}
+static class InvalidSentinel
+{
+    static readonly OverlappingFields Sentinel = new();
+    static InvalidSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidSentinel")]
+    static bool UnrelatedToLayout() => true;
+}
+
+// A plain class can also embed an unloadable value type.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+struct OverlappingValue
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+}
+sealed class EmbeddedLayout { public OverlappingValue Value; }
+static class InvalidEmbeddedSentinel
+{
+    static readonly EmbeddedLayout Sentinel = new();
+    static InvalidEmbeddedSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidEmbeddedSentinel")]
+    static bool UnrelatedToEmbeddedLayout() => true;
+}
+
+// The containing type must also load, including its static fields.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit)]
+sealed class InvalidSentinelOwner
+{
+    [System.Runtime.InteropServices.FieldOffset(0)] public object Reference;
+    [System.Runtime.InteropServices.FieldOffset(0)] public int Number;
+    static readonly object Sentinel = new();
+    [ProveFails("skipped: the static constructor of InvalidSentinelOwner")]
+    static bool InvalidOwnerLayout() => true;
+}
+
+sealed class EmbeddedOwner
+{
+    public OverlappingValue Value;
+    static readonly object Sentinel = new();
+    [ProveFails("skipped: the static constructor of EmbeddedOwner")]
+    static bool InvalidOwnerField() => true;
+}
+
+sealed class StaticLayout { public static OverlappingValue Value; }
+static class InvalidStaticSentinel
+{
+    static readonly StaticLayout Sentinel = new();
+    static InvalidStaticSentinel() { }
+    [ProveFails("skipped: the static constructor of InvalidStaticSentinel")]
+    static bool InvalidStaticField() => true;
+}
+
+// The CLR uses declared sizes even for otherwise empty structs.
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Size = int.MaxValue)]
+struct Oversized { }
+struct WrapperOfOversized { public Oversized Value; }
+sealed class ContainsOversized { public WrapperOfOversized Wrapped; }
+static class OversizedSentinel
+{
+    static readonly ContainsOversized Sentinel = new();
+    static OversizedSentinel() { }
+    [ProveFails("skipped: the static constructor of OversizedSentinel")]
+    static bool InvalidNestedSize() => true;
+}

@@ -538,6 +538,21 @@ ok   NullableName (nint 64): skipped, as it must: a type test with ambiguous nul
 ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
 ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
 ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
+ok   LowBit (nint 64): proved
+ok   LowBitAlwaysZero (nint 64): fails, as it must: returns false at ObjectSentinel::LowBitAlwaysZero when n = 1 (0x1)
+ok   NotSentinel (nint 64): skipped, as it must: the static constructor of ObjectSentinel
+ok   MaskLowByte (nint 64): proved
+ok   UnrelatedToThrow (nint 64): skipped, as it must: the static constructor of ThrowingSentinel
+ok   UnrelatedToWrite (nint 64): skipped, as it must: the static constructor of WritingSentinel
+ok   LaterWrite (nint 64): skipped, as it must: the static constructor of WritesAfterSentinel
+ok   NestedWrite (nint 64): skipped, as it must: the static constructor of NestedSentinel
+ok   WideLowBit (nint 64): proved
+ok   UnrelatedToLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinel
+ok   UnrelatedToEmbeddedLayout (nint 64): skipped, as it must: the static constructor of InvalidEmbeddedSentinel
+ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor of InvalidSentinelOwner
+ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
+ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
+ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -598,6 +613,10 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Second, with no Prove.Decreases to show the recursion ends at MutualRecursion::First IL_000f when n = 0 (0x0)
+ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
+ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
+ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []

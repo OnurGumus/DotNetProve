@@ -165,13 +165,13 @@ string only = options.Only;
 
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
-var widths = options.Widths;
+var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
 // Per entry of done: each problem and where it is (--report msbuild).
 var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
 var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, long Ms, List<string> Replays)>();
-void Prove(Module m, MethodDefinitionHandle h, int width)
+void Prove(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> peers = null, int replace = -1)
 {
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string reason);
     var sw = Stopwatch.StartNew();
@@ -179,7 +179,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
     // Once for each way its inputs can be one another (the same object
     // twice, spans over one memory): proved only if every way is. The first
     // way that fails is the answer, named.
-    var proof = new Proof(world, width);
+    var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
     int? bounded = null;
     try
@@ -188,7 +188,7 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
         for (int c = 0; c < proof.AliasCases && result == "proved"; c++)
         {
             if (c > 0)
-                proof = new Proof(world, width) { AliasCase = c };
+                proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
             proof.RunSpec(m, h, z3);
             result = proof.Check(options);
             relies.UnionWith(proof.Relies);
@@ -205,10 +205,29 @@ void Prove(Module m, MethodDefinitionHandle h, int width)
         result = "skipped: " + e.Message + (proof.AliasNote is string note ? $" (when {note})" : "");
     }
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
-    done.Add((name, width, world.Resolve(m, h).Def, mustFail, reason, proof.Refuted, result, relies, sw.ElapsedMilliseconds, proof.Replays));
+    var id = world.Resolve(m, h).Def;
+    long elapsed = sw.ElapsedMilliseconds;
+    if (replace >= 0)
+    {
+        // A second run must not introduce an unchecked dependency.
+        if (result == "proved" && !relies.SetEquals(done[replace].Relies))
+            result = "skipped: recursive contract dependencies changed";
+        elapsed += done[replace].Ms;
+    }
+    var outcome = (name, width, id, mustFail, reason, proof.Refuted, result, relies, elapsed, proof.Replays);
     // With the way inputs coincided, as the result says it.
-    doneFound.Add(result.StartsWith("proved") ? []
-        : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList());
+    var found = result.StartsWith("proved") ? []
+        : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList();
+    if (replace < 0)
+    {
+        done.Add(outcome);
+        doneFound.Add(found);
+    }
+    else
+    {
+        done[replace] = outcome;
+        doneFound[replace] = found;
+    }
 }
 // Finding a contract reads only the calls to Contract (one the check
 // can't resolve is no such call). Should reading the method fail anyway,
@@ -256,6 +275,21 @@ for (int i = 0; i < done.Count; i++)
     foreach (MethodRef r in done[i].Relies.ToList())
         if (!done.Any(o => o.Ref == r && o.Width == done[i].Width))
             Prove(r.M, r.H, done[i].Width);
+// Only the executed calls tell us which contracts depend on one another
+// (including calls through inline helpers and virtual dispatch). Recheck
+// the edges that close cycles, independently for each native width.
+foreach (int width in widths)
+{
+    var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
+    for (int i = 0; i < done.Count; i++)
+    {
+        var d = done[i];
+        if (d.Width != width || d.Result != "proved") continue;
+        var peers = Proof.RecursiveCallees(graph, d.Ref);
+        if (peers.Count != 0)
+            Prove(d.Ref.M, d.Ref.H, width, peers, i);
+    }
+}
 // A proof that called a method with a contract took that contract on
 // trust: it holds only if the method keeps it. A method whose contract
 // failed or was skipped makes everything that relied on it unproved,
@@ -1386,6 +1420,7 @@ sealed class Pass
     // A run of a [ContractInvariantMethod]: "" assumes its Contract.Invariant
     // calls, any other text checks them and is what a failure says.
     public string Invariant;
+    public Cond MeasuredWhen = Cond.False;
     public Val Result;  // Contract.Result<T>(): the value returned
     public ImmutableDictionary<int, string> Entry;
     public WriteFrame Writes;
@@ -1738,7 +1773,7 @@ sealed partial class Proof(World world, int nativeWidth)
         var rets = Run(self, args, [], entry, mem, pass, allocations: allocations);
         CheckPreconditionAllocations();
         // (A string returned too: one made here has no id to stand for it.)
-        bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null;
+        bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
         foreach (var ret in rets)
         {
             if (returnsBool)
@@ -1794,11 +1829,11 @@ sealed partial class Proof(World world, int nativeWidth)
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0)
             throw new Unsupported("no IL body: " + method.Key);
-        // A static constructor runs before the method and could throw; it
-        // isn't modeled, so the method isn't either (but the static
-        // constructor itself, proved as a spec).
+        // The initializer must be safe to run before this method. A
+        // sentinel need not have a model here. StaticField still requires
+        // one if the method actually reads it.
         if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
-            && Statics(m, md.GetDeclaringType()) is null)
+            && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
             throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
@@ -1824,6 +1859,9 @@ sealed partial class Proof(World world, int nativeWidth)
         // to the struct.
         if ((md.Attributes & MethodAttributes.Static) == 0)
             f.ArgSlots = [new Slot(0, 0, false, 'r') { Type = m.TypeName(md.GetDeclaringType()) }, .. f.ArgSlots];
+
+        if (pass is { After: false } && Recursive(method))
+            ListMeasure(f, args, entry);
 
         // Arguments and locals whose address is taken live in memory of their own.
         f.ArgRegion = Enumerable.Repeat(-1, f.ArgSlots.Length).ToArray();
@@ -4307,7 +4345,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
                     (has, blockEnd) = (true, end);
                 else if (!inBody && key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
+                {
+                    _explicitMeasures.Add(method);
                     blockEnd = end;
+                }
         }
         return (has, blockEnd);
     }
@@ -5257,7 +5298,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 else if (code.IsBranch())
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
-                    BackIntoBlock(at, il.Offset + delta);
+                    int target = il.Offset + delta;
+                    if (at < blockEnd || target != 0 || code is not (ILOpCode.Br or ILOpCode.Br_s) || !TailJump(method, at))
+                        BackIntoBlock(at, target);
                 }
                 else
                     il.Offset += OperandSize(code);
@@ -5867,6 +5910,8 @@ sealed partial class Proof(World world, int nativeWidth)
             Val id = _s.Fresh($"result{_results++}", 32);
             return ObjectFrom(id, type, id.Smt, made);
         }
+        if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
+            return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
         if (type != "Void" && TrySlotOf(type) is { Kind: 't' })
             return StringOf(_s.Fresh($"result{_results++}", 32));
@@ -6183,19 +6228,27 @@ sealed partial class Proof(World world, int nativeWidth)
         // call to itself is then reported as having no measure.
         if (f.Pass is not { } pass || pc >= Contracts(f.Method).BlockEnd)
             return;
-        if (pass.After || f.Method != _self)
-            return;  // another method's: says nothing here
+        if (pass.After || !Recursive(f.Method))
+            return;
+        Measure(m, st.Path, pass, f.Method);
+    }
+
+    void Measure(Val m, Cond path, Pass pass, MethodRef method)
+    {
+        pass.MeasuredWhen = _s.Or(pass.MeasuredWhen, path);
         if (pass.CallSite is null)
         {
-            _measure = _measure is null ? m : _s.Ite(st.Path, m, _measure);
-            _measuredWhen = _s.Or(_measuredWhen, st.Path);
+            _measure = _measure is null ? m : _s.Ite(path, m, _measure);
+            _measuredWhen = _s.Or(_measuredWhen, path);
             return;
         }
-        if (_measure is null || _quiet != 0 || st.Path.K == false)
+        if (_measure is null || _quiet != 0 || path.K == false)
             return;
         Cond down = _s.And(_s.Compare("bvsge", m, Smt.Const(0, 64)), _s.Compare("bvslt", m, _measure));
-        if (down.K != true)
-            _obligations.Add(new(st.Path, down, $"calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0", pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
+        if (down.K == true) return;
+        string kind = _explicitMeasures.Contains(method) ? "Prove.Decreases measure" : "list length";
+        _obligations.Add(new(path, down, $"{StepName(method)} with a {kind} that doesn't go down to a value >= 0",
+            pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
     }
 
     bool ContractMember(string name, int count, State st, Frame f, int pc)
@@ -7455,8 +7508,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     Allocates(st, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoAlloc]", f, pc);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
-                if (callee.Def == _self && st.Path.K != false && _measuredWhen.K != true)
-                    Oblige(st, _measuredWhen, $"calls itself, with no Prove.Decreases to show the recursion ends", method, pc);
+                if (Recursive(callee.Def))
+                    Oblige(st, _measuredWhen, StepName(callee.Def) + ", with no Prove.Decreases to show the recursion ends", method, pc);
                 // Its proof took `this` as never null; a `call` (not callvirt)
                 // doesn't check, so this caller must.
                 // Its proof took `this` as a whole object or struct of its
@@ -7555,6 +7608,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 }
                 Cond path = before.Aggregate(Cond.False, (c, b) => _s.Or(c, b.Path));
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
+                if (Recursive(callee.Def) && _measure != null && _quiet == 0 && pass.MeasuredWhen.K != true)
+                    _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
                 pass.After = true;
                 // The block again, for its Ensures: what fails inside it is
                 // the callee's to answer (its own proof checks the block), not
@@ -7577,6 +7632,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
             }
+            else if (TryLengthProof(callee, cargs, methodArgs, st, f, pc, out result))
+                return true;
             else
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, allocations: f.AllocationsAt(pc));
             result = null;
@@ -7958,7 +8015,18 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Cgt_un: Push(_s.FromCond(Cmp("bvugt"))); Next(); return;
             case ILOpCode.Clt: Push(_s.FromCond(Cmp("bvslt"))); Next(); return;
             case ILOpCode.Clt_un: Push(_s.FromCond(Cmp("bvult"))); Next(); return;
-            case ILOpCode.Br_s: case ILOpCode.Br: st.Pc = Target(code == ILOpCode.Br_s); add(st); return;
+            case ILOpCode.Br_s: case ILOpCode.Br:
+                int jumpPc = Target(code == ILOpCode.Br_s);
+                if (jumpPc == 0 && f.Pass is { BlockOnly: false } && _tailJumps.Contains((method, pc)))
+                {
+                    if (stack.Count != 0) throw new Unsupported("a tail jump with a nonempty stack");
+                    if (Invoke(world.Resolve(m, method.H), st.Args, f.TypeArgs, out Val tailResult))
+                        rets.Add(new(st.Path, tailResult, st.Mem));
+                    return;
+                }
+                st.Pc = jumpPc;
+                add(st);
+                return;
             case ILOpCode.Brtrue_s: case ILOpCode.Brtrue:
             { Val v = Pop(); Branch(_s.NonZero(v), Target(code == ILOpCode.Brtrue_s)); return; }
             case ILOpCode.Brfalse_s: case ILOpCode.Brfalse:
