@@ -287,6 +287,20 @@ public static class SeparateCallee
         Fill(b, b.Data);
         return b.Data[0] == 1;
     }
+    // Nor next to a struct holding it, passed by value.
+    [SeparateInputs] static bool FillW(Span<int> s, IntWindow w)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        if (s.Length == 0 || w.Items == null || w.Items.Length == 0) return true;
+        s[0] = 1;
+        w.Items[0] = 2;
+        return s[0] == 1;
+    }
+    [ProveFails("skipped: a span over an array passed to")] static bool ViaStruct(IntWindow w)
+    {
+        if (w.Items == null || w.Items.Length == 0) return true;
+        return FillW(w.Items, w);
+    }
     // Two spans over one array still checked apart.
     [SeparateInputs] static void Two(Span<int> a, Span<int> b) { Contract.Requires(true); }
     [ProveFails("spans that share memory")] static bool TwoOver(int[] xs) { Two(xs, xs); return true; }

@@ -6476,11 +6476,14 @@ sealed class Proof(World world, int nativeWidth)
                         throw new Unsupported($"a span passed to {Short(callee.Def.Key)} that is one of two");
                     // Its proof also took its spans as over none of the
                     // arrays its other arguments hold in fields: a span over
-                    // an array, next to one that may hold arrays, can't be
-                    // shown to be. (The spec's own span inputs are over no
+                    // an array, next to one that may hold arrays (an object,
+                    // a ref, a struct with array fields), can't be shown to
+                    // be. (The spec's own span inputs are over no
                     // field's array: it is refused or [SeparateInputs].)
                     if (cargs.Any(a => a.Span is { } sp && a.Smt != "array" && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null)
-                        && cargs.Any(a => a.Span is null && (a.Obj is not null || a.Ref is not null || a.Held is not null || a.Clo is not null || a.Del is not null)))
+                        && (cargs.Any(a => a.Span is null && (a.Obj is not null || a.Ref is not null || a.Held is not null || a.Clo is not null || a.Del is not null))
+                            // (A struct passed by value is its fields' bits.)
+                            || callee.Sig.ParameterTypes.Any(t => HoldsObjects(Subst(t, methodArgs)))))
                         throw new Unsupported($"a span over an array passed to {Short(callee.Def.Key)}, which is [SeparateInputs], with an argument that may hold that array");
                     // (Strings aren't written: they may share.)
                     var spans = cargs.Where(a => a.Span is { } sp && !_stringMem.Contains(sp.Mem)).Select(a => a.Span).ToList();
