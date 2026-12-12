@@ -794,3 +794,22 @@ static class OpenInterfaces
     [ProveFails] static bool ComBaseNull(IComBaseDyn h) => h == null;
     [ProveFails("skipped: a type test")] static bool CoKTest(CoKDyn c) => c == null || !((object)c is IComDerDyn);
 }
+
+// An interface input may be the same object as a sealed class's that
+// says at run time it is that interface.
+internal interface IFooAlias { }
+sealed class DynAliasClass : System.Runtime.InteropServices.IDynamicInterfaceCastable
+{
+    public System.RuntimeTypeHandle GetInterfaceImplementation(System.RuntimeTypeHandle t) => default;
+    public bool IsInterfaceImplemented(System.RuntimeTypeHandle t, bool throwIfNotImplemented) => true;
+}
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("78787878-0000-0000-C000-000000000046")]
+sealed class CoAlias { }
+struct SVBox { public int X; }
+
+static class OpenAliases
+{
+    [ProveFails] static bool DynAlias(IFooAlias x, DynAliasClass y) => x == null || (object)x != (object)y;
+    [ProveFails] static bool ComAlias(IFooAlias x, CoAlias y) => x == null || (object)x != (object)y;
+    [ProveFails] static bool StructIs(SVBox s) { object o = s; return !(o is SVBox?); }
+}

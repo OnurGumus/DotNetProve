@@ -195,6 +195,9 @@ ok   NoImplNull (nint 64): fails, as it must: returns false at OpenInterfaces::N
 ok   OneIsOnlyOne (nint 64): skipped, as it must: a type test (OnlyOneDyn) of in_h, which may be of a type derived from IOneImplDyn
 ok   ComBaseNull (nint 64): fails, as it must: returns false at OpenInterfaces::ComBaseNull when h = { }
 ok   CoKTest (nint 64): skipped, as it must: a type test (IComDerDyn) of in_c, which may be of a type derived from CoKDyn
+ok   DynAlias (nint 64): fails, as it must: returns false at OpenAliases::DynAlias when x = { } (when y is x)
+ok   ComAlias (nint 64): fails, as it must: returns false at OpenAliases::ComAlias when x = { } (when y is x)
+ok   StructIs (nint 64): fails, as it must: returns false at OpenAliases::StructIs when s = { X = 0 }
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

@@ -2329,6 +2329,10 @@ sealed partial class Proof(World world, int nativeWidth)
     // union's field can hold); a type test asks for the boxed type itself.
     bool? IsA(string type, string of, int depth = 0, bool cases = true)
     {
+        // A boxed X is a Nullable<X> to isinst and castclass.
+        const string nullable = "System.Nullable`1<";
+        if (of.StartsWith(nullable, StringComparison.Ordinal) && of.EndsWith('>'))
+            of = of[nullable.Length..^1];
         if (type == of || of == "System.Object")
             return true;
         if (depth > 32)
@@ -5944,10 +5948,14 @@ sealed partial class Proof(World world, int nativeWidth)
             if (!world.Types.TryGetValue(t, out var d) || d is not var (dm, dh))
                 return true;
             var td = dm.R.GetTypeDefinition(dh);
+            // A COM class's object, or an IDynamicInterfaceCastable one,
+            // is any interface it says at run time.
+            if ((td.Attributes & TypeAttributes.Import) != 0)
+                return true;
             foreach (var ih in td.GetInterfaceImplementations())
             {
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
-                if (name == iface || name.Contains('<') || Implements(name, iface, depth + 1))
+                if (name == iface || name == Idic || name.Contains('<') || Implements(name, iface, depth + 1))
                     return true;
             }
             t = td.BaseType.IsNil ? null : dm.TypeName(td.BaseType);
