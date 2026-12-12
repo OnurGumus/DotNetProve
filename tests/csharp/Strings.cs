@@ -229,3 +229,10 @@ public static class StringReview8
     // Chars read in a ForAll's lambda of equal strings.
     [Prove] static bool EqualInForAll(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
 }
+
+public struct DefaultableTag
+{
+    public string Label;
+    // default(DefaultableTag).Ok() throws: Label is null there.
+    [ProveFails("reads the Length of null")] public bool Ok() => Label.Length >= 0;
+}

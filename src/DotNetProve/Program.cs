@@ -1999,8 +1999,9 @@ sealed class Proof(World world, int nativeWidth)
                 if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
-            // A string field declared never null isn't.
-            else if (slot.Kind == 'z' && slot.Nullness == 1)
+            // A class's string field declared never null isn't. (A struct's
+            // may be: default(T) leaves it null, and C# doesn't warn.)
+            else if (slot.Kind == 'z' && slot.Nullness == 1 && !_regions[region].Fields.IsValueType)
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
