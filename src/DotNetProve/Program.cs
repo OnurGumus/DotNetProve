@@ -1890,17 +1890,7 @@ sealed class Proof(World world, int nativeWidth)
                         args[i] = id with { Width = 0, Null = _s.Compare("=", id, Smt.Const(0, 32)), Obj = new([], "an object passed to a constructor") };
                     }
                     else if (slot.Kind == 't')
-                    {
-                        // Any string; null too, unless its type says not
-                        // (a caller's proof checked that).
-                        Val sid = _s.Fresh(arg, 32);
-                        args[i] = StringOf(sid);
-                        if (DeclaredNonNull(new MethodRef(m, mh, key), i, "System.String"))
-                        {
-                            _s.Defs.Append($"(assert (not (= {sid.Smt} (_ bv0 32))))\n");
-                            args[i] = args[i] with { Null = null };
-                        }
-                    }
+                        args[i] = StringOf(_s.Fresh(arg, 32));  // any string, null too (code not proved may pass it)
                     else
                         throw new Unsupported("a constructor argument");
                 }
@@ -1935,7 +1925,8 @@ sealed class Proof(World world, int nativeWidth)
                     // An object it stores may be one the constructor made,
                     // while the input's holds one there before the spec ran
                     // (FirstIds): nothing is said of it.
-                    if (slot.Kind == 'o' || slot.Type is not null && HoldsObjects(slot.Type))
+                    // (A string field the same: FirstIds may take it as non-null.)
+                    if (slot.Kind is 'o' or 'z' || slot.Type is not null && HoldsObjects(slot.Type))
                         continue;
                     int bytes = slot.Bits / 8;
                     Val mine = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), bytes);
@@ -2774,6 +2765,7 @@ sealed class Proof(World world, int nativeWidth)
         for (int i = 0; i < text.Length; i++)
             facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
         _s.Defs.Append($"(assert (and {facts}))\n");
+        _stringRegions[sp.Mem] = id.Smt;
         return _literalIds[text] = id;
     }
     // (One per text: literals are interned.)
@@ -6892,7 +6884,9 @@ sealed class Proof(World world, int nativeWidth)
                     }
                     else
                     {
-                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored)
+                        // (Not a doubt in a constructor's replay: storing null
+                        // throws nothing, and the replay keeps no string.)
+                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored && _constructing == 0)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         Store(st, field, StringIdToStore(v, st.Path), 4, f, pc);
                     }
@@ -7383,12 +7377,14 @@ sealed class Proof(World world, int nativeWidth)
         }
         Cond same;
         bool asked = false;  // that pair asked before: said already
-        if (x.Id is not null && y.Id is not null)
+        // (A literal gets its id here.)
+        Val xId = x.Id ?? StringIdOf(new("string", 0, null, Span: x)), yId = y.Id ?? StringIdOf(new("string", 0, null, Span: y));
+        if (xId is not null && yId is not null)
         {
             if (!_strEq)
                 _s.Defs.Append("(declare-fun str_eq ((_ BitVec 32) (_ BitVec 32)) Bool)\n");
             _strEq = true;
-            var (i, j) = string.CompareOrdinal(x.Id.Smt, y.Id.Smt) <= 0 ? (x.Id, y.Id) : (y.Id, x.Id);
+            var (i, j) = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId, yId) : (yId, xId);
             same = new($"(str_eq {i.Smt} {j.Smt})", null);
             _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");
             asked = !_textPairs.Add((i.Smt, j.Smt));

@@ -487,7 +487,8 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
 at most 64 (a literal, say). Otherwise the prover knows only that equal strings have the same length
 and the same char at each index the spec reads of either (directly or through `Substring`), so a spec that needs more about two unknown strings
 fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
-and its text only if it is 64 chars or fewer. Other members of `String` (`StartsWith`, `IndexOf`,
+and its text only if it is 64 chars or fewer. A string made by `+` or `Substring` that meets another where two paths
+join (`c ? a + b : "x"`) can't be used after it (skipped). Other members of `String` (`StartsWith`, `IndexOf`,
 `Format`, interpolation) are skipped. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
 a proof covers only the paths where `Concat` stays within that, not the ones where it would throw
 `OutOfMemoryException`.

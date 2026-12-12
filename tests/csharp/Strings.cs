@@ -128,3 +128,19 @@ public static class StringReview2
     [Prove] static bool SameStringTwice(byte[] buf, string s) { Fill(buf, s, s); return true; }
 }
 
+
+// A constructor's replay takes any string, null too: code that isn't proved
+// can pass null to a `string` parameter.
+public sealed class NoteHolder { public readonly string? Note; public NoteHolder(string note) { Note = note; } }
+public sealed class NoteHolderBox { public NoteHolder? H; }
+// Every constructor leaves Name null (a warning only): such objects exist.
+public sealed class Unnamed { public readonly string Name; public readonly int N; public Unnamed() { N = 1; } }
+public sealed class UnnamedBox { public Unnamed? B; }
+
+public static class StringReview3
+{
+    [ProveFails("returns false")] static bool NoteNonNull(NoteHolderBox b) => b.H == null || b.H.Note != null;
+    [ProveFails("returns false")] static bool Vacuous(UnnamedBox x) => x.B == null;
+    // A literal longer than 64 chars: equal strings have equal chars too.
+    [Prove] static bool LongLiteral(string s) => s != "a123456789012345678901234567890123456789012345678901234567890123456789" || s[0] == 'a';
+}
