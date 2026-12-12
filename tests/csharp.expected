@@ -189,6 +189,64 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   LedgerDeposit (nint 64): proved
+ok   LedgerLast (nint 64): proved
+ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
+ok   .ctor (nint 64): proved
+ok   ListViaUnion (nint 64): skipped, as it must: a span may share a list's backing array
+ok   RetainedBackingArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   RetainedEnumArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   RetainedHalfArray (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   ShallowListClone (nint 64): skipped, as it must: a list may share its backing array with another list
+ok   WrapHolder (nint 64): proved
+ok   NestedListCount (nint 64): fails, as it must: returns false at ListSpecs::NestedListCount when xs = { Count = 64 }, scratch = 0 items []
+ok   WrapList (nint 64): proved
+ok   WrappedListCount (nint 64): fails, as it must: returns false at ListSpecs::WrappedListCount when scratch = 0 items []
+ok   NeverTagged (nint 64): skipped, as it must: a type test (TaggedList) of in_xs, which may be of a type derived from List`1<Int32>
+ok   CountNonNeg (nint 64): proved
+ok   AddThenRead (nint 64): proved
+ok   AddToInput (nint 64): proved
+ok   AddUnbounded (nint 64): fails, as it must: grows a list past .NET's longest array at ListSpecs::AddUnbounded IL_0002 when l = { Count = 2147483591 }
+ok   ReadPast (nint 64): fails, as it must: indexes a list out of range at ListSpecs::ReadPast IL_0007 when l = { Count = 1073741792 }
+ok   WriteNegative (nint 64): fails, as it must: indexes a list out of range at ListSpecs::WriteNegative IL_0003 when l = { Count = 1073741792 }
+ok   OfNull (nint 64): fails, as it must: calls List.get_Count on null at ListSpecs::OfNull IL_0001 when l = null
+ok   NegativeListCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeListCapacity IL_0001
+ok   SetGet (nint 64): proved
+ok   InsertShifts (nint 64): proved
+ok   InsertPast (nint 64): fails, as it must: inserts into a list out of range at ListSpecs::InsertPast IL_000a when l = { Count = 4065 }
+ok   RemoveShifts (nint 64): proved
+ok   RemovePast (nint 64): fails, as it must: removes from a list out of range at ListSpecs::RemovePast IL_0007 when l = { Count = 1073741792 }
+ok   Cleared (nint 64): proved
+ok   Finds (nint 64): proved
+ok   FindsFirst (nint 64): fails, as it must: returns false at ListSpecs::FindsFirst
+ok   FoundHolds (nint 64): proved
+ok   EmptyListsDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   ListNaN (nint 64): fails, as it must: returns false at ListSpecs::ListNaN
+ok   ListToArrayCopies (nint 64): proved
+ok   TwoLists (nint 64): fails, as it must: returns false at ListSpecs::TwoLists when a = { Count = 992 } (when b is a)
+ok   LedgerDeposits (nint 64): proved (with the contracts of Ledger::LedgerDeposit)
+ok   TagKept (nint 64): skipped, as it must: TaggedList, a class derived from List<T>
+ok   ClearFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::ClearFramedList IL_000b when l = { Count = 1073741792 }, a = 0 items []
+ok   SetFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::SetFramedList IL_001c when l = { Count = 1073741824 }, a = 0 items []
+ok   ListDouble (nint 64): proved
+ok   EmptyListContainsNothing (nint 64): proved
+ok   AbsentFromList (nint 64): proved
+ok   ListContainsMayMatch (nint 64): fails, as it must: returns false at ListSearchSpecs::ListContainsMayMatch
+ok   ListContainsWitness (nint 64): proved
+ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
+ok   FloatListContains (nint 64): skipped, as it must: List.Contains
+ok   ListIteration (nint 64): skipped, as it must: try blocks in UnsupportedListSpecs::ListIteration(System.Collections.Generic.List`1<Int32>)Int32
+ok   ListLinq (nint 64): skipped, as it must: a call to System.Linq.Enumerable::Count(System.Collections.Generic.IEnumerable`1<!!0>)Int32`1, not in the assemblies given
+ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
+ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item
+ok   ListGrowthSpace (nint 64): skipped, as it must: List.get_Capacity
+ok   SortListItems (nint 64): skipped, as it must: List.Sort
+ok   ListStorageSpan (nint 64): skipped, as it must: CollectionsMarshal.AsSpan exposes list storage
+ok   NativeList (nint 64): skipped, as it must: ambiguous element type UIntPtr
+ok   ImpossibleCapacity (nint 64): fails, as it must: makes a list with capacity above Array.MaxLength at ListBoundaries::ImpossibleCapacity IL_0005
+ok   GenericList (nint 64): proved
+ok   HasOne (nint 64): skipped, as it must: reading a list in an object invariant
+ok   ClearedAlias (nint 64): skipped, as it must: reading a list in an object invariant
 ok   CountTo (nint 64): proved
 ok   ClearLoop (nint 64): proved
 ok   Down (nint 64): proved
@@ -290,6 +348,10 @@ ok   AdmittedAssumption (nint 64): fails, as it must: allocates: new array at Al
 ok   LateAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001
 ok   ManagedName (nint 64): proved
 ok   ImportedMalloc (nint 64): fails, as it must: allocates: calls AllocationChecks::Reserve at AllocationChecks::ImportedMalloc IL_0002
+ok   MakesList (nint 64): fails, as it must: allocates: new System.Collections.Generic.List`1 at AllocationChecks::MakesList IL_0000
+ok   GrowsList (nint 64): fails, as it must: allocates: calls System.Collections.Generic.List`1::Add at AllocationChecks::GrowsList IL_0016 when items = { Count = 0 }
+ok   EmptyListCopy (nint 64): proved
+ok   CopiesList (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesList IL_0015 when items = { Count = 1 }
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

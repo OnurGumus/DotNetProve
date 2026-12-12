@@ -1768,6 +1768,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
                     RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
+        if (_regions.Any(r => r.PreExisting && r.ArrayOf is not null && _listStorage.Any(a => a.Bytes == r.ElemBytes)))
+            throw new Unsupported("a list may share its backing array with an array input or field");
     }
 
     // Runs a method on these arguments, under this path and memory; returns
@@ -2117,6 +2119,180 @@ sealed partial class Proof(World world, int nativeWidth)
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, e.Bits / 8));
     }
 
+    // ------------------------------------------------------------ lists
+
+    const string ListPrefix = "System.Collections.Generic.List`1<";
+    // .NET's longest array: a list can't grow past it (Array.MaxLength).
+    static readonly ulong MaxArrayLength = (ulong)Array.MaxLength;
+
+    // A List<T> of numbers: T; null for any other type.
+    string ListElem(string type)
+    {
+        if (!type.StartsWith(ListPrefix, StringComparison.Ordinal) || !type.EndsWith('>')) return null;
+        string element = type[ListPrefix.Length..^1];
+        CheckElementName(element);
+        return TrySlotOf(element) is { Kind: 's', Bits: <= 64 } slot && !IsStruct(slot) && !element.EndsWith('*')
+            ? element : null;
+    }
+
+    // ICollection<T>.CopyTo can retain the array supplied by the list
+    // constructor. A shallow copy of a list can also share its storage.
+    // Check after execution so an array first reached in a field later
+    // in the method counts too. Count and Clear need no element access.
+    readonly HashSet<(int Region, int Bytes, bool Write)> _listStorage = new();
+    void AccessListStorage(int region, int bytes, string member)
+    {
+        // A span may view a list reached indirectly, e.g. via a union.
+        // A byte view need not have the same element width.
+        if (_spansOverArrays)
+            throw new Unsupported("a span may share a list's backing array");
+        // Enums and signed/unsigned views can have different names for
+        // the same underlying array. Use element width conservatively.
+        bool write = member is "Add" or "set_Item" or "Insert" or "RemoveAt";
+        // Alternative paths through a single Add can reach different
+        // regions. They cannot observe one another without a read.
+        if (_listStorage.Any(a => a.Region != region && a.Bytes == bytes && a.Write != write))
+            throw new Unsupported("a list may share its backing array with another list");
+        _listStorage.Add((region, bytes, write));
+    }
+
+    // A new empty list (new List<T>(), new List<T>(capacity)).
+    Val NewList(State st, string elem, Val capacity, Frame f, int pc)
+    {
+        if (capacity is not null)
+        {
+            NumericGuard(st, _s.Compare("bvsge", capacity, Smt.Const(0, capacity.Width)),
+                "makes a list of negative capacity", f, pc);
+            NumericGuard(st, _s.Compare("bvule", capacity, Smt.Const(MaxArrayLength, capacity.Width)),
+                "makes a list with capacity above Array.MaxLength", f, pc);
+        }
+        string type = ListPrefix + elem + ">";
+        Layout l = LayoutOf(type);
+        _regions.Add(new($"new List<{TypeShort(elem)}> at {Where(f.Method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true));
+        st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
+        return new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)));
+    }
+
+    // The elements follow Count in the model. AccessListStorage guards
+    // against aliases to the backing array that this layout cannot express.
+    bool ListMember(Callee callee, string[] typeArgs, State st, Frame f, int pc, out bool dies)
+    {
+        dies = false;
+        if (!callee.Key.StartsWith("System.Collections.Generic.List`1::", StringComparison.Ordinal) || typeArgs.Length != 1
+            || ListElem(ListPrefix + typeArgs[0] + ">") is not string elemType || !callee.HasThis)
+            return false;
+        RequireFrameworkMember(callee);
+        if (_inInvariant > 0)
+            throw new Unsupported("reading a list in an object invariant");
+        var stack = st.Stack;
+        MethodRef method = f.Method;
+        string key = callee.Key;
+        string name = key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
+        var pts = callee.Sig.ParameterTypes;
+        Slot es = SlotOf(elemType);
+        int e = es.Bits / 8;
+        var args = new Val[pts.Length];
+        for (int i = args.Length - 1; i >= 0; i--) { args[i] = stack[^1]; stack.RemoveAt(stack.Count - 1); }
+        Val self = stack[^1];
+        stack.RemoveAt(stack.Count - 1);
+        Cond isNull = Smt.NullOf(self);
+        if (self.IsNullLiteral || self.Ref is { } nr && nr.Mem == EmptyRegion())
+            isNull = Cond.True;
+        if (isNull.K != false)
+        {
+            Oblige(st, _s.Not(isNull), $"calls List.{name} on null", method, pc);
+            // (Always null: the path ends there, Oblige reported it.)
+            if (isNull.K == true)
+                return dies = true;
+            st.Path = _s.And(st.Path, _s.Not(isNull));
+        }
+        if (self.Ref is not { } at || at.Offset.K != 0 || !_regions[at.Mem].IsObject)
+            throw new Unsupported($"List.{name} on something not a list");
+        int k = at.Mem;
+        if (_regions[k].PreExisting && name is not ("get_Count" or "Clear"))
+            AccessListStorage(k, e, name);
+        RefV countAt = new(k, Smt.Const(0, 64));
+        Val count = LoadMem(st.Mem, countAt, 4);
+        // A list's Count is never negative (nor past the longest array).
+        st.Path = _s.And(st.Path, _s.And(_s.Compare("bvsge", count, Smt.Const(0, 32)), _s.Compare("bvule", count, Smt.Const(MaxArrayLength, 32))));
+        SpanV items = new(k, Smt.Const(4, 64), count, e);
+        // Capacity isn't modelled, so either operation may grow the backing array.
+        if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
+            Allocates(st, "calls " + Short(key), f, pc);
+        RefV ItemAt(Val i) => new(k, _s.Binary("bvadd", Smt.Const(4, 64), _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)e, 64))));
+        Val Elem(Val v) => _s.Resize(v, Math.Max(v.Width, 8 * e), false);
+        void Check(Cond ok, string what)
+        {
+            Oblige(st, ok, what, method, pc);
+            st.Path = _s.And(st.Path, ok);
+        }
+        void SetCount(Val n)
+        {
+            CheckWrite(st, k, Smt.Const(0, 64), Smt.Const(4, 64), method, pc);
+            st.Mem = StoreMem(st.Mem, k, Smt.Const(0, 64), n, 4);
+        }
+        switch (name)
+        {
+            case "get_Count":
+                stack.Add(count);
+                return true;
+            case "get_Item" when args.Length == 1:
+                Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
+                stack.Add(ReadScalar(LoadMem(st.Mem, ItemAt(args[0]), e), es));
+                return true;
+            case "set_Item" when args.Length == 2:
+                Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
+                CheckWrite(st, k, ItemAt(args[0]).Offset, ItemAt(_s.Binary("bvadd", args[0], Smt.Const(1, 32))).Offset, method, pc);
+                st.Mem = StoreMem(st.Mem, k, ItemAt(args[0]).Offset, Elem(args[1]), e);
+                return true;
+            case "Add" when args.Length == 1:
+                Check(_s.Compare("bvult", count, Smt.Const(MaxArrayLength, 32)), "grows a list past .NET's longest array");
+                st.Mem = StoreMem(st.Mem, k, ItemAt(count).Offset, Elem(args[0]), e);
+                SetCount(_s.Binary("bvadd", count, Smt.Const(1, 32)));
+                return true;
+            case "Insert" when args.Length == 2:
+            {
+                Check(_s.Compare("bvule", args[0], count), "inserts into a list out of range");
+                Check(_s.Compare("bvult", count, Smt.Const(MaxArrayLength, 32)), "grows a list past .NET's longest array");
+                // Elements from the index on move up one.
+                string prev = st.Mem.TryGetValue(k, out string pm) ? pm : Initial(k);
+                Val from = ItemAt(args[0]).Offset;
+                WriteSpan(st, items with { Start = _s.Binary("bvadd", from, Smt.Const((ulong)e, 64)), Length = _s.Binary("bvsub", count, args[0]) }, method, pc,
+                    rel => $"({prev} (bvadd {from.Smt} {rel}))");
+                st.Mem = StoreMem(st.Mem, k, from, Elem(args[1]), e);
+                SetCount(_s.Binary("bvadd", count, Smt.Const(1, 32)));
+                return true;
+            }
+            case "RemoveAt" when args.Length == 1:
+            {
+                Check(_s.Compare("bvult", args[0], count), "removes from a list out of range");
+                // Elements after the index move down one.
+                string prev = st.Mem.TryGetValue(k, out string pm) ? pm : Initial(k);
+                Val from = ItemAt(args[0]).Offset;
+                Val after = _s.Binary("bvsub", _s.Binary("bvsub", count, args[0]), Smt.Const(1, 32));
+                WriteSpan(st, items with { Start = from, Length = after }, method, pc,
+                    rel => $"({prev} (bvadd (bvadd {from.Smt} (_ bv{e} 64)) {rel}))");
+                SetCount(_s.Binary("bvsub", count, Smt.Const(1, 32)));
+                return true;
+            }
+            case "Clear" when args.Length == 0:
+                SetCount(Smt.Const(0, 32));
+                return true;
+            case "Contains" or "IndexOf" when args.Length == 1 && es.Number == NumberKind.Bits:
+            {
+                Val r = IndexOfIn(st, items, _s.Resize(args[0], 8 * e, false));
+                stack.Add(name == "IndexOf" ? r : _s.FromCond(_s.Not(_s.Compare("=", r, Smt.Const(0xFFFFFFFF, 32)))));
+                return true;
+            }
+            case "ToArray" when args.Length == 0:
+                if (f.Allocations != AllocationScope.None)
+                    Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(count)));
+                stack.Add(ArrayOfSpan(st, items, elemType));
+                return true;
+        }
+        throw new Unsupported($"List.{name}");
+    }
+
     // ------------------------------------------------------------ spans
 
     // A span of no memory: default, Span<T>.Empty, one of a null array.
@@ -2266,6 +2442,25 @@ sealed partial class Proof(World world, int nativeWidth)
         return same;
     }
 
+    // The first index of a span holding v, or -1: exactly when its length
+    // is known and at most 64; otherwise -1 or an index in range holding
+    // it (which one, and that -1 means none holds it, isn't said).
+    Val IndexOfIn(State st, SpanV x, Val v)
+    {
+        Val r;
+        if (x.Length.K is ulong n && n <= 64)
+        {
+            r = Smt.Const(0xFFFFFFFF, 32);
+            for (long k = (long)n - 1; k >= 0; k--)
+                r = _s.Ite(_s.Compare("=", ElementOf(st, x, Smt.Const((ulong)k, 32)), v), Smt.Const((ulong)k, 32), r);
+            return r;
+        }
+        r = _s.Fresh($"index_of{_sameSpans++}", 32);
+        Cond found = _s.And(_s.Compare("bvult", r, x.Length), _s.Compare("=", ElementOf(st, x, r), v));
+        _s.Defs.Append($"(assert (or (= {r.Smt} #xffffffff) {found.Smt}))\n");
+        return r;
+    }
+
     // Framework models must not replace user code with the same name.
     void RequireFrameworkMember(Callee callee)
     {
@@ -2275,7 +2470,7 @@ sealed partial class Proof(World world, int nativeWidth)
             && owner.R.GetString(owner.R.GetAssemblyDefinition().Name) is "System.Private.CoreLib" or "mscorlib"
             && world.Types.TryGetValue("System.Object", out var root) && root?.M == owner)
             return;
-        if (callee.ReferencedAssembly is "System.Runtime" or "System.Memory" or "System.Private.CoreLib" or "netstandard" or "mscorlib"
+        if (callee.ReferencedAssembly is "System.Collections" or "System.Runtime" or "System.Memory" or "System.Private.CoreLib" or "netstandard" or "mscorlib"
             && (callee.Def is null || world.Types.TryGetValue("System.Object", out var core) && core?.M == callee.Def.M))
             return;
         throw new Unsupported("an unrecognized implementation of " + Short(callee.Key));
@@ -2376,23 +2571,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 var a = PopN(2);
                 SpanV x = a[0].Span ?? throw new Unsupported(name + " of something not a span");
-                Val v = _s.Resize(a[1], 8 * elem, false);
-                Val r;
-                if (x.Length.K is ulong n && n <= 64)
-                {
-                    // The first index holding it, or -1.
-                    r = Smt.Const(unchecked((ulong)-1) & 0xFFFFFFFF, 32);
-                    for (long k = (long)n - 1; k >= 0; k--)
-                        r = _s.Ite(_s.Compare("=", ElementOf(st, x, Smt.Const((ulong)k, 32)), v), Smt.Const((ulong)k, 32), r);
-                }
-                else
-                {
-                    // -1, or an index in range holding it (which one, and
-                    // that -1 means none holds it, isn't said).
-                    r = _s.Fresh($"index_of{_sameSpans++}", 32);
-                    Cond found = _s.And(_s.Compare("bvult", r, x.Length), _s.Compare("=", ElementOf(st, x, r), v));
-                    _s.Defs.Append($"(assert (or (= {r.Smt} #xffffffff) {found.Smt}))\n");
-                }
+                Val r = IndexOfIn(st, x, _s.Resize(a[1], 8 * elem, false));
                 stack.Add(name == "IndexOf" ? r : _s.FromCond(_s.Not(_s.Compare("=", r, Smt.Const(0xFFFFFFFF, 32)))));
                 return true;
             }
@@ -5357,7 +5536,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // An object leads to no other when its type has only number fields.
         // (A derived class's fields are reached only through a cast to it,
         // which ReachesOnlyArguments checks the same way.)
-        bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && NumbersOnly(l.Type);
+        bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && ListElem(l.Type) is null && NumbersOnly(l.Type);
         var reached = new HashSet<int>();
         foreach (Val a in args)
         {
@@ -5622,12 +5801,13 @@ sealed partial class Proof(World world, int nativeWidth)
     int _results;
     Val FreshResult(string type, Val[] passed = null)
     {
-        // A result can wrap an array allocated by the caller, directly
+        // A result can wrap an array or object made by the caller, directly
         // or inside another argument. Even an empty write frame permits
         // allocating a wrapper. Its fields need not have pre-entry ids.
-        void AllowReturnedArrays()
+        void AllowReturnedReferences()
         {
-            if (passed is not null && _regions.Any(r => r.ArrayOf is not null && !r.PreExisting))
+            if (passed is not null && _regions.Any(r => !r.PreExisting
+                && (r.ArrayOf is not null || passed.Length > 0 && r.IsObject)))
                 _escapedAll = true;
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'r', Type: not null } obj && !type.EndsWith('&') && obj.Type != "array")
@@ -5635,7 +5815,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // An object: any the caller can know of, or one it can't (one
             // not seen yet stands for it). Of those the caller made, the
             // ones passed in; one passed in may lead to any it made.
-            AllowReturnedArrays();
+            AllowReturnedReferences();
             var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject && !_regions[k].PreExisting).ToList();
             if (made.Count > 0)
                 made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
@@ -5652,7 +5832,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // made that they may lead to) are among them.
         if (slot.Type is not null && HoldsObjects(slot.Type))
         {
-            AllowReturnedArrays();
+            AllowReturnedReferences();
             bool Reference(int k) => _regions[k].IsObject || _regions[k].ArrayOf is not null;
             var given = (passed ?? []).SelectMany(ObjectRegions).Where(Reference).ToList();
             _escaped.UnionWith(given);
@@ -6414,6 +6594,10 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (_layouts.TryGetValue(type, out Layout known))
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
+        // A List<T> of numbers: its Count here, its elements after it in
+        // its own memory (ListMember).
+        if (ListElem(type) is not null)
+            return _layouts[type] = new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
         if (!world.Types.TryGetValue(type, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
@@ -6434,6 +6618,10 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         var fields = new List<(string, int, Slot)>();
         int size = 0;
+        // (A list's elements follow its Count in its memory: a class
+        // derived from it would put its fields there.)
+        if (baseType is not null && baseType.StartsWith(ListPrefix, StringComparison.Ordinal))
+            throw new Unsupported($"{type}, a class derived from List<T>");
         if (!isValue && baseType is not null and not "System.Object")
         {
             Layout b = LayoutOf(baseType);
@@ -6587,6 +6775,21 @@ sealed partial class Proof(World world, int nativeWidth)
     // other type implements or could (a type not read: yes).
     bool Related(string type, string of)
     {
+        // Closed List<T> types with different element types are distinct.
+        // Subclasses and interfaces can still match a list input.
+        if (ListElem(type) is not null || ListElem(of) is not null)
+        {
+            if (type == of || type == "System.Object" || of == "System.Object")
+                return true;
+            string other = ListElem(type) is not null ? of : type;
+            if (ListElem(other) is not null || other.StartsWith(ListPrefix, StringComparison.Ordinal))
+                return false;
+            // A type test needn't lay out the subclass, so the layout
+            // refusal alone doesn't exclude an instance of it here.
+            string list = ListElem(type) is not null ? type : of;
+            return Derives(other, list) || !world.Types.TryGetValue(other, out var xd) || xd is not var (xm, xh)
+                || (xm.R.GetTypeDefinition(xh).Attributes & TypeAttributes.Interface) != 0;
+        }
         if (of == "System.Object" || !world.Types.TryGetValue(of, out var od) || od is not var (om, oh))
             return true;
         bool ofInterface = (om.R.GetTypeDefinition(oh).Attributes & TypeAttributes.Interface) != 0;
@@ -7797,6 +8000,15 @@ sealed partial class Proof(World world, int nativeWidth)
                     Push(closure);
                     Next(); return;
                 }
+                // A list of numbers: empty.
+                if (key.StartsWith("System.Collections.Generic.List`1::.ctor(", StringComparison.Ordinal) && callee.TypeArgs.Length == 1
+                    && ListElem(ListPrefix + Subst(callee.TypeArgs[0], f.TypeArgs) + ">") is string listElement && callee.Sig.ParameterTypes is [] or ["Int32"])
+                {
+                    RequireFrameworkMember(callee);
+                    Val cap = callee.Sig.ParameterTypes.Length == 1 ? Pop() : null;
+                    Push(NewList(st, listElement, cap, f, pc));
+                    Next(); return;
+                }
                 // A span of an array, or of a range of it.
                 if ((key.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal) || key.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal))
                     && callee.TypeArgs.Length == 1 && callee.Sig.ParameterTypes is [var p0, ..] && p0.EndsWith("[]", StringComparison.Ordinal)
@@ -8574,7 +8786,10 @@ sealed partial class Proof(World world, int nativeWidth)
             || key.StartsWith("System.Span`1::", StringComparison.Ordinal)
             || key.StartsWith("System.ReadOnlySpan`1::", StringComparison.Ordinal))
             RequireFrameworkMember(callee);
-        if (MemoryMember(callee, methodArgs, st, f, pc))
+        // The list model has no separate backing-array reference to export.
+        if (key.StartsWith("System.Runtime.InteropServices.CollectionsMarshal::AsSpan(", StringComparison.Ordinal))
+            throw new Unsupported("CollectionsMarshal.AsSpan exposes list storage");
+        if (MemoryMember(callee, methodArgs, st, f, pc) || ListMember(callee, typeArgs, st, f, pc, out dies))
             return true;
         string name = Short(key)[(key.IndexOf("::", StringComparison.Ordinal) + 2)..];
         if (key.StartsWith("System.Span`1::", StringComparison.Ordinal) || key.StartsWith("System.ReadOnlySpan`1::", StringComparison.Ordinal))

@@ -189,4 +189,28 @@ static class AllocationChecks
 
     [NoAlloc, ProveFails("allocates: calls AllocationChecks::Reserve")]
     static nint ImportedMalloc() => Reserve(1);
+
+    [NoAlloc, ProveFails("allocates: new System.Collections.Generic.List")]
+    static int MakesList() => new List<int>().Count;
+
+    [NoAlloc, ProveFails("allocates: calls System.Collections.Generic.List")]
+    static void GrowsList(List<int> items)
+    {
+        Prove.Assume(items != null && items.Count == 0);
+        items.Add(1);
+    }
+
+    [NoAlloc]
+    static int EmptyListCopy(List<int> items)
+    {
+        Prove.Assume(items != null && items.Count == 0);
+        return items.ToArray().Length;
+    }
+
+    [NoAlloc, ProveFails("allocates: new array from ToArray")]
+    static int CopiesList(List<int> items)
+    {
+        Prove.Assume(items != null && items.Count == 1);
+        return items.ToArray().Length;
+    }
 }

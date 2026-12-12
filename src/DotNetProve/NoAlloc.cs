@@ -86,6 +86,7 @@ sealed partial class Proof
         }
         // Constructors modelled even when their assembly wasn't supplied.
         return IsDelegateCtor(ctor.Key) || Short(ctor.Key) is "System.Tuple`2::.ctor"
+            or "System.Collections.Generic.List`1::.ctor"
             or MapType + "::.ctor" or SetType + "::.ctor" or DictionaryType + "::.ctor" or HashSetType + "::.ctor";
     }
 

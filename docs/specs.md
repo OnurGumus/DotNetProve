@@ -1,0 +1,356 @@
+# Write a spec
+
+[C# example](#c-example) · [F# example](#f-example) · [Allocations](#checking-allocations) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+
+A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
+allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
+With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
+
+## Set up contracts
+
+DotNetProve also checks methods with contracts in the assembly. `Contract.Requires`
+states what callers must supply. `Contract.Ensures` states what the method promises in return.
+The prover checks each caller against the preconditions and each method against its own promises.
+
+Import `System.Diagnostics.Contracts` and add the following line inside a `PropertyGroup`
+in your project file. Without `CONTRACTS_FULL`, the compiler omits the contract calls.
+
+```xml
+<DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+```
+
+## C# example
+
+Copy [`annotations/Prove.cs`](../annotations/Prove.cs) into the project.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+public enum Tier { Basic, Silver, Gold }
+public sealed record Order(int Total, Tier Tier);
+
+public static class Pricing
+{
+    public static int Discount(Order o)
+    {
+        Contract.Requires(o is not null && o.Total >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total);
+        return o.Tier switch { Tier.Gold => o.Total / 5, Tier.Silver => o.Total / 10, _ => 0 };
+    }
+
+    [Prove]
+    static bool DiscountNeverExceedsTotal(int total, Tier t)
+    {
+        Prove.Assume(total >= 0);
+        return Discount(new Order(total, t)) <= total;
+    }
+
+    [ProveFails("breaks the Requires of")]   // the caller forgot the precondition
+    static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
+}
+```
+
+`o != null` on a record is a null test when the record is sealed (or internal, a closed hierarchy),
+has no static constructor, and its equality is the generated one along its whole base chain; with an
+`Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
+as the compiler's.
+
+## F# example
+
+Copy [`annotations/Prove.fs`](../annotations/Prove.fs) into the project, first in the compile order.
+
+```xml
+<Compile Include="Prove.fs" />
+<Compile Include="Specs.fs" />
+```
+
+```fsharp
+module Pricing
+
+open System.Diagnostics.Contracts
+
+type Tier =
+    | Basic = 0
+    | Silver = 1
+    | Gold = 2
+
+type Order = { Total: int; Tier: Tier }
+
+let discount (o: Order) =
+    Contract.Requires(o.Total >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total)
+    match o.Tier with
+    | Tier.Gold -> o.Total / 5
+    | Tier.Silver -> o.Total / 10
+    | _ -> 0
+
+[<Prove>]
+let discountNeverExceedsTotal (total: int) (t: Tier) =
+    Prove.Assume(total >= 0)
+    discount { Total = total; Tier = t } <= total
+
+[<ProveFails("breaks the Requires of")>]
+let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >= 0
+```
+
+## Run the check
+
+Build your project in Release mode, then point the [CLI](cli.md) at its DLL.
+For a project named `Specs` targeting .NET 10, run these commands in the project directory.
+
+```sh
+dotnet build -c Release
+dotnet prove bin/Release/net10.0/Specs.dll
+```
+
+The discount stays within the order total for every allowed input. The second spec omits
+the assumption that the total is nonnegative, so the prover finds a call that violates
+the precondition. Both checks should report `ok` because the second one expects that failure.
+
+## F# compiler and type rules
+
+- **No null checks on F# types.** F# code can't make a record, union or F# class null (but with
+  `Unchecked.defaultof`), so the prover takes arguments of those types as non-null. Arrays and
+  `[<AllowNullLiteral>]` classes may still be null.
+- **`Prove` is in the global namespace** in `annotations/Prove.fs`. The prover finds `Prove.Assume` by
+  that name, so the type can't sit inside a module or namespace.
+- **`Prove.Assume` is `[<MethodImpl(MethodImplOptions.NoInlining)>]`.** fsc inlines an empty method,
+  and then the call the prover looks for is gone.
+- **Contract helpers: `inline`, in a project of their own.** If you wrap `Contract.Requires`
+  (`let inline requires c = Contract.Requires c`), keep it `inline`, so the `Contract` call lands in
+  the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
+  the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
+  the prover would try to prove it.
+- **Classes and invariants** work as in C#, with an explicit constructor for now
+  ([`tests/fsharp/Account.fs`](../tests/fsharp/Account.fs)). A primary constructor stores its arguments
+  in fields before `do Contract.Requires`, and the prover doesn't yet allow writes inside a contract
+  block (issue #9). Inside `Contract.Ensures(...)` write `((a = b))`: F# reads `f(a = b)` as a named
+  argument `a`.
+- **Records with an invariant** use a private representation and a checked creator
+  ([`tests/fsharp/Records.fs`](../tests/fsharp/Records.fs)):
+
+  ```fsharp
+  type Range =
+      private { lo: int; hi: int }
+      [<ContractInvariantMethod>]
+      member private r.ObjectInvariant() = Contract.Invariant(r.lo <= r.hi)
+      static member Create(lo: int, hi: int) =
+          Contract.Requires(lo <= hi)
+          { lo = lo; hi = hi }
+  ```
+
+  A record F# code returns through a contract is taken as not null, the same rule as F# inputs, so
+  `Create` needs no `Ensures` for that. The method is checked for it: one that returns
+  `Unchecked.defaultof<Range>` is reported. A public record (`{ Lo: int; Hi: int }`) can't keep an invariant:
+  anyone can write `{ Lo = 1; Hi = 0 }`.
+- **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
+  with the case's fields as inputs:
+
+  ```fsharp
+  type Shape =
+      | Square of side: int
+      | Rect of w: int * h: int
+
+  let area s = match s with Square a -> a * a | Rect (w, h) -> w * h
+
+  [<ProveFails("returns false")>]          // a big Rect overflows w * h
+  let anyAreaNonNegative (s: Shape) =
+      match s with
+      | Square a -> Prove.Assume(a >= 0 && a <= 46340)
+      | Rect (w, h) -> Prove.Assume(w >= 0 && h >= 0)
+      area s >= 0
+  ```
+
+  A union can have an invariant (`[<ContractInvariantMethod>]`, matching on `this`) when its cases
+  are private (`type Temp = private | ...`): a case is checked where it is made (`Kelvin k`), and an
+  input or `this` comes with it, as one of the cases
+  ([`tests/fsharp/Unions.fs`](../tests/fsharp/Unions.fs)). With public cases any code, proved or not,
+  can make `Kelvin -5`: each `NewX` is reported as breaking the invariant, and nothing takes it on
+  trust ([`tests/broken-fsharp/Records.fs`](../tests/broken-fsharp/Records.fs)). A field-less case
+  that breaks it makes every spec that reaches the union skipped. A lambda, closure or method made into
+  a function that makes a case is proved on its own, as any code may call it; a function made of
+  `NewX` itself (`let make : int -> Temp = Kelvin`) is reported. C#'s lambdas and local functions
+  that capture values, and iterators and async methods, are reported skipped when they make such an
+  object: alone their bodies would take what the method knew as anything, so call a factory with a
+  contract from them. A static constructor that makes one is proved, as is any virtual method
+  (explicit interface implementations too). (F# often compiles a closure that captures into one method
+  taking the captured values first, which is then proved as any method.) A `[<Struct>]` union's invariant is neither checked nor
+  taken on trust: `default` makes a case no code checked. An assembly the cases' assembly names in `[InternalsVisibleTo]` can make cases too, and
+  only the specs assembly's code is proved: with any such friend, the invariant is never taken on trust.
+
+  Objects made without a constructor (`RuntimeHelpers.GetUninitializedObject`, serializers that
+  set readonly fields by reflection), and objects seen before their constructor finished (one that
+  passes `this` out before it sets a readonly field), are outside what is checked: an invariant, a
+  readonly field's value and a singleton case all assume every object came from a `new` that
+  returned. For that, a private method that runs on a finished object (a lambda's body on the
+  type, a method made into a function, an explicit interface implementation) takes `this`'s
+  invariant on trust only when `this` doesn't leave the type's constructors: they don't store it
+  (in any field, a static, an array or a local), pass it to any method or capture it in a delegate,
+  call a virtual method or another assembly's code on it, or return it from a helper they call.
+
+The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
+languages and the prover reads them the same way.
+
+## Checking allocations
+
+Both the CLI and the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
+support allocation checks. The attribute is included in [Prove.cs](../annotations/Prove.cs)
+and [Prove.fs](../annotations/Prove.fs).
+
+Mark a method or constructor with `[NoAlloc]` in C# or `[<NoAlloc>]` in F#. The prover checks it
+even without a contract or a `[Prove]` attribute. A Boolean method may return false. Add
+`[Prove]` to require a true result as well.
+
+```csharp
+[NoAlloc]
+static int ScratchSize(int n)
+{
+    Contract.Requires(n >= 0 && n <= 8);
+    return n <= 8 ? 8 : new byte[n].Length;
+}
+```
+
+The precondition rules out the allocation. The same applies to an initial `Prove.Assume` or
+`Contract.Assume`. A later assumption cannot excuse an earlier allocation in the body.
+Remove the upper bound and the prover reports an
+input that reaches `new byte[n]`. An allocation in an inline helper is reported at the helper's
+source line. A call proved through a contract needs a `[NoAlloc]` promise on the callee too,
+and the prover checks that promise even with `--only`.
+
+The check covers array and class creation, boxing a value, and known native allocators such as
+`NativeMemory.Alloc`, `Marshal.AllocHGlobal` and native imports of `malloc`. Constructing a struct checks its
+constructor. The prover conservatively counts operations that may allocate, including string
+concatenation and collection growth. It checks the IL it models, excluding runtime overhead,
+JIT optimizations and one-time type initialization. Unsupported code can still cause a skip.
+
+## Object invariants
+
+An ordinary class with state works the same way. `[ContractInvariantMethod]` with `Contract.Invariant`
+(as in Code Contracts) states what holds of every object between calls:
+
+```csharp
+public sealed class Account
+{
+    public int Balance { get; private set; }
+    public int Limit { get; }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant()
+    {
+        Contract.Invariant(Balance >= 0);
+        Contract.Invariant(Balance <= Limit);
+    }
+
+    public Account(int limit)
+    {
+        Contract.Requires(limit >= 0);
+        Contract.Ensures(Balance == 0 && Limit == limit);
+        Limit = limit;
+    }
+
+    public void Withdraw(int amount)
+    {
+        Contract.Requires(amount > 0 && amount <= Balance);
+        Contract.Ensures(Balance == Contract.OldValue(Balance) - amount);
+        Balance -= amount;
+    }
+
+    public bool TryWithdraw(int amount)   // the invariant is all it needs
+    {
+        Contract.Requires(amount > 0);
+        if (amount > Balance)
+            return false;
+        Withdraw(amount);
+        return true;
+    }
+
+    [Prove]                               // any account anyone passes in
+    static bool NeverNegative(Account acc, int amount)
+    {
+        Prove.Assume(acc != null && amount > 0);
+        acc.TryWithdraw(amount);
+        return acc.Balance >= 0 && acc.Balance <= acc.Limit;
+    }
+}
+```
+
+What the prover does with an invariant:
+
+- **The constructor must establish it.** A method that isn't private and changes the object assumes
+  it on entry and must leave it true on every return. A method that forgets the limit fails with
+  `breaks the invariant of Account ... this = { Balance = 519, Limit = 262144 }`.
+- **Calls:** a call to such a method must find the invariant true. A method of the class that broke it
+  for a while and then calls `Deposit` fails with `breaks the invariant of Account before calling
+  Account::Deposit`. After the call the caller may rely on the invariant again.
+- **Inputs:** an argument of the class comes with its invariant, so a spec about "any account" needs
+  no `Assume` about its fields. So does `this` of a method that isn't private. A private method may
+  run while the invariant is broken, so its `this` doesn't.
+
+Two things change once a class has an invariant:
+
+- **Callers see only contracts.** Each method that isn't private and changes the object is proved on
+  its own, and its callers no longer read its code. They learn only its `Ensures` and the invariant.
+  A method without an `Ensures` tells its callers nothing about what it changed, so specs that
+  passed before you added an invariant can start failing. Give such methods an `Ensures` that says
+  what they change. Methods that change nothing, such as getters, are still read as before.
+- **Only the class changes its fields.** The prover assumes, as Code Contracts did, that no other code
+  writes the fields. Use private setters or private fields. A private method that passes a
+  half-updated `this` to other code isn't caught.
+
+An invariant isn't inherited from a base class yet.
+
+**Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
+make one. A private constructor (or any non-public one of a sealed class) that states no contract of
+its own is checked where `new` calls it, so a factory with a `Requires` is what establishes the
+invariant. A public method with no contract that makes such an object (directly, by an F# union's
+`NewX`, or through a contract-less method of its assembly) is proved too, as code outside may call it.
+A constructor that may be a derived class's base, or a struct's, is proved on its own. The copy behind C#'s `with` and F#'s `{ r with ... }`
+is checked the same way. An object a contracted method returns must hold its invariant (checked in
+that method's proof), and callers rely on it. The members the compiler writes for records and unions
+(`Equals`, `GetHashCode`, `ToString`, `CompareTo`, `<Clone>$`, ...) are left alone. Setters stay checked, because `init` and `with` can break an invariant:
+
+```csharp
+#nullable enable   // `Interval`, not `Interval?`: see Nullable annotations below
+
+public sealed record Interval
+{
+    public int Lo { get; }
+    public int Hi { get; }
+    private Interval(int lo, int hi) { Lo = lo; Hi = hi; }
+
+    public static Interval Create(int lo, int hi)
+    {
+        Contract.Requires(lo <= hi);
+        return new Interval(lo, hi);
+    }
+
+    [ContractInvariantMethod]
+    void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
+}
+```
+
+A positional record (`record Range(int Lo, int Hi)`) can't keep one: its constructor is public and
+its properties are `init`, so the prover reports `.ctor` and `set_Lo`. F# unions' invariants are
+in the [F# compiler and type rules](#f-compiler-and-type-rules).
+
+## Nullable annotations
+
+With `<Nullable>enable</Nullable>` (or `#nullable enable`), a type without `?` is a promise the
+prover keeps both ways. With it, `Create` above needs no `Contract.Ensures(Contract.Result<Interval>() != null)`,
+and a spec needs no `Prove.Assume(x is not null)`:
+
+- a parameter typed `Interval` is taken as non-null, and so is a contracted call's `Interval` result;
+- a call that may pass null to such a parameter fails (`passes null to ...`), and so does a contracted
+  method that may return null from it (`returns null, but its return type ... says it can't`), `null!`
+  included;
+- an `Interval?` stays nullable: using it without a check fails (`calls get_Lo of null`);
+- a field typed `Interval` (or `string`, in a class) is read as non-null (until a call writes its
+  object and the prover no longer knows it: then it may be null), and a store of what may be null into it fails
+  (`stores null in ...`) in the code the prover proves. It trusts the rest, as it trusts callers it
+  doesn't prove to pass non-null arguments: code it never proves (a method with no contract that
+  stores `null!`), a constructor that never sets the field (C# warns, CS8618), or one that hands
+  `this` to another method before setting it.
+
+Oblivious code (no annotations, `#nullable disable`) is handled as before: anything may be null.
+F# writes the same annotations for `T | null` when `<Nullable>enable</Nullable>` is on. See
+[`tests/csharp/Nullable.cs`](../tests/csharp/Nullable.cs).
