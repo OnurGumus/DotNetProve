@@ -190,7 +190,7 @@ ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoI
 ok   StoreMade (nint 64): proved
 ok   StoreShort (nint 64): proved
 ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "" (0 chars)
-       returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (16777184 chars)
+       returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (16777184 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
 ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u1000\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u1000\u0880\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
@@ -215,9 +215,14 @@ ok   NoteNonNull (nint 64): fails, as it must: returns false at StringReview3::N
 ok   Vacuous (nint 64): fails, as it must: returns false at StringReview3::Vacuous when x = { B = an object not modelled }
 ok   LongLiteral (nint 64): proved
 ok   NameInForAll (nint 64): proved
-ok   AllEq (nint 64): skipped, as it must: a Contract.ForAll whose lambda reads or compares strings at its index
+ok   AllEq (nint 64): fails, as it must: returns false at StringReview4::AllEq when a = "\u0000\u0101\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (4066 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (4066 chars)
 ok   LiteralOrNull (nint 64): proved
 ok   StoredTwice (nint 64): proved
+ok   TwoSubstrings (nint 64): fails, as it must: returns false at StringReview5::TwoSubstrings when x = { Name = s, Note = null }, y = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (1065353216 chars)
+ok   FieldsReadAgain (nint 64): proved
+ok   ForAllThenEq (nint 64): proved
+ok   EqThenForAll (nint 64): proved
+ok   SameAsInput (nint 64): fails, as it must: returns false at StringReview5::SameAsInput when x = { Name = s, Note = null }, s = "" (0 chars)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

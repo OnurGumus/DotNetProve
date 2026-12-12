@@ -1056,6 +1056,9 @@ sealed class Smt
     // string of an id: two strings meet as the string of either's id.
     public Func<Val, Val> StringId;
     public Func<Val, Val> StringOf;
+    // Off in a ForAll's lambda: a joined string's facts would depend on its
+    // index (two strings meet as Mixed there, unusable, as before).
+    public bool JoinStrings = true;
     public Func<Val, int[]> ObjectRegions;
 
     public Val Ite(Cond c, Val a, Val b)
@@ -1085,7 +1088,7 @@ sealed class Smt
         }
         // Strings of different memory (one an input's, one a literal), or a
         // string and null: the string of either's id.
-        if ((a.Span?.Id is not null || b.Span?.Id is not null || (a.Span is { ElemBytes: 2 } || a.IsNullLiteral) && (b.Span is { ElemBytes: 2 } || b.IsNullLiteral))
+        if (JoinStrings && (a.Span?.Id is not null || b.Span?.Id is not null || (a.Span is { ElemBytes: 2 } || a.IsNullLiteral) && (b.Span is { ElemBytes: 2 } || b.IsNullLiteral))
             && (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem)
             && StringId?.Invoke(a) is { } sa && StringId(b) is { } sb)
             return StringOf(Ite(c, sa, sb));
@@ -2776,7 +2779,8 @@ sealed class Proof(World world, int nativeWidth)
     // Substring) gets an id of its own: its length, and its chars when there
     // are few (its text is otherwise any, read back); said only on the path
     // that stores it (what it is made of may be anything on another).
-    readonly Dictionary<SpanV, (Val Id, string Facts)> _madeIds = new();
+    // (By reference: two Substrings alike are two strings.)
+    readonly Dictionary<SpanV, (Val Id, string Facts)> _madeIds = new(ReferenceEqualityComparer.Instance);
     Val StringIdToStore(Val v, Cond path)
     {
         if (StringIdOf(v) is { } known)
@@ -4994,8 +4998,10 @@ sealed class Proof(World world, int nativeWidth)
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
         List<Return> rets;
         _forAllDepth++;
+        bool joins = _s.JoinStrings;
+        _s.JoinStrings = false;
         try { rets = Run(d.Fn, args, [], range, st.Mem); }
-        finally { _lambdaResult.Pop(); _forAllDepth--; }
+        finally { _lambdaResult.Pop(); _forAllDepth--; _s.JoinStrings = joins; }
         for (int k = checksBefore; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
         Cond body = Cond.False;
@@ -7366,21 +7372,24 @@ sealed class Proof(World world, int nativeWidth)
     // and (two strings with ids) asking again answers the same.
     int _sameTexts, _textDiffs;
     bool _strEq;
-    // Equal texts have equal chars: said at each char read of a string with
-    // an id, for each str_eq it is in (read or compared first, either way).
+    // Equal texts have equal chars: said at each offset a char of a string
+    // with an id is read at, for each pair str_eq compared (read or compared
+    // first, either way). The fact holds of any offset; one read through
+    // another name of the same id (a field read again) is tied by Z3.
     readonly HashSet<(string, string)> _textPairs = new();
-    readonly List<(string Id, string At)> _charReads = new();
+    readonly List<string> _charReads = new();
     void SameChar(string i, string j, string at)
         => _s.Defs.Append($"(assert (=> (str_eq {i} {j}) (and (= (str_byte {i} {at}) (str_byte {j} {at})) (= (str_byte {i} (bvadd {at} (_ bv1 64))) (str_byte {j} (bvadd {at} (_ bv1 64)))))))\n");
-    // (A read of part of one, a Substring's, is of its string's memory.)
+    // (A read of part of one, a Substring's, is of its string's memory.
+    // One in a ForAll's lambda, at its index, isn't counted: the fact would
+    // depend on the index, which OverIndex refuses.)
     void CharRead(SpanV text, Val byteAt)
     {
-        if (!_stringRegions.TryGetValue(text.Mem, out string id))
+        if (!_stringRegions.ContainsKey(text.Mem) || _forAllDepth > 0)
             return;
-        _charReads.Add((id, byteAt.Smt));
+        _charReads.Add(byteAt.Smt);
         foreach (var (i, j) in _textPairs)
-            if (i == id || j == id)
-                SameChar(i, j, byteAt.Smt);
+            SameChar(i, j, byteAt.Smt);
     }
     // The string each StringOf region is, by id.
     readonly Dictionary<int, string> _stringRegions = new();
@@ -7414,9 +7423,8 @@ sealed class Proof(World world, int nativeWidth)
             _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");
             asked = !_textPairs.Add((i.Smt, j.Smt));
             if (!asked)
-                foreach (var (id, at) in _charReads)
-                    if (id == i.Smt || id == j.Smt)
-                        SameChar(i.Smt, j.Smt, at);
+                foreach (string at in _charReads)
+                    SameChar(i.Smt, j.Smt, at);
         }
         else
             same = _s.FreshBool("same_text" + _sameTexts++);
@@ -7783,6 +7791,8 @@ sealed class Proof(World world, int nativeWidth)
     // Strings in fields, numbered as a counterexample meets them: one number,
     // one string.
     readonly Dictionary<BigInteger, int> _stringNumbers = new();
+    // A string input's id in the model: a field holding it names it.
+    readonly Dictionary<BigInteger, string> _stringInputIds = new();
     // An object that can't be of the field's type is one the model left
     // A name as an SMT symbol: letters, digits and _ as they are, any other
     // character (F#'s to', ``two words``, non-ASCII) as $hex$.
@@ -7828,6 +7838,11 @@ sealed class Proof(World world, int nativeWidth)
     {
         _mentioned.Clear();
         _stringNumbers.Clear();
+        _stringInputIds.Clear();
+        foreach (string name in _stringInputs)
+            if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } im
+                && Literal(im.Groups[1].Value) is BigInteger iv && !iv.IsZero)
+                _stringInputIds.TryAdd(iv, name);
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
         bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
@@ -7972,7 +7987,8 @@ sealed class Proof(World world, int nativeWidth)
         if (slot.Kind == 'o')
             return ObjectName(v, slot.Type);
         if (slot.Kind == 'z')
-            return v.IsZero ? "null" : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";
+            return v.IsZero ? "null" : _stringInputIds.TryGetValue(v, out string input) ? InputName(input)
+                : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
         if (slot.Type is { } t && world.EnumNames.TryGetValue(t, out var names))

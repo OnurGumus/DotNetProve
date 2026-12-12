@@ -149,11 +149,26 @@ public static class StringReview4
 {
     // A string read in a ForAll's lambda, not at its index: kept.
     [Prove] static bool NameInForAll(Named x, int n) => n < 0 || n > x.Name.Length || Contract.ForAll(0, n, i => x.Name.Length > i);
-    // Chars at the lambda's index: skipped, and the reason says so.
-    [ProveFails("skipped: a Contract.ForAll whose lambda reads or compares strings at its index")]
+    // Chars read at the lambda's index get no equal-chars facts: a false
+    // failure, as the README says.
+    [ProveFails("returns false")]
     static bool AllEq(string a, string b) => a != b || Contract.ForAll(0, a.Length, i => a[i] == b[i]);
     // A literal meets null where paths join: still the literal.
     [Prove] static bool LiteralOrNull(bool c) { string? s = c ? "x" : null; return (object?)s == (object)"x" || !c; }
     // One made string stored twice: one string.
     [Prove] static bool StoredTwice(Named x, Named y, string s) { string t = s + "!"; x.Note = t; y.Note = t; return (object?)x.Note == (object?)y.Note; }
+}
+
+public static class StringReview5
+{
+    // Two Substrings alike are two strings.
+    [ProveFails("returns false")]
+    static bool TwoSubstrings(Named x, Named y, string s) { if (s.Length < 3) return true; x.Note = s.Substring(1, 2); y.Note = s.Substring(1, 2); return (object?)x.Note == (object?)y.Note; }
+    // A field read again: equal strings still have equal chars.
+    [Prove] static bool FieldsReadAgain(Visitor p, Visitor q) => p.Name.Length == 0 || p.Name != q.Name || p.Name[0] == q.Name[0];
+    // A ForAll reading chars at its index, before or after a comparison.
+    [Prove] static bool ForAllThenEq(string a, string b) => Contract.ForAll(0, a.Length, i => a[i] >= 0) && (a == b || a != b);
+    [Prove] static bool EqThenForAll(string a, string b) => (a == b || a != b) && Contract.ForAll(0, a.Length, i => a[i] >= 0);
+    // A field holding an input's string is named by it.
+    [ProveFails("returns false")] static bool SameAsInput(Named x, string s) { x.Note = s; return s.Length > 0; }
 }

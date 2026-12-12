@@ -489,7 +489,9 @@ and the same char at each index the spec reads of either (directly or through `S
 fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
 and its text only when its length is a known constant of at most 64 (`"ab" + "c"`, not `s + "!"`). A string made by `+` or `Substring` that meets another where two paths
 join (`c ? a + b : "x"`) can't be used after it (skipped). Other members of `String` (`StartsWith`, `IndexOf`,
-`Format`, interpolation) are skipped, and so is a `Contract.ForAll` whose lambda reads or compares strings at its index. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
+`Format`, interpolation) are skipped. In a `Contract.ForAll`'s lambda, a char read at its index
+gets no equal-chars facts, two strings that meet there can't be used after, and a comparison at its
+index is skipped. A string is taken to be at most .NET's longest (0x3FFFFFDF chars):
 a proof covers only the paths where `Concat` stays within that, not the ones where it would throw
 `OutOfMemoryException`.
 
