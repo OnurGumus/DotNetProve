@@ -166,6 +166,26 @@ public static class NestedChecks
         return !touched;
     }
 
+    // A parameter uses starg rather than stloc. The outer exit must
+    // forget its entry value even when only the inner loop assigns it.
+    [ProveFails("returns false")]
+    static bool InnerArgumentWrite(int x, int n)
+    {
+        Prove.Assume(x == 0 && n == 1);
+        for (int i = 0; i < n; i++)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Decreases(n - i);
+            for (int j = 0; j < n; j++)
+            {
+                Prove.Invariant(0 <= j && j <= n);
+                Prove.Decreases(n - j);
+                x = 1;
+            }
+        }
+        return x == 0;
+    }
+
     [ProveFails("writes outside loop Prove.Modifies")]
     static bool OuterFrame(int[] a)
     {
