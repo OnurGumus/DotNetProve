@@ -245,6 +245,9 @@ ok   EmptyGivesEmpty (nint 64): proved
 ok   SizedN (nint 64): proved
 ok   NoVacuity (nint 64): fails, as it must: returns false at StringReview14::NoVacuity when b = { T = null, N = 0 }
 ok   SelfJoin (nint 64): proved
+ok   OtherCtorKept (nint 64): proved
+ok   EmptySubstring (nint 64): proved
+ok   LongLiteralOrNull (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

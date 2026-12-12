@@ -294,3 +294,26 @@ public static class StringReview14
         return w == null || (object?)x.Note == (object?)y.Note;
     }
 }
+
+public sealed class Tok2
+{
+    public readonly char H;
+    public readonly int N;
+    public Tok2(string s) { H = s[s.Length]; N = 1; }
+    public Tok2() { H = 'x'; N = 1; }
+}
+public sealed class Tok2Box { public Tok2? T; }
+
+public static class StringReview15
+{
+    // One constructor always throws: the other's facts still hold.
+    [Prove] static bool OtherCtorKept(Tok2Box b) => b.T == null || b.T.N == 1;
+    // An empty Substring is "".
+    [Prove] static bool EmptySubstring(string s) { if (s.Length < 2) return true; return (object)s.Substring(1, 0) == (object)""; }
+    // A long literal met with null keeps its text.
+    [Prove] static bool LongLiteralOrNull(bool c)
+    {
+        string? s = c ? "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789q" : null;
+        return s is null || s[280] == 'q';
+    }
+}

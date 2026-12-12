@@ -1092,7 +1092,9 @@ sealed class Smt
         }
         // Strings of different memory (one an input's, one a literal), or a
         // string and null: the string of either's id.
-        if (JoinStrings && (a.Span?.Id is not null || b.Span?.Id is not null || (a.Span is { ElemBytes: 2 } || a.IsNullLiteral) && (b.Span is { ElemBytes: 2 } || b.IsNullLiteral))
+        // (A literal and null: the literal's span, null as c says, below;
+        // its id, when asked, is 0 there.)
+        if (JoinStrings && (a.Span?.Id is not null || b.Span?.Id is not null || a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 })
             && (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem)
             && StringId?.Invoke(a) is { } sa && StringId(b) is { } sb)
             return StringOf(Ite(c, sa, sb));
@@ -1926,8 +1928,10 @@ sealed class Proof(World world, int nativeWidth)
                 return;
             // A replay narrowed on a string's throw: some return must be
             // possible, or the facts below would say no object exists.
+            // (One that can't, always throws: it makes no object, the others'
+            // facts still hold.)
             if (_replayNarrowed != narrowed && !Feasible(rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path)), strict: true))
-                return;
+                continue;
             foreach (var ret in rets)
             {
                 var same = new List<string> { ret.Path.Smt };
@@ -7397,6 +7401,12 @@ sealed class Proof(World world, int nativeWidth)
                 // past the end.
                 Cond inRange = _s.And(_s.Compare("bvule", start, text.Length), _s.Compare("bvule", length, _s.Binary("bvsub", text.Length, start)));
                 StringThrows(st, inRange, "takes a substring out of range", method, pc);
+                // As .NET: an empty one is "".
+                if (length.K == 0)
+                {
+                    stack.Add(LiteralString(""));
+                    return true;
+                }
                 stack.Add(new("string", 0, null, Span: new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2)));
                 return true;
             }
@@ -7425,7 +7435,7 @@ sealed class Proof(World world, int nativeWidth)
     // lengths. Either way, unequal texts differ somewhere: in length, or at
     // the char of a witness of their own.
     int _sameTexts, _textDiffs;
-    readonly HashSet<(string, string)> _textPairs = new();
+    readonly HashSet<(string, string, int, int)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem)
     {
         if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
@@ -7447,7 +7457,9 @@ sealed class Proof(World world, int nativeWidth)
         if (xId is not null && yId is not null)
         {
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
-            var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt) : (yId.Smt, xId.Smt);
+            // (A witness for each pair of memories: one string can be read
+            // through two, a made one's own and its id's.)
+            var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem) : (yId.Smt, xId.Smt, y.Mem, x.Mem);
             if (!_textPairs.Add(key))
                 return same;  // its witness said already
         }
