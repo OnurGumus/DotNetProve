@@ -229,6 +229,58 @@ public static class ListMutationSpecs
     }
 }
 
+static class ListSearchSpecs
+{
+    [Prove] static bool EmptyListContainsNothing(int x) => !new List<int>().Contains(x);
+
+    [Prove] static bool AbsentFromList() => !new List<int> { 4, 5 }.Contains(9);
+
+    [ProveFails("returns false")]
+    static bool ListContainsMayMatch() => !new List<int> { 7 }.Contains(7);
+
+    [Prove] static bool ListContainsWitness(List<int> xs, int x)
+    {
+        if (xs.Count != 2 || !xs.Contains(x)) return true;
+        return xs[0] == x || xs[1] == x;
+    }
+
+    [ProveFails("calls List.Contains on null")]
+    static void NullListContains(List<int>? xs) => xs!.Contains(3);
+
+    [ProveFails("skipped: List.Contains")]
+    static bool FloatListContains(List<float> xs) => xs.Contains(float.NaN);
+}
+
+static class UnsupportedListSpecs
+{
+    [ProveFails("skipped: try blocks in UnsupportedListSpecs::ListIteration")]
+    static int ListIteration(List<int> xs)
+    {
+        int total = 0;
+        foreach (int x in xs) total += x;
+        return total;
+    }
+
+    [ProveFails("skipped: Enumerable")]
+    static int ListLinq(List<int> xs) => System.Linq.Enumerable.Count(xs);
+
+    [ProveFails("skipped: IList")]
+    static int ListInterfaceItem(List<int> xs) => ((IList<int>)xs)[0];
+
+    [ProveFails("skipped: IReadOnlyList")]
+    static int ReadOnlyListInterfaceItem(List<int> xs) => ((IReadOnlyList<int>)xs)[0];
+
+    [ProveFails("skipped: List.get_Capacity")]
+    static int ListGrowthSpace(List<int> xs) => xs.Capacity;
+
+    [ProveFails("skipped: List.Sort")]
+    static void SortListItems(List<int> xs) => xs.Sort();
+
+    [ProveFails("skipped: CollectionsMarshal")]
+    static int ListStorageSpan(List<int> xs) =>
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(xs).Length;
+}
+
 static class ListBoundaries
 {
     [ProveFails("skipped: ambiguous element type UIntPtr")]

@@ -229,6 +229,19 @@ ok   TagKept (nint 64): skipped, as it must: TaggedList, a class derived from Li
 ok   ClearFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::ClearFramedList IL_000b when l = { Count = 1073741792 }, a = 0 items []
 ok   SetFramedList (nint 64): fails, as it must: writes outside Prove.Modifies at ListMutationSpecs::SetFramedList IL_001c when l = { Count = 1073741824 }, a = 0 items []
 ok   ListDouble (nint 64): proved
+ok   EmptyListContainsNothing (nint 64): proved
+ok   AbsentFromList (nint 64): proved
+ok   ListContainsMayMatch (nint 64): fails, as it must: returns false at ListSearchSpecs::ListContainsMayMatch
+ok   ListContainsWitness (nint 64): proved
+ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
+ok   FloatListContains (nint 64): skipped, as it must: List.Contains
+ok   ListIteration (nint 64): skipped, as it must: try blocks in UnsupportedListSpecs::ListIteration(System.Collections.Generic.List`1<Int32>)Int32
+ok   ListLinq (nint 64): skipped, as it must: a call to System.Linq.Enumerable::Count(System.Collections.Generic.IEnumerable`1<!!0>)Int32`1, not in the assemblies given
+ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
+ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item
+ok   ListGrowthSpace (nint 64): skipped, as it must: List.get_Capacity
+ok   SortListItems (nint 64): skipped, as it must: List.Sort
+ok   ListStorageSpan (nint 64): skipped, as it must: CollectionsMarshal.AsSpan exposes list storage
 ok   NativeList (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   ImpossibleCapacity (nint 64): fails, as it must: makes a list with capacity above Array.MaxLength at ListBoundaries::ImpossibleCapacity IL_0005
 ok   GenericList (nint 64): proved
