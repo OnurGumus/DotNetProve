@@ -242,6 +242,12 @@ sealed partial class Proof
         if (_indices.Count != 0)
             throw new Unsupported("a collection call inside a quantified predicate");
         string op = key[(at + 2)..];
+        // The table model hides storage (including capacity and resizing).
+        // Conservatively charge operations that can allocate on a valid call.
+        if (f.Allocations != AllocationScope.None && (op is "Add" or "TryAdd" or "set_Item"
+            or "Singleton" or "OfList" or "TryFind"
+            || op == "Remove" && owner is MapType or SetType or MapModule or SetModule))
+            Allocates(st, "calls " + key, f, pc);
         var stack = st.Stack;
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         void Guard(Cond ok, string why) => NumericGuard(st, ok, why, f, pc);

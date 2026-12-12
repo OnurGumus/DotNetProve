@@ -32,6 +32,13 @@ ok   independentNames (nint 64): fails, as it must: returns false at Functional:
 ok   nullListHead (nint 64): fails, as it must: reads a null list at Functional::nullListHead IL_0003
 ok   nullListTail (nint 64): fails, as it must: reads a null list at Functional::nullListTail IL_0002
 ok   nullListAppend (nint 64): fails, as it must: reads a null list at Functional::nullListAppend IL_000e
+ok   makesCons (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.FSharpList`1::Cons at Functional::makesCons IL_0006 when n = 0 (0x0)
+ok   makesSome (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Core.FSharpOption`1::Some at Functional::makesSome IL_0001 when n = 0 (0x0)
+ok   makesValueSome (nint 64): proved
+ok   allocatesReverse (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse at Functional::allocatesReverse IL_0003 when xs.Length = 2 (0x2)
+ok   emptyTryHead (nint 64): proved
+ok   isSmall (nint 64): proved
+ok   makesArray (nint 64): fails, as it must: allocates: new array at AllocationChecks::makesArray IL_000b when n = 1073741824 (0x40000000)
 ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved

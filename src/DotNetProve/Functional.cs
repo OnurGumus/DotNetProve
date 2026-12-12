@@ -168,7 +168,11 @@ sealed partial class Proof
         }
         if (owner == OptionType)
         {
-            if (op == "Some") stack.Add(new Val("option", 0, null) { Some = Pop() });
+            if (op == "Some")
+            {
+                Allocates(st, "calls " + key, f, pc);
+                stack.Add(new Val("option", 0, null) { Some = Pop() });
+            }
             else if (op == "get_None") stack.Add(NullLiteral);
             else if (op == "get_Value")
             {
@@ -224,6 +228,7 @@ sealed partial class Proof
         }
         else if (op == "Cons")
         {
+            Allocates(st, "calls " + key, f, pc);
             Val tail = Pop(), head = Pop();
             var xs = ReadList(tail);
             if (xs == null) return true;
@@ -236,6 +241,8 @@ sealed partial class Proof
             if (ys == null) return true;
             var xs = ReadList(Pop());
             if (xs == null) return true;
+            if (f.Allocations != AllocationScope.None)
+                Allocates(st, "calls " + key, f, pc, _s.Not(_s.And(_s.NonZero(xs.Length), _s.NonZero(ys.Length))));
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
                 _s.Ite(_s.Compare("bvult", i, xs.Length), xs.At(i), ys.At(_s.Binary("bvsub", i, xs.Length))))));
         }
@@ -253,12 +260,17 @@ sealed partial class Proof
             {
                 case "Length": case "get_Length": stack.Add(xs.Length); break;
                 case "IsEmpty": case "get_IsEmpty": PushBool(_s.Not(nonempty)); break;
-                case "Reverse": stack.Add(ListValue(new(xs.Length, i => xs.At(_s.Binary("bvsub", Last(), i))))); break;
+                case "Reverse":
+                    if (f.Allocations != AllocationScope.None)
+                        Allocates(st, "calls " + key, f, pc, _s.Compare("bvule", xs.Length, OneIndex));
+                    stack.Add(ListValue(new(xs.Length, i => xs.At(_s.Binary("bvsub", Last(), i)))));
+                    break;
                 case "Item": case "get_Item":
                     index ??= Pop();
                     Guard(_s.Compare("bvult", index, xs.Length), "indexes a list out of range");
                     stack.Add(xs.At(index)); break;
                 case "TryHead":
+                    Allocates(st, "calls " + key, f, pc, _s.Not(nonempty));
                     stack.Add(new Val("option", 0, null, Null: _s.Not(nonempty)) { Some = xs.At(ZeroIndex) });
                     break;
                 case "get_TailOrNull": case "get_Tail": case "Tail":
@@ -395,6 +407,13 @@ sealed partial class Proof
             list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
         }
         else throw new Unsupported("a predicate over an unknown list");
+        // Filtering can build fresh list cells. LINQ can also allocate
+        // an enumerator when the source is an F# list.
+        if (f.Allocations != AllocationScope.None)
+        {
+            if (linq && source.List != null) Allocates(st, "calls " + key, f, pc);
+            else if (filter) Allocates(st, "calls " + key, f, pc, _s.Not(_s.NonZero(list.Length)));
+        }
         if (linq && n == 1)
         {
             stack.Add(_s.FromCond(_s.NonZero(Indexed(list).Length)));
@@ -423,7 +442,7 @@ sealed partial class Proof
             {
                 var inputs = (Val[])args.Clone();
                 inputs[^1] = ListValue(new(OneIndex, _ => item));
-                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem));
+                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem, allocations: f.AllocationsAt(pc)));
             }
             else holds = Predicate(d, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);

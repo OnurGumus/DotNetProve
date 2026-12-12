@@ -318,6 +318,40 @@ ok   InnerBreak (nint 64): fails, as it must: returns false at NestedChecks::Inn
 ok   InnerContinue (nint 64): fails, as it must: loop measure does not decrease at NestedEdges::InnerContinue IL_0044 when n = 1 (0x1), loop IL_0058 local 1 = 0 (under invariant), loop IL_0058 local 0 = 0 (under invariant), loop IL_0050 local 1 = 0 (under invariant)
 ok   MissingInnerMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
 ok   UnannotatedChild (nint 64): skipped, as it must: an additional back edge or jump into the loop test
+ok   .ctor (nint 64): proved
+ok   IsSmall (nint 64): proved
+ok   SmallQuantity (nint 64): proved (with the contracts of Quantity::.ctor)
+ok   SometimesBuffers (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001 when n = 42 (0x2A)
+ok   CheckedQuantity (nint 64): proved
+ok   CheckedTooLate (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001 when n = 0 (0x0)
+ok   OnlyInvalidInputsAllocate (nint 64): proved
+ok   AllocatingPostcondition (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001
+ok   Unmarked (nint 64): proved
+ok   CannotAssumeNoAlloc (nint 64): fails, as it must: allocates: calls AllocationChecks::Unmarked, whose contract doesn't say [NoAlloc] at AllocationChecks::CannotAssumeNoAlloc IL_0001 when n = 0 (0x0)
+ok   BrokenPromise (nint 64): fails, as it must: allocates: new array at AllocationChecks::BrokenPromise IL_000d when n = 0 (0x0)
+ok   ReliesOnBrokenPromise (nint 64): fails, as it must: relies on the contract of AllocationChecks::BrokenPromise, which is not proved
+ok   MakesObject (nint 64): fails, as it must: allocates: new System.Object at AllocationChecks::MakesObject IL_0000
+ok   BoxesNumber (nint 64): fails, as it must: allocates: boxes System.Int32 at AllocationChecks::BoxesNumber IL_0001 when n = 0 (0x0)
+ok   AllocatesNative (nint 64): fails, as it must: allocates: calls System.Runtime.InteropServices.Marshal::AllocHGlobal at AllocationChecks::AllocatesNative IL_0001
+ok   MakesDictionary (nint 64): fails, as it must: allocates: new System.Collections.Generic.Dictionary`2 at AllocationChecks::MakesDictionary IL_0000
+ok   MayGrow (nint 64): fails, as it must: allocates: calls System.Collections.Generic.HashSet`1::Add at AllocationChecks::MayGrow IL_000b when set.Count = 0
+ok   WholeText (nint 64): proved
+ok   SliceText (nint 64): fails, as it must: allocates: calls System.String::Substring at AllocationChecks::SliceText IL_0016 when s = "\u0000\u0000\u0000" (3 chars)
+ok   StillChecksProperty (nint 64): fails, as it must: returns false at AllocationChecks::StillChecksProperty
+ok   EmptyCopy (nint 64): proved
+ok   CopiesSpan (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesSpan IL_0011 when bytes = 1 items [00]
+ok   CachedLambda (nint 64): fails, as it must: allocates: new cached delegate at AllocationChecks::CachedLambda IL_0011 when values = 0 items []
+ok   ExcludedSummary (nint 64): proved (with the contracts of AllocationChecks::Unmarked)
+ok   AdmittedSummary (nint 64): fails, as it must: allocates: calls AllocationChecks::Unmarked, whose contract doesn't say [NoAlloc] at AllocationChecks::AdmittedSummary IL_0005 when n = -1 (0xFFFFFFFF)
+ok   ExcludedAssumption (nint 64): proved
+ok   AdmittedAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001 when n = -2147483648 (0x80000000)
+ok   LateAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001
+ok   ManagedName (nint 64): proved
+ok   ImportedMalloc (nint 64): fails, as it must: allocates: calls AllocationChecks::Reserve at AllocationChecks::ImportedMalloc IL_0002
+ok   MakesList (nint 64): fails, as it must: allocates: new System.Collections.Generic.List`1 at AllocationChecks::MakesList IL_0000
+ok   GrowsList (nint 64): fails, as it must: allocates: calls System.Collections.Generic.List`1::Add at AllocationChecks::GrowsList IL_0016 when items = { Count = 0 }
+ok   EmptyListCopy (nint 64): proved
+ok   CopiesList (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesList IL_0015 when items = { Count = 1 }
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

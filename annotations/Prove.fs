@@ -21,6 +21,10 @@ type ProveFailsAttribute(reason: string) =
 [<AttributeUsage(AttributeTargets.Method)>]
 type SeparateInputsAttribute() = inherit Attribute()
 
+// Prove that no allowed input reaches an allocation.
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoAllocAttribute() = inherit Attribute()
+
 // NoInlining: fsc inlines an empty method, and the call is the mark.
 [<AbstractClass; Sealed>]
 type Prove =

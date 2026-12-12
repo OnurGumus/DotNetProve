@@ -146,3 +146,20 @@ let nullListTail () = (1 :: Unchecked.defaultof<int list>).Length
 
 [<ProveFails("reads a null list")>]
 let nullListAppend () = List.append [1] (Unchecked.defaultof<int list>)
+
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Collections.FSharpList")>]
+let makesCons (n:int) = [n]
+
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Core.FSharpOption")>]
+let makesSome (n:int) = Some n
+
+[<NoAlloc>]
+let makesValueSome (n:int) = ValueSome n
+
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse")>]
+let allocatesReverse (xs:int list) = List.rev xs
+
+[<NoAlloc>]
+let emptyTryHead (xs:int list) =
+    Prove.Assume(List.isEmpty xs)
+    List.tryHead xs
