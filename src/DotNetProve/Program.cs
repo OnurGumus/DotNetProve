@@ -1112,7 +1112,9 @@ sealed class Smt
             // through it is unsupported there, not here.
             if (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem || a.Span.ElemBytes != b.Span.ElemBytes)
                 return Mixed with { Null = nul };
-            return new("span", 0, null, Span: new(a.Span.Mem, Ite(c, a.Span.Start, b.Span.Start), Ite(c, a.Span.Length, b.Span.Length), a.Span.ElemBytes), Null: nul);
+            // (One string on both sides keeps its id.)
+            Val sameId = a.Span.Id is { } ida && b.Span.Id is { } idb && ida.Smt == idb.Smt ? ida : null;
+            return new("span", 0, null, Span: new(a.Span.Mem, Ite(c, a.Span.Start, b.Span.Start), Ite(c, a.Span.Length, b.Span.Length), a.Span.ElemBytes, sameId), Null: nul);
         }
         if (a.Ref is not null || b.Ref is not null)
         {
@@ -2727,6 +2729,7 @@ sealed class Proof(World world, int nativeWidth)
         _regions.Add(new($"string {id.Smt}", size));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
+        _stringRegions[region] = id.Smt;
         Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
         Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: isNull.K == false ? null : isNull);
         _stringsOf[id.Smt] = v;
@@ -7326,21 +7329,25 @@ sealed class Proof(World world, int nativeWidth)
     // only that equal texts have equal lengths, one string is equal to itself,
     // and (two strings with ids) asking again answers the same.
     int _sameTexts;
+    bool _strEq;
     // Equal texts have equal chars: said at each char read of a string with
     // an id, for each str_eq it is in (read or compared first, either way).
     readonly HashSet<(string, string)> _textPairs = new();
     readonly List<(string Id, string At)> _charReads = new();
     void SameChar(string i, string j, string at)
         => _s.Defs.Append($"(assert (=> (str_eq {i} {j}) (and (= (str_byte {i} {at}) (str_byte {j} {at})) (= (str_byte {i} (bvadd {at} (_ bv1 64))) (str_byte {j} (bvadd {at} (_ bv1 64)))))))\n");
+    // (A read of part of one, a Substring's, is of its string's memory.)
     void CharRead(SpanV text, Val byteAt)
     {
-        if (text.Id is null)
+        if (!_stringRegions.TryGetValue(text.Mem, out string id))
             return;
-        _charReads.Add((text.Id.Smt, byteAt.Smt));
+        _charReads.Add((id, byteAt.Smt));
         foreach (var (i, j) in _textPairs)
-            if (i == text.Id.Smt || j == text.Id.Smt)
+            if (i == id || j == id)
                 SameChar(i, j, byteAt.Smt);
     }
+    // The string each StringOf region is, by id.
+    readonly Dictionary<int, string> _stringRegions = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem)
     {
         if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
@@ -7360,9 +7367,9 @@ sealed class Proof(World world, int nativeWidth)
         Cond same;
         if (x.Id is not null && y.Id is not null)
         {
-            if (_sameTexts == 0)
+            if (!_strEq)
                 _s.Defs.Append("(declare-fun str_eq ((_ BitVec 32) (_ BitVec 32)) Bool)\n");
-            _sameTexts++;
+            _strEq = true;
             var (i, j) = string.CompareOrdinal(x.Id.Smt, y.Id.Smt) <= 0 ? (x.Id, y.Id) : (y.Id, x.Id);
             same = new($"(str_eq {i.Smt} {j.Smt})", null);
             _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");

@@ -201,6 +201,11 @@ ok   UsesFind (nint 64): proved (with the contracts of StringResults::Find)
 ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000" (1 chars)
 ok   GreetNonNull (nint 64): proved (with the contracts of StringResults::Greet)
 ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0012) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   MadeThenInputs (nint 64): proved
+ok   AfterJoin (nint 64): proved
+ok   StoreAfterJoin (nint 64): proved
+ok   RefAfterJoin (nint 64): proved
+ok   ThroughSubstring (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

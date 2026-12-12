@@ -89,3 +89,21 @@ public static class StringResults2
     [Prove] static bool GreetNonNull(string n) { if (n.Length >= 100) return true; return StringResults.Greet(n) != null; }
     [ProveFails("breaks its Ensures")] public static string Bad(string n) { Contract.Ensures(Contract.Result<string>().Length == n.Length); return n + "!"; }
 }
+
+public static class StringReview
+{
+    // An id-less comparison first, then one of two ids.
+    [Prove] static bool MadeThenInputs(string a, string b) => (a + "x") == (b + "x") || a == b || true;
+    // Paths join before the strings are used: they keep their ids.
+    [Prove] static bool AfterJoin(string a, string b, int k, bool c)
+    {
+        int j = c ? 1 : 2;
+        if (k < 0 || k >= a.Length) return true;
+        char ch = a[k];
+        return j > 0 && (a != b || b[k] == ch);
+    }
+    [Prove] static bool StoreAfterJoin(Named x, string s, bool c) { int j = c ? 1 : 2; x.Note = s; return j > 0 && x.Note == s; }
+    [Prove] static bool RefAfterJoin(string a, string b, bool c) { int j = c ? 1 : 2; return j > 0 && ((object)a != (object)b || a == b); }
+    // Chars read through Substring.
+    [Prove] static bool ThroughSubstring(string a, string b) => a.Length < 2 || a != b || a.Substring(1)[0] == b.Substring(1)[0];
+}

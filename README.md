@@ -485,7 +485,7 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
 `==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
 `Substring`, and F#'s `String.length`. Two strings compare char by char when one has a known length of
 at most 64 (a literal, say). Otherwise the prover knows only that equal strings have the same length
-and the same char at each index the spec reads, so a spec that needs more about two unknown strings
+and the same char at each index the spec reads of either (directly or through `Substring`), so a spec that needs more about two unknown strings
 fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
 and its text only if it is 64 chars or fewer. Other members of `String` (`StartsWith`, `IndexOf`,
 `Format`, interpolation) are skipped.
