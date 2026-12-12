@@ -24,8 +24,9 @@ chain to the code that reads the input, the way the old Code Contracts static ch
 ## How it works
 
 It reads the compiled IL (so C# and F# alike), runs your spec on symbolic inputs, inlines the methods
-it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into bit-vector
-formulas for Z3. Integers are exact: overflow, `MinValue / -1` and shifts are modelled as .NET runs them.
+it calls (yours and the runtime's `System.Private.CoreLib`), and turns each path into formulas for Z3.
+Bit vectors model integer overflow, `MinValue / -1` and shifts. Floating-point and decimal operations
+use their own rounding rules.
 
 ## Use
 
@@ -573,14 +574,46 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   with a Requires or `Prove.Assume`.
 - Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
 
-It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
+### Floating point and decimal
+
+`float`, `double` and `System.Half` inputs include subnormals, both signs of zero, infinities and
+`NaN`. The prover uses Z3's IEEE floating-point operations for arithmetic and comparisons.
+`Half` arithmetic runs in `float` and rounds back to `Half`. Division by zero can produce infinity
+or `NaN`. You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
+
+```csharp
+[Prove]
+static bool Ordered(float x, float y)
+    => (x < y || x >= y) == !(float.IsNaN(x) || float.IsNaN(y));
+
+[ProveFails("returns false")]
+static bool FloatRounding(float x)
+{
+    Prove.Assume(x == 16777216f);
+    return x + 1 > x;
+}
+```
+
+`decimal` uses a 96-bit coefficient and a scale from 0 to 28. The prover checks `+`, `-`, `*`,
+`/`, `%`, comparisons, integer conversions and rounding to even. Overflow and division by zero
+fail a proof. Values such as `1m` and `1.00m` compare equal.
+
+The prover skips operations that inspect the decimal encoding (including `GetBits` and `Scale`),
+conversions between decimal and binary floating point, and unchecked floating-point casts to
+integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign and payload,
+so properties that depend on those bits can fail. See the [C#](tests/csharp/Numbers.cs) and
+[F#](tests/fsharp/Numbers.fs) specs for more examples.
+
+### Other limits
+
+It **skips** a spec that reaches other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
 skipped), or a static field that isn't `readonly` and that an
 assembly not read could set (public, or protected in a type seen from outside, or internal when the
 assembly has a friend that isn't read). CoreLib's
-throw paths hit that last one through `System.SR`, which is why `Math.Abs` is skipped for now. A
+throw paths hit that last one through `System.SR`, which is why `Math.Abs(int)` is skipped for now. A
 skipped spec counts as a failure and is reported with what stopped it.
 
 Hardware intrinsics: `IsSupported` is taken as false, so what is proved is CoreLib's software path,

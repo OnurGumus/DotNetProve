@@ -69,6 +69,41 @@ ok   Of (nint 64): proved
 ok   set_H (nint 64): proved
 ok   get_P (nint 64): proved
 ok   SetNull (nint 64): proved (with the contracts of Slots::set_H)
+ok   Ordered (nint 64): proved
+ok   DoubleEquality (nint 64): proved
+ok   SignedZero (nint 64): proved
+ok   FloatArray (nint 64): proved
+ok   FloatRounding (nint 64): fails, as it must: returns false at Numbers::FloatRounding when x = 16777216
+ok   FloatRemainder (nint 64): proved
+ok   HalfWidens (nint 64): proved
+ok   HalfOverflow (nint 64): fails, as it must: returns false at Numbers::HalfOverflow when x = 65504
+ok   ConvertInt (nint 64): proved
+ok   Magnitude (nint 64): proved
+ok   MagnitudeCaller (nint 64): proved (with the contracts of Numbers::Magnitude)
+ok   DecimalOrder (nint 64): proved
+ok   DecimalScale (nint 64): proved
+ok   DecimalTies (nint 64): proved
+ok   DecimalOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at Numbers::DecimalOverflow IL_001b when x = 79228162514264337593543950335
+ok   DecimalDivision (nint 64): fails, as it must: divides by zero at Numbers::DecimalDivision IL_0006 when x = 0
+ok   DecimalRemainder (nint 64): proved
+ok   PlusZero (nint 64): proved
+ok   TimesOne (nint 64): proved
+ok   DecimalDiscount (nint 64): proved
+ok   Cost (nint 64): proved
+ok   DecimalRecord (nint 64): proved
+ok   DecimalRoundToEven (nint 64): proved
+ok   DecimalCast (nint 64): fails, as it must: overflows (decimal conversion) at Numbers::DecimalCast IL_001a when x = -2147483649
+ok   FloatCast (nint 64): fails, as it must: overflows (checked conversion) at Numbers::FloatCast IL_000c when x = NaN
+ok   DecimalArray (nint 64): proved
+ok   ClampZero (nint 64): proved
+ok   DecimalBoundary (nint 64): proved
+ok   SaturatingCast (nint 64): proved
+ok   ReplaceZero (nint 64): proved
+ok   StaticLimits (nint 64): proved
+ok   AddZero (nint 64): proved
+ok   ReplaceBoth (nint 64): proved
+ok   IndependentNaNs (nint 64): fails, as it must: breaks its Ensures (IL_0047) at Numbers::IndependentNaNs when x = 0
+ok   NestedIndices (nint 64): proved
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }

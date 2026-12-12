@@ -133,7 +133,7 @@
 // objects. An object there before the spec holds in its readonly fields
 // what one of its constructors stores (an F# case its Tag).
 //
-// What it doesn't do: floats, fields holding strings or arrays, arrays of
+// What it doesn't do: fields holding strings or arrays, arrays of
 // anything but numbers, static fields holding objects (but those above),
 // generic types (but Span<T>). A spec that reaches one is reported as skipped, with what
 // stopped it.
@@ -871,13 +871,15 @@ sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] Meth
 
 // ---------------------------------------------------------------- terms
 
-// A bit-vector value of Width bits (32, 64 or the native width), as SMT-LIB
+enum NumberKind { Bits, Float, Decimal }
+
+// A bit-vector value of Width bits (or a decimal in 10^-28 units), as SMT-LIB
 // text, with its value when it is a constant. Bool is set for the 0/1 that a
 // comparison pushes, so a branch on it tests the comparison itself.
 //
 // A span, a ref or a span held by address (the receiver of a span's own
 // member) has Width 0 and its parts in Span, Ref or Held.
-sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null)
+sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
     // An array or object reference: when it is null (Null; none: never).
     // The null literal itself is a Val of its own, Smt "null".
@@ -938,13 +940,13 @@ sealed record Cond(string Smt, bool? K)
 // How a local or an argument of this type is kept: its width on the IL stack
 // and the bits it holds there. Kind 'S' is a span (of ElemBytes elements),
 // 'r' a ref; both have StackWidth 0.
-sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int ElemBytes = 0)
+sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int ElemBytes = 0, NumberKind Number = NumberKind.Bits)
 {
     public string Why { get; init; }   // the type, for a slot the check can't model
     // The struct, class or enum it holds, by name (fields and names in
     // counterexamples); a class's slot is a ref ('r') to its object.
     public string Type { get; init; }
-    public string Elem { get; init; }  // an array's element type
+    public string Elem { get; init; }  // an array or span's element type
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
 }
@@ -983,7 +985,8 @@ sealed class Smt
     }
     // ackermannize_bv gives up (unknown) past 1000 lemmas: a ForAll's
     // instances read memory at many indices, each read one more.
-    public string CheckSat => "(check-sat-using (then simplify (using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat))";
+    public bool MixedTheory;
+    public string CheckSat => MixedTheory ? "(check-sat)" : "(check-sat-using (then simplify (using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat))";
     // A quantifier inside another's body: no Boolean stands for it, so the
     // quantifier-free first round can't be asked.
     public bool Nested;
@@ -995,6 +998,17 @@ sealed class Smt
     // Constants are folded in a ulong, so only up to 64 bits; a wider one
     // (checked arithmetic works at twice the width) is left to Z3.
     public static Val Const(ulong k, int w) { k &= Mask(w); return new($"(_ bv{k} {w})", w, w <= 64 ? k : null); }
+
+    // Leave the bit-vector-only tactic for queries without FP or Int terms.
+    public string Term(string sort, string expr)
+    {
+        MixedTheory = true;
+        string name = "t" + _next++;
+        Defs.Append($"(define-fun {name} () {sort} {expr})\n");
+        return name;
+    }
+
+    public Val DecimalValue(string expr) => new(Term("Int", expr), 128, null, Number: NumberKind.Decimal);
 
     public Val Name(string expr, int w)
     {
@@ -1114,6 +1128,8 @@ sealed class Smt
                    && (b.Smt == "mixed" || b.IsNullLiteral || b.Span is not null || b.Ref is not null)
                 ? Mixed with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) }
                 : throw new Unsupported("a reference that is one of two meets a value that isn't");
+        if (a.Number != b.Number)
+            throw new Unsupported("different numeric types meet");
         if (a.Smt == b.Smt && a.Span is null && a.Ref is null && a.Held is null && b.Held is null)
             return a;
         if (a.Span is not null || b.Span is not null)
@@ -1140,7 +1156,8 @@ sealed class Smt
             return a.Held == b.Held ? a : throw new Unsupported("addresses of different spans meet");
         if (a.Width != b.Width)
             throw new Unsupported("values of different widths meet");
-        return Name($"(ite {c.Smt} {a.Smt} {b.Smt})", a.Width);
+        string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
+        return a.Number == NumberKind.Decimal ? DecimalValue(expr) : Name(expr, a.Width) with { Number = a.Number };
     }
 
     public Cond NonZero(Val v)
@@ -1297,7 +1314,7 @@ sealed record Return(Cond Path, Val Value, ImmutableDictionary<int, string> Mem)
 // whole), for its source line.
 sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc);
 
-sealed class Proof(World world, int nativeWidth)
+sealed partial class Proof(World world, int nativeWidth)
 {
     const int Limit = 160;
     const int MaxDepth = 40;
@@ -1423,7 +1440,12 @@ sealed class Proof(World world, int nativeWidth)
                         size = _s.Fresh(first + "_size", 64);
                     if (nativeWidth < 64)
                         _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
-                    _regions.Add(new(first, size));
+                    // Decimal storage has a logical encoding. Two aliases of
+                    // one decimal array are fine, a byte view is not.
+                    bool decimals = Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Elem == "Decimal");
+                    if (decimals && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
+                        throw new Unsupported("decimal storage shared with another span");
+                    _regions.Add(new(first, size, Logical: decimals));
                     mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(first + "_mem"));
                     blockRegion[b] = shared = (_regions.Count - 1, size, ownerLen, ownerNull);
                     if (ownerIndex >= 0)
@@ -1458,7 +1480,7 @@ sealed class Proof(World world, int nativeWidth)
                 // one address, which can't happen.
                 if (nativeWidth < 64)
                     _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
-                _regions.Add(new(name, size));
+                _regions.Add(new(name, size, Logical: slot.Elem == "Decimal"));
                 mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
                 _spanInputs.Add((name, slot.ElemBytes, name + "_mem", null));
                 args[i] = new("span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
@@ -1556,7 +1578,7 @@ sealed class Proof(World world, int nativeWidth)
             }
             else
             {
-                v = _s.Resize(_s.Fresh(name, slot.Bits), slot.StackWidth, slot.Signed);
+                v = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
                 _inputs.Add((name, slot, slot.Bits));
                 if (slot.Type is not null)
                     InputIds(v.Smt, slot.Type, 0);
@@ -1687,7 +1709,7 @@ sealed class Proof(World world, int nativeWidth)
             Slot slot = isArg ? f.ArgSlots[index] : f.LocalSlots[index];
             if (slot.Kind != 's' || (isArg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
                 continue; // a span's address is only the receiver of its own members
-            _regions.Add(new($"{Short(method.Key)} {(isArg ? "argument" : "local")} {index}", Smt.Const((ulong)slot.Bits / 8, 64), Logical: IsStruct(slot), Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
+            _regions.Add(new($"{Short(method.Key)} {(isArg ? "argument" : "local")} {index}", Smt.Const((ulong)slot.Bits / 8, 64), Logical: StructOf(slot) != null, Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
             int region = _regions.Count - 1;
             (isArg ? f.ArgRegion : f.LocalRegion)[index] = region;
             mem = mem.SetItem(region, ZeroMem());
@@ -1769,7 +1791,7 @@ sealed class Proof(World world, int nativeWidth)
 
     Val Zero(Slot l) => l.Kind switch
     {
-        's' => Smt.Const(0, l.StackWidth),
+        's' => ZeroScalar(l),
         // (A string local before it is set: null.)
         't' => NullLiteral,
         'S' => new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
@@ -1908,7 +1930,7 @@ sealed class Proof(World world, int nativeWidth)
                     Slot slot = SlotOf(sig.ParameterTypes[i - 1]);
                     string arg = $"r{region}_new{ctorNo}_a{i}";
                     if (slot.Kind == 's')
-                        args[i] = _s.Resize(_s.Fresh(arg, slot.Bits), slot.StackWidth, slot.Signed);
+                        args[i] = _s.Resize(FreshScalar(arg, slot), slot.StackWidth, slot.Signed);
                     else if (slot.Kind == 'r' && slot.Type is not null)
                     {
                         // Null, or an object past what is modelled.
@@ -3275,6 +3297,12 @@ sealed class Proof(World world, int nativeWidth)
                     case ILOpCode.Ldc_i4:
                         stack.Add(Smt.Const((ulong)(long)il.ReadInt32(), 32));
                         break;
+                    case ILOpCode.Ldc_r4:
+                        stack.Add(FloatBits(il.ReadUInt32(), 32));
+                        break;
+                    case ILOpCode.Ldc_r8:
+                        stack.Add(FloatBits(il.ReadUInt64(), 64));
+                        break;
                     case ILOpCode.Ldnull:
                         stack.Add(NullLiteral);
                         break;
@@ -4629,7 +4657,7 @@ sealed class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
-                            || ModelledStringMember(callee.Key))
+                            || ModelledStringMember(callee.Key) || FloatPredicate(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
                         continue;
@@ -4988,7 +5016,7 @@ sealed class Proof(World world, int nativeWidth)
             if (given.Any(k => !_regions[k].PreExisting))
                 _escaped.UnionWith(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
         }
-        Val v = _s.Fresh($"result{_results++}", slot.Bits);
+        Val v = FreshScalar($"result{_results++}", slot);
         if (Primitive(type) == "Boolean")
             _s.Defs.Append($"(assert (bvule {v.Smt} (_ bv1 8)))\n"); // 0 or 1, as bool inputs
         return _s.Resize(v, slot.StackWidth, slot.Signed);
@@ -5074,8 +5102,8 @@ sealed class Proof(World world, int nativeWidth)
                 sites.Add(pc);
             }
             if (code is ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
-                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8
-                or ILOpCode.Ldlen or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
+                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
+                or ILOpCode.Ldlen or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8 or ILOpCode.Ldelem
                 or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.Conv_i4 or ILOpCode.Conv_i8
                 || code == ILOpCode.Ldfld && ClosureModelled(FieldOwner(FieldName(m, operand.ReadInt32()))))
                 expr.Add((pc, code));
@@ -5096,7 +5124,8 @@ sealed class Proof(World world, int nativeWidth)
     // the body (an index out of range) is an obligation on q itself: for
     // every q in range. Check decides it without the quantifier first (a
     // Boolean held by its instances), then with it.
-    int _forAlls, _forAllDepth;
+    int _forAlls;
+    readonly Stack<string> _indices = new();
     // The outermost one's: the path at its call, and where its body's
     // definitions start (what a string comparison in a body may be said on).
     Cond _forAllOuterPath = Cond.True;
@@ -5125,14 +5154,14 @@ sealed class Proof(World world, int nativeWidth)
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
         List<Return> rets;
-        if (_forAllDepth == 0)
+        if (_indices.Count == 0)
             (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
-        _forAllDepth++;
+        _indices.Push(q);
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
         try { rets = Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry); }
-        finally { _lambdaResult.Pop(); _forAllDepth--; _s.JoinStrings = joins; }
+        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
         for (int k = checksBefore; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
         Cond body = Cond.False;
@@ -5149,7 +5178,7 @@ sealed class Proof(World world, int nativeWidth)
         // Inside another one's body it depends on that one's index (each_q
         // mentions it): written as it is, so the outer one's rewriting
         // carries it, and the proof is asked with real quantifiers only.
-        if (_forAllDepth > 0)
+        if (_indices.Count > 0)
         {
             _s.Nested = true;
             Cond inner = _s.Name(real);
@@ -5191,6 +5220,10 @@ sealed class Proof(World world, int nativeWidth)
         {
             if (!line.StartsWith("(define-fun ", StringComparison.Ordinal))
             {
+                // A NaN choice is already a function of all enclosing indices.
+                // Rewrite its applications just like any other use of q.
+                if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal))
+                    continue;
                 // A value made in the body (a contracted call's result, its
                 // memory after) is one per index, not one for all: only a
                 // nested quantifier's own variable may be declared here.
@@ -5538,7 +5571,7 @@ sealed class Proof(World world, int nativeWidth)
         string prev = mem.TryGetValue(region, out string m) ? m : Initial(region);
         string body = $"({prev} a)";
         Val count = _countedByte is null ? null : ByteCount(region, prev);
-        Val bits = _s.Resize(v, Math.Max(v.Width, 8 * bytes), false);
+        Val bits = v.Number == NumberKind.Decimal ? PackDecimal(v) : _s.Resize(v, Math.Max(v.Width, 8 * bytes), false);
         for (int i = 0; i < bytes; i++)
         {
             Val b = _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8);
@@ -5554,6 +5587,8 @@ sealed class Proof(World world, int nativeWidth)
         string next = _s.MemFn(body);
         if (count is not null)
             _counts[(region, next)] = count;
+        if (v.Number == NumberKind.Decimal && bytes == 16)
+            _storedDecimals[(next, offset.Smt)] = v;
         return mem.SetItem(region, next);
     }
 
@@ -5587,7 +5622,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (off >= (ulong)fl.Offset && off < (ulong)(fl.Offset + size))
                     return FieldAt(LayoutOf(fl.Slot.Type), off - (ulong)fl.Offset, bytes, type);
             }
-            else if ((ulong)fl.Offset == off && size == bytes && type is null)
+            else if ((ulong)fl.Offset == off && size == bytes && type == StructOf(fl.Slot))
                 return true;
         }
         return false;
@@ -5597,7 +5632,7 @@ sealed class Proof(World world, int nativeWidth)
     bool Holds(Layout l, string type) =>
         l.Fields.Any(fl => IsStruct(fl.Slot) && (fl.Slot.Type == type || Holds(LayoutOf(fl.Slot.Type), type)));
 
-    string StructOf(Slot slot) => IsStruct(slot) ? slot.Type : null;
+    string StructOf(Slot slot) => slot.Number == NumberKind.Decimal ? "System.Decimal" : IsStruct(slot) ? slot.Type : null;
 
     Val Load(State st, RefV at, Slot slot, Frame f, int pc)
     {
@@ -5607,8 +5642,7 @@ sealed class Proof(World world, int nativeWidth)
         OneField(at, bytes, StructOf(slot));
         Oblige(st, InBounds(at, bytes), "reads outside its memory", f.Method, pc);
         var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
-        Val raw = LoadMem(memory, at, bytes);
-        return _s.Resize(raw, slot.StackWidth, slot.Signed);
+        return LoadScalar(memory, at, slot);
     }
 
     // `type` is the slot written as, when it says more than its size.
@@ -5616,7 +5650,7 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (bytes <= 0 || v.Span is not null || v.Ref is not null)
             throw new Unsupported("writing something not a number through a ref");
-        OneField(at, bytes, type is null ? null : StructOf(type));
+        OneField(at, bytes, v.Number == NumberKind.Decimal ? "System.Decimal" : type is null ? null : StructOf(type));
         Oblige(st, InBounds(at, bytes), "writes outside its memory", f.Method, pc);
         st.Mem = StoreMem(st.Mem, at.Mem, at.Offset, v, bytes);
     }
@@ -5964,7 +5998,10 @@ sealed class Proof(World world, int nativeWidth)
         if (type.EndsWith("[]", StringComparison.Ordinal) && !type.EndsWith("[][]", StringComparison.Ordinal))
             return new Slot(0, 0, false, 'S', SizeOf(type[..^2])) { Type = "array", Elem = Primitive(type[..^2]) };
         if (type.StartsWith("System.Span`1<", StringComparison.Ordinal) || type.StartsWith("System.ReadOnlySpan`1<", StringComparison.Ordinal))
-            return new(0, 0, false, 'S', SizeOf(type[(type.IndexOf('<') + 1)..^1]));
+        {
+            string elem = type[(type.IndexOf('<') + 1)..^1];
+            return new(0, 0, false, 'S', SizeOf(elem)) { Elem = Primitive(elem) };
+        }
         if (world.Enums.TryGetValue(type, out string underlying))
             return ScalarSlot(Primitive(underlying)) with { Type = type };
         string p = Primitive(type);
@@ -5974,7 +6011,7 @@ sealed class Proof(World world, int nativeWidth)
         if (p == "Boolean")
             return ScalarSlot(p) with { Type = "Boolean" };
         if (p is "Boolean" or "Byte" or "SByte" or "Char" or "UInt16" or "Int16" or "Int32" or "UInt32" or "Int64"
-            or "UInt64" or "IntPtr" or "UIntPtr" || p.EndsWith('*'))
+            or "UInt64" or "IntPtr" or "UIntPtr" or "Single" or "Double" || type is "System.Half" or "System.Decimal" || p.EndsWith('*'))
             return ScalarSlot(p);
         // A class: a ref to its object (not laid out here: a class may hold
         // a reference to its own type). A struct: its bytes as one number.
@@ -5991,9 +6028,10 @@ sealed class Proof(World world, int nativeWidth)
     int SizeOf(string type) => Primitive(type) switch
     {
         "Boolean" or "Byte" or "SByte" => 1,
-        "Char" or "Int16" or "UInt16" => 2,
+        "Char" or "Int16" or "UInt16" or "Half" => 2,
         "Int32" or "UInt32" or "Single" => 4,
         "Int64" or "UInt64" or "Double" => 8,
+        "Decimal" when type == "System.Decimal" => 16,
         "IntPtr" or "UIntPtr" => nativeWidth / 8,
         var t when t.EndsWith('*') => nativeWidth / 8,
         // Not a struct: its layout here has no padding, so its size isn't
@@ -6003,6 +6041,8 @@ sealed class Proof(World world, int nativeWidth)
 
     Slot ScalarSlot(string type) => type switch
     {
+        "Half" or "Single" or "Double" => new(8 * SizeOf(type), 8 * SizeOf(type), false, Number: NumberKind.Float),
+        "Decimal" => new(128, 128, false, Number: NumberKind.Decimal),
         "Boolean" => new(32, 8, false),   // 1 byte in memory, 32 bits on the stack
         "Byte" => new(32, 8, false),
         "SByte" => new(32, 8, true),
@@ -6091,7 +6131,11 @@ sealed class Proof(World world, int nativeWidth)
     // Two operands of one width: IL lets int32 meet a native int.
     (Val, Val) Same(Val a, Val b)
     {
+        if (a.Number != b.Number || a.Number == NumberKind.Decimal)
+            throw new Unsupported("IL arithmetic on incompatible numbers");
         if (a.Width == b.Width) return (a, b);
+        if (a.Number == NumberKind.Float)
+            throw new Unsupported("mixed floating-point widths");
         int w = Math.Max(a.Width, b.Width);
         return (_s.Resize(a, w, true), _s.Resize(b, w, true));
     }
@@ -6166,6 +6210,7 @@ sealed class Proof(World world, int nativeWidth)
                 throw new Unsupported("arithmetic on refs of " + op);
             }
             (a, b) = Same(a, b);
+            if (a.Number == NumberKind.Float) return FloatArithmetic(op, a, b);
             if (checkDiv)
             {
                 Oblige(st, _s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "divides by zero", method, pc);
@@ -6262,7 +6307,7 @@ sealed class Proof(World world, int nativeWidth)
             if (a.Span is not null || b.Span is not null || a.Ref is not null || b.Ref is not null || a.Smt == "mixed" || b.Smt == "mixed")
                 throw new Unsupported("comparing an array, span or a reference that is one of two by " + op);
             (a, b) = Same(a, b);
-            return _s.Compare(op, a, b);
+            return a.Number == NumberKind.Float ? FloatCompare(op, a, b) : _s.Compare(op, a, b);
         }
 
         Val LoadSlot(bool isArg, int i)
@@ -6271,7 +6316,7 @@ sealed class Proof(World world, int nativeWidth)
             if (region < 0)
                 return isArg ? st.Args[i] : Use(st.Locals[i]);
             Slot slot = isArg ? argSlots[i] : locals[i];
-            return _s.Resize(LoadMem(st.Mem, new(region, Smt.Const(0, 64)), slot.Bits / 8), slot.StackWidth, slot.Signed);
+            return LoadScalar(st.Mem, new(region, Smt.Const(0, 64)), slot);
         }
 
         void StoreSlot(bool isArg, int i, Val v)
@@ -6466,7 +6511,7 @@ sealed class Proof(World world, int nativeWidth)
             if (!NotNull(array, $"{does} an element"))
                 return null;
             SpanV a = array.Span ?? throw new Unsupported($"an element of something not an array");
-            if (_forAllDepth == 1 && index.Width == 32)
+            if (_indices.Count == 1 && index.Width == 32)
                 _predicateIndices.Add(index.Smt);
             Val i = _s.Resize(index, 64, true);
             Oblige(st, _s.Compare("bvult", i, _s.Resize(a.Length, 64, false)), $"{does} an array out of range", method, pc);
@@ -6476,6 +6521,8 @@ sealed class Proof(World world, int nativeWidth)
         Val Conv(int bits, bool signed, int stackWidth, bool fromUnsigned = false)
         {
             Val v = Pop();
+            if (v.Number == NumberKind.Float)
+                return FloatToInteger(v, bits, signed, stackWidth, st, f, pc, false);
             // Widening extends by the source's signedness: conv.u8 zero-extends an
             // int32, conv.i8 sign-extends it.
             if (bits > v.Width)
@@ -6508,7 +6555,7 @@ sealed class Proof(World world, int nativeWidth)
                 if (st.CctorStores is null)
                     throw new Unsupported("a static constructor's field " + own + ", which paths that met set differently");
                 Push(st.CctorStores.TryGetValue(own, out Val stored) ? stored
-                    : slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
+                    : slot.Kind == 's' ? ZeroScalar(slot)
                     : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
                     : throw new Unsupported("a static field that isn't a number"));
                 Next(); return;
@@ -6520,12 +6567,16 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
+                if (DecimalConstant(FieldName(m, token)) is Val value)
+                {
+                    Push(value); Next(); return;
+                }
                 Slot slot = StaticField(m, token, out string name);
                 var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
                 if (Statics(m, fd.GetDeclaringType()).TryGetValue(name, out Val known))
                     Push(slot.Kind == 's' ? _s.Resize(known, slot.StackWidth, slot.Signed) : known);
                 else
-                    Push(slot.Kind == 's' ? Smt.Const(0, slot.StackWidth)
+                    Push(slot.Kind == 's' ? ZeroScalar(slot)
                         : slot.Kind == 'r' && slot.Type is not null ? NullLiteral
                         : throw new Unsupported("a static field that isn't a number"));
                 Next(); return;
@@ -6571,7 +6622,7 @@ sealed class Proof(World world, int nativeWidth)
                     throw new Unsupported("the address of static field " + name + ", which its static constructor sets");
                 if (!_staticRegions.TryGetValue((m, token), out int region))
                 {
-                    _regions.Add(new(name, Smt.Const((ulong)slot.Bits / 8, 64), Logical: IsStruct(slot), Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
+                    _regions.Add(new(name, Smt.Const((ulong)slot.Bits / 8, 64), Logical: StructOf(slot) != null, Fields: IsStruct(slot) ? LayoutOf(slot.Type) : null));
                     _staticRegions[(m, token)] = region = _regions.Count - 1;
                     _constantMem[region] = ZeroMem();
                 }
@@ -6596,6 +6647,8 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldarga: Push(AddressOf(true, r.ReadUInt16())); Next(); return;
             case ILOpCode.Ldloca_s: Push(AddressOf(false, r.ReadByte())); Next(); return;
             case ILOpCode.Ldloca: Push(AddressOf(false, r.ReadUInt16())); Next(); return;
+            case ILOpCode.Ldind_r4: Push(Load(st, PopRef(), ScalarSlot("Single"), f, pc)); Next(); return;
+            case ILOpCode.Ldind_r8: Push(Load(st, PopRef(), ScalarSlot("Double"), f, pc)); Next(); return;
             case ILOpCode.Ldind_i1: Push(Load(st, PopRef(), new(32, 8, true), f, pc)); Next(); return;
             case ILOpCode.Ldind_u1: Push(Load(st, PopRef(), new(32, 8, false), f, pc)); Next(); return;
             case ILOpCode.Ldind_i2: Push(Load(st, PopRef(), new(32, 16, true), f, pc)); Next(); return;
@@ -6603,11 +6656,12 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Ldind_i4: case ILOpCode.Ldind_u4: Push(Load(st, PopRef(), new(32, 32, true), f, pc)); Next(); return;
             case ILOpCode.Ldind_i8: Push(Load(st, PopRef(), new(64, 64, true), f, pc)); Next(); return;
             case ILOpCode.Ldind_i: Push(Load(st, PopRef(), new(nativeWidth, nativeWidth, true), f, pc)); Next(); return;
+            case ILOpCode.Stind_r4: case ILOpCode.Stind_r8:
             case ILOpCode.Stind_i1: case ILOpCode.Stind_i2: case ILOpCode.Stind_i4: case ILOpCode.Stind_i8: case ILOpCode.Stind_i:
             {
                 Val v = Pop();
                 RefV at = PopRef();
-                int bytes = code switch { ILOpCode.Stind_i1 => 1, ILOpCode.Stind_i2 => 2, ILOpCode.Stind_i4 => 4, ILOpCode.Stind_i8 => 8, _ => nativeWidth / 8 };
+                int bytes = code switch { ILOpCode.Stind_i1 => 1, ILOpCode.Stind_i2 => 2, ILOpCode.Stind_i4 or ILOpCode.Stind_r4 => 4, ILOpCode.Stind_i8 or ILOpCode.Stind_r8 => 8, _ => nativeWidth / 8 };
                 Store(st, at, v, bytes, f, pc);
                 Next(); return;
             }
@@ -6636,17 +6690,19 @@ sealed class Proof(World world, int nativeWidth)
                 Val len = _s.Resize(n, 32, true);
                 if (n.Width > 32)
                     Oblige(st, _s.Compare("bvsle", n, Smt.Const(int.MaxValue, n.Width)), "makes an array too long", method, pc);
-                _regions.Add(new($"new {e.Bits / 8}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)e.Bits / 8, 64))));
+                _regions.Add(new($"new {e.Bits / 8}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)e.Bits / 8, 64)), Logical: e.Number == NumberKind.Decimal));
                 st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
                 Push(new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, e.Bits / 8)));
                 Next(); return;
             }
             case ILOpCode.Ldelem_i1: case ILOpCode.Ldelem_u1: case ILOpCode.Ldelem_i2: case ILOpCode.Ldelem_u2:
             case ILOpCode.Ldelem_i4: case ILOpCode.Ldelem_u4: case ILOpCode.Ldelem_i8: case ILOpCode.Ldelem_i:
+            case ILOpCode.Ldelem_r4: case ILOpCode.Ldelem_r8:
             case ILOpCode.Ldelem: case ILOpCode.Ldelema:
             {
                 Slot e = code switch
                 {
+                    ILOpCode.Ldelem_r4 => ScalarSlot("Single"), ILOpCode.Ldelem_r8 => ScalarSlot("Double"),
                     ILOpCode.Ldelem_i1 => new(32, 8, true), ILOpCode.Ldelem_u1 => new(32, 8, false),
                     ILOpCode.Ldelem_i2 => new(32, 16, true), ILOpCode.Ldelem_u2 => new(32, 16, false),
                     ILOpCode.Ldelem_i4 => new(32, 32, true), ILOpCode.Ldelem_u4 => new(32, 32, false),
@@ -6660,11 +6716,12 @@ sealed class Proof(World world, int nativeWidth)
                 Next(); return;
             }
             case ILOpCode.Stelem_i1: case ILOpCode.Stelem_i2: case ILOpCode.Stelem_i4: case ILOpCode.Stelem_i8:
+            case ILOpCode.Stelem_r4: case ILOpCode.Stelem_r8:
             case ILOpCode.Stelem_i: case ILOpCode.Stelem:
             {
                 int bytes = code switch
                 {
-                    ILOpCode.Stelem_i1 => 1, ILOpCode.Stelem_i2 => 2, ILOpCode.Stelem_i4 => 4, ILOpCode.Stelem_i8 => 8,
+                    ILOpCode.Stelem_i1 => 1, ILOpCode.Stelem_i2 => 2, ILOpCode.Stelem_i4 or ILOpCode.Stelem_r4 => 4, ILOpCode.Stelem_i8 or ILOpCode.Stelem_r8 => 8,
                     ILOpCode.Stelem_i => nativeWidth / 8, _ => TypeSlot(r.ReadInt32()).Bits / 8,
                 };
                 Val v = Pop();
@@ -6701,6 +6758,8 @@ sealed class Proof(World world, int nativeWidth)
                 Push(Smt.Const((ulong)(op - (int)ILOpCode.Ldc_i4_0), 32)); Next(); return;
             case ILOpCode.Ldc_i4_s: Push(Smt.Const((ulong)(long)r.ReadSByte(), 32)); Next(); return;
             case ILOpCode.Ldc_i4: Push(Smt.Const((ulong)(long)r.ReadInt32(), 32)); Next(); return;
+            case ILOpCode.Ldc_r4: Push(FloatBits(r.ReadUInt32(), 32)); Next(); return;
+            case ILOpCode.Ldc_r8: Push(FloatBits(r.ReadUInt64(), 64)); Next(); return;
             case ILOpCode.Ldc_i8: Push(Smt.Const((ulong)r.ReadInt64(), 64)); Next(); return;
             case ILOpCode.Ldstr: Push(StringConstant(m, r.ReadInt32())); Next(); return;
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
@@ -6736,7 +6795,7 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Shl: Push(Shift("bvshl")); Next(); return;
             case ILOpCode.Shr: Push(Shift("bvashr")); Next(); return;
             case ILOpCode.Shr_un: Push(Shift("bvlshr")); Next(); return;
-            case ILOpCode.Neg: { Val a = Pop(); Push(_s.Binary("bvsub", Smt.Const(0, a.Width), a)); Next(); return; }
+            case ILOpCode.Neg: { Val a = Pop(); Push(a.Number == NumberKind.Float ? FloatNegate(a) : _s.Binary("bvsub", Smt.Const(0, a.Width), a)); Next(); return; }
             case ILOpCode.Not: { Val a = Pop(); Push(_s.Binary("bvxor", a, Smt.Const(ulong.MaxValue, a.Width))); Next(); return; }
             case ILOpCode.Add_ovf: case ILOpCode.Add_ovf_un: case ILOpCode.Sub_ovf: case ILOpCode.Sub_ovf_un:
             case ILOpCode.Mul_ovf: case ILOpCode.Mul_ovf_un:
@@ -6752,6 +6811,15 @@ sealed class Proof(World world, int nativeWidth)
                 Val res = _s.Resize(exact, w, false);
                 Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", method, pc);
                 Push(res); Next(); return;
+            }
+            case ILOpCode.Conv_r4: Push(ToFloat(Pop(), 32)); Next(); return;
+            case ILOpCode.Conv_r8: Push(ToFloat(Pop(), 64)); Next(); return;
+            case ILOpCode.Conv_r_un:
+            {
+                // The compiler follows conv.r.un with the requested precision.
+                var peek = r;
+                Push(ToFloat(Pop(), peek.RemainingBytes > 0 && (ILOpCode)peek.ReadByte() == ILOpCode.Conv_r4 ? 32 : 64, unsigned: true));
+                Next(); return;
             }
             case ILOpCode.Conv_i1: Push(Conv(8, true, 32)); Next(); return;
             case ILOpCode.Conv_u1: Push(Conv(8, false, 32)); Next(); return;
@@ -6776,6 +6844,11 @@ sealed class Proof(World world, int nativeWidth)
                 int bits = to.Length == 1 ? nativeWidth : int.Parse(to[1..]) * 8;
                 int stackWidth = to.Length == 1 ? nativeWidth : bits == 64 ? 64 : 32;
                 Val v = Pop();
+                if (v.Number == NumberKind.Float)
+                {
+                    Push(FloatToInteger(v, bits, toSigned, stackWidth, st, f, pc, true));
+                    Next(); return;
+                }
                 // The target's bits: v cut down, or v extended as the source reads it.
                 Val target = bits < v.Width ? _s.Resize(v, bits, false) : _s.Resize(v, bits, fromSigned);
                 int wide = Math.Max(v.Width, bits) + 1;
@@ -6840,6 +6913,10 @@ sealed class Proof(World world, int nativeWidth)
             case ILOpCode.Newobj:
             {
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (callee.Key.StartsWith("System.Decimal::.ctor(", StringComparison.Ordinal))
+                {
+                    Push(DecimalConstructor(callee, st, f, pc)); Next(); return;
+                }
                 string key = callee.Key;
                 // An exception thrown at once: that path fails whatever its
                 // constructor does, so it isn't run.
@@ -7004,6 +7081,8 @@ sealed class Proof(World world, int nativeWidth)
                     }
                     // widened as a load is (a byte enum's 255 isn't -1)
                     Slot ts = SlotOf(target);
+                    if (ts.Number != NumberKind.Bits)
+                        throw new Unsupported("unboxing a " + target);
                     Val raw = LoadMem(st.Mem, boxAt, LayoutOf(target).Size);
                     Push(ts.Kind == 's' && ts.Type is null || world.Enums.ContainsKey(target) ? _s.Resize(raw, ts.StackWidth, ts.Signed) : raw);
                     Next(); return;
@@ -7076,7 +7155,7 @@ sealed class Proof(World world, int nativeWidth)
                         Next(); return;
                     }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
-                    Push(_s.Resize(bits, slot.StackWidth, slot.Signed));
+                    Push(ReadScalar(bits, slot));
                     Next(); return;
                 }
                 // A field of raw memory (an array or span read as a struct):
@@ -7325,11 +7404,76 @@ sealed class Proof(World world, int nativeWidth)
             throw new Unsupported("a local of type " + v.Smt["unsupported: ".Length..]);
         if (v.Width == 0)
             throw new Unsupported("a string or object as a value");
+        if (v.Number != slot.Number || v.Number != NumberKind.Bits && v.Width != slot.StackWidth)
+            throw new Unsupported("storing incompatible numeric types");
         Val r = _s.Resize(v, slot.StackWidth, slot.Signed);
         return slot.Bits < slot.StackWidth ? _s.Narrow(r, slot.Bits, slot.Signed, slot.StackWidth) : r;
     }
 
     public int? Bound;
+
+    // Numeric slots share the IL stack and memory. Decimal values need
+    // packing only when stored in a byte-addressed region.
+    Val ZeroScalar(Slot slot) => slot.Number == NumberKind.Decimal
+        ? _s.DecimalValue("0") : Smt.Const(0, slot.StackWidth) with { Number = slot.Number };
+
+    Val FreshScalar(string name, Slot slot) => slot.Number == NumberKind.Decimal
+        ? FreshDecimal(name) : _s.Fresh(name, slot.Bits) with { Number = slot.Number };
+
+    Val ReadScalar(Val bits, Slot slot) => slot.Number == NumberKind.Decimal
+        ? UnpackDecimal(bits) : _s.Resize(bits, slot.StackWidth, slot.Signed) with { Number = slot.Number };
+
+    void NumericGuard(State st, Cond ok, string what, Frame f, int pc)
+    {
+        Oblige(st, ok, what, f.Method, pc);
+        st.Path = _s.And(st.Path, ok);
+    }
+
+    static Val PopNumber(State st)
+    {
+        Val v = st.Stack[^1];
+        st.Stack.RemoveAt(st.Stack.Count - 1);
+        return v;
+    }
+
+    bool NumericCall(Callee callee, State st, Frame f, int pc)
+    {
+        string key = callee.Key;
+        if (!key.StartsWith("System.", StringComparison.Ordinal)) return false;
+        string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
+        if (type is not ("System.Single" or "System.Double" or "System.Half" or "System.Decimal" or "System.Math" or "System.MathF"))
+            return false;
+        string name = MethodName(key);
+        var parameters = callee.Sig.ParameterTypes;
+        if (type is "System.Math" or "System.MathF")
+        {
+            if (parameters.Length == 0 || parameters[0] is not ("Single" or "Double" or "System.Decimal"))
+                return false;
+            type = parameters[0] == "System.Decimal" ? parameters[0] : "System." + parameters[0];
+        }
+        if (name == ".ctor" && type == "System.Decimal")
+        {
+            Val value = DecimalConstructor(callee, st, f, pc);
+            RefV at = PopNumber(st).Ref ?? throw new Unsupported("decimal constructor without an address");
+            Store(st, at, value, 16, f, pc, ScalarSlot("Decimal"));
+            return true;
+        }
+        if (parameters.Length > 2 || parameters.Contains("Object"))
+            throw new Unsupported("a call to " + key);
+        Val b = parameters.Length == 2 ? PopNumber(st) : null;
+        Val a = parameters.Length >= 1 ? PopNumber(st) : null;
+        if (callee.HasThis)
+        {
+            if (b is not null || PopNumber(st).Ref is not { } at)
+                throw new Unsupported("a call to " + key);
+            b = a;
+            a = Load(st, at, SlotOf(type), f, pc);
+        }
+        Val result = type == "System.Decimal" ? DecimalCall(callee, name, a, b, st, f, pc)
+            : FloatCall(callee, name, type, a, b, st, f, pc);
+        st.Stack.Add(result);
+        return true;
+    }
 
     // Calls handled by name. Returns false for an ordinary call.
     bool Special(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc, out bool dies)
@@ -7339,6 +7483,8 @@ sealed class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (NumericCall(callee, st, f, pc))
+            return true;
         if (key.StartsWith("System.Runtime.Intrinsics.", StringComparison.Ordinal))
         {
             if (key.Contains("::get_IsSupported()"))
@@ -7593,7 +7739,7 @@ sealed class Proof(World world, int nativeWidth)
         // fact said on it is one of every index (refused): two strings made
         // before the ForAll are what they are on the path that called it,
         // so their facts are said there.
-        if (_forAllDepth > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
+        if (_indices.Count > 0 && MadeBeforeForAll(x) && MadeBeforeForAll(y))
             path = _forAllOuterPath;
         return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem, _s.And(path, _s.And(_s.Not(na), _s.Not(nb))))));
     }
@@ -8117,10 +8263,19 @@ sealed class Proof(World world, int nativeWidth)
             if (at < 0) continue;
             int start = at + name.Length + 2, end = model.IndexOf(')', start);
             string lit = model[start..end].Trim();
+            if (slot.Number == NumberKind.Decimal)
+            {
+                bool negative = lit.StartsWith("(- ", StringComparison.Ordinal);
+                if (BigInteger.TryParse(negative ? lit[3..] : lit, out BigInteger units))
+                {
+                    parts.Add($"{InputName(name)} = {ShowDecimal(negative ? -units : units)}");
+                    continue;
+                }
+            }
             // z3 writes #x.. or #b..; (_ bvN W) is valid SMT-LIB too. Anything
             // else is shown as z3 wrote it rather than guessed.
             if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
-            string shown = slot.Type is null ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
+            string shown = slot.Type is null && slot.Number == NumberKind.Bits ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
             parts.Add($"{InputName(name)} = {shown}");
         }
         foreach (var (name, layout) in _objectInputs)
@@ -8171,6 +8326,14 @@ sealed class Proof(World world, int nativeWidth)
             var len = System.Text.RegularExpressions.Regex.Match(model, $@"\({name}_len #x([0-9a-f]+)\)");
             if (!len.Success) continue;
             int n = Convert.ToInt32(len.Groups[1].Value, 16);
+            if (elem == 16 && n > 0 && spanStart is null)
+            {
+                // Only decimal has 16-byte elements. Show the value, as
+                // the memory layout used in the proof is internal.
+                string first = ShowPackedDecimal(MemValue(model, spanMem, 16));
+                parts.Add($"{InputName(name)} = {n} items [{first}{(n > 1 ? " ..." : "")}]");
+                continue;
+            }
             var bytes = new List<string>();
             long total = (long)n * elem;
             for (int k = 0; k < Math.Min(total, 16); k++)
@@ -8254,6 +8417,10 @@ sealed class Proof(World world, int nativeWidth)
     // object's fields.
     string Shown(BigInteger v, Slot slot)
     {
+        if (slot.Number == NumberKind.Float)
+            return ShowFloat((ulong)v, slot.Bits);
+        if (slot.Number == NumberKind.Decimal)
+            return ShowPackedDecimal(v);
         if (slot.Kind == 'o')
             return ObjectName(v, slot.Type);
         if (slot.Kind == 'z')
