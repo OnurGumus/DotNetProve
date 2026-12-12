@@ -296,3 +296,50 @@ public static class LoopGuard
         return true;
     }
 }
+
+public static class LoopState
+{
+    [Prove]
+    static bool BooleanLocal(int n, bool other)
+    {
+        Prove.Assume(n >= 0);
+        bool flag = false;
+        while (n > 0)
+        {
+            Prove.Invariant(n >= 0);
+            Prove.Decreases(n);
+            flag = !flag;
+            n--;
+        }
+        return (flag ^ other) == (flag != other);
+    }
+
+    // Without an invariant for a[1], its value on exit is unknown.
+    [ProveFails("returns false")]
+    static bool MemoryOnly(int[] a)
+    {
+        Prove.Assume(a != null && a.Length == 2 && a[0] == 1 && a[1] == 0);
+        while (a[0] > 0)
+        {
+            Prove.Invariant(a[0] >= 0);
+            Prove.Decreases(a[0]);
+            a[0]--;
+        }
+        return a[1] == 0;
+    }
+
+    static void Decrement(ref int n) => n--;
+
+    [ProveFails("returns false")]
+    static bool AddressTaken(int n)
+    {
+        Prove.Assume(n == 1);
+        while (n > 0)
+        {
+            Prove.Invariant(n >= -1);
+            Prove.Decreases(n);
+            Decrement(ref n);
+        }
+        return n == 0;
+    }
+}

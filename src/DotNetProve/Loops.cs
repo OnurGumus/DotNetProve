@@ -7,6 +7,7 @@ sealed partial class Proof
     const string LoopMeasure = "Prove::Decreases(Int64)Void";
     readonly HashSet<MethodRef> _loopMethods = new();
     readonly List<(int From, Cond Path, string Name, Slot Slot, string Label)> _loopValues = new();
+    readonly List<(int From, Cond Path, int Cut)> _loopMemory = new();
 
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
     {
@@ -188,7 +189,12 @@ sealed partial class Proof
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
+        {
             arbitrary.Mem = Havoc(initial.Mem);
+            // A loop can change only memory, including a byref local.
+            if (arbitrary.Mem != initial.Mem)
+                _loopMemory.Add((_obligations.Count, initial.Path, loop.Cut));
+        }
         foreach (var (arg, index) in loop.Modified)
         {
             Slot slot = (arg ? f.ArgSlots : f.LocalSlots)[index];
@@ -196,7 +202,7 @@ sealed partial class Proof
                 throw new Unsupported("an annotated loop changing a non-numeric local or argument");
             if ((arg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
                 continue; // already forgotten with the rest of memory
-            var value = _s.Fresh($"loop{_loopValues.Count}", slot.Bits);
+            var value = _s.Fresh($"loop{_loopValues.Count}", slot.Type == "Boolean" ? 1 : slot.Bits);
             _loopValues.Add((_obligations.Count, initial.Path, value.Smt, slot, $"loop IL_{loop.Cut:x4} {(arg ? "arg" : "local")} {index}"));
             (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
         }
@@ -205,6 +211,19 @@ sealed partial class Proof
         void Header(State head, bool assume, Val previous)
         {
             if (head.Stack.Count != 0) throw new Unsupported("a nonempty loop header stack");
+            // Fresh Boolean slots have one bit. Check this implicit invariant
+            // too, since a value loaded from raw memory can be noncanonical.
+            if (!assume)
+            {
+                foreach (var (arg, index) in loop.Modified)
+                {
+                    if ((arg ? f.ArgSlots : f.LocalSlots)[index].Type != "Boolean"
+                        || (arg ? f.ArgRegion : f.LocalRegion)[index] >= 0) continue;
+                    Val v = (arg ? head.Args : head.Locals)[index];
+                    Oblige(head, _s.Compare("bvule", v, Smt.Const(1, v.Width)),
+                        "loop Boolean is outside 0 or 1", f.Method, loop.Cut);
+                }
+            }
             if (loop.RangeGuard >= 0)
             {
                 // The entry comparison is an implicit invariant, not a

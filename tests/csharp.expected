@@ -56,15 +56,18 @@ ok   MissingMeasure (nint 64): skipped, as it must: a loop invariant without Pro
 ok   TwoLoops (nint 64): proved
 ok   EarlyExit (nint 64): fails, as it must: returns false at LoopExits::EarlyExit when n = 2 (0x2), loop IL_0032 local 0 = 1 (under invariant)
 ok   WeakInvariant (nint 64): fails, as it must: returns false at LoopExits::WeakInvariant when n = 5 (0x5), loop IL_0034 local 1 = -6 (under invariant), loop IL_0034 local 0 = 5 (under invariant)
-ok   WrongArray (nint 64): fails, as it must: loop invariant is not preserved at LoopExits::WrongArray IL_006c when loop IL_008f local 1 = 0 (under invariant), a = 1 items [00 00 00 00]
+ok   WrongArray (nint 64): fails, as it must: loop invariant is not preserved at LoopExits::WrongArray IL_006c when loop IL_008f local 1 = 0 (under invariant), loop IL_008f memory (under invariant), a = 1 items [00 00 00 00]
 ok   WriteInInvariant (nint 64): skipped, as it must: loop annotations must come first and be read-only (Starg_s at IL_0006)
 ok   Lockstep (nint 64): proved
 ok   CountCaller (nint 64): proved (with the contracts of Loops::CountTo)
 ok   EarlyReturn (nint 64): fails, as it must: returns false at LoopInduction::EarlyReturn when n = 2 (0x2), loop IL_0034 local 0 = 1 (under invariant)
-ok   ForgetWrites (nint 64): fails, as it must: returns false at LoopInduction::ForgetWrites when loop IL_0044 local 0 = 1 (under invariant), a = 1 items [00 00 00 00]
+ok   ForgetWrites (nint 64): fails, as it must: returns false at LoopInduction::ForgetWrites when loop IL_0044 local 0 = 1 (under invariant), loop IL_0044 memory (under invariant), a = 1 items [00 00 00 00]
 ok   ConditionalInvariant (nint 64): skipped, as it must: a branch across loop annotations
 ok   InclusiveEnd (nint 64): fails, as it must: loop invariant is not preserved at LoopBounds::InclusiveEnd IL_0017 when n = 2147483647 (0x7FFFFFFF), loop IL_002d local 0 = 2147483647 (under invariant)
 ok   GuardWrites (nint 64): skipped, as it must: a loop condition must be read-only (Stloc_0 at IL_0043)
+ok   BooleanLocal (nint 64): proved
+ok   MemoryOnly (nint 64): fails, as it must: returns false at LoopState::MemoryOnly when loop IL_0042 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
+ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::AddressTaken when n = 1 (0x1), loop IL_0025 memory (under invariant)
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

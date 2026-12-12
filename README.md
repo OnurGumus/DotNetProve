@@ -397,7 +397,9 @@ Assigned numeric locals and arguments get fresh values. If the method can
 write memory, the prover conservatively forgets writable memory at the loop
 head. State any facts you need to keep as invariants. A failure marked
 `under invariant` can describe an unreachable state allowed by a weak invariant.
-Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
+When a report says `memory (under invariant)`, the array or object contents
+shown are the original inputs. The loop may see different contents allowed
+by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
 [F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
 Use Release builds. This version recognizes simple loops with the tests

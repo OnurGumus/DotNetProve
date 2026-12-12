@@ -134,3 +134,13 @@ let wrongRangeStep (n: int) =
         Prove.Decreases(int64 n - int64 i)
         total <- total + 1
     true
+
+// The original array is concrete, but the invariant forgets its second item.
+[<ProveFails("returns false")>]
+let memoryOnly (a: int[]) =
+    Prove.Assume(not (isNull a) && a.Length = 2 && a.[0] = 1 && a.[1] = 0)
+    while a.[0] > 0 do
+        Prove.Invariant(a.[0] >= 0)
+        Prove.Decreases(int64 a.[0])
+        a.[0] <- a.[0] - 1
+    a.[1] = 0

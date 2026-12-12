@@ -7896,7 +7896,8 @@ sealed partial class Proof(World world, int nativeWidth)
         // Span arguments: their length and first bytes.
         string inputs = string.Join(" ", _inputs.Select(i => i.Name)
             .Concat(_loopValues.Select(i => i.Name))
-            .Concat(_loopValues.Where(i => i.Path.K is null).Select(i => i.Path.Smt).Distinct())
+            .Concat(_loopValues.Select(i => i.Path).Concat(_loopMemory.Select(i => i.Path))
+                .Where(path => path.K is null).Select(path => path.Smt).Distinct())
             .Concat(_spanInputs.SelectMany(sp =>
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
@@ -8148,6 +8149,9 @@ sealed partial class Proof(World world, int nativeWidth)
             if (match.Success && Literal(match.Groups[1].Value) is BigInteger k)
                 parts.Add($"{label} = {Shown(k, slot)} (under invariant)");
         }
+        foreach (var (from, path, cut) in _loopMemory)
+            if (obligation >= from && !model.Contains($"({path.Smt} false)"))
+                parts.Add($"loop IL_{cut:x4} memory (under invariant)");
         foreach (var (name, layout) in _objectInputs)
         {
             if (nulls.Contains(name))
