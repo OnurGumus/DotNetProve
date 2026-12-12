@@ -705,6 +705,10 @@ sealed class World
     public readonly Dictionary<string, string> Enums = new();
     public readonly Dictionary<string, Dictionary<ulong, string>> EnumNames = new();
 
+    // A type reference may name a user type in the global namespace
+    // even when its defining assembly wasn't supplied.
+    public readonly HashSet<string> GlobalReferences = new();
+
     // Every type the assemblies define, by name; null for a name two define.
     public readonly Dictionary<string, (Module M, TypeDefinitionHandle H)?> Types = new();
     // ConcreteTypes' answers: they depend only on the assemblies read.
@@ -713,6 +717,13 @@ sealed class World
     public World(List<Module> modules)
     {
         Modules = modules;
+        foreach (Module m in modules)
+            foreach (var h in m.R.TypeReferences)
+            {
+                var tr = m.R.GetTypeReference(h);
+                if (tr.Namespace.IsNil && tr.ResolutionScope.Kind != HandleKind.TypeReference)
+                    GlobalReferences.Add(m.R.GetString(tr.Name));
+            }
         foreach (Module m in modules)
             foreach (var th in m.R.TypeDefinitions)
             {
@@ -806,6 +817,7 @@ sealed class World
         string type, name;
         MethodSignature<string> sig;
         MethodDefinitionHandle? local = null;
+        string referencedAssembly = null;
         if (token.Kind == HandleKind.MethodDefinition)
         {
             // A method of this assembly: that one, whatever others define.
@@ -821,6 +833,9 @@ sealed class World
             type = m.TypeName(mr.Parent);
             name = m.R.GetString(mr.Name);
             sig = mr.DecodeMethodSignature(new TypeText(m), null);
+            if (mr.Parent.Kind == HandleKind.TypeReference
+                && m.R.GetTypeReference((TypeReferenceHandle)mr.Parent).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope)
+                referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
         }
         else
             throw new Unsupported("a call through " + token.Kind);
@@ -838,7 +853,7 @@ sealed class World
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance);
         if (_ambiguous.Contains(key))
             throw new Unsupported("a call to " + key + ", which more than one assembly defines");
-        return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance);
+        return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly);
     }
 
     // Where a generic instance's arguments start: the first '<' that doesn't
@@ -868,7 +883,7 @@ sealed class World
     }
 }
 
-sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis);
+sealed record Callee(MethodRef Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis, string ReferencedAssembly = null);
 
 // ---------------------------------------------------------------- terms
 
@@ -933,7 +948,7 @@ sealed record HeldV(bool IsArg, int Index);
 // ArrayOf: a whole array's element type, as arrays match (ArrayElem), and
 // ArrayLen its length: an array a field can hold (Proof.ArrayFrom).
 sealed record Region(string Name, Val Size, bool IsObject = false, bool Logical = false, Layout Fields = null, bool Exact = false, bool PreExisting = false,
-    string ArrayOf = null, Val ArrayLen = null, int ElemBytes = 0);
+    string ArrayOf = null, Val ArrayLen = null, int ElemBytes = 0, bool SharedEmpty = false);
 
 sealed record Cond(string Smt, bool? K)
 {
@@ -1834,7 +1849,7 @@ sealed partial class Proof(World world, int nativeWidth)
         's' => ZeroScalar(l),
         // (A string local before it is set: null.)
         't' => NullLiteral,
-        'S' => new("span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
+        'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
     };
@@ -1997,10 +2012,19 @@ sealed partial class Proof(World world, int nativeWidth)
         return region;
     }
 
+    // Array.zeroCreate can return a cached empty array. The same region
+    // still denotes itself, but two ids needn't denote different arrays.
+    void CheckEmptyIdentity(int[] xs, int[] ys)
+    {
+        if (xs.Any(x => ys.Any(y => x != y && (_regions[x].SharedEmpty || _regions[y].SharedEmpty))))
+            throw new Unsupported("a possibly shared empty array compared by reference");
+    }
+
     // A new array of n elements of this type, all zero (newarr, F#'s
     // Array.zeroCreate).
-    Val NewArray(State st, string elemType, Val n, MethodRef method, int pc)
+    Val NewArray(State st, string elemType, Val n, MethodRef method, int pc, bool shareEmpty = false)
     {
+        CheckElementName(elemType);
         Slot e = SlotOf(elemType);
         if (e.Kind != 's')
             throw new Unsupported("an array of something not a number");
@@ -2013,7 +2037,8 @@ sealed partial class Proof(World world, int nativeWidth)
         if (n.Width > 32)
             Oblige(st, _s.Compare("bvsle", n, Smt.Const(int.MaxValue, n.Width)), "makes an array too long", method, pc);
         _regions.Add(new($"new {e.Bits / 8}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)e.Bits / 8, 64)),
-            Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: e.Bits / 8));
+            Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: e.Bits / 8,
+            SharedEmpty: shareEmpty && len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, e.Bits / 8));
     }
@@ -4366,6 +4391,8 @@ sealed partial class Proof(World world, int nativeWidth)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
            && IsValueType(um, um.R.GetTypeDefinition(uh));
 
+    int _inInvariant;
+
     // Runs the invariant method on obj: checks its Invariant calls (check
     // is what a failure says) or, with check null, assumes them. Returns the
     // path on which they hold; a null obj has none to hold.
@@ -4378,7 +4405,10 @@ sealed partial class Proof(World world, int nativeWidth)
             return path;
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
-        var rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass);
+        List<Return> rets;
+        _inInvariant++;
+        try { rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass); }
+        finally { _inInvariant--; }
         Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
     }
@@ -5558,7 +5588,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     return true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.OldValue outside a contract block");
                 if (!pass.After)
-                    pass.Old[pc] = stack[^1];
+                    // A split reference can reach the same OldValue on
+                    // several paths. Keep each value under its own path.
+                    pass.Old[pc] = pass.Old.TryGetValue(pc, out Val prior)
+                        ? MergeVal(st.Path, stack[^1], prior) : stack[^1];
                 else if (pass.Old.TryGetValue(pc, out Val old))
                 {
                     stack.RemoveAt(stack.Count - 1);
@@ -5755,6 +5788,10 @@ sealed partial class Proof(World world, int nativeWidth)
 
     Val LoadMem(ImmutableDictionary<int, string> mem, RefV at, int bytes)
     {
+        // An alias can change the contents without calling a method
+        // on the owner. An invariant may still use the array's length.
+        if (_inInvariant > 0 && _regions[at.Mem].ArrayOf is not null)
+            throw new Unsupported("reading array contents in an object invariant");
         string fn = mem.TryGetValue(at.Mem, out string m) ? m : Initial(at.Mem);
         var parts = Enumerable.Range(0, bytes).Reverse()
             .Select(i => $"({fn} {_s.Binary("bvadd", at.Offset, Smt.Const((ulong)i, 64)).Smt})").ToList();
@@ -6067,10 +6104,23 @@ sealed partial class Proof(World world, int nativeWidth)
         return cases[AliasCase];
     }
 
+    // Signatures give primitives short names. A user type with the same
+    // name could change both the element width and which arrays alias.
+    void CheckElementName(string type)
+    {
+        string p = Primitive(type);
+        if ((p is "Half" or "Decimal" || Enum.TryParse<PrimitiveTypeCode>(p, out _))
+            && (world.GlobalReferences.Contains(type) || world.Types.TryGetValue(type, out var def)
+                && (type == p || def is null || world.Enums.ContainsKey(type)
+                    || !world.Types.TryGetValue("System.Object", out var core) || core?.M != def.Value.M)))
+            throw new Unsupported("ambiguous element type " + type);
+    }
+
     // An array element type as the runtime matches arrays: signed and
     // unsigned integers of one size alike, an enum as its underlying type.
     string ArrayElem(string elem)
     {
+        CheckElementName(elem);
         if (world.Enums.TryGetValue(elem, out string underlying))
             elem = Primitive(underlying);
         return elem switch { "SByte" => "Byte", "Int16" => "UInt16", "Int32" => "UInt32", "Int64" => "UInt64", "IntPtr" => "UIntPtr", _ => elem };
@@ -6248,7 +6298,13 @@ sealed partial class Proof(World world, int nativeWidth)
     static string Primitive(string type)
         => type.StartsWith("System.", StringComparison.Ordinal) && type.IndexOf('.', 7) < 0 && type.IndexOf('`') < 0 ? type[7..] : type;
 
-    int SizeOf(string type) => Primitive(type) switch
+    int SizeOf(string type)
+    {
+        CheckElementName(type);
+        return PrimitiveSize(type);
+    }
+
+    int PrimitiveSize(string type) => Primitive(type) switch
     {
         "Boolean" or "Byte" or "SByte" => 1,
         "Char" or "Int16" or "UInt16" or "Half" => 2,
@@ -6484,7 +6540,10 @@ sealed partial class Proof(World world, int nativeWidth)
             Val b = Pop(), a = Pop();
             // A reference against null: `x == null` (ceq) or `x != null`
             // (cgt.un, bne.un).
-            if (a.IsNullLiteral || b.IsNullLiteral)
+            // StoreTo keeps null arrays as empty memory marked "null".
+            // A real empty span is a value, even when made from null.
+            bool NullRef(Val v) => v.IsNullLiteral || v.Smt == "null" && v.Span is { } sp && sp.Mem == EmptyRegion() && v.Null?.K == true;
+            if (NullRef(a) || NullRef(b))
             {
                 Cond isNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
                 return op switch
@@ -6520,6 +6579,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     : v.Obj is { Type: null } && ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null) ? null : "object";
                 if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && (ka is null || kb is null || ka != kb))
                     throw new Unsupported($"comparing an array with a reference of type {DeclaredType(ka == "array" ? b : a) ?? "not known"}");
+                CheckEmptyIdentity(ObjectRegions(a), ObjectRegions(b));
                 if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
                     throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
                 if (op != "=")
@@ -6700,6 +6760,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         for (int j = i + 1; j < arrays.Count; j++)
                         {
                             int[] ri = ObjectRegions(arrays[i]), rj = ObjectRegions(arrays[j]);
+                            CheckEmptyIdentity(ri, rj);
                             if (_arraysApart && ri.Any(x => _inputArrays.Contains(x) && rj.Any(y => y != x && _inputArrays.Contains(y))))
                                 throw new Unsupported($"two array arguments, that may be one array, passed to {Short(callee.Def.Key)}, which is [SeparateInputs]: mark the spec [SeparateInputs] too");
                             Val ia = ObjectId(arrays[i]), ib = ObjectId(arrays[j]);
@@ -6778,6 +6839,22 @@ sealed partial class Proof(World world, int nativeWidth)
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
+            // A slice returned from one of several arrays must travel
+            // with its own path and memory. Let ArrayMemories group them
+            // at the caller's next instruction, before any merge.
+            if (crets.Count > 1 && crets.Any(ret => ret.Value?.Span is { } sp
+                    && _regions[sp.Mem].ArrayOf is not null && Whole(ret.Value) is null)
+                && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { Kind: 'S', Type: null } spanSlot)
+            {
+                foreach (var ret in crets)
+                {
+                    State next = st.Fork(r.Offset, ret.Path);
+                    next.Mem = ret.Mem;
+                    next.Stack.Add(StoreTo(ret.Value, spanSlot));
+                    add(next);
+                }
+                return false;
+            }
             Cond reached = Cond.False;
             ImmutableDictionary<int, string> mem = null;
             foreach (var ret in crets)
@@ -7915,9 +7992,10 @@ sealed partial class Proof(World world, int nativeWidth)
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
-        if (key.StartsWith("Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)", StringComparison.Ordinal) && methodArgs.Length == 1)
+        if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
+            && callee.ReferencedAssembly == "FSharp.Core" && !callee.HasThis && methodArgs.Length == 1)
         {
-            stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc));
+            stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc, shareEmpty: true));
             return true;
         }
         // F#'s String.length: 0 for null.

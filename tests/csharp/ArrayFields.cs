@@ -254,6 +254,64 @@ public static class ArrayInputJoins
     }
 }
 
+// The name IntPtr also denotes nint in decoded signatures.
+enum IntPtr : byte { Zero }
+namespace System { enum UIntPtr : byte { Zero } }
+sealed class AmbiguousBuffer { public IntPtr[] Data = new IntPtr[1]; }
+static class AmbiguousArrays
+{
+    [ProveFails("skipped: ambiguous element type IntPtr")]
+    static bool NativeAlias(nint[] a, nuint[] b) => (object)a != (object)b;
+
+    [ProveFails("skipped: ambiguous element type System.UIntPtr")]
+    static bool QualifiedEnumAlias(System.UIntPtr[] a, byte[] b) => (object)a != (object)b;
+
+    [ProveFails("skipped: ambiguous element type IntPtr")]
+    static bool EnumFieldAlias(AmbiguousBuffer h, byte[] a)
+    {
+        if (a.Length == 0 || h.Data.Length == 0) return true;
+        a[0] = 1;
+        h.Data[0] = IntPtr.Zero;
+        return a[0] == 1;
+    }
+}
+
+namespace Microsoft.FSharp.Collections
+{
+    static class ArrayModule
+    {
+        public static T[] ZeroCreate<T>(int n) => new T[0];
+        [ProveFails("returns false")] static bool LocalZeroCreate() => ZeroCreate<int>(1).Length == 1;
+    }
+}
+
+sealed class ArrayInvariant
+{
+    private ArrayInvariant() { }
+    public readonly int[] Data = new int[1];
+
+    [ContractInvariantMethod]
+    void Invariant() => Contract.Invariant(Data.Length == 1 && Data[0] == 0);
+}
+
+static class ArrayInvariantCalls
+{
+    [ProveFails("skipped: reading array contents in an object invariant")]
+    static bool IsZero(ArrayInvariant h)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return h.Data[0] == 0;
+    }
+
+    [ProveFails("skipped: reading array contents in an object invariant")]
+    static bool ChangedThroughAlias(ArrayInvariant h, int[] a)
+    {
+        if (a.Length == 0) return true;
+        a[0] = 1;
+        return IsZero(h);
+    }
+}
+
 public static class ArrayInputIds
 {
     // Two input arrays may be one, even in a spec that writes nothing.
@@ -366,6 +424,33 @@ public static class ArraysAsObjects
 
 public static class CopilotRound3
 {
+    [ProveFails("breaks its Ensures")]
+    static void OldArrayNeverPresent(IntBuffer b) => Contract.Ensures(Contract.OldValue(b.Data) == null);
+
+    static bool SameBytes(byte[]? x, byte[]? y) => x == y;
+    [Prove] static bool SameNullableField(IntBuffer b) => SameBytes(b.Bytes, b.Bytes);
+
+    static Span<int> Tail(IntBuffer b)
+    {
+        int[] a = b.Data;
+        if (a.Length == 0) return default;
+        return ((Span<int>)a).Slice(1);
+    }
+    [Prove] static bool TailWrites(IntBuffer b, int[] other)
+    {
+        var s = Tail(b);
+        if (s.Length == 0) return true;
+        s[0] = 8;
+        return b.Data[1] == 8;
+    }
+    [ProveFails("returns false")] static bool TailAlias(IntBuffer b, int[] other)
+    {
+        var s = Tail(b);
+        if (s.Length == 0 || other.Length < 2) return true;
+        other[1] = 3;
+        s[0] = 8;
+        return other[1] == 3;
+    }
     // Two references each an array or an object: not compared.
     [ProveFails("skipped: comparing an array with a reference")] static bool MixedJoins(int[] a, int[] b, object o, bool p, bool q)
     {

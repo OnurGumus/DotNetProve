@@ -57,3 +57,14 @@ let differ (a: int[]) (b: int[]) =
 
 [<ProveFails("one array twice")>]
 let sameEmpty () = let e = Array.zeroCreate<int> 0 in differ e e
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let freshEmpty () =
+    not (LanguagePrimitives.PhysicalEquality (Array.zeroCreate<int> 0) (Array.zeroCreate<int> 0))
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let emptyInput (a: int[]) (n: int) =
+    if n < 0 then true else not (LanguagePrimitives.PhysicalEquality a (Array.zeroCreate<int> n))
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let separateEmpty () = differ (Array.zeroCreate<int> 0) (Array.zeroCreate<int> 0)

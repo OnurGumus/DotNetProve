@@ -618,7 +618,11 @@ one of the arrays it can hold: an array passed in, one met in another field, one
 stored, or one not seen before (any length and contents), or null as the field's type allows. Two
 fields, or a field and an argument, may hold one array, and a write through one is seen through the
 other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
-unless the spec is marked `[SeparateInputs]`. `Array.zeroCreate` is modelled for F#.
+unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
+The prover skips reference comparisons and separation checks when this could matter.
+
+Object invariants can use an array's length. Reading its elements in an invariant is unsupported
+because another reference can change them without calling a method on the owner.
 
 - A spec that only reads more than 4 arrays takes them as separate (every way they could be one is
   too many to run), and comparing two of them by reference is skipped.

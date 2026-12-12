@@ -45,6 +45,11 @@ ok   AsSpan (nint 64): proved
 ok   PickWrite (nint 64): proved
 ok   PickOther (nint 64): fails, as it must: returns false at ArrayInputJoins::PickOther when pick = false, xs = 1 items [00 00 00 00] (when ys is xs)
 ok   PickSpan (nint 64): proved
+ok   NativeAlias (nint 64): skipped, as it must: ambiguous element type IntPtr
+ok   QualifiedEnumAlias (nint 64): skipped, as it must: ambiguous element type System.UIntPtr
+ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type IntPtr
+ok   IsZero (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   ChangedThroughAlias (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   InputsDiffer (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDiffer when xs = 0 items [] (when ys is xs)
 ok   InputsDifferRefEq (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferRefEq when xs = 0 items [] (when ys is xs)
 ok   InputsDifferJoin (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferJoin when p = false, xs = 0 items [] (when ys is xs)
@@ -75,6 +80,10 @@ ok   Arr5 (nint 64): skipped, as it must: comparing an array with a reference of
 ok   ObjVsField (nint 64): skipped, as it must: comparing an array with a reference of type IntBuffer (when o is b)
 ok   ArrIn1 (nint 64): skipped, as it must: comparing an array with a reference of type System.Array
 ok   ObjField4 (nint 64): skipped, as it must: comparing an array with a reference of type System.Object (when b is a, c is a, d is a)
+ok   OldArrayNeverPresent (nint 64): fails, as it must: breaks its Ensures (IL_000e) at CopilotRound3::OldArrayNeverPresent when b = { Data = array #1, Bytes = null }, array #1 = 0 items []
+ok   SameNullableField (nint 64): proved
+ok   TailWrites (nint 64): proved
+ok   TailAlias (nint 64): fails, as it must: returns false at CopilotRound3::TailAlias when b = { Data = other, Bytes = null }, other = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #1 = 0 items []
 ok   MixedJoins (nint 64): skipped, as it must: comparing an array with a reference of type not known (when b is a)
 ok   JoinedOverField (nint 64): skipped, as it must: a span over an array passed to SeparateCallee2::FillW, which is [SeparateInputs], with an argument that may hold that array
 ok   Forward (nint 64): skipped, as it must: a span over an array passed to SeparateCallee2::FillW, which is [SeparateInputs], with an argument that may hold that array
@@ -448,5 +457,6 @@ ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHel
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
 ok   Clear (nint 64): proved
 ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 0 }
+ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   <Points>b__9_0 (nint 64): proved
 exit 0

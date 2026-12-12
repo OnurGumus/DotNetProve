@@ -9,6 +9,9 @@ ok   negative (nint 64): fails, as it must: makes an array of negative length at
 ok   inputsDiffer (nint 64): fails, as it must: returns false at ArrayFields::inputsDiffer when xs = 0 items [] (when ys is xs)
 ok   differ (nint 64): proved
 ok   sameEmpty (nint 64): fails, as it must: passes ArrayFields::differ one array twice at ArrayFields::sameEmpty IL_0009
+ok   freshEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   emptyInput (nint 64): skipped, as it must: a possibly shared empty array compared by reference
+ok   separateEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   singleWidens (nint 64): proved
 ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved
