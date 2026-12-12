@@ -1,0 +1,230 @@
+# Supported code and limitations
+
+[Objects](#objects-and-types) · [Arrays](#arrays-and-spans) · [Lists](#lists) · [Strings](#strings) · [Floating point and decimal](#floating-point-and-decimal) · [Collections](#dictionaries-maps-and-sets) · [Other limits](#other-limits)
+
+## How proofs work
+
+DotNetProve reads compiled IL, runs a spec on symbolic inputs and translates the paths into
+formulas for [Z3](https://github.com/Z3Prover/z3). It can inline methods from the project and
+`System.Private.CoreLib` or use a method's verified contract. Bit vectors model integer
+overflow, `MinValue / -1` and shifts. Floating-point and decimal operations have their own
+rounding rules.
+
+## Objects and types
+
+Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
+whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
+closed class hierarchies (C# 15's `closed class` too), bounded loops and loops proved by induction.
+
+Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
+cases) defined in another assembly that is read is taken on trust: the factories and constructors there
+that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
+prove their assembly on its own.
+
+A `closed class` is taken as closed because C# 15 marks its constructors
+`[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
+an older compiler, or in IL, is outside what is checked.
+
+Interfaces are never closed (an `IDynamicInterfaceCastable` or COM object may be cast to any), nor are
+`Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
+(their objects have classes not in the metadata read).
+
+A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
+case, a struct case boxed. On a target framework without the union and `closed` support types, declare
+them as [`tests/csharp/Union.Support.cs`](../tests/csharp/Union.Support.cs) does and set
+`<LangVersion>preview</LangVersion>`.
+
+## Arrays and spans
+
+Arrays of numbers can be held in fields of classes and structs (C# and F#). A field read gives
+one of the arrays it can hold: an array passed in, one met in another field, one the spec made and
+stored, or one not seen before (any length and contents), or null as the field's type allows. Two
+fields, or a field and an argument, may hold one array, and a write through one is seen through the
+other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
+unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
+The prover skips reference comparisons and separation checks when this could matter.
+
+Object invariants can use an array's length. Reading its elements in an invariant is unsupported
+because another reference can change them without calling a method on the owner.
+
+- A spec that only reads more than 4 arrays takes them as separate (every way they could be one is
+  too many to run), and comparing two of them by reference is skipped.
+- A call to a `[SeparateInputs]` method must not pass it one array twice (even an empty one), nor a
+  span over an array next to an argument that may hold it.
+- At most 4 arrays of each element type are met in fields; a spec that reaches more fails ("reaches
+  more int[] arrays").
+- A span argument may be over an array a field holds: with a span argument, a spec that writes memory
+  and reads an array field is skipped unless it is marked `[SeparateInputs]`.
+- If the prover replays a constructor to learn a `readonly` field and the constructor reads an
+  array field, the prover leaves the value unconstrained. This can produce false failures.
+- Arrays of strings, objects or structs aren't modelled.
+
+Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
+`Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and
+strings), `Fill`, `Clear`, `CopyTo`/`TryCopyTo` (as memmove), `ToArray`, `Reverse`, `SequenceEqual`,
+`StartsWith`, `IndexOf` and `Contains` (integers and chars), and `Array.Copy` of arrays of one element
+type. Each throw .NET has (a range past the end, a destination too short, null) is reported.
+
+- `SequenceEqual`/`StartsWith` compare element by element when a length is known and at most 64;
+  otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
+- `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
+  value: not that it is the first, nor that -1 means none holds it (false failures only).
+- `ToArray` reports spans that may exceed `Array.MaxLength`. It can reuse an empty array.
+  Reference comparisons and separation checks that depend on
+  the identity of a possibly shared empty array are skipped.
+- `stackalloc` isn't modelled (#2).
+
+## Lists
+
+For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
+empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
+`RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
+either reference changes what both observe and must respect `Prove.Modifies`.
+
+- Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
+  list, use a guard or a precondition that leaves room for another element.
+- `Contains` and `IndexOf` support integral elements. The search is exact for a known
+  count of at most 64. Otherwise a reported index must hold the element, but the
+  prover may miss a match or report a later one.
+- An input list may share its backing array with a shallow copy or with an array retained
+  by a custom collection during construction. The prover skips element accesses when
+  other list or array inputs or fields of the same element width could share that storage.
+  It also skips writes when a span input could view list storage, even through a union.
+- The prover skips list reads in object invariants because an alias can change the
+  list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
+  and classes derived from `List<T>`.
+
+## Strings
+
+Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
+`==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
+`Substring`, and F#'s `String.length`.
+
+- Two strings compare char by char when one has a known length of at most 64 (a literal, say).
+- Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
+  stored) are equal exactly when their texts are: equal ones have the same length and chars,
+  equality is symmetric and transitive, and unequal ones differ somewhere. Two strings made by `+`
+  or `Substring` that were never stored compare only by length, so a spec that needs more about them
+  fails rather than proves.
+- `Substring` and `Concat` give a new string, but where the code shows the result is the whole
+  string (`s.Substring(0)`) or empty: then .NET's (`s` itself, or `""`), as .NET does. `s.Substring(k)`
+  with `k` 0 at run time is a new string here, though .NET returns `s` (false failures only).
+- A made string stored in a field keeps its length, and its text only when its length is a known
+  constant of at most 64 (one made of literals, not `s + "!"`).
+- A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be
+  used after it (skipped); one that meets another made string of the same memory is a new string
+  when stored (not either of the two). In a `Contract.ForAll`'s lambda no two strings join, and a comparison of
+  strings at its index is skipped.
+- Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
+  literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
+- A literal longer than 256 chars is known by its first 256 when compared with or joined to a string
+  of unknown length (its text past them is any: false failures only).
+- A string is at most .NET's longest (0x3FFFFFDF chars). A `+` that may go past it fails
+  (`makes a string longer than .NET allows`), as `new T[n]` with `n` too big does: bound the lengths
+  with a Requires or `Prove.Assume`.
+- Other members of `String` (`StartsWith`, `IndexOf`, `Format`, interpolation) are skipped.
+
+## Floating point and decimal
+
+`float`, `double` and `System.Half` inputs include subnormals, both signs of zero, infinities and
+`NaN`. The prover uses Z3's IEEE floating-point operations for arithmetic and comparisons.
+`Half` arithmetic runs in `float` and rounds back to `Half`. Division by zero can produce infinity
+or `NaN`. You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
+
+```csharp
+[Prove]
+static bool Ordered(float x, float y)
+    => (x < y || x >= y) == !(float.IsNaN(x) || float.IsNaN(y));
+
+[ProveFails("returns false")]
+static bool FloatRounding(float x)
+{
+    Prove.Assume(x == 16777216f);
+    return x + 1 > x;
+}
+```
+
+`decimal` uses a 96-bit coefficient and a scale from 0 to 28. The prover checks `+`, `-`, `*`,
+`/`, `%`, comparisons, integer conversions and rounding to even. Overflow and division by zero
+fail a proof. Values such as `1m` and `1.00m` compare equal.
+
+The prover skips operations that inspect the decimal encoding (including `GetBits` and `Scale`),
+conversions between decimal and binary floating point, and unchecked floating-point casts to
+integers smaller than 32 bits. Arithmetic can produce a quiet NaN with any sign and payload,
+so properties that depend on those bits can fail. See the [C#](../tests/csharp/Numbers.cs) and
+[F#](../tests/fsharp/Numbers.fs) specs for more examples.
+
+## Dictionaries, maps and sets
+
+The prover tracks which keys are present, the value at each key and the collection's count.
+For example, the second insertion below succeeds exactly when the keys differ.
+
+```csharp
+[Prove]
+static bool Unique(long x, long y)
+{
+    var s = new HashSet<long>();
+    bool first = s.Add(x);
+    bool second = s.Add(y);
+    return first && second == (x != y) && s.Count == (x == y ? 1 : 2) && s.Contains(x) && s.Contains(y);
+}
+```
+
+Use the default or capacity constructor for `Dictionary<TKey,TValue>` and `HashSet<T>`.
+For a parameter, write `[DefaultComparer] Dictionary<int,int> d` or
+`[<DefaultComparer>] s: HashSet<int>` to promise that callers use the default comparer.
+The prover skips mutable inputs without that promise. Two compatible parameters can be the
+same collection. A change through either reference then affects both. A method or loop
+with an array-only `Prove.Modifies` declaration cannot write to a collection it received
+on entry. It can still create and fill a new collection.
+
+F# `Map` and `Set` updates produce a new value. You can start from a parameter, an empty
+collection, `Set.singleton`, or a list literal with `Map.ofList`, `Set.ofList` or `set`.
+
+```fsharp
+[<Prove>]
+let tryFind (m: Map<int,int>) k =
+    match Map.tryFind k m with
+    | Some v -> m.ContainsKey k && m.[k] = v
+    | None -> not (m.ContainsKey k)
+```
+
+| Collection | Supported operations |
+| --- | --- |
+| Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
+| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear` |
+| F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
+| F# Set | count, isEmpty, contains, add and remove |
+
+Keys can be integers through 64 bits, enums, bools, chars or strings. Values can also be
+`Half`, `float` or `double`. Dictionary `out` parameters require scalar values. Duplicate
+dictionary adds, missing indexer keys, null dictionary keys and negative capacities fail
+the proof. A dictionary indexer assignment replaces an existing value.
+
+For collection parameters, the count covers at least the distinct keys found on entry.
+For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum count.
+The solver leaves other entries unspecified, so a reported count alone may be insufficient
+to reconstruct a counterexample. Replay skips non-null collection parameters. Specs that
+build their own collections can be replayed.
+Custom comparers, iteration and collection operations inside quantified predicates are
+unsupported. See the [C#](../tests/csharp/Collections.cs) and [F#](../tests/fsharp/Collections.fs) tests.
+
+## Other limits
+
+For F# console logging, the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) recognizes standalone `printf` and `printfn` statements with
+literal text or one `int` constant, argument or local printed with `%A`, `%d` or `%i`. It assumes
+the console write completes normally without changing program state. Custom formatters, other
+argument types and computed arguments can still cause a skipped proof.
+
+It **skips** a spec that reaches other members of `String`, unsupported collections, other unsupported
+generic types, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
+constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
+`@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported
+skipped), or a static field that isn't `readonly` and that an
+assembly not read could set (public, or protected in a type seen from outside, or internal when the
+assembly has a friend that isn't read). CoreLib's
+throw paths hit that last one through `System.SR`, which is why `Math.Abs(int)` is skipped for now. A
+skipped spec counts as a failure and is reported with what stopped it.
+
+Hardware intrinsics: `IsSupported` is taken as false, so what is proved is CoreLib's software path,
+not the AVX/NEON one your machine runs.

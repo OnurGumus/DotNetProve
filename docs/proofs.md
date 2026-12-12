@@ -1,0 +1,315 @@
+# Recursion, loops and arrays
+
+Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
+combines recursion, bounds on array writes and a proof that no elements are lost.
+
+[Recursion](#recursion) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+
+## Recursion
+
+A call to a method with a contract takes its `Ensures` and doesn't run its body, and that holds when
+the method calls itself too. So proving a recursive method is a proof by induction: the path
+that doesn't recurse is the base case, and at the recursive call the method's own `Ensures` is the
+hypothesis. Induction is sound only if the recursion ends, so a method that calls itself says how
+with `Prove.Decreases(measure)` in its contract block: at each call to itself the measure must be
+smaller, and not below 0.
+
+```csharp
+public static int Sum(int n)
+{
+    Prove.Decreases(n);
+    Contract.Requires(n >= 0 && n <= 1000);
+    Contract.Ensures(Contract.Result<int>() == n * (n + 1) / 2);
+    return n == 0 ? 0 : n + Sum(n - 1);      // proved for every n, no unrolling
+}
+```
+
+Without it the prover reports `calls itself, with no Prove.Decreases to show the recursion ends`: a
+method that calls itself forever would otherwise "prove" any `Ensures` (`Forever` in
+[`tests/csharp/Recursion.cs`](../tests/csharp/Recursion.cs) returns 42 by induction). Not yet checked:
+mutual recursion (A calls B calls A, each with a contract), orders other than one number (a
+measure of two arguments is their sum, not a lexicographic pair), and F# tail calls: F# turns a
+call to itself in tail position into a jump back to the start, which the prover refuses (`a branch
+from the body back into the contract block`). Write the call so it isn't the last thing done
+(`1 + f (n - 1)`), or put the recursion in C#.
+
+## Quantifiers
+
+`Contract.ForAll(lo, hi, i => p(i))` says p holds for every index from lo up to hi; `Exists`, for
+one. In a contract they are proved and used like any condition, for every length, with no loop
+unrolled:
+
+```csharp
+public static bool Sorted(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.Result<bool>()
+        == Contract.ForAll(from, a.Length, i => i == a.Length - 1 || a[i] <= a[i + 1]));
+    if (from >= a.Length - 1) return true;
+    return a[from] <= a[from + 1] && Sorted(a, from + 1);
+}
+```
+
+`Sorted` is proved for arrays of any length: by induction (`Prove.Decreases`), with its own
+`Ensures` at the recursive call. Nested ones state sortedness (`ForAll(0, n, i => ForAll(i, n, j =>
+a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
+[`tests/csharp/ForAll.cs`](../tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](../tests/fsharp/ForAll.fs).
+
+In an `Ensures`, use `Contract.OldValue(a[i])` inside `ForAll` or `Exists` to read the element
+as it was on entry to this call. For example, clearing a suffix can leave the prefix untouched:
+
+```csharp
+public static void ClearFramed(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.ForAll(0, from, i => a[i] == Contract.OldValue(a[i])));
+    Contract.Ensures(Contract.ForAll(from, a.Length, i => a[i] == 0));
+    if (from == a.Length) return;
+    a[from] = 0;
+    ClearFramed(a, from + 1);
+}
+```
+
+The recursive call starts **after** the write. Its first postcondition preserves the zero
+at `from`, so the caller can prove the entire suffix is zero. Without that postcondition,
+the recursive call could change the element again.
+
+The index can be an expression, as in `Contract.OldValue(a[hi - 1 - (i - lo)])` in the
+[reversal proof](../tests/csharp/ForAll.cs). Keep the operand to array reads, arguments,
+captured values and simple arithmetic. Calls, predicate locals and branches inside the
+operand are skipped as unsupported. A guard outside it, such as
+`i == k || a[i] == Contract.OldValue(a[i])`, works.
+
+How: the lambda's body is run once on a fresh index, and the result is a quantifier over it. Z3 is
+asked first with each quantifier replaced by a Boolean that is held only by its instances at the
+indices in play (every bound, and each quantifier's witness): a weaker question, so its "no
+counterexample" holds for the real one, and the fast bit-vector solver settles it. What that
+can't settle is asked again with the real quantifiers; "unknown" fails the proof, it is never
+taken as proved.
+
+As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reported. Limits: the
+lambda must capture something (one that captures nothing is cached in a static field, which the
+prover refuses); it must not write memory; it captures arrays and values (not spans, which C#
+can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
+index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
+## Array predicates
+
+For a numeric array of any length, C# `All` and `Any` and F# `Array.forall` and
+`Array.exists` can express a rule directly on the elements. For example, an
+order passes a per-line credit check exactly when no line exceeds the limit.
+
+```csharp
+[Prove]
+static bool WithinLimit(int[] amounts, int limit, int i)
+{
+    Prove.Assume(amounts != null && i >= 0 && i < amounts.Length);
+    return !amounts.All(x => x <= limit) || amounts[i] <= limit;
+}
+```
+
+```fsharp
+[<Prove>]
+let withinLimit (amounts: int[]) (limit: int) (i: int) =
+    Prove.Assume(i >= 0 && i < amounts.Length)
+    not (Array.forall (fun x -> x <= limit) amounts) || amounts.[i] <= limit
+```
+
+Here `i` is any valid line index. The prover checks that a successful validation
+guarantees the limit for that line. The [C#](../tests/csharp/ArrayPredicates.cs) and
+[F#](../tests/fsharp/ArrayPredicates.fs) tests also use decimal amounts.
+
+On an empty array, `All` and `Array.forall` return true, while `Any` and
+`Array.exists` return false. LINQ's parameterless `Any()` checks for a nonempty
+array. A predicate can capture a limit or other values. It must be read-only.
+Put assumptions and `Prove.UpTo` bounds outside the predicate.
+The prover checks for exceptions only up to and including the first element
+that decides the result.
+
+Use a numeric array and a lambda defined at the call site. General enumerable
+sources and LINQ pipelines are unsupported. F# may compile these calls into
+loops. The prover recognizes the standard optimized loops with simple predicates.
+Other loop shapes use the usual bounded execution. The restriction on reading
+array elements in object invariants still applies, since aliases can change them.
+
+## Loop invariants and termination
+
+Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a
+`while` or `for` body in C# or F#. This loop clears every element for any
+array length. The prover uses induction to check it.
+
+```csharp
+public static void ClearLoop(int[] a)
+{
+    Contract.Requires(a != null);
+    Contract.Ensures(Contract.ForAll(0, a.Length, k => a[k] == 0));
+    for (int i = 0; i < a.Length; i++)
+    {
+        Prove.Invariant(0 <= i && i <= a.Length);
+        Prove.Invariant(Contract.ForAll(0, i, k => a[k] == 0));
+        Prove.Decreases((long)a.Length - i);
+        a[i] = 0;
+    }
+}
+```
+
+Here the invariants describe the state **before the condition is tested**, even for an
+empty array. The first one includes `i == a.Length` because that is how the loop
+exits. The second says the prefix already visited is zero.
+
+F# also supports inclusive integer ranges with `to` and `downto`. This example
+counts the iterations, including the case where `n` is zero.
+
+```fsharp
+[<Prove>]
+let countDown (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable total = 0
+    for i = n downto 1 do
+        Prove.Invariant(1 <= i && i <= n && total = n - i)
+        Prove.Decreases(int64 i)
+        total <- total + 1
+    total = n
+```
+
+When F# emits a separate empty-range check and a final equality test, the
+invariants apply at each body entry. An empty range skips the body. The last
+iteration can exit even if the index wraps at an integer limit. Optimized
+ranges such as `for i in 0 .. a.Length - 1 do` can instead use the same
+pre-test form as the C# example, so include the exit index in the invariant.
+
+The prover checks the invariants on entry, then considers an arbitrary loop
+head satisfying them. When the condition holds, the signed 64-bit measure
+must be nonnegative. Every path back to the test, including `continue`, must
+preserve the invariants and strictly decrease the measure. A false condition,
+`break` or `return` carries its own facts to the code that follows.
+
+Assigned scalar locals and arguments up to 64 bits get fresh values. If the method can
+write memory, the prover forgets writable memory at the loop head. You can limit
+this with `Prove.Modifies`. State facts about the writable part as invariants. A failure marked
+`under invariant` can describe an unreachable state allowed by a weak invariant.
+When a report says `memory (under invariant)`, the array or object contents
+shown are the original inputs. The loop may see different contents allowed
+by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](../tests/csharp/Loops.cs). The
+[F# tests](../tests/fsharp/Loops.fs) include the same array proof with a mutable index.
+
+Use Release builds. The prover recognizes the tests described above in
+sequential and nested loops. It skips switches in the same method and
+assignments to captured variables. Keep conditions and annotations read-only.
+The arguments to `Prove` markers can still be evaluated at runtime.
+
+## Nested loops
+
+Give each loop its own invariant and decreasing measure. This example counts
+every cell in a rectangle for any nonnegative pair of `int` dimensions,
+including zero rows or columns. The 64-bit counters can hold the product.
+
+```csharp
+public static long CountCells(int rows, int cols)
+{
+    Contract.Requires(rows >= 0 && cols >= 0);
+    Contract.Ensures(Contract.Result<long>() == (long)rows * cols);
+    long count = 0;
+    for (long i = 0; i != rows; i++)
+    {
+        Prove.Invariant(0 <= i && i <= rows);
+        Prove.Invariant(count == i * cols);
+        Prove.Decreases(rows - i);
+        for (long j = 0; j != cols; j++)
+        {
+            Prove.Invariant(0 <= j && j <= cols);
+            Prove.Invariant(count == i * cols + j);
+            Prove.Decreases(cols - j);
+            count++;
+        }
+    }
+    return count;
+}
+```
+
+The outer invariant counts completed rows. The inner invariant adds the
+columns already visited in the current row. When the inner loop exits,
+`j == cols`, so incrementing `i` restores the outer invariant. Each loop
+proves termination separately.
+
+The [F# version](../tests/fsharp/NestedLoops.fs) uses a `while` loop for rows
+and `downto` for columns. Its inner invariant counts `cols - j` visited
+columns. Both [C#](../tests/csharp/NestedLoops.cs) and F# also prove a nested
+array update with `Contract.ForAll` at both levels.
+
+An outer loop must account for variables assigned by its inner loops. A
+write must satisfy every enclosing `Prove.Modifies` declaration. An inner
+`break` resumes the enclosing body, and a `return` leaves the method.
+Annotate every loop inside an annotated loop. An unannotated inner back
+edge causes the proof to be skipped. Fully unannotated loops retain their
+existing unrolling limit.
+
+## Array frame conditions
+
+`Prove.Modifies(a, lo, hi)` permits writes to the elements of `a` from `lo`
+through `hi - 1`. The verifier checks that the array exists on entry and that
+`0 <= lo <= hi <= a.Length`. Equal bounds permit no writes. Define
+`CONTRACTS_FULL` so the compiler includes the declaration.
+
+Put it after the method's preconditions. Here a caller knows that clearing a
+segment leaves every element outside it untouched. The postcondition tells
+the caller what happens inside.
+
+```csharp
+public static void ClearSegment(int[] a, int lo, int hi)
+{
+    Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
+    Prove.Modifies(a, lo, hi);
+    Contract.Ensures(Contract.ForAll(lo, hi, k => a[k] == 0));
+    for (int i = lo; i < hi; i++)
+    {
+        Prove.Invariant(lo <= i && i <= hi);
+        Prove.Invariant(Contract.ForAll(lo, i, k => a[k] == 0));
+        Prove.Decreases((long)hi - i);
+        a[i] = 0;
+    }
+}
+```
+
+For a single loop, put the declaration between `Prove.Invariant` and
+`Prove.Decreases`. Here the loop frame is enough to prove the first element
+is unchanged for every nonempty array.
+
+```fsharp
+[<Prove>]
+let loopOnly (a: int[]) =
+    Prove.Assume(not (isNull (a : _ array | null)) && a.Length > 0)
+    let old = a.[0]
+    for i = a.Length - 1 downto 1 do
+        Prove.Invariant(1 <= i && i < a.Length)
+        Prove.Modifies(a, 1, a.Length)
+        Prove.Decreases(int64 i)
+        a.[i] <- 0
+    a.[0] = old
+```
+
+The frame is fixed on entry to the method or loop. Repeat the declaration to
+permit several segments on one or more arrays. A loop must respect its own
+frame, any enclosing loop frames and its method's frame. Writes through aliases count, even if the
+code restores the original value. Local scalar updates and new allocations
+are allowed.
+
+A helper with a contract that may write memory needs its own frame inside a
+framed method or loop. The verifier checks that the helper's permissions fit
+the caller's and skips the proof if those permissions are missing. Helpers
+without contracts are checked inline. See the [C#](../tests/csharp/Modifies.cs)
+and [F#](../tests/fsharp/Modifies.fs) proofs and counterexamples.
+
+## Permutations of byte arrays
+
+`Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
+entry. Put it beside the other contracts. For a subrange, use
+`Prove.Modifies(a, lo, hi)` to protect elements outside it, as in [QuickSort.cs](../examples/quicksort/QuickSort.cs).
+
+The prover chooses an arbitrary byte value and tracks its count through writes. A write
+subtracts one if it replaces that value and adds one if it stores that value. The initial
+count can be unknown because only the change matters. At a call the caller can rely on a
+callee's permutation contract. Without it a call that may write the array can lose the
+count information. Other element types are currently unsupported.
