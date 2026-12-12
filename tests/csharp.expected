@@ -283,6 +283,13 @@ ok   StillChecksProperty (nint 64): fails, as it must: returns false at Allocati
 ok   EmptyCopy (nint 64): proved
 ok   CopiesSpan (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesSpan IL_0011 when bytes = 1 items [00]
 ok   CachedLambda (nint 64): fails, as it must: allocates: new cached delegate at AllocationChecks::CachedLambda IL_0011 when values = 0 items []
+ok   ExcludedSummary (nint 64): proved (with the contracts of AllocationChecks::Unmarked)
+ok   AdmittedSummary (nint 64): fails, as it must: allocates: calls AllocationChecks::Unmarked, whose contract doesn't say [NoAlloc] at AllocationChecks::AdmittedSummary IL_0005 when n = -1 (0xFFFFFFFF)
+ok   ExcludedAssumption (nint 64): proved
+ok   AdmittedAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001 when n = -2147483648 (0x80000000)
+ok   LateAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001
+ok   ManagedName (nint 64): proved
+ok   ImportedMalloc (nint 64): fails, as it must: allocates: calls AllocationChecks::Reserve at AllocationChecks::ImportedMalloc IL_0002
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

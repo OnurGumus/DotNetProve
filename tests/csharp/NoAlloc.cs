@@ -142,4 +142,51 @@ static class AllocationChecks
         Prove.Assume(values != null && values.Length == 0);
         return values.All(i => i >= 0);
     }
+
+    [NoAlloc]
+    static int ExcludedSummary(int n)
+    {
+        Contract.Requires(n >= 0 || Unmarked(n) == 1);
+        return n;
+    }
+
+    [NoAlloc, ProveFails("allocates: calls AllocationChecks::Unmarked")]
+    static int AdmittedSummary(int n)
+    {
+        Contract.Requires(n >= 0 || Unmarked(n) == -1);
+        return n;
+    }
+
+    [NoAlloc]
+    static int ExcludedAssumption(int n)
+    {
+        Prove.Assume(n >= 0 || Buffer().Length == 0);
+        return n;
+    }
+
+    [NoAlloc, ProveFails("allocates: new array")]
+    static int AdmittedAssumption(int n)
+    {
+        Prove.Assume(n >= 0 || Buffer().Length == 1);
+        return n;
+    }
+
+    [NoAlloc, ProveFails("allocates: new array")]
+    static int LateAssumption()
+    {
+        var values = Buffer();
+        Prove.Assume(false);
+        return values.Length;
+    }
+
+    static nint malloc(int n) => 0;
+
+    [NoAlloc]
+    static nint ManagedName() => malloc(1);
+
+    [DllImport("libc", EntryPoint = "malloc")]
+    static extern nint Reserve(nint size);
+
+    [NoAlloc, ProveFails("allocates: calls AllocationChecks::Reserve")]
+    static nint ImportedMalloc() => Reserve(1);
 }

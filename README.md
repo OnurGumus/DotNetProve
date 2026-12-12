@@ -159,13 +159,15 @@ static int ScratchSize(int n)
 }
 ```
 
-The precondition rules out the allocation. Remove the upper bound and the prover reports an
+The precondition rules out the allocation. The same applies to an initial `Prove.Assume` or
+`Contract.Assume`. A later assumption cannot excuse an earlier allocation in the body.
+Remove the upper bound and the prover reports an
 input that reaches `new byte[n]`. An allocation in an inline helper is reported at the helper's
 source line. A call proved through a contract needs a `[NoAlloc]` promise on the callee too,
 and the prover checks that promise even with `--only`.
 
 The check covers array and class creation, boxing a value, and known native allocators such as
-`NativeMemory.Alloc`, `Marshal.AllocHGlobal` and `malloc`. Constructing a struct checks its
+`NativeMemory.Alloc`, `Marshal.AllocHGlobal` and native imports of `malloc`. Constructing a struct checks its
 constructor. The prover conservatively counts operations that may allocate, including string
 concatenation and collection growth. It checks the IL it models, excluding runtime overhead,
 JIT optimizations and one-time type initialization. Unsupported code can still cause a skip.

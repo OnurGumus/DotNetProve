@@ -1358,9 +1358,10 @@ sealed class Frame
     public ImmutableDictionary<int, string> LambdaEntry;
     public HashSet<int> OldSites;
     public int BlockEnd;
+    public int PreconditionsEnd;
     public AllocationScope Allocations;
     public AllocationScope AllocationsAt(int pc) =>
-        Allocations == AllocationScope.Body && pc < BlockEnd && Pass is { After: false }
+        pc < PreconditionsEnd
             ? AllocationScope.Preconditions : Allocations;
 }
 
@@ -1797,8 +1798,10 @@ sealed partial class Proof(World world, int nativeWidth)
             f.LambdaEntry = lambdaEntry;
             f.OldSites = LambdaOldSites(m, f.Il);
         }
-        if (pass is { BlockOnly: true } || allocations == AllocationScope.Body && pass is not null)
+        if (pass is { BlockOnly: true })
             f.BlockEnd = Contracts(method).BlockEnd;
+        else if (allocations == AllocationScope.Body && _calls.Count == 0)
+            f.PreconditionsEnd = PreconditionsEnd(f);
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
                 .Select(t => TrySlotOf(Subst(t, typeArgs)) ?? new Slot(-1, -1, false, 'x') { Why = Subst(t, typeArgs) }).ToArray();
@@ -1835,10 +1838,13 @@ sealed partial class Proof(World world, int nativeWidth)
         var rets = new List<Return>();
         var pending = new SortedDictionary<int, List<State>>();
         var visits = new Dictionary<int, int>();
+        int sourcePc = 0;
         void Add(State st)
         {
             if (st.Path.K == false)
                 return;
+            if (sourcePc < f.PreconditionsEnd && st.Pc >= f.PreconditionsEnd)
+                _admittedInputs = _s.Or(_admittedInputs, st.Path);
             if (!pending.TryGetValue(st.Pc, out var list))
                 pending[st.Pc] = list = new();
             list.Add(st);
@@ -1870,6 +1876,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
         void RunOne(State st, int pc, int n)
         {
+            sourcePc = pc;
             // A loop bounded by a symbolic value (a span's length under an
             // Assume) unrolls on paths Z3 can rule out: ask now and then.
             // At every instruction, not only at loops' heads: a loop of a
@@ -5672,13 +5679,16 @@ sealed partial class Proof(World world, int nativeWidth)
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        // Release IL may keep a body local on the stack across Assume
+        // instead of storing it. Its initializer ran before the assumption.
+        if (st.Pc < f.PreconditionsEnd && st.Stack.Count != 0)
+            _admittedInputs = _s.Or(_admittedInputs, st.Path);
         if (_indices.Count > 0)
             throw new Unsupported("an assumption inside a quantified predicate");
         if (st.Path.K != false && c.K != true && _constructing > 0)
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.CallSiteMethod, f.Pass.CallSitePc));
-        ExcludePreconditionFailure(f, st, c);
         st.Path = _s.And(st.Path, c);
     }
 
@@ -5994,10 +6004,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     st.Path = _s.And(st.Path, c);
                 }
                 else
-                {
-                    ExcludePreconditionFailure(f, st, c);
                     st.Path = _s.And(st.Path, c);  // the method's own Requires
-                }
                 return true;
             }
             case "Ensures":
@@ -7734,8 +7741,6 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Throw:
                 if (!OldStyleRequires(f, pc))
                     Oblige(st, Cond.False, "throws", method, pc);
-                else
-                    ExcludePreconditionFailure(f, st, Cond.False);
                 return;
             case ILOpCode.Newobj:
             {
@@ -8405,7 +8410,7 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
-        if (f.Allocations != AllocationScope.None && IsNativeAlloc(Short(key)))
+        if (f.Allocations != AllocationScope.None && IsNativeAlloc(callee))
         {
             dies = Allocates(st, "calls " + Short(key), f, pc);
             if (!dies)

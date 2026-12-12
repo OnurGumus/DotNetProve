@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
 // Inline calls inherit the caller's allocation check. A callee's contract,
 // constructor replay for an input, or invariant check isn't an inline call.
 enum AllocationScope { None, Body, Preconditions }
@@ -10,14 +14,37 @@ sealed partial class Proof
     // Keep checks in the ordinary list so quantified predicates can narrow
     // them to the indices actually reached by a short-circuit scan.
     List<int> _preconditionAllocations;
-    Cond _excludedInputs = Cond.False;
+    Cond _admittedInputs = Cond.False;
 
-    void ExcludePreconditionFailure(Frame f, State st, Cond holds)
+    // An initial Assume can itself call a helper. Stop at a statement
+    // boundary so later assumptions can't excuse earlier body allocations.
+    int PreconditionsEnd(Frame f)
     {
-        // Only the proved method's own block can exclude its inputs. A
-        // callee's precondition must be established at the call site.
-        if (f.Allocations == AllocationScope.Body && f.AllocationsAt(st.Pc) == AllocationScope.Preconditions)
-            _excludedInputs = _s.Or(_excludedInputs, _s.And(st.Path, _s.Not(holds)));
+        int end = f.Pass is null ? 0 : Contracts(f.Method).BlockEnd;
+        var il = f.Il;
+        il.Offset = end;
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xfe) op = 0xfe00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code is ILOpCode.Call or ILOpCode.Callvirt)
+            {
+                Callee callee;
+                try { callee = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(il.ReadInt32())); }
+                catch (Unsupported) { break; }
+                if (Short(callee.Key) is "Prove::Assume" or ContractType + "Assume")
+                    end = il.Offset;
+                else if (callee.Sig.ReturnType == "Void")
+                    break;
+            }
+            else if (code is ILOpCode.Switch or ILOpCode.Ret or ILOpCode.Throw
+                || !code.IsBranch() && StackEffect(code) is (> 0, 0))
+                break;
+            else
+                il.Offset += OperandSize(code);
+        }
+        return end;
     }
 
     void CheckPreconditionAllocations()
@@ -26,7 +53,9 @@ sealed partial class Proof
         foreach (int index in _preconditionAllocations)
         {
             var allocation = _obligations[index];
-            _obligations[index] = allocation with { Prop = _s.Or(allocation.Prop, _excludedInputs) };
+            // The path into the body also constrains fresh results from
+            // callee summaries that weren't known at the allocation site.
+            _obligations[index] = allocation with { Path = _s.And(allocation.Path, _admittedInputs) };
         }
     }
 
@@ -60,12 +89,18 @@ sealed partial class Proof
             or MapType + "::.ctor" or SetType + "::.ctor" or DictionaryType + "::.ctor" or HashSetType + "::.ctor";
     }
 
-    static bool IsNativeAlloc(string name)
-        => name is "System.Runtime.InteropServices.NativeMemory::Alloc" or "System.Runtime.InteropServices.NativeMemory::AllocZeroed"
+    static bool IsNativeAlloc(Callee callee)
+    {
+        if (Short(callee.Key) is "System.Runtime.InteropServices.NativeMemory::Alloc" or "System.Runtime.InteropServices.NativeMemory::AllocZeroed"
                 or "System.Runtime.InteropServices.NativeMemory::AlignedAlloc" or "System.Runtime.InteropServices.NativeMemory::Realloc"
                 or "System.Runtime.InteropServices.NativeMemory::AlignedRealloc" or "System.Runtime.InteropServices.Marshal::AllocHGlobal"
                 or "System.Runtime.InteropServices.Marshal::ReAllocHGlobal" or "System.Runtime.InteropServices.Marshal::AllocCoTaskMem"
-                or "System.Runtime.InteropServices.Marshal::ReAllocCoTaskMem"
-            || name.EndsWith("::malloc", StringComparison.Ordinal) || name.EndsWith("::calloc", StringComparison.Ordinal)
-            || name.EndsWith("::realloc", StringComparison.Ordinal);
+                or "System.Runtime.InteropServices.Marshal::ReAllocCoTaskMem")
+            return true;
+        if (callee.Def is not { } def) return false;
+        var r = def.M.R;
+        var method = r.GetMethodDefinition(def.H);
+        return (method.Attributes & MethodAttributes.PinvokeImpl) != 0
+            && r.GetString(method.GetImport().Name) is "malloc" or "calloc" or "realloc";
+    }
 }
