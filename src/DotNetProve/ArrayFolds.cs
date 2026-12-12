@@ -27,6 +27,16 @@ sealed partial class Proof
             throw new Unsupported("fold on a source other than a numeric array");
         if (fn.IsNullLiteral)
         {
+            // LINQ validates the delegate up front. F# only dereferences
+            // the folder when the first element is processed.
+            if (fs)
+            {
+                NumericGuard(st, _s.Not(_s.NonZero(source.Span.Length)),
+                    "invokes a null Array.fold function", f, pc);
+                if (st.Path.K == false) return dies = true;
+                st.Stack.Add(seed);
+                return true;
+            }
             Oblige(st, Cond.False, "calls " + Short(c.Key) + " with a null accumulator", f.Method, pc);
             return dies = true;
         }
