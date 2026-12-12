@@ -159,6 +159,44 @@ public static class SpanMemberSpecs
         return unreachable.IsEmpty;
     }
 
+    [Prove] static void EmptySpanPermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan(0, 0).Clear();
+        Span<byte>.Empty.CopyTo(a.AsSpan());
+        a.AsSpan().TryCopyTo(Span<byte>.Empty);
+    }
+
+    [Prove] static void FailedTryCopyPermutation(byte[] a)
+    {
+        Contract.Requires(a.Length > 1);
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().TryCopyTo(a.AsSpan(1));
+    }
+
+    [ProveFails("breaks Prove.EnsuresPermutation")]
+    static void ShiftIsNotPermutation(byte[] a)
+    {
+        Contract.Requires(a.Length == 3 && a[0] != a[2]);
+        Prove.EnsuresPermutation(a);
+        a.AsSpan(0, 2).CopyTo(a.AsSpan(1));
+    }
+
+    [Prove] static void SelfCopyPermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().CopyTo(a.AsSpan());
+        Array.Copy(a, a, a.Length);
+    }
+
+    [ProveFails("writes outside Prove.Modifies")]
+    static void SelfCopyOutsideFrame(byte[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().CopyTo(a.AsSpan());
+    }
+
     [Prove] static void ReversePermutation(byte[] a)
     {
         Prove.EnsuresPermutation(a);

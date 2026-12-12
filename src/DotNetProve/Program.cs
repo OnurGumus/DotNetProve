@@ -2125,9 +2125,9 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Writes every byte of a span: byteAt gets its offset from the span's
     // start (SMT, 64 bits) and gives the byte.
-    void WriteSpan(State st, SpanV sp, MethodRef method, int pc, Func<string, string> byteAt, Cond when = null)
+    void WriteSpan(State st, SpanV sp, MethodRef method, int pc, Func<string, string> byteAt, Cond when = null, Val sameRegionSource = null)
     {
-        if (sp.Mem == EmptyRegion() && sp.Length.K == 0)
+        if (sp.Length.K == 0)
             return;
         if (_constantMem.ContainsKey(sp.Mem))
             throw new Unsupported("writing memory no one writes (a string's, a literal's)");
@@ -2139,9 +2139,23 @@ sealed partial class Proof(World world, int nativeWidth)
             var write = when is null ? st : new State { Path = _s.And(st.Path, when) };
             CheckWrite(write, sp.Mem, sp.Start, _s.Binary("bvadd", sp.Start, bytes), method, pc);
         }
+        // A self-copy may still write outside a frame, but it cannot
+        // change the bytes. Check the write above before reusing memory.
+        Cond self = sameRegionSource is null ? Cond.False : _s.Compare("=", sp.Start, sameRegionSource);
+        if (self.K == true)
+            return;
         string rel = $"(bvsub a {sp.Start.Smt})";
         string inside = $"(and (bvuge a {sp.Start.Smt}) (bvult {rel} {bytes.Smt}){(when is null || when.K == true ? "" : " " + when.Smt)})";
-        st.Mem = st.Mem.SetItem(sp.Mem, _s.MemFn($"(ite {inside} {byteAt(rel)} ({prev} a))"));
+        string next = _s.MemFn($"(ite {inside} {byteAt(rel)} ({prev} a))");
+        st.Mem = st.Mem.SetItem(sp.Mem, next);
+        if (_countedByte is not null)
+        {
+            Cond unchanged = _s.Or(self, _s.Compare("=", bytes, Smt.Const(0, 64)));
+            if (when is not null)
+                unchanged = _s.Or(unchanged, _s.Not(when));
+            if (unchanged.K != false)
+                _counts[(sp.Mem, next)] = _s.Ite(unchanged, ByteCount(sp.Mem, prev), ByteCount(sp.Mem, next));
+        }
     }
 
     // Copies a span's elements to the start of another, as memmove does
@@ -2153,7 +2167,8 @@ sealed partial class Proof(World world, int nativeWidth)
         if (when.K == false)
             return;
         string src = st.Mem.TryGetValue(from.Mem, out string m) ? m : Initial(from.Mem);
-        WriteSpan(st, to with { Length = from.Length }, method, pc, rel => $"({src} (bvadd {from.Start.Smt} {rel}))", when);
+        WriteSpan(st, to with { Length = from.Length }, method, pc, rel => $"({src} (bvadd {from.Start.Smt} {rel}))", when,
+            sameRegionSource: from.Mem == to.Mem ? from.Start : null);
     }
 
     // A new array holding a span's elements (ToArray).

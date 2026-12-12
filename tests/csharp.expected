@@ -425,6 +425,11 @@ ok   ArrayCopy (nint 64): proved
 ok   ArrayCopyPast (nint 64): fails, as it must: copies an array out of range at SpanMemberSpecs::ArrayCopyPast IL_0003 when a = 0 items [] (when b is a)
 ok   ArrayCopyNull (nint 64): fails, as it must: passes null to Array.Copy at SpanMemberSpecs::ArrayCopyNull IL_0003 when a = null, b = 0 items []
 ok   NullCopyStops (nint 64): fails, as it must: passes null to Array.Copy at SpanMemberSpecs::NullCopyStops IL_0008
+ok   EmptySpanPermutation (nint 64): proved
+ok   FailedTryCopyPermutation (nint 64): proved
+ok   ShiftIsNotPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at SpanMemberSpecs::ShiftIsNotPermutation when a = 3 items [FF 00 00]
+ok   SelfCopyPermutation (nint 64): proved
+ok   SelfCopyOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at SpanMemberSpecs::SelfCopyOutsideFrame IL_0021 when a = 1048576 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   ReversePermutation (nint 64): proved
 ok   GenericSpanLength (nint 64): proved
 ok   ArrayCopyRange (nint 64): proved
