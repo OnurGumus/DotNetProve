@@ -159,6 +159,22 @@ ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a prov
 ok   KnownInvoice (nint 64): proved
 ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
 ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
+ok   ValidInvoice (nint 64): proved
+ok   HasInvalidLine (nint 64): proved
+ok   PaymentBalance (nint 64): proved
+ok   BusinessInvoiceTotal (nint 64): proved
+ok   CreditTotal (nint 64): proved
+ok   EntryCopy (nint 64): proved
+ok   MissingLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::MissingLine IL_0008
+ok   BadInvoice (nint 64): fails, as it must: returns false at BusinessArrays::BadInvoice
+ok   PaidCharges (nint 64): proved
+ok   RowReplacement (nint 64): proved
+ok   SharedOrder (nint 64): proved
+ok   MutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   InputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   EqualFieldsAreNotIdentity (nint 64): skipped, as it must: comparing array elements by object identity
+ok   MutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::EmptyBatch IL_0007
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved

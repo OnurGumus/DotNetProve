@@ -144,7 +144,7 @@ index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
 
 ## Array predicates
 
-For a numeric array of any length, C# `All` and `Any` and F# `Array.forall` and
+For an array of numbers or records of any length, C# `All` and `Any` and F# `Array.forall` and
 `Array.exists` can express a rule directly on the elements. For example, an
 order passes a per-line credit check exactly when no line exceeds the limit.
 
@@ -175,11 +175,50 @@ Put assumptions and `Prove.UpTo` bounds outside the predicate.
 The prover checks for exceptions only up to and including the first element
 that decides the result.
 
-Use a numeric array and a lambda defined at the call site. General enumerable
+Use a lambda defined at the call site. General enumerable
 sources and LINQ pipelines are unsupported. F# may compile these calls into
 loops. The prover recognizes the standard optimized loops with simple predicates.
 Other loop shapes use the usual bounded execution. The restriction on reading
 array elements in object invariants still applies, since aliases can change them.
+
+### Invoice lines as records
+
+An invoice validator rejects missing lines, nonpositive quantities and
+negative unit prices. After validation, can a pricing routine safely read
+any line? These specs use an arbitrary index, so the result holds for every
+line in an invoice of any length.
+
+```csharp
+public sealed record Line(int Quantity, int UnitPrice);
+
+[Prove]
+static bool ValidInvoice(Line[] lines, int i)
+{
+    Prove.Assume(lines != null && i >= 0 && i < lines.Length);
+    Prove.Assume(lines.All(x => x is not null && x.Quantity > 0 && x.UnitPrice >= 0));
+    return lines[i].Quantity > 0 && lines[i].UnitPrice >= 0;
+}
+```
+
+```fsharp
+type Line = { Quantity: int; UnitPrice: int }
+
+[<Prove>]
+let validInvoice (lines: Line[]) (i: int) =
+    Prove.Assume(i >= 0 && i < lines.Length)
+    Prove.Assume(Array.forall (fun x -> not (isNull (box x)) && x.Quantity > 0 && x.UnitPrice >= 0) lines)
+    lines.[i].Quantity > 0 && lines.[i].UnitPrice >= 0
+```
+
+A non-null array can still have null elements. For example, both
+`new Line[3]` and `Array.zeroCreate<Line> 3` start with three null entries.
+Checking for null first makes the field reads safe. A struct element
+has a value in every slot.
+
+The [C#](../tests/csharp/BusinessArrays.cs) and
+[F#](../tests/fsharp/BusinessArrays.fs) tests also total paid decimal
+charges, copy struct entries and fold over approved payments. See the
+[layout and mutation limits](support.md#arrays-and-spans).
 
 ## Invoice totals
 
@@ -204,7 +243,7 @@ let totalCents (cents: int[]) =
 ```
 
 Use LINQ `Sum()` or `Sum(selector)` in C# and `Array.sum` or `Array.sumBy`
-in F#. The source must be a numeric array. Supported totals are `int`,
+in F#. For records, project a numeric field or expression. Supported totals are `int`,
 `long` and `decimal`. Use a simple read-only projection. The prover
 recognizes standard optimized F# loops. Other loops use the usual
 bounded execution.
@@ -273,7 +312,7 @@ and rechecks the others with the weaker assumptions. It also checks
 operations such as division and checked addition at each possible step,
 even when the caller discards the final value.
 
-Use a numeric array, a simple read-only function and an `int`, `long`,
+Use an array of numbers or records, a simple read-only function and an `int`, `long`,
 `decimal` or `bool` accumulator. Put assumptions before the fold. The
 supported LINQ overload takes a seed and a two-argument function. F#
 can emit either a call or an optimized loop. Other loop shapes use

@@ -59,7 +59,7 @@ sealed partial class Proof
         st.Stack.Add(Fold(st, source.Span.Length, slot, seed, (acc, i, path) =>
         {
             Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
-            Val value = LoadScalar(st.Mem, new(region, offset), elem);
+            Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
             Val result = acc;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
                 result = _s.Ite(ret.Path, StoreTo(ret.Value, slot), result);
@@ -119,7 +119,7 @@ sealed partial class Proof
     Val InductFold(State st, Val n, Slot slot, Val seed, Func<Val, Val, Cond, Val> step)
     {
         Val i = FoldValue(ScalarSlot("Int32")), acc = FoldValue(slot);
-        _s.FoldIndices.Add(i.Smt);
+        _s.ArrayIndices.Add(i.Smt);
         Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
         int before = _obligations.Count;
         Val next = step(acc, i, range);

@@ -46,7 +46,7 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
-Numeric arrays support [element predicates](proofs.md#array-predicates),
+Numeric arrays and [arrays of records](proofs.md#invoice-lines-as-records) support [element predicates](proofs.md#array-predicates),
 [integer and decimal sums](proofs.md#invoice-totals) and
 [seeded folds](proofs.md#folds-over-arrays) in C# and F#. Decimal sums
 require a proven length of at most eight. Folds can prove inductive
@@ -65,7 +65,17 @@ because another reference can change them without calling a method on the owner.
   and reads an array field is skipped unless it is marked `[SeparateInputs]`.
 - If the prover replays a constructor to learn a `readonly` field and the constructor reads an
   array field, the prover leaves the value unconstrained. This can produce false failures.
-- Arrays of strings, objects or structs aren't modelled.
+- One-dimensional arrays can contain flat structs or sealed classes derived directly
+  from `object`, including C# and F# records. Use scalar fields such as integers,
+  enums, booleans or decimals. Reference elements can be null, including in a
+  freshly allocated array. The prover supports field reads and simple getters.
+- You can replace an array slot and copy struct values. Reference elements are
+  represented by their field values and a null flag. The prover skips identity
+  comparisons, writes that could change a stored object's fields through an alias,
+  and calls or loops that could invalidate these values.
+- Arrays of strings, nested records, classes with object invariants and record
+  arrays held in fields are unsupported. Record arrays have a logical layout.
+  Raw byte access, span views and replay of record array inputs are unsupported.
 
 Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
 `Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and

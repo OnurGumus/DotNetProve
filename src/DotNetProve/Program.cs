@@ -956,6 +956,7 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span = null, RefV Ref = null, HeldV Held = null, Cond Null = null, ObjV Obj = null, DelegateV Del = null, Closure Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public RowV Row { get; init; }
     public ListV List { get; init; }
     public CaseV Case { get; init; }
     public TableRef Table { get; init; }
@@ -1050,11 +1051,11 @@ sealed class Smt
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<string> WitnessIndices = new();
     public readonly List<string> SumIndices = new();
-    public readonly List<string> FoldIndices = new();
+    public readonly List<string> ArrayIndices = new();
     public string QuantifierHints()
     {
         var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Concat(FoldIndices).Distinct().ToList();
+            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Concat(ArrayIndices).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -1176,6 +1177,15 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Row != null || b.Row != null)
+        {
+            if (a.Row is { } left && b.Row is { } right && left.Layout == right.Layout)
+                return a with { Row = new(left.Layout, Ite(c, left.Fields, right.Fields)),
+                    Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
+            if (a.IsNullLiteral || b.IsNullLiteral)
+                return (a.IsNullLiteral ? b : a) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
+            throw new Unsupported("an array element meets another object");
+        }
         if (a.List != null || b.List != null || a.Case != null || b.Case != null
             || a.Table != null || b.Table != null || a.Some != null || b.Some != null)
             return JoinCollections(c, a, b);
@@ -1275,7 +1285,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Row != null || v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1524,6 +1534,9 @@ sealed partial class Proof(World world, int nativeWidth)
         // a struct (a struct method's `this`) inside another input.
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
         int spanOnly = Array.FindIndex(slots, sl => sl.Kind == 'S' && sl.Type != "array");
+        if (instance && IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType())) && slots.Any(sl => sl.Type == "array" && sl.Elem == owner)
+            && !m.HasAttribute(h, "SeparateInputsAttribute"))
+            throw new Unsupported("the struct receiver may be an element of an array argument");
         // (A span may be over an array a field holds too: ArrayFrom refuses.)
         _spansOverArrays = spanOnly >= 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self);
         if (spanOnly >= 0 && objects.Count > 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self))
@@ -1585,16 +1598,19 @@ sealed partial class Proof(World world, int nativeWidth)
                     }
                     else
                         size = _s.Fresh(first + "_size", 64);
-                    if (nativeWidth < 64)
+                    if (nativeWidth < 64 && (ownerIndex < 0 || ArrayLayout(slots[ownerIndex].Elem) is null))
                         _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                     // Decimal storage has a logical encoding. Two aliases of
                     // one decimal array are fine, a byte view is not.
                     bool decimals = Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Elem == "Decimal");
                     if (decimals && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
                         throw new Unsupported("decimal storage shared with another span");
+                    bool rows = ownerIndex >= 0 && ArrayLayout(slots[ownerIndex].Elem) != null;
+                    if (rows && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
+                        throw new Unsupported("record array storage shared with a span");
                     // (An array's: one a field may hold too.)
                     _regions.Add(ownerIndex >= 0
-                        ? new(first, size, Logical: decimals, PreExisting: true, ArrayOf: ArrayElem(slots[ownerIndex].Elem), ArrayLen: ownerLen, ElemBytes: slots[ownerIndex].ElemBytes)
+                        ? new(first, size, Logical: decimals || rows, PreExisting: true, ArrayOf: ArrayElem(slots[ownerIndex].Elem), ArrayLen: ownerLen, ElemBytes: slots[ownerIndex].ElemBytes)
                         : new(first, size, Logical: decimals));
                     mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(first + "_mem"));
                     blockRegion[b] = shared = (_regions.Count - 1, size, ownerLen, ownerNull);
@@ -1628,11 +1644,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 // On a 32-bit target a span (over native memory too) fits in
                 // the address space: a bigger one would have two indexes at
                 // one address, which can't happen.
-                if (nativeWidth < 64)
+                if (nativeWidth < 64 && ArrayLayout(slot.Elem) is null)
                     _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                 // (An array: one a field may hold too.)
                 bool ofDecimals = slot.Elem == "Decimal";
-                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
+                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || ArrayLayout(slot.Elem) != null, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
                 if (slot.Type == "array")
                     _inputArrays.Add(_regions.Count - 1);
                 mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
@@ -1793,7 +1809,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Row is not null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Callers take an object it returns as holding its type's
@@ -1814,6 +1830,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
                     RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
+        if (_havocs != 0 && _regions.Any(r => ArrayLayout(r.ArrayOf) is { IsValueType: false }))
+            throw new Unsupported("a reference array and a call or loop that may change its objects");
         if (_regions.Any(r => r.PreExisting && r.ArrayOf is not null && _listStorage.Any(a => a.Bytes == r.ElemBytes)))
             throw new Unsupported("a list may share its backing array with an array input or field");
     }
@@ -2154,23 +2172,19 @@ sealed partial class Proof(World world, int nativeWidth)
     // Array.zeroCreate).
     Val NewArray(State st, string elemType, Val n, MethodRef method, int pc, bool shareEmpty = false)
     {
-        CheckElementName(elemType);
-        Slot e = SlotOf(elemType);
-        if (e.Kind != 's')
-            throw new Unsupported("an array of something not a number");
-        if (IsStruct(e))
-            throw new Unsupported("an array of structs, laid out here as no target does");
+        Slot array = ArraySlot(elemType);
+        int stride = array.ElemBytes;
         // A negative length throws OverflowException; one that doesn't
         // fit 32 bits isn't modeled.
         Oblige(st, _s.Compare("bvsge", n, Smt.Const(0, n.Width)), "makes an array of negative length", method, pc);
         Val len = _s.Resize(n, 32, true);
         if (n.Width > 32)
             Oblige(st, _s.Compare("bvsle", n, Smt.Const(int.MaxValue, n.Width)), "makes an array too long", method, pc);
-        _regions.Add(new($"new {e.Bits / 8}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)e.Bits / 8, 64)),
-            Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: e.Bits / 8,
+        _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)stride, 64)),
+            Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: shareEmpty && len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
-        return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, e.Bits / 8));
+        return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, stride));
     }
 
     // ------------------------------------------------------------ lists
@@ -6549,6 +6563,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     ImmutableDictionary<int, string> StoreMem(ImmutableDictionary<int, string> mem, int region, Val offset, Val v, int bytes)
     {
+        CheckRowWrite(region);
         string prev = mem.TryGetValue(region, out string m) ? m : Initial(region);
         string body = $"({prev} a)";
         Val count = _countedByte is null ? null : ByteCount(region, prev);
@@ -6754,6 +6769,8 @@ sealed partial class Proof(World world, int nativeWidth)
             // A field holding an array: its id (ArrayFrom), 32 bits.
             // (Not yet of decimals: the arrays met in fields aren't laid
             // out as decimal storage is.)
+            else if (slot is { Kind: 'S', Type: "array" } && ArrayLayout(slot.Elem) != null)
+                throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of records");
             else if (slot is { Kind: 'S', Type: "array", Elem: "Decimal" })
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of decimals");
             else if (slot is { Kind: 'S', Type: "array" })
@@ -7044,10 +7061,10 @@ sealed partial class Proof(World world, int nativeWidth)
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
             return new(0, 0, false, 't', 2);
-        // A one-dimensional array of numbers: kept as a span is (an input
+        // A one-dimensional array: kept as a span is (an input
         // may be null: its Val carries that).
         if (type.EndsWith("[]", StringComparison.Ordinal) && !type.EndsWith("[][]", StringComparison.Ordinal))
-            return new Slot(0, 0, false, 'S', SizeOf(type[..^2])) { Type = "array", Elem = Primitive(type[..^2]) };
+            return ArraySlot(type[..^2]);
         if (type.StartsWith("System.Span`1<", StringComparison.Ordinal) || type.StartsWith("System.ReadOnlySpan`1<", StringComparison.Ordinal))
         {
             string elem = type[(type.IndexOf('<') + 1)..^1];
@@ -7342,6 +7359,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            if (a.Row != null || b.Row != null)
+                throw new Unsupported("comparing array elements by object identity");
             if (a.List != null || b.List != null || a.Case != null || b.Case != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
@@ -7677,7 +7696,18 @@ sealed partial class Proof(World world, int nativeWidth)
             if (_indices.Count == 1 && index.Width == 32)
                 _predicateIndices.Add(index.Smt);
             Val i = _s.Resize(index, 64, true);
-            Oblige(st, _s.Compare("bvult", i, _s.Resize(a.Length, 64, false)), $"{does} an array out of range", method, pc);
+            Cond valid = _s.Compare("bvult", i, _s.Resize(a.Length, 64, false));
+            Oblige(st, valid, $"{does} an array out of range", method, pc);
+            if (ArrayLayout(_regions[a.Mem].ArrayOf) != null)
+            {
+                // Instantiate a predicate about rows at the index whose
+                // fields are being read, also when it is not a loop index.
+                if (_indices.Count == 0 && index.Width == 32)
+                    _s.ArrayIndices.Add(index.Smt);
+                // No element is available to dereference after a failed access.
+                st.Path = _s.And(st.Path, valid);
+                if (st.Path.K == false) return null;
+            }
             return new(a.Mem, _s.Binary("bvadd", a.Start, _s.Binary("bvmul", i, Smt.Const((ulong)a.ElemBytes, 64))));
         }
 
@@ -7856,10 +7886,11 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldelem_i1: case ILOpCode.Ldelem_u1: case ILOpCode.Ldelem_i2: case ILOpCode.Ldelem_u2:
             case ILOpCode.Ldelem_i4: case ILOpCode.Ldelem_u4: case ILOpCode.Ldelem_i8: case ILOpCode.Ldelem_i:
             case ILOpCode.Ldelem_r4: case ILOpCode.Ldelem_r8:
-            case ILOpCode.Ldelem: case ILOpCode.Ldelema:
+            case ILOpCode.Ldelem: case ILOpCode.Ldelema: case ILOpCode.Ldelem_ref:
             {
                 Slot e = code switch
                 {
+                    ILOpCode.Ldelem_ref => null,
                     ILOpCode.Ldelem_r4 => ScalarSlot("Single"), ILOpCode.Ldelem_r8 => ScalarSlot("Double"),
                     ILOpCode.Ldelem_i1 => new(32, 8, true), ILOpCode.Ldelem_u1 => new(32, 8, false),
                     ILOpCode.Ldelem_i2 => new(32, 16, true), ILOpCode.Ldelem_u2 => new(32, 16, false),
@@ -7870,23 +7901,37 @@ sealed partial class Proof(World world, int nativeWidth)
                 RefV at = Element(Pop(), Pop(), "reads");
                 if (at is null)
                     return;
-                Push(code == ILOpCode.Ldelema ? new("ref", 0, null, Ref: at) : Load(st, at, e, f, pc));
+                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
+                {
+                    if (code == ILOpCode.Ldelema || e != null && e.Type != row.Type)
+                        throw new Unsupported("a reference array accessed by address or as another type");
+                    var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
+                    Push(ReadArrayItem(memory, at, e));
+                }
+                else if (e is null)
+                    throw new Unsupported("a reference read from a numeric array");
+                else
+                    Push(code == ILOpCode.Ldelema ? new("ref", 0, null, Ref: at) : Load(st, at, e, f, pc));
                 Next(); return;
             }
             case ILOpCode.Stelem_i1: case ILOpCode.Stelem_i2: case ILOpCode.Stelem_i4: case ILOpCode.Stelem_i8:
             case ILOpCode.Stelem_r4: case ILOpCode.Stelem_r8:
-            case ILOpCode.Stelem_i: case ILOpCode.Stelem:
+            case ILOpCode.Stelem_i: case ILOpCode.Stelem: case ILOpCode.Stelem_ref:
             {
+                Slot element = code == ILOpCode.Stelem ? TypeSlot(r.ReadInt32()) : null;
                 int bytes = code switch
                 {
                     ILOpCode.Stelem_i1 => 1, ILOpCode.Stelem_i2 => 2, ILOpCode.Stelem_i4 or ILOpCode.Stelem_r4 => 4, ILOpCode.Stelem_i8 or ILOpCode.Stelem_r8 => 8,
-                    ILOpCode.Stelem_i => nativeWidth / 8, _ => TypeSlot(r.ReadInt32()).Bits / 8,
+                    ILOpCode.Stelem_i => nativeWidth / 8, _ => element?.Bits / 8 ?? 0,
                 };
                 Val v = Pop();
                 RefV at = Element(Pop(), Pop(), "writes");
                 if (at is null)
                     return;
-                Store(st, at, v, bytes, f, pc);
+                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
+                    StoreRow(st, at, layout, v, f, pc);
+                else
+                    Store(st, at, v, bytes, f, pc, element);
                 Next(); return;
             }
             case ILOpCode.Stobj:
@@ -8214,7 +8259,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     if (code == ILOpCode.Callvirt && !NotNull(self, "calls " + Short(key)[(Short(key).IndexOf("::") + 2)..]))
                         return;
                     // call (not callvirt) doesn't check: `this` may stay null.
-                    cargs[0] = self.Ref is { } at ? new("this", 0, null, Ref: at, Null: code == ILOpCode.Call ? self.Null : null)
+                    if (self.Row != null && !FieldGetter(callee))
+                        throw new Unsupported("only direct field reads on reference array elements");
+                    cargs[0] = self.Row != null ? self
+                        : self.Ref is { } at ? new("this", 0, null, Ref: at, Null: code == ILOpCode.Call ? self.Null : null)
                         : self.Obj is not null ? self
                         : throw new Unsupported("a call on something not an object");
                 }
@@ -8359,12 +8407,19 @@ sealed partial class Proof(World world, int nativeWidth)
                 var (l, offset, slot) = Field(m, fieldToken);
                 Val v = code == ILOpCode.Stfld ? StoreTo(Pop(), slot) : null;
                 Val o = Pop();
-                if ((o.IsNullLiteral || o.Ref is not null) && !NotNull(o, "uses a field"))
+                if ((o.IsNullLiteral || o.Ref is not null || o.Row != null) && !NotNull(o, "uses a field"))
                     return;
                 if (o.Ref is not { } at)
                 {
-                    // A struct's value: its field is some of its bits.
-                    if (code != ILOpCode.Ldfld || !l.IsValueType || o.Width != 8 * l.Size)
+                    if (o.Row is { } row)
+                    {
+                        if (code != ILOpCode.Ldfld || row.Layout != l)
+                            throw new Unsupported("only direct field reads on reference array elements");
+                        o = row.Fields;
+                    }
+                    else if (!l.IsValueType)
+                        throw new Unsupported($"a field of something not an object ({l.Type})");
+                    if (code != ILOpCode.Ldfld || o.Width != 8 * l.Size)
                         throw new Unsupported($"a field of something not an object ({l.Type})");
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
@@ -8636,6 +8691,9 @@ sealed partial class Proof(World world, int nativeWidth)
 
     Val StoreTo(Val v, Slot slot, string type = null)
     {
+        if (v.Row != null)
+            return slot.Kind == 'r' && (slot.Type == v.Row.Layout.Type || slot.Type == "System.Object")
+                ? v : throw new Unsupported("an array element used as another type");
         if (slot.Kind == 'D')
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')

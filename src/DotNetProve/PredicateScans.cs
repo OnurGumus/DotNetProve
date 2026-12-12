@@ -8,7 +8,7 @@ sealed partial class Proof
     // exactly as in the surrounding method. Unrecognized loops keep their
     // normal bounded execution.
     sealed record Scan(int Start, int Success, int Failure, int Index, int Found = -1,
-        Instruction Array = null, int Exit = -1, int Temporary = -1);
+        Instruction Array = null, int Exit = -1, int[] Temps = null);
 
     Dictionary<int, Scan> PredicateScans(Frame f, List<Instruction> code)
     {
@@ -26,27 +26,29 @@ sealed partial class Proof
             // No side effects or loop-carried state in the predicate. All
             // paths must move forward to one of the two known continuations.
             var body = loop.Where(x => scan.Start <= x.Pc && x.Pc < scan.Success).ToList();
-            // fsc may bind the element to a temporary before using it.
-            // Only accept a single unconditional assignment before all
-            // reads, never to an index, result, or address-taken slot.
-            int store = body.FindIndex(x => x.StoresLocal);
-            if (store >= 0)
+            var temps = new List<int>();
+            bool allowed = true;
+            for (int j = 0; j < body.Count; j++)
             {
-                int temp = body[store].Local;
-                if (temp == scan.Found || scan.Found >= 0 && (temp == scan.Index || temp == scan.Array.Local)
-                    || f.LocalRegion[temp] >= 0 || f.LocalSlots[temp].Kind != 's'
-                    || body.Take(store).Any(x => x.Code.IsBranch() || x.Local == temp))
-                    continue;
-                scan = scan with { Temporary = temp };
-                body.RemoveAt(store);
+                var x = body[j];
+                if (x.StoresLocal)
+                {
+                    int t = x.Local;
+                    if (t == scan.Found || scan.Found >= 0 && (t == scan.Index || t == scan.Array.Local)
+                        || !ArrayTemporary(f, code, body, j))
+                        allowed = false;
+                    temps.Add(t);
+                }
+                else if (!ReadsTemporary(body, j, temps) && !RowRead(f.Method.M, x) &&
+                    (x.Code == ILOpCode.Call
+                        ? !DecimalComparison(world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)))
+                        : x.Code is ILOpCode.Newobj or ILOpCode.Ldftn
+                            || !PureAnnotation(f.Method.M, x)
+                            || x.Code.IsBranch() && (x.Target <= x.Pc || x.Target > scan.Success && x.Target != scan.Failure)))
+                    allowed = false;
             }
-            if (body.Any(x =>
-                x.Code == ILOpCode.Call
-                    ? !DecimalComparison(world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)))
-                    : x.Code is ILOpCode.Newobj or ILOpCode.Ldftn
-                        || !PureAnnotation(f.Method.M, x)
-                        || x.Code.IsBranch() && (x.Target <= x.Pc || x.Target > scan.Success && x.Target != scan.Failure)))
-                continue;
+            if (!allowed) continue;
+            scan = scan with { Temps = temps.ToArray() };
             (scans ??= new())[bottom ? loop[0].Pc : back.Target] = scan;
 
             // Array.forall helper: if i >= len return true; if predicate
@@ -156,10 +158,12 @@ sealed partial class Proof
             // The compiler discards the index. Never assume it reached
             // Length on a short-circuit exit if later IL actually reads it.
             st.Locals[scan.Index] = _s.Fresh($"scanIndex{_forAlls}", 32);
-            if (scan.Temporary >= 0)
+            foreach (int t in scan.Temps)
             {
-                Slot slot = f.LocalSlots[scan.Temporary];
-                st.Locals[scan.Temporary] = _s.Resize(FreshScalar($"scanTemp{_forAlls}", slot), slot.StackWidth, slot.Signed);
+                if (f.LocalRegion[t] >= 0) continue;
+                Slot slot = f.LocalSlots[t];
+                st.Locals[t] = slot.Kind == 'r' ? DeadTemporary()
+                    : _s.Resize(FreshScalar($"scanTemp{_forAlls}_{t}", slot), slot.StackWidth, slot.Signed);
             }
             st.Pc = scan.Exit;
             add(st);

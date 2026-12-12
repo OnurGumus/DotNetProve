@@ -37,7 +37,7 @@ sealed partial class Proof
         st.Stack.Add(Sum(st, f, pc, source.Span.Length, zero, (i, path) =>
         {
             Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
-            Val value = LoadScalar(st.Mem, new(region, offset), elem);
+            Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
             if (!by) return value;
             Val projected = zero;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, value), [], path, st.Mem))
@@ -54,11 +54,12 @@ sealed partial class Proof
         var m = fn.M;
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, false)
-            is { } code && code.All(x => x.Code == ILOpCode.Ret || x.StoresLocal || SumExpression(m, x));
+            is { } code && code.All(x => x.Code is ILOpCode.Ret or ILOpCode.Ldarga or ILOpCode.Ldarga_s || x.StoresLocal || SumExpression(m, x));
     }
 
     bool SumExpression(Module m, Instruction x)
     {
+        if (RowRead(m, x)) return true;
         // Roslyn emits decimal literals such as 0m as static constants.
         if (x.Code == ILOpCode.Ldsfld)
             return FieldName(m, x.Operand) is "System.Decimal::Zero" or "System.Decimal::One"

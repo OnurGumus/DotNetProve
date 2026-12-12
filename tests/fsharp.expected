@@ -192,6 +192,19 @@ ok   unboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconcl
 ok   unboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
 ok   knownInvoice (nint 64): proved
 ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::assumesFixedPrice
+ok   validInvoice (nint 64): proved
+ok   hasInvalidLine (nint 64): proved
+ok   paymentBalance (nint 64): proved
+ok   businessInvoiceTotal (nint 64): proved
+ok   creditTotal (nint 64): proved
+ok   entryCopy (nint 64): proved
+ok   missingLine (nint 64): fails, as it must: uses a field of null at BusinessArrays::missingLine IL_000e
+ok   badInvoice (nint 64): fails, as it must: returns false at BusinessArrays::badInvoice
+ok   paidCharges (nint 64): proved
+ok   rowReplacement (nint 64): proved
+ok   mutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   mutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   emptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::emptyBatch IL_0009
 ok   paymentsNeverOverdraw (nint 64): proved
 ok   withdrawals (nint 64): proved
 ok   countPaid (nint 64): proved

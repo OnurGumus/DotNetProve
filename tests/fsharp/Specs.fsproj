@@ -14,6 +14,7 @@
     <Compile Include="ForAll.fs" />
     <Compile Include="ArrayPredicates.fs" />
     <Compile Include="ArrayFolds.fs" />
+    <Compile Include="BusinessArrays.fs" />
     <Compile Include="ArraySums.fs" />
     <Compile Include="Loops.fs" />
     <Compile Include="Modifies.fs" />

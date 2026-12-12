@@ -38,30 +38,33 @@ sealed partial class Proof
                         && world.Resolve(f.Method.M, MetadataTokens.EntityHandle(last.Operand)).Key
                             == "System.Decimal::op_Addition(System.Decimal,System.Decimal)System.Decimal"
                     : last.Code == ILOpCode.Add_ovf)
-                && body.Skip(1).All(x => x.Local != total && !x.StoresLocal && x.Target <= last.Pc);
+                && body.Skip(1).All(x => x.Local != total && x.Target <= last.Pc);
 
             // The compiler can save the old state and element in temporaries.
             // Each must be assigned unconditionally before any use, with no
-            // address taken and no dependence on its previous iteration.
+            // dependence on its previous iteration.
             var temps = new List<int>();
             bool allowed = true, element = false;
             for (int j = 0; j < body.Count; j++)
             {
                 var x = body[j];
-                if (j >= 2 && (x.Code is (>= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i) or ILOpCode.Ldelem)
+                if (j >= 2 && (x.Code is (>= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i) or ILOpCode.Ldelem or ILOpCode.Ldelem_ref)
                     && body[j - 1].LoadsLocal && body[j - 1].Local == index
                     && (source.LoadsLocal ? body[j - 2].LoadsLocal && body[j - 2].Local == source.Local
                                          : body[j - 2].Argument == source.Argument))
                     element = true;
                 if (x.StoresLocal)
                 {
+                    // A sum may cache the item just loaded above the total
+                    // (total, array, index, ldelem, stloc). A fold can save
+                    // the total itself. Run its whole update in that case.
+                    if (j != 4 || !element) sum = false;
                     int t = x.Local;
-                    if (t == index || t == total || t == source.Local || f.LocalRegion[t] >= 0 || f.LocalSlots[t].Kind != 's'
-                        || body.Take(j).Any(y => y.Code.IsBranch() || y.Local == t))
+                    if (t == index || t == total || t == source.Local || !ArrayTemporary(f, code, body, j))
                         allowed = false;
                     temps.Add(t);
                 }
-                else if (!SumExpression(f.Method.M, x) || x.Code.IsBranch() && x.Target > loop[^9].Pc)
+                else if (!ReadsTemporary(body, j, temps) && !SumExpression(f.Method.M, x) || x.Code.IsBranch() && x.Target > loop[^9].Pc)
                     allowed = false;
             }
             if (!allowed || !sum && !element) continue;
@@ -115,7 +118,8 @@ sealed partial class Proof
         // These compiler temporaries are normally dead on exit. Do not let
         // later reads assume they still hold their pre-loop values.
         foreach (int t in loop.Temps)
-            st.Locals[t] = FoldValue(f.LocalSlots[t]);
+            if (f.LocalRegion[t] < 0)
+                st.Locals[t] = f.LocalSlots[t].Kind == 'r' ? DeadTemporary() : FoldValue(f.LocalSlots[t]);
         st.Locals[loop.Index] = length;
         st.Pc = loop.Exit;
         add(st);

@@ -123,6 +123,8 @@ sealed partial class Proof
                 if (slot.Kind != 'S' || slot.Type != "array")
                     throw new Unsupported("unsupported argument type");
             }
+            if (!text && ArrayLayout(slot.Elem) != null)
+                throw new Unsupported("replay of record array inputs");
             int size = text ? 2 : slot.ElemBytes;
             BigInteger length = Read(text ? $@"\(str_len {name}\)" : name + "_len");
             if (length > (text ? 32 : 16) / size)

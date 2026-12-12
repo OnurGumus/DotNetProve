@@ -91,7 +91,7 @@ sealed partial class Proof
         st.Stack.Add(_s.FromCond(Quantify(Smt.Const(0, 32), length, st, f, exists, true, (i, range) =>
         {
             Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
-            Val value = LoadScalar(st.Mem, new(region, offset), elem);
+            Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
             return Predicate(d, value, range, st, f);
         })));
         return true;
