@@ -6328,6 +6328,14 @@ sealed class Proof(World world, int nativeWidth)
                 // the other, say), only when both are null.
                 Val ia = ObjectId(a) ?? throw new Unsupported("comparing an object reference with something else");
                 Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
+                // An array and a reference typed otherwise (object, Array,
+                // an interface; one of either, met at a join): the other's
+                // id isn't one of arrays (an input's region, a field's value
+                // free), so whether it is that array isn't modelled.
+                string RefKind(Val v) => WholeArray(v) is not null || v.Obj?.Type is "array" or "array span" ? "array"
+                    : v.Obj is { Type: null } && ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null) ? null : "object";
+                if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && ka != kb && (ka != "object" || kb != "object"))
+                    throw new Unsupported($"comparing an array with a reference of type {DeclaredType(ka == "array" ? b : a) ?? "not known"}");
                 if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
                     throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
                 if (op != "=")

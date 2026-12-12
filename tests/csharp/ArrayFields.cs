@@ -344,3 +344,20 @@ public static class ManyArrays
     [ProveFails("skipped: two array arguments, that may be one array")] static bool ApartMany(int[] a, int[] b, int[] c, int[] d, int[] e, int[] f)
         => Apart(a, b);
 }
+
+public sealed class ObjHolder { public object? O; }
+public sealed class ArrHolder { public Array? A; }
+
+public static class ArraysAsObjects
+{
+    // An object or Array may be an array: not modelled, so not proved.
+    [ProveFails("skipped: comparing an array with a reference")] static bool ObjField5(int[] a, int[] b, int[] c, int[] d, int[] e, ObjHolder h)
+        => h == null || a == null || !(h.O == (object)a && h.O == (object)b);
+    [ProveFails("skipped: comparing an array with a reference")] static bool RefEq5(int[] a, int[] b, int[] c, int[] d, int[] e, ObjHolder h)
+        => h == null || a == null || !(ReferenceEquals(h.O, a) && ReferenceEquals(h.O, b));
+    [ProveFails("skipped: comparing an array with a reference")] static bool Arr5(int[] a, int[] b, int[] c, int[] d, int[] e, ArrHolder h)
+        => h == null || a == null || !(h.A == (Array)a && h.A == (Array)b);
+    [ProveFails("skipped: comparing an array with a reference")] static bool ArrIn1(int[] a, Array o) => a == null || o != (Array)a;
+    [ProveFails("skipped: comparing an array with a reference|returns false")] static bool ObjField4(int[] a, int[] b, int[] c, int[] d, ObjHolder h)
+        => h == null || a == null || !(h.O == (object)a && h.O == (object)b);
+}
