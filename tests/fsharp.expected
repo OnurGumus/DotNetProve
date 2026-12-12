@@ -1,3 +1,21 @@
+ok   mapRoundTrip (nint 64): proved
+ok   persistent (nint 64): proved
+ok   tryFind (nint 64): proved
+ok   emptyMap (nint 64): proved
+ok   setRoundTrip (nint 64): proved
+ok   setEmpty (nint 64): proved
+ok   singleton (nint 64): proved
+ok   missing (nint 64): fails, as it must: looks up a missing key at Collections::missing IL_0008 when k = 0 (0x0)
+ok   overwrite (nint 64): fails, as it must: returns false at Collections::overwrite when k = 0 (0x0)
+ok   setOfList (nint 64): proved
+ok   mapOfList (nint 64): proved
+ok   setLiteral (nint 64): proved
+ok   tryInstance (nint 64): proved
+ok   branchMap (nint 64): proved
+ok   mutableSet (nint 64): proved
+ok   originalMapUnchanged (nint 64): proved
+ok   stringMap (nint 64): proved
+ok   atLeastTwo (nint 64): proved
 ok   singleWidens (nint 64): proved
 ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved

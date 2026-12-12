@@ -8,6 +8,33 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   RoundTrip (nint 64): proved
+ok   Unique (nint 64): proved
+ok   Lookup (nint 64): proved
+ok   TryAdd (nint 64): proved
+ok   Branch (nint 64): proved
+ok   Mutate (nint 64): proved
+ok   Input (nint 64): proved
+ok   ClearSet (nint 64): proved
+ok   Aliased (nint 64): fails, as it must: returns false at CollectionChecks::Aliased when a.Count = 0, k = 0 (0x0) (when b is a)
+ok   StringKey (nint 64): proved
+ok   NullElement (nint 64): proved
+ok   StringValue (nint 64): proved
+ok   NullableSet (nint 64): proved
+ok   NegativeCapacity (nint 64): fails, as it must: negative collection capacity at CollectionChecks::NegativeCapacity IL_0001 when n = -2147483648 (0x80000000)
+ok   NullKey (nint 64): fails, as it must: uses a null dictionary key at CollectionChecks::NullKey IL_0006 when k = null
+ok   Duplicate (nint 64): fails, as it must: adds a duplicate dictionary key at CollectionChecks::Duplicate IL_000f when k = 0 (0x0), other = 0 (0x0)
+ok   Missing (nint 64): fails, as it must: looks up a missing key at CollectionChecks::Missing IL_0006 when key = 0 (0x0)
+ok   UnknownComparer (nint 64): skipped, as it must: a mutable collection input needs [DefaultComparer]
+ok   ExplicitComparer (nint 64): skipped, as it must: a collection constructor with a comparer or source
+ok   FloatKeys (nint 64): skipped, as it must: collection key of type Double
+ok   Kept (nint 64): proved
+ok   Replace (nint 64): proved
+ok   UnexpectedWrite (nint 64): fails, as it must: writes outside Prove.Modifies at CollectionChecks::UnexpectedWrite IL_001c when d.Count = 0, a = 0 items []
+ok   FreshAllowed (nint 64): proved
+ok   NoWrite (nint 64): proved
+ok   ByteKeys (nint 64): proved
+ok   BoolKeys (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)

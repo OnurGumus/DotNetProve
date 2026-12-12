@@ -42,3 +42,7 @@ static class Prove
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void EnsuresPermutation(byte[] a) { }
 }
+
+// The caller supplies a Dictionary or HashSet using the default key comparer.
+[AttributeUsage(AttributeTargets.Parameter)]
+sealed class DefaultComparerAttribute : Attribute;
