@@ -50,6 +50,12 @@ ok   QualifiedEnumAlias (nint 64): skipped, as it must: ambiguous element type S
 ok   EnumFieldAlias (nint 64): skipped, as it must: ambiguous element type UIntPtr
 ok   IsZero (nint 64): skipped, as it must: reading array contents in an object invariant
 ok   ChangedThroughAlias (nint 64): skipped, as it must: reading array contents in an object invariant
+ok   Window (nint 64): proved
+ok   Buffer (nint 64): proved
+ok   WindowWrongLength (nint 64): fails, as it must: returns false at ArrayFactories::WindowWrongLength when array #1 = 99 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   BufferWrongLength (nint 64): fails, as it must: returns false at ArrayFactories::BufferWrongLength when array #1 = 99 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   WindowLength (nint 64): proved (with the contracts of ArrayFactories::Window)
+ok   BufferLength (nint 64): proved (with the contracts of ArrayFactories::Buffer)
 ok   InputsDiffer (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDiffer when xs = 0 items [] (when ys is xs)
 ok   InputsDifferRefEq (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferRefEq when xs = 0 items [] (when ys is xs)
 ok   InputsDifferJoin (nint 64): fails, as it must: returns false at ArrayInputIds::InputsDifferJoin when p = false, xs = 0 items [] (when ys is xs)

@@ -5235,11 +5235,20 @@ sealed partial class Proof(World world, int nativeWidth)
     int _results;
     Val FreshResult(string type, Val[] passed = null)
     {
+        // A result can wrap an array allocated by the caller, directly
+        // or inside another argument. Even an empty write frame permits
+        // allocating a wrapper. Its fields need not have pre-entry ids.
+        void AllowReturnedArrays()
+        {
+            if (passed is not null && _regions.Any(r => r.ArrayOf is not null && !r.PreExisting))
+                _escapedAll = true;
+        }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'r', Type: not null } obj && !type.EndsWith('&') && obj.Type != "array")
         {
             // An object: any the caller can know of, or one it can't (one
             // not seen yet stands for it). Of those the caller made, the
             // ones passed in; one passed in may lead to any it made.
+            AllowReturnedArrays();
             var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject && !_regions[k].PreExisting).ToList();
             if (made.Count > 0)
                 made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
@@ -5256,10 +5265,12 @@ sealed partial class Proof(World world, int nativeWidth)
         // made that they may lead to) are among them.
         if (slot.Type is not null && HoldsObjects(slot.Type))
         {
-            var given = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject).ToList();
+            AllowReturnedArrays();
+            bool Reference(int k) => _regions[k].IsObject || _regions[k].ArrayOf is not null;
+            var given = (passed ?? []).SelectMany(ObjectRegions).Where(Reference).ToList();
             _escaped.UnionWith(given);
             if (given.Any(k => !_regions[k].PreExisting))
-                _escaped.UnionWith(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
+                _escaped.UnionWith(Enumerable.Range(0, _regions.Count).Where(k => Reference(k) && !_regions[k].PreExisting));
         }
         Val v = FreshScalar($"result{_results++}", slot);
         if (Primitive(type) == "Boolean")

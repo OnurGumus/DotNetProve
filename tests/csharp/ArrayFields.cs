@@ -312,6 +312,28 @@ static class ArrayInvariantCalls
     }
 }
 
+static class ArrayFactories
+{
+    static IntWindow Window(int[] xs)
+    {
+        Prove.Modifies(xs, 0, 0);
+        Contract.Ensures(Contract.Result<IntWindow>().Items == xs);
+        return new IntWindow { Items = xs };
+    }
+
+    static IntBuffer Buffer(int[] xs)
+    {
+        Prove.Modifies(xs, 0, 0);
+        Contract.Ensures(Contract.Result<IntBuffer>().Data == xs);
+        return new IntBuffer { Data = xs };
+    }
+
+    [ProveFails("returns false")] static bool WindowWrongLength() => Window(new int[1]).Items.Length == 99;
+    [ProveFails("returns false")] static bool BufferWrongLength() => Buffer(new int[1]).Data.Length == 99;
+    [Prove] static bool WindowLength() => Window(new int[1]).Items.Length == 1;
+    [Prove] static bool BufferLength() => Buffer(new int[1]).Data.Length == 1;
+}
+
 public static class ArrayInputIds
 {
     // Two input arrays may be one, even in a spec that writes nothing.
