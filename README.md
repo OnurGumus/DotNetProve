@@ -70,6 +70,31 @@ ok   enoughMeansDone (nint 64): fails, as it must: returns false at Bank::enough
 ("if `a` can afford `x`, the transfer goes through"), and the counterexample is an `a` holding exactly
 `x`, which the fee on top makes too little. `tests/run.sh` proves the example on every change.
 
+### Proving quicksort in C#
+
+[QuickSort.cs](examples/quicksort/QuickSort.cs) sorts a non-null `byte[]` of any length in place.
+Its public method has two postconditions:
+
+```csharp
+Prove.EnsuresPermutation(a);
+Contract.Ensures(Contract.ForAll(0, a.Length, i => i == 0 || a[i - 1] <= a[i]));
+```
+
+The first says that each byte occurs exactly as often as it did on entry. The second says the
+result is in ascending order. Changing `[1, 1, 2]` into `[1, 2, 2]` would satisfy the second
+and fail the first, as [LostDuplicate](tests/csharp/ForAll.cs) demonstrates.
+
+`Partition` places the original pivot between the two ranges. Each recursive sort carries
+lower and upper bounds so it can prove that its elements stay on the correct side of the pivot.
+Both methods preserve elements outside their range and decrease the range length on every
+recursive call. This proves termination in the model. Deep recursion can still exhaust the
+runtime stack, especially with an already sorted array and a first-element pivot.
+
+```sh
+dotnet build examples/quicksort -c Release
+dotnet prove examples/quicksort/bin/Release/net10.0/QuickSort.dll
+```
+
 ### Write a spec
 
 A spec is a static method marked `[Prove]` that returns `bool`; it must be true for every input.
@@ -277,6 +302,32 @@ public static bool Sorted(int[] a, int from)
 a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
 [`tests/csharp/ForAll.cs`](tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](tests/fsharp/ForAll.fs).
 
+In an `Ensures`, use `Contract.OldValue(a[i])` inside `ForAll` or `Exists` to read the element
+as it was on entry to this call. For example, clearing a suffix can leave the prefix untouched:
+
+```csharp
+public static void ClearFramed(int[] a, int from)
+{
+    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Prove.Decreases((long)a.Length - from);
+    Contract.Ensures(Contract.ForAll(0, from, i => a[i] == Contract.OldValue(a[i])));
+    Contract.Ensures(Contract.ForAll(from, a.Length, i => a[i] == 0));
+    if (from == a.Length) return;
+    a[from] = 0;
+    ClearFramed(a, from + 1);
+}
+```
+
+The recursive call starts **after** the write. Its first postcondition preserves the zero
+at `from`, so the caller can prove the entire suffix is zero. Without that postcondition,
+the recursive call could change the element again.
+
+The index can be an expression, as in `Contract.OldValue(a[hi - 1 - (i - lo)])` in the
+[reversal proof](tests/csharp/ForAll.cs). Keep the operand to array reads, arguments,
+captured values and simple arithmetic. Calls, predicate locals and branches inside the
+operand are skipped as unsupported. A guard outside it, such as
+`i == k || a[i] == Contract.OldValue(a[i])`, works.
+
 How: the lambda's body is run once on a fresh index, and the result is a quantifier over it. Z3 is
 asked first with each quantifier replaced by a Boolean that is held only by its instances at the
 indices in play (every bound, and each quantifier's witness): a weaker question, so its "no
@@ -290,6 +341,18 @@ prover refuses); it must not write memory; it captures arrays and values (not sp
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
 index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
 `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
+#### Permutations of byte arrays (C# and F#)
+
+`Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
+entry. Put it beside the other contracts. For a subrange, also specify that elements outside
+it are unchanged, as in [QuickSort.cs](examples/quicksort/QuickSort.cs).
+
+The prover chooses an arbitrary byte value and tracks its count through writes. A write
+subtracts one if it replaces that value and adds one if it stores that value. The initial
+count can be unknown because only the change matters. At a call the caller can rely on a
+callee's permutation contract. Without it a call that may write the array can lose the
+count information. Other element types are currently unsupported.
 
 #### Nullable annotations
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the tool and the spec projects in tests/ (and the examples in
 # examples/), runs dotnet-prove on each and compares its report with
-# <dir>.expected beside it: tests/<name>.expected, examples/bank.expected
+# <dir>.expected beside it: tests/<name>.expected, examples/<name>.expected
 # (timings left out).
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
@@ -18,8 +18,8 @@ dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo
 status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
-# examples/bank is checked too: the example in the README must keep proving.
-for name in csharp fsharp broken broken-fsharp diagnostics examples/bank; do
+# Both examples in the README must keep proving.
+for name in csharp fsharp broken broken-fsharp diagnostics examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     [ -d "$dir" ] || dir="$root/$name"
     projs=("$dir"/*.?sproj)

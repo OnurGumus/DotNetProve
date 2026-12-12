@@ -961,9 +961,11 @@ sealed class Smt
     // are true whatever the quantifier's value (an instance of a forall
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
+    public readonly List<string> WitnessIndices = new();
     public string QuantifierHints()
     {
-        var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" }).Distinct().ToList();
+        var points = Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
+            .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in Quantifiers)
         {
@@ -1262,6 +1264,9 @@ sealed class Frame
     // without). A pass at a call site, or the one after a return, runs
     // only the contract block, up to BlockEnd.
     public Pass Pass;
+    // Only a predicate directly inside an Ensures (including nested quantifiers).
+    public ImmutableDictionary<int, string> LambdaEntry;
+    public HashSet<int> OldSites;
     public int BlockEnd;
 }
 
@@ -1281,6 +1286,7 @@ sealed class Pass
     // calls, any other text checks them and is what a failure says.
     public string Invariant;
     public Val Result;  // Contract.Result<T>(): the value returned
+    public ImmutableDictionary<int, string> Entry;
     public readonly Dictionary<int, Val> Old = new();
     public bool BlockOnly => CallSite is not null || After;
 }
@@ -1634,7 +1640,8 @@ sealed class Proof(World world, int nativeWidth)
 
     // Runs a method on these arguments, under this path and memory; returns
     // each way it returns.
-    List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass pass = null)
+    List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass pass = null,
+        ImmutableDictionary<int, string> lambdaEntry = null)
     {
         if (_calls.Count > MaxDepth)
             throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
@@ -1652,6 +1659,13 @@ sealed class Proof(World world, int nativeWidth)
         if (body.ExceptionRegions.Length > 0)
             throw new Unsupported("try blocks in " + method.Key);
         var f = new Frame { Method = method, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass };
+        if (pass is { After: false })
+            pass.Entry = mem;
+        if (lambdaEntry is not null)
+        {
+            f.LambdaEntry = lambdaEntry;
+            f.OldSites = LambdaOldSites(m, f.Il);
+        }
         if (pass is { BlockOnly: true })
             f.BlockEnd = Contracts(method).BlockEnd;
         f.LocalSlots = body.LocalSignature.IsNil ? []
@@ -3396,6 +3410,7 @@ sealed class Proof(World world, int nativeWidth)
 
     // ---------------------------------------------------------- contracts
 
+    const string Permutation = "Prove::EnsuresPermutation(Byte[])Void";
     const string ContractType = "System.Diagnostics.Contracts.Contract::";
 
     // Whether a method states a contract (calls Contract.Requires, Ensures
@@ -3418,8 +3433,9 @@ sealed class Proof(World world, int nativeWidth)
         return _contracts[method] = result;
     }
 
-    // Whether the method itself calls Contract.Requires, Ensures or
-    // EndContractBlock, and where that block ends: after the last of them or
+    // Whether the method itself calls Contract.Requires, Ensures,
+    // EndContractBlock or Prove.EnsuresPermutation, and where that block
+    // ends: after the last of them or
     // of Prove.Decreases (which is part of the block, but alone is no
     // contract: a method with only it is run inline, where it says nothing).
     (bool Has, int BlockEnd) StatedContract(MethodRef method)
@@ -3432,7 +3448,7 @@ sealed class Proof(World world, int nativeWidth)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             foreach (var (key, end) in Calls(m, il))
-                if (key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
+                if (key == Permutation || key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
                     (has, blockEnd) = (true, end);
                 else if (key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
@@ -4258,6 +4274,13 @@ sealed class Proof(World world, int nativeWidth)
                     pushes = code == ILOpCode.Newobj || callee.Sig.ReturnType != "Void" ? 1 : 0;
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
+                    else if (callee.Key == Permutation)
+                    {
+                        contract = "Ensures";
+                        // Start before the first instruction of the method under proof.
+                        if (method == _self)
+                            _countedByte ??= _s.Fresh("countedByte", 8);
+                    }
                     // Prove.Assume is an Assume: on the way in only.
                     else if (callee.Key.StartsWith("Prove::Assume(", StringComparison.Ordinal))
                         contract = "Assume";
@@ -5005,6 +5028,65 @@ sealed class Proof(World world, int nativeWidth)
     // "Type::field" -> "Type".
     static string FieldOwner(string field) => field[..field.LastIndexOf("::", StringComparison.Ordinal)];
 
+    // A predicate runs only after the body, when we have its symbolic index.
+    // Mark the array loads feeding each OldValue so they use the immutable
+    // memory at this particular call's entry. Keep the ordinary bounds checks
+    // and the predicate's path (including short-circuit guards). Accept only a
+    // self-contained stack expression: a local, call or branch could supply
+    // a value already computed from the post-state.
+    HashSet<int> LambdaOldSites(Module m, BlobReader il)
+    {
+        var targets = BranchTargets(il);
+        var sites = new HashSet<int>();
+        var expr = new List<(int Pc, ILOpCode Code)>();
+        bool changedArg = false;
+        while (il.RemainingBytes > 0)
+        {
+            int pc = il.Offset;
+            if (targets.Contains(pc))
+                expr.Clear();
+            int op = il.ReadByte();
+            if (op == 0xFE)
+                op = 0xFE00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            var operand = il;
+            if (code == ILOpCode.Switch)
+            {
+                int n = il.ReadInt32();
+                il.Offset += 4 * n;
+            }
+            else
+                il.Offset += OperandSize(code);
+            if (code is ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+                changedArg = true;
+            if (code == ILOpCode.Call && CalleeName(m, MetadataTokens.EntityHandle(operand.ReadInt32())) == ContractType + "OldValue")
+            {
+                int need = 1;
+                for (int j = expr.Count - 1; j >= 0 && need > 0; j--)
+                {
+                    var (at, instruction) = expr[j];
+                    var (pops, pushes) = StackEffect(instruction);
+                    need += pops - pushes;
+                    sites.Add(at);
+                }
+                if (need != 0)
+                    throw new Unsupported("a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays");
+                sites.Add(pc);
+            }
+            if (code is ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
+                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8
+                or ILOpCode.Ldlen or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
+                or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.Conv_i4 or ILOpCode.Conv_i8
+                || code == ILOpCode.Ldfld && ClosureModelled(FieldOwner(FieldName(m, operand.ReadInt32()))))
+                expr.Add((pc, code));
+            else
+                expr.Clear();
+        }
+        if (changedArg && sites.Count > 0)
+            throw new Unsupported("a quantified Contract.OldValue in a predicate with writable arguments");
+        return sites;
+    }
+
     // Contract.ForAll(lo, hi, i => p(i)): the lambda's body is run once, on a
     // fresh index q, giving p(q) as definitions that mention q. Those (and
     // only those) are written again as functions of q, so the result is a
@@ -5046,9 +5128,10 @@ sealed class Proof(World world, int nativeWidth)
         if (_forAllDepth == 0)
             (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
         _forAllDepth++;
+        var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
-        try { rets = Run(d.Fn, args, [], range, st.Mem); }
+        try { rets = Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry); }
         finally { _lambdaResult.Pop(); _forAllDepth--; _s.JoinStrings = joins; }
         for (int k = checksBefore; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(st.Path, _obligations[k].Path) };
@@ -5091,7 +5174,8 @@ sealed class Proof(World world, int nativeWidth)
     // variable, so a nested one's don't clash); returns expr so
     // rewritten.
     static readonly System.Text.RegularExpressions.Regex SmtToken = new(@"[A-Za-z_][A-Za-z0-9_.!$]*");
-    static string OverIndex(string defs, string q, string expr, out string extra)
+    readonly HashSet<string> _predicateIndices = new();
+    string OverIndex(string defs, string q, string expr, out string extra)
     {
         var deps = new Dictionary<string, bool>();  // name -> takes parameters
         var sb = new StringBuilder();
@@ -5137,6 +5221,11 @@ sealed class Proof(World world, int nativeWidth)
             string rest = Rewrite(line[(p1 + 1)..]);
             sb.Append($"(define-fun {name}_{q} (({q} (_ BitVec 32)){(parms.Length > 0 ? " " + parms : "")}){rest}\n");
             deps[name] = parms.Length > 0;
+            // At a witness w for a predicate reading a[i-1] and a[i], the
+            // frame and value bounds also matter at w-1. Instantiate them
+            // at the actual index expressions, using the functions above.
+            if (parms.Length == 0 && _predicateIndices.Contains(name))
+                _s.WitnessIndices.Add($"({name}_{q} w_{q})");
         }
         extra = sb.ToString();
         return Rewrite(expr);
@@ -5233,6 +5322,9 @@ sealed class Proof(World world, int nativeWidth)
                 return true;
             case "OldValue":
             {
+                // In a predicate, the operand itself read the entry memory at q.
+                if (f.OldSites?.Contains(pc) == true)
+                    return true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.OldValue outside a contract block");
                 if (!pass.After)
                     pass.Old[pc] = stack[^1];
@@ -5396,10 +5488,15 @@ sealed class Proof(World world, int nativeWidth)
         {
             string fa = a.TryGetValue(region, out string x) ? x : Initial(region);
             string fb = b.TryGetValue(region, out string y) ? y : Initial(region);
-            if (fa != fb)
-                r = r.SetItem(region, c.K is bool k ? (k ? fa : fb) : _s.MemFn($"(ite {c.Smt} ({fa} a) ({fb} a))"));
+            if (fa != fb && c.K is null)
+            {
+                string merged = _s.MemFn($"(ite {c.Smt} ({fa} a) ({fb} a))");
+                if (_countedByte is not null)
+                    _counts[(region, merged)] = _s.Ite(c, ByteCount(region, fa), ByteCount(region, fb));
+                r = r.SetItem(region, merged);
+            }
             else
-                r = r.SetItem(region, fa);
+                r = r.SetItem(region, c.K == false ? fb : fa);
         }
         return r;
     }
@@ -5422,17 +5519,42 @@ sealed class Proof(World world, int nativeWidth)
         return _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", 8 * bytes);
     }
 
+    // Multiplicity of one arbitrary byte, invisible to the program. Equality
+    // before and after for every choice proves preservation of all duplicates.
+    // An input or havoc has an unconstrained count. Stores update it exactly,
+    // and a proved callee's postcondition can equate two versions. Counts fit
+    // in 32 bits since the array length is a nonnegative Int32.
+    Val _countedByte;
+    readonly Dictionary<(int Region, string Memory), Val> _counts = new();
+    Val ByteCount(int region, string memory)
+    {
+        if (!_counts.TryGetValue((region, memory), out Val count))
+            _counts[(region, memory)] = count = _s.Fresh($"byteCount{_counts.Count}", 32);
+        return count;
+    }
+
     ImmutableDictionary<int, string> StoreMem(ImmutableDictionary<int, string> mem, int region, Val offset, Val v, int bytes)
     {
         string prev = mem.TryGetValue(region, out string m) ? m : Initial(region);
         string body = $"({prev} a)";
+        Val count = _countedByte is null ? null : ByteCount(region, prev);
         Val bits = _s.Resize(v, Math.Max(v.Width, 8 * bytes), false);
         for (int i = 0; i < bytes; i++)
         {
             Val b = _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8);
-            body = $"(ite (= a {_s.Binary("bvadd", offset, Smt.Const((ulong)i, 64)).Smt}) {b.Smt} {body})";
+            string at = _s.Binary("bvadd", offset, Smt.Const((ulong)i, 64)).Smt;
+            body = $"(ite (= a {at}) {b.Smt} {body})";
+            if (count is not null)
+            {
+                string Hit(string x) => $"(ite (= {_countedByte.Smt} {x}) #x00000001 #x00000000)";
+                string removed = Hit($"({prev} {at})");
+                count = _s.Name($"(bvadd (bvsub {count.Smt} {removed}) {Hit(b.Smt)})", 32);
+            }
         }
-        return mem.SetItem(region, _s.MemFn(body));
+        string next = _s.MemFn(body);
+        if (count is not null)
+            _counts[(region, next)] = count;
+        return mem.SetItem(region, next);
     }
 
     // A load through a ref, checked; the value as the slot keeps it.
@@ -5484,7 +5606,8 @@ sealed class Proof(World world, int nativeWidth)
             throw new Unsupported("reading something not a number through a ref");
         OneField(at, bytes, StructOf(slot));
         Oblige(st, InBounds(at, bytes), "reads outside its memory", f.Method, pc);
-        Val raw = LoadMem(st.Mem, at, bytes);
+        var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
+        Val raw = LoadMem(memory, at, bytes);
         return _s.Resize(raw, slot.StackWidth, slot.Signed);
     }
 
@@ -6343,6 +6466,8 @@ sealed class Proof(World world, int nativeWidth)
             if (!NotNull(array, $"{does} an element"))
                 return null;
             SpanV a = array.Span ?? throw new Unsupported($"an element of something not an array");
+            if (_forAllDepth == 1 && index.Width == 32)
+                _predicateIndices.Add(index.Smt);
             Val i = _s.Resize(index, 64, true);
             Oblige(st, _s.Compare("bvult", i, _s.Resize(a.Length, 64, false)), $"{does} an array out of range", method, pc);
             return new(a.Mem, _s.Binary("bvadd", a.Start, _s.Binary("bvmul", i, Smt.Const((ulong)a.ElemBytes, 64))));
@@ -7259,6 +7384,24 @@ sealed class Proof(World world, int nativeWidth)
             AssumeIn(st, _s.NonZero(Pop()), f, "");
             return true;
         }
+        if (key == Permutation)
+        {
+            Val array = Pop();
+            if (f.Pass is not { After: true } pass)
+                throw new Unsupported("Prove.EnsuresPermutation outside a postcondition");
+            // A caller with no permutation goal needs no count assumptions.
+            if (_countedByte is null && pass.CallSite is not null)
+                return true;
+            if (_countedByte is null || array.Span is not { ElemBytes: 1 } a || a.Start.K != 0
+                || !pass.Entry.TryGetValue(a.Mem, out string before) || !st.Mem.TryGetValue(a.Mem, out string after))
+                throw new Unsupported("Prove.EnsuresPermutation needs a byte array present on entry");
+            Cond same = _s.And(_s.Not(Smt.NullOf(array)), _s.Compare("=", ByteCount(a.Mem, before), ByteCount(a.Mem, after)));
+            if (pass.CallSite is not null)
+                st.Path = _s.And(st.Path, same);
+            else
+                _obligations.Add(new(st.Path, same, "breaks Prove.EnsuresPermutation", pass.Where, method, pc));
+            return true;
+        }
         if (key == "Prove::Decreases(Int64)Void")
         {
             Decreases(Pop(), st, f, pc);
@@ -7749,12 +7892,18 @@ sealed class Proof(World world, int nativeWidth)
         // Quantifiers (Contract.ForAll) are first each a Boolean of their
         // own, held only by their instances and witness (QuantifierHints):
         // a weaker formula, so its unsat is the real one's, and bit-blasting
-        // decides it. A question that comes back otherwise is asked again
+        // can decide it. A question that comes back otherwise is asked again
         // with the real quantifiers, which Z3's own solver takes.
+        // A large set of instances is shared by every obligation. Let Z3
+        // reuse it across push/pop instead of bit-blasting it from scratch
+        // at every check. The second round still uses the real quantifiers.
         string hints = _s.QuantifierHints();
+        // The crossover is a performance heuristic. Small proofs such as
+        // Sorted are much faster with the original bit-vector tactic.
+        string check = _s.Quantifiers.Count >= 10 ? "(check-sat)" : _s.CheckSat;
         string failure = null;
         var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
-            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), _s.CheckSat, seconds, inputs, out failure);
+            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
         if (failure is not null)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
