@@ -26,3 +26,7 @@ type Prove =
     // to itself makes smaller, and never below 0, so the recursion ends.
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Decreases(measure: int64) = ()
+
+    // A postcondition: every byte occurs as often as on entry.
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EnsuresPermutation(a: byte[]) = ()

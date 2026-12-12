@@ -31,4 +31,8 @@ static class Prove
     // In a recursive method's contract block: a measure that each call to
     // itself makes smaller, and never below 0, so the recursion ends.
     public static void Decreases(long measure) { }
+
+    // A postcondition: every byte occurs as often as on entry.
+    [System.Diagnostics.Conditional("CONTRACTS_FULL")]
+    public static void EnsuresPermutation(byte[] a) { }
 }

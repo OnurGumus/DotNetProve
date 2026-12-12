@@ -19,11 +19,27 @@ ok   Bad (nint 64): fails, as it must: breaks the Requires of ForAllBasics::Firs
 ok   NotAll (nint 64): fails, as it must: breaks its Ensures (IL_004e) at ForAllBasics::NotAll when a = 3 items [01 01 01 01 00 01 08 01 40 01 08 02]
 ok   Clear (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   ClearFirst (nint 64): fails, as it must: breaks its Ensures (IL_005a) at ForAllRecursion::ClearFirst when from = 33554430 (0x1FFFFFE), a = 33554431 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   ClearFramed (nint 64): proved (with the contracts of ForAllRecursion::ClearFramed)
 ok   AllNonNeg (nint 64): proved (with the contracts of ForAllRecursion::AllNonNeg)
 ok   ClearAll (nint 64): proved (with the contracts of ForAllRecursion::Clear)
 ok   Min (nint 64): proved
 ok   MinWrong (nint 64): fails, as it must: breaks its Ensures (IL_0061) at ForAllSorted::MinWrong when a = 4 items [00 00 00 80 01 00 00 00 40 40 20 00 00 00 00 60]
 ok   Sorted (nint 64): proved (with the contracts of ForAllSorted::Sorted)
+ok   Swap (nint 64): proved
+ok   SwapTwice (nint 64): proved (with the contracts of QuantifiedOld::Swap)
+ok   Flip (nint 64): proved
+ok   WrongFrame (nint 64): fails, as it must: breaks its Ensures (IL_0042) at QuantifiedOld::WrongFrame when a = 2 items [00 00 00 00 01 00 00 10]
+ok   BadOldIndex (nint 64): fails, as it must: reads an array out of range at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
+       reads outside its memory at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
+ok   BranchInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   OldIndex (nint 64): proved
+ok   SwapPair (nint 64): proved
+ok   SetLast (nint 64): proved
+ok   Reverse (nint 64): proved (with the contracts of ReverseArray::Reverse)
+ok   LostDuplicate (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::LostDuplicate when a = 3 items [01 01 02]
+ok   CompareSwap (nint 64): proved
+ok   LostBeforeCall (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::LostBeforeCall when a = 2 items [00 01]
+ok   ConditionalLoss (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at Permutations::ConditionalLoss when overwrite = true, a = 1 items [01]
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
