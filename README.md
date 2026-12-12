@@ -339,8 +339,73 @@ As in .NET, a range given backwards (`ForAll(1, 0, ...)`) throws, and is reporte
 lambda must capture something (one that captures nothing is cached in a static field, which the
 prover refuses); it must not write memory; it captures arrays and values (not spans, which C#
 can't capture: copy the span's facts into a `Requires` over an array, or use `Prove.UpTo`); the
-index is an `int`. A loop is still unrolled: to prove one for every length, write it as recursion.
-`ForAll<T>(IEnumerable<T>, ...)` isn't read.
+index is an `int`. `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+
+#### Loop invariants and termination (C# and F#)
+
+Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a
+`while` or `for` body in C# or F#. This loop clears every element for any
+array length. The prover uses induction to check it.
+
+```csharp
+public static void ClearLoop(int[] a)
+{
+    Contract.Requires(a != null);
+    Contract.Ensures(Contract.ForAll(0, a.Length, k => a[k] == 0));
+    for (int i = 0; i < a.Length; i++)
+    {
+        Prove.Invariant(0 <= i && i <= a.Length);
+        Prove.Invariant(Contract.ForAll(0, i, k => a[k] == 0));
+        Prove.Decreases((long)a.Length - i);
+        a[i] = 0;
+    }
+}
+```
+
+Here the invariants describe the state **before the condition is tested**, even for an
+empty array. The first one includes `i == a.Length` because that is how the loop
+exits. The second says the prefix already visited is zero.
+
+F# also supports inclusive integer ranges with `to` and `downto`. This example
+counts the iterations, including the case where `n` is zero.
+
+```fsharp
+[<Prove>]
+let countDown (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable total = 0
+    for i = n downto 1 do
+        Prove.Invariant(1 <= i && i <= n && total = n - i)
+        Prove.Decreases(int64 i)
+        total <- total + 1
+    total = n
+```
+
+When F# emits a separate empty-range check and a final equality test, the
+invariants apply at each body entry. An empty range skips the body. The last
+iteration can exit even if the index wraps at an integer limit. Optimized
+ranges such as `for i in 0 .. a.Length - 1 do` can instead use the same
+pre-test form as the C# example, so include the exit index in the invariant.
+
+The prover checks the invariants on entry, then considers an arbitrary loop
+head satisfying them. When the condition holds, the signed 64-bit measure
+must be nonnegative. Every path back to the test, including `continue`, must
+preserve the invariants and strictly decrease the measure. A false condition,
+`break` or `return` carries its own facts to the code that follows.
+
+Assigned numeric locals and arguments get fresh values. If the method can
+write memory, the prover conservatively forgets writable memory at the loop
+head. State any facts you need to keep as invariants. A failure marked
+`under invariant` can describe an unreachable state allowed by a weak invariant.
+Compare `WeakInvariant` and `Lockstep` in [C#](tests/csharp/Loops.cs). The
+[F# tests](tests/fsharp/Loops.fs) include the same array proof with a mutable index.
+
+Use Release builds. This version recognizes simple loops with the tests
+described above, including sequential loops. It skips unsupported shapes such as
+nested annotated loops, switches in the same method, and assignments to
+captured variables. Keep conditions and annotations read-only. Like the other
+`Prove` markers, their arguments can still be evaluated at runtime. Unannotated
+loops keep their existing unrolling limit.
 
 #### Permutations of byte arrays (C# and F#)
 
@@ -529,7 +594,7 @@ the assemblies read. Exit code 0 if every spec holds, 1 if any fails or is skipp
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
 whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
-closed class hierarchies (C# 15's `closed class` too), and loops with a bound.
+closed class hierarchies (C# 15's `closed class` too), bounded loops and loops proved by induction.
 
 Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
 cases) defined in another assembly that is read is taken on trust: the factories and constructors there

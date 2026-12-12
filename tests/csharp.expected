@@ -45,6 +45,26 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   CountTo (nint 64): proved
+ok   ClearLoop (nint 64): proved
+ok   Down (nint 64): proved
+ok   BadInitial (nint 64): fails, as it must: loop invariant fails on entry at LoopChecks::BadInitial IL_0011 when n = 0 (0x0)
+ok   BadStep (nint 64): fails, as it must: loop invariant is not preserved at LoopChecks::BadStep IL_0011 when n = 1 (0x1), loop IL_0024 local 0 = 0 (under invariant)
+ok   Stuck (nint 64): fails, as it must: loop measure does not decrease at LoopChecks::Stuck IL_0019 when n = 1 (0x1), loop IL_0027 arg 0 = 1 (under invariant)
+ok   Negative (nint 64): fails, as it must: negative loop measure at LoopChecks::Negative IL_0023 when n = 1073741824 (0x40000000), loop IL_002d arg 0 = 1073741824 (under invariant)
+ok   MissingMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   TwoLoops (nint 64): proved
+ok   EarlyExit (nint 64): fails, as it must: returns false at LoopExits::EarlyExit when n = 2 (0x2), loop IL_0032 local 0 = 1 (under invariant)
+ok   WeakInvariant (nint 64): fails, as it must: returns false at LoopExits::WeakInvariant when n = 5 (0x5), loop IL_0034 local 1 = -6 (under invariant), loop IL_0034 local 0 = 5 (under invariant)
+ok   WrongArray (nint 64): fails, as it must: loop invariant is not preserved at LoopExits::WrongArray IL_006c when loop IL_008f local 1 = 0 (under invariant), a = 1 items [00 00 00 00]
+ok   WriteInInvariant (nint 64): skipped, as it must: loop annotations must come first and be read-only (Starg_s at IL_0006)
+ok   Lockstep (nint 64): proved
+ok   CountCaller (nint 64): proved (with the contracts of Loops::CountTo)
+ok   EarlyReturn (nint 64): fails, as it must: returns false at LoopInduction::EarlyReturn when n = 2 (0x2), loop IL_0034 local 0 = 1 (under invariant)
+ok   ForgetWrites (nint 64): fails, as it must: returns false at LoopInduction::ForgetWrites when loop IL_0044 local 0 = 1 (under invariant), a = 1 items [00 00 00 00]
+ok   ConditionalInvariant (nint 64): skipped, as it must: a branch across loop annotations
+ok   InclusiveEnd (nint 64): fails, as it must: loop invariant is not preserved at LoopBounds::InclusiveEnd IL_0017 when n = 2147483647 (0x7FFFFFFF), loop IL_002d local 0 = 2147483647 (under invariant)
+ok   GuardWrites (nint 64): skipped, as it must: a loop condition must be read-only (Stloc_0 at IL_0043)
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

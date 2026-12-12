@@ -28,8 +28,10 @@ static class Prove
     // A bound on a span's length, which a loop over it needs to unroll.
     public static void UpTo(int length, int bound) { }
 
-    // In a recursive method's contract block: a measure that each call to
-    // itself makes smaller, and never below 0, so the recursion ends.
+    // At the start of a while or for body, followed by Decreases.
+    public static void Invariant(bool condition) { }
+
+    // A decreasing measure for a recursive method or an annotated loop.
     public static void Decreases(long measure) { }
 
     // A postcondition: every byte occurs as often as on entry.

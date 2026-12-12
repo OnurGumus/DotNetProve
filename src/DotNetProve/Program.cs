@@ -32,13 +32,14 @@
 // proved for each native int width in PROVE_WIDTHS (check.sh sets them per
 // zerocore build).
 //
-// Loops unroll, up to Limit visits of each instruction in the whole spec
+// Loops with Prove.Invariant and Prove.Decreases use induction (Loops.cs).
+// Other loops unroll, up to Limit visits of each instruction in the whole spec
 // (nested loops count together): a loop with a constant bound within that
 // runs exactly; one that runs on past it is reported unless Z3 proves it
 // can't.
 //
 // Spans: a span argument of a spec is any length and any contents, in
-// memory of its own: two span arguments never overlap. A loop over a span
+// memory of its own: two span arguments never overlap. An unannotated loop over a span
 // unrolls, so a spec that has one bounds the length with Prove.UpTo, and its
 // result says "proved for spans up to N items": nothing longer is proved.
 // A span's own members (indexer, Slice, Length), MemoryMarshal.GetReference
@@ -1297,7 +1298,7 @@ sealed record Return(Cond Path, Val Value, ImmutableDictionary<int, string> Mem)
 // whole), for its source line.
 sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc);
 
-sealed class Proof(World world, int nativeWidth)
+sealed partial class Proof(World world, int nativeWidth)
 {
     const int Limit = 160;
     const int MaxDepth = 40;
@@ -1695,6 +1696,7 @@ sealed class Proof(World world, int nativeWidth)
                 mem = StoreMem(mem, region, Smt.Const(0, 64), args[index], slot.Bits / 8);
         }
 
+        var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
         _calls.Push(method.Key);
         var rets = new List<Return>();
         var pending = new SortedDictionary<int, List<State>>();
@@ -1763,7 +1765,10 @@ sealed class Proof(World world, int nativeWidth)
                 Add(st);
                 return;
             }
-            Step(m, f, st, Add, rets);
+            if (loops is not null && loops.TryGetValue(pc, out var loop))
+                ProveLoop(f, loop, st, Add, rets);
+            else
+                Step(m, f, st, Add, rets);
         }
     }
 
@@ -3447,11 +3452,17 @@ sealed class Proof(World world, int nativeWidth)
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            bool inBody = false;
             foreach (var (key, end) in Calls(m, il))
-                if (key == Permutation || key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
+                if (key == LoopInvariant)
+                {
+                    _loopMethods.Add(method);
+                    inBody = true;
+                }
+                else if (key == Permutation || key is not null && key.StartsWith(ContractType, StringComparison.Ordinal)
                     && Short(key)[ContractType.Length..] is "Requires" or "Ensures" or "EndContractBlock")
                     (has, blockEnd) = (true, end);
-                else if (key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
+                else if (!inBody && key is not null && key.StartsWith("Prove::Decreases(", StringComparison.Ordinal))
                     blockEnd = end;
         }
         return (has, blockEnd);
@@ -7402,6 +7413,8 @@ sealed class Proof(World world, int nativeWidth)
                 _obligations.Add(new(st.Path, same, "breaks Prove.EnsuresPermutation", pass.Where, method, pc));
             return true;
         }
+        if (key == LoopInvariant)
+            throw new Unsupported("Prove.Invariant outside a supported loop header");
         if (key == "Prove::Decreases(Int64)Void")
         {
             Decreases(Pop(), st, f, pc);
@@ -7881,7 +7894,10 @@ sealed class Proof(World world, int nativeWidth)
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 300;
         // Span arguments: their length and first bytes.
-        string inputs = string.Join(" ", _inputs.Select(i => i.Name).Concat(_spanInputs.SelectMany(sp =>
+        string inputs = string.Join(" ", _inputs.Select(i => i.Name)
+            .Concat(_loopValues.Select(i => i.Name))
+            .Concat(_loopValues.Where(i => i.Path.K is null).Select(i => i.Path.Smt).Distinct())
+            .Concat(_spanInputs.SelectMany(sp =>
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
@@ -7938,7 +7954,7 @@ sealed class Proof(World world, int nativeWidth)
             if (answer == "sat")
             {
                 sat = true;
-                problems.Add($"{o.What} at {o.Where}" + (Describe(model) is { Length: > 0 } shown ? $" when {shown}" : ""));
+                problems.Add($"{o.What} at {o.Where}" + (Describe(model, index) is { Length: > 0 } shown ? $" when {shown}" : ""));
             }
             else
                 problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
@@ -8092,7 +8108,7 @@ sealed class Proof(World world, int nativeWidth)
         return v;
     }
 
-    string Describe(string model)
+    string Describe(string model, int obligation)
     {
         _mentioned.Clear();
         _stringNumbers.Clear();
@@ -8122,6 +8138,15 @@ sealed class Proof(World world, int nativeWidth)
             if (Literal(lit) is not BigInteger k) { parts.Add($"{InputName(name)} = {lit}"); continue; }
             string shown = slot.Type is null ? $"{(slot.Signed ? Smt.Sx((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
             parts.Add($"{InputName(name)} = {shown}");
+        }
+        // A model after induction can describe an unreachable loop head
+        // allowed by a weak invariant. Distinguish it from concrete inputs.
+        foreach (var (from, path, name, slot, label) in _loopValues)
+        {
+            if (obligation < from || model.Contains($"({path.Smt} false)")) continue;
+            var match = System.Text.RegularExpressions.Regex.Match(model, $@"\({name} (#x[0-9a-f]+|#b[01]+)\)");
+            if (match.Success && Literal(match.Groups[1].Value) is BigInteger k)
+                parts.Add($"{label} = {Shown(k, slot)} (under invariant)");
         }
         foreach (var (name, layout) in _objectInputs)
         {
