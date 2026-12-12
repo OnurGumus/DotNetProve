@@ -248,6 +248,9 @@ ok   SelfJoin (nint 64): proved
 ok   OtherCtorKept (nint 64): proved
 ok   EmptySubstring (nint 64): proved
 ok   LongLiteralOrNull (nint 64): proved
+ok   NullJoinStore (nint 64): fails, as it must: returns false at StringReview16::NullJoinStore when b = { Note = null }, s = "" (0 chars)
+ok   StoredMadeSame (nint 64): proved
+ok   StoredMadeSubstring (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

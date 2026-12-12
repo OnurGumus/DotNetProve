@@ -317,3 +317,34 @@ public static class StringReview15
         return s is null || s[280] == 'q';
     }
 }
+
+public static class StringReview16
+{
+    // A made string met with null at a join, stored: its facts don't hold
+    // where it is null (an empty s would make its length -1).
+    [ProveFails("returns false")] static bool NullJoinStore(NoteBox b, string s)
+    {
+        string? t = null;
+        int n = 0;
+        if (s.Length > 0) { t = s.Substring(1); b.Note = t; n = b.Note.Length; }
+        b.Note = t;
+        return s.Length > 0;
+    }
+    // A made string stored is the one read back, by reference too.
+    [Prove] static bool StoredMadeSame(NoteBox x, string s)
+    {
+        Prove.Assume(s.Length < 1000);
+        string t = s + "!";
+        x.Note = t;
+        return (object)t == (object)x.Note!;
+    }
+    // Substring(0) of a stored made string: that string.
+    [Prove] static bool StoredMadeSubstring(NoteBox x, NoteBox y, string s)
+    {
+        Prove.Assume(s.Length < 1000);
+        string t = s + "!";
+        x.Note = t;
+        y.Note = t.Substring(0);
+        return (object)x.Note == (object)y.Note;
+    }
+}

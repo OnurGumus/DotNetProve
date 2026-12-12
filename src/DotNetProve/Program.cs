@@ -1929,9 +1929,15 @@ sealed class Proof(World world, int nativeWidth)
             // A replay narrowed on a string's throw: some return must be
             // possible, or the facts below would say no object exists.
             // (One that can't, always throws: it makes no object, the others'
-            // facts still hold.)
-            if (_replayNarrowed != narrowed && !Feasible(rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path)), strict: true))
-                continue;
+            // facts still hold. No answer: none is said, of any constructor.)
+            if (_replayNarrowed != narrowed)
+            {
+                string answer = Answer(rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path)));
+                if (answer == "unsat")
+                    continue;
+                if (answer != "sat")
+                    return;
+            }
             foreach (var ret in rets)
             {
                 var same = new List<string> { ret.Path.Smt };
@@ -2786,6 +2792,10 @@ sealed class Proof(World world, int nativeWidth)
         Val Or0(Val own) => v.Null is { K: not false } n ? _s.Ite(n, Smt.Const(0, 32), own) : own;
         if (sp.Id is not null)
             return Or0(sp.Id);
+        // A made string stored already: the id it got (its facts said on
+        // each path that stores it, StringIdToStore).
+        if (_madeIds.TryGetValue(sp, out var made))
+            return Or0(made.Id);
         if (!_texts.TryGetValue(sp.Mem, out string text) || sp.Start.K != 0 || sp.Length.K != (ulong)text.Length)
             return null;
         if (_literalIds.TryGetValue(text, out Val id))
@@ -2811,7 +2821,8 @@ sealed class Proof(World world, int nativeWidth)
     readonly Dictionary<SpanV, (Val Id, string Facts)> _madeIds = new(ReferenceEqualityComparer.Instance);
     Val StringIdToStore(Val v, Cond path)
     {
-        if (StringIdOf(v) is { } known)
+        // (One made and stored before: its facts said on this path too.)
+        if ((v.Span is not { } maybeMade || !_madeIds.ContainsKey(maybeMade)) && StringIdOf(v) is { } known)
             return known;
         if (v.Span is not { ElemBytes: 2 } sp || !_stringMem.Contains(sp.Mem))
             throw new Unsupported(v.Smt == "mixed" ? "a string field set to one of two strings" : "a string field set to something not a string");
@@ -2826,8 +2837,11 @@ sealed class Proof(World world, int nativeWidth)
                     facts.Append($" (= (str_byte {id.Smt} (_ bv{k} 64)) {LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1).Smt})");
             _madeIds[sp] = made = (id, facts.ToString());
         }
-        _s.Defs.Append($"(assert (=> {path.Smt} (and {made.Facts})))\n");
+        // (Not where it is null: a made string met with null at a join
+        // keeps its span, whose memory says nothing there.)
         Cond isNull = Smt.NullOf(v);
+        string where = isNull.K == false ? path.Smt : $"(and {path.Smt} (not {isNull.Smt}))";
+        _s.Defs.Append($"(assert (=> {where} (and {made.Facts})))\n");
         return isNull.K == false ? made.Id : _s.Ite(isNull, Smt.Const(0, 32), made.Id);
     }
 
@@ -5479,11 +5493,14 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // Is the path still possible? Asked of Z3 while a loop unrolls.
-    // strict: true only when Z3 answers sat (no answer counts as no).
-    bool Feasible(Cond path, bool strict = false)
+    bool Feasible(Cond path) => Answer(path) != "unsat";
+
+    // Z3's answer for a path: sat, unsat, or anything else (unknown, a
+    // timeout, no z3) for no answer.
+    string Answer(Cond path)
     {
         if (path.K is bool k)
-            return k;
+            return k ? "sat" : "unsat";
         // A minute at most: no answer only keeps the path.
         int seconds = Math.Min(60, int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 60);
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
@@ -5496,12 +5513,12 @@ sealed class Proof(World world, int nativeWidth)
             string answer = p.StandardOutput.ReadToEnd().Trim();
             p.WaitForExit();
             _ = errors.Result;
-            return strict ? answer == "sat" : answer != "unsat";
+            return answer;
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
         {
             // No answer: the path stays, and the loop limit still ends it.
-            return !strict;
+            return "no answer";
         }
         finally
         {
