@@ -66,8 +66,11 @@ sealed partial class Proof
                 && c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
                 && (x.Code == ILOpCode.Newobj || !c.HasThis);
         }
-        return x.Code.IsBranch() ? x.Target > x.Pc :
-            x.Code is >= ILOpCode.Add_ovf and <= ILOpCode.Sub_ovf_un || x.Code != ILOpCode.Ldftn && PureAnnotation(m, x);
+        if (x.Code.IsBranch()) return x.Target > x.Pc;
+        return x.Code is ILOpCode.Add_ovf or ILOpCode.Add_ovf_un
+            or ILOpCode.Mul_ovf or ILOpCode.Mul_ovf_un
+            or ILOpCode.Sub_ovf or ILOpCode.Sub_ovf_un
+            || x.Code != ILOpCode.Ldftn && PureAnnotation(m, x);
     }
 
     readonly List<string> _sumTotals = new();
@@ -92,11 +95,11 @@ sealed partial class Proof
         for (int k = 0; k < exact; k++)
         {
             Cond present = Has(k);
+            if (present.K == false) break;
             State line = st.Fork(pc, _s.And(st.Path, present));
-            // Only prune a line known to be absent. Spending the full
-            // solver timeout trying to find a decimal input here can cost
-            // more than checking the proof itself.
-            if (Answer(line.Path, limitMs: 150) == "unsat") break;
+            // A constant length already decides membership. For symbolic
+            // lengths only prune lines the solver proves absent.
+            if (present.K is null && Answer(line.Path, limitMs: 150) == "unsat") break;
             Val value = item(Smt.Const((ulong)k, 32), line.Path);
             Val next = k == 0 && startsAtZero ? value : total.Number == NumberKind.Decimal
                 ? DecimalRound($"(+ {total} {value})", "1", line, f, pc)

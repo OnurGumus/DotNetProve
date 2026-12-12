@@ -11,7 +11,7 @@ sealed partial class Proof
     Dictionary<int, SumLoop> SumLoops(Frame f, List<Instruction> code)
     {
         Dictionary<int, SumLoop> sums = null;
-        foreach (var back in code.Where(x => x.Code is ILOpCode.Blt_s or ILOpCode.Blt && x.Target < x.Pc))
+        foreach (var back in code.Where(x => (x.Code is ILOpCode.Blt_s or ILOpCode.Blt) && x.Target < x.Pc))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
             // ldloc total; projection; checked add; stloc total

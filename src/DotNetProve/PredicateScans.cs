@@ -13,7 +13,7 @@ sealed partial class Proof
     Dictionary<int, Scan> PredicateScans(Frame f, List<Instruction> code)
     {
         Dictionary<int, Scan> scans = null;
-        foreach (var back in code.Where(x => x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s && x.Target < x.Pc))
+        foreach (var back in code.Where(x => (x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s) && x.Target < x.Pc))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
             // The compiler can put the test before or after the body.
