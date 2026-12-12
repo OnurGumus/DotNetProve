@@ -58,7 +58,7 @@ public static class StringSpecs2
     [Prove] static bool StoreThenEq(Named x, string s) { x.Note = s; return x.Note == s; }
     [ProveFails("returns false")] static bool TwoInputs(string a, string b) => a == b;
     [Prove] static bool StoreMade(Named x, string s) { x.Note = s + "!"; return x.Note.Length == s.Length + 1; }
-    [Prove] static bool StoreShort(Named x) { x.Note = "ab" + "c"; return x.Note == "abc"; }
+    [Prove] static bool StoreShort(Named x) { string ab = "ab"; x.Note = ab + "c"; return x.Note == "abc"; }
     [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { x.Note = s + "!"; return x.Note[s.Length] == (char)33 && s.Length > 0; }
 }
 
@@ -189,4 +189,20 @@ public static class StringReview6
         y.Note = t;
         return k > 0 && (object?)x.Note == (object?)y.Note;
     }
+}
+
+public static class StringReview7
+{
+    // Two Substrings alike, joined: still two strings.
+    [ProveFails("returns false")]
+    static bool SubstringsJoined(Named x, Named y, string s, bool c)
+    {
+        if (s.Length < 3) return true;
+        string t1 = s.Substring(1, 2), t2 = s.Substring(1, 2);
+        x.Note = t1;
+        y.Note = c ? t1 : t2;
+        return (object?)x.Note == (object?)y.Note;
+    }
+    // A field holding a literal shows its text.
+    [ProveFails("returns false")] static bool LiteralShown(Named x) { x.Note = "abc"; return x.Note.Length == 4 || x.Name != "abc"; }
 }

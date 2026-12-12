@@ -1066,7 +1066,8 @@ sealed class Smt
         if (c.K is bool k)
             return k ? a : b;
         // One value on both sides: itself (a made string keeps its identity).
-        if (a == b)
+        // By reference: two Substrings alike are two strings.
+        if (ReferenceEquals(a, b))
             return a;
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
@@ -7642,6 +7643,7 @@ sealed class Proof(World world, int nativeWidth)
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
+            .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].Fields.Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
             .Concat(_nullInputs.Select(n => n + "_null")));
         // Quantifiers (Contract.ForAll) are first each a Boolean of their
@@ -7797,7 +7799,8 @@ sealed class Proof(World world, int nativeWidth)
     // Strings in fields, numbered as a counterexample meets them: one number,
     // one string.
     readonly Dictionary<BigInteger, int> _stringNumbers = new();
-    // A string input's id in the model: a field holding it names it.
+    // A string input's or literal's id in the model: a field holding it
+    // shows the input's name, or the literal's text.
     readonly Dictionary<BigInteger, string> _stringInputIds = new();
     // An object that can't be of the field's type is one the model left
     // A name as an SMT symbol: letters, digits and _ as they are, any other
@@ -7848,7 +7851,11 @@ sealed class Proof(World world, int nativeWidth)
         foreach (string name in _stringInputs)
             if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } im
                 && Literal(im.Groups[1].Value) is BigInteger iv && !iv.IsZero)
-                _stringInputIds.TryAdd(iv, name);
+                _stringInputIds.TryAdd(iv, InputName(name));
+        foreach (var (text, lit) in _literalIds)
+            if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + lit.Smt + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } lm
+                && Literal(lm.Groups[1].Value) is BigInteger lv)
+                _stringInputIds.TryAdd(lv, Quoted(text, text.Length));
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
         bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
@@ -7957,15 +7964,23 @@ sealed class Proof(World world, int nativeWidth)
             {
                 BigInteger lo = Byte(2 * k) is { } l && Literal(l) is BigInteger x ? x : 0;
                 BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
-                char c = (char)(int)(lo | (hi << 8));
-                text.Append(c is >= ' ' and <= '~' and not '"' and not '\\' ? c.ToString() : $"\\u{(int)c:x4}");
+                text.Append((char)(int)(lo | (hi << 8)));
             }
-            parts.Add($"{InputName(name)} = \"{text}{(n > 16 ? "..." : "")}\" ({n} chars)");
+            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} chars)");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
         // not shown here gets the model as Z3 wrote it.
         return parts.Count > 0 ? string.Join(", ", parts) : inputs ? model.Trim() : "";
+    }
+
+    // A string's first 16 chars as C# would write them, `...` past them.
+    static string Quoted(string text, BigInteger length)
+    {
+        var sb = new StringBuilder("\"");
+        foreach (char c in text.Take(16))
+            sb.Append(c is >= ' ' and <= '~' and not '"' and not '\\' ? c.ToString() : $"\\u{(int)c:x4}");
+        return sb.Append(length > 16 ? "...\"" : "\"").ToString();
     }
 
     // A span input's k-th byte as SMT: in its own memory, or from its start
@@ -7993,7 +8008,7 @@ sealed class Proof(World world, int nativeWidth)
         if (slot.Kind == 'o')
             return ObjectName(v, slot.Type);
         if (slot.Kind == 'z')
-            return v.IsZero ? "null" : _stringInputIds.TryGetValue(v, out string input) ? InputName(input)
+            return v.IsZero ? "null" : _stringInputIds.TryGetValue(v, out string known) ? known
                 : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
