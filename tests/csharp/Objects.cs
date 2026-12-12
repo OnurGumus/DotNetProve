@@ -413,6 +413,8 @@ public static class Objects
         return g == a || g == b || g == c || g == d || g == e;
     }
 
+    // On its own: an IStep may be any object (an interface is open).
+    [ProveFails("skipped: a virtual call to IStep::Step")]
     static void StepThrough(IStep s, Tally t)
     {
         Contract.Requires(s != null && t != null);
@@ -738,4 +740,91 @@ static class RecursiveFrames
         a.Ping(3);
         return b.Coins == b0;
     }
+}
+
+// Classes whose instances the runtime makes (arrays, boxed enums and
+// structs) are open: none of these is proved.
+#nullable enable
+static class RuntimeMadeTypes
+{
+    [ProveFails] static bool ArrNull(System.Array? o) => o == null;
+    [ProveFails] static bool ArrNullK(System.Array? o, int k) => o == null || k != 3;
+    [ProveFails] static bool ArrNonNull(System.Array o, int k) => k != 3;
+    [ProveFails] static bool EnumNull(System.Enum? e) => e == null;
+    [ProveFails] static bool EnumNotNull(System.Enum? e) => e != null;
+    [ProveFails] static bool DelegateNull(System.Delegate? d) => d is null;
+    [ProveFails] static bool DelegateNonNull(System.Delegate d, int k) => k != 3;
+    [ProveFails] static bool MultiNull(System.MulticastDelegate? d) => d is null;
+    [ProveFails] static bool MultiNonNull(System.MulticastDelegate d, int k) => k != 3;
+    [ProveFails] static bool ValueNull(System.ValueType? v) => v == null;
+}
+
+#nullable restore
+// Interfaces an object may be cast to at run time without a class that
+// implements them in metadata.
+internal interface IFooDyn { int Get(); }
+sealed class FooOne : IFooDyn { public int Get() => 1; }
+[System.Runtime.InteropServices.DynamicInterfaceCastableImplementation]
+internal interface IFooSeven : IFooDyn { int IFooDyn.Get() => 7; }
+public interface IPubDyn { }
+public sealed class DynPub : System.Runtime.InteropServices.IDynamicInterfaceCastable
+{
+    public System.RuntimeTypeHandle GetInterfaceImplementation(System.RuntimeTypeHandle t) => typeof(IFooSeven).TypeHandle;
+    public bool IsInterfaceImplemented(System.RuntimeTypeHandle t, bool throwIfNotImplemented) => true;
+}
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("00000000-0000-0000-C000-000000000046"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IUnkDyn { }
+
+static class DynamicInterfaces
+{
+    [ProveFails("skipped: a virtual call to IFooDyn::Get")] static bool FooIsOne(IFooDyn f) => f == null || f.Get() == 1;
+    [ProveFails("skipped: a type test")] static bool FooIsOneClass(IFooDyn f) => f == null || f is FooOne;
+    [ProveFails("skipped: a type test")] static bool PubTest(DynPub d) => d == null || !((object)d is IPubDyn);
+    [ProveFails] static bool UnkNull(IUnkDyn h) => h == null;
+}
+
+// Cast to with no implementation interface (IsInterfaceImplemented says
+// yes), or a COM object's, through an interface derived from it.
+internal interface INoImplDyn { }
+internal interface IOneImplDyn { }
+sealed class OnlyOneDyn : IOneImplDyn { }
+internal interface IComBaseDyn { }
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("11111111-0000-0000-C000-000000000046"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IComDerDyn : IComBaseDyn { }
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("77777777-0000-0000-C000-000000000046")]
+sealed class CoKDyn { }
+
+static class OpenInterfaces
+{
+    [ProveFails] static bool NoImplNull(INoImplDyn h) => h == null;
+    [ProveFails("skipped: a type test")] static bool OneIsOnlyOne(IOneImplDyn h) => h == null || h is OnlyOneDyn;
+    [ProveFails] static bool ComBaseNull(IComBaseDyn h) => h == null;
+    [ProveFails("skipped: a type test")] static bool CoKTest(CoKDyn c) => c == null || !((object)c is IComDerDyn);
+}
+
+// An interface input may be the same object as a sealed class's that
+// says at run time it is that interface.
+internal interface IFooAlias { }
+sealed class DynAliasClass : System.Runtime.InteropServices.IDynamicInterfaceCastable
+{
+    public System.RuntimeTypeHandle GetInterfaceImplementation(System.RuntimeTypeHandle t) => default;
+    public bool IsInterfaceImplemented(System.RuntimeTypeHandle t, bool throwIfNotImplemented) => true;
+}
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("78787878-0000-0000-C000-000000000046")]
+sealed class CoAlias { }
+struct SVBox { public int X; }
+
+internal interface IChildAlias : IFooAlias { }
+abstract class AliasBase { }
+sealed class UInt16 : AliasBase { }
+
+static class OpenAliases
+{
+    [ProveFails("skipped: a type test")] static bool DynReverse(IFooAlias x) => x == null || (object)x is not DynAliasClass;
+    [ProveFails("skipped: a type test")] static bool ComReverse(IFooAlias x) => x == null || (object)x is not CoAlias;
+    [ProveFails("skipped: a type test")] static bool DynBase(IChildAlias x) => x == null || (object)x is IFooAlias;
+    [ProveFails("skipped: a type test")] static bool NullableName(AliasBase x) => x == null || (object)x is ushort?;
+    [ProveFails] static bool DynAlias(IFooAlias x, DynAliasClass y) => x == null || (object)x != (object)y;
+    [ProveFails] static bool ComAlias(IFooAlias x, CoAlias y) => x == null || (object)x != (object)y;
+    [ProveFails] static bool StructIs(SVBox s) { object o = s; return !(o is SVBox?); }
 }

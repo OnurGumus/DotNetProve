@@ -2379,11 +2379,17 @@ sealed partial class Proof(World world, int nativeWidth)
                 break;
             }
             var td = dm.R.GetTypeDefinition(dh);
+            // A COM class's object is any interface QueryInterface says.
+            if ((td.Attributes & TypeAttributes.Import) != 0 && !ofClass)
+                unknown = true;
             foreach (var ih in td.GetInterfaceImplementations())
             {
                 if (ofClass)
                     break;
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
+                // (Its objects say what interfaces they are, at run time.)
+                if (name == Idic)
+                    unknown = true;
                 bool? one = name == of ? true : IsA(name, of, depth + 1);
                 if (one == true)
                     return true;
@@ -2424,12 +2430,23 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             return all.Distinct().ToList();
         }
+        // Types the runtime makes instances of without a class in metadata
+        // (int[] is an Array, a boxed enum an Enum, a struct a ValueType, a
+        // delegate's type may be in an assembly not read): open, though no
+        // one else can call their constructors.
+        if (type is "System.Array" or "System.Enum" or "System.ValueType" or "System.Delegate" or "System.MulticastDelegate")
+            return null;
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             return null;
         var td = m.R.GetTypeDefinition(h);
         if ((td.Attributes & TypeAttributes.Sealed) != 0)
             return [type];
         if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
+            return null;
+        // An interface: an IDynamicInterfaceCastable object (of a class in
+        // any assembly) may be cast to it, and a COM object to one that
+        // derives from it, with no class that implements it in metadata.
+        if ((td.Attributes & TypeAttributes.Interface) != 0)
             return null;
         var list = new List<string>();
         // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
@@ -2473,6 +2490,8 @@ sealed partial class Proof(World world, int nativeWidth)
             list.Insert(0, type);
         return list;
     }
+
+    const string Idic = "System.Runtime.InteropServices.IDynamicInterfaceCastable";
 
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
@@ -2531,6 +2550,9 @@ sealed partial class Proof(World world, int nativeWidth)
                 _ => null,
             }) == "System.Runtime.CompilerServices.InternalsVisibleToAttribute");
 
+    static bool ReferenceAssembly(Module m)
+        => m.R.IsAssembly && m.Has(m.R.GetAssemblyDefinition().GetCustomAttributes(), "System.Runtime.CompilerServices.ReferenceAssemblyAttribute");
+
     bool FriendsRead(Module m)
     {
         if (_friendsRead.TryGetValue(m, out bool known))
@@ -2557,6 +2579,8 @@ sealed partial class Proof(World world, int nativeWidth)
             string key = parts.Skip(1).Select(p => p.Trim()).FirstOrDefault(p => p.StartsWith("PublicKey=", StringComparison.OrdinalIgnoreCase))?["PublicKey=".Length..];
             if (!world.Modules.Any(x => x.R.IsAssembly && x.R.GetAssemblyDefinition() is var ad
                     && string.Equals(x.R.GetString(ad.Name), friend, StringComparison.OrdinalIgnoreCase)
+                    // Its internal subclasses may be missing from a reference assembly.
+                    && !ReferenceAssembly(x)
                     && (key is null || string.Equals(Convert.ToHexString(x.R.GetBlobBytes(ad.PublicKey)), key, StringComparison.OrdinalIgnoreCase))))
                 all = false;
         }
@@ -2565,6 +2589,11 @@ sealed partial class Proof(World world, int nativeWidth)
 
     static bool Closed(Module m, TypeDefinition td)
     {
+        // A reference assembly's types are stripped of what derives from
+        // them inside it (internal classes); a COM interface is any object
+        // the COM runtime casts to it.
+        if (ReferenceAssembly(m) || (td.Attributes & TypeAttributes.Import) != 0)
+            return false;
         // C# 15's `closed class`: the compiler lets only its own assembly
         // derive from it.
         // Its constructors carry [CompilerFeatureRequired("ClosedClasses")]
@@ -5731,7 +5760,9 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // A local of a type the check can't model fails only when it is used.
     static bool IsValueType(Module m, TypeDefinition td)
-        => !td.BaseType.IsNil && m.TypeName(td.BaseType) is "System.ValueType" or "System.Enum";
+        // System.Enum derives from ValueType but is itself a reference type.
+        => !td.BaseType.IsNil && m.TypeName(td.BaseType) is "System.ValueType" or "System.Enum"
+           && !(m.R.StringComparer.Equals(td.Name, "Enum") && m.R.StringComparer.Equals(td.Namespace, "System"));
 
     Slot TrySlotOf(string type)
     {
@@ -5757,7 +5788,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
             throw new Unsupported("explicit layout of " + type);
         string baseType = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
-        bool isValue = baseType == "System.ValueType";
+        bool isValue = baseType == "System.ValueType" && type != "System.Enum";
         _layouts[type] = null;
         try { return _layouts[type] = Lay(m, td, type, baseType, isValue); }
         catch (Unsupported) { _layouts.Remove(type); throw; }
@@ -5940,10 +5971,14 @@ sealed partial class Proof(World world, int nativeWidth)
             if (!world.Types.TryGetValue(t, out var d) || d is not var (dm, dh))
                 return true;
             var td = dm.R.GetTypeDefinition(dh);
+            // A COM class's object, or an IDynamicInterfaceCastable one,
+            // is any interface it says at run time.
+            if ((td.Attributes & TypeAttributes.Import) != 0)
+                return true;
             foreach (var ih in td.GetInterfaceImplementations())
             {
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
-                if (name == iface || name.Contains('<') || Implements(name, iface, depth + 1))
+                if (name == iface || name == Idic || name.Contains('<') || Implements(name, iface, depth + 1))
                     return true;
             }
             t = td.BaseType.IsNil ? null : dm.TypeName(td.BaseType);
@@ -7130,6 +7165,25 @@ sealed partial class Proof(World world, int nativeWidth)
                     throw new Unsupported($"a type test ({TypeShort(target)}) of something not an object");
                 Region of = _regions[at.Mem];
                 string own = of.Fields.Type;
+                // Only a runtime type test sees a boxed X as Nullable<X>.
+                // Signature primitives have short names, which may also name
+                // unrelated user types. Don't guess in that case.
+                const string nullable = "System.Nullable`1<";
+                if (target.StartsWith(nullable, StringComparison.Ordinal) && target.EndsWith('>'))
+                {
+                    target = target[nullable.Length..^1];
+                    if (Enum.TryParse<PrimitiveTypeCode>(target, out _))
+                    {
+                        if (world.Types.ContainsKey(target))
+                            throw new Unsupported("a type test with ambiguous nullable argument " + target);
+                        target = "System." + target;
+                    }
+                }
+                // A dynamic cast to a derived interface doesn't guarantee
+                // the object will accept another cast to a base interface.
+                if (!of.Exact && target != "System.Object" && world.Types.TryGetValue(OpenName(own), out var d)
+                    && d is var (tm, th) && (tm.R.GetTypeDefinition(th).Attributes & TypeAttributes.Interface) != 0)
+                    throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, an open interface");
                 bool? isA = IsA(own, target, cases: false);
                 // One of an open type may be of a type derived from it.
                 if (isA is null || isA == false && !of.Exact && Related(own, target))
