@@ -19,6 +19,7 @@
 //   --widths <32,64>   native int widths to prove for (default: this
 //                      process's)
 //   --timeout <s>      seconds per Z3 question (default 300)
+//   --replay           run counterexamples from trusted specs in child processes
 //   --report msbuild   also print each problem as a compiler error,
 //                      file(line,col): error PROVE001: ..., from the PDB
 //                      (PROVE_REPORT=msbuild does the same)
@@ -31,11 +32,11 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Widths, bool Msbuild);
+sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Widths, bool Msbuild, bool Replay);
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>";
 
     static bool s_msbuild;
@@ -57,7 +58,7 @@ static class Cli
 
         string specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
-        bool neighbours = true, verbose = false;
+        bool neighbours = true, verbose = false, replay = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -66,6 +67,7 @@ static class Cli
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
             switch (a)
             {
+                case "--replay": replay = true; break;
                 case "--ref": refs.Add(Next()); break;
                 case "--corelib": corelib = Next(); break;
                 case "--no-neighbours": neighbours = false; break;
@@ -131,7 +133,7 @@ static class Cli
         if (verbose)
             foreach (string f in list)
                 Console.Error.WriteLine("reading " + f);
-        return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString());
+        return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), replay);
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
@@ -140,7 +142,7 @@ static class Cli
         => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null)
            : File.Exists(z3) ? Path.GetFullPath(z3) : FindOnPath(z3);
 
-    static Options Make(string z3, List<string> assemblies, string only, string widthText)
+    static Options Make(string z3, List<string> assemblies, string only, string widthText, bool replay = false)
     {
         if (z3 is null)
             return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
@@ -154,7 +156,7 @@ static class Cli
         }
         if (widths.Count == 0)
             return Fail("no native int width given");
-        return new(z3, assemblies, only, widths.ToArray(), s_msbuild);
+        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay);
     }
 
     // The CoreLib of the shared runtime the assembly targets: for

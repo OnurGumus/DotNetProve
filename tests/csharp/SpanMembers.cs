@@ -4,6 +4,16 @@
 using System;
 using System.Diagnostics.Contracts;
 
+namespace System
+{
+    static class MemoryExtensions
+    {
+        public static Span<T> AsSpan<T>(int[] a) => default;
+        [ProveFails("skipped: an unrecognized implementation")]
+        static bool LocalSpanLength() => AsSpan<int>(new int[1]).Length == 1;
+    }
+}
+
 public static class SpanMemberSpecs
 {
     [Prove] static bool AsSpanWrites(int[] a) { if (a.Length == 0) return true; var s = a.AsSpan(); s[0] = 1; return a[0] == 1; }
@@ -13,6 +23,25 @@ public static class SpanMemberSpecs
     [Prove] static bool NullAsSpan() { int[]? a = null; return a.AsSpan().Length == 0; }
     [Prove] static bool StringAsSpan(string t) => t.AsSpan().Length == t.Length;
     [Prove] static bool EmptyIsEmpty() => Span<int>.Empty.Length == 0 && ReadOnlySpan<byte>.Empty.IsEmpty;
+
+    [ProveFails("writes outside Prove.Modifies")] static void FillOutsideFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().Fill(1);
+    }
+    [Prove] static void FillInsideFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 1);
+        a.AsSpan(0, 1).Clear();
+    }
+    [Prove] static void FailedCopyPreservesFrame(int[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().TryCopyTo(a.AsSpan(0, 0));
+    }
 
     // Fill and Clear write the span, and only it.
     [Prove] static bool FillPart(int[] a)
@@ -45,7 +74,33 @@ public static class SpanMemberSpecs
         return ok == (a.Length <= b.Length) && (!ok || a.Length == 0 || b[0] == a[0]);
     }
 
-    // ToArray: a new array; writing it leaves the span.
+    [ProveFails("skipped: a possibly shared empty array")]
+    static bool EmptyCopiesDiffer() => Span<int>.Empty.ToArray() != Span<int>.Empty.ToArray();
+    [ProveFails("skipped: a possibly shared empty array")]
+    static bool CopiesDiffer(Span<int> s) => s.Length > 10 || s.ToArray() != s.ToArray();
+
+    [ProveFails("copies a span longer than")]
+    static bool OversizeSpanCopy(Span<byte> s) => s.Length != int.MaxValue || s.ToArray().Length == s.Length;
+
+    [ProveFails("copies a span longer than")]
+    static bool OversizeByteView(Span<byte> s, int[] a)
+    {
+        if (a.Length == 0 || s.Length != 2_147_483_600) return true;
+        byte old = s[0];
+        a[0] = 0;
+        return old == s[0] || s.ToArray().Length == s.Length;
+    }
+
+    [Prove] static bool DecimalFill()
+    {
+        decimal[] a = new decimal[1];
+        a.AsSpan().Fill(1m);
+        return a.AsSpan().ToArray()[0] == 1m;
+    }
+    [ProveFails("skipped: SequenceEqual on decimal spans")]
+    static bool DecimalSeq(Span<decimal> s) => s.SequenceEqual(s);
+
+    // A nonempty span gives a fresh array. Writing it leaves the span.
     [Prove] static bool ToArrayCopies(int[] a)
     {
         if (a.Length == 0) return true;
@@ -96,6 +151,61 @@ public static class SpanMemberSpecs
     }
     [ProveFails("copies an array out of range")] static void ArrayCopyPast(int[] a, int[] b) => Array.Copy(a, b, 1);
     [ProveFails("passes null to Array.Copy")] static void ArrayCopyNull(int[]? a, int[] b) => Array.Copy(a!, b, 0);
+    [ProveFails("passes null to Array.Copy")]
+    static bool NullCopyStops()
+    {
+        Array.Copy(null!, new int[1], 0);
+        Span<int> unreachable = stackalloc int[1];
+        return unreachable.IsEmpty;
+    }
+
+    [Prove] static void EmptySpanPermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan(0, 0).Clear();
+        Span<byte>.Empty.CopyTo(a.AsSpan());
+        a.AsSpan().TryCopyTo(Span<byte>.Empty);
+    }
+
+    [Prove] static void FailedTryCopyPermutation(byte[] a)
+    {
+        Contract.Requires(a.Length > 1);
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().TryCopyTo(a.AsSpan(1));
+    }
+
+    [ProveFails("breaks Prove.EnsuresPermutation")]
+    static void ShiftIsNotPermutation(byte[] a)
+    {
+        Contract.Requires(a.Length == 3 && a[0] != a[2]);
+        Prove.EnsuresPermutation(a);
+        a.AsSpan(0, 2).CopyTo(a.AsSpan(1));
+    }
+
+    [Prove] static void SelfCopyPermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().CopyTo(a.AsSpan());
+        Array.Copy(a, a, a.Length);
+    }
+
+    [ProveFails("writes outside Prove.Modifies")]
+    static void SelfCopyOutsideFrame(byte[] a)
+    {
+        Contract.Requires(a.Length > 0);
+        Prove.Modifies(a, 0, 0);
+        a.AsSpan().CopyTo(a.AsSpan());
+    }
+
+    [Prove] static void ReversePermutation(byte[] a)
+    {
+        Prove.EnsuresPermutation(a);
+        a.AsSpan().Reverse();
+    }
+
+    static Span<T> MakeGenericSpan<T>(T[] a) => new Span<T>(a);
+    [Prove] static bool GenericSpanLength(int[] a) => MakeGenericSpan(a).Length == a.Length;
+
     [Prove] static bool ArrayCopyRange(int[] a, int[] b)
     {
         if (a.Length < 2 || b.Length < 3) return true;

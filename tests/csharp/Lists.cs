@@ -120,3 +120,28 @@ public static class DerivedListSpecs
 {
     [ProveFails("skipped: a class derived from List<T>")] static bool TagKept(TaggedList t) { t.Add(1); return t.Tag == t.Tag; }
 }
+
+public static class ListMutationSpecs
+{
+    [ProveFails("writes outside Prove.Modifies")]
+    static void ClearFramedList(List<int> l, byte[] a)
+    {
+        Prove.Modifies(a, 0, a.Length);
+        l.Clear();
+    }
+
+    [ProveFails("writes outside Prove.Modifies")]
+    static void SetFramedList(List<int> l, byte[] a)
+    {
+        Contract.Requires(l.Count > 0);
+        Prove.Modifies(a, 0, a.Length);
+        l[0] = 42;
+    }
+
+    [Prove]
+    static bool ListDouble(double x)
+    {
+        var l = new List<double> { x };
+        return l[0].Equals(x) && double.IsNegative(l[0]) == double.IsNegative(x);
+    }
+}

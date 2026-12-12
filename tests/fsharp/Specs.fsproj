@@ -12,8 +12,11 @@
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
     <Compile Include="ForAll.fs" />
+    <Compile Include="Loops.fs" />
+    <Compile Include="Modifies.fs" />
     <Compile Include="Unions.fs" />
     <Compile Include="Strings.fs" />
+    <Compile Include="Numbers.fs" />
     <Compile Include="ArrayFields.fs" />
     <Compile Include="Lists.fs" />
   </ItemGroup>

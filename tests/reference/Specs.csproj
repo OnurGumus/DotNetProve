@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../annotations/Prove.cs" />
+    <ProjectReference Include="../ref-types/RefTypes.csproj" />
+  </ItemGroup>
+</Project>

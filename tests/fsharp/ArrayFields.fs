@@ -46,3 +46,25 @@ let lastIsInRange (b: Bag) =
 
 [<ProveFails("negative length")>]
 let negative (n: int) = (Array.zeroCreate<int> n).Length
+
+[<ProveFails("returns false")>]
+let inputsDiffer (xs: int[]) (ys: int[]) = not (LanguagePrimitives.PhysicalEquality xs ys)
+
+[<SeparateInputs>]
+let differ (a: int[]) (b: int[]) =
+    Contract.Ensures(Contract.Result<bool>())
+    not (LanguagePrimitives.PhysicalEquality a b)
+
+[<ProveFails("one array twice")>]
+let sameEmpty () = let e = Array.zeroCreate<int> 0 in differ e e
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let freshEmpty () =
+    not (LanguagePrimitives.PhysicalEquality (Array.zeroCreate<int> 0) (Array.zeroCreate<int> 0))
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let emptyInput (a: int[]) (n: int) =
+    if n < 0 then true else not (LanguagePrimitives.PhysicalEquality a (Array.zeroCreate<int> n))
+
+[<ProveFails("skipped: a possibly shared empty array")>]
+let separateEmpty () = differ (Array.zeroCreate<int> 0) (Array.zeroCreate<int> 0)

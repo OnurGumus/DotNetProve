@@ -1,0 +1,24 @@
+ok   Holds (nint 64): proved
+FAIL SignedZero (nint 64): returns false at Specs::SignedZero when d = -0
+       replay #1 confirmed (returned false)
+ok   Rounding (nint 64): fails, as it must: returns false at Specs::Rounding when f = 16777216, h = 65504, d = -0.25
+       replay #1 confirmed (returned false)
+ok   ConvertNaN (nint 64): fails, as it must: overflows (checked conversion) at Specs::ConvertNaN IL_000c when f = NaN
+       replay #1 confirmed (OverflowException)
+ok   EarlierFailure (nint 64): fails, as it must: divides by zero at Specs::EarlierFailure IL_000b when x = 0 (0x0)
+       returns false at Specs::EarlierFailure when x = 0 (0x0)
+       replay #1 confirmed (DivideByZeroException)
+       replay #2 mismatch (expected returned false, observed DivideByZeroException)
+ok   Shared (nint 64): fails, as it must: returns false at Specs::Shared when a = 1 items [FF FF FF FF] (when b is a)
+       replay #1 confirmed (returned false)
+ok   Text (nint 64): fails, as it must: returns false at Specs::Text when s = "a\u0000\u03bb" (3 chars)
+       replay #1 confirmed (returned false)
+ok   Null (nint 64): fails, as it must: reads the Length of null at Specs::Null IL_0001 when s = null
+       replay #1 confirmed (NullReferenceException)
+ok   Prefix (nint 64): fails, as it must: returns false at Specs::Prefix when a = 17 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       replay #1 skipped (only a prefix of the input is available)
+ok   Induction (nint 64): fails, as it must: returns false at Specs::Induction when loop IL_002b local 0 = 0 (under invariant), loop IL_002b local 1 = 2 (under invariant)
+       replay #1 skipped (loop state may be unreachable)
+ok   Requires (nint 64): fails, as it must: returns false at Specs::Requires when x = 1 (0x1)
+       replay #1 skipped (requires runtime contract rewriting)
+exit 1
