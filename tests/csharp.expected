@@ -125,7 +125,7 @@ ok   SameOfNewWrong (nint 64): fails, as it must: returns false at Objects::Same
 ok   Fresh (nint 64): proved
 ok   FreshIsNotKept (nint 64): proved (with the contracts of Objects::Fresh)
 ok   FifthReadAsNode (nint 64): fails, as it must: returns false at Objects::FifthReadAsNode when a = { Tag = 0, N = Chain#1, Any = null }, Chain#1 = { Tag = 0, N = Chain#2, Any = null }, Chain#2 = { Tag = 0, N = Chain#3, Any = null }, Chain#3 = { Tag = 0, N = Chain#4, Any = null }, Chain#4 = { Tag = 0, N = an object not modelled, Any = null }
-ok   StepThrough (nint 64): proved
+ok   StepThrough (nint 64): skipped, as it must: a virtual call to IStep::Step
 ok   StepKept (nint 64): fails, as it must: returns false at Objects::StepKept when t = { N = 0 }
 ok   HitOf (nint 64): proved
 ok   HitKept (nint 64): fails, as it must: returns false at Objects::HitKept when t = { N = 0 }
@@ -167,6 +167,10 @@ ok   FooIsOne (nint 64): skipped, as it must: a virtual call to IFooDyn::Get
 ok   FooIsOneClass (nint 64): skipped, as it must: a type test (FooOne) of in_f, which may be of a type derived from IFooDyn
 ok   PubTest (nint 64): skipped, as it must: a type test (IPubDyn) of in_d, which may be of a type derived from DynPub
 ok   UnkNull (nint 64): fails, as it must: returns false at DynamicInterfaces::UnkNull when h = { }
+ok   NoImplNull (nint 64): fails, as it must: returns false at OpenInterfaces::NoImplNull when h = { }
+ok   OneIsOnlyOne (nint 64): skipped, as it must: a type test (OnlyOneDyn) of in_h, which may be of a type derived from IOneImplDyn
+ok   ComBaseNull (nint 64): fails, as it must: returns false at OpenInterfaces::ComBaseNull when h = { }
+ok   CoKTest (nint 64): skipped, as it must: a type test (IComDerDyn) of in_c, which may be of a type derived from CoKDyn
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)

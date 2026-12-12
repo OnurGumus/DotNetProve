@@ -413,6 +413,8 @@ public static class Objects
         return g == a || g == b || g == c || g == d || g == e;
     }
 
+    // On its own: an IStep may be any object (an interface is open).
+    [ProveFails("skipped: a virtual call to IStep::Step")]
     static void StepThrough(IStep s, Tally t)
     {
         Contract.Requires(s != null && t != null);
@@ -772,4 +774,23 @@ static class DynamicInterfaces
     [ProveFails("skipped: a type test")] static bool FooIsOneClass(IFooDyn f) => f == null || f is FooOne;
     [ProveFails("skipped: a type test")] static bool PubTest(DynPub d) => d == null || !((object)d is IPubDyn);
     [ProveFails] static bool UnkNull(IUnkDyn h) => h == null;
+}
+
+// Cast to with no implementation interface (IsInterfaceImplemented says
+// yes), or a COM object's, through an interface derived from it.
+internal interface INoImplDyn { }
+internal interface IOneImplDyn { }
+sealed class OnlyOneDyn : IOneImplDyn { }
+internal interface IComBaseDyn { }
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("11111111-0000-0000-C000-000000000046"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IComDerDyn : IComBaseDyn { }
+[System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("77777777-0000-0000-C000-000000000046")]
+sealed class CoKDyn { }
+
+static class OpenInterfaces
+{
+    [ProveFails] static bool NoImplNull(INoImplDyn h) => h == null;
+    [ProveFails("skipped: a type test")] static bool OneIsOnlyOne(IOneImplDyn h) => h == null || h is OnlyOneDyn;
+    [ProveFails] static bool ComBaseNull(IComBaseDyn h) => h == null;
+    [ProveFails("skipped: a type test")] static bool CoKTest(CoKDyn c) => c == null || !((object)c is IComDerDyn);
 }

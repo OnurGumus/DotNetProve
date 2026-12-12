@@ -2363,13 +2363,16 @@ sealed partial class Proof(World world, int nativeWidth)
                 break;
             }
             var td = dm.R.GetTypeDefinition(dh);
+            // A COM class's object is any interface QueryInterface says.
+            if ((td.Attributes & TypeAttributes.Import) != 0 && !ofClass)
+                unknown = true;
             foreach (var ih in td.GetInterfaceImplementations())
             {
                 if (ofClass)
                     break;
                 string name = dm.TypeName(dm.R.GetInterfaceImplementation(ih).Interface);
                 // (Its objects say what interfaces they are, at run time.)
-                if (name == Idic)
+                if (name == Idic && !ofClass)
                     unknown = true;
                 bool? one = name == of ? true : IsA(name, of, depth + 1);
                 if (one == true)
@@ -2424,10 +2427,10 @@ sealed partial class Proof(World world, int nativeWidth)
             return [type];
         if (td.GetGenericParameters().Count > 0 || !Closed(m, td) || !FriendsRead(m))
             return null;
-        // An interface an IDynamicInterfaceCastable object may be cast to
-        // (one marked [DynamicInterfaceCastableImplementation] derives from
-        // it): that object's class may be anywhere.
-        if ((td.Attributes & TypeAttributes.Interface) != 0 && DynamicallyCastable(type))
+        // An interface: an IDynamicInterfaceCastable object (of a class in
+        // any assembly) may be cast to it, and a COM object to one that
+        // derives from it, with no class that implements it in metadata.
+        if ((td.Attributes & TypeAttributes.Interface) != 0)
             return null;
         var list = new List<string>();
         // Its own assembly's types, and its friends' ([InternalsVisibleTo]),
@@ -2472,28 +2475,12 @@ sealed partial class Proof(World world, int nativeWidth)
         return list;
     }
 
-    // Is there, among the assemblies read, an interface marked
-    // [DynamicInterfaceCastableImplementation] that is `type`?
-    bool DynamicallyCastable(string type)
-    {
-        foreach (Module mm in world.Modules)
-        foreach (var th in mm.R.TypeDefinitions)
-        {
-            var t = mm.R.GetTypeDefinition(th);
-            if ((t.Attributes & TypeAttributes.Interface) != 0
-                && mm.Has(t.GetCustomAttributes(), "System.Runtime.InteropServices.DynamicInterfaceCastableImplementationAttribute")
-                && IsA(mm.TypeName(th), type) != false)
-                return true;
-        }
-        return false;
-    }
-
     const string Idic = "System.Runtime.InteropServices.IDynamicInterfaceCastable";
 
     // IsA for a type given by its definition.
     bool? IsA(Module m, TypeDefinition t, string of)
     {
-        bool unknown = false;
+        bool unknown = (t.Attributes & TypeAttributes.Import) != 0;
         var names = t.GetInterfaceImplementations().Select(ih => m.TypeName(m.R.GetInterfaceImplementation(ih).Interface)).ToList();
         if (!t.BaseType.IsNil)
             names.Add(m.TypeName(t.BaseType));

@@ -541,6 +541,10 @@ A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
 
+Interfaces are never closed (an `IDynamicInterfaceCastable` or COM object may be cast to any), nor are
+`Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
+(their objects have classes not in the metadata read).
+
 A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
 case, a struct case boxed. On a target framework without the union and `closed` support types, declare
 them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
