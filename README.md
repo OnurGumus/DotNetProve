@@ -568,8 +568,30 @@ languages and the prover reads them the same way.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--widths 32,64] [--timeout s] [--report msbuild]
+                         [--only name] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]
 ```
+
+Use `--replay` **only with trusted assemblies and dependencies**. It runs the compiled spec on
+each supported counterexample in a fresh .NET process with your permissions. The process has
+a five-second timeout and can have side effects. By default the prover only reads the IL.
+
+```text
+dotnet prove Specs.dll --only SignedZero --replay
+FAIL SignedZero (nint 64): returns false at Specs::SignedZero when d = -0 [275 ms]
+       replay #1 confirmed (returned false)
+```
+
+Replay numbers follow the problems listed for each method. A confirmation means .NET returned
+`false` or threw the predicted exception type. Replay checks the outcome only, without checking
+the exact throw site. A mismatch shows what happened instead. The proof verdict, exit code and
+MSBuild errors stay the same. A timeout or a worker failure is reported as inconclusive.
+
+Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
+Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
+strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.
+Longer inputs have only a prefix in the model. Replay skips those, unsupported signatures and
+methods that need runtime contract rewriting. It also skips states introduced by loop induction,
+since the input alone may never reach the state allowed by the invariant.
 
 `--report msbuild` also prints each problem as a compiler error at its source line, read from the
 portable PDB (beside the assembly or embedded), so an editor's error list and `dotnet build` output
