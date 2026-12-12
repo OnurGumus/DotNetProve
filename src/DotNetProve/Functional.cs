@@ -375,6 +375,15 @@ sealed partial class Proof
         throw new Unsupported("a collection predicate not made here");
     }
 
+    ListV MutableListItems(State st, Val source, string type, string member)
+    {
+        Slot element = FunctionalScalar(type);
+        if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
+            throw new Unsupported("LINQ on an unknown sequence");
+        SpanV items = ListElements(st, at.Mem, element.Bits / 8, member);
+        return new(items.Length, i => ReadScalar(ElementOf(st, items, i), element));
+    }
+
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
     {
         string key = Short(c.Key);
@@ -403,12 +412,8 @@ sealed partial class Proof
             list = source.List;
         else if (linq)
         {
-            string type = Subst(c.MethodArgs[0], f.TypeArgs);
-            Slot element = FunctionalScalar(type);
-            if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
-                throw new Unsupported("a predicate over an unknown sequence");
-            SpanV elements = ListElements(st, at.Mem, element.Bits / 8, n == 1 ? "get_Count" : MethodName(c.Key));
-            list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
+            list = MutableListItems(st, source, Subst(c.MethodArgs[0], f.TypeArgs),
+                n == 1 ? "get_Count" : MethodName(c.Key));
         }
         else throw new Unsupported("a predicate over an unknown list");
         // Filtering can build fresh list cells. LINQ can also allocate

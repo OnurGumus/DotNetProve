@@ -3,15 +3,17 @@ sealed partial class Proof
     static bool LinqAggregate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key == Linq + "Aggregate(" + LinqSource + ",!!1,System.Func`3<!!1,!!0,!!1>)!!1`2";
 
-    const string FoldCall = ArrayModule + "Fold(Microsoft.FSharp.Core.FSharpFunc`2<!!1,Microsoft.FSharp.Core.FSharpFunc`2<!!0,!!1>>,!!1,!!0[])!!1`2";
+    const string Folder = "Fold(Microsoft.FSharp.Core.FSharpFunc`2<!!1,Microsoft.FSharp.Core.FSharpFunc`2<!!0,!!1>>,!!1,";
+    const string ArrayFoldCall = ArrayModule + Folder + "!!0[])!!1`2";
+    const string ListFoldCall = ListModule + "::" + Folder + ListType + "<!!0>)!!1`2";
 
     static bool FunctionBaseCtor(Callee c) => c.ReferencedAssembly == "FSharp.Core" && c.Key is
         "Microsoft.FSharp.Core.FSharpFunc`2::.ctor()Void" or "Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3::.ctor()Void";
 
-    bool ArrayFold(Callee c, string[] types, State st, Frame f, int pc, out bool dies)
+    bool CollectionFold(Callee c, string[] types, State st, Frame f, int pc, out bool dies)
     {
         dies = false;
-        bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key == FoldCall;
+        bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key is ArrayFoldCall or ListFoldCall;
         if (types.Length != 2 || !fs && !LinqAggregate(c)) return false;
         string input = types[0], state = types[1];
         if (!SumType(state) && state != "Boolean")
@@ -23,16 +25,30 @@ sealed partial class Proof
         var (source, fn) = fs ? (last, first) : (first, last);
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls " + Short(c.Key) + " on null", f, pc);
         if (st.Path.K == false) return dies = true;
-        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(Primitive(input)))
-            throw new Unsupported("fold on a source other than a numeric array");
+        ListV items;
+        if (fs && c.Key == ListFoldCall)
+            items = source.List ?? throw new Unsupported("fold on an unknown F# list");
+        else if (WholeArray(source) is int region && _regions[region].ArrayOf == ArrayElem(Primitive(input)))
+        {
+            Slot elem = SlotOf(input);
+            items = new(source.Span.Length, i =>
+            {
+                Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
+                return ReadArrayItem(st.Mem, new(region, offset), elem);
+            });
+        }
+        else if (!fs)
+            items = MutableListItems(st, source, input, "Aggregate");
+        else
+            throw new Unsupported("fold on an unknown array");
         if (fn.IsNullLiteral)
         {
             // LINQ validates the delegate up front. F# only dereferences
             // the folder when the first element is processed.
             if (fs)
             {
-                NumericGuard(st, _s.Not(_s.NonZero(source.Span.Length)),
-                    "invokes a null Array.fold function", f, pc);
+                NumericGuard(st, _s.Not(_s.NonZero(Indexed(items).Length)),
+                    c.Key == ListFoldCall ? "invokes a null List.fold function" : "invokes a null Array.fold function", f, pc);
                 if (st.Path.K == false) return dies = true;
                 st.Stack.Add(seed);
                 return true;
@@ -44,7 +60,7 @@ sealed partial class Proof
         DelegateV d = fn.Del;
         if (fs && fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
         {
-            // Array.fold adapts an optimized two-argument F# closure.
+            // Both F# folds adapt an optimized two-argument closure.
             // An unrelated overload named Invoke is not its implementation.
             var md = invoke.M.R.GetMethodDefinition(invoke.H);
             var owner = invoke.M.R.GetTypeDefinition(md.GetDeclaringType());
@@ -55,11 +71,8 @@ sealed partial class Proof
         }
         if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn))
             throw new Unsupported("fold requires a read-only accumulator function");
-        Slot elem = SlotOf(input);
-        st.Stack.Add(Fold(st, source.Span.Length, slot, seed, (acc, i, path) =>
+        st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
-            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
-            Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
             Val result = acc;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
                 result = _s.Ite(ret.Path, StoreTo(ret.Value, slot), result);
@@ -67,6 +80,16 @@ sealed partial class Proof
         }));
         return true;
     }
+
+    // A filter retains the source indices. Only selected elements can
+    // run the folder, including its overflow and division checks.
+    Val FoldItems(State st, ListV items, Slot slot, Val seed, Func<Val, Val, Cond, Val> step) =>
+        Fold(st, items.Length, slot, seed, (acc, i, path) =>
+        {
+            Cond keep = items.Keep?.Invoke(i) ?? Cond.True;
+            Val next = step(acc, items.At(i), _s.And(path, keep));
+            return _s.Ite(keep, next, acc);
+        });
 
     readonly List<string> _foldNames = new();
 

@@ -1905,6 +1905,7 @@ sealed partial class Proof(World world, int nativeWidth)
         var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false) : null;
         var scans = code is null ? null : PredicateScans(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
+        var listFolds = code is null ? null : ListFoldLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
         if (ownFrame)
             _frames.Push(pass.Writes = new WriteFrame(pass.Entry));
@@ -1987,6 +1988,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 return;
             if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
+            if (listFolds is not null && listFolds.TryGetValue(pc, out var fold))
+            {
+                RunListFold(fold, f, st, Add);
+                return;
+            }
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
             else
@@ -8813,7 +8819,8 @@ sealed partial class Proof(World world, int nativeWidth)
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
-        if (FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
+        if (CollectionFold(callee, methodArgs, st, f, pc, out dies)
+            || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (f.Allocations != AllocationScope.None && IsNativeAlloc(callee))
         {
@@ -8956,8 +8963,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
             return true;
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
-            || ArraySum(callee, methodArgs, st, f, pc, out dies)
-            || ArrayFold(callee, methodArgs, st, f, pc, out dies))
+            || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"

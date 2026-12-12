@@ -244,6 +244,19 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   ListPayments (nint 64): proved
+ok   ListCredits (nint 64): proved
+ok   ListLimit (nint 64): proved
+ok   ListOrder (nint 64): proved
+ok   ListCount (nint 64): proved
+ok   ListEmptySeed (nint 64): proved
+ok   ListValidated (nint 64): proved
+ok   ListOverdraft (nint 64): fails, as it must: returns false at ListFolds::ListOverdraft
+ok   ListOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ListFolds/<>c::<ListOverflow>b__8_0 IL_0002
+ok   ListMissingSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate on null at ListFolds::ListMissingSource IL_0021
+ok   ListNullFolder (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at ListFolds::ListNullFolder IL_0007
+ok   ListChangesDuringFold (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   ListFoldSharedStorage (nint 64): skipped, as it must: a list may share its backing array with an array input or field
 ok   LedgerDeposit (nint 64): proved
 ok   LedgerLast (nint 64): proved
 ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }

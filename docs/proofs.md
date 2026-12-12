@@ -3,7 +3,7 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Folds](#folds-over-arrays) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
 ## Recursion
 
@@ -323,6 +323,41 @@ write a [loop with an explicit invariant](#loop-invariants-and-termination).
 See the [C#](../tests/csharp/ArrayFolds.cs) and [F#](../tests/fsharp/ArrayFolds.fs)
 specs for decimal payments, counting accepted lines and accumulating
 32-bit credits in a 64-bit total.
+
+## Folds over lists
+
+The same payment rule works with a C# `List<int>` or an F# `int list`.
+The prover reads a mutable list at the call site, including prior changes
+to its count and elements. In F#, a filter can select which payments
+reach the folder.
+
+```csharp
+[Prove]
+static bool ListPayments(int balance, List<int> payments)
+{
+    Prove.Assume(balance >= 0 && payments != null);
+    return payments.Aggregate(balance, (left, p) => p > 0 && p <= left ? left - p : left) >= 0;
+}
+```
+
+```fsharp
+[<Prove>]
+let filteredCredits (payments: int list) =
+    payments
+    |> List.filter (fun p -> p > 0)
+    |> List.fold (fun total p -> Checked.(+) total (int64 p)) 0L
+    |> fun total -> total >= 0L
+```
+
+Both operations process elements from left to right and return the seed
+when no elements qualify. The [array fold rules](#folds-over-arrays)
+for accumulators and induction apply here too. The eight-item threshold
+uses the source length before filtering. Use integral list elements and a
+read-only folder. A custom enumerator or a folder that changes the list
+falls outside this model.
+
+See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
+specs for order-sensitive calculations, counting and counterexamples.
 
 ## Loop invariants and termination
 

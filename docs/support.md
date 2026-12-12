@@ -101,6 +101,8 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
+- [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral elements
+  and a read-only folder. The model assumes ordinary `List<T>` enumeration.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the
   prover may miss a match or report a later one.
@@ -141,9 +143,12 @@ let filteredPositive (xs: int list) =
   first decisive element. Filters visit every element. For optimized F# loops,
   the prover recognizes simple comparisons on the head followed by a step to
   the tail with the other arguments unchanged.
-- A filtered list can feed another filter or a predicate. Its length and
-  indexing are unsupported. Nested collection predicates and replay of non-null
-  functional inputs are outside this model.
+- [List.fold](proofs.md#folds-over-lists) accepts a read-only folder and an
+  explicit seed. Use a lambda directly. The prover skips some compiler-generated
+  adapters, including a null function stored in a local by SDK 11.
+  A filtered list can feed a fold, another filter or a predicate.
+  Its length and indexing are unsupported. Nested collection predicates and
+  replay of non-null functional inputs are outside this model.
 - [List induction](proofs.md#f-list-induction) supports recursive contracts,
   including list-valued results. A single list can supply the termination measure.
 

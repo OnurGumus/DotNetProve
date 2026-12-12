@@ -205,6 +205,18 @@ ok   rowReplacement (nint 64): proved
 ok   mutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
 ok   mutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
 ok   emptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::emptyBatch IL_0009
+ok   listPayments (nint 64): proved
+ok   listCredits (nint 64): proved
+ok   listLimit (nint 64): proved
+ok   listOrder (nint 64): proved
+ok   listCount (nint 64): proved
+ok   listEmptySeed (nint 64): proved
+ok   listValidated (nint 64): proved
+ok   filteredCredits (nint 64): proved
+ok   filteredRates (nint 64): proved
+ok   reversedDigits (nint 64): proved
+ok   listOverdraft (nint 64): fails, as it must: returns false at ListFolds::listOverdraft
+ok   listFirstStep (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ListFolds::listFirstStep
 ok   paymentsNeverOverdraw (nint 64): proved
 ok   withdrawals (nint 64): proved
 ok   countPaid (nint 64): proved

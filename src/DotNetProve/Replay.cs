@@ -41,7 +41,8 @@ sealed partial class Proof
                 or "calls Microsoft.FSharp.Collections.ArrayModule::Fold on null"
                 or "calls System.Linq.Enumerable::Sum on null"
                 or "calls System.Linq.Enumerable::Sum with a null selector" => nameof(ArgumentNullException),
-            "invokes a null Array.fold function" => nameof(NullReferenceException),
+            "invokes a null Array.fold function" or "invokes a null List.fold function"
+                or "calls Microsoft.FSharp.Collections.ListModule::Fold on null" => nameof(NullReferenceException),
             "divides by zero" => nameof(DivideByZeroException),
             "looks up a missing key" => nameof(KeyNotFoundException),
             "adds a duplicate dictionary key" => nameof(ArgumentException),

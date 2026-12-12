@@ -93,24 +93,7 @@ sealed partial class Proof
             body.Stack.Clear();
             body.Locals[loop.Index] = i;
             body.Locals[loop.Total] = acc;
-            var pending = new Stack<State>();
-            pending.Push(body);
-            Val result = acc;
-            while (pending.TryPop(out var current))
-            {
-                if (current.Path.K == false) continue;
-                if (current.Pc == end)
-                {
-                    if (current.Stack.Count != 1)
-                        throw new Unsupported("unexpected stack in an array reduction");
-                    result = _s.Ite(current.Path, StoreTo(current.Stack[0], slot), result);
-                    continue;
-                }
-                if (current.Pc < start || current.Pc > end)
-                    throw new Unsupported("a jump out of an array reduction");
-                Step(f.Method.M, f, current, pending.Push, []);
-            }
-            return result;
+            return ReductionStep(f, body, end, slot, acc);
         }
         st.Locals[loop.Total] = sum
             ? Sum(st, f, loop.Add, length, initial, (i, path) => Update(initial, i, path))
@@ -124,5 +107,29 @@ sealed partial class Proof
         st.Pc = loop.Exit;
         add(st);
         return true;
+    }
+
+    // Both array and list loops leave one new accumulator on the stack.
+    Val ReductionStep(Frame f, State body, int end, Slot slot, Val acc)
+    {
+        int start = body.Pc;
+        var pending = new Stack<State>();
+        pending.Push(body);
+        Val result = acc;
+        while (pending.TryPop(out var current))
+        {
+            if (current.Path.K == false) continue;
+            if (current.Pc == end)
+            {
+                if (current.Stack.Count != 1)
+                    throw new Unsupported("unexpected stack in a reduction");
+                result = _s.Ite(current.Path, StoreTo(current.Stack[0], slot), result);
+                continue;
+            }
+            if (current.Pc < start || current.Pc > end)
+                throw new Unsupported("a jump out of a reduction");
+            Step(f.Method.M, f, current, pending.Push, []);
+        }
+        return result;
     }
 }
