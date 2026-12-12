@@ -70,7 +70,7 @@ sealed partial class Proof
             x.Code is >= ILOpCode.Add_ovf and <= ILOpCode.Sub_ovf_un || x.Code != ILOpCode.Ldftn && PureAnnotation(m, x);
     }
 
-    int _sums, _sumBoundsFrom = int.MaxValue;
+    readonly List<string> _sumTotals = new();
 
     Val Sum(State st, Frame f, int pc, Val length, Val initial, Func<Val, Cond, Val> item)
     {
@@ -112,8 +112,8 @@ sealed partial class Proof
     // every real total is represented, including zero when the array is empty.
     Val SumBounds(State st, Frame f, int pc, Val n, int width, Func<Val, Cond, Val> item)
     {
-        _sumBoundsFrom = Math.Min(_sumBoundsFrom, _obligations.Count);
-        string name = $"sum{_sums++}";
+        string name = $"sum{_sumTotals.Count}";
+        _sumTotals.Add(name);
         int wide = width + 32;
         Val Product(Val i)
         {

@@ -139,6 +139,7 @@ ok   UnboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconcl
 ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
 ok   KnownInvoice (nint 64): proved
 ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
+ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved

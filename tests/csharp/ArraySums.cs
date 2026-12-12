@@ -135,4 +135,12 @@ public static class ArraySums
         Prove.Assume(amounts != null && amounts.Length == 20 && amounts.All(x => x == 1 || x == 2));
         return amounts.Sum() == 20;
     }
+
+    // A sum on the other branch cannot explain away this division.
+    [ProveFails("divides by zero")]
+    static int IndependentFailure(int rate)
+    {
+        if (rate != 0) return new int[9].Sum();
+        return 10 / rate;
+    }
 }

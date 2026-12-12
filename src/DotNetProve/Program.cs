@@ -9266,23 +9266,23 @@ sealed partial class Proof(World world, int nativeWidth)
             : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
             : _s.CheckSat;
         string failure = null;
+        string definitions = _s.Defs.ToString();
         var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
-            : Ask(z3, _s.Defs.ToString() + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
+            : Ask(z3, definitions + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
         if (failure is not null)
             return failure;
         if (_s.Quantifiers.Count > 0 || _s.Nested)
         {
             // A sat whose question reaches no quantifier's Boolean is the real
             // question's: kept. Only the others are asked again.
-            var reaches = QuantifierReach();
+            var reaches = QuestionReach(definitions, _s.Quantifiers.Select(x => x.Name));
             var again = answers.Where(a => a.Value.Answer != "unsat"
                 && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
-                string real = _s.Defs.ToString();
                 foreach (var x in _s.Quantifiers)
-                    real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
-                var second = Ask(z3, real + hints, again, "(check-sat)", seconds, inputs, out failure);
+                    definitions = definitions.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                var second = Ask(z3, definitions + hints, again, "(check-sat)", seconds, inputs, out failure);
                 if (failure is not null)
                     return failure;
                 // Round 2's answer is the one for these: round 1's sat may be
@@ -9295,6 +9295,8 @@ sealed partial class Proof(World world, int nativeWidth)
         var problems = new List<string>();
         bool sat = false;
         string uncertainSum = null;
+        var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(definitions, _sumTotals.Concat(_s.SumIndices)) : null;
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
         {
             var o = _obligations[index];
@@ -9305,7 +9307,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 // A sum interval can contain values no concrete array
                 // produces. Never present one as a counterexample.
-                if (index >= _sumBoundsFrom)
+                if (reachesSum?.Invoke(o) == true)
                 {
                     uncertainSum ??= o.What + " at " + o.Where;
                     continue;
@@ -9329,24 +9331,22 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     // Whether an obligation's question (its path, its property, and every
-    // assertion made for all questions) reaches a quantifier's Boolean
-    // through the definitions.
-    Func<Obligation, bool> QuantifierReach()
+    // assertion made for all questions) depends on any of the given names.
+    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names)
     {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
         // versions run thousands long).
-        var quantified = _s.Quantifiers.Select(x => x.Name).ToHashSet();
-        var reaches = new HashSet<string>();
+        var reaches = names.ToHashSet();
         bool global = false;
         bool Uses(string text)
         {
             foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
-                if (quantified.Contains(mt.Value) || reaches.Contains(mt.Value))
+                if (reaches.Contains(mt.Value))
                     return true;
             return false;
         }
-        foreach (string line in _s.Defs.ToString().Split('\n'))
+        foreach (string line in definitions.Split('\n'))
             if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
             {
                 if (Uses(line[(12 + name.Length)..]))
