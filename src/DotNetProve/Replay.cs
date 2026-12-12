@@ -176,7 +176,10 @@ static class CounterexampleReplay
         finally
         {
             if (!process.HasExited)
+            {
                 process.Kill(entireProcessTree: true);
+                process.WaitForExit(1000);
+            }
         }
     }
 

@@ -46,5 +46,8 @@ for name in csharp fsharp broken broken-fsharp diagnostics replay examples/bank 
         echo "FAIL $name"
         status=1
     fi
+    if [ "$name" = replay ]; then
+        bash "$dir/worker.sh" "$work"
+    fi
 done
 exit $status
