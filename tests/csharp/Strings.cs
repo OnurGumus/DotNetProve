@@ -1,0 +1,91 @@
+// Strings: inputs, fields (an id each), literals, ==, Concat, Substring.
+#nullable enable
+using System;
+using System.Diagnostics.Contracts;
+
+public sealed class Visitor
+{
+    public string Name;
+    public int Age;
+    public Visitor(string name, int age) { Name = name; Age = age; }
+}
+
+public static class StringSpecs
+{
+    [Prove] static bool LenNonNeg(string s) => s.Length >= 0;
+    [Prove] static bool MaybeNull(string? s) => s == null || s.Length >= 0;
+    [Prove] static bool FirstChar(string s) { if (s.Length == 0) return true; return s[0] == s[0]; }
+    [ProveFails("returns false")] static bool NotEmpty(string s) => s.Length > 0;
+    [Prove] static bool Literal() => "abc".Length == 3;
+    [Prove] static bool FieldLen(Visitor p) => p.Name.Length >= 0;
+    [Prove] static bool Rename(Visitor p) { p.Name = "Bob"; return p.Name.Length == 3; }
+    [Prove] static bool Same(Visitor p) { string n = p.Name; p.Age = 3; return (object)n == p.Name; }
+    [Prove] static bool EqLit(string s) => s != "abc" || s.Length == 3;
+    [Prove] static bool EqSelf(string s) => s == s;
+    [Prove] static bool Empty(string? s) => !string.IsNullOrEmpty(s) || s is null || s.Length == 0;
+}
+
+public struct LabelTag { public string Label; public int N; }
+
+public sealed class Named
+{
+    public string Name { get; }      // never null
+    public string? Note;
+    public Named(string name) { Name = name; }
+}
+
+public static class StringSpecs2
+{
+    [ProveFails("returns false")] static bool EqLitWrong(string s) => s != "abc" || s[0] == 'b';
+    [Prove] static bool EqLitChar(string s) => s != "abc" || s[1] == 'b';
+    [ProveFails("returns false")] static bool RefNotContent(string a, string b) => a != b || (object)a == (object)b;
+    [Prove] static bool RefImpliesContent(string a, string b) => (object)a != (object)b || a == b;
+    [ProveFails("returns false")] static bool LenSameNotEq(string a, string b) => a.Length != b.Length || a == b;
+    [Prove] static bool ConcatLen(string a, string b) => (a + b).Length == a.Length + b.Length;
+    [Prove] static bool ConcatNull(string? a) => (a + "x").Length >= 1;
+    [Prove] static bool ConcatChar(string a) => (a + "!")[a.Length] == '!';
+    [ProveFails("returns false")] static bool ConcatWrong(string a) => (a + "!")[0] == '!';
+    [Prove] static bool Sub(string s) { if (s.Length < 3) return true; string t = s.Substring(1, 2); return t.Length == 2 && t[0] == s[1]; }
+    [ProveFails("takes a substring out of range")] static bool SubBad(string s) => s.Substring(2).Length >= 0;
+    [Prove] static bool Pick(bool c, string a) { string s = c ? a : "zz"; return s == null || s.Length >= 0; }
+    [Prove] static bool PickLit(bool c) { string s = c ? "a" : "bcd"; return s.Length is 1 or 3; }
+    [Prove] static bool Empty() => string.Empty.Length == 0;
+    [Prove] static bool InStruct(LabelTag t) => t.Label == null || t.Label.Length >= 0;
+    [Prove] static bool StructKeeps(int n) { var t = new LabelTag { Label = "hi", N = n }; return t.Label.Length == 2; }
+    [Prove] static bool NonNullField(Named x) => x.Name.Length >= 0;
+    [ProveFails("reads the Length of null")] static bool MaybeNullField(Named x) => x.Note!.Length >= 0;
+    [ProveFails("reads the Length of null")] static bool NullArg(string? s) => s!.Length >= 0;
+    [Prove] static bool StoreThenEq(Named x, string s) { x.Note = s; return x.Note == s; }
+    [ProveFails("returns false")] static bool TwoInputs(string a, string b) => a == b;
+    [Prove] static bool StoreMade(Named x, string s) { x.Note = s + "!"; return x.Note.Length == s.Length + 1; }
+    [Prove] static bool StoreShort(Named x) { x.Note = "ab" + "c"; return x.Note == "abc"; }
+    [ProveFails("returns false")] static bool StoreMadeText(Named x, string s) { x.Note = s + "!"; return x.Note[s.Length] == (char)33 && s.Length > 0; }
+}
+
+public static class StringSpecs3
+{
+    // Two strings of unknown length: equal means equal chars, read after or before.
+    [Prove] static bool EqualChars(string a, string b) => a.Length == 0 || a != b || a[0] == b[0];
+    [Prove] static bool ReadFirst(string a, string b, int k) { if (k < 0 || k >= a.Length) return true; char c = a[k]; return a != b || b[k] == c; }
+    [ProveFails("returns false")] static bool UnequalChars(string a, string b) => a.Length == 0 || b.Length == 0 || a == b || a[0] != b[0];
+}
+
+// A string a contracted method returns: any at the call, what it returned in its own proof.
+public static class StringResults
+{
+    public static string Greet(string name)
+    {
+        Contract.Requires(name.Length < 100);
+        Contract.Ensures(Contract.Result<string>().Length == name.Length + 3);
+        return "Hi " + name;
+    }
+    [Prove] static bool UsesGreet(string n) { if (n.Length >= 100) return true; return Greet(n).Length > 2; }
+    public static string? Find(int k) { Contract.Ensures(k >= 0 || Contract.Result<string?>() == null); return k >= 0 ? "x" : null; }
+    [Prove] static bool UsesFind() => Find(-1) == null;
+}
+public static class StringResults2
+{
+    [ProveFails("returns false")] static bool GreetNull(string n) { if (n.Length >= 100) return true; return StringResults.Greet(n) == "Hi"; }
+    [Prove] static bool GreetNonNull(string n) { if (n.Length >= 100) return true; return StringResults.Greet(n) != null; }
+    [ProveFails("breaks its Ensures")] public static string Bad(string n) { Contract.Ensures(Contract.Result<string>().Length == n.Length); return n + "!"; }
+}

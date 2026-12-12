@@ -886,8 +886,9 @@ sealed record Val(string Smt, int Width, ulong? K, Cond Bool = null, SpanV Span 
 }
 
 // A span: a region of memory, where it starts in it (bytes, 64 bits), its
-// length (elements, 32 bits) and the size of an element.
-sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes);
+// length (elements, 32 bits) and the size of an element. Id: a whole
+// string's id (Proof.StringOf), when it has one.
+sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes, Val Id = null);
 
 // The object C# makes for a lambda's captured variables, kept as its
 // values, not in memory: each field is written once, where the method
@@ -1051,6 +1052,10 @@ sealed class Smt
     // An object reference's id and the objects it can be (Proof's, which
     // knows the regions); null for a value that isn't one.
     public Func<Val, Val> ObjectId;
+    // A string's id (null for a value that isn't one with an id), and the
+    // string of an id: two strings meet as the string of either's id.
+    public Func<Val, Val> StringId;
+    public Func<Val, Val> StringOf;
     public Func<Val, int[]> ObjectRegions;
 
     public Val Ite(Cond c, Val a, Val b)
@@ -1078,6 +1083,12 @@ sealed class Smt
             if (a.Obj is not null || b.Obj is not null)
                 throw new Unsupported("an object reference meets something that isn't one");
         }
+        // Strings of different memory (one an input's, one a literal), or a
+        // string and null: the string of either's id.
+        if ((a.Span?.Id is not null || b.Span?.Id is not null || a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 })
+            && (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem)
+            && StringId?.Invoke(a) is { } sa && StringId(b) is { } sb)
+            return StringOf(Ite(c, sa, sb));
         // null and an array or object: the other one, null when c says so.
         if (a.IsNullLiteral != b.IsNullLiteral && (a.Span ?? (object)a.Ref ?? b.Span ?? (object)b.Ref) is not null)
         {
@@ -1278,6 +1289,7 @@ sealed class Proof(World world, int nativeWidth)
     readonly List<(string Name, int ElemBytes, string Mem, string Start)> _spanInputs = new();
     readonly List<(string Name, Layout Layout)> _objectInputs = new();
     readonly List<(string Name, string Id)> _choiceInputs = new();
+    readonly List<string> _stringInputs = new();
     string _z3;
 
     // The module of the code proved.
@@ -1288,6 +1300,8 @@ sealed class Proof(World world, int nativeWidth)
         _z3 = z3;
         _code = m;
         _s.ObjectId = ObjectId;
+        _s.StringId = StringIdOf;
+        _s.StringOf = StringOf;
         _s.ObjectRegions = ObjectRegions;
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
@@ -1496,6 +1510,17 @@ sealed class Proof(World world, int nativeWidth)
                 args[i] = new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)), Null: mayBeNull ? NullInput(name) : null);
                 continue;
             }
+            if (slot.Kind == 't')
+            {
+                // A string: any length and text; null unless its type says
+                // it isn't (`string`, not `string?`, in annotated code).
+                Val id = _s.Fresh(name, 32);
+                if (DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "System.String"))
+                    _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
+                _stringInputs.Add(name);
+                args[i] = StringOf(id);
+                continue;
+            }
             if (slot.Kind != 's')
                 throw new Unsupported("a spec argument of type " + sig.ParameterTypes[i - (instance ? 1 : 0)]);
             Val v;
@@ -1546,7 +1571,8 @@ sealed class Proof(World world, int nativeWidth)
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
         var rets = Run(self, args, [], entry, mem, pass);
-        bool objectResult = pass?.Result?.Obj is not null;
+        // (A string returned too: one made here has no id to stand for it.)
+        bool objectResult = pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null;
         foreach (var ret in rets)
         {
             if (returnsBool)
@@ -1955,6 +1981,12 @@ sealed class Proof(World world, int nativeWidth)
                 _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
                 if (slot.Nullness == 1 || (slot.Nullness != 2 && owner is not null && NeverNullInFSharp(owner, slot.Type)))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
+            }
+            // A string field declared never null isn't.
+            else if (slot.Kind == 'z' && slot.Nullness == 1)
+            {
+                Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
+                _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
             else if (slot.Kind == 's' && slot.Type is not null)
                 StructIds(region, fn, slot.Type, offset);
@@ -2642,12 +2674,13 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // A string literal: its UTF-16 code units in memory of their own.
-    readonly Dictionary<(Module, int), Val> _strings = new();
-    Val StringConstant(Module m, int token)
+    Val StringConstant(Module m, int token) => LiteralString(m.R.GetUserString(MetadataTokens.UserStringHandle(token & 0xFFFFFF)));
+
+    readonly Dictionary<string, Val> _strings = new();
+    Val LiteralString(string text)
     {
-        if (_strings.TryGetValue((m, token), out Val v))
+        if (_strings.TryGetValue(text, out Val v))
             return v;
-        string text = m.R.GetUserString(MetadataTokens.UserStringHandle(token & 0xFFFFFF));
         _regions.Add(new($"\"{(text.Length > 20 ? text[..20] + "..." : text)}\"", Smt.Const((ulong)text.Length * 2, 64)));
         int region = _regions.Count - 1;
         _texts[region] = text;
@@ -2660,12 +2693,96 @@ sealed class Proof(World world, int nativeWidth)
         }
         _constantMem[region] = _s.MemFn(body);
         v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), Smt.Const((ulong)text.Length, 32), 2));
-        _strings[(m, token)] = v;
+        _strings[text] = v;
         return v;
     }
 
     // Memory that never changes (string literals), in every state.
     readonly Dictionary<int, string> _constantMem = new();
+
+    // A string by its id (32 bits, 0 for null): str_len(id) chars, its bytes
+    // str_byte(id, at). A string input is one, and so is what a field holds:
+    // the field holds the id. Strings never change, so the memory of one is
+    // the same in every state (_constantMem).
+    bool _stringFns;
+    void StringFns()
+    {
+        if (!_stringFns)
+            _s.Defs.Append("(declare-fun str_len ((_ BitVec 32)) (_ BitVec 32))\n(declare-fun str_byte ((_ BitVec 32) (_ BitVec 64)) (_ BitVec 8))\n");
+        _stringFns = true;
+    }
+    readonly Dictionary<string, Val> _stringsOf = new();
+    Val StringOf(Val id)
+    {
+        if (id.K == 0)
+            return new("null", 0, null);
+        if (_stringsOf.TryGetValue(id.Smt, out Val known))
+            return known;
+        StringFns();
+        Val len = _s.Name($"(str_len {id.Smt})", 32);
+        _s.Defs.Append($"(assert (bvule {len.Smt} (_ bv{MaxStringLength} 32)))\n");
+        Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const(2, 64));
+        if (nativeWidth < 64)
+            _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
+        _regions.Add(new($"string {id.Smt}", size));
+        int region = _regions.Count - 1;
+        _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
+        Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
+        Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: isNull.K == false ? null : isNull);
+        _stringsOf[id.Smt] = v;
+        return v;
+    }
+
+    // A string's id: its own, 0 for null, a literal's (made when first
+    // asked: its length and text); null for anything else (a string made
+    // here, which has none, or part of one).
+    Val StringIdOf(Val v)
+    {
+        if (v.IsNullLiteral)
+            return Smt.Const(0, 32);
+        if (v.Span is not { ElemBytes: 2 } sp)
+            return null;
+        if (sp.Id is not null)
+            return sp.Id;
+        if (!_texts.TryGetValue(sp.Mem, out string text) || sp.Start.K != 0 || sp.Length.K != (ulong)text.Length || v.Null is { K: not false })
+            return null;
+        if (_literalIds.TryGetValue(text, out Val id))
+            return id;
+        StringFns();
+        id = _s.Fresh("strlit" + _literalIds.Count, 32);
+        var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) (_ bv{text.Length} 32))");
+        for (int i = 0; i < text.Length; i++)
+            facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
+        _s.Defs.Append($"(assert (and {facts}))\n");
+        return _literalIds[text] = id;
+    }
+    // (One per text: literals are interned.)
+    readonly Dictionary<string, Val> _literalIds = new();
+
+    // The id kept for a string stored in a field. One made here (Concat,
+    // Substring) gets an id of its own: its length, and its chars when there
+    // are few (its text is otherwise any, read back); said only on the path
+    // that stores it (what it is made of may be anything on another).
+    int _madeIds;
+    Val StringIdToStore(Val v, Cond path)
+    {
+        if (StringIdOf(v) is { } known)
+            return known;
+        if (v.Span is not { ElemBytes: 2 } sp || !_constantMem.ContainsKey(sp.Mem))
+            throw new Unsupported(v.Smt == "mixed" ? "a string field set to one of two strings" : "a string field set to something not a string");
+        Val id;
+        {
+            StringFns();
+            id = _s.Fresh("strmade" + _madeIds++, 32);
+            var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) {sp.Length.Smt})");
+            if (sp.Length.K is ulong n && n <= 64)
+                for (ulong k = 0; k < 2 * n; k++)
+                    facts.Append($" (= (str_byte {id.Smt} (_ bv{k} 64)) {LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1).Smt})");
+            _s.Defs.Append($"(assert (=> {path.Smt} (and {facts})))\n");
+        }
+        Cond isNull = Smt.NullOf(v);
+        return isNull.K == false ? id : _s.Ite(isNull, Smt.Const(0, 32), id);
+    }
 
     string _zeroMem;
     string ZeroMem() => _zeroMem ??= _s.MemFn("#x00");
@@ -4509,6 +4626,9 @@ sealed class Proof(World world, int nativeWidth)
                     continue;
                 return null;
             }
+            // A string: memory no one writes.
+            if (a.Span is { } sp && _constantMem.ContainsKey(sp.Mem) && a.Ref is null)
+                continue;
             if (a.Del is not null || a.Clo is not null || a.Held is not null || a.Span is not null || a.Obj?.Beyond is not null)
                 return null;
             if (a.Ref is { } at && at.Mem != EmptyRegion() && !_regions[at.Mem].IsObject)
@@ -4607,6 +4727,7 @@ sealed class Proof(World world, int nativeWidth)
                         // (F#'s module initializer sets a startup class's
                         // init@, which nothing reads: no write.)
                         only = Own(field) && code != ILOpCode.Ldsflda
+                            || code == ILOpCode.Ldsfld && field == "System.String::Empty"
                             || code != ILOpCode.Ldsflda && field.StartsWith("<StartupCode$", StringComparison.Ordinal) && field.EndsWith("::init@", StringComparison.Ordinal)
                                && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)])
                             || code == ILOpCode.Ldsfld && t is not null && Unchangeable(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
@@ -4629,7 +4750,7 @@ sealed class Proof(World world, int nativeWidth)
                         try
                         {
                             only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr")
-                                && (world.Enums.ContainsKey(t) || SlotOf(t) is { Kind: 's' } fs && (fs.Type is null or "Boolean" || world.Enums.ContainsKey(fs.Type) || !HoldsObjects(fs.Type)));
+                                && (world.Enums.ContainsKey(t) || Primitive(t) == "String" || SlotOf(t) is { Kind: 's' } fs && (fs.Type is null or "Boolean" || world.Enums.ContainsKey(fs.Type) || !HoldsObjects(fs.Type)));
                         }
                         catch (Unsupported) { only = false; }
                         continue;
@@ -4710,7 +4831,7 @@ sealed class Proof(World world, int nativeWidth)
     bool Unchangeable(string type, int depth = 0)
     {
         if (world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
-                or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double")
+                or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double" or "String")
             return true;
         if (depth > 4 || ConcreteTypes(type) is not { } types)
             return false;
@@ -4718,7 +4839,7 @@ sealed class Proof(World world, int nativeWidth)
         {
             return types.All(t => world.Types.TryGetValue(t, out var d) && d is var (m, h) && !IsValueType(m, m.R.GetTypeDefinition(h))
                 && InitOnly(t) is { } ro && ro.All(x => x)
-                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null or "Boolean" || world.Enums.ContainsKey(f.Slot.Type))
+                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 'z' || f.Slot.Kind == 's' && (f.Slot.Type is null or "Boolean" || world.Enums.ContainsKey(f.Slot.Type))
                                               || f.Slot.Kind == 'o' && f.Slot.Type is not null && Unchangeable(f.Slot.Type, depth + 1)));
         }
         catch (Unsupported) { return false; }
@@ -4727,7 +4848,7 @@ sealed class Proof(World world, int nativeWidth)
     // A type whose fields (its bases' too) are all numbers: an object of
     // it leads to no other.
     bool NumbersOnly(string type)
-        => LayoutOf(type).Fields.All(f => f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type) || !HoldsObjects(f.Slot.Type)));
+        => LayoutOf(type).Fields.All(f => f.Slot.Kind == 'z' || f.Slot.Kind == 's' && (f.Slot.Type is null || world.Enums.ContainsKey(f.Slot.Type) || !HoldsObjects(f.Slot.Type)));
 
     // A type's static constructor, or null for none (or a type not read).
     MethodRef CctorOf(string type)
@@ -4764,6 +4885,9 @@ sealed class Proof(World world, int nativeWidth)
             Val id = _s.Fresh($"result{_results++}", 32);
             return ObjectFrom(id, type, id.Smt, made);
         }
+        // A string: any (a new one too: its id is any but null's, unless null).
+        if (type != "Void" && TrySlotOf(type) is { Kind: 't' })
+            return StringOf(_s.Fresh($"result{_results++}", 32));
         if (type == "Void" || TrySlotOf(type) is not { Kind: 's' } slot)
             return null;
         // A struct that holds objects (a union): its objects are read from
@@ -5389,7 +5513,10 @@ sealed class Proof(World world, int nativeWidth)
             // A class's field holding an object: its id, 32 bits.
             if (slot.Kind == 'r' && slot.Type is not null && !ft.EndsWith('&') && !isValue)
                 slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = MayCarryAnnotation(ft) ? m.FieldNullness(fh) : (byte)0 };
-            if (slot.Kind is not ('s' or 'o'))
+            // A field holding a string: its id (StringOf), 32 bits.
+            else if (slot.Kind == 't')
+                slot = new Slot(0, 32, false, 'z') { Type = "System.String", Nullness = m.FieldNullness(fh) };
+            if (slot.Kind is not ('s' or 'o' or 'z'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             fields.Add((m.R.GetString(fd.Name), size, slot));
             size += slot.Bits / 8;
@@ -5852,6 +5979,15 @@ sealed class Proof(World world, int nativeWidth)
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            // Two strings with ids (one may be a literal): by id.
+            if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && (a.Span.Id ?? b.Span.Id) is not null
+                && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
+                return op switch
+                {
+                    "=" => _s.Compare("=", sa, sb),
+                    "bvugt" or "bvult" => _s.Not(_s.Compare("=", sa, sb)),
+                    _ => throw new Unsupported("comparing strings by " + op),
+                };
             if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
                 throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null)
@@ -6152,6 +6288,10 @@ sealed class Proof(World world, int nativeWidth)
                     : throw new Unsupported("a static field that isn't a number"));
                 Next(); return;
             }
+            case ILOpCode.Ldsfld when PeekToken(r) is int emptyToken && FieldName(m, emptyToken) == "System.String::Empty":
+                r.ReadInt32();
+                Push(LiteralString(""));
+                Next(); return;
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
@@ -6704,10 +6844,10 @@ sealed class Proof(World world, int nativeWidth)
                     // A struct's value: its field is some of its bits.
                     if (code != ILOpCode.Ldfld || !l.IsValueType || o.Width != 8 * l.Size)
                         throw new Unsupported($"a field of something not an object ({l.Type})");
-                    if (slot.Kind == 'o')
+                    if (slot.Kind is 'o' or 'z')
                     {
                         Val id = _s.Name($"((_ extract {8 * offset + 31} {8 * offset}) {o.Smt})", 32);
-                        Push(ObjectFrom(id, slot.Type, $"value {o.Smt} {offset}"));
+                        Push(slot.Kind == 'z' ? StringOf(id) : ObjectFrom(id, slot.Type, $"value {o.Smt} {offset}"));
                         Next(); return;
                     }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
@@ -6719,6 +6859,25 @@ sealed class Proof(World world, int nativeWidth)
                 if (!_regions[at.Mem].Logical)
                     throw new Unsupported($"a field of {l.Type} in raw memory, laid out here as no target does");
                 var field = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)offset, 64)));
+                if (slot.Kind == 'z')
+                {
+                    // A field holding a string: its id.
+                    if (code == ILOpCode.Ldflda)
+                        throw new Unsupported("the address of a field holding a string");
+                    OneField(field, 4, null);
+                    if (code == ILOpCode.Ldfld)
+                    {
+                        Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
+                        Push(StringOf(LoadMem(st.Mem, field, 4)));
+                    }
+                    else
+                    {
+                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored)
+                            Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
+                        Store(st, field, StringIdToStore(v, st.Path), 4, f, pc);
+                    }
+                    Next(); return;
+                }
                 if (slot.Kind == 'o')
                 {
                     // A field holding an object: its id.
@@ -6929,7 +7088,7 @@ sealed class Proof(World world, int nativeWidth)
             return v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? v : throw new Unsupported("a ref from something else");
         if (slot.Kind == 'o')
             return v.IsNullLiteral || ObjectId(v) is not null ? v : throw new Unsupported("an object field set to something not an object");
-        if (slot.Kind == 't')
+        if (slot.Kind is 't' or 'z')
             return v.Span is not null || v.Smt == "mixed" || v.Smt == "null" ? v : throw new Unsupported("a string from something else");
         if (v.Span is not null || v.Ref is not null || v.Held is not null)
             throw new Unsupported("a span or ref kept as a number");
@@ -7036,8 +7195,19 @@ sealed class Proof(World world, int nativeWidth)
             {
                 Oblige(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
+                CharRead(text, at.Offset);
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
+            return true;
+        }
+        if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(key, st, f, pc, out dies))
+            return true;
+        // F#'s String.length: 0 for null.
+        if (key == "Microsoft.FSharp.Core.StringModule::Length(String)Int32")
+        {
+            Val s = Pop();
+            stack.Add(s.IsNullLiteral ? Smt.Const(0, 32)
+                : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
         string name = Short(key)[(key.IndexOf("::", StringComparison.Ordinal) + 2)..];
@@ -7062,6 +7232,187 @@ sealed class Proof(World world, int nativeWidth)
             return UnsafeMember(callee, name, methodArgs, st, f, pc);
         return false;
     }
+
+    // String's members, as .NET documents them (ordinal comparisons; Concat
+    // takes null as empty).
+    bool StringMember(string key, State st, Frame f, int pc, out bool dies)
+    {
+        dies = false;
+        var stack = st.Stack;
+        Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        MethodRef method = f.Method;
+        SpanV Text(Val v, string what) => v.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported(what + " of something not a string");
+        // An instance member's string: null throws.
+        bool Live(Val s, string what, ref bool died)
+        {
+            Cond isNull = Smt.NullOf(s);
+            if (isNull.K == false)
+                return true;
+            Oblige(st, _s.Not(isNull), what + " of null", method, pc);
+            if (isNull.K == true)
+            {
+                died = true;
+                return false;
+            }
+            st.Path = _s.And(st.Path, _s.Not(isNull));
+            return true;
+        }
+        switch (key)
+        {
+            case "System.String::IsNullOrEmpty(String)Boolean":
+            {
+                Val s = Pop();
+                stack.Add(_s.FromCond(s.IsNullLiteral ? Cond.True
+                    : _s.Or(Smt.NullOf(s), _s.Compare("=", Text(s, "string.IsNullOrEmpty").Length, Smt.Const(0, 32)))));
+                return true;
+            }
+            case "System.String::op_Equality(String,String)Boolean" or "System.String::op_Inequality(String,String)Boolean"
+                or "System.String::Equals(String,String)Boolean":
+            {
+                Val b = Pop(), a = Pop();
+                Cond eq = StringsEqual(a, b, st.Mem);
+                stack.Add(_s.FromCond(key.Contains("op_Inequality") ? _s.Not(eq) : eq));
+                return true;
+            }
+            case "System.String::Equals(String)Boolean":
+            {
+                Val b = Pop(), a = Pop();
+                if (Live(a, "calls Equals", ref dies))
+                    stack.Add(_s.FromCond(StringsEqual(a, b, st.Mem)));
+                return true;
+            }
+            case "System.String::Concat(String,String)String" or "System.String::Concat(String,String,String)String"
+                or "System.String::Concat(String,String,String,String)String":
+            {
+                var parts = new Val[ArgCount(key)];
+                for (int i = parts.Length - 1; i >= 0; i--)
+                    parts[i] = Pop();
+                stack.Add(Concat(parts, st));
+                return true;
+            }
+            case "System.String::Substring(Int32)String" or "System.String::Substring(Int32,Int32)String":
+            {
+                Val length = key.Contains(",") ? Pop() : null, start = Pop(), s = Pop();
+                if (!Live(s, "calls Substring", ref dies))
+                    return true;
+                SpanV text = Text(s, "Substring");
+                length ??= _s.Binary("bvsub", text.Length, start);
+                // ArgumentOutOfRangeException: start or length negative, or
+                // past the end.
+                Cond inRange = _s.And(_s.Compare("bvule", start, text.Length), _s.Compare("bvule", length, _s.Binary("bvsub", text.Length, start)));
+                Oblige(st, inRange, "takes a substring out of range", method, pc);
+                st.Path = _s.And(st.Path, inRange);
+                stack.Add(new("string", 0, null, Span: new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2)));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Two strings (either may be null) are equal: both null, or neither and
+    // the same chars.
+    Cond StringsEqual(Val a, Val b, ImmutableDictionary<int, string> mem)
+    {
+        Cond na = Smt.NullOf(a), nb = Smt.NullOf(b);
+        if (a.IsNullLiteral || b.IsNullLiteral)
+            return _s.And(na, nb);
+        SpanV x = a.Span is { ElemBytes: 2 } xs ? xs : throw new Unsupported("comparing a string with something not a string");
+        SpanV y = b.Span is { ElemBytes: 2 } ys ? ys : throw new Unsupported("comparing a string with something not a string");
+        return _s.Or(_s.And(na, nb), _s.And(_s.And(_s.Not(na), _s.Not(nb)), SameText(x, y, mem)));
+    }
+
+    // Do two strings hold the same chars? When either's length is known (a
+    // literal's, say) and short, char by char; otherwise a Boolean that says
+    // only that equal texts have equal lengths, one string is equal to itself,
+    // and (two strings with ids) asking again answers the same.
+    int _sameTexts;
+    // Equal texts have equal chars: said at each char read of a string with
+    // an id, for each str_eq it is in (read or compared first, either way).
+    readonly HashSet<(string, string)> _textPairs = new();
+    readonly List<(string Id, string At)> _charReads = new();
+    void SameChar(string i, string j, string at)
+        => _s.Defs.Append($"(assert (=> (str_eq {i} {j}) (and (= (str_byte {i} {at}) (str_byte {j} {at})) (= (str_byte {i} (bvadd {at} (_ bv1 64))) (str_byte {j} (bvadd {at} (_ bv1 64)))))))\n");
+    void CharRead(SpanV text, Val byteAt)
+    {
+        if (text.Id is null)
+            return;
+        _charReads.Add((text.Id.Smt, byteAt.Smt));
+        foreach (var (i, j) in _textPairs)
+            if (i == text.Id.Smt || j == text.Id.Smt)
+                SameChar(i, j, byteAt.Smt);
+    }
+    Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem)
+    {
+        if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
+            return Cond.True;
+        Cond sameLen = _s.Compare("=", x.Length, y.Length);
+        if ((x.Length.K ?? y.Length.K) is ulong n && n <= 64)
+        {
+            Cond all = sameLen;
+            for (ulong k = 0; k < n && all.K != false; k++)
+            {
+                Val cx = LoadMem(mem, new(x.Mem, _s.Binary("bvadd", x.Start, Smt.Const(2 * k, 64))), 2);
+                Val cy = LoadMem(mem, new(y.Mem, _s.Binary("bvadd", y.Start, Smt.Const(2 * k, 64))), 2);
+                all = _s.And(all, _s.Compare("=", cx, cy));
+            }
+            return all;
+        }
+        Cond same;
+        if (x.Id is not null && y.Id is not null)
+        {
+            if (_sameTexts == 0)
+                _s.Defs.Append("(declare-fun str_eq ((_ BitVec 32) (_ BitVec 32)) Bool)\n");
+            _sameTexts++;
+            var (i, j) = string.CompareOrdinal(x.Id.Smt, y.Id.Smt) <= 0 ? (x.Id, y.Id) : (y.Id, x.Id);
+            same = new($"(str_eq {i.Smt} {j.Smt})", null);
+            _s.Defs.Append($"(assert (=> (= {i.Smt} {j.Smt}) {same.Smt}))\n");
+            if (_textPairs.Add((i.Smt, j.Smt)))
+                foreach (var (id, at) in _charReads)
+                    if (id == i.Smt || id == j.Smt)
+                        SameChar(i.Smt, j.Smt, at);
+        }
+        else
+            same = _s.FreshBool("same_text" + _sameTexts++);
+        _s.Defs.Append($"(assert (=> {same.Smt} {sameLen.Smt}))\n");
+        return same;
+    }
+
+    // A string made of others, one after another (null as empty): memory of
+    // its own, read from theirs. (.NET throws OutOfMemoryException past its
+    // longest string: assumed not to.)
+    Val Concat(Val[] parts, State st)
+    {
+        Val total = Smt.Const(0, 64);
+        string body = "#x00";
+        var pieces = new List<(Val End, SpanV Text, Cond Null)>();
+        foreach (Val p in parts)
+        {
+            if (p.IsNullLiteral)
+                continue;
+            SpanV t = p.Span is { ElemBytes: 2 } sp && _constantMem.ContainsKey(sp.Mem) ? sp : throw new Unsupported("string.Concat of something not a string");
+            Cond isNull = Smt.NullOf(p);
+            Val len = _s.Ite(isNull, Smt.Const(0, 64), _s.Resize(t.Length, 64, false));
+            Val end = _s.Binary("bvadd", total, _s.Binary("bvmul", len, Smt.Const(2, 64)));
+            pieces.Add((end, t, isNull));
+            total = end;
+        }
+        // From the last piece back: each byte from the piece it falls in.
+        for (int k = pieces.Count - 1; k >= 0; k--)
+        {
+            Val from = k == 0 ? Smt.Const(0, 64) : pieces[k - 1].End;
+            string fn = _constantMem[pieces[k].Text.Mem];
+            body = $"(ite (bvult a {pieces[k].End.Smt}) ({fn} (bvadd {pieces[k].Text.Start.Smt} (bvsub a {from.Smt}))) {body})";
+        }
+        Val chars = _s.Binary("bvlshr", total, Smt.Const(1, 64));
+        st.Path = _s.And(st.Path, _s.Compare("bvule", chars, Smt.Const(MaxStringLength, 64)));
+        _regions.Add(new("a string made", total));
+        int region = _regions.Count - 1;
+        _constantMem[region] = _s.MemFn(body);
+        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2));
+    }
+
+    // .NET's longest string, in chars.
+    const ulong MaxStringLength = 0x3FFFFFDF;
 
     // A span's own members, as .NET defines them: modelled, not read from
     // zerocore's Span<T>.
@@ -7220,6 +7571,7 @@ sealed class Proof(World world, int nativeWidth)
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
+            .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].Fields.Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
             .Concat(_nullInputs.Select(n => n + "_null")));
         // Quantifiers (Contract.ForAll) are first each a Boolean of their
@@ -7372,6 +7724,9 @@ sealed class Proof(World world, int nativeWidth)
     // A field's object in a counterexample, by name (an input, or one met
     // in a field: Link#1); those named are shown after the inputs.
     readonly HashSet<int> _mentioned = new();
+    // Strings in fields, numbered as a counterexample meets them: one number,
+    // one string.
+    readonly Dictionary<BigInteger, int> _stringNumbers = new();
     // An object that can't be of the field's type is one the model left
     // A name as an SMT symbol: letters, digits and _ as they are, any other
     // character (F#'s to', ``two words``, non-ASCII) as $hex$.
@@ -7416,9 +7771,10 @@ sealed class Proof(World world, int nativeWidth)
     string Describe(string model)
     {
         _mentioned.Clear();
+        _stringNumbers.Clear();
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
-        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count > 0;
+        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         foreach (string n in nulls)
             parts.Add($"{InputName(n)} = null");
@@ -7496,6 +7852,33 @@ sealed class Proof(World world, int nativeWidth)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
             parts.Add($"{InputName(name)} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
         }
+        // A string input: its text (the first 16 chars).
+        foreach (string name in _stringInputs)
+        {
+            string Value(string expr)
+            {
+                var g = System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(expr).Replace(@"\ ", @"\s+") + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
+                return g.Success ? g.Groups[1].Value : null;
+            }
+            if (Value(name) is not { } idLit || Literal(idLit) is not BigInteger id)
+                continue;
+            if (id.IsZero)
+            {
+                parts.Add($"{InputName(name)} = null");
+                continue;
+            }
+            if (Value($"(str_len {name})") is not { } lenLit || Literal(lenLit) is not BigInteger n)
+                continue;
+            var text = new StringBuilder();
+            for (int k = 0; k < Math.Min((int)n, 16); k++)
+            {
+                BigInteger lo = Value($"(str_byte {name} (_ bv{2 * k} 64))") is { } l && Literal(l) is BigInteger x ? x : 0;
+                BigInteger hi = Value($"(str_byte {name} (_ bv{2 * k + 1} 64))") is { } h && Literal(h) is BigInteger y ? y : 0;
+                char c = (char)(int)(lo | (hi << 8));
+                text.Append(c is >= ' ' and <= '~' and not '"' and not '\\' ? c.ToString() : $"\\u{(int)c:x4}");
+            }
+            parts.Add($"{InputName(name)} = \"{text}{(n > 16 ? "..." : "")}\" ({n} chars)");
+        }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
         // not shown here gets the model as Z3 wrote it.
@@ -7526,6 +7909,8 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (slot.Kind == 'o')
             return ObjectName(v, slot.Type);
+        if (slot.Kind == 'z')
+            return v.IsZero ? "null" : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
         if (slot.Type is { } t && world.EnumNames.TryGetValue(t, out var names))

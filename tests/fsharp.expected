@@ -1,3 +1,12 @@
+ok   rename (nint 64): proved
+ok   lengthNonNeg (nint 64): proved
+ok   lengthFn (nint 64): proved
+ok   equalLiteral (nint 64): proved
+ok   equalWrong (nint 64): fails, as it must: returns false at Strings::equalWrong when s = "admin" (5 chars)
+ok   renamed (nint 64): proved (with the contracts of Strings::rename)
+ok   appended (nint 64): proved
+ok   sameCustomer (nint 64): proved
+ok   differentNames (nint 64): fails, as it must: returns false at Strings::differentNames when c = { Name = string #1, Email = string #1, Visits = 0 }, d = { Name = string #2, Email = string #1, Visits = 0 }
 ok   squareOfTwo (nint 64): proved
 ok   everyShape (nint 64): proved
 ok   alwaysRound (nint 64): fails, as it must: returns false at Unions::alwaysRound when s = Point

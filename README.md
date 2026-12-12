@@ -481,7 +481,16 @@ case, a struct case boxed. On a target framework without the union and `closed` 
 them as [`tests/csharp/Union.Support.cs`](tests/csharp/Union.Support.cs) does and set
 `<LangVersion>preview</LangVersion>`.
 
-It **skips** a spec that reaches floats, strings, collections such as `List<T>`, generic types other
+Strings are values that never change: inputs, fields, literals, `string.Empty`, `Length`, the indexer,
+`==`/`!=`/`Equals` (ordinal, as .NET's are), `string.IsNullOrEmpty`, `Concat` (`+` of two to four),
+`Substring`, and F#'s `String.length`. Two strings compare char by char when one has a known length of
+at most 64 (a literal, say). Otherwise the prover knows only that equal strings have the same length
+and the same char at each index the spec reads, so a spec that needs more about two unknown strings
+fails rather than proves. A string made by `+` or `Substring` and stored in a field keeps its length,
+and its text only if it is 64 chars or fewer. Other members of `String` (`StartsWith`, `IndexOf`,
+`Format`, interpolation) are skipped.
+
+It **skips** a spec that reaches floats, other members of `String`, collections such as `List<T>`, generic types other
 than `Span<T>`, `stackalloc`, a virtual call on an open hierarchy, a static constructor that does more than store
 constants, null, an F# union's field-less cases and the compiler's lambda caches (C#'s `<>c`, F#'s
 `@_instance`) (so an F# union with an invariant and a `static let` that makes a case is reported

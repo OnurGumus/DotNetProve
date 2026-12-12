@@ -155,6 +155,52 @@ ok   CountsThree (nint 64): proved
 ok   UsesSum (nint 64): proved (with the contracts of Recursion::Sum)
 ok   .ctor (nint 64): proved
 ok   Shrink (nint 64): proved (with the contracts of Shrinker::Shrink)
+ok   LenNonNeg (nint 64): proved
+ok   MaybeNull (nint 64): proved
+ok   FirstChar (nint 64): proved
+ok   NotEmpty (nint 64): fails, as it must: returns false at StringSpecs::NotEmpty when s = "" (0 chars)
+ok   Literal (nint 64): proved
+ok   FieldLen (nint 64): proved
+ok   Rename (nint 64): proved
+ok   Same (nint 64): proved
+ok   EqLit (nint 64): proved
+ok   EqSelf (nint 64): proved
+ok   Empty (nint 64): proved
+ok   EqLitWrong (nint 64): fails, as it must: returns false at StringSpecs2::EqLitWrong when s = "abc" (3 chars)
+ok   EqLitChar (nint 64): proved
+ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   RefImpliesContent (nint 64): proved
+ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   ConcatLen (nint 64): proved
+ok   ConcatNull (nint 64): proved
+ok   ConcatChar (nint 64): proved
+ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0100\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870911 chars)
+ok   Sub (nint 64): proved
+ok   SubBad (nint 64): fails, as it must: takes a substring out of range at StringSpecs2::SubBad IL_0002 when s = "" (0 chars)
+ok   Pick (nint 64): proved
+ok   PickLit (nint 64): proved
+ok   Empty (nint 64): proved
+ok   InStruct (nint 64): proved
+ok   StructKeeps (nint 64): proved
+ok   NonNullField (nint 64): proved
+ok   MaybeNullField (nint 64): fails, as it must: reads the Length of null at StringSpecs2::MaybeNullField IL_0006 when x = { Name = string #1, Note = null }
+ok   NullArg (nint 64): fails, as it must: reads the Length of null at StringSpecs2::NullArg IL_0001 when s = null
+ok   StoreThenEq (nint 64): proved
+ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   StoreMade (nint 64): proved
+ok   StoreShort (nint 64): proved
+ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "" (0 chars)
+       returns false at StringSpecs2::StoreMadeText when x = { Name = string #1, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (532676577 chars)
+ok   EqualChars (nint 64): proved
+ok   ReadFirst (nint 64): proved
+ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   Greet (nint 64): proved
+ok   UsesGreet (nint 64): proved (with the contracts of StringResults::Greet)
+ok   Find (nint 64): proved
+ok   UsesFind (nint 64): proved (with the contracts of StringResults::Find)
+ok   GreetNull (nint 64): fails, as it must: returns false at StringResults2::GreetNull when n = "\u0000" (1 chars)
+ok   GreetNonNull (nint 64): proved (with the contracts of StringResults::Greet)
+ok   Bad (nint 64): fails, as it must: breaks its Ensures (IL_0012) at StringResults2::Bad when n = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved
