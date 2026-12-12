@@ -1,3 +1,8 @@
+ok   singleWidens (nint 64): proved
+ok   doubleDivision (nint 64): proved
+ok   decimalDifference (nint 64): proved
+ok   decimalPrice (nint 64): proved
+ok   halfClassification (nint 64): proved
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved

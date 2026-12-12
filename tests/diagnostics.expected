@@ -13,6 +13,8 @@ tests/diagnostics/Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): brea
 tests/diagnostics/Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): returns false at D::CallsBadly when x = 1 (0x1)
 FAIL Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
 tests/diagnostics/Failures.cs(56,9): error PROVE001: Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
-FAIL Skipped (nint 64): skipped: a value of type Double
-tests/diagnostics/Failures.cs(61,38): error PROVE001: Skipped (nint 64): skipped: a value of type Double
+FAIL Reflexive (nint 64): returns false at D::Reflexive when d = NaN
+tests/diagnostics/Failures.cs(61,40): error PROVE001: Reflexive (nint 64): returns false at D::Reflexive when d = NaN
+FAIL Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]
+tests/diagnostics/Failures.cs(64,39): error PROVE001: Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]
 exit 1
