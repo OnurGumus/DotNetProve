@@ -1753,6 +1753,8 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (InvariantOf(sig.ReturnType) is { } resultInvariant)
                     RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
+        if (_regions.Any(r => r.PreExisting && r.ArrayOf is not null && _listStorage.Any(a => a.Bytes == r.ElemBytes)))
+            throw new Unsupported("a list may share its backing array with an array input or field");
     }
 
     // Runs a method on these arguments, under this path and memory; returns
@@ -2097,7 +2099,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     const string ListPrefix = "System.Collections.Generic.List`1<";
     // .NET's longest array: a list can't grow past it (Array.MaxLength).
-    const ulong MaxArrayLength = 0x7FFFFFC7;
+    static readonly ulong MaxArrayLength = (ulong)Array.MaxLength;
 
     // A List<T> of numbers: T; null for any other type.
     string ListElem(string type)
@@ -2107,6 +2109,27 @@ sealed partial class Proof(World world, int nativeWidth)
         CheckElementName(element);
         return TrySlotOf(element) is { Kind: 's', Bits: <= 64 } slot && !IsStruct(slot) && !element.EndsWith('*')
             ? element : null;
+    }
+
+    // ICollection<T>.CopyTo can retain the array supplied by the list
+    // constructor. A shallow copy of a list can also share its storage.
+    // Check after execution so an array first reached in a field later
+    // in the method counts too. Count and Clear need no element access.
+    readonly HashSet<(int Region, int Bytes, bool Write)> _listStorage = new();
+    void AccessListStorage(int region, int bytes, string member)
+    {
+        // A span may view a list reached indirectly, e.g. via a union.
+        // A byte view need not have the same element width.
+        if (_spansOverArrays)
+            throw new Unsupported("a span may share a list's backing array");
+        // Enums and signed/unsigned views can have different names for
+        // the same underlying array. Use element width conservatively.
+        bool write = member is "Add" or "set_Item" or "Insert" or "RemoveAt";
+        // Alternative paths through a single Add can reach different
+        // regions. They cannot observe one another without a read.
+        if (_listStorage.Any(a => a.Region != region && a.Bytes == bytes && a.Write != write))
+            throw new Unsupported("a list may share its backing array with another list");
+        _listStorage.Add((region, bytes, write));
     }
 
     // A new empty list (new List<T>(), new List<T>(capacity)).
@@ -2126,9 +2149,8 @@ sealed partial class Proof(World world, int nativeWidth)
         return new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)));
     }
 
-    // List<T>'s members on a list of numbers: its elements are its own
-    // (its array never escapes: CollectionsMarshal isn't modelled), so
-    // capacity and growth aren't modelled either.
+    // The elements follow Count in the model. AccessListStorage guards
+    // against aliases to the backing array that this layout cannot express.
     bool ListMember(Callee callee, string[] typeArgs, State st, Frame f, int pc, out bool dies)
     {
         dies = false;
@@ -2163,6 +2185,8 @@ sealed partial class Proof(World world, int nativeWidth)
         if (self.Ref is not { } at || at.Offset.K != 0 || !_regions[at.Mem].IsObject)
             throw new Unsupported($"List.{name} on something not a list");
         int k = at.Mem;
+        if (_regions[k].PreExisting && name is not ("get_Count" or "Clear"))
+            AccessListStorage(k, e, name);
         RefV countAt = new(k, Smt.Const(0, 64));
         Val count = LoadMem(st.Mem, countAt, 4);
         // A list's Count is never negative (nor past the longest array).
@@ -2227,7 +2251,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "Clear" when args.Length == 0:
                 SetCount(Smt.Const(0, 32));
                 return true;
-            case "Contains" or "IndexOf" when args.Length == 1 && Primitive(elemType) is not ("Single" or "Double" or "Half"):
+            case "Contains" or "IndexOf" when args.Length == 1 && es.Number == NumberKind.Bits:
             {
                 Val r = IndexOfIn(st, items, _s.Resize(args[0], 8 * e, false));
                 stack.Add(name == "IndexOf" ? r : _s.FromCond(_s.Not(_s.Compare("=", r, Smt.Const(0xFFFFFFFF, 32)))));
@@ -5471,7 +5495,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // An object leads to no other when its type has only number fields.
         // (A derived class's fields are reached only through a cast to it,
         // which ReachesOnlyArguments checks the same way.)
-        bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && NumbersOnly(l.Type);
+        bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && ListElem(l.Type) is null && NumbersOnly(l.Type);
         var reached = new HashSet<int>();
         foreach (Val a in args)
         {
@@ -5736,12 +5760,13 @@ sealed partial class Proof(World world, int nativeWidth)
     int _results;
     Val FreshResult(string type, Val[] passed = null)
     {
-        // A result can wrap an array allocated by the caller, directly
+        // A result can wrap an array or object made by the caller, directly
         // or inside another argument. Even an empty write frame permits
         // allocating a wrapper. Its fields need not have pre-entry ids.
-        void AllowReturnedArrays()
+        void AllowReturnedReferences()
         {
-            if (passed is not null && _regions.Any(r => r.ArrayOf is not null && !r.PreExisting))
+            if (passed is not null && _regions.Any(r => !r.PreExisting
+                && (r.ArrayOf is not null || passed.Length > 0 && r.IsObject)))
                 _escapedAll = true;
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'r', Type: not null } obj && !type.EndsWith('&') && obj.Type != "array")
@@ -5749,7 +5774,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // An object: any the caller can know of, or one it can't (one
             // not seen yet stands for it). Of those the caller made, the
             // ones passed in; one passed in may lead to any it made.
-            AllowReturnedArrays();
+            AllowReturnedReferences();
             var made = (passed ?? []).SelectMany(ObjectRegions).Where(k => _regions[k].IsObject && !_regions[k].PreExisting).ToList();
             if (made.Count > 0)
                 made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
@@ -5766,7 +5791,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // made that they may lead to) are among them.
         if (slot.Type is not null && HoldsObjects(slot.Type))
         {
-            AllowReturnedArrays();
+            AllowReturnedReferences();
             bool Reference(int k) => _regions[k].IsObject || _regions[k].ArrayOf is not null;
             var given = (passed ?? []).SelectMany(ObjectRegions).Where(Reference).ToList();
             _escaped.UnionWith(given);
@@ -6683,9 +6708,8 @@ sealed partial class Proof(World world, int nativeWidth)
     // other type implements or could (a type not read: yes).
     bool Related(string type, string of)
     {
-        // A List<T> (ListElem): a class of its own, from object, that no
-        // class read derives from (Lay refuses one); of interfaces, it
-        // may implement any.
+        // Closed List<T> types with different element types are distinct.
+        // Subclasses and interfaces can still match a list input.
         if (ListElem(type) is not null || ListElem(of) is not null)
         {
             if (type == of || type == "System.Object" || of == "System.Object")
@@ -6693,7 +6717,10 @@ sealed partial class Proof(World world, int nativeWidth)
             string other = ListElem(type) is not null ? of : type;
             if (ListElem(other) is not null || other.StartsWith(ListPrefix, StringComparison.Ordinal))
                 return false;
-            return !world.Types.TryGetValue(other, out var xd) || xd is not var (xm, xh)
+            // A type test needn't lay out the subclass, so the layout
+            // refusal alone doesn't exclude an instance of it here.
+            string list = ListElem(type) is not null ? type : of;
+            return Derives(other, list) || !world.Types.TryGetValue(other, out var xd) || xd is not var (xm, xh)
                 || (xm.R.GetTypeDefinition(xh).Attributes & TypeAttributes.Interface) != 0;
         }
         if (of == "System.Object" || !world.Types.TryGetValue(of, out var od) || od is not var (om, oh))
