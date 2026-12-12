@@ -492,6 +492,9 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   equality is symmetric and transitive, and unequal ones differ somewhere. Two strings made by `+`
   or `Substring` that were never stored compare only by length, so a spec that needs more about them
   fails rather than proves.
+- `Substring` and `Concat` give a new string, but where the code shows the result is the whole
+  string (`s.Substring(0)`) or empty: then .NET's (`s` itself, or `""`), as .NET does. `s.Substring(k)`
+  with `k` 0 at run time is a new string here, though .NET returns `s` (false failures only).
 - A made string stored in a field keeps its length, and its text only when its length is a known
   constant of at most 64 (one made of literals, not `s + "!"`).
 - A made string that meets a string of other memory where two paths join (`c ? a + b : "x"`) can't be

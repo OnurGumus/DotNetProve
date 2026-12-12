@@ -175,7 +175,7 @@ ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved
 ok   ConcatTooLong (nint 64): fails, as it must: makes a string longer than .NET allows at StringSpecs2::ConcatTooLong IL_0006 when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (1073741791 chars)
-ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0000" (1 char)
+ok   ConcatWrong (nint 64): fails, as it must: returns false at StringSpecs2::ConcatWrong when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (991 chars)
 ok   Sub (nint 64): proved
 ok   SubBad (nint 64): fails, as it must: takes a substring out of range at StringSpecs2::SubBad IL_0002 when s = "" (0 chars)
 ok   Pick (nint 64): proved
@@ -190,7 +190,7 @@ ok   StoreThenEq (nint 64): proved
 ok   TwoInputs (nint 64): fails, as it must: returns false at StringSpecs2::TwoInputs when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537001952 chars)
 ok   StoreMade (nint 64): proved
 ok   StoreShort (nint 64): proved
-ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (904 chars)
+ok   StoreMadeText (nint 64): fails, as it must: returns false at StringSpecs2::StoreMadeText when x = { Name = s, Note = null }, s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (512 chars)
 ok   EqualChars (nint 64): proved
 ok   ReadFirst (nint 64): proved
 ok   UnequalChars (nint 64): fails, as it must: returns false at StringSpecs3::UnequalChars when a = "\u13c3\u4f8c\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars), b = "\u13c3\u53c3\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536879073 chars)
@@ -243,6 +243,8 @@ ok   WholeOfEmpty (nint 64): fails, as it must: returns false at StringReview12:
 ok   WholeOfNonEmpty (nint 64): proved
 ok   EmptyGivesEmpty (nint 64): proved
 ok   SizedN (nint 64): proved
+ok   NoVacuity (nint 64): fails, as it must: returns false at StringReview14::NoVacuity when b = { T = null, N = 0 }
+ok   SelfJoin (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

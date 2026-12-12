@@ -273,3 +273,24 @@ public static class StringReview13
     // readonly fields' facts: a throw makes no object.
     [Prove] static bool SizedN(SizedBox b) => b.T == null || b.T.N == 1;
 }
+
+public sealed class Tok { public readonly char H; public Tok(string s) { H = s[s.Length]; } }
+public sealed class TokBox { public Tok? T; public int N; }
+
+public static class StringReview14
+{
+    // A constructor that always throws makes no object, but reading the
+    // field mustn't make every spec true.
+    [ProveFails("returns false")] static bool NoVacuity(TokBox b) { var t = b.T; return b.N > 0; }
+    // A made string met with itself (null on one side) is still itself.
+    [Prove] static bool SelfJoin(NoteBox x, NoteBox y, string s, bool c, bool d)
+    {
+        Prove.Assume(s.Length < 1000);
+        string t = s + "!";
+        string? u = c ? t : null;
+        string? w = d ? t : u;
+        x.Note = t;
+        y.Note = w;
+        return w == null || (object?)x.Note == (object?)y.Note;
+    }
+}

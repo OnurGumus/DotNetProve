@@ -1119,6 +1119,9 @@ sealed class Smt
             // through it is unsupported there, not here.
             if (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem || a.Span.ElemBytes != b.Span.ElemBytes)
                 return Mixed with { Null = nul };
+            // One span on both sides (null where either says): itself.
+            if (ReferenceEquals(a.Span, b.Span))
+                return a with { Null = nul };
             // (One string on both sides keeps its id.)
             Val sameId = a.Span.Id is { } ida && b.Span.Id is { } idb && ida.Smt == idb.Smt ? ida : null;
             return new("span", 0, null, Span: new(a.Span.Mem, Ite(c, a.Span.Start, b.Span.Start), Ite(c, a.Span.Length, b.Span.Length), a.Span.ElemBytes, sameId), Null: nul);
@@ -1875,7 +1878,7 @@ sealed class Proof(World world, int nativeWidth)
             int made = _regions.Count - 1;
             args[0] = new("object", 0, null, Ref: new(made, Smt.Const(0, 64)), Null: Cond.False);
             List<Return> rets;
-            int doubts = _quietDoubts;
+            int doubts = _quietDoubts, narrowed = _replayNarrowed;
             int before = _regions.Count;
             // What the replay escapes isn't the spec's.
             var escaped = _escaped.ToHashSet();
@@ -1920,6 +1923,10 @@ sealed class Proof(World world, int nativeWidth)
                         _regions[k] = _regions[k] with { IsObject = false };
             }
             if (_quietDoubts != doubts)
+                return;
+            // A replay narrowed on a string's throw: some return must be
+            // possible, or the facts below would say no object exists.
+            if (_replayNarrowed != narrowed && !Feasible(rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path)), strict: true))
                 return;
             foreach (var ret in rets)
             {
@@ -5468,7 +5475,8 @@ sealed class Proof(World world, int nativeWidth)
     }
 
     // Is the path still possible? Asked of Z3 while a loop unrolls.
-    bool Feasible(Cond path)
+    // strict: true only when Z3 answers sat (no answer counts as no).
+    bool Feasible(Cond path, bool strict = false)
     {
         if (path.K is bool k)
             return k;
@@ -5484,12 +5492,12 @@ sealed class Proof(World world, int nativeWidth)
             string answer = p.StandardOutput.ReadToEnd().Trim();
             p.WaitForExit();
             _ = errors.Result;
-            return answer != "unsat";
+            return strict ? answer == "sat" : answer != "unsat";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
         {
             // No answer: the path stays, and the loop limit still ends it.
-            return true;
+            return !strict;
         }
         finally
         {
@@ -5910,8 +5918,13 @@ sealed class Proof(World world, int nativeWidth)
     {
         if (_constructing == 0)
             Oblige(st, ok, what, m, pc);
+        else if (ok.K != true)
+            _replayNarrowed++;
         st.Path = _s.And(st.Path, ok);
     }
+    // String checks a constructor's replay narrowed on (Constructed then
+    // asks that some way it returns can happen at all).
+    int _replayNarrowed;
 
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc)
     {
@@ -7244,6 +7257,8 @@ sealed class Proof(World world, int nativeWidth)
             {
                 if (_constructing == 0)
                     Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null", method, pc);
+                else
+                    _replayNarrowed++;
                 if (isNull.K == true)
                 {
                     dies = true;
@@ -7256,10 +7271,7 @@ sealed class Proof(World world, int nativeWidth)
                 stack.Add(text.Length);
             else
             {
-                if (_constructing == 0)
-                    Oblige(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
-                else
-                    st.Path = _s.And(st.Path, _s.Compare("bvult", index, text.Length));
+                StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
@@ -7325,6 +7337,8 @@ sealed class Proof(World world, int nativeWidth)
                 return true;
             if (_constructing == 0)
                 Oblige(st, _s.Not(isNull), what + " of null", method, pc);
+            else
+                _replayNarrowed++;
             if (isNull.K == true)
             {
                 died = true;
