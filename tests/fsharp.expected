@@ -293,12 +293,17 @@ ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::Tr
 ok   withdrawLeavesOther (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCan (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCanLeavesOther (nint 64): proved (with the contracts of Accounts::withdrawIfCan)
+ok   validWindow (nint 64): proved (with the contracts of Accounts/Window::.ctor)
+ok   reversedWindow (nint 64): fails, as it must: breaks the Requires of Accounts/Window::.ctor at Accounts::reversedWindow IL_0004
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
 ok   Withdraw (nint 64): proved
-ok   DepositUnchecked (nint 64): fails, as it must: breaks the invariant of Account (IL_000c) at Accounts/Account::DepositUnchecked when amount = 2147483417 (0x7FFFFF19), this = { balance = 519, limit = 262144 }
-       breaks the invariant of Account (IL_0022) at Accounts/Account::DepositUnchecked when amount = 1073709052 (0x3FFF7FFC), this = { balance = 65541, limit = 1073774591 }
+ok   DepositUnchecked (nint 64): fails, as it must: breaks the invariant of Account (IL_000c) at Accounts/Account::DepositUnchecked when amount = 2147483417 (0x7FFFFF19), this = { limit = 262144, balance = 519 }
+       breaks the invariant of Account (IL_0022) at Accounts/Account::DepositUnchecked when amount = 1073709052 (0x3FFF7FFC), this = { limit = 1073774591, balance = 65541 }
 ok   TryWithdraw (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): fails, as it must: breaks its Ensures (IL_0018) at Accounts/Changed::.ctor when initial = 0 (0x0), this = { value = 0 }
+ok   .ctor (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stfld at IL_000c)
 ok   discount (nint 64): proved
 ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::discount)
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)

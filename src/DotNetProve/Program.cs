@@ -5392,6 +5392,40 @@ sealed partial class Proof(World world, int nativeWidth)
         return _closureSetup[method] = end;
     }
 
+    // F# copies captured primary constructor arguments to the new
+    // receiver before its first contract. These writes happen once, on
+    // entry. Replaying them at exit would erase mutations by the body.
+    int ConstructorSetupEnd(MethodRef method, int blockEnd)
+    {
+        var m = method.M;
+        if (!m.IsFSharp || !IsCtor(method) || blockEnd < 13) return 0;
+        var md = m.R.GetMethodDefinition(method.H);
+        if (md.RelativeVirtualAddress == 0 || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()))) return 0;
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        if (il.ReadByte() != (byte)ILOpCode.Ldarg_0 || (ILOpCode)il.ReadByte() is not (ILOpCode.Call or ILOpCode.Callvirt)
+            || world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key != "System.Object::.ctor()Void")
+            return 0;
+        // F# emits a redundant load and pop of this after the base call.
+        var peek = il;
+        if (peek.ReadByte() == (byte)ILOpCode.Ldarg_0 && peek.ReadByte() == (byte)ILOpCode.Pop) il = peek;
+        int end = 0;
+        int count = md.DecodeSignature(new TypeText(m), null).ParameterTypes.Length;
+        while (blockEnd - il.Offset >= 7 && il.ReadByte() == (byte)ILOpCode.Ldarg_0)
+        {
+            int arg = (ILOpCode)il.ReadByte() switch
+            {
+                ILOpCode.Ldarg_1 => 1, ILOpCode.Ldarg_2 => 2, ILOpCode.Ldarg_3 => 3,
+                ILOpCode.Ldarg_s => il.ReadByte(),
+                _ => -1
+            };
+            if (arg < 1 || arg > count || blockEnd - il.Offset < 5 || il.ReadByte() != (byte)ILOpCode.Stfld
+                || FieldOwner(FieldName(m, il.ReadInt32())) != DeclaringType(method))
+                break;
+            end = il.Offset;
+        }
+        return end;
+    }
+
     (List<(int From, int To, bool Clear)> Before, List<(int From, int To, int OldAt)> After, string Problem) ContractParts(MethodRef method)
     {
         if (_contractParts.TryGetValue(method, out var known))
@@ -5402,6 +5436,8 @@ sealed partial class Proof(World world, int nativeWidth)
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         int blockEnd = Contracts(method).BlockEnd;
+        int setup = ConstructorSetupEnd(method, blockEnd);
+        if (setup > 0) after.Add((0, setup, -1));
         // The block's instructions: where each starts, its stack effect, the
         // contract member it calls, the branch targets it has.
         var ins = new List<(int Start, int End, int Pops, int Pushes, string Contract, int[] Targets)>();
@@ -5409,6 +5445,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            il.Offset = setup;
             while (il.RemainingBytes > 0 && il.Offset < blockEnd)
             {
                 int start = il.Offset;
@@ -5597,7 +5634,7 @@ sealed partial class Proof(World world, int nativeWidth)
             int PartOf(int offset) => ends.Count(e => e <= offset);
             foreach (var x in ins)
                 foreach (int t in x.Targets)
-                    if (PartOf(t) != PartOf(x.Start))
+                    if (t < setup || PartOf(t) != PartOf(x.Start))
                         problem ??= $"a contract block with a branch from one statement into another (IL_{x.Start:x4} to IL_{t:x4})";
             // A throw, or a value computed and dropped, beside an Ensures
             // would be skipped on entry, where it speaks (a division by a
@@ -5610,7 +5647,7 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         // Each statement of the block ends with a call to Contract: the
         // part since the one before is that call's argument.
-        int from = 0;
+        int from = setup;
         for (int k = 0; k < ins.Count; k++)
         {
             string c = ins[k].Contract;
