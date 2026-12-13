@@ -98,6 +98,20 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
             fi
         done
         echo "ok   generic argument and local signature bounds"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/invalid.loops.dll" --no-neighbours \
+            --widths 32,64 --report text > "$work/loops.txt" || code=$?
+        for width in 32 64; do
+            if [ "$code" -ne 1 ] || ! grep -Fq "ok   Isolated (nint $width): proved" "$work/loops.txt"; then
+                cat "$work/loops.txt"
+                exit 1
+            fi
+            for spec in Read Store Address IntoLoad IntoBranch; do
+                grep -Fq "FAIL $spec (nint $width): skipped: a loop condition must be read-only (Stloc_0 " "$work/loops.txt" \
+                    || { cat "$work/loops.txt"; exit 1; }
+            done
+        done
+        echo "ok   isolated loop condition temporaries"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = array-limits ]; then
