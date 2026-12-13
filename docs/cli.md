@@ -35,6 +35,74 @@ wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages i
 Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.
 On other platforms the tool looks for `z3` on PATH.
 
+## Export a review branch
+
+Suppose your last five commits mix a pricing change, proof specs, an overflow fix,
+loop invariants and a performance improvement. Preview what reviewers would see
+on a branch called `pricing-review` with the following command.
+
+```sh
+dotnet prove export --base origin/main --branch pricing-review --dry-run
+```
+
+The preview shows each cleaned diff. If the specs and invariants were the only changes
+in two commits, those commits disappear. The other three retain their authors, author
+dates and messages. Check the messages too, since they can mention your local proofs.
+
+Run the export in a **trusted repository**. By default it builds and runs `dotnet test`
+on a temporary checkout of the final snapshot. These commands run project code.
+If either fails, the exporter leaves the branch name available for another attempt.
+
+```sh
+dotnet prove export --base origin/main --branch pricing-review
+git log -p origin/main..pricing-review
+```
+
+Git starts the new branch at the common ancestor of the base and `HEAD`. The exporter
+reads committed snapshots, leaves your branch, index and working files alone, and
+never pushes. It refuses to overwrite an existing branch. New commits have new IDs
+and do not carry the original signatures. If every commit becomes empty, no branch
+is created.
+
+| Option | Effect |
+| --- | --- |
+| `--dry-run` | Preview diffs without creating a branch or running builds. The branch name is optional for a preview. |
+| `--squash` | Clean only the final snapshot and create one commit. Required for a history with merges. |
+| `--message "Fix pricing overflow"` | Set the squash commit message. Defaults to the new branch name. |
+| `--project path/to/App.sln` | Choose the solution or project to build and test, relative to the repository root. By default the exporter looks for a single root solution, then a single root C# or F# project. |
+| `--no-verify` | Skip the build and tests. Source safety checks still run. |
+
+For example, this exports one commit with a new message.
+
+```sh
+dotnet prove export --base origin/main --branch pricing-fix \
+  --squash --message "Avoid overflow in the discount calculation" --project src/App.sln
+```
+
+### What the exporter removes
+
+The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
+branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
+invariants and `Prove` calls, proof methods marked `Prove` or `ProveFails`, and marks
+such as `NoAlloc` and `SeparateInputs`. It removes unused proof imports, new copies of
+the bundled annotation files, and files that contain only specs in supported containers.
+It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
+definitions from changed project, props and targets files.
+
+Review the preview before sharing. Recognition uses syntax and names, so aliases, custom
+helpers, conditional code and project-specific configuration can require manual edits.
+Comments, string literals, editor settings and tool manifests may still mention the prover.
+The exporter warns about common remaining references. It stops on ambiguous changes such
+as modifying an existing contract, marking an existing method as a spec, or calling an
+unknown function inside a proof argument. It also stops if an F# file with proof references
+uses conditional compilation, since inactive branches may contain application code.
+For F# specs, use a module function or static method and annotate the result with
+`: bool` when the return expression does not show that it is Boolean. The exporter
+keeps ambiguous methods for manual review, including overloads of existing C# methods.
+It cannot establish that every property getter
+or overloaded operator is pure. Keep runtime validation and ordinary regression tests in
+the code you share.
+
 ## Options
 
 ```text

@@ -29,6 +29,7 @@ The gray `//` comment records the earlier failure. The red diagnostic has cleare
 
 - **[VS Code](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#get-started)** — Try this example in C# or F#. The extension includes the prover and Z3.
 - **[Command line](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
+- **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 
 ## What else can you prove?
 

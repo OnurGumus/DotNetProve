@@ -270,4 +270,5 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
         bash "$dir/worker.sh" "$work"
     fi
 done
+if [ "$mode" != "--self" ]; then bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"; fi
 exit $status

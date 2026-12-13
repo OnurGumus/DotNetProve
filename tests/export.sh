@@ -1,0 +1,369 @@
+#!/usr/bin/env bash
+# Run with the absolute path to the built DotNetProve.dll.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+tool=$1
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 NuGetAudit=false
+git init -q -b main
+git config user.name "Export test"
+git config user.email "test@example.invalid"
+record() { git add -A && git commit -qm "$1"; }
+export_branch() { dotnet "$tool" export --base main "$@"; }
+reject() {
+    if export_branch --branch rejected "$@" >"$work/error.log" 2>&1; then
+        echo "unexpected export success"; exit 1
+    fi
+    ! git show-ref --verify --quiet refs/heads/rejected || exit 1
+}
+cat > Demo.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants>DEMO</DefineConstants>
+  </PropertyGroup>
+</Project>
+XML
+cat > Existing.cs <<'CS'
+using System.Diagnostics.Contracts;
+class Existing
+{
+    static int Id(int i) { Contract.Requires(i > 0); return i; }
+}
+CS
+record "Baseline"
+git switch -qc development
+cp "$root/annotations/Prove.cs" .
+sed 's/>DEMO</>DEMO;CONTRACTS_FULL</' Demo.csproj > temp && mv temp Demo.csproj
+cat > 'Price list.cs' <<'CS'
+using System.Diagnostics.Contracts;
+public static class Pricing
+{
+    public const string Text = "Contract.Requires(n > 0);";
+    [NoAlloc]
+    public static int Discount(int n)
+    {
+        Contract.Requires(
+            n >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return n * 2 / 10;
+    }
+}
+CS
+record "Implement pricing"
+cat > Specs.cs <<'CS'
+static class Specs
+{
+    [Prove]
+    static bool DiscountPositive(int n)
+    {
+        Prove.Assume(n >= 0);
+        return Pricing.Discount(n) >= 0;
+    }
+    [NoAlloc, ProveFails("returns false")]
+    static bool Negative() => false;
+}
+CS
+record "Proof specs"
+sed 's/n \* 2 \/ 10/n \/ 5/' 'Price list.cs' > temp && mv temp 'Price list.cs'
+record "Avoid overflow"
+sed '/return n \/ 5;/i\
+        Prove.Invariant(n >= 0);
+' 'Price list.cs' > temp && mv temp 'Price list.cs'
+record "Add invariant"
+sed 's/return i;/Contract.Ensures(Contract.Result<int>() > 0); return i + 1;/' Existing.cs > temp && mv temp Existing.cs
+printf '\x00\x01\x02' > payload.bin
+record "Adjust offset"
+tip=$(git rev-parse HEAD)
+echo "uncommitted" >> Existing.cs
+git add Existing.cs
+echo "unstaged" >> Existing.cs
+echo "untracked" > notes
+index=$(git write-tree)
+objects=$(git count-objects -v)
+export_branch --branch review --dry-run > preview
+test "$objects" = "$(git count-objects -v)"
+grep -q '3 commit(s) to export' preview
+! git show-ref --verify --quiet refs/heads/review || exit 1
+export_branch --branch review
+test "$(git rev-parse HEAD)" = "$tip"
+test "$(git write-tree)" = "$index"
+grep -q 'unstaged' Existing.cs && test -f notes
+test "$(git branch --show-current)" = development
+test "$(git log --format=%s main..review)" = "$(printf 'Adjust offset\nAvoid overflow\nImplement pricing')"
+test "$(git rev-parse review:Demo.csproj)" = "$(git rev-parse main:Demo.csproj)"
+test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
+git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
+git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
+for rev in $(git rev-list main..review); do
+    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
+done
+export_branch --branch single --squash --message "Ship pricing" --no-verify
+test "$(git rev-parse single^{tree})" = "$(git rev-parse review^{tree})"
+test "$(git log -1 --format=%s single)" = "Ship pricing"
+test "$(git rev-parse single^)" = "$(git rev-parse main)"
+if export_branch --branch review --no-verify; then exit 1; fi
+git restore --source=HEAD --staged --worktree Existing.cs
+echo 'class Fail { void M() { Prove.Assume(Charge()); } }' > Fail.cs
+git add Fail.cs && git commit -qm "Side effect"
+reject --no-verify
+grep -q "side effects" error.log
+echo 'class Fail { int M() => "bad"; }' > Fail.cs
+git add Fail.cs && git commit -qm "Broken build"
+reject --squash
+grep -q "dotnet build failed" error.log
+git switch -qc edit-contract "$tip"
+sed 's/Requires(i > 0)/Requires(i > 5)/' Existing.cs > temp && mv temp Existing.cs
+git add Existing.cs && git commit -qm "Modify existing contract"
+reject --no-verify
+grep -q 'modified existing annotation' error.log
+git switch -qc only-proofs main
+cp "$root/annotations/Prove.cs" .
+cat >> Existing.cs <<'CS'
+
+static class LocalChecks
+{
+    [Prove] static bool Id(int n) => n == n;
+}
+CS
+git add Existing.cs Prove.cs && git commit -qm "Proofs in an existing file"
+export_branch --branch container --no-verify
+if git show-ref --verify --quiet refs/heads/container; then exit 1; fi
+git switch -qc just-annotations main
+sed 's/return i;/Contract.Ensures(Contract.Result<int>() > 0); return i;/' Existing.cs > temp && mv temp Existing.cs
+git add Existing.cs && git commit -qm "Proofs only"
+export_branch --branch empty --no-verify
+if git show-ref --verify --quiet refs/heads/empty; then exit 1; fi
+cat > Constructor.cs <<'CS'
+class C { [ProveFails] public C() { Initialize(); } }
+CS
+git add Constructor.cs && git commit -qm "Constructor with real work"
+reject --no-verify
+grep -q 'proof attribute outside a method' error.log
+
+mkdir fsharp
+cd fsharp
+git init -q -b main
+git config user.name "Export test"
+git config user.email "test@example.invalid"
+cat > Demo.fsproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Demo.fs" />
+  </ItemGroup>
+</Project>
+XML
+echo 'module Demo' > Demo.fs
+record "Baseline"
+git switch -qc feature
+cp "$root/annotations/Prove.fs" .
+sed '/<Compile Include="Demo.fs"/i\
+    <Compile Include="Prove.fs" />
+/<\/PropertyGroup>/i\
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+' Demo.fsproj > temp && mv temp Demo.fsproj
+cat >> Demo.fs <<'FS'
+open System.Diagnostics.Contracts
+
+[<NoAlloc>]
+let next (n: int) =
+    Contract.Requires(n >= 0)
+    Contract.Ensures(Contract.Result<int>() > n)
+    n + 1
+
+[<Prove>]
+let check (n: int) =
+    Prove.Assume(n < 100)
+    next n > n
+FS
+record "Add increment"
+export_branch --branch clean
+test "$(git rev-parse clean:Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
+test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet next (n: int) =\n    n + 1')"
+test "$(git ls-tree --name-only clean | wc -l | tr -d ' ')" = 2
+cat >> Demo.fs <<'FS'
+
+let countTo (n: int) =
+    let mutable i = 0
+    while i < n do
+        Prove.Invariant(0 <= i && i <= n)
+        Prove.Decreases(int64 n - int64 i)
+        i <- i + 1
+    i
+FS
+record "Add counter"
+export_branch --branch counter --no-verify
+git show counter:Demo.fs | grep -q 'i <- i + 1'
+if git show counter:Demo.fs | grep -q 'Prove'; then exit 1; fi
+cat >> Demo.fs <<'FS'
+
+let unsafeProof (n: int) =
+    Contract.Requires(charge n)
+    n
+FS
+record "Unsafe proof"
+reject --no-verify
+grep -q 'side effects' "$work/error.log"
+git switch -qc conditional main
+cat >> Demo.fs <<'FS'
+#if DEBUG
+let realWork n = n + 1
+#endif
+[<Prove>]
+let check (n: int) = n = n
+FS
+record "Conditional code alongside a proof"
+reject --no-verify
+grep -q 'conditional F# source' "$work/error.log"
+
+# Regression cases for distinguishing application code from proof annotations.
+# Squash each preview to inspect just the latest fixture.
+mkdir "$work/receivers"
+cd "$work/receivers"
+git init -q -b main
+git config user.name "Export test"
+git config user.email "test@example.invalid"
+cat > Example.cs <<'CS'
+using System.Diagnostics.Contracts;
+class C { int M(int n) { Contract.Requires(n > 0); return n; } static bool Check(int n) => n > 0; }
+CS
+cat > Example.fs <<'FS'
+module Example
+open System.Diagnostics.Contracts
+let f n =
+    Contract.Requires(n > 0)
+    n
+FS
+record "Baseline"
+git switch -qc feature
+expect_rejection() {
+    git add -A
+    git commit -qm "$1"
+    reject --no-verify --squash
+    grep -q "$1" "$work/error.log" || { cat "$work/error.log"; exit 1; }
+}
+sed 's/Contract.Requires(n > 0)/System.Diagnostics.Contracts.Contract.Requires(n > 1)/' Example.cs > temp && mv temp Example.cs
+expect_rejection "modified existing annotation"
+git show main:Example.cs > Example.cs
+sed 's/Contract.Requires(n > 0)/System.Diagnostics.Contracts.Contract.Requires(n > 1)/' Example.fs > temp && mv temp Example.fs
+expect_rejection "modified existing annotation"
+git show main:Example.fs > Example.fs
+cat >> Example.cs <<'CS'
+class Client {
+    Validator Prove => new Validator();
+    void Validate() { Prove.Assume(true); }
+}
+CS
+expect_rejection "also declared"
+git show main:Example.cs > Example.cs
+cat >> Example.fs <<'FS'
+module Prove =
+    let mutable calls = 0
+    let Assume (_: bool) = calls <- calls + 1
+let validate () =
+    Prove.Assume true
+    Prove.calls
+FS
+expect_rejection "also declared"
+git show main:Example.fs > Example.fs
+cat >> Example.cs <<'CS'
+class Probe {
+    void Validate(System.Exception error) {
+        Contract.Requires(Contract.ForAll(0, 1, i => { throw error; }));
+    }
+}
+CS
+expect_rejection "side effects"
+git show main:Example.cs > Example.cs
+cat > Example.fs <<'FS'
+module Example
+#if PROOFS
+[<Prove>]
+let check n = n = n
+#endif
+let f n = n
+FS
+expect_rejection "conditional F# source"
+git show main:Example.fs > Example.fs
+sed 's/static bool Check(int/[Prove] static bool Check(System.Int32/' Example.cs > temp && mv temp Example.cs
+expect_rejection "pre-existing member"
+git show main:Example.cs > Example.cs
+for effect in 'using (resource) { return true; }' 'using var local = resource; return true;' 'lock (resource) { return true; }'; do
+    git show main:Example.cs > Example.cs
+    echo "class Effect { void F(System.IDisposable resource) { Prove.Assume(Contract.ForAll(0, 1, i => { $effect })); } }" >> Example.cs
+    expect_rejection "side effects"
+done
+git show main:Example.cs > Example.cs
+echo '<Project><PropertyGroup><DefineConstants>DEBUG;CONTRACTS&#95;FULL</DefineConstants></PropertyGroup></Project>' > Encoded.props
+expect_rejection "entity-encoded"
+echo '<Project />' > Encoded.props
+for effect in 'not flag' 'use r = resource in flag' 'assert flag; flag' 'isNull (box { new Base() with member _.M() = () })'; do
+    git show main:Example.fs > Example.fs
+    cat >> Example.fs <<FS
+let not x = printfn "charged"; x
+let run flag (resource: System.IDisposable) =
+    Prove.Assume($effect)
+    flag
+FS
+    expect_rejection "side effects"
+done
+for member in 'member _.Mutate n = printfn "%d" n; true' 'static member Create n = Box(n)'; do
+    git show main:Example.fs > Example.fs
+    cat >> Example.fs <<FS
+type Box(n: int) =
+    [<ProveFails>]
+    $member
+FS
+    expect_rejection "static Boolean proof function"
+done
+git show main:Example.fs > Example.fs
+echo 'type Box [<ProveFails>] (n: int) = member _.N = n' >> Example.fs
+expect_rejection "proof attribute on a constructor"
+git show main:Example.fs > Example.fs
+cat > Retained.cs <<'CS'
+using System.Diagnostics.Contracts;
+class Handler {
+    bool Check(ContractFailedEventArgs e) {
+        Contract.Requires(e != null);
+        return Contract.ForAll(0, 5, i => i < 5);
+    }
+}
+CS
+cat > Retained.fs <<'FS'
+module Retained
+open System.Diagnostics.Contracts
+type Account [<NoAlloc>] (limit: int) =
+    do Contract.Requires(limit >= 0)
+    do
+        Contract.Requires(limit < 100)
+        printfn "Keep this"
+    member _.Limit = limit
+    [<ContractInvariantMethod>]
+    member private _.Invariant() = System.Diagnostics.Contracts.Contract.Invariant(limit >= 0)
+let handle (e: ContractFailedEventArgs) = e.Message
+[<ProveFails>]
+let expectFailure (n: int) : bool = n < 0
+FS
+cat > Qualified.cs <<'CS'
+class Qualified { int F(int i) { System.Diagnostics.Contracts.Contract.Requires(i > 0); return i; } }
+CS
+cat > Qualified.fs <<'FS'
+module Qualified
+let f n =
+    System.Diagnostics.Contracts.Contract.Requires(n > 0)
+    n
+FS
+record "Preserve application references"
+export_branch --branch retained --squash --no-verify
+git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
+git show retained:Retained.fs | grep -q '^open System.Diagnostics.Contracts'
+git show retained:Retained.fs | grep -q 'printfn "Keep this"'
+git show retained:Retained.fs | grep -q '^type Account (limit: int)'
+if git grep -Eq 'Requires|Invariant|NoAlloc|expectFailure' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
+echo 'ok   export'

@@ -154,6 +154,11 @@ using System.Text;
 if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
+#if !PROVE_ENGINE_ONLY
+if (args is ["export", ..])
+    return ProofExport.Export.Run(args[1..]);
+#endif
+
 if (Cli.Parse(args) is not { } options)
     return 2;
 
