@@ -48,7 +48,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    List<Instruction> Instructions(Frame f, bool annotated)
+    List<Instruction> Instructions(Frame f, bool annotated, bool scanOnly = false)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -58,6 +58,16 @@ sealed partial class Proof
             int at = il.Offset, op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
+            // A capture scan needs every instruction, but no control-flow
+            // edges. A loop or tail-call analysis still needs all targets.
+            if (code == ILOpCode.Switch && scanOnly)
+            {
+                uint count = il.RemainingBytes >= 4 ? il.ReadUInt32() : uint.MaxValue;
+                if (count > il.RemainingBytes / 4)
+                    throw new Unsupported($"a truncated switch at IL_{at:x4}");
+                il.Offset += (int)count * 4;
+                continue;
+            }
             if (code == ILOpCode.Switch)
                 return annotated ? throw new Unsupported("a switch in a method with loop invariants") : null;
             int operand = OperandSize(code) switch
@@ -237,16 +247,26 @@ sealed partial class Proof
         }
     }
 
-    bool PureAnnotation(Module m, Instruction x) => x.Code.IsBranch() || x.Code is
-        ILOpCode.Nop or ILOpCode.Dup or ILOpCode.Ldnull or ILOpCode.Ldlen or ILOpCode.Ldfld or ILOpCode.Ldftn
-        or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
-        or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
-        or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
-        or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
-        or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
-        || x.Code == ILOpCode.Call && (x.Call.StartsWith(ContractType + "ForAll(") || x.Call.StartsWith(ContractType + "Exists("))
-        || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
-            || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
+    bool PureAnnotation(Module m, Instruction x)
+    {
+        if (x.Code is ILOpCode.Call or ILOpCode.Callvirt &&
+            x.Call is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
+                or "System.Collections.Generic.List`1::get_Count()Int32")
+        {
+            RequireFrameworkMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
+            return true;
+        }
+        return x.Code.IsBranch() || x.Code is
+            ILOpCode.Nop or ILOpCode.Dup or ILOpCode.Ldnull or ILOpCode.Ldlen or ILOpCode.Ldfld or ILOpCode.Ldftn
+            or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
+            or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
+            or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
+            or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
+            or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
+            || x.Code == ILOpCode.Call && (x.Call.StartsWith(ContractType + "ForAll(") || x.Call.StartsWith(ContractType + "Exists("))
+            || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
+                || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
+    }
 
     void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
     {
