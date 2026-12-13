@@ -3,6 +3,7 @@ using static System.Reflection.Metadata.ILOpCode;
 
 // Integer destinations of conv.* and conv.ovf.*. The proof compares
 // named opcodes with their byte encodings. Zero means no integer target.
+[Pure]
 static class IntegerConversions
 {
 #if SELF_PROOF

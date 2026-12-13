@@ -2,6 +2,7 @@ using System.Diagnostics.Contracts;
 
 // Concrete arithmetic for the prover's logical layout. SMT paths use
 // the same widths and keep their original symbolic bounds checks.
+[Pure]
 static class MemoryRanges
 {
     // The layout and every extraction from it need an Int32 bit width.

@@ -2,13 +2,27 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers twenty-seven methods at both native widths.
+[expected report](../tests/self.expected) covers 30 methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
 These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
+
+## Purity
+
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 27 methods
+with result contracts and on three helpers used by those contracts (`EncodedSize`,
+`EncodedBits` and `StartsName`). The normal Release build omits the attributes.
+
+`ConstantBits`, `IntegerConversions` and `MemoryRanges` promise purity for the whole
+class. The decoder and type parser mark individual methods. For example, `ReadLocal`
+advances its caller's reader, while `SplitArgs` writes only to fresh storage.
+
+In temporary builds, incrementing a static counter in `Mask`, `FixedOperandSize` or
+`SplitArgs` left the return value unchanged. The purity check caught each write at
+both widths.
 
 ## Constant folding
 
@@ -67,7 +81,7 @@ compiler-generated names and Unicode.
 
 ## IL decoding
 
-[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine contracts. The fixed operand
+[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine result contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
 the count and every displacement. The end of a complete instruction must advance
 the reader without passing the end of the method. Relative jumps use the end of

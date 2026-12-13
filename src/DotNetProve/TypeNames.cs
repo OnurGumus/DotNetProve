@@ -3,11 +3,13 @@ using System.Diagnostics.Contracts;
 
 sealed partial class World
 {
+    [Pure]
     static bool StartsName(char previous) => previous is '/' or '.' or '<' or ',';
 
     // Where a generic instance's arguments start: the first '<' that doesn't
     // start a name (C# names its closures <>c__..., after a '/' or first).
     // (List`1/Enumerator<Int32>: the nested name has no `N of its own.)
+    [Pure]
     public static int GenericArgsAt(string type)
     {
 #if SELF_PROOF
@@ -35,6 +37,7 @@ sealed partial class World
 
     // Scan from a top-level boundary. An unmatched '>' can make depth
     // negative in malformed input, just as in the original single pass.
+    [Pure]
     static int ArgumentEnd(string list, int start)
     {
 #if SELF_PROOF
@@ -90,6 +93,7 @@ sealed partial class World
 #endif
 
     // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
+    [Pure]
     public static string[] SplitArgs(string list)
     {
 #if SELF_PROOF
