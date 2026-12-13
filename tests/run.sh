@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self csharp fsharp zero reference broken broken-fsharp private-union diagnostics replay examples/bank examples/quicksort; do
+for name in self csharp fsharp zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -42,6 +42,7 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
     options=(--report text)
     [ "$name" = self ] && options+=(--widths 32,64)
     [ "$name" = zero ] && options+=(--widths 32,64)
+    [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     [ "$name" = diagnostics ] && options=(--report msbuild)
     [ "$name" = replay ] && options+=(--replay)
     # Neighbour discovery intentionally skips reference assemblies.

@@ -58,6 +58,39 @@ sealed partial class Proof
         }
     }
 
+    // These calls cannot mutate an invariant-bearing object through
+    // their arguments. Only trust generated scheduling for the current
+    // MoveNext. A different state machine could write through a capture.
+    bool KnownCaptureCall(MethodRef caller, Callee target)
+    {
+        int sep = target.Key.IndexOf("::", StringComparison.Ordinal);
+        if (target.Def == null && sep > 3 && target.Key[..sep].EndsWith("[,]", StringComparison.Ordinal)
+            && target.Key[(sep + 2)..] == "Get(Int32,Int32)" + target.Key[..(sep - 3)])
+            return true;
+        bool setItem = target.Key == "System.Collections.Generic.List`1::set_Item(Int32,!0)Void"
+            && target.TypeArgs is ["Int32" or "String"];
+        if (!setItem)
+        {
+            if (!StateMachine(caller) || caller.M.R.GetString(caller.M.R.GetMethodDefinition(caller.H).Name) != "MoveNext")
+                return false;
+            if (target.Key == "System.Runtime.CompilerServices.AsyncTaskMethodBuilder::AwaitUnsafeOnCompleted(!!0&,!!1&)Void`2")
+            {
+                if (target.MethodArgs is not ["System.Runtime.CompilerServices.YieldAwaitable/YieldAwaiter", var machine]
+                    || machine != DeclaringType(caller))
+                    return false;
+            }
+            else if (target.Key is not ("System.Threading.Tasks.Task::Yield()System.Runtime.CompilerServices.YieldAwaitable"
+                or "System.Runtime.CompilerServices.YieldAwaitable::GetAwaiter()System.Runtime.CompilerServices.YieldAwaitable/YieldAwaiter"
+                or "System.Runtime.CompilerServices.YieldAwaitable/YieldAwaiter::get_IsCompleted()Boolean"
+                or "System.Runtime.CompilerServices.YieldAwaitable/YieldAwaiter::GetResult()Void"
+                or "System.Runtime.CompilerServices.AsyncTaskMethodBuilder::SetException(System.Exception)Void"
+                or "System.Runtime.CompilerServices.AsyncTaskMethodBuilder::SetResult()Void"))
+                return false;
+        }
+        RequireFrameworkMember(target);
+        return true;
+    }
+
     // A callback can run after its creator returns. Track what it could
     // change even when its capture is too complex to model. Walk holders
     // as well as compiler-generated closures, including cyclic object graphs.
@@ -80,16 +113,19 @@ sealed partial class Proof
             return result;
 
         var seen = new HashSet<string>();
-        var pending = new Stack<(string Type, int Depth)>();
-        pending.Push((DeclaringType(method), 0));
+        var pending = new Stack<(string Type, int Depth, bool BaseLayout)>();
+        pending.Push((DeclaringType(method), 0, false));
         int directDepth = machine || Captures(method) ? 1 : 0;
         bool inspectedBody = false;
         while (pending.TryPop(out var node))
         {
-            var (type, depth) = node;
+            var (type, depth, baseLayout) = node;
             // With an erased capture the concrete type may occur only in
             // the callback's cast, store or call, not in its field list.
-            if (!inspectedBody && (Primitive(type) == "Object" || type.StartsWith('!')) && WritesMemory(method))
+            // An interface or an open base can hide a concrete receiver too.
+            bool erased = Primitive(type) == "Object" || type.StartsWith('!')
+                || !baseLayout && depth > 0 && world.Types.ContainsKey(OpenName(type)) && !IsSealed(OpenName(type));
+            if (!inspectedBody && erased && WritesMemory(method))
             {
                 inspectedBody = true;
                 var frame = new Frame { Method = method, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };
@@ -97,15 +133,16 @@ sealed partial class Proof
                 foreach (var ins in code)
                 {
                     if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)
-                        pending.Push((FieldOwner(FieldName(m, ins.Operand)), directDepth + 1));
+                        pending.Push((FieldOwner(FieldName(m, ins.Operand)), directDepth + 1, false));
                     else if (ins.Code is ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Unbox_any)
-                        pending.Push((m.TypeName(MetadataTokens.EntityHandle(ins.Operand)), directDepth + 1));
-                    else if (ins.Code is ILOpCode.Call or ILOpCode.Callvirt)
-                    {
-                        var target = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
-                        if (target.Def != null) pending.Push((DeclaringType(target.Def), directDepth + 1));
-                        foreach (var parameter in target.Sig.ParameterTypes) pending.Push((parameter, directDepth + 1));
-                    }
+                        pending.Push((m.TypeName(MetadataTokens.EntityHandle(ins.Operand)), directDepth + 1, false));
+                    // A helper or constructor can recover the concrete
+                    // type inside its body. Its signature alone cannot
+                    // identify every target, even after a direct store.
+                    else if (ins.Code is ILOpCode.Calli or ILOpCode.Jmp ||
+                        ins.Code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj &&
+                        !KnownCaptureCall(method, world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand))))
+                        throw new Unsupported("a call in a writing callback with an erased capture");
                 }
             }
             // Array elements and closed type arguments can be the only
@@ -113,12 +150,12 @@ sealed partial class Proof
             // Follow them even when the container is in another assembly.
             if (type.EndsWith(']') && type.LastIndexOf('[') is >= 0 and int bracket)
             {
-                pending.Push((type[..bracket], depth + 1));
+                pending.Push((type[..bracket], depth + 1, false));
                 continue;
             }
             if (type.EndsWith('>') && World.GenericArgsAt(type) is >= 0 and int lt)
                 foreach (string arg in World.SplitArgs(type[(lt + 1)..^1]))
-                    pending.Push((arg, depth + 1));
+                    pending.Push((arg, depth + 1, false));
             if (!world.Types.TryGetValue(OpenName(type), out var def) || def is not var (dm, th)) continue;
             // Keep looking at sibling fields after a bad declaration. A
             // skipped writer still invalidates proofs of the other targets.
@@ -141,14 +178,14 @@ sealed partial class Proof
             // result type is not a capture. Follow bases with known fields.
             if (!td.BaseType.IsNil && dm.TypeName(td.BaseType) is string parent
                 && parent != "System.Object" && world.Types.ContainsKey(OpenName(parent)))
-                pending.Push((parent, depth + 1));
+                pending.Push((parent, depth + 1, true));
             foreach (var h in td.GetFields())
             {
                 var field = dm.R.GetFieldDefinition(h);
                 if ((field.Attributes & FieldAttributes.Static) != 0) continue;
                 if (machine && depth == 0 && dm.R.GetString(field.Name) == "<>2__current") continue;
                 string ft = field.DecodeSignature(new TypeText(dm), null);
-                pending.Push((ft, depth + 1));
+                pending.Push((ft, depth + 1, false));
             }
         }
         if (result.Count > 0 && !WritesMemory(method)) result.Clear();

@@ -89,3 +89,7 @@ compiler-generated names and Unicode.
 | [#69](https://github.com/OnurGumus/DotNetProve/issues/69) | String array metadata could reuse a scalar parameter name | Use a separate prefix for string array input symbols. |
 | [#73](https://github.com/OnurGumus/DotNetProve/issues/73) | A counterexample printed the array length and a scalar with the same name | Label the length as `a.Length` and omit it when the array is null. |
 | [#82](https://github.com/OnurGumus/DotNetProve/issues/82) | An unrelated replay callback was selected for invariant checking | Discover captured writers only when some loaded assembly declares an object invariant. |
+| [#87](https://github.com/OnurGumus/DotNetProve/issues/87) | A callback helper could mutate a captured object whose type was erased | Refuse calls with unknown effects and check the callback for every invariant consumer. |
+| [#88](https://github.com/OnurGumus/DotNetProve/issues/88) | Constructors could hide the same writes | Include `newobj` in the refusal and exercise both native widths. |
+| [#92](https://github.com/OnurGumus/DotNetProve/issues/92) | Captures typed as a base class or interface could hide invariant writes | Scan the callback when the field's runtime type can vary. |
+| [#93](https://github.com/OnurGumus/DotNetProve/issues/93) | An async callback could schedule another state machine that writes through a capture | Restrict the scheduling exception to the current generated state machine. |

@@ -1,0 +1,15 @@
+FAIL TrustHiddenWriter (nint 32): relies on the object checks in HiddenWriter/<>c__DisplayClass4_0::<ViaHelper>b__0, which is not proved
+FAIL TrustHiddenWriter (nint 64): relies on the object checks in HiddenWriter/<>c__DisplayClass4_0::<ViaHelper>b__0, which is not proved
+FAIL <ViaHelper>b__0 (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL <ViaSwitch>b__0 (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL <ViaConstructor>b__0 (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL <ViaInterface>b__0 (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL <ViaBase>b__0 (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL MoveNext (nint 32): skipped: a call in a writing callback with an erased capture
+FAIL <ViaHelper>b__0 (nint 64): skipped: a call in a writing callback with an erased capture
+FAIL <ViaSwitch>b__0 (nint 64): skipped: a call in a writing callback with an erased capture
+FAIL <ViaConstructor>b__0 (nint 64): skipped: a call in a writing callback with an erased capture
+FAIL <ViaInterface>b__0 (nint 64): skipped: a call in a writing callback with an erased capture
+FAIL <ViaBase>b__0 (nint 64): skipped: a call in a writing callback with an erased capture
+FAIL MoveNext (nint 64): skipped: a call in a writing callback with an erased capture
+exit 1

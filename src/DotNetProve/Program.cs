@@ -5730,7 +5730,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Stelem or ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
                         or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 or ILOpCode.Stelem_r4 or ILOpCode.Stelem_r8
-                        or ILOpCode.Stelem_ref or ILOpCode.Calli
+                        or ILOpCode.Stelem_ref or ILOpCode.Calli or ILOpCode.Jmp
                         or ILOpCode.Initobj or ILOpCode.Cpobj:
                         writes = true;
                         continue;
