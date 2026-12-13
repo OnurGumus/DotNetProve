@@ -107,6 +107,7 @@ if (args.Length == 1)
 {
     DecoderChecks.WriteInvalidConstructors(args[0]);
     DecoderChecks.WriteSlotFixtures(args[0]);
+    LoopFixtures.Write(args[0]);
 }
 MemoryChecks.Run();
 ConversionChecks.Run();

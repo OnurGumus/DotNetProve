@@ -2,13 +2,27 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers twenty-seven methods at both native widths.
+[expected report](../tests/self.expected) covers 30 methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
 These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
+
+## Purity
+
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 27 methods
+with result contracts and on three helpers used by those contracts (`EncodedSize`,
+`EncodedBits` and `StartsName`). The normal Release build omits the attributes.
+
+`ConstantBits`, `IntegerConversions` and `MemoryRanges` promise purity for the whole
+class. The decoder and type parser mark individual methods. For example, `ReadLocal`
+advances its caller's reader, while `SplitArgs` writes only to fresh storage.
+
+In temporary builds, incrementing a static counter in `Mask`, `FixedOperandSize` or
+`SplitArgs` left the return value unchanged. The purity check caught each write at
+both widths.
 
 ## Constant folding
 
@@ -67,7 +81,7 @@ compiler-generated names and Unicode.
 
 ## IL decoding
 
-[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine contracts. The fixed operand
+[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine result contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
 the count and every displacement. The end of a complete instruction must advance
 the reader without passing the end of the method. Relative jumps use the end of
@@ -233,10 +247,10 @@ and reversed the choice between sign and zero extension.
 | [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate could also report a false return | Check the reached element for overflow and require each visited predicate to return before continuing the scan or its caller. |
 | [#131](https://github.com/OnurGumus/DotNetProve/issues/131) | Undeclared arguments and locals could crash analysis | Validate slot indices before inspecting method bodies for effects. |
 | [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |
-| [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | Nested LINQ predicates can be reported as writes | Keep the existing refusal pending support for nested callback effects. |
+| [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | A read-only nested LINQ predicate was reported as a write | Identify nested `Any` and `All` predicates and keep skipping them until their effects can be checked. |
 | [#137](https://github.com/OnurGumus/DotNetProve/issues/137) | A checked cast in an eager F# list filter could throw and still let the caller return false | Continue after a match or a miss and stop at the first overflow. |
 | [#139](https://github.com/OnurGumus/DotNetProve/issues/139) | Some constant array initializers use `ldtoken` | Use the verified `ByteOffset` and `FitsRegion` helpers to check the size and source range before copying the bytes. |
-| [#140](https://github.com/OnurGumus/DotNetProve/issues/140) | A checked conversion from `double` to `byte` in `All` can time out | The solver still reports an unknown result for this case. |
+| [#140](https://github.com/OnurGumus/DotNetProve/issues/140) | A checked conversion from `double` to `byte` in `All` timed out on two elements | Expand short scans of known length in order and check each conversion only if the scan reaches it. |
 | [#141](https://github.com/OnurGumus/DotNetProve/issues/141) | A checked cast prevented recognition of an optimized F# predicate over a filtered list | Accept checked conversions in the existing loop shape and check each selected element. |
 | [#142](https://github.com/OnurGumus/DotNetProve/issues/142) | A native integer literal in an optimized predicate can add an unchecked `conv.u` | The prover still skips this loop shape. |
 | [#143](https://github.com/OnurGumus/DotNetProve/issues/143) | An initializer could have a data location even when .NET rejects its field | Require the field's `HasFieldRVA` flag and test inconsistent metadata on a temporary assembly. |

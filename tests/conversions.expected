@@ -139,4 +139,40 @@ ok   DiscardedAny (nint 64): fails, as it must: overflows (checked conversion) a
 ok   ArbitrarySuffix (nint 16): proved
 ok   ArbitrarySuffix (nint 32): proved
 ok   ArbitrarySuffix (nint 64): proved
+ok   NestedAny (nint 16): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAny (nint 32): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAny (nint 64): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedOverflow (nint 16): skipped, as it must: nested collection predicates
+ok   NestedOverflow (nint 32): skipped, as it must: nested collection predicates
+ok   NestedOverflow (nint 64): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 16): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 32): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 64): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 16): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 32): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 64): skipped, as it must: nested collection predicates
+ok   WritesBeforeAny (nint 16): skipped, as it must: an array predicate that writes memory
+ok   WritesBeforeAny (nint 32): skipped, as it must: an array predicate that writes memory
+ok   WritesBeforeAny (nint 64): skipped, as it must: an array predicate that writes memory
+ok   FloatCasts (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatCasts>b__18_0 IL_0001
+ok   FloatCasts (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatCasts>b__18_0 IL_0001
+ok   FloatCasts (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatCasts>b__18_0 IL_0001
+ok   FloatShortCircuit (nint 16): proved
+ok   FloatShortCircuit (nint 32): proved
+ok   FloatShortCircuit (nint 64): proved
+ok   FloatEither (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatEither>b__20_0 IL_0001 when stop = false
+       returns false at PredicateCasts::FloatEither when stop = true
+ok   FloatEither (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatEither>b__20_0 IL_0001 when stop = false
+       returns false at PredicateCasts::FloatEither when stop = true
+ok   FloatEither (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatEither>b__20_0 IL_0001 when stop = false
+       returns false at PredicateCasts::FloatEither when stop = true
+ok   FloatThrowBeforeDivision (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatThrowBeforeDivision>b__21_0 IL_0002
+ok   FloatThrowBeforeDivision (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatThrowBeforeDivision>b__21_0 IL_0002
+ok   FloatThrowBeforeDivision (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<FloatThrowBeforeDivision>b__21_0 IL_0002
+ok   PastExactScanLimit (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<PastExactScanLimit>b__22_0 IL_0001
+ok   PastExactScanLimit (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<PastExactScanLimit>b__22_0 IL_0001
+ok   PastExactScanLimit (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<PastExactScanLimit>b__22_0 IL_0001
+ok   IndexedScanAndQuantifiers (nint 16): proved
+ok   IndexedScanAndQuantifiers (nint 32): proved
+ok   IndexedScanAndQuantifiers (nint 64): proved
 exit 0

@@ -249,15 +249,36 @@ by itself.
 | F# signature | Checked by convention |
 | --- | --- |
 | `int -> int` or `Counter -> bool` | Yes |
-| `unit -> int` or `int -> unit -> int` | No |
+| Record instance query `meter.Current()` or computed property `meter.Doubled` | Yes |
+| Module function `unit -> int` or `int -> unit -> int` | No |
 | `int -> unit` | No |
 | `int -> Task<int>`, `int -> ValueTask` or `int -> Async<int>` | No |
 
-The checker uses compiled signatures. It excludes parameterless methods, including the usual
-compiled form of `let f ()`, methods with a `unit` argument, and methods returning `unit`,
-`Task`, `ValueTask` or `Async`, including generic forms. It skips compiler-generated helpers
-when selecting methods. Explicit `[<Pure>]` requests a check even for excluded signatures.
-Existing contracts and other proof attributes still apply.
+A record instance counts as an input, even when the record has mutable fields.
+The checker includes handwritten instance queries and computed getters. It skips
+compiler-generated members, other parameterless methods, compiled `unit` parameters
+and `unit`, `Task`, `ValueTask` or `Async` results, including generic forms.
+
+For an intentional side effect, use `[<Impure>]` from [Prove.fs](../annotations/Prove.fs)
+on the function, method or property.
+
+```fsharp
+type Meter =
+    { mutable Value: int }
+
+    member m.Current() = m.Value
+
+    [<Impure>]
+    member m.Take() =
+        let value = m.Value
+        m.Value <- 0
+        value
+```
+
+With `--fsharp-purity`, `Current` is checked and `Take` opts out. A pure caller that
+invokes `Take` still has to account for its write. Explicit `[<Pure>]` on the method,
+property or type takes precedence over `[<Impure>]`. Other contracts and proof
+attributes still apply.
 
 ## Checking allocations
 

@@ -10,10 +10,20 @@ sealed partial class Module
 
     public void EnableFSharpPurity()
     {
+        // Impure opts out of inferred checks only. An explicit Pure mark
+        // still selects the method, including marks on its declaring type.
+        bool OptedOut(CustomAttributeHandleCollection attrs) => Has(attrs, "ImpureAttribute", exact: true);
+        var optedOutGetters = new HashSet<MethodDefinitionHandle>();
+        foreach (var handle in R.PropertyDefinitions)
+        {
+            var property = R.GetPropertyDefinition(handle);
+            if (OptedOut(property.GetCustomAttributes())) optedOutGetters.Add(property.GetAccessors().Getter);
+        }
         foreach (var h in R.MethodDefinitions)
         {
             var md = R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0 || RequiresPurity(h) ||
+                optedOutGetters.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
                 Has(md.GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
             // F# emits closure classes, state machines and lifted functions
             // with an @ in their generated names.
@@ -23,7 +33,11 @@ sealed partial class Module
             var sig = md.DecodeSignature(new TypeText(this), null);
             // A sole () normally compiles away. A unit argument in a
             // curried function can survive as Microsoft.FSharp.Core.Unit.
-            if (sig.ParameterTypes.Length == 0 || sig.ParameterTypes.Contains("Microsoft.FSharp.Core.Unit")) continue;
+            if (sig.ParameterTypes.Contains("Microsoft.FSharp.Core.Unit")) continue;
+            // The receiver is an input for a record query such as r.Total
+            // or r.Total(). Keep zero-argument module functions excluded.
+            if (sig.ParameterTypes.Length == 0 && (!sig.Header.IsInstance ||
+                !HasFSharpKind(R.GetTypeDefinition(owner), FSharpKind.RecordType))) continue;
             string result = sig.ReturnType;
             if (result.EndsWith('>') && World.GenericArgsAt(result) is >= 0 and int lt)
                 result = result[..lt];

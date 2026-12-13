@@ -3,6 +3,7 @@ using System.Diagnostics.Contracts;
 
 // Concrete bit-vector operations used by the SMT constant folder.
 // Wider bit-vectors stay symbolic, but Mask also handles their low word.
+[Pure]
 static class ConstantBits
 {
     public static ulong Mask(int w)

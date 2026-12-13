@@ -705,6 +705,42 @@ sealed partial class Module
         return true;
     }
 
+    public enum FSharpKind { SumType = 1, RecordType = 2 }
+
+    public bool HasFSharpKind(TypeDefinition td, FSharpKind kind)
+    {
+        foreach (var ca in td.GetCustomAttributes())
+        {
+            var a = R.GetCustomAttribute(ca);
+            // The attribute constructor may be local when reading FSharp.Core itself.
+            EntityHandle parent;
+            MethodSignature<string> sig;
+            if (a.Constructor.Kind == HandleKind.MemberReference)
+            {
+                var mr = R.GetMemberReference((MemberReferenceHandle)a.Constructor);
+                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(this), null));
+            }
+            else
+            {
+                var cd = R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
+                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(this), null));
+            }
+            if (TypeName(parent) != "Microsoft.FSharp.Core.CompilationMappingAttribute")
+                continue;
+            // Only the constructors that start with SourceConstructFlags (one
+            // takes a resource name first).
+            if (sig is not { ParameterTypes: [var first, ..] }
+                || first != "Microsoft.FSharp.Core.SourceConstructFlags")
+                continue;
+            var blob = R.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            // SourceConstructFlags stores the kind in the low five bits.
+            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == (int)kind)
+                return true;
+        }
+        return false;
+    }
+
     // An F# assembly: its own code can't make an array or an F# type null
     // (but with Unchecked.defaultof).
     public bool IsFSharp => Has(R.GetAssemblyDefinition().GetCustomAttributes(), "FSharpInterfaceDataVersionAttribute");
@@ -3586,39 +3622,7 @@ sealed partial class Proof(World world, int nativeWidth)
         return _fsharpUnions[type] = found;
     }
 
-    static bool IsSumType(Module m, TypeDefinition td)
-    {
-        foreach (var ca in td.GetCustomAttributes())
-        {
-            var a = m.R.GetCustomAttribute(ca);
-            // Another assembly's attribute, or FSharp.Core's own (its unions).
-            EntityHandle parent;
-            MethodSignature<string> sig;
-            if (a.Constructor.Kind == HandleKind.MemberReference)
-            {
-                var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
-                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(m), null));
-            }
-            else
-            {
-                var cd = m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
-                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(m), null));
-            }
-            if (!m.TypeName(parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
-                continue;
-            // Only the constructors that start with SourceConstructFlags (one
-            // takes a resource name first).
-            if (sig is not { ParameterTypes: [var first, ..] }
-                || !first.EndsWith("SourceConstructFlags", StringComparison.Ordinal))
-                continue;
-            var blob = m.R.GetBlobReader(a.Value);
-            blob.ReadUInt16();  // prolog
-            // SourceConstructFlags, its low bits the kind: SumType is 1.
-            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == 1)
-                return true;
-        }
-        return false;
-    }
+    static bool IsSumType(Module m, TypeDefinition td) => m.HasFSharpKind(td, Module.FSharpKind.SumType);
 
     // Is every object of `type` also one of `of`? Null when a type on the
     // way isn't read.
@@ -4931,7 +4935,9 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             bool inBody = false;
-            foreach (var (key, end) in Calls(m, il))
+            foreach (var (callee, end) in Calls(m, il))
+            {
+                string key = callee?.Key;
                 if (key == LoopInvariant)
                 {
                     _loopMethods.Add(method);
@@ -4950,6 +4956,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     _explicitMeasures.Add(method);
                     blockEnd = end;
                 }
+            }
         }
         return (has, blockEnd);
     }
@@ -6069,10 +6076,10 @@ sealed partial class Proof(World world, int nativeWidth)
         typeof(System.Reflection.Emit.OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(fi => (System.Reflection.Emit.OpCode)fi.GetValue(null)).ToDictionary(o => o.Value);
 
-    // Each call and newobj in a method's IL: the callee's key (null for one
+    // Each call and newobj in a method's IL: the callee (null for one
     // the check can't resolve, such as a name two assemblies define), the
     // offset after it.
-    IEnumerable<(string Key, int End)> Calls(Module m, BlobReader il)
+    IEnumerable<(Callee Target, int End)> Calls(Module m, BlobReader il)
     {
         il.Offset = 0;
         while (il.RemainingBytes > 0)
@@ -6084,10 +6091,10 @@ sealed partial class Proof(World world, int nativeWidth)
             if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
             {
                 var token = MetadataTokens.EntityHandle(il.ReadInt32());
-                string key;
-                try { key = world.Resolve(m, token).Key; }
-                catch (Unsupported) { key = null; }
-                yield return (key, il.Offset);
+                Callee target;
+                try { target = world.Resolve(m, token); }
+                catch (Unsupported) { target = null; }
+                yield return (target, il.Offset);
                 continue;
             }
             if (code == ILOpCode.Switch)
@@ -6713,8 +6720,7 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("Contract.ForAll of a delegate not made here");
         // Its body runs once for every index: one that writes memory would
         // write it for all of them, which a single run can't stand for.
-        if (WritesMemory(d.Fn))
-            throw new Unsupported("a Contract.ForAll whose lambda writes memory");
+        RequireReadOnlyPredicate(d.Fn, "a Contract.ForAll whose lambda writes memory");
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
@@ -6773,15 +6779,22 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (check.StopsScan == q)
                     completion = _s.And(completion, _s.Or(_s.Not(check.Path), check.Prop));
             }
+        // A symbolic prefix can make even two floating-point conversions
+        // time out. Expand only a complete, statically known range. Keep
+        // nested quantifiers and loop storage tracking on the general path.
+        bool canThrow = completion.K != true;
+        bool expand = shortCircuit && canThrow && lo.K == 0 && hi.K is <= ExactItems
+            && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
-        var atIndex = OverIndex(defs, q, out string extra);
+        var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
+        if (expand)
+            return ExactScan(st, exists, (int)hi.K.Value, q, atIndex, each, completion, checksBefore);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        bool canThrow = completion.K != true;
         if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
@@ -6833,13 +6846,46 @@ sealed partial class Proof(World world, int nativeWidth)
         return result;
     }
 
+    Cond ExactScan(State st, bool exists, int length, string q, Func<string, string> atIndex,
+        Cond each, Cond completion, int checksBefore)
+    {
+        // Instantiate the same indexed body as the quantified scan, including
+        // separate NaN choices and the path to each check within the callback.
+        Cond At(string expr, int i) => _s.Name($"(let (({q} (_ bv{i} 32))) {expr})");
+        string holds = atIndex(each.Smt), done = atIndex(completion.Smt);
+        var skipped = new Cond[length];
+        Cond more = Cond.True, normal = Cond.True;
+        for (int i = 0; i < length; i++)
+        {
+            skipped[i] = _s.Not(more);
+            Cond completed = At(done, i), match = At(holds, i);
+            normal = _s.And(normal, _s.Or(skipped[i], completed));
+            more = _s.And(more, _s.And(completed, exists ? _s.Not(match) : match));
+        }
+
+        // Keep one obligation per source check. A failure at any visited
+        // index must still be visible on the original entry path.
+        for (int k = checksBefore; k < _obligations.Count; k++)
+        {
+            var check = _obligations[k];
+            string required = atIndex($"(=> {check.Path.Smt} {check.Prop.Smt})");
+            Cond safe = Cond.True;
+            for (int i = 0; i < length; i++)
+                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            _obligations[k] = check with { Path = st.Path, Prop = safe };
+        }
+        // On a normal exit, reaching the end means All held or Any missed.
+        st.Path = _s.And(st.Path, normal);
+        return exists ? _s.Not(more) : more;
+    }
+
     // The definitions in defs that mention q (or one that does) written
     // again with q as their first parameter (name_q, q the quantifier's own
     // variable, so a nested one's don't clash). Return the same rewrite
     // for the predicate and any paths that read array storage.
     static readonly System.Text.RegularExpressions.Regex SmtToken = new(@"[A-Za-z_][A-Za-z0-9_.!$]*");
     readonly HashSet<string> _predicateIndices = new();
-    Func<string, string> OverIndex(string defs, string q, out string extra)
+    Func<string, string> OverIndex(string defs, string q, bool hasWitness, out string extra)
     {
         var deps = new Dictionary<string, bool>();  // name -> takes parameters
         var sb = new StringBuilder();
@@ -6892,7 +6938,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // At a witness w for a predicate reading a[i-1] and a[i], the
             // frame and value bounds also matter at w-1. Instantiate them
             // at the actual index expressions, using the functions above.
-            if (parms.Length == 0 && _predicateIndices.Contains(name))
+            if (hasWitness && parms.Length == 0 && _predicateIndices.Contains(name))
                 _s.WitnessIndices.Add($"({name}_{q} w_{q})");
         }
         extra = sb.ToString();

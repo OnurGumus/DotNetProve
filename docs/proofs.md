@@ -178,10 +178,14 @@ returns true for `[0, 256]` and throws for `[256, 0]`. In the second case
 the prover reports the overflow. A false return needs its own input, such
 as `[1]`. See the [checked predicate tests](../tests/conversions/PredicateCasts.cs).
 
-Use a lambda defined at the call site. General enumerable
-sources and LINQ pipelines are unsupported. F# may compile these calls into
-loops. The prover recognizes the standard optimized loops with simple predicates.
-Other loop shapes use the usual bounded execution. The restriction on reading
+Use a lambda defined at the call site. If it calls LINQ `Any` or `All` with
+another predicate, the prover reports `nested collection predicates`. It
+cannot yet check which inner calls run or what effects they have.
+
+General enumerable sources and LINQ pipelines are unsupported. F# may compile
+these calls into loops. The prover recognizes the standard optimized loops
+with simple predicates. Other loop shapes use the usual bounded execution.
+The restriction on reading
 array elements in object invariants still applies, since aliases can change them.
 
 ### Invoice lines as records
@@ -559,9 +563,13 @@ shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](../tests/csharp/Loops.cs). The
 [F# tests](../tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
-Use Release builds. The prover recognizes the tests described above in
-sequential and nested loops. It skips switches in the same method and
-assignments to captured variables. Keep conditions and annotations read-only.
+Prefer Release builds. The prover also recognizes a C# Debug loop when the
+compiler stores its condition in a Boolean local used only for the immediate
+branch back to the body. A condition such as `i++ < n` still changes program
+state and is skipped. These checks apply to sequential and nested loops.
+
+The prover skips switches in the same method and assignments to captured
+variables. Keep conditions and annotations read-only.
 The arguments to `Prove` markers can still be evaluated at runtime.
 
 ## Nested loops

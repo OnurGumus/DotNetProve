@@ -15,7 +15,7 @@ static class Sources
 
     public static bool MightContainProof(string text) =>
         text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc")
-        || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
+        || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
 
     static string Template(string name)
     {
@@ -29,8 +29,16 @@ static class Sources
     public static string Clean(string text, string original, bool fsharp)
     {
         if (!MightContainProof(text)) return text;
-        if (original == null && text.ReplaceLineEndings("\n").Trim() == (fsharp ? fsHelper : csHelper))
-            return null;
+        if (original == null)
+        {
+            var normalized = text.ReplaceLineEndings("\n").Trim();
+            if (normalized == (fsharp ? fsHelper : csHelper)) return null;
+            // Keep recognizing exact copies of the F# helper shipped before Impure.
+            if (fsharp && normalized.StartsWith("// The marks dotnet-prove", StringComparison.Ordinal)
+                && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)))
+                    == "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F")
+                return null;
+        }
 
         Part[] Scan(string source) => fsharp ? FSharpSource.Scan(source) : CSharpSource.Scan(source);
         var current = Scan(text);
