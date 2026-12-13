@@ -119,6 +119,7 @@ module FSharpSource =
                 let marks =
                     list.Attributes |> List.filter (fun a ->
                         match name a.TypeName with
+                        | "Impure" | "ImpureAttribute"
                         | "NoAlloc" | "SeparateInputs" | "DefaultComparer"
                         | "NoAllocAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
                         | _ -> false)
@@ -170,7 +171,7 @@ module FSharpSource =
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
-                             List.contains a ["NoAlloc"; "NoAllocAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
+                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
                         | _ when invariant && not (onlyInvariants body) -> "invariant contains other statements"
                         | SynPat.LongIdent _, SyntaxNode.SynModule(SynModuleDecl.Let(bindings = [_])) :: _

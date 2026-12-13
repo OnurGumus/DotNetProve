@@ -39,3 +39,43 @@ let explicitCurried (c: Counter) () =
 let existingContract (c: Counter) =
     Contract.Requires(c.Count >= 0)
     c.Count <- 1
+
+type Meter =
+    { mutable Value: int }
+    member m.Current() = m.Value
+    member m.Doubled = m.Value * 2
+    member m.Advance() =
+        m.Value <- m.Value + 1
+        m.Value
+    [<Impure>]
+    member m.Take() =
+        m.Value <- 0
+        m.Value
+    [<Impure>]
+    member m.Next =
+        m.Value <- 1
+        m.Value
+    member m.ReadTask() = Task.FromResult(m.Value)
+    member m.Reset() = m.Value <- 0
+    static member Create() = { Value = 0 }
+
+type PlainClass() =
+    member _.Read() = 42
+
+[<Pure>]
+let pureCaller (m: Meter) = m.Take()
+
+[<Pure; Impure>]
+let explicitWins (m: Meter) =
+    m.Value <- 5
+    m.Value
+
+[<Impure>]
+let intentional (m: Meter) =
+    m.Value <- 7
+    m.Value
+
+[<Impure>]
+let stillChecked (n: int) =
+    Contract.Ensures(Contract.Result<int>() = 0)
+    n

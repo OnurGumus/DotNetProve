@@ -84,7 +84,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
 invariants and `Prove` calls, proof methods marked `Prove` or `ProveFails`, and marks
-such as `NoAlloc` and `SeparateInputs`. It removes unused proof imports, new copies of
+such as `NoAlloc`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
 definitions from changed project, props and targets files.
