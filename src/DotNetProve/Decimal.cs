@@ -49,7 +49,7 @@ sealed partial class Proof
             {
                 if (store.Offset.Smt == at.Offset.Smt) return store.Value;
                 if (store.Offset.K is not ulong a || at.Offset.K is not ulong b
-                    || unchecked(a - b) < 16 || unchecked(b - a) < 16)
+                    || MemoryRanges.DecimalOverlap(a, b))
                     break;
                 version = store.Previous;
             }

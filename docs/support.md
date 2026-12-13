@@ -56,6 +56,25 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
+A fresh array must fit the runtime element-count limit. On 32-bit .NET the
+prover also checks that the payload leaves at least 12 bytes for the object
+header, method table pointer and length. This check applies to array creation,
+span copies and the minimum backing storage for a list. Input lists and vectors use
+the same limits where their storage size is known. Spans over native memory can have more
+elements than a managed array.
+
+These checks assume sufficient heap space for each otherwise representable
+allocation. They do not track the sum of live allocations, allocator limits,
+alignment, spare list capacity or the temporary storage needed for growth.
+For ZeroCore inputs the count is a nonnegative Int32 and the 32-bit size check
+uses only the payload. The 16-bit mode also checks the payload alone. It requires
+array length reads to fit a signed 16-bit integer to avoid sign extension.
+
+Reference arrays use the native pointer size even when the prover represents
+each element by its fields. On 16- and 32-bit targets, the prover skips new nonempty
+struct arrays when padding or layout makes the physical stride uncertain.
+It keeps the element-count limit for such inputs.
+
 Numeric arrays and [arrays of records](proofs.md#invoice-lines-as-records) support [element predicates](proofs.md#array-predicates),
 [integer and decimal sums](proofs.md#invoice-totals) and
 [seeded folds](proofs.md#folds-over-arrays) in C# and F#. Decimal sums

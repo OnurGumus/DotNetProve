@@ -49,3 +49,8 @@ let ignoreLastLine () =
     let amounts = Array.zeroCreate<int> 3
     amounts.[2] <- 11
     Array.forall (fun x -> x <= 10) amounts
+
+[<Prove>]
+let scanLongBytes () =
+    let data = Array.zeroCreate<byte> 50000
+    Array.exists (fun (x: byte) -> x = 0uy) data

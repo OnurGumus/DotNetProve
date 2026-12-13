@@ -10,7 +10,7 @@ public sealed class IntStack
     int[] _items;
     int _count;
     // Checking the non-null array field also exposes the missing capacity guard.
-    [ProveFails("makes an array of negative length")]
+    [ProveFails("makes an array of negative length|makes an array longer than Array.MaxLength")]
     public IntStack(int capacity) { _items = new int[capacity]; }
     public int Count => _count;
     public int Capacity => _items.Length;
@@ -122,7 +122,7 @@ public sealed class BoundedStack
 
     public BoundedStack(int capacity)
     {
-        Contract.Requires(capacity >= 0);
+        Contract.Requires(capacity >= 0 && capacity <= int.MaxValue / sizeof(int));
         _items = new int[capacity];
     }
 

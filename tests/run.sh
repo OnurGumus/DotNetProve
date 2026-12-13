@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self csharp fsharp zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
+for name in self array-limits csharp fsharp zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -41,6 +41,7 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
     [ "$name" = self ] && options+=(--widths 32,64)
+    [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [ "$name" = zero ] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     [ "$name" = diagnostics ] && options=(--report msbuild)
@@ -76,6 +77,82 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
         echo "ok   invalid IL identifies the constructor overload"
         if [ "$mode" = "--self" ]; then break; fi
     fi
+    if [ "$name" = array-limits ]; then
+        # No fallback to a local type with the same name when the
+        # external enum's defining assembly is missing.
+        missing=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours \
+            --widths 32,64 --report text > "$work/missing.out" || missing=$?
+        perl -pe 's/ \[[0-9]+ ms\]$//' "$work/missing.out" > "$work/missing.txt"
+        echo "exit $missing" >> "$work/missing.txt"
+        diff -u "$out.txt" "$work/missing.txt"
+        echo "ok   array-limits without dependency"
+        # No dependency or CoreLib. A qualified primitive name alone
+        # does not establish the width of an external enum.
+        for spec in ExternalPrimitive ExternalPrimitiveField ExternalScalar GuardedAllocation; do
+            case "$spec" in
+                ExternalPrimitive*) type=System.UInt32 ;;
+                *) type=System.Int16 ;;
+            esac
+            PROVE_ONLY="$spec" PROVE_WIDTHS=32,64 PROVE_REPORT=text \
+                dotnet "$work/tool/DotNetProve.dll" --raw "${Z3:-z3}" "$out/Specs.dll" > "$work/raw.txt" \
+                || { cat "$work/raw.txt"; exit 1; }
+            for width in 32 64; do
+                grep -Fq "ok   $spec (nint $width): skipped, as it must: ambiguous element type $type" "$work/raw.txt" \
+                    || { cat "$work/raw.txt"; exit 1; }
+            done
+        done
+        echo "ok   raw array element scopes"
+        # Rename the unsigned dependency to mscorlib in the metadata
+        # string heap, keeping offsets intact. Neither raw mode nor a
+        # loaded CoreLib should lend it the real UInt32's storage width.
+        perl -0777 -pe 's/\x00ArrayTypes\x00/\x00mscorlib\x00\x00\x00/g or die "missing ArrayTypes"' \
+            "$out/Specs.dll" > "$work/namesake.dll"
+        for spec in ExternalPrimitive ExternalPrimitiveField; do
+            PROVE_ONLY="$spec" PROVE_WIDTHS=32,64 PROVE_REPORT=text \
+                dotnet "$work/tool/DotNetProve.dll" --raw "${Z3:-z3}" "$work/namesake.dll" > "$work/raw.txt" \
+                || { cat "$work/raw.txt"; exit 1; }
+            dotnet "$work/tool/DotNetProve.dll" "$work/namesake.dll" --no-neighbours \
+                --only "$spec" --widths 32,64 --report text > "$work/core.txt" \
+                || { cat "$work/core.txt"; exit 1; }
+            for width in 32 64; do
+                for report in raw core; do
+                    grep -Fq "ok   $spec (nint $width): skipped, as it must: ambiguous element type System.UInt32" "$work/$report.txt" \
+                        || { cat "$work/$report.txt"; exit 1; }
+                done
+            done
+        done
+        echo "ok   unsigned framework namesake"
+        narrow=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Exceeds16BitPayload \
+            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Exceeds16BitPayload (nint 16): makes an array too large for the target address space" "$work/narrow.txt"; then
+            cat "$work/narrow.txt"
+            exit 1
+        fi
+        echo "ok   16-bit array payload"
+        for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 16): fails, as it must: reads an array length outside the signed 16-bit range" "$work/length.txt" \
+                || { cat "$work/length.txt"; exit 1; }
+        done
+        for spec in LongAny LongAll LongSum LongAggregate LongAsSpan LongSpanCtor LongImplicitSpan; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || code=$?
+            if [ "$code" -ne 1 ] || ! grep -Fq "FAIL $spec (nint 16): reads an array length outside the signed 16-bit range" "$work/length.txt"; then
+                cat "$work/length.txt"
+                exit 1
+            fi
+        done
+        for spec in EmptyNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+        done
+        echo "ok   16-bit managed lengths"
+    fi
     if [ "$name" = csharp ]; then
         # Starting with the caller alone must discover all three contracts
         # and reject the cycle, even through the uncontracted inline helper.
@@ -91,6 +168,24 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
     fi
     if [ "$name" = fsharp ]; then
         bash "$dir/constructor-branch.sh" "$work"
+        # Both optimized loops and FSharp.Core calls can consume ldlen
+        # without executing it in Step.
+        for spec in reduceLongBytes scanLongBytes foldLongBytes; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16,32 --report text > "$work/loop-length.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Fq "FAIL $spec (nint 16): reads an array length outside the signed 16-bit range" "$work/loop-length.txt" ||
+                ! grep -Fq "ok   $spec (nint 32): proved" "$work/loop-length.txt"; then
+                cat "$work/loop-length.txt"
+                exit 1
+            fi
+        done
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only foldAtSignedLimit \
+            --widths 16 --report text > "$work/loop-length.txt" || { cat "$work/loop-length.txt"; exit 1; }
+        grep -Fq "ok   foldAtSignedLimit (nint 16): proved" "$work/loop-length.txt" \
+            || { cat "$work/loop-length.txt"; exit 1; }
+        echo "ok   F# array loop lengths"
     fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"

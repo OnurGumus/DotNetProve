@@ -82,9 +82,10 @@ sealed partial class Proof
         Val source = load.Argument >= 0 ? st.Args[load.Argument] : st.Locals[load.Local];
         if (WholeArray(source) is null) return false;
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads the length of null", f, load.Pc);
+        var length = source.Span.Length;
+        CheckLengthRead(st, length, f, load.Pc);
         if (st.Path.K == false) return true;
         if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
-        var length = source.Span.Length;
         Slot slot = f.LocalSlots[loop.Total];
         bool sum = loop.Projection >= 0 && (initial.Number == NumberKind.Decimal || initial.K == 0);
         Val Update(Val acc, Val i, Cond path)

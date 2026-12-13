@@ -110,10 +110,11 @@ sealed partial class Proof
             if (st.Locals[scan.Found].K != 0 || st.Locals[scan.Index].K != 0) return false;
             var a = scan.Array.Argument >= 0 ? st.Args[scan.Array.Argument] : st.Locals[scan.Array.Local];
             if (WholeArray(a) is null) return false;
-            Oblige(st, _s.Not(Smt.NullOf(a)), "reads the length of null", f.Method, scan.Array.Pc);
-            st.Path = _s.And(st.Path, _s.Not(Smt.NullOf(a)));
+            NumericGuard(st, _s.Not(Smt.NullOf(a)), "reads the length of null", f, scan.Array.Pc);
             lo = st.Locals[scan.Index];
             hi = a.Span.Length;
+            CheckLengthRead(st, hi, f, scan.Array.Pc);
+            if (st.Path.K == false) return true;
         }
         else
         {

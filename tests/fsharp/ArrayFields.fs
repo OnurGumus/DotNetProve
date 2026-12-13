@@ -44,7 +44,7 @@ let lastIsInRange (b: Bag) =
     Contract.Requires(b.Count > 0 && b.Count <= b.Items.Length)
     b.Items.[b.Count - 1] = b.Items.[b.Count - 1]
 
-[<ProveFails("negative length")>]
+[<ProveFails("negative length|longer than Array.MaxLength")>]
 let negative (n: int) = (Array.zeroCreate<int> n).Length
 
 [<ProveFails("returns false")>]

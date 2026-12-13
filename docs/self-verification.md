@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers eleven methods at both native widths.
+[expected report](../tests/self.expected) covers fifteen methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -86,6 +86,32 @@ stream and requires explicit jumps to land on instruction starts, including the
 first prefix of a chain. This scan is runtime-tested. The four proofs cover its
 arithmetic. They leave metadata tokens, stack effects and prefix legality unchecked.
 
+## Memory layout and bounds
+
+[MemoryRanges](../src/DotNetProve/MemoryRanges.cs) covers four concrete calculations.
+
+- `FieldEnd` appends a byte-aligned field to the logical layout only when its
+  ending bit offset fits in an `int`. This layout packs fields without CLR padding.
+- `ByteOffset` widens an unsigned index before multiplying by a supported element
+  width. The contract checks each width against a shift.
+- `FitsRegion` checks that a half-open byte range fits, including the empty range
+  at the end. Its contract requires the sum to stay within the region without wrapping.
+- `DecimalOverlap` checks intersecting 16-byte writes, including addresses that
+  wrap modulo 2⁶⁴ in the SMT memory model. The decimal load optimization may
+  skip an earlier write only if the regions are disjoint.
+
+[Runtime checks](../tests/self/MemoryChecks.cs) use `BigInteger` and explicit
+sets of addresses as independent references. At both widths, temporary mutations
+that rejected a legal final field, multiplied in 32 bits, omitted the size check
+or missed one byte of overlap all broke their contracts.
+
+[Allocation tests](../tests/array-limits/ArrayLimits.cs) read IL without allocating
+the arrays. They cover element count limits, widening a copy, string references
+and the 32-bit address limit. The suite repeats the enum checks without the
+referenced assembly and checks a 65,536-byte payload in 16-bit mode.
+The arithmetic proofs cover the concrete helpers.
+The symbolic expressions, allocation model and callers still need separate review.
+
 ## Findings from the trials
 
 | Issue | Finding | Treatment in this trial |
@@ -116,14 +142,39 @@ arithmetic. They leave metadata tokens, stack effects and prefix legality unchec
 | [#76](https://github.com/OnurGumus/DotNetProve/issues/76) | Branches could target the middle of an instruction | Record valid starts and check branch and switch destinations against them. |
 | [#77](https://github.com/OnurGumus/DotNetProve/issues/77) | Multiplying a switch count by four could wrap | Check the maximum count before multiplying. |
 | [#82](https://github.com/OnurGumus/DotNetProve/issues/82) | An unrelated replay callback was selected for invariant checking | Discover captured writers only when some loaded assembly declares an object invariant. |
+| [#83](https://github.com/OnurGumus/DotNetProve/issues/83) | Numeric arrays could exceed the runtime element count | Check new arrays against `Array.MaxLength`. |
+| [#84](https://github.com/OnurGumus/DotNetProve/issues/84) | An array payload could occupy the entire 32-bit address space | Check payloads after widening the element count. |
+| [#85](https://github.com/OnurGumus/DotNetProve/issues/85) | A logical field layout could overflow an `int` bit width | Refuse layouts before the first unrepresentable field. |
 | [#87](https://github.com/OnurGumus/DotNetProve/issues/87) | A callback helper could mutate a captured object whose type was erased | Refuse calls with unknown effects and check the callback for every invariant consumer. |
 | [#88](https://github.com/OnurGumus/DotNetProve/issues/88) | Constructors could hide the same writes | Include `newobj` in the refusal and exercise both native widths. |
+| [#89](https://github.com/OnurGumus/DotNetProve/issues/89) | List storage could exceed the native address limit | Check the minimum backing array size at construction, growth and copying. |
 | [#90](https://github.com/OnurGumus/DotNetProve/issues/90) | A final instruction with a fallthrough path could crash the interpreter | Require a terminal instruction before scanning the body. |
 | [#92](https://github.com/OnurGumus/DotNetProve/issues/92) | Captures typed as a base class or interface could hide invariant writes | Scan the callback when the field's runtime type can vary. |
 | [#93](https://github.com/OnurGumus/DotNetProve/issues/93) | An async callback could schedule another state machine that writes through a capture | Restrict the scheduling exception to the current generated state machine. |
-| [#95](https://github.com/OnurGumus/DotNetProve/issues/95) | A symbolic string array could exceed the runtime length limit | Bound its length by `Array.MaxLength` on .NET. |
+| [#94](https://github.com/OnurGumus/DotNetProve/issues/94) | A near-limit array could leave no room for its header | Reserve at least three 32-bit words for a CLR vector. |
+| [#95](https://github.com/OnurGumus/DotNetProve/issues/95) | A symbolic array could exceed the runtime length limit | Bound input vectors consistently, including aliases, field arrays and string arrays. |
+| [#96](https://github.com/OnurGumus/DotNetProve/issues/96) | Several live arrays can exceed the address space together | The model checks each allocation separately and assumes sufficient available memory. |
+| [#97](https://github.com/OnurGumus/DotNetProve/issues/97) | List growth may temporarily require two backing arrays | Actual capacities and transient storage remain outside the model. |
 | [#99](https://github.com/OnurGumus/DotNetProve/issues/99) | A direct callback receiver could hide a derived type | Inspect unsealed receivers as well as fields. |
 | [#100](https://github.com/OnurGumus/DotNetProve/issues/100) | Missing interface metadata could hide a captured writer | Treat unresolved reference types as open. |
 | [#101](https://github.com/OnurGumus/DotNetProve/issues/101) | Generic null checks on string arrays reported boxing allocations | Preserve the original reference for IL `box`. |
 | [#102](https://github.com/OnurGumus/DotNetProve/issues/102) | A global class named `Object` could mask an erased capture | Check the primitive signature before looking up the user type. |
+| [#103](https://github.com/OnurGumus/DotNetProve/issues/103) | Payload and header together could reach exactly 2³² bytes | Require the total minimum size to fit a native unsigned integer. |
 | [#106](https://github.com/OnurGumus/DotNetProve/issues/106) | An invalid body diagnostic could name multiple constructors | Include the method token, declaring type and signature. |
+| [#107](https://github.com/OnurGumus/DotNetProve/issues/107) | A reference array's logical row width can differ from the size of a pointer | Use native pointer width for the physical limits on inputs, aliases and allocations. |
+| [#108](https://github.com/OnurGumus/DotNetProve/issues/108) | A struct's logical size may omit padding or a declared size | Skip new nonempty 32-bit arrays with unknown element stride and keep the count bound on inputs. |
+| [#109](https://github.com/OnurGumus/DotNetProve/issues/109) | A user-defined field type could be mistaken for a primitive inside a record array | Refuse ambiguous scalar field names before using the layout. |
+| [#110](https://github.com/OnurGumus/DotNetProve/issues/110) | Duplicate enum definitions could supply the wrong element width | Refuse conflicting definitions for elements and fields. |
+| [#111](https://github.com/OnurGumus/DotNetProve/issues/111) | Shortening an enum name could select an unrelated record layout | Resolve enum storage by full name before shortening primitive names. |
+| [#112](https://github.com/OnurGumus/DotNetProve/issues/112) | An unloaded dependency could borrow a local enum's width | Compare the reference scope with the defining assembly. |
+| [#113](https://github.com/OnurGumus/DotNetProve/issues/113) | The 16-bit mode accepted impossible allocations | Check the payload against the native unsigned limit. |
+| [#114](https://github.com/OnurGumus/DotNetProve/issues/114) | A signed conversion could produce a negative managed length on 16-bit targets | Require each length read to fit a signed native integer in that mode. |
+| [#116](https://github.com/OnurGumus/DotNetProve/issues/116) | Four-byte symbolic string IDs overstated the cost of 16-bit list storage | Use the native reference width for growth and copies. |
+| [#117](https://github.com/OnurGumus/DotNetProve/issues/117) | An impossible input list count could fail a valid copy | Apply the backing array limit wherever the list count is read. |
+| [#118](https://github.com/OnurGumus/DotNetProve/issues/118) | Without CoreLib, an external enum could acquire a primitive's width | Check the reference scope even when no definition was loaded. |
+| [#119](https://github.com/OnurGumus/DotNetProve/issues/119) | An unresolved scalar's width could hide an allocation branch | Check reference scope for scalar inputs as well as fields. |
+| [#120](https://github.com/OnurGumus/DotNetProve/issues/120) | A global enum could narrow an ordinary primitive parameter | Refuse ambiguous primitive names before selecting enum storage. |
+| [#121](https://github.com/OnurGumus/DotNetProve/issues/121) | Optimized F# reductions and scans bypassed the signed length check | Apply the same length obligation when a loop summary consumes a length read. |
+| [#122](https://github.com/OnurGumus/DotNetProve/issues/122) | F# can leave a length read inside a library call | Check array folds and predicates even when the compiler does not inline them. |
+| [#123](https://github.com/OnurGumus/DotNetProve/issues/123) | LINQ summaries could hide a signed length conversion | Check the managed length before summarizing an array query. |
+| [#124](https://github.com/OnurGumus/DotNetProve/issues/124) | A span constructed from an array could bypass the signed length check | Guard non-null array conversions and leave native spans unrestricted by that check. |

@@ -14,6 +14,14 @@ ok   InstructionEnd (nint 32): proved
 ok   InstructionEnd (nint 64): proved
 ok   BranchTarget (nint 32): proved
 ok   BranchTarget (nint 64): proved
+ok   FieldEnd (nint 32): proved
+ok   FieldEnd (nint 64): proved
+ok   ByteOffset (nint 32): proved
+ok   ByteOffset (nint 64): proved
+ok   FitsRegion (nint 32): proved
+ok   FitsRegion (nint 64): proved
+ok   DecimalOverlap (nint 32): proved
+ok   DecimalOverlap (nint 64): proved
 ok   GenericArgsAt (nint 32): proved
 ok   GenericArgsAt (nint 64): proved
 ok   ArgumentEnd (nint 32): proved

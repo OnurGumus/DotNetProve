@@ -18,7 +18,7 @@ sealed partial class Proof
         CheckElementName(type);
         string elem = Primitive(type);
         if (world.Enums.TryGetValue(type, out string underlying))
-            return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = elem };
+            return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = type };
         if (!world.Types.TryGetValue(type, out var definition) || definition is not var (m, h) || elem != type
             || Enum.TryParse<PrimitiveTypeCode>(elem, out _) || elem is "Decimal" or "Half")
             return new Slot(0, 0, false, 'S', SizeOf(type)) { Type = "array", Elem = elem };
@@ -28,12 +28,32 @@ sealed partial class Proof
             || !layout.IsValueType && (!IsSealed(type) || InvariantOf(type) is not null
                 || m.TypeName(m.R.GetTypeDefinition(h).BaseType) != "System.Object"))
             throw new Unsupported("an array of " + type + " needs a flat struct or sealed class with scalar fields");
+        if (!layout.IsValueType && MemoryRanges.FieldEnd(layout.Size, 8) < 0)
+            throw new Unsupported("a record array element too wide to represent");
         _rows[type] = layout;
         return new Slot(0, 0, false, 'S', layout.Size + (layout.IsValueType ? 0 : 1))
             { Type = "array", Elem = type };
     }
 
     Layout ArrayLayout(string elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
+
+    // Logical rows have no padding and may include a presence byte.
+    // A class array stores only pointers. For structs, use the packed
+    // size only for ordinary sequential fields of a single scalar width.
+    // Unknown strides leave inputs with the count bound alone.
+    int? ArrayStorageBytes(Slot array)
+    {
+        if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
+        if (!layout.IsValueType) return nativeWidth / 8;
+        var (m, h) = world.Types[array.Elem].Value;
+        var td = m.R.GetTypeDefinition(h);
+        int bits = layout.Fields[0].Slot.Bits;
+        if ((td.Attributes & System.Reflection.TypeAttributes.LayoutMask) != System.Reflection.TypeAttributes.SequentialLayout
+            || td.GetLayout().Size != 0 || m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute")
+            || bits is not (8 or 16 or 32 or 64) || layout.Fields.Any(f => f.Slot.Bits != bits))
+            return null;
+        return layout.Size;
+    }
 
     Val ReadArrayItem(ImmutableDictionary<int, string> memory, RefV at, Slot slot)
     {
