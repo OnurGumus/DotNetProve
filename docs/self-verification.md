@@ -235,3 +235,6 @@ and reversed the choice between sign and zero extension.
 | [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |
 | [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | Nested LINQ predicates can be reported as writes | Keep the existing refusal pending support for nested callback effects. |
 | [#137](https://github.com/OnurGumus/DotNetProve/issues/137) | A checked cast in an eager F# list filter could throw and still let the caller return false | Continue after a match or a miss and stop at the first overflow. |
+| [#139](https://github.com/OnurGumus/DotNetProve/issues/139) | Some constant array initializers use `ldtoken` | The prover still skips these initializers. |
+| [#140](https://github.com/OnurGumus/DotNetProve/issues/140) | A checked conversion from `double` to `byte` in `All` can time out | The solver still reports an unknown result for this case. |
+| [#141](https://github.com/OnurGumus/DotNetProve/issues/141) | A checked cast prevented recognition of an optimized F# predicate over a filtered list | Accept checked conversions in the existing loop shape and check each selected element. |

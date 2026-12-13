@@ -293,10 +293,11 @@ ok   scanEmpty (nint 64): proved
 ok   scanDifferentIndices (nint 64): proved
 ok   throwingExists (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates::throwingExists IL_003b when a = 1 items [00 01 00 00]
 ok   selectedMiss (nint 64): fails, as it must: returns false at ArrayPredicates::selectedMiss
-ok   selectedThrow (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selectedThrow@102::Invoke IL_0001
-ok   unusedFilter (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/unusedFilter@106::Invoke IL_0001
-ok   filterAfterMatch (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/filterAfterMatch@111-1::Invoke IL_0001
-ok   filterAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/filterAfterMiss@115-1::Invoke IL_0001
+ok   selectedThrow (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selectedThrow@103::Invoke IL_0001
+ok   selectedAllMiss (nint 64): fails, as it must: returns false at ArrayPredicates::selectedAllMiss
+ok   unusedFilter (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/unusedFilter@111::Invoke IL_0001
+ok   filterAfterMatch (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@116-1::Invoke IL_0001
+ok   filterAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@121-2::Invoke IL_0001
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

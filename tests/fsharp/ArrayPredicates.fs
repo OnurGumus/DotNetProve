@@ -99,7 +99,12 @@ let selectedMiss () =
 
 [<ProveFails("overflows (checked conversion)")>]
 let selectedThrow () =
-    [1; 256] |> List.filter (fun x -> x <> 1) |> List.forall (fun x -> Checked.byte x <> 0uy)
+    let selected = [1; 256] |> List.filter (fun x -> x <> 1)
+    System.Linq.Enumerable.All(selected, fun (x: int) -> Checked.byte x <> 0uy)
+
+[<ProveFails("returns false")>]
+let selectedAllMiss () =
+    [256; 0] |> List.filter (fun x -> x < 256) |> List.forall (fun x -> Checked.byte x <> 0uy)
 
 [<ProveFails("overflows (checked conversion)")>]
 let unusedFilter () =
@@ -108,8 +113,10 @@ let unusedFilter () =
 
 [<ProveFails("overflows (checked conversion)")>]
 let filterAfterMatch () =
-    [0; 256] |> List.filter (fun x -> Checked.byte x = 0uy) |> List.exists (fun x -> x <> 0)
+    let selected = [0; 256] |> List.filter (fun x -> Checked.byte x = 0uy)
+    System.Linq.Enumerable.Any(selected, fun (x: int) -> x <> 0)
 
 [<ProveFails("overflows (checked conversion)")>]
 let filterAfterMiss () =
-    [1; 256] |> List.filter (fun x -> Checked.byte x = 0uy) |> List.exists (fun x -> x = 0)
+    let selected = [1; 256] |> List.filter (fun x -> Checked.byte x = 0uy)
+    System.Linq.Enumerable.Any(selected, fun (x: int) -> x = 0)
