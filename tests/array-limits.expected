@@ -1,0 +1,19 @@
+ok   ExcessiveByteCount (nint 32): fails, as it must: makes an array longer than Array.MaxLength at ArrayAllocationLimits::ExcessiveByteCount IL_0005
+ok   ExcessiveByteCount (nint 64): fails, as it must: makes an array longer than Array.MaxLength at ArrayAllocationLimits::ExcessiveByteCount IL_0005
+FAIL HeaderReachesFourGiB (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::HeaderReachesFourGiB IL_0005
+ok   HeaderReachesFourGiB (nint 64): proved
+FAIL NoSpaceForHeader (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::NoSpaceForHeader IL_0005
+ok   NoSpaceForHeader (nint 64): proved
+FAIL FourGiBArray (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBArray IL_0005
+ok   FourGiBArray (nint 64): proved
+FAIL FourGiBList (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBList IL_0005
+ok   FourGiBList (nint 64): proved
+FAIL FourGiBReferences (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBReferences IL_0005
+ok   FourGiBReferences (nint 64): proved
+ok   CopyVectorLength (nint 32): proved
+ok   CopyVectorLength (nint 64): proved
+ok   CopyStringLength (nint 32): proved
+ok   CopyStringLength (nint 64): proved
+FAIL WiderCopy (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::WiderCopy IL_0003 when a = 1073741831 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   WiderCopy (nint 64): proved
+exit 1

@@ -2367,7 +2367,7 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Reserve at least the 32-bit CLR object header, method table pointer
     // and length. This checks representability, not available heap space.
-    ulong MaxPayload32() => UsesZeroCore() ? uint.MaxValue : (1UL << 32) - 12;
+    ulong MaxPayload32() => UsesZeroCore() ? uint.MaxValue : uint.MaxValue - 12UL;
 
     void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
     {

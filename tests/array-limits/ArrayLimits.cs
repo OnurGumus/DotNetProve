@@ -5,6 +5,7 @@ public static class ArrayAllocationLimits
 
     // These allocations are never executed. Their payloads (or the
     // minimum object size) cannot fit a 32-bit target.
+    [Prove] static int HeaderReachesFourGiB() => new int[0x3ffffffd].Length;
     [Prove] static int NoSpaceForHeader() => new int[0x3fffffff].Length;
     [Prove] static int FourGiBArray() => new int[0x40000000].Length;
     [Prove] static int FourGiBList() => new System.Collections.Generic.List<long>(0x20000000).Count;
