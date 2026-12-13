@@ -231,7 +231,7 @@ git config user.name "Export test"
 git config user.email "test@example.invalid"
 cat > Example.cs <<'CS'
 using System.Diagnostics.Contracts;
-class C { int M(int n) { Contract.Requires(n > 0); return n; } }
+class C { int M(int n) { Contract.Requires(n > 0); return n; } static bool Check(int n) => n > 0; }
 CS
 cat > Example.fs <<'FS'
 module Example
@@ -243,7 +243,7 @@ FS
 record "Baseline"
 git switch -qc feature
 expect_rejection() {
-    git add Example.cs Example.fs
+    git add -A
     git commit -qm "$1"
     reject --no-verify --squash
     grep -q "$1" "$work/error.log" || { cat "$work/error.log"; exit 1; }
@@ -291,6 +291,41 @@ let f n = n
 FS
 expect_rejection "conditional F# source"
 git show main:Example.fs > Example.fs
+sed 's/static bool Check(int/[Prove] static bool Check(System.Int32/' Example.cs > temp && mv temp Example.cs
+expect_rejection "pre-existing member"
+git show main:Example.cs > Example.cs
+for effect in 'using (resource) { return true; }' 'using var local = resource; return true;' 'lock (resource) { return true; }'; do
+    git show main:Example.cs > Example.cs
+    echo "class Effect { void F(System.IDisposable resource) { Prove.Assume(Contract.ForAll(0, 1, i => { $effect })); } }" >> Example.cs
+    expect_rejection "side effects"
+done
+git show main:Example.cs > Example.cs
+echo '<Project><PropertyGroup><DefineConstants>DEBUG;CONTRACTS&#95;FULL</DefineConstants></PropertyGroup></Project>' > Encoded.props
+expect_rejection "entity-encoded"
+echo '<Project />' > Encoded.props
+for effect in 'not flag' 'use r = resource in flag' 'assert flag; flag' 'isNull (box { new Base() with member _.M() = () })'; do
+    git show main:Example.fs > Example.fs
+    cat >> Example.fs <<FS
+let not x = printfn "charged"; x
+let run flag (resource: System.IDisposable) =
+    Prove.Assume($effect)
+    flag
+FS
+    expect_rejection "side effects"
+done
+for member in 'member _.Mutate n = printfn "%d" n; true' 'static member Create n = Box(n)'; do
+    git show main:Example.fs > Example.fs
+    cat >> Example.fs <<FS
+type Box(n: int) =
+    [<ProveFails>]
+    $member
+FS
+    expect_rejection "static Boolean proof function"
+done
+git show main:Example.fs > Example.fs
+echo 'type Box [<ProveFails>] (n: int) = member _.N = n' >> Example.fs
+expect_rejection "proof attribute on a constructor"
+git show main:Example.fs > Example.fs
 cat > Retained.cs <<'CS'
 using System.Diagnostics.Contracts;
 class Handler {
@@ -303,13 +338,17 @@ CS
 cat > Retained.fs <<'FS'
 module Retained
 open System.Diagnostics.Contracts
-type Account(limit: int) =
+type Account [<NoAlloc>] (limit: int) =
     do Contract.Requires(limit >= 0)
     do
         Contract.Requires(limit < 100)
         printfn "Keep this"
     member _.Limit = limit
+    [<ContractInvariantMethod>]
+    member private _.Invariant() = System.Diagnostics.Contracts.Contract.Invariant(limit >= 0)
 let handle (e: ContractFailedEventArgs) = e.Message
+[<ProveFails>]
+let expectFailure (n: int) : bool = n < 0
 FS
 cat > Qualified.cs <<'CS'
 class Qualified { int F(int i) { System.Diagnostics.Contracts.Contract.Requires(i > 0); return i; } }
@@ -325,5 +364,6 @@ export_branch --branch retained --squash --no-verify
 git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
 git show retained:Retained.fs | grep -q '^open System.Diagnostics.Contracts'
 git show retained:Retained.fs | grep -q 'printfn "Keep this"'
-if git grep -q 'Requires' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
+git show retained:Retained.fs | grep -q '^type Account (limit: int)'
+if git grep -Eq 'Requires|Invariant|NoAlloc|expectFailure' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
 echo 'ok   export'

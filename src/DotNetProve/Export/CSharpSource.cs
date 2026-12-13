@@ -44,7 +44,9 @@ static class CSharpSource
             or "System.Diagnostics.Contracts.Contract.Result" or "System.Diagnostics.Contracts.Contract.OldValue"
             or "System.Diagnostics.Contracts.Contract.ForAll" or "System.Diagnostics.Contracts.Contract.Exists"),
         AssignmentExpressionSyntax or AwaitExpressionSyntax or ThrowExpressionSyntax or ThrowStatementSyntax
-            or BaseObjectCreationExpressionSyntax or ConditionalAccessExpressionSyntax => true,
+            or UsingStatementSyntax or LockStatementSyntax or CommonForEachStatementSyntax or YieldStatementSyntax
+            or FixedStatementSyntax or BaseObjectCreationExpressionSyntax or ConditionalAccessExpressionSyntax => true,
+        LocalDeclarationStatementSyntax local => local.UsingKeyword.IsKind(SyntaxKind.UsingKeyword),
         ArgumentSyntax arg => arg.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword,
         _ => n.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression
             or SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression

@@ -96,6 +96,9 @@ The exporter warns about common remaining references. It stops on ambiguous chan
 as modifying an existing contract, marking an existing method as a spec, or calling an
 unknown function inside a proof argument. It also stops if an F# file with proof references
 uses conditional compilation, since inactive branches may contain application code.
+For F# specs, use a module function or static method and annotate the result with
+`: bool` when the return expression does not show that it is Boolean. The exporter
+keeps ambiguous methods for manual review, including overloads of existing C# methods.
 It cannot establish that every property getter
 or overloaded operator is pure. Keep runtime validation and ordinary regression tests in
 the code you share.

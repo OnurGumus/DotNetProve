@@ -28,7 +28,7 @@ static class Projects
 
     public static string Clean(string path, string text, string original, HashSet<string> removed)
     {
-        if (!text.Contains("CONTRACTS_FULL") && removed.Count == 0) return text;
+        if (!text.Contains("DefineConstants") && removed.Count == 0) return text;
         var doc = XDocument.Parse(text, LoadOptions.SetLineInfo | LoadOptions.PreserveWhitespace);
         var baseline = original == null ? new XDocument() : XDocument.Parse(original);
         var deletes = new HashSet<XElement>();
@@ -74,6 +74,10 @@ static class Projects
             int from = Start((IXmlLineInfo)item.FirstNode) + 1;
             int to = text.IndexOf('<', from);
             string constants = text[from..to];
+            // Detection uses decoded XML. Never splice raw offsets into
+            // an entity or mistake a numeric character reference for a separator.
+            if (constants.Contains('&'))
+                throw new InvalidDataException("entity-encoded DefineConstants requires manual review");
             var tokens = constants.Split(';', ',').Where(s => s.Trim() != "CONTRACTS_FULL").ToList();
             if (tokens.Count == 0 || tokens.All(s => s.Trim() is "" or "$(DefineConstants)") &&
                 !existing.Any(e => e.Value.Trim() == "$(DefineConstants)"))

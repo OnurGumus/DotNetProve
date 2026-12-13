@@ -44,6 +44,10 @@ static class Sources
         static bool Contains(Part outer, Part inner) => outer.Start <= inner.Start && inner.End <= outer.End;
         bool Same(Part p, Part old) => p.Kind == old.Kind && p.Owner == old.Owner
             && text[p.Start..p.End] == original[old.Start..old.End];
+        // Syntax alone cannot distinguish a new overload from a signature
+        // respelled with an alias (int vs System.Int32, for instance).
+        bool SameMember(Part p, Part old) => p.Owner == old.Owner ||
+            (!fsharp && p.Owner.Split('(', 2)[0] == old.Owner.Split('(', 2)[0]);
         void Stop(Part p, string reason) =>
             throw new InvalidDataException($"line {1 + text.AsSpan(0, p.Start).Count('\n')}: {reason}. Review this change manually.");
 
@@ -57,7 +61,7 @@ static class Sources
                 continue;
             }
             if (part.Risk.Length > 0) Stop(part, part.Risk);
-            if (Spec(part) && baseline.Any(p => p.Kind == "member" && p.Owner == part.Owner))
+            if (Spec(part) && baseline.Any(p => p.Kind == "member" && SameMember(part, p)))
                 Stop(part, "a proof attribute would remove a pre-existing member");
             if (part.Kind is "proof" or "contract" or "invariant" && effects.Any(e => Contains(part, e)))
                 Stop(part, "proof argument may have side effects");
@@ -67,7 +71,7 @@ static class Sources
             Stop(conditional, conditional.Risk);
         if (edits.Count == 0) return text;
         foreach (var added in edits)
-            if (existing.Any(old => old.Kind == added.Kind && (old.Owner == added.Owner ||
+            if (existing.Any(old => old.Kind == added.Kind && (SameMember(added, old) ||
                     original[old.Start..old.End] == text[added.Start..added.End])))
                 Stop(added, "cannot distinguish a modified existing annotation from a new one");
 

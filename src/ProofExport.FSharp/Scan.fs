@@ -46,8 +46,34 @@ module FSharpSource =
 
     let rec private onlyInvariants = function
         | SynExpr.Sequential(expr1 = a; expr2 = b) -> onlyInvariants a && onlyInvariants b
-        | SynExpr.App(funcExpr = fn) -> functionName fn = "Contract.Invariant"
+        | SynExpr.App(funcExpr = fn) ->
+            match functionName fn with
+            | "Contract.Invariant" | "System.Diagnostics.Contracts.Contract.Invariant" -> true
+            | _ -> false
         | _ -> false
+
+    // ProveFails can mark a real factory or a mutating method as well as a
+    // Boolean spec. Fail closed when the return shape needs type inference.
+    let private booleanType = function
+        | SynType.LongIdent id -> name id = "bool" || name id = "System.Boolean"
+        | _ -> false
+
+    let rec private booleanResult = function
+        | SynExpr.Const(SynConst.Bool _, _) -> true
+        | SynExpr.Typed(targetType = ty) -> booleanType ty
+        | SynExpr.Paren(expr = inner) | SynExpr.Sequential(expr2 = inner) -> booleanResult inner
+        | SynExpr.LetOrUse binding -> booleanResult binding.Body
+        | SynExpr.IfThenElse(thenExpr = yes; elseExpr = Some no) -> booleanResult yes && booleanResult no
+        | SynExpr.App(funcExpr = SynExpr.App(isInfix = true; funcExpr = op)) ->
+            match functionName op with
+            | "op_Equality" | "op_Inequality" | "op_LessThan" | "op_GreaterThan"
+            | "op_LessThanOrEqual" | "op_GreaterThanOrEqual" | "op_BooleanAnd" | "op_BooleanOr" -> true
+            | _ -> false
+        | _ -> false
+
+    let private isInvariant = function "ContractInvariantMethod" | "ContractInvariantMethodAttribute" -> true | _ -> false
+    let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute" -> true | _ -> false
+    let private attrNames (attrs: SynAttributes) = attrs |> List.collect _.Attributes |> List.map (fun a -> name a.TypeName)
 
     let Scan (text: string) =
         let file = "Source.fs"
@@ -73,7 +99,7 @@ module FSharpSource =
         let shadowed = HashSet<string>(StringComparer.Ordinal)
         let mutable imported = false
         let declare (id: Ident) =
-            if id.idText = "Contract" || id.idText = "Prove" then
+            if id.idText = "Contract" || id.idText = "Prove" || knownFunction id.idText then
                 shadowed.Add(id.idText) |> ignore
         ParsedInput.fold (fun () _ node ->
             match node with
@@ -121,18 +147,27 @@ module FSharpSource =
                                    @"^type\s+NoAllocAttribute\(\)\s*=\s*inherit\s+(System\.)?Attribute\(\)$") ->
                 add node.Range "helper" "NoAllocAttribute" ""
             | SyntaxNode.SynModule _ -> add node.Range "declaration" owner ""
-            | SyntaxNode.SynBinding (SynBinding(attributes = attrs; expr = body; headPat = pat) as b) ->
+            | SyntaxNode.SynMemberDefn (SynMemberDefn.ImplicitCtor(attributes = attrs)) ->
+                if attrNames attrs |> List.exists (fun a -> isSpec a || isInvariant a) then
+                    add node.Range "unsupported" owner "proof attribute on a constructor"
+                else attributes attrs owner
+            | SyntaxNode.SynBinding (SynBinding(attributes = attrs; expr = body; headPat = pat;
+                                                valData = SynValData(memberFlags = flags); returnInfo = ret) as b) ->
                 let key = (owner + "." + bindingName b).TrimStart('.')
                 let r = b.RangeOfBindingWithRhs
                 add r "member" key ""
-                let names = attrs |> List.collect _.Attributes |> List.map (fun a -> name a.TypeName)
-                let isInvariant = function "ContractInvariantMethod" | "ContractInvariantMethodAttribute" -> true | _ -> false
-                let isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute" -> true | _ -> false
+                let names = attrNames attrs
                 let invariant = List.exists isInvariant names
                 if invariant || List.exists isSpec names then
+                    let boolean =
+                        match ret with
+                        | Some (SynBindingReturnInfo(typeName = ty)) -> booleanType ty
+                        | None -> booleanResult body
                     let risk =
                         match pat, path with
                         | _ when bindingName b = "new" -> "proof attribute on a constructor"
+                        | _ when not invariant && ((flags |> Option.exists _.IsInstance) || not boolean) ->
+                            "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
                              List.contains a ["NoAlloc"; "NoAllocAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
@@ -175,12 +210,16 @@ module FSharpSource =
                         | _ -> "proof call is not a standalone statement before another expression"
                     let kind = if short.StartsWith("Contract.", StringComparison.Ordinal) then "contract" else "proof"
                     add (defaultArg initializer r) kind owner risk
+                | _ when shadowed.Contains(full) || (full.StartsWith("Contract.") && shadowed.Contains("Contract")) ->
+                    add r "effect" owner ""
                 | _ when not (knownFunction short) ->
                     match fn with
                     | SynExpr.App(_, true, _, _, _) -> () // second half of an infix operator
                     | _ -> add r "effect" owner ""
                 | _ -> ()
-            | SyntaxNode.SynExpr (SynExpr.LongIdentSet _ | SynExpr.Set _ | SynExpr.DotSet _
+            | SyntaxNode.SynExpr (SynExpr.LetOrUse binding) when binding.IsUse || binding.IsBang ->
+                add node.Range "effect" owner ""
+            | SyntaxNode.SynExpr (SynExpr.ObjExpr _ | SynExpr.Assert _ | SynExpr.LongIdentSet _ | SynExpr.Set _ | SynExpr.DotSet _
                                 | SynExpr.DotIndexedSet _ | SynExpr.New _ | SynExpr.DoBang _
                                 | SynExpr.While _ | SynExpr.For _ | SynExpr.ForEach _) ->
                 add node.Range "effect" owner ""
