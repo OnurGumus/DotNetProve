@@ -194,6 +194,24 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
         grep -Fq "ok   foldAtSignedLimit (nint 16): proved" "$work/loop-length.txt" \
             || { cat "$work/loop-length.txt"; exit 1; }
         echo "ok   F# array loop lengths"
+        # Reads in the loop must survive the summary, including reads at
+        # different indices. Empty and short-circuited paths count nothing.
+        for spec in scanLiveRead scanDifferentIndices sumLiveRead; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Fq "FAIL $spec (nint 32): keeps arrays live beyond the target address space" "$work/live-loop.txt"; then
+                cat "$work/live-loop.txt"
+                exit 1
+            fi
+        done
+        for spec in scanEmpty scanStoppedBeforeRead sumUnusedBranch; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 32): proved" "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
+        done
+        echo "ok   F# array loop storage"
     fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"

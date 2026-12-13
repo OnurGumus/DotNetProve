@@ -205,6 +205,8 @@ ok   unboundedDecimal (nint 64): skipped, as it must: decimal sum without a prov
 ok   knownInvoice (nint 64): proved
 ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::assumesFixedPrice
 ok   reduceLongBytes (nint 64): proved
+ok   sumLiveRead (nint 64): proved
+ok   sumUnusedBranch (nint 64): proved
 ok   validInvoice (nint 64): proved
 ok   hasInvalidLine (nint 64): proved
 ok   paymentBalance (nint 64): proved
@@ -281,6 +283,10 @@ ok   firstAmount (nint 64): proved
 ok   creditLimit (nint 64): proved
 ok   ignoreLastLine (nint 64): fails, as it must: returns false at ArrayPredicates::ignoreLastLine
 ok   scanLongBytes (nint 64): proved
+ok   scanLiveRead (nint 64): proved
+ok   scanStoppedBeforeRead (nint 64): proved
+ok   scanEmpty (nint 64): proved
+ok   scanDifferentIndices (nint 64): proved
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

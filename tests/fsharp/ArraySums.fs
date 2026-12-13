@@ -93,3 +93,19 @@ let assumesFixedPrice (amounts: int[]) =
 let reduceLongBytes () =
     let data = Array.zeroCreate<byte> 50000
     Array.sumBy (fun (x: byte) -> int64 x) data >= 0L
+
+[<Prove>]
+let sumLiveRead () =
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let result = Array.sumBy (fun i -> int a.[i]) [| 0 |]
+    result + int b.[0] + int c.[0]
+
+[<Prove>]
+let sumUnusedBranch () =
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let result = Array.sumBy (fun i -> if i = 1 then int a.[0] else 0) [| 0 |]
+    result + int b.[0] + int c.[0]

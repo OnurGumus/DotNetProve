@@ -68,7 +68,8 @@ fresh arrays in a single method invocation. For example, if a method allocates
 three 1.5 GiB arrays and then reads all three, the 32-bit check fails. An older
 array read after a new allocation must have survived that allocation. A second
 reference to the same array adds no storage. A span copy can require the source
-and destination at once.
+and destination at once. In an inlined F# array scan, the prover counts a
+predicate's reads only when the scan reaches them.
 
 This is a lower bound on simultaneous storage. After branches meet, the
 prover keeps allocations common to both paths and remembers which path

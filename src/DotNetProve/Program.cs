@@ -1546,6 +1546,7 @@ sealed class State
     public List<Val> Stack;
     public ImmutableDictionary<int, string> Mem;   // region -> its memory's current version
     public ImmutableDictionary<int, ArrayAllocation> FreshArrays = ImmutableDictionary<int, ArrayAllocation>.Empty;
+    public List<ArrayUse> LoopReads;
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
@@ -1557,6 +1558,7 @@ sealed class State
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
         FreshArrays = FreshArrays,
+        LoopReads = LoopReads,
         CctorStores = CctorStores,
     };
 }
@@ -6685,7 +6687,8 @@ sealed partial class Proof(World world, int nativeWidth)
         return body;
     }
 
-    Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate)
+    Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
+        List<ArrayUse> reads = null)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
@@ -6709,20 +6712,30 @@ sealed partial class Proof(World world, int nativeWidth)
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
-        string fq = OverIndex(defs, q, each.Smt, out string extra);
+        var atIndex = OverIndex(defs, q, out string extra);
         _s.Defs.Append(extra);
-        _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {fq})\n");
+        _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        if (shortCircuit && checksBefore < _obligations.Count)
+        int bodyChecks = _obligations.Count;
+        if (shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
             if (exists) earlier = $"(not {earlier})";
-            reached = _s.And(reached, _s.Name($"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))"));
+            string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
+            reached = _s.And(reached, _s.Name(prior));
+            // Each read may be reached at a different index. Its path
+            // already includes the range and branches inside the predicate.
+            if (reads is not null)
+                foreach (var read in reads)
+                {
+                    Cond used = _s.Name($"(exists (({q} (_ BitVec 32))) (and {atIndex(read.Path.Smt)} {prior}))");
+                    UseArray(st, read.Region, read.Method, read.Pc, used);
+                }
         }
-        for (int k = checksBefore; k < _obligations.Count; k++)
+        for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
         string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
         // Inside another one's body it depends on that one's index (each_q
@@ -6750,11 +6763,11 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // The definitions in defs that mention q (or one that does) written
     // again with q as their first parameter (name_q, q the quantifier's own
-    // variable, so a nested one's don't clash); returns expr so
-    // rewritten.
+    // variable, so a nested one's don't clash). Return the same rewrite
+    // for the predicate and any paths that read array storage.
     static readonly System.Text.RegularExpressions.Regex SmtToken = new(@"[A-Za-z_][A-Za-z0-9_.!$]*");
     readonly HashSet<string> _predicateIndices = new();
-    string OverIndex(string defs, string q, string expr, out string extra)
+    Func<string, string> OverIndex(string defs, string q, out string extra)
     {
         var deps = new Dictionary<string, bool>();  // name -> takes parameters
         var sb = new StringBuilder();
@@ -6811,7 +6824,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 _s.WitnessIndices.Add($"({name}_{q} w_{q})");
         }
         extra = sb.ToString();
-        return Rewrite(expr);
+        return Rewrite;
     }
 
     // Termination of recursion (Prove.Decreases(m) in the contract block): the

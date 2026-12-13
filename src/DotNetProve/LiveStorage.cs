@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 // Bytes is this array's size. Total also includes the distinct older
 // arrays known to have survived until this allocation.
 sealed record ArrayAllocation(Val Bytes, Val Total, ImmutableDictionary<int, Cond> Older);
+sealed record ArrayUse(int Region, MethodRef Method, int Pc, Cond Path);
 
 sealed partial class Proof
 {
@@ -34,6 +35,13 @@ sealed partial class Proof
         if (st.FreshArrays.Count < 2 || when?.K == false || !st.FreshArrays.TryGetValue(region, out var used))
             return;
         when ??= Cond.True;
+        if (st.LoopReads is { } reads)
+        {
+            // Pure loop bodies run on forks. Their reads belong to the
+            // continuation once the loop's reachability guard is known.
+            reads.Add(new(region, method, pc, _s.And(st.Path, when)));
+            return;
+        }
         // Region numbers increase in allocation order. A later use covers
         // every intervening allocation, even if the most recent one is tiny.
         foreach (var (id, at) in st.FreshArrays)

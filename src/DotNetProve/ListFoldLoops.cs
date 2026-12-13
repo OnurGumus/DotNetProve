@@ -81,7 +81,7 @@ sealed partial class Proof
             body.Stack.Clear();
             if (loop.ReadsHead) body.Stack.Add(value);
             body.Locals[loop.Total] = acc;
-            return ReductionStep(f, body, loop.Store, slot, acc);
+            return ReductionStep(f, st, body, loop.Store, slot, acc);
         });
         foreach (int t in loop.Temps)
             if (f.LocalRegion[t] < 0)
