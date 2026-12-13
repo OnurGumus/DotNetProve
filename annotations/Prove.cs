@@ -4,52 +4,72 @@
 
 using System;
 
-// A spec: a static method returning bool that must be true for every input.
+/// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
-// A spec that must fail: checks the checker. With a reason, the
-// counterexample must be for that reason ("breaks the Requires of").
 #nullable enable annotations
+/// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class ProveFailsAttribute(string? reason = null) : Attribute
 {
+    /// <summary>Text the expected diagnostic must contain, or null to accept any counterexample.</summary>
     public string? Reason { get; } = reason;
 }
 #nullable restore annotations
 
-// Its span and array inputs never overlap, nor are one array (an API that
-// requires that).
+/// <summary>Requires separate storage for span and array inputs.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class SeparateInputsAttribute : Attribute;
 
-// Prove that no allowed input reaches an allocation.
+/// <summary>Checks that no allowed input reaches an allocation.</summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoAllocAttribute : Attribute;
 
+/// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
 static class Prove
 {
-    // A precondition: the proof covers only inputs where c holds.
+    /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
+    /// <remarks>
+    /// The prover takes this condition as true when checking the current method.
+    /// If it appears in the method's contract block, checked callers must establish it.
+    /// </remarks>
     public static void Assume(bool c) { }
 
-    // A bound on a span's length, which a loop over it needs to unroll.
+    /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
+    /// <remarks>
+    /// Use this bound to unroll a loop. The result says nothing about longer inputs.
+    /// </remarks>
     public static void UpTo(int length, int bound) { }
 
-    // At the start of a while or for body, followed by Decreases.
+    /// <summary>States a condition that must hold before each loop test, including the final test.</summary>
+    /// <remarks>
+    /// Put invariants first in the loop body, followed by <c>Prove.Decreases</c>.
+    /// </remarks>
     public static void Invariant(bool condition) { }
 
-    // A decreasing measure for a recursive method or an annotated loop.
+    /// <summary>Gives a termination measure for recursion or a loop.</summary>
+    /// <remarks>
+    /// Use a nonnegative value that strictly decreases on each recursive call or return to the loop test.
+    /// </remarks>
     public static void Decreases(long measure) { }
 
-    // Permit writes to [fromInclusive, toExclusive) in a method or loop.
+    /// <summary>Permits a method or loop to write elements of <paramref name="array"/> in the specified range.</summary>
+    /// <remarks>
+    /// The range includes <paramref name="fromInclusive"/> and excludes <paramref name="toExclusive"/>.
+    /// Equal bounds permit no writes. Define <c>CONTRACTS_FULL</c> to retain this call.
+    /// </remarks>
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void Modifies<T>(T[] array, int fromInclusive, int toExclusive) { }
 
-    // A postcondition: every byte occurs as often as on entry.
+    /// <summary>Requires every byte value to occur as often in <paramref name="a"/> on return as it did on entry.</summary>
+    /// <remarks>
+    /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.
+    /// </remarks>
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void EnsuresPermutation(byte[] a) { }
 }
 
-// The caller supplies a Dictionary or HashSet using the default key comparer.
+/// <summary>Requires the supplied dictionary or set to use the default key comparer.</summary>
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class DefaultComparerAttribute : Attribute;

@@ -33,11 +33,16 @@ static class Sources
         {
             var normalized = text.ReplaceLineEndings("\n").Trim();
             if (normalized == (fsharp ? fsHelper : csHelper)) return null;
-            // Keep recognizing exact copies of the F# helper shipped before Impure.
-            if (fsharp && normalized.StartsWith("// The marks dotnet-prove", StringComparison.Ordinal)
-                && Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)))
-                    == "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F")
-                return null;
+            // Exact copies from older releases, before XML docs or the F# Impure attribute.
+            if (normalized.StartsWith("// The marks dotnet-prove", StringComparison.Ordinal))
+            {
+                var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
+                if (fsharp
+                    ? hash is "240A4FE1CF18DFA8483F3549969113456BF806FF0E5B4880B7EF9F5D6C25A71B"
+                           or "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F"
+                    : hash == "71B861D5EE260F2C3EED9348F0582339D28B23B350DCF676D495B5CBECFA6DDC")
+                    return null;
+            }
         }
 
         Part[] Scan(string source) => fsharp ? FSharpSource.Scan(source) : CSharpSource.Scan(source);
