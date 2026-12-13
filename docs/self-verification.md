@@ -169,3 +169,6 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#112](https://github.com/OnurGumus/DotNetProve/issues/112) | An unloaded dependency could borrow a local enum's width | Compare the reference scope with the defining assembly. |
 | [#113](https://github.com/OnurGumus/DotNetProve/issues/113) | The 16-bit mode accepted impossible allocations | Check the payload against the native unsigned limit. |
 | [#114](https://github.com/OnurGumus/DotNetProve/issues/114) | A signed conversion could produce a negative managed length on 16-bit targets | Require each length read to fit a signed native integer in that mode. |
+| [#116](https://github.com/OnurGumus/DotNetProve/issues/116) | Four-byte symbolic string IDs overstated the cost of 16-bit list storage | Use the native reference width for growth and copies. |
+| [#117](https://github.com/OnurGumus/DotNetProve/issues/117) | An impossible input list count could fail a valid copy | Apply the backing array limit wherever the list count is read. |
+| [#118](https://github.com/OnurGumus/DotNetProve/issues/118) | Without CoreLib, an external enum could acquire a primitive's width | Check the reference scope even when no definition was loaded. |

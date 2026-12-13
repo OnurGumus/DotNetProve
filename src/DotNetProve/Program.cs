@@ -878,17 +878,27 @@ sealed partial class World
             foreach (var h in m.R.TypeReferences)
             {
                 string name = m.TypeName(h);
-                if (Types.GetValueOrDefault(name) is not { } def) continue;
+                var definition = Types.GetValueOrDefault(name);
+                if (definition is null && !name.StartsWith("System.", StringComparison.Ordinal)) continue;
                 var scope = m.R.GetTypeReference(h).ResolutionScope;
                 while (scope.Kind == HandleKind.TypeReference)
                     scope = m.R.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
                 if (scope.Kind != HandleKind.AssemblyReference)
                 {
-                    if (m != def.M) AmbiguousStorage.Add(name);
+                    if (m != definition?.M) AmbiguousStorage.Add(name);
                     continue;
                 }
                 var reference = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
                 string source = m.R.GetString(reference.Name);
+                // In --raw mode even CoreLib can be absent. An external
+                // System.Int64 could then be a byte-backed enum. Only
+                // framework references can stand in for primitive tokens.
+                if (definition is not { } def)
+                {
+                    if (source is not ("System.Runtime" or "netstandard" or "mscorlib" or "System.Private.CoreLib"))
+                        AmbiguousStorage.Add(name);
+                    continue;
+                }
                 var target = def.M.R;
                 if (target.IsAssembly && source == target.GetString(target.GetAssemblyDefinition().Name))
                     continue;

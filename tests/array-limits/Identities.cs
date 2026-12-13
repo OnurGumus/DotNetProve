@@ -19,6 +19,13 @@ public static class ArrayTypeIdentities
 {
     public struct Thin { public External::ArrayTypes.Narrow Value; }
     public struct Thick { public External::ArrayTypes.Wide Value; }
+    public struct ExternalRow { public External::System.UInt32 Value; }
+
+    [ProveFails("skipped: ambiguous element type System.UInt32")]
+    static bool ExternalPrimitive(External::System.UInt32[] a) => a.Length != 0x40000000;
+
+    [ProveFails("skipped: ambiguous element type System.UInt32")]
+    static bool ExternalPrimitiveField(ExternalRow[] a) => a.Length != 0x40000000;
 
     [ProveFails("skipped: ambiguous element type ArrayTypes.Narrow")]
     static bool ExternalRowLength(Thin[] a) => a.Length != 0x20000000;
