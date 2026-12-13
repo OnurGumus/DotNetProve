@@ -1462,8 +1462,8 @@ sealed class Smt
     {
         if (v.Width == w)
             return v;
-        if (v.K is ulong k && w <= 64)
-            return Const(signed ? (ulong)ConstantBits.SignExtend(k, v.Width) : k, w);
+        if (v.K is ulong k && v.Width is >= 1 and <= 64 && w is >= 1 and <= 64)
+            return Const(ConstantBits.ResizeWord(k, v.Width, w, signed), w);
         if (w < v.Width)
             return Name($"((_ extract {w - 1} 0) {v.Smt})", w);
         return Name($"((_ {(signed ? "sign" : "zero")}_extend {w - v.Width}) {v.Smt})", w);
@@ -8321,18 +8321,6 @@ sealed partial class Proof(World world, int nativeWidth)
             return new(a.Mem, _s.Binary("bvadd", a.Start, ScaledBytes(i, a.ElemBytes)));
         }
 
-        Val Conv(int bits, bool signed, int stackWidth, bool fromUnsigned = false)
-        {
-            Val v = Pop();
-            if (v.Number == NumberKind.Float)
-                return FloatToInteger(v, bits, signed, stackWidth, st, f, pc, false);
-            // Widening extends by the source's signedness: conv.u8 zero-extends an
-            // int32, conv.i8 sign-extends it.
-            if (bits > v.Width)
-                return _s.Resize(v, stackWidth, signed && !fromUnsigned);
-            return _s.Narrow(v, bits, signed, stackWidth);
-        }
-
         switch (code)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: case ILOpCode.Tail: Next(); return;
@@ -8646,28 +8634,29 @@ sealed partial class Proof(World world, int nativeWidth)
                 Push(ToFloat(Pop(), peek.RemainingBytes > 0 && (ILOpCode)peek.ReadByte() == ILOpCode.Conv_r4 ? 32 : 64, unsigned: true));
                 Next(); return;
             }
-            case ILOpCode.Conv_i1: Push(Conv(8, true, 32)); Next(); return;
-            case ILOpCode.Conv_u1: Push(Conv(8, false, 32)); Next(); return;
-            case ILOpCode.Conv_i2: Push(Conv(16, true, 32)); Next(); return;
-            case ILOpCode.Conv_u2: Push(Conv(16, false, 32)); Next(); return;
-            case ILOpCode.Conv_i4: Push(Conv(32, true, 32)); Next(); return;
-            case ILOpCode.Conv_u4: Push(Conv(32, false, 32)); Next(); return;
-            case ILOpCode.Conv_i8: Push(Conv(64, true, 64)); Next(); return;
-            case ILOpCode.Conv_u8: Push(Conv(64, false, 64, fromUnsigned: true)); Next(); return;
-            case ILOpCode.Conv_i: Push(Conv(nativeWidth, true, nativeWidth)); Next(); return;
-            case ILOpCode.Conv_u: Push(Conv(nativeWidth, false, nativeWidth, fromUnsigned: true)); Next(); return;
+            case >= ILOpCode.Conv_i1 and <= ILOpCode.Conv_i8:
+            case ILOpCode.Conv_u4: case ILOpCode.Conv_u8:
+            case ILOpCode.Conv_u1: case ILOpCode.Conv_u2:
+            case ILOpCode.Conv_i: case ILOpCode.Conv_u:
+            {
+                int bits = IntegerConversions.TargetBits((int)code, nativeWidth);
+                bool signed = IntegerConversions.SignedTarget((int)code);
+                int stackWidth = IntegerConversions.StackBits((int)code, nativeWidth);
+                Val v = Pop();
+                Push(v.Number == NumberKind.Float
+                    ? FloatToInteger(v, bits, signed, stackWidth, st, f, pc, false)
+                    : _s.Narrow(v, bits, signed, stackWidth));
+                Next(); return;
+            }
             case >= ILOpCode.Conv_ovf_i1_un and <= ILOpCode.Conv_ovf_u_un:
             case >= ILOpCode.Conv_ovf_i1 and <= ILOpCode.Conv_ovf_u8:
             case ILOpCode.Conv_ovf_i: case ILOpCode.Conv_ovf_u:
             {
-                // conv.ovf.<to>[.un]: fails unless the value, read as signed
-                // (or unsigned with .un), is the same number in the target type.
-                string name = code.ToString().ToLowerInvariant();
-                bool fromSigned = !name.EndsWith("_un");
-                string to = name["conv_ovf_".Length..].Replace("_un", "");
-                bool toSigned = to[0] == 'i';
-                int bits = to.Length == 1 ? nativeWidth : int.Parse(to[1..]) * 8;
-                int stackWidth = to.Length == 1 ? nativeWidth : bits == 64 ? 64 : 32;
+                // The source and target must denote the same mathematical integer.
+                bool fromSigned = !IntegerConversions.CheckedUnsignedSource((int)code);
+                bool toSigned = IntegerConversions.SignedTarget((int)code);
+                int bits = IntegerConversions.TargetBits((int)code, nativeWidth);
+                int stackWidth = IntegerConversions.StackBits((int)code, nativeWidth);
                 Val v = Pop();
                 if (v.Number == NumberKind.Float)
                 {
@@ -8679,7 +8668,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 int wide = Math.Max(v.Width, bits) + 1;
                 Val asIs = _s.Resize(v, wide, fromSigned);
                 Val asTarget = _s.Resize(target, wide, toSigned);
-                Oblige(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", method, pc);
+                NumericGuard(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", f, pc);
                 Push(_s.Resize(target, stackWidth, toSigned));
                 Next(); return;
             }
