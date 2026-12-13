@@ -559,9 +559,13 @@ shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](../tests/csharp/Loops.cs). The
 [F# tests](../tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
-Use Release builds. The prover recognizes the tests described above in
-sequential and nested loops. It skips switches in the same method and
-assignments to captured variables. Keep conditions and annotations read-only.
+Prefer Release builds. The prover also recognizes a C# Debug loop when the
+compiler stores its condition in a Boolean local used only for the immediate
+branch back to the body. A condition such as `i++ < n` still changes program
+state and is skipped. These checks apply to sequential and nested loops.
+
+The prover skips switches in the same method and assignments to captured
+variables. Keep conditions and annotations read-only.
 The arguments to `Prove` markers can still be evaluated at runtime.
 
 ## Nested loops

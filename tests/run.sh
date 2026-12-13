@@ -196,6 +196,20 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
             done
         done
         echo "ok   --only mutual recursion"
+
+        # Roslyn emits a store/load of the branch condition in Debug.
+        # Check positive proofs, genuine failures and a mutating guard.
+        dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loops" -v quiet -nologo \
+            > "$work/debug-build.log" 2>&1 || { cat "$work/debug-build.log"; exit 2; }
+        for spec in Down CountTo BadStep Stuck GuardWrites BooleanLocal; do
+            dotnet "$work/tool/DotNetProve.dll" "$work/debug-loops/Specs.dll" --only "$spec" \
+                --widths 32,64 --report text > "$work/debug-loop.txt" || { cat "$work/debug-loop.txt"; exit 1; }
+            for width in 32 64; do
+                grep -Fq "ok   $spec (nint $width):" "$work/debug-loop.txt" \
+                    || { cat "$work/debug-loop.txt"; exit 1; }
+            done
+        done
+        echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
         # The same console effects must be recognized when the resolver

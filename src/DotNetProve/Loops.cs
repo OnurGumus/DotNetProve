@@ -187,7 +187,7 @@ sealed partial class Proof
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
-                if (x.Pc >= loop.Test && !PureAnnotation(m, x))
+                if (x.Pc >= loop.Test && !PureAnnotation(m, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
                 if (x.Target >= 0 && x.Target <= x.Pc &&
                     !(x.End == loop.Exit && x.Target == loop.Header))
@@ -249,6 +249,26 @@ sealed partial class Proof
             loop.Skip.Add(code[i + 1].Pc, code[i + 7].Pc);
             loop.Skip.Add(code[i + 9].Pc, code[i + 12].End);
         }
+    }
+
+    // Debug C# spills a loop condition to a Boolean just before the back
+    // edge. Accept only an isolated store/load pair. No other read, write
+    // or address use may make the store visible to the annotations or body.
+    // The interpreter still executes both instructions and tracks the local.
+    static bool TestTemporary(Frame f, List<Instruction> code, Loop loop, Instruction store)
+    {
+        if (!store.StoresLocal || (uint)store.Local >= (uint)f.LocalSlots.Length
+            || f.LocalSlots[store.Local].Type != "Boolean")
+            return false;
+        int i = code.IndexOf(store);
+        if (i + 2 >= code.Count) return false;
+        var load = code[i + 1];
+        var branch = code[i + 2];
+        return load.LoadsLocal && load.Local == store.Local
+            && branch.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s
+            && branch.Target == loop.Header && branch.End == loop.Exit
+            && !code.Any(x => x.Target == load.Pc || x.Target == branch.Pc
+                || (x.Local == store.Local && x.Pc != store.Pc && x.Pc != load.Pc));
     }
 
     bool PureAnnotation(Module m, Instruction x)
