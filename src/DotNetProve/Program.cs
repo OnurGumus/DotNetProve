@@ -719,7 +719,7 @@ sealed class Module
 }
 
 // Types as text, the same for a definition and a reference to it.
-sealed class TypeText(Module m) : ISignatureTypeProvider<string, object>
+sealed class TypeText(Module m, HashSet<string> pointerTargets = null) : ISignatureTypeProvider<string, object>
 {
     public string GetPrimitiveType(PrimitiveTypeCode c) => c.ToString();
     public string GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle h, byte k) => m.TypeName(h);
@@ -728,9 +728,18 @@ sealed class TypeText(Module m) : ISignatureTypeProvider<string, object>
         => r.GetTypeSpecification(h).DecodeSignature(this, c);
     public string GetSZArrayType(string e) => e + "[]";
     public string GetArrayType(string e, ArrayShape s) => e + "[" + new string(',', s.Rank - 1) + "]";
-    public string GetPointerType(string e) => e + "*";
+    public string GetPointerType(string e)
+    {
+        pointerTargets?.Add(e);
+        return e + "*";
+    }
     public string GetByReferenceType(string e) => e + "&";
-    public string GetPinnedType(string e) => e;
+    public string GetPinnedType(string e)
+    {
+        // Release builds can lower fixed (U* p = &u) to just a pinned U&.
+        if (e.EndsWith('&')) pointerTargets?.Add(e[..^1]);
+        return e;
+    }
     public string GetGenericInstantiation(string g, ImmutableArray<string> a) => g + "<" + string.Join(",", a) + ">";
     public string GetGenericTypeParameter(object c, int i) => "!" + i;
     public string GetGenericMethodParameter(object c, int i) => "!!" + i;
@@ -778,8 +787,8 @@ sealed class World
     // Instance fields some method other than their class's constructors
     // stores to ("Type::field"): a C# init accessor sets a readonly one.
     public readonly HashSet<string> StoredOutsideCtors = new();
-    // The type arguments of calls to Unsafe's and MemoryMarshal's generic
-    // methods: types whose bytes may be written as another's.
+    // Types exposed through raw pointers, Unsafe or MemoryMarshal:
+    // their bytes may be written as another type's.
     public readonly HashSet<string> Reinterpreted = new();
 
     // Enum types by name, with their underlying type ("Int32"), and the
@@ -867,17 +876,34 @@ sealed class World
                 foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
                     if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                         StoredOutsideCtors.Add(field);
-                Reinterpreted.UnionWith(Proof.Reinterpreted(m, m.Pe.GetMethodBody(body0).GetILReader()));
             }
+        var core = Types.GetValueOrDefault("System.Object")?.M;
         foreach (Module m in modules)
+        {
+            var pointers = new HashSet<string>();
+            var types = new TypeText(m, pointers);
+            foreach (var fh in m.R.FieldDefinitions)
+                m.R.GetFieldDefinition(fh).DecodeSignature(types, null);
             foreach (var h in m.R.MethodDefinitions)
             {
                 var md = m.R.GetMethodDefinition(h);
-                var sig = md.DecodeSignature(new TypeText(m), null);
+                var sig = md.DecodeSignature(types, null);
                 string key = Key(m.TypeName(md.GetDeclaringType()), m.R.GetString(md.Name), sig);
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
                     _ambiguous.Add(key);
+                if (md.RelativeVirtualAddress == 0)
+                    continue;
+                var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+                var locals = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty
+                    : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(types, null);
+                Reinterpreted.UnionWith(Proof.Reinterpreted(m, body.GetILReader(), sig, locals, pointers));
             }
+            // CoreLib has open T* signatures independent of the specs. Keep
+            // concrete targets everywhere and open ones in application code.
+            foreach (string target in pointers)
+                if (m != core || m == modules[^1] || !target.Contains('!'))
+                    Reinterpreted.Add(target);
+        }
     }
 
     public MethodRef ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
@@ -1813,6 +1839,13 @@ sealed partial class Proof(World world, int nativeWidth)
         // follow the entry rules below, even through a wrapper field.
         _firstNonInput = _regions.Count;
         _entryMemory = mem;
+        // Direct arguments of an exact class have the same readonly facts
+        // as objects reached through fields. Replay once per alias group,
+        // after its layout is settled. A receiver may still be unfinished.
+        foreach (int i in objects)
+            if (!(instance && i == 0) && (!Shared(i) || First(i) == i) && args[i].Ref is { } at
+                && _regions[at.Mem] is { Exact: true, Fields.IsValueType: false })
+                Constructed(at.Mem, mem[at.Mem], args[i].Null);
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
         // Objects given in hold their type's invariant (see InvariantOf):
         // every argument, and `this` but in a constructor or a private
@@ -2845,7 +2878,7 @@ sealed partial class Proof(World world, int nativeWidth)
     // its fields set only there (readonly) hold what one stores, given any
     // arguments (F#'s union case keeps its Tag so). Nothing is asserted when
     // a constructor can't be run, or might fail on the way.
-    void Constructed(int region, string fn)
+    void Constructed(int region, string fn, Cond isNull = null)
     {
         string type = _regions[region].Fields.Type;
         // A struct's value needn't come from a constructor: default(S), or
@@ -2853,9 +2886,10 @@ sealed partial class Proof(World world, int nativeWidth)
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th) || IsValueType(m, m.R.GetTypeDefinition(th)))
             return;
         var fixedFields = InitOnly(type);
-        if (fixedFields is null || !fixedFields.Contains(true))
-            return;
         Layout l = _regions[region].Fields;
+        // Replaying a constructor tells us nothing about reference identities.
+        if (fixedFields is null || !l.Fields.Where((f, i) => fixedFields[i]).Any(f => f.Slot.Kind == 's'))
+            return;
         var ways = new List<string>();
         int ctorNo = 0;
         foreach (var mh in m.R.GetTypeDefinition(th).GetMethods())
@@ -2952,7 +2986,10 @@ sealed partial class Proof(World world, int nativeWidth)
             }
         }
         if (ways.Count > 0)
+        {
+            if (isNull != null) ways.Add(isNull.Smt);
             _s.Defs.Append($"(assert (or {string.Join(" ", ways)}))\n");
+        }
     }
 
     // A struct with an object in it (a union's case), at any depth.
@@ -3174,7 +3211,10 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (outer == inner || depth >= 16)
             return true;
-        if (!world.Types.TryGetValue(outer, out var d) || d is not var (m, h))
+        if (outer.EndsWith('>') && World.GenericArgsAt(outer) is >= 0 and int lt
+            && World.SplitArgs(outer[(lt + 1)..^1]).Any(t => Holds(t, inner, depth + 1)))
+            return true;
+        if (!world.Types.TryGetValue(OpenName(outer), out var d) || d is not var (m, h))
             return false;
         var td = m.R.GetTypeDefinition(h);
         return IsValueType(m, td) && td.GetFields().Select(m.R.GetFieldDefinition)
@@ -3199,7 +3239,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 && (m.R.GetFieldDefinition(holder).Attributes & (FieldAttributes.FieldAccessMask | FieldAttributes.InitOnly))
                     == (FieldAttributes.Private | FieldAttributes.InitOnly)
                 && !world.StoredOutsideCtors.Contains(type + "::" + m.R.GetString(m.R.GetFieldDefinition(holder).Name))
-                // nor through Unsafe.As<U, object>(ref u) or MemoryMarshal,
+                // nor through a raw pointer, Unsafe.As or MemoryMarshal,
                 // on it or on a struct holding it (a type parameter there
                 // may be it)
                 && !world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type)))
@@ -3917,8 +3957,10 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     // The type arguments of the Unsafe and MemoryMarshal methods it calls
-    // (or takes the address of).
-    public static List<string> Reinterpreted(Module m, BlobReader il)
+    // (or takes the address of). Also record stack addresses converted
+    // to pointers: in optimized IL there may be no pointer signature.
+    public static List<string> Reinterpreted(Module m, BlobReader il, MethodSignature<string> sig,
+        ImmutableArray<string> locals, HashSet<string> pointers)
     {
         var found = new List<string>();
         while (il.RemainingBytes > 0)
@@ -3936,13 +3978,25 @@ sealed partial class Proof(World world, int nativeWidth)
                         || name.StartsWith("System.Runtime.InteropServices.MemoryMarshal::", StringComparison.Ordinal)))
                     found.AddRange(m.R.GetMethodSpecification((MethodSpecificationHandle)t).DecodeSignature(new TypeText(m), null));
             }
+            else if (code is ILOpCode.Ldarga_s or ILOpCode.Ldarga or ILOpCode.Ldloca_s or ILOpCode.Ldloca)
+            {
+                bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
+                int index = OperandSize(code) == 1 ? il.ReadByte() : il.ReadUInt16();
+                var next = il;
+                if (next.RemainingBytes == 0 || (ILOpCode)next.ReadByte() is not (ILOpCode.Conv_u or ILOpCode.Conv_i))
+                    continue;
+                if (arg && sig.Header.IsInstance) index--;
+                var slots = arg ? sig.ParameterTypes : locals;
+                if ((uint)index < (uint)slots.Length)
+                    pointers.Add(slots[index]);
+            }
             else if (code == ILOpCode.Switch)
             {
                 int targets = (int)il.ReadUInt32();
                 il.Offset += 4 * targets;
             }
             else
-                il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+                il.Offset += OperandSize(code);
         }
         return found;
     }
@@ -8845,7 +8899,11 @@ sealed partial class Proof(World world, int nativeWidth)
         if (slot.Kind == 'a')
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
+        {
+            if (slot.Type == "System.Object" && v.Smt is "array" or "string")
+                throw new Unsupported(v.Smt == "array" ? "an array passed as object" : "a string passed as object");
             return v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? v : throw new Unsupported("a ref from something else");
+        }
         // (An array kept in an object field: a read of it gives objects
         // only, so not yet.)
         if (slot.Kind == 'o' && (WholeArray(v) is not null || v.Obj?.Type is "array" or "array span" || ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null)))

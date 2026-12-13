@@ -73,6 +73,7 @@ public sealed class Writer
 public static class Writers
 {
     public static void Make(int[] a) { Contract.Requires(a != null); new Writer(a, default); }
+    public static void MakeString(string s) { Contract.Requires(s != null); new Writer(s, default); }
     [ProveFails("returns false")]
     static bool Unchanged(int[] a) { Prove.Assume(a != null && a.Length > 0 && a[0] == 0); Make(a); return a[0] == 0; }
 }

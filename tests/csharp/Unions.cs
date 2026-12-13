@@ -376,3 +376,92 @@ static class UnionFrames
         return b.Cents == b0;
     }
 }
+
+// The store goes through a pointer to the whole union. The compiler
+// can retain just a pinned byref for the fixed statement in Release.
+#pragma warning disable CS8500
+[System.Runtime.CompilerServices.Union]
+struct PinnedCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public PinnedCase(Ok o) { _v = o; }
+    public object Value => _v;
+    public unsafe void Corrupt()
+    {
+        fixed (PinnedCase* p = &this) *(object*)p = new Cash();
+    }
+}
+
+[System.Runtime.CompilerServices.Union]
+struct AddressedCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public AddressedCase(Ok o) { _v = o; }
+    public object Value => _v;
+}
+
+[System.Runtime.CompilerServices.Union]
+struct StackCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public StackCase(Ok o) { _v = o; }
+    public object Value => _v;
+}
+
+// Also follow a union through a generic value type inside the holder.
+struct CaseHolder { public (AddressedCase Case, int Id) Pair; }
+
+[System.Runtime.CompilerServices.Union]
+struct ArgumentCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public ArgumentCase(Ok o) { _v = o; }
+    public object Value => _v;
+
+    // An instance method's argument number includes the receiver.
+    public unsafe void Observe(ArgumentCase other) => Inspect(&other);
+    static unsafe void Inspect(void* address) { }
+}
+
+static class PointerInputs
+{
+    public static unsafe void Replace(CaseHolder* p) => *(object*)p = new Cash();
+
+    [ProveFails("skipped: field _v of PinnedCase")]
+    static bool PinnedOnlyOk(PinnedCase value) => value.Value is null or Ok;
+
+    [ProveFails("skipped: field _v of AddressedCase")]
+    static bool IndirectOnlyOk(AddressedCase value) => value.Value is null or Ok;
+
+    public static unsafe StackCase ReplaceLocal()
+    {
+        StackCase value = default;
+        *(object*)&value = new Cash();
+        return value;
+    }
+
+    [ProveFails("skipped: field _v of StackCase")]
+    static bool StackOnlyOk(StackCase value) => value.Value is null or Ok;
+
+    [ProveFails("skipped: field _v of ArgumentCase")]
+    static bool ArgumentOnlyOk(ArgumentCase value) => value.Value is null or Ok;
+}
+#pragma warning restore CS8500
+
+static class DirectInputs
+{
+    [Prove]
+    static bool DirectBadge(Badge b) => b == null || b.Level == 1;
+
+    [Prove]
+    static bool BadgePair(Badge a, Badge b) => a == null || b == null || a.Level + b.Level == 2;
+
+    [ProveFails("returns false")]
+    static bool BadgePresent(Badge b) => b != null;
+
+    [ProveFails("returns false")]
+    static bool DirectLabel(Label l) => l == null || l.Level == 1;
+
+    [ProveFails("returns false")]
+    static bool DirectAssumed(Assumed a) => a == null || a.V > 0;
+}

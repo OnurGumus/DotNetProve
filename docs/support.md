@@ -36,6 +36,14 @@ case, a struct case boxed. On a target framework without the union and `closed` 
 them as [`tests/csharp/Union.Support.cs`](../tests/csharp/Union.Support.cs) does and set
 `<LangVersion>preview</LangVersion>`.
 
+A raw pointer to a union or to a struct containing it can change which case the union holds.
+When the prover sees such a pointer, a pinned reference or a stack address converted to a pointer,
+it skips proofs that depend on the union's case list.
+
+For a class argument whose exact type is known, the prover can replay its constructors to learn
+the possible values of `readonly` fields, just as it does for an object reached through a field.
+It leaves a field unconstrained if an `init` accessor can set it or a constructor cannot be modelled.
+
 ## Arrays and spans
 
 Arrays of numbers can be held in fields of classes and structs (C# and F#). A field read gives

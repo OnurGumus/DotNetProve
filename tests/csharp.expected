@@ -823,6 +823,15 @@ ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHel
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
 ok   Clear (nint 64): proved
 ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 0 }
+ok   PinnedOnlyOk (nint 64): skipped, as it must: field _v of PinnedCase, of type Object
+ok   IndirectOnlyOk (nint 64): skipped, as it must: field _v of AddressedCase, of type Object
+ok   StackOnlyOk (nint 64): skipped, as it must: field _v of StackCase, of type Object
+ok   ArgumentOnlyOk (nint 64): skipped, as it must: field _v of ArgumentCase, of type Object
+ok   DirectBadge (nint 64): proved
+ok   BadgePair (nint 64): proved
+ok   BadgePresent (nint 64): fails, as it must: returns false at DirectInputs::BadgePresent when b = null
+ok   DirectLabel (nint 64): fails, as it must: returns false at DirectInputs::DirectLabel when l = { Level = 0 }
+ok   DirectAssumed (nint 64): fails, as it must: returns false at DirectInputs::DirectAssumed when a = { V = 0 }
 ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved
