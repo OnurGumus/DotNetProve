@@ -112,8 +112,7 @@ sealed partial class Proof
             if (WholeArray(a) is null) return false;
             NumericGuard(st, _s.Not(Smt.NullOf(a)), "reads the length of null", f, scan.Array.Pc);
             lo = st.Locals[scan.Index];
-            hi = a.Span.Length;
-            CheckLengthRead(st, hi, f, scan.Array.Pc);
+            hi = ReadArrayLength(st, a, f, scan.Array.Pc);
             if (st.Path.K == false) return true;
         }
         else

@@ -24,7 +24,7 @@ sealed partial class Proof
         if (st.Path.K == false) return dies = true;
         if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(input))
             throw new Unsupported("Sum on a source other than a numeric array");
-        CheckLengthRead(st, source.Span.Length, f, pc);
+        Val length = ReadArrayLength(st, source, f, pc);
         if (st.Path.K == false) return dies = true;
         if (by && selector.IsNullLiteral)
         {
@@ -36,7 +36,7 @@ sealed partial class Proof
             throw new Unsupported("Sum requires a read-only numeric selector");
         Slot elem = SlotOf(input);
         Val zero = ZeroScalar(SlotOf(result));
-        st.Stack.Add(Sum(st, f, pc, source.Span.Length, zero, (i, path) =>
+        st.Stack.Add(Sum(st, f, pc, length, zero, (i, path) =>
         {
             Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
             Val value = ReadArrayItem(st.Mem, new(region, offset), elem);

@@ -13,6 +13,7 @@ sealed partial class Proof
     Val NewStrings(State st, Val length, string memory)
     {
         int region = _regions.Count;
+        if (length is not null) StartArray(st, region, length, nativeWidth / 8);
         Val size = length is null ? Smt.Const(4 + 4 * MaxArrayLength, 64) : StringOffset(length);
         _regions.Add(new(length is null ? "new List<string>" : "new string[]", size, Logical: true));
         st.Mem = st.Mem.SetItem(region, memory);

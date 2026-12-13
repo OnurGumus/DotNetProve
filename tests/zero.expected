@@ -1,3 +1,9 @@
+ok   CopyLength (nint 32): fails, as it must: makes an array longer than Array.MaxLength at ZeroArrayLimits::CopyLength IL_0006 when a = 2147483616 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   CopyLength (nint 64): fails, as it must: makes an array longer than Array.MaxLength at ZeroArrayLimits::CopyLength IL_0006 when a = 2147483616 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   CopyBoundedLength (nint 32): proved
+ok   CopyBoundedLength (nint 64): proved
+ok   RejectLongInput (nint 32): fails, as it must: returns false at ZeroArrayLimits::RejectLongInput when a = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   RejectLongInput (nint 64): fails, as it must: returns false at ZeroArrayLimits::RejectLongInput when a = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   StepThrough (nint 32): proved
 ok   StepThrough (nint 64): proved
 ok   MissesHidden (nint 32): fails, as it must: returns false at Dispatch::MissesHidden when s = StepB { }

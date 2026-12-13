@@ -92,4 +92,42 @@ ok   AtSignedLimit (nint 32): proved
 ok   AtSignedLimit (nint 64): proved
 ok   NativeSpanCanBeLong (nint 32): fails, as it must: returns false at ManagedLengthReads::NativeSpanCanBeLong when s = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   NativeSpanCanBeLong (nint 64): fails, as it must: returns false at ManagedLengthReads::NativeSpanCanBeLong when s = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+FAIL ThreeLiveArrays (nint 32): keeps arrays live beyond the target address space at LiveStorage::ThreeLiveArrays IL_0024
+ok   ThreeLiveArrays (nint 64): proved
+FAIL InterveningAllocation (nint 32): keeps arrays live beyond the target address space at LiveStorage::InterveningAllocation IL_002b
+ok   InterveningAllocation (nint 64): proved
+ok   ReuseAfterLastRead (nint 32): proved
+ok   ReuseAfterLastRead (nint 64): proved
+ok   SameArrayTwice (nint 32): proved
+ok   SameArrayTwice (nint 64): proved
+ok   BranchReads (nint 32): proved
+ok   BranchReads (nint 64): proved
+FAIL CopyNeedsBothArrays (nint 32): keeps arrays live beyond the target address space at LiveStorage::CopyNeedsBothArrays IL_0012
+ok   CopyNeedsBothArrays (nint 64): proved
+ok   CopyBelowLimit (nint 32): proved
+ok   CopyBelowLimit (nint 64): proved
+FAIL SummarizedUse (nint 32): keeps arrays live beyond the target address space at LiveStorage::SummarizedUse IL_0015
+ok   SummarizedUse (nint 64): proved
+ok   ImplicitNullSpan (nint 32): proved
+ok   ImplicitNullSpan (nint 64): proved
+FAIL SymbolicCopy (nint 32): keeps arrays live beyond the target address space at LiveStorage::SymbolicCopy IL_0025 when count = 536870909 (0x1FFFFFFD)
+ok   SymbolicCopy (nint 64): proved
+ok   Combined16BitPayload (nint 32): proved
+ok   Combined16BitPayload (nint 64): proved
+ok   ReferenceArrayWidths (nint 32): proved
+ok   ReferenceArrayWidths (nint 64): proved
+FAIL TwoReferenceArrays (nint 32): keeps arrays live beyond the target address space at LiveStorage::TwoReferenceArrays IL_0015
+ok   TwoReferenceArrays (nint 64): proved
+FAIL GrowInput (nint 32): may need list growth buffers larger than the target address space at LiveStorage::GrowInput IL_000f when items = { Count = 402653184 }
+ok   GrowInput (nint 64): proved
+FAIL InsertInput (nint 32): may need list growth buffers larger than the target address space at LiveStorage::InsertInput IL_0010 when items = { Count = 402653184 }
+ok   InsertInput (nint 64): proved
+ok   GrowSmallerInput (nint 32): proved
+ok   GrowSmallerInput (nint 64): proved
+FAIL GrowPastLimit (nint 32): may need list growth buffers larger than the target address space at LiveStorage::GrowPastLimit IL_000f when items = { Count = 357913940 }
+ok   GrowPastLimit (nint 64): proved
+ok   GrowAfterClear (nint 32): proved
+ok   GrowAfterClear (nint 64): proved
+ok   GrowCappedBytes (nint 32): proved
+ok   GrowCappedBytes (nint 64): proved
 exit 1

@@ -1545,6 +1545,7 @@ sealed class State
     public Val[] Locals;
     public List<Val> Stack;
     public ImmutableDictionary<int, string> Mem;   // region -> its memory's current version
+    public ImmutableDictionary<int, ArrayAllocation> FreshArrays = ImmutableDictionary<int, ArrayAllocation>.Empty;
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
@@ -1555,6 +1556,7 @@ sealed class State
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
+        FreshArrays = FreshArrays,
         CctorStores = CctorStores,
     };
 }
@@ -2434,19 +2436,24 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // Reserve at least the 32-bit CLR object header, method table pointer
     // and length. This checks representability, not available heap space.
-    ulong MaxPayload() => nativeWidth == 16 ? ushort.MaxValue :
-        UsesZeroCore() ? uint.MaxValue : uint.MaxValue - 12UL;
+    ulong NativeLimit => ConstantBits.Mask(nativeWidth);
+    ulong ArrayHeader => nativeWidth == 32 && !UsesZeroCore() ? 12UL : 0;
+    ulong MaxPayload() => NativeLimit - ArrayHeader;
 
     // A signed conversion after ldlen can turn a managed length above
     // 32767 into a negative Int32. Summaries that consume ldlen must
     // check it too, before substituting the full length for the loop bound.
-    void CheckLengthRead(State st, Val length, Frame f, int pc, Cond isNull = null)
+    Val ReadArrayLength(State st, Val array, Frame f, int pc, Cond isNull = null)
     {
-        if (nativeWidth != 16) return;
+        Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
+        if (isNull is null || isNull.K == false)
+            UseArray(st, array.Strings?.Region ?? array.Span.Mem, f.Method, pc);
+        if (nativeWidth != 16) return length;
         Cond fits = _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width));
         // A null array converts to an empty span without reading its length.
         NumericGuard(st, _s.Or(isNull ?? Cond.False, fits),
             "reads an array length outside the signed 16-bit range", f, pc);
+        return length;
     }
 
     void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
@@ -2481,8 +2488,12 @@ sealed partial class Proof(World world, int nativeWidth)
         Slot array = ArraySlot(elemType);
         int stride = array.ElemBytes;
         if (nativeWidth < 64 && len.K != 0)
-            CheckPayload(st, len, ArrayStorageBytes(array) ??
-                throw new Unsupported("the physical size of a struct array element " + elemType), method, pc);
+        {
+            int physical = ArrayStorageBytes(array) ??
+                throw new Unsupported("the physical size of a struct array element " + elemType);
+            CheckPayload(st, len, physical, method, pc);
+            StartArray(st, _regions.Count, len, physical);
+        }
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
             Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: shareEmpty && len.K is null or 0));
@@ -2657,6 +2668,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 return true;
             case "Add" when args.Length == 1:
                 Check(_s.Compare("bvult", count, Smt.Const(MaxArrayLength, 32)), "grows a list past .NET's longest array");
+                if (_regions[k].PreExisting) CheckInputGrowth(st, count, storageBytes, method, pc);
                 st.Mem = StoreMem(st.Mem, k, ItemAt(count).Offset, Elem(args[0]), e);
                 SetCount(_s.Binary("bvadd", count, Smt.Const(1, 32)));
                 return true;
@@ -2664,6 +2676,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 Check(_s.Compare("bvule", args[0], count), "inserts into a list out of range");
                 Check(_s.Compare("bvult", count, Smt.Const(MaxArrayLength, 32)), "grows a list past .NET's longest array");
+                if (_regions[k].PreExisting) CheckInputGrowth(st, count, storageBytes, method, pc);
                 // Elements from the index on move up one.
                 string prev = st.Mem.TryGetValue(k, out string pm) ? pm : Initial(k);
                 Val from = ItemAt(args[0]).Offset;
@@ -2730,7 +2743,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (arr.Span is not { } a || a.ElemBytes != elem)
             throw new Unsupported("a span of something not an array");
         Cond isNull = Smt.NullOf(arr);
-        if (arr.Smt == "array") CheckLengthRead(st, a.Length, f, pc, isNull);
+        if (arr.Smt == "array") ReadArrayLength(st, arr, f, pc, isNull);
         Val from = start ?? Smt.Const(0, 32);
         Val len = length ?? _s.Binary("bvsub", a.Length, from);
         if (start is not null)
@@ -2820,6 +2833,7 @@ sealed partial class Proof(World world, int nativeWidth)
         Val len = sp.Length;
         string src = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
         Val size = ScaledBytes(len, sp.ElemBytes);
+        StartArray(st, _regions.Count, len, sp.ElemBytes);
         _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(elemType), ArrayLen: len, ElemBytes: sp.ElemBytes,
             SharedEmpty: len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, _s.MemFn($"(ite (bvult a {size.Smt}) ({src} (bvadd {sp.Start.Smt} a)) (_ bv0 8))"));
@@ -7013,6 +7027,8 @@ sealed partial class Proof(World world, int nativeWidth)
             for (int j = 0; j < r.Locals.Length; j++) r.Locals[j] = _s.Ite(c, o.Locals[j], r.Locals[j]);
             for (int j = 0; j < r.Stack.Count; j++) r.Stack[j] = MergeVal(c, o.Stack[j], r.Stack[j]);
             r.Mem = MergeMem(c, o.Mem, r.Mem);
+            if (r.FreshArrays != o.FreshArrays)
+                MergeArrayUses(r, o);
             if (o.CctorStores != r.CctorStores)
                 r.CctorStores = null;
             r.Path = _s.Or(r.Path, o.Path);
@@ -8265,6 +8281,7 @@ sealed partial class Proof(World world, int nativeWidth)
             if (!NotNull(array, $"{does} an element"))
                 return null;
             SpanV a = array.Span ?? throw new Unsupported($"an element of something not an array");
+            UseArray(st, a.Mem, method, pc);
             if (_indices.Count == 1 && index.Width == 32)
                 _predicateIndices.Add(index.Smt);
             Val i = _s.Resize(index, 64, true);
@@ -8452,8 +8469,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 Val array = Pop();
                 if (!NotNull(array, "reads the length"))
                     return;
-                Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
-                CheckLengthRead(st, length, f, pc);
+                Val length = ReadArrayLength(st, array, f, pc);
                 Push(_s.Resize(length, nativeWidth, false));
                 Next(); return;
             }
@@ -8463,6 +8479,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 Val value = code == ILOpCode.Stelem_ref ? Pop() : null;
                 Val index = Pop(), array = Pop();
                 if (!NotNull(array, value is null ? "reads an element" : "writes an element")) return;
+                UseArray(st, array.Strings.Region, method, pc);
                 StringElement(st, f, pc, array, index, value);
                 Next(); return;
             }
@@ -9962,6 +9979,7 @@ sealed partial class Proof(World world, int nativeWidth)
             span = args.Length == 1 ? args[0].Span : null;
         if (span is null)
             throw new Unsupported($"Span member {name} on something not a span");
+        if (callee.HasThis && spanNull.K == false) UseArray(st, span.Mem, f.Method, pc);
         Val ElemOffset(Val index) => Wrap(_s.Binary("bvadd", span.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const((ulong)elem, 64))));
         switch (name)
         {
@@ -10023,6 +10041,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(span.Length)));
                 CheckPayload(st, span.Length, span.ElemBytes, f.Method, pc);
                 stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
+                // Copying needs the source until the destination exists.
+                if (spanNull.K == false) UseArray(st, span.Mem, f.Method, pc);
                 return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):
                 stack.Add(args[0]);
@@ -10033,7 +10053,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // array's, so the span keeps the null condition: a ref taken
                 // from it (GetReference) is refused while it may be null.
                 Cond isNull = Smt.NullOf(args[0]);
-                CheckLengthRead(st, span.Length, f, pc, isNull);
+                if (isNull.K != true) ReadArrayLength(st, args[0], f, pc, isNull);
                 stack.Add(isNull.K == false ? args[0] with { Smt = "span", Null = null } : new("span", 0, null,
                     Span: new(span.Mem, span.Start, _s.Ite(isNull, Smt.Const(0, 32), span.Length), elem), Null: isNull));
                 return true;

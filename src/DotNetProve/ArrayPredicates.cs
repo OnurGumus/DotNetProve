@@ -98,8 +98,7 @@ sealed partial class Proof
         if (st.Path.K == false) return dies = true;
         if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(types[0]))
             throw new Unsupported(Short(c.Key) + " on a source other than a numeric array");
-        Val length = source.Span.Length;
-        CheckLengthRead(st, length, f, pc);
+        Val length = ReadArrayLength(st, source, f, pc);
         if (st.Path.K == false) return dies = true;
         if (emptyTest)
         {

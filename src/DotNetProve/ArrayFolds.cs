@@ -30,10 +30,10 @@ sealed partial class Proof
             items = source.List ?? throw new Unsupported("fold on an unknown F# list");
         else if (WholeArray(source) is int region && _regions[region].ArrayOf == ArrayElem(input))
         {
-            CheckLengthRead(st, source.Span.Length, f, pc);
+            Val length = ReadArrayLength(st, source, f, pc);
             if (st.Path.K == false) return dies = true;
             Slot elem = SlotOf(input);
-            items = new(source.Span.Length, i =>
+            items = new(length, i =>
             {
                 Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
                 return ReadArrayItem(st.Mem, new(region, offset), elem);

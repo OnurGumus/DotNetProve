@@ -131,6 +131,14 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
             exit 1
         fi
         echo "ok   16-bit array payload"
+        narrow=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Combined16BitPayload \
+            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Combined16BitPayload (nint 16): keeps arrays live beyond the target address space" "$work/narrow.txt"; then
+            cat "$work/narrow.txt"
+            exit 1
+        fi
+        echo "ok   16-bit simultaneous payloads"
         for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
@@ -146,7 +154,7 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
                 exit 1
             fi
         done
-        for spec in EmptyNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
