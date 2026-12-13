@@ -8,6 +8,7 @@ static class IlDecoder
     // The implementation names opcodes. The contract groups their numeric
     // encodings by operand width. Switch has its own variable-size table.
 #if SELF_PROOF
+    [Pure]
     static int EncodedSize(int opcode) => opcode switch
     {
         >= 0x0e and <= 0x13 or 0x1f or >= 0x2b and <= 0x37 or 0xde or 0xfe12 => 1,
@@ -21,6 +22,7 @@ static class IlDecoder
     };
 #endif
 
+    [Pure]
     public static int FixedOperandSize(int opcode)
     {
         Contract.Requires(opcode >= 0 && opcode <= ushort.MaxValue && opcode != 0x45);
@@ -49,6 +51,7 @@ static class IlDecoder
 
     // Bare argument loads only. Taking an address or storing an
     // argument must not match a loop that reads its input directly.
+    [Pure]
     public static int ArgumentLoad(int op, int operand)
     {
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
@@ -63,6 +66,7 @@ static class IlDecoder
         };
     }
 
+    [Pure]
     public static int ArgumentIndex(int op, int operand)
     {
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
@@ -75,6 +79,7 @@ static class IlDecoder
     }
 
     // Address loads identify a local, but do not read its value.
+    [Pure]
     public static int LocalIndex(int op, int operand)
     {
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
@@ -92,6 +97,7 @@ static class IlDecoder
         };
     }
 
+    [Pure]
     public static bool LoadsLocal(int op)
     {
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
@@ -100,6 +106,7 @@ static class IlDecoder
         return op is >= (int)ILOpCode.Ldloc_0 and <= (int)ILOpCode.Ldloc_3 or (int)ILOpCode.Ldloc or (int)ILOpCode.Ldloc_s;
     }
 
+    [Pure]
     public static bool StoresLocal(int op)
     {
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
@@ -124,6 +131,7 @@ static class IlDecoder
     }
 
     // Include the four-byte count. Reject overflow before multiplying.
+    [Pure]
     public static int SwitchSize(uint count)
     {
         Contract.Ensures(Contract.Result<int>() ==
@@ -134,6 +142,7 @@ static class IlDecoder
 
     // -1 means that the instruction is incomplete. A successful step
     // consumes the opcode and its entire operand and makes strict progress.
+    [Pure]
     public static int InstructionEnd(int start, int opcodeBytes, int operandBytes, int length)
     {
         Contract.Requires(length >= 0);
@@ -152,6 +161,7 @@ static class IlDecoder
 
     // The displacement is relative to the end of the instruction, even
     // for the first entry in a switch table. A target must be inside the IL.
+    [Pure]
     public static int BranchTarget(int end, int delta, int length)
     {
         Contract.Requires(0 <= end && end <= length);

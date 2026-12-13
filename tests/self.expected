@@ -8,6 +8,8 @@ ok   CanFoldSignedDivision (nint 32): proved (with the contracts of ConstantBits
 ok   CanFoldSignedDivision (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   EncodedSize (nint 32): proved
+ok   EncodedSize (nint 64): proved
 ok   FixedOperandSize (nint 32): proved
 ok   FixedOperandSize (nint 64): proved
 ok   ArgumentLoad (nint 32): proved
@@ -26,6 +28,8 @@ ok   InstructionEnd (nint 32): proved
 ok   InstructionEnd (nint 64): proved
 ok   BranchTarget (nint 32): proved
 ok   BranchTarget (nint 64): proved
+ok   EncodedBits (nint 32): proved
+ok   EncodedBits (nint 64): proved
 ok   TargetBits (nint 32): proved
 ok   TargetBits (nint 64): proved
 ok   SignedTarget (nint 32): proved
@@ -46,6 +50,8 @@ ok   FitsRegion (nint 32): proved
 ok   FitsRegion (nint 64): proved
 ok   DecimalOverlap (nint 32): proved
 ok   DecimalOverlap (nint 64): proved
+ok   StartsName (nint 32): proved
+ok   StartsName (nint 64): proved
 ok   GenericArgsAt (nint 32): proved
 ok   GenericArgsAt (nint 64): proved
 ok   ArgumentEnd (nint 32): proved
