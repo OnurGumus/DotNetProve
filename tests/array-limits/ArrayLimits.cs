@@ -1,3 +1,7 @@
+// Global types that share the names used for primitive signatures.
+public struct SByte { public long Large; }
+public struct UInt64 { public byte Small; }
+
 public static class ArrayAllocationLimits
 {
     [ProveFails("longer than Array.MaxLength")]
@@ -12,5 +16,30 @@ public static class ArrayAllocationLimits
     [Prove] static int FourGiBReferences() => new string[0x40000000].Length;
     [Prove] static bool CopyVectorLength(int[] a) => new int[a.Length].Length == a.Length;
     [Prove] static bool CopyStringLength(string[] a) => new string[a.Length].Length == a.Length;
+    public sealed record SmallRow(byte Flag);
+    public sealed record LargeRow(long First, long Second);
+    public readonly record struct TwoInts(int First, int Second);
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Size = 16)]
+    public struct PaddedRow { public byte Flag; }
+
+    [Prove] static int FourGiBRows() => new SmallRow[0x40000000].Length;
+    [Prove] static int FourGiBValues() => new TwoInts[0x20000000].Length;
+    [Prove] static int PaddedRowAllocation() => new PaddedRow[0x10000000].Length;
+    [Prove] static int EmptyPaddedRows() => new PaddedRow[0].Length;
+    [Prove] static bool CopyRowLength(LargeRow[] rows) => new SmallRow[rows.Length].Length == rows.Length;
+    [ProveFails("returns false")]
+    static bool LongRowInput(LargeRow[] rows) => rows.Length != 0x10000000;
+    [ProveFails("returns false")]
+    static bool LongRowAlias(LargeRow[] left, LargeRow[] right) => left != right || left.Length != 0x10000000;
+
+    public struct WideRow { public SByte Value; }
+    public struct NarrowRow { public UInt64 Value; }
+    [ProveFails("skipped: ambiguous element type SByte")]
+    static int DisguisedWideRow() => new WideRow[0x20000000].Length;
+    [ProveFails("skipped: ambiguous element type UInt64")]
+    static bool DisguisedNarrowRow(NarrowRow[] rows) => rows.Length != 0x20000000;
+    [ProveFails("skipped: ambiguous element type UInt64")]
+    static bool DisguisedRowAlias(NarrowRow[] a, NarrowRow[] b) => a != b || a.Length != 0x20000000;
+
     [Prove] static long[] WiderCopy(byte[] a) => new long[a.Length];
 }

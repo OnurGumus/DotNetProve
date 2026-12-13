@@ -14,6 +14,26 @@ ok   CopyVectorLength (nint 32): proved
 ok   CopyVectorLength (nint 64): proved
 ok   CopyStringLength (nint 32): proved
 ok   CopyStringLength (nint 64): proved
+FAIL FourGiBRows (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBRows IL_0005
+ok   FourGiBRows (nint 64): proved
+FAIL FourGiBValues (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBValues IL_0005
+ok   FourGiBValues (nint 64): proved
+FAIL PaddedRowAllocation (nint 32): skipped: the physical size of a struct array element ArrayAllocationLimits/PaddedRow
+ok   PaddedRowAllocation (nint 64): proved
+ok   EmptyPaddedRows (nint 32): proved
+ok   EmptyPaddedRows (nint 64): proved
+ok   CopyRowLength (nint 32): proved
+ok   CopyRowLength (nint 64): proved
+ok   LongRowInput (nint 32): fails, as it must: returns false at ArrayAllocationLimits::LongRowInput when rows = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LongRowInput (nint 64): fails, as it must: returns false at ArrayAllocationLimits::LongRowInput when rows = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LongRowAlias (nint 32): fails, as it must: returns false at ArrayAllocationLimits::LongRowAlias when left = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when right is left)
+ok   LongRowAlias (nint 64): fails, as it must: returns false at ArrayAllocationLimits::LongRowAlias when left = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when right is left)
+ok   DisguisedWideRow (nint 32): skipped, as it must: ambiguous element type SByte
+ok   DisguisedWideRow (nint 64): skipped, as it must: ambiguous element type SByte
+ok   DisguisedNarrowRow (nint 32): skipped, as it must: ambiguous element type UInt64
+ok   DisguisedNarrowRow (nint 64): skipped, as it must: ambiguous element type UInt64
+ok   DisguisedRowAlias (nint 32): skipped, as it must: ambiguous element type UInt64
+ok   DisguisedRowAlias (nint 64): skipped, as it must: ambiguous element type UInt64
 FAIL WiderCopy (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::WiderCopy IL_0003 when a = 1073741831 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   WiderCopy (nint 64): proved
 exit 1

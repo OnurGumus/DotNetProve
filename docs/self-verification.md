@@ -159,3 +159,6 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#102](https://github.com/OnurGumus/DotNetProve/issues/102) | A global class named `Object` could mask an erased capture | Check the primitive signature before looking up the user type. |
 | [#103](https://github.com/OnurGumus/DotNetProve/issues/103) | Payload and header together could reach exactly 2³² bytes | Require the total minimum size to fit a native unsigned integer. |
 | [#106](https://github.com/OnurGumus/DotNetProve/issues/106) | An invalid body diagnostic could name multiple constructors | Include the method token, declaring type and signature. |
+| [#107](https://github.com/OnurGumus/DotNetProve/issues/107) | A reference array's logical row width can differ from the size of a pointer | Use native pointer width for the physical limits on inputs, aliases and allocations. |
+| [#108](https://github.com/OnurGumus/DotNetProve/issues/108) | A struct's logical size may omit padding or a declared size | Skip new nonempty 32-bit arrays with unknown element stride and keep the count bound on inputs. |
+| [#109](https://github.com/OnurGumus/DotNetProve/issues/109) | A user-defined field type could be mistaken for a primitive inside a record array | Refuse ambiguous scalar field names before using the layout. |

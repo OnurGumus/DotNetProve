@@ -7228,6 +7228,9 @@ sealed partial class Proof(World world, int nativeWidth)
             int end = MemoryRanges.FieldEnd(size, slot.Bits);
             if (end < 0)
                 throw new Unsupported($"a field layout of {type} that cannot be represented in bits");
+            // Signatures use short primitive names. A user-defined
+            // scalar lookalike would give the enclosing row a wrong stride.
+            if (slot.Kind == 's') CheckElementName(ft);
             fields.Add((m.R.GetString(fd.Name), size, slot));
             size = end;
         }
