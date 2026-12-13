@@ -22,6 +22,15 @@ public static class ArrayAllocationLimits
     [Prove] static int NoSpaceForHeader() => new int[0x3fffffff].Length;
     [Prove] static int FourGiBArray() => new int[0x40000000].Length;
     [Prove] static int FourGiBList() => new System.Collections.Generic.List<long>(0x20000000).Count;
+    [Prove] static bool CopyListLength(System.Collections.Generic.List<long> items) =>
+        items.ToArray().Length == items.Count;
+
+    // The last representable 32-bit count fits until one more element is added.
+    [Prove] static void GrowFullList(System.Collections.Generic.List<long> items)
+    {
+        if (items.Count == 0x1ffffffe) items.Add(1);
+    }
+
     [Prove] static int FourGiBReferences() => new string[0x40000000].Length;
     [Prove] static bool CopyVectorLength(int[] a) => new int[a.Length].Length == a.Length;
     [Prove] static bool CopyStringLength(string[] a) => new string[a.Length].Length == a.Length;

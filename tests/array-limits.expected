@@ -16,6 +16,10 @@ FAIL FourGiBArray (nint 32): makes an array too large for the target address spa
 ok   FourGiBArray (nint 64): proved
 FAIL FourGiBList (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBList IL_0005
 ok   FourGiBList (nint 64): proved
+ok   CopyListLength (nint 32): proved
+ok   CopyListLength (nint 64): proved
+FAIL GrowFullList (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::GrowFullList IL_0010 when items = { Count = 536870910 }
+ok   GrowFullList (nint 64): proved
 FAIL FourGiBReferences (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::FourGiBReferences IL_0005
 ok   FourGiBReferences (nint 64): proved
 ok   CopyVectorLength (nint 32): proved

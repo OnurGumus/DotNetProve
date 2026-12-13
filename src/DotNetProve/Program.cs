@@ -2385,13 +2385,14 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("a possibly shared empty array compared by reference");
     }
 
+    ulong MaxElements(ulong countLimit, int stride) =>
+        nativeWidth < 64 ? Math.Min(countLimit, MaxPayload() / (ulong)stride) : countLimit;
+
     // All input arrays are single-dimensional vectors. Spans can also
     // point at native memory, so only arrays have the CLR count bound.
     void BoundArrayLength(Val length, int stride)
     {
-        ulong limit = UsesZeroCore() ? int.MaxValue : MaxArrayLength;
-        if (nativeWidth < 64)
-            limit = Math.Min(limit, MaxPayload() / (ulong)stride);
+        ulong limit = MaxElements(UsesZeroCore() ? int.MaxValue : MaxArrayLength, stride);
         _s.Defs.Append($"(assert (bvule {length.Smt} (_ bv{limit} 32)))\n");
     }
 
@@ -2516,14 +2517,16 @@ sealed partial class Proof(World world, int nativeWidth)
         return true;
     }
 
-    SpanV ListElements(State st, int region, int bytes, string member)
+    SpanV ListElements(State st, int region, int bytes, string member, int? storageBytes = null)
     {
         if (_inInvariant > 0) throw new Unsupported("reading a list in an object invariant");
         if (_regions[region].PreExisting && member is not ("get_Count" or "Clear"))
             AccessListStorage(region, bytes, member);
         Val count = LoadMem(st.Mem, new(region, Smt.Const(0, 64)), 4);
+        // An existing list already has a backing array large enough for Count.
+        ulong limit = MaxElements(MaxArrayLength, storageBytes ?? bytes);
         st.Path = _s.And(st.Path, _s.And(_s.Compare("bvsge", count, Smt.Const(0, 32)),
-            _s.Compare("bvule", count, Smt.Const(MaxArrayLength, 32))));
+            _s.Compare("bvule", count, Smt.Const(limit, 32))));
         return new(region, Smt.Const(4, 64), count, bytes);
     }
 
@@ -2568,10 +2571,12 @@ sealed partial class Proof(World world, int nativeWidth)
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
-        SpanV items = ListElements(st, k, e, name);
+        // String ids occupy four logical bytes, but the array stores references.
+        int storageBytes = strings ? nativeWidth / 8 : e;
+        SpanV items = ListElements(st, k, e, name, storageBytes);
         Val count = items.Length;
         if (name is "Add" or "Insert")
-            CheckPayload(st, _s.Binary("bvadd", count, Smt.Const(1, 32)), e, method, pc);
+            CheckPayload(st, _s.Binary("bvadd", count, Smt.Const(1, 32)), storageBytes, method, pc);
         // Capacity isn't modelled, so either operation may grow the backing array.
         if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
@@ -2644,7 +2649,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "ToArray" when args.Length == 0:
                 if (f.Allocations != AllocationScope.None)
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(count)));
-                CheckPayload(st, count, e, method, pc);
+                CheckPayload(st, count, storageBytes, method, pc);
                 stack.Add(strings ? NewStrings(st, count, st.Mem[k]) : ArrayOfSpan(st, items, elemType));
                 return true;
         }

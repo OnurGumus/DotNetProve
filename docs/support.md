@@ -59,7 +59,7 @@ The prover skips reference comparisons and separation checks when this could mat
 A fresh array must fit the runtime element-count limit. On 32-bit .NET the
 prover also checks that the payload leaves at least 12 bytes for the object
 header, method table pointer and length. This check applies to array creation,
-span copies and the minimum backing storage for a list. Input vectors use
+span copies and the minimum backing storage for a list. Input lists and vectors use
 the same limits where their storage size is known. Spans over native memory can have more
 elements than a managed array.
 
