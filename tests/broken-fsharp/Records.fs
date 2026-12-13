@@ -75,7 +75,7 @@ let readingHeld () = ReadingHolder(-500).Held
 
 // A case made in a closure: code outside calls it with anything. F#
 // compiles this one into a method taking the closure's argument after
-// unit, which is proved as any method (skipped: a unit argument).
+// unit. That argument has one value, while d can violate the invariant.
 let readingMaker () : int -> Reading = Degrees
 
 // The same capturing `by`: F# compiles it into a method taking `by` and

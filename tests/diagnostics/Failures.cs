@@ -68,3 +68,26 @@ public static class D
 
     static int[] MakeBuffer() => new int[1];
 }
+
+public sealed class Snapshot
+{
+    public int Value;
+
+    [Pure]
+    public Snapshot(Snapshot source)
+    {
+        Contract.Requires(source != null);
+        Value = ++source.Value;
+    }
+}
+
+[Pure]
+static class BadDefaults
+{
+    static BadDefaults() => Shared.Value = 23;
+}
+
+static class Shared
+{
+    public static int Value;
+}

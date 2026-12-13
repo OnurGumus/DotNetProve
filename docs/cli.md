@@ -107,11 +107,12 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]
+                         [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]
 ```
 
 | Option | Effect |
 | --- | --- |
+| `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. |

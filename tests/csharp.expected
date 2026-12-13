@@ -633,6 +633,41 @@ ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
        returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+ok   .ctor (nint 64): proved
+ok   get_Current (nint 64): proved
+ok   ReadAndIncrement (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PureCounter::ReadAndIncrement IL_000b when this = { Count = 0 }
+ok   CorrectResultStillMutates (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PureCounter::CorrectResultStillMutates IL_001d when this = { Count = 0 }
+ok   IsNegative (nint 64): proved
+ok   Mutates (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PureByType::Mutates IL_0005 when c = { Count = 0 }
+ok   NestedPureWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Envelope::NestedPureWrite IL_0016 when this = { Counter = PureCounter#1 }, PureCounter#1 = { Count = 0 }
+ok   PureBoolean (nint 64): proved
+ok   Allocate (nint 64): proved
+ok   BothPromises (nint 64): fails, as it must: allocates: new array at PurityChecks::BothPromises IL_0001
+ok   StaticStore (nint 64): fails, as it must: violates [Pure]: writes static field PurityChecks::total at PurityChecks::StaticStore IL_0005 when n = 7 (0x7)
+ok   IncrementStatic (nint 64): fails, as it must: violates [Pure]: writes static field PurityChecks::total at PurityChecks::IncrementStatic IL_0008 when PurityChecks::total = 0 (0x0)
+ok   Print (nint 64): fails, as it must: violates [Pure]: writes to the console at PurityChecks::Print IL_0001 when n = 0 (0x0)
+ok   ReadRef (nint 64): proved
+ok   WriteRef (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::WriteRef IL_0002 when n = 0 (0x0), next = 0 (0x0)
+ok   Restore (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::Set IL_0002 when a = 1 items [00 00 00 00]
+       violates [Pure]: writes to pre-existing memory at PurityChecks::Restore IL_002d when a = 1 items [00 00 00 00]
+ok   AliasedWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::AliasedWrite IL_0018 when a = 1 items [00 00 00 00] (when b is a)
+ok   UnreachableWrite (nint 64): proved
+ok   SpanWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::SpanWrite IL_0014 when span = 1 items [00 00 00 00]
+ok   MutateSet (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::MutateSet IL_0005 when set.Count = 0
+ok   AlreadyPresent (nint 64): proved
+ok   Temporary (nint 64): proved
+ok   ByContract (nint 64): proved (with the contracts of PurityChecks::Temporary)
+ok   CopyCount (nint 64): proved
+ok   PreservesInput (nint 64): proved (with the contracts of PurityChecks::CopyCount)
+ok   BrokenDependency (nint 64): fails, as it must: relies on the contract of PureCounter::CorrectResultStillMutates, which is not proved
+ok   MayWrite (nint 64): proved
+ok   ClearFresh (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   FreshContentsCanChange (nint 64): fails, as it must: returns false at PurityChecks::FreshContentsCanChange
+ok   EmptyRange (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
+ok   UnknownEffect (nint 64): skipped, as it must: cannot establish [Pure] across a call to PurityChecks::MayWrite that may write memory
+ok   CompareSnapshot (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at ReadingHolder::CompareSnapshot IL_0025 when SavedReading::Current = 64 (0x40), this = { Reading = SavedReading#1, Updates = 0 }, SavedReading#1 = { Saved = -65 }
+ok   DefaultReading (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   AnyMatchesCount (nint 64): proved
 ok   AddedIsPresent (nint 64): proved
 ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredicates::EmptyListHasItem

@@ -1,6 +1,6 @@
 # Write a spec
 
-[C# example](#c-example) · [F# example](#f-example) · [Allocations](#checking-allocations) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[C# example](#c-example) · [F# example](#f-example) · [Purity](#checking-purity) · [Allocations](#checking-allocations) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
@@ -191,6 +191,73 @@ the precondition. Both checks should report `ok` because the second one expects 
 
 The F# compiler honours `[Conditional]` as C# does, so a contract compiles to the same IL in both
 languages and the prover reads them the same way.
+
+## Checking purity
+
+Use `System.Diagnostics.Contracts.PureAttribute` to check that a method leaves pre-existing
+state alone. Define `CONTRACTS_FULL` when compiling for the CLI so the compiler emits the
+attribute.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+sealed class Counter
+{
+    int count;
+
+    [Pure] public int Read() => count;
+    [Pure] public int ReadAndAdvance() => ++count;
+}
+```
+
+`Read` passes. `ReadAndAdvance` fails at the increment. A write counts even if the method
+later restores the value. A method may initialize a new object or array. A constructor may
+initialize its receiver, and a static constructor may initialize its own type's static fields.
+Add `[NoAlloc]` separately if allocations are also forbidden.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Pure>]
+let singleton (n: int) =
+    let a = Array.zeroCreate<int> 1
+    a.[0] <- n
+    a
+```
+
+The prover checks the marked method on its own, including when it returns `false` or has no
+other contracts. A mark on a class covers its declared methods. Marks on properties and
+events cover their accessors. The check follows inline helpers and reports writes to inputs,
+fields, and supported collections, as well as recognized console output. It checks for
+side effects within the [supported model](support.md). Reading mutable data is allowed,
+so repeated calls may return different results.
+
+At a call with a separate contract, the prover can infer that the implementation writes
+nothing or use a purity promise that it also checks. If the callee's proof fails or is
+skipped, callers depending on it cannot pass. If the call may write and the contract leaves
+its effects uncertain, the purity check is skipped. A `Prove.Modifies` range grants permission
+to write but does not establish that a write occurs. A verified range that is empty or
+confined to a fresh array is compatible with purity.
+
+### F# purity by convention
+
+Run `dotnet prove MyLibrary.dll --fsharp-purity` to check ordinary F# functions and methods
+without adding attributes. The option is off by default and applies to the assembly being
+checked. The signature selects which implementations to verify. It never establishes purity
+by itself.
+
+| F# signature | Checked by convention |
+| --- | --- |
+| `int -> int` or `Counter -> bool` | Yes |
+| `unit -> int` or `int -> unit -> int` | No |
+| `int -> unit` | No |
+| `int -> Task<int>`, `int -> ValueTask` or `int -> Async<int>` | No |
+
+The checker uses compiled signatures. It excludes parameterless methods, including the usual
+compiled form of `let f ()`, methods with a `unit` argument, and methods returning `unit`,
+`Task`, `ValueTask` or `Async`, including generic forms. It skips compiler-generated helpers
+when selecting methods. Explicit `[<Pure>]` requests a check even for excluded signatures.
+Existing contracts and other proof attributes still apply.
 
 ## Checking allocations
 

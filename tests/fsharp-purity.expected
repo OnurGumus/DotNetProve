@@ -1,0 +1,8 @@
+ok   choose (nint 64): proved
+ok   small (nint 64): proved
+FAIL increment (nint 64): violates F# purity convention: writes to pre-existing memory at Convention/Counter::set_Count IL_0002 when c = { Count = 0 }
+FAIL printAndReturn (nint 64): violates F# purity convention: writes to the console at Convention::printAndReturn IL_0000 when n = 0 (0x0)
+FAIL explicitUnit (nint 64): violates [Pure]: writes to the console at Convention::explicitUnit IL_0000
+FAIL explicitCurried (nint 64): violates [Pure]: writes to pre-existing memory at Convention/Counter::set_Count IL_0002 when c = { Count = 0 }
+ok   existingContract (nint 64): proved
+exit 1

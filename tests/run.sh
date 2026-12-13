@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits csharp fsharp zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
+for name in self conversions array-limits csharp fsharp fsharp-purity zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -41,6 +41,7 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
     [ "$name" = self ] && options+=(--widths 32,64)
+    [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [ "$name" = zero ] && options+=(--widths 32,64)
@@ -197,6 +198,21 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
         echo "ok   --only mutual recursion"
     fi
     if [ "$name" = fsharp ]; then
+        # The same console effects must be recognized when the resolver
+        # can see the actual framework method bodies.
+        console=$(dotnet --list-runtimes | sed -nE 's|^Microsoft\.NETCore\.App ([^ ]+) \[(.*)\]$|\2/\1/System.Console.dll|p' | tail -1)
+        for lang in csharp fsharp; do
+            print=Print
+            refs=(--ref "$console")
+            if [ "$lang" = fsharp ]; then
+                print=print
+                refs+=(--ref "$work/tool/FSharp.Core.dll")
+            fi
+            dotnet "$work/tool/DotNetProve.dll" "$work/$lang/Specs.dll" --only "$print" --report text "${refs[@]}" > "$work/console.txt" \
+                || { cat "$work/console.txt"; exit 1; }
+            grep -Fq 'violates [Pure]: writes to the console' "$work/console.txt"
+        done
+        echo "ok   console effects with framework assemblies loaded"
         bash "$dir/constructor-branch.sh" "$work"
         # The overflow site is a loop in some F# builds and a delegate in
         # others. ProveFails checks every diagnostic in both forms.
