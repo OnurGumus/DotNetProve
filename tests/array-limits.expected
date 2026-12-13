@@ -48,6 +48,12 @@ ok   DisguisedRowAlias (nint 32): skipped, as it must: ambiguous element type UI
 ok   DisguisedRowAlias (nint 64): skipped, as it must: ambiguous element type UInt64
 FAIL WiderCopy (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::WiderCopy IL_0003 when a = 1073741831 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   WiderCopy (nint 64): proved
+ok   PrimitiveScalar (nint 32): skipped, as it must: ambiguous element type UInt16
+ok   PrimitiveScalar (nint 64): skipped, as it must: ambiguous element type UInt16
+ok   ExternalScalar (nint 32): skipped, as it must: ambiguous element type System.Int16
+ok   ExternalScalar (nint 64): skipped, as it must: ambiguous element type System.Int16
+ok   GuardedAllocation (nint 32): skipped, as it must: ambiguous element type System.Int16
+ok   GuardedAllocation (nint 64): skipped, as it must: ambiguous element type System.Int16
 ok   ExternalPrimitive (nint 32): skipped, as it must: ambiguous element type System.UInt32
 ok   ExternalPrimitive (nint 64): skipped, as it must: ambiguous element type System.UInt32
 ok   ExternalPrimitiveField (nint 32): skipped, as it must: ambiguous element type System.UInt32

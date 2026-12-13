@@ -2,3 +2,4 @@
 namespace System;
 
 public enum UInt32 : byte { Zero }
+public enum Int16 : long { Zero }

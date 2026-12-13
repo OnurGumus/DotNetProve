@@ -7274,9 +7274,6 @@ sealed partial class Proof(World world, int nativeWidth)
             int end = MemoryRanges.FieldEnd(size, slot.Bits);
             if (end < 0)
                 throw new Unsupported($"a field layout of {type} that cannot be represented in bits");
-            // Signatures use short primitive names. A user-defined
-            // scalar lookalike would give the enclosing row a wrong stride.
-            if (slot.Kind == 's') CheckElementName(ft);
             fields.Add((m.R.GetString(fd.Name), size, slot));
             size = end;
         }
@@ -7578,9 +7575,14 @@ sealed partial class Proof(World world, int nativeWidth)
             string elem = type[(type.IndexOf('<') + 1)..^1];
             return new(0, 0, false, 'S', SizeOf(elem)) { Elem = Primitive(elem) };
         }
+        string p = Primitive(type);
+        // An ambiguous scalar width could exclude a real input before
+        // its value reaches an allocation check. Check fields and direct
+        // parameters alike, before resolving a short name as an enum.
+        if (p != "Object" || world.Enums.ContainsKey(type))
+            CheckElementName(type);
         if (world.Enums.TryGetValue(type, out string underlying))
             return ScalarSlot(Primitive(underlying)) with { Type = type };
-        string p = Primitive(type);
         // object: a reference to an object of any type.
         if (p == "Object")
             return new Slot(0, 0, false, 'r') { Type = "System.Object" };

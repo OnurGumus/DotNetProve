@@ -14,9 +14,20 @@ namespace System
     public enum TinyRow : byte { Zero }
 }
 public struct TinyRow { public long Value; }
+public enum UInt16 : byte { Zero }
 
 public static class ArrayTypeIdentities
 {
+    [ProveFails("skipped: ambiguous element type UInt16")]
+    static bool PrimitiveScalar(ushort n) => n <= 255;
+
+    [ProveFails("skipped: ambiguous element type System.Int16")]
+    static bool ExternalScalar(External::System.Int16 n) => (long)n <= 32767;
+
+    [ProveFails("skipped: ambiguous element type System.Int16")]
+    static int GuardedAllocation(External::System.Int16 n) =>
+        (long)n == 0x20000000L ? new long[0x20000000].Length : 0;
+
     public struct Thin { public External::ArrayTypes.Narrow Value; }
     public struct Thick { public External::ArrayTypes.Wide Value; }
     public struct ExternalRow { public External::System.UInt32 Value; }

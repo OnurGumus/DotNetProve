@@ -172,3 +172,5 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#116](https://github.com/OnurGumus/DotNetProve/issues/116) | Four-byte symbolic string IDs overstated the cost of 16-bit list storage | Use the native reference width for growth and copies. |
 | [#117](https://github.com/OnurGumus/DotNetProve/issues/117) | An impossible input list count could fail a valid copy | Apply the backing array limit wherever the list count is read. |
 | [#118](https://github.com/OnurGumus/DotNetProve/issues/118) | Without CoreLib, an external enum could acquire a primitive's width | Check the reference scope even when no definition was loaded. |
+| [#119](https://github.com/OnurGumus/DotNetProve/issues/119) | An unresolved scalar's width could hide an allocation branch | Check reference scope for scalar inputs as well as fields. |
+| [#120](https://github.com/OnurGumus/DotNetProve/issues/120) | A global enum could narrow an ordinary primitive parameter | Refuse ambiguous primitive names before selecting enum storage. |

@@ -89,12 +89,16 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
         echo "ok   array-limits without dependency"
         # No dependency or CoreLib. A qualified primitive name alone
         # does not establish the width of an external enum.
-        for spec in ExternalPrimitive ExternalPrimitiveField; do
+        for spec in ExternalPrimitive ExternalPrimitiveField ExternalScalar GuardedAllocation; do
+            case "$spec" in
+                ExternalPrimitive*) type=System.UInt32 ;;
+                *) type=System.Int16 ;;
+            esac
             PROVE_ONLY="$spec" PROVE_WIDTHS=32,64 PROVE_REPORT=text \
                 dotnet "$work/tool/DotNetProve.dll" --raw "${Z3:-z3}" "$out/Specs.dll" > "$work/raw.txt" \
                 || { cat "$work/raw.txt"; exit 1; }
             for width in 32 64; do
-                grep -Fq "ok   $spec (nint $width): skipped, as it must: ambiguous element type System.UInt32" "$work/raw.txt" \
+                grep -Fq "ok   $spec (nint $width): skipped, as it must: ambiguous element type $type" "$work/raw.txt" \
                     || { cat "$work/raw.txt"; exit 1; }
             done
         done
