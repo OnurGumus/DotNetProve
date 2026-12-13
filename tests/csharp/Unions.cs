@@ -376,3 +376,156 @@ static class UnionFrames
         return b.Cents == b0;
     }
 }
+
+// The store goes through a pointer to the whole union. The compiler
+// can retain just a pinned byref for the fixed statement in Release.
+#pragma warning disable CS8500
+[System.Runtime.CompilerServices.Union]
+struct PinnedCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public PinnedCase(Ok o) { _v = o; }
+    public object Value => _v;
+    public unsafe void Corrupt()
+    {
+        fixed (PinnedCase* p = &this) *(object*)p = new Cash();
+    }
+}
+
+[System.Runtime.CompilerServices.Union]
+struct AddressedCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public AddressedCase(Ok o) { _v = o; }
+    public object Value => _v;
+}
+
+[System.Runtime.CompilerServices.Union]
+struct StackCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public StackCase(Ok o) { _v = o; }
+    public object Value => _v;
+}
+
+// Also follow a union through a generic value type inside the holder.
+struct CaseHolder { public (AddressedCase Case, int Id) Pair; }
+
+[System.Runtime.CompilerServices.Union]
+struct ArgumentCase : System.Runtime.CompilerServices.IUnion
+{
+    readonly object _v;
+    public ArgumentCase(Ok o) { _v = o; }
+    public object Value => _v;
+
+    // An instance method's argument number includes the receiver.
+    public unsafe void Observe(ArgumentCase other) => Inspect(&other);
+    static unsafe void Inspect(void* address) { }
+}
+
+// The list is a reference. Its elements are not part of this struct.
+union ReferencedCase(Ok, Err);
+struct ListHolder { public System.Collections.Generic.List<ReferencedCase> Items; }
+
+union ArrayCase(Ok, Err);
+union FieldCase(Ok, Err);
+struct FieldHolder { public FieldCase Item; }
+
+static class PointerInputs
+{
+    // Taking the address is enough. Check both an array pinned by
+    // fixed and a field address converted without a pointer local.
+    static unsafe void Observe(void* address) { }
+
+    public static unsafe void ObserveArray(ArrayCase[] values)
+    {
+        fixed (ArrayCase* p = values) Observe(p);
+    }
+
+    public static unsafe void ObserveField(FieldHolder holder) => Observe(&holder.Item);
+
+    [ProveFails("skipped: field")]
+    static bool FixedArrayCases(ArrayCase value) => value.Value is null or Ok or Err;
+
+    [ProveFails("skipped: field")]
+    static bool FieldCases(FieldCase value) => value.Value is null or Ok or Err;
+
+    public static unsafe void ObserveList(ListHolder* holder) { }
+
+    [Prove]
+    static bool ReferencedCaseOk(ReferencedCase value) => value.Value is null or Ok or Err;
+
+    public static unsafe void Replace(CaseHolder* p) => *(object*)p = new Cash();
+
+    [ProveFails("skipped: field _v of PinnedCase")]
+    static bool PinnedOnlyOk(PinnedCase value) => value.Value is null or Ok;
+
+    [ProveFails("skipped: field _v of AddressedCase")]
+    static bool IndirectOnlyOk(AddressedCase value) => value.Value is null or Ok;
+
+    public static unsafe StackCase ReplaceLocal()
+    {
+        StackCase value = default;
+        *(object*)&value = new Cash();
+        return value;
+    }
+
+    [ProveFails("skipped: field _v of StackCase")]
+    static bool StackOnlyOk(StackCase value) => value.Value is null or Ok;
+
+    [ProveFails("skipped: field _v of ArgumentCase")]
+    static bool ArgumentOnlyOk(ArgumentCase value) => value.Value is null or Ok;
+}
+#pragma warning restore CS8500
+
+public class BadgeBase { }
+sealed class GoldBadge : BadgeBase { public readonly int Level = 1; }
+
+sealed class EarlyBadge
+{
+    public readonly int Level;
+
+    public EarlyBadge()
+    {
+        EarlyBadgeCheck(this);
+        Level = 1;
+    }
+
+    [ProveFails("returns false")]
+    static bool EarlyBadgeCheck(EarlyBadge b) => b == null || b.Level == 1;
+}
+
+sealed class AliasedBadge { public readonly int Level = 1; }
+sealed class BadgeBox { public AliasedBadge Badge; }
+
+static class DirectInputs
+{
+    public static object View(ref AliasedBadge b) => System.Runtime.CompilerServices.Unsafe.As<AliasedBadge, object>(ref b);
+
+    [ProveFails("returns false")]
+    static bool ReadonlyView(AliasedBadge b) => b == null || b.Level == 1;
+
+    [ProveFails("returns false")]
+    static bool ReadonlyViewInField(BadgeBox box) => box?.Badge == null || box.Badge.Level == 1;
+
+    [Prove]
+    static bool BaseThenBadge(BadgeBase a, GoldBadge b) => b == null || b.Level == 1;
+
+    [Prove]
+    static bool BadgeThenBase(GoldBadge b, BadgeBase a) => b == null || b.Level == 1;
+
+    [Prove]
+    static bool DirectBadge(Badge b) => b == null || b.Level == 1;
+
+    [Prove]
+    static bool BadgePair(Badge a, Badge b) => a == null || b == null || a.Level + b.Level == 2;
+
+    [ProveFails("returns false")]
+    static bool BadgePresent(Badge b) => b != null;
+
+    [ProveFails("returns false")]
+    static bool DirectLabel(Label l) => l == null || l.Level == 1;
+
+    [ProveFails("returns false")]
+    static bool DirectAssumed(Assumed a) => a == null || a.V > 0;
+}
