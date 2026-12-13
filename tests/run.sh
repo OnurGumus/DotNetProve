@@ -103,6 +103,26 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
             done
         done
         echo "ok   raw array element scopes"
+        # Rename the unsigned dependency to mscorlib in the metadata
+        # string heap, keeping offsets intact. Neither raw mode nor a
+        # loaded CoreLib should lend it the real UInt32's storage width.
+        perl -0777 -pe 's/\x00ArrayTypes\x00/\x00mscorlib\x00\x00\x00/g or die "missing ArrayTypes"' \
+            "$out/Specs.dll" > "$work/namesake.dll"
+        for spec in ExternalPrimitive ExternalPrimitiveField; do
+            PROVE_ONLY="$spec" PROVE_WIDTHS=32,64 PROVE_REPORT=text \
+                dotnet "$work/tool/DotNetProve.dll" --raw "${Z3:-z3}" "$work/namesake.dll" > "$work/raw.txt" \
+                || { cat "$work/raw.txt"; exit 1; }
+            dotnet "$work/tool/DotNetProve.dll" "$work/namesake.dll" --no-neighbours \
+                --only "$spec" --widths 32,64 --report text > "$work/core.txt" \
+                || { cat "$work/core.txt"; exit 1; }
+            for width in 32 64; do
+                for report in raw core; do
+                    grep -Fq "ok   $spec (nint $width): skipped, as it must: ambiguous element type System.UInt32" "$work/$report.txt" \
+                        || { cat "$work/$report.txt"; exit 1; }
+                done
+            done
+        done
+        echo "ok   unsigned framework namesake"
         narrow=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Exceeds16BitPayload \
             --widths 16 --report text > "$work/narrow.txt" || narrow=$?

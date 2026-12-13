@@ -828,6 +828,17 @@ sealed partial class World
     // ConcreteTypes' answers: they depend only on the assemblies read.
     public readonly Dictionary<string, List<string>> ConcreteTypes = new();
 
+    // A dependency with the same simple name as a framework facade
+    // may define its own System.UInt32, for example a byte-backed enum.
+    static bool FrameworkReference(string source, string token) => source switch
+    {
+        "System.Runtime" => token == "B03F5F7F11D50A3A",
+        "netstandard" => token == "CC7B13FFCD2DDD51",
+        "mscorlib" => token == "B77A5C561934E089",
+        "System.Private.CoreLib" => token == "7CEC85D7BEA7798E",
+        _ => false,
+    };
+
     public World(List<Module> modules)
     {
         Modules = modules;
@@ -872,6 +883,11 @@ sealed partial class World
                 }
                 EnumNames.TryAdd(name, names);
             }
+        var tokens = new Dictionary<Module, string>();
+        foreach (Module m in modules)
+            if (m.R.IsAssembly)
+                tokens[m] = Convert.ToHexString(m.R.GetAssemblyDefinition().GetAssemblyName().GetPublicKeyToken() ?? []);
+
         // A missing dependency can have a namesake in the specs. Never
         // borrow that type's storage width for a reference to the dependency.
         foreach (Module m in modules)
@@ -890,22 +906,32 @@ sealed partial class World
                 }
                 var reference = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
                 string source = m.R.GetString(reference.Name);
+                string token = Convert.ToHexString(reference.GetAssemblyName().GetPublicKeyToken() ?? []);
+                bool framework = reference.Culture.IsNil && FrameworkReference(source, token);
                 // In --raw mode even CoreLib can be absent. An external
                 // System.Int64 could then be a byte-backed enum. Only
                 // framework references can stand in for primitive tokens.
                 if (definition is not { } def)
                 {
-                    if (source is not ("System.Runtime" or "netstandard" or "mscorlib" or "System.Private.CoreLib"))
+                    if (!framework)
                         AmbiguousStorage.Add(name);
                     continue;
                 }
                 var target = def.M.R;
-                if (target.IsAssembly && source == target.GetString(target.GetAssemblyDefinition().Name))
-                    continue;
-                // Framework facades can forward types to CoreLib.
-                if (source is "System.Runtime" or "netstandard" or "mscorlib"
-                    && def.M == Types.GetValueOrDefault("System.Object")?.M)
-                    continue;
+                if (target.IsAssembly)
+                {
+                    var assembly = target.GetAssemblyDefinition();
+                    string targetName = target.GetString(assembly.Name);
+                    if (source == targetName && token == tokens[def.M]
+                        && (framework || reference.Version == assembly.Version)
+                        && m.R.GetString(reference.Culture) == target.GetString(assembly.Culture))
+                        continue;
+                    // Framework facades can forward types to CoreLib.
+                    if (framework && source != "System.Private.CoreLib"
+                        && def.M == Types.GetValueOrDefault("System.Object")?.M
+                        && assembly.Culture.IsNil && FrameworkReference(targetName, tokens[def.M]))
+                        continue;
+                }
                 AmbiguousStorage.Add(name);
             }
         foreach (Module m in modules)
