@@ -134,6 +134,19 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
     fi
     if [ "$name" = fsharp ]; then
         bash "$dir/constructor-branch.sh" "$work"
+        # These optimized loops consume ldlen without executing it in Step.
+        for spec in reduceLongBytes scanLongBytes; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16,32 --report text > "$work/loop-length.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Fq "FAIL $spec (nint 16): reads an array length outside the signed 16-bit range" "$work/loop-length.txt" ||
+                ! grep -Fq "ok   $spec (nint 32): proved" "$work/loop-length.txt"; then
+                cat "$work/loop-length.txt"
+                exit 1
+            fi
+        done
+        echo "ok   F# array loop lengths"
     fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"

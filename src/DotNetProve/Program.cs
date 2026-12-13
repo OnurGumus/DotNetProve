@@ -2411,6 +2411,16 @@ sealed partial class Proof(World world, int nativeWidth)
     ulong MaxPayload() => nativeWidth == 16 ? ushort.MaxValue :
         UsesZeroCore() ? uint.MaxValue : uint.MaxValue - 12UL;
 
+    // A signed conversion after ldlen can turn a managed length above
+    // 32767 into a negative Int32. Summaries that consume ldlen must
+    // check it too, before substituting the full length for the loop bound.
+    void CheckLengthRead(State st, Val length, Frame f, int pc)
+    {
+        if (nativeWidth == 16)
+            NumericGuard(st, _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width)),
+                "reads an array length outside the signed 16-bit range", f, pc);
+    }
+
     void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
     {
         if (nativeWidth == 64) return;
@@ -8413,11 +8423,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (!NotNull(array, "reads the length"))
                     return;
                 Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
-                // A signed conversion after ldlen can otherwise turn
-                // a managed length above 32767 into a negative Int32.
-                if (nativeWidth == 16)
-                    NumericGuard(st, _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width)),
-                        "reads an array length outside the signed 16-bit range", f, pc);
+                CheckLengthRead(st, length, f, pc);
                 Push(_s.Resize(length, nativeWidth, false));
                 Next(); return;
             }

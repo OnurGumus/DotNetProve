@@ -88,3 +88,8 @@ let knownInvoice (amounts: decimal[]) =
 let assumesFixedPrice (amounts: int[]) =
     Prove.Assume(amounts.Length = 20 && Array.forall (fun x -> x = 1 || x = 2) amounts)
     Array.sum amounts = 20
+
+[<Prove>]
+let reduceLongBytes () =
+    let data = Array.zeroCreate<byte> 50000
+    Array.sumBy (fun (x: byte) -> int64 x) data >= 0L
