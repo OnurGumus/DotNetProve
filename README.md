@@ -25,10 +25,21 @@ The gray `//` comment records the earlier failure. The red diagnostic has cleare
 
 </details>
 
-## Try it
+## VS Code extension
 
-- **[VS Code](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#get-started)** — Try this example in C# or F#. The extension includes the prover and Z3.
-- **[Command line](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer and [DotNetProve for VS Code](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove). The extension includes the prover and Z3.
+2. Open a trusted folder containing an SDK-style `.csproj` or `.fsproj`.
+3. Paste the [C#](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#c) or [F#](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#f) counter example into a source file in the project and save it.
+
+In an unchecked build, you'll see **Fails when n = 2147483647** beside `Contract.Ensures`.
+[Tighten the precondition](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#find-and-fix-the-overflow) and pause typing.
+DotNetProve checks unsaved edits automatically. Click the proof result above the method to see the details.
+
+See the [extension guide](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) for verified Quick Fixes, contract hovers and settings.
+
+## Command line
+
+- **[Run from source](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 
 ## What else can you prove?
