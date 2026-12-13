@@ -1,0 +1,119 @@
+using System.Text.RegularExpressions;
+
+namespace ProofExport;
+
+static class Sources
+{
+    public static bool MightContainProof(string text) =>
+        text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc")
+        || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
+
+    static string Template(string name)
+    {
+        using var reader = new StreamReader(typeof(Sources).Assembly.GetManifestResourceStream(name));
+        return reader.ReadToEnd().ReplaceLineEndings("\n").Trim();
+    }
+
+    // Compare the contents, never discard a file just because it is called Prove.cs.
+    static readonly string csHelper = Template("Prove.cs"), fsHelper = Template("Prove.fs");
+
+    public static string Clean(string text, string original, bool fsharp)
+    {
+        if (!MightContainProof(text)) return text;
+        if (original == null && text.ReplaceLineEndings("\n").Trim() == (fsharp ? fsHelper : csHelper))
+            return null;
+
+        Part[] Scan(string source) => fsharp ? FSharpSource.Scan(source) : CSharpSource.Scan(source);
+        var current = Scan(text);
+        var baseline = original == null ? [] : Scan(original);
+        var existing = baseline.Where(IsCandidate).ToList();
+        var edits = new List<Part>();
+        var effects = current.Where(p => p.Kind == "effect").ToArray();
+        static bool Spec(Part p) => p.Kind is "spec" or "invariant";
+        var specs = current.Where(Spec).ToArray();
+        static bool IsCandidate(Part p) => p.Kind is not ("member" or "effect" or "declaration" or "type" or "container" or "conditional");
+        static bool Contains(Part outer, Part inner) => outer.Start <= inner.Start && inner.End <= outer.End;
+        bool Same(Part p, Part old) => p.Kind == old.Kind && p.Owner == old.Owner
+            && text[p.Start..p.End] == original[old.Start..old.End];
+        void Stop(Part p, string reason) =>
+            throw new InvalidDataException($"line {1 + text.AsSpan(0, p.Start).Count('\n')}: {reason}. Review this change manually.");
+
+        foreach (var part in current.Where(IsCandidate).OrderBy(p => p.Start).ThenByDescending(p => p.End))
+        {
+            if (!Spec(part) && specs.Any(s => Contains(s, part))) continue;
+            int match = existing.FindIndex(old => Same(part, old));
+            if (match >= 0)
+            {
+                existing.RemoveAt(match);
+                continue;
+            }
+            if (part.Risk.Length > 0) Stop(part, part.Risk);
+            if (Spec(part) && baseline.Any(p => p.Kind == "member" && p.Owner == part.Owner))
+                Stop(part, "a proof attribute would remove a pre-existing member");
+            if (part.Kind == "contract" && !current.Any(p => p.Kind == "import"))
+                Stop(part, "cannot identify Contract without a System.Diagnostics.Contracts import");
+            if (part.Kind is "proof" or "contract" or "invariant" && effects.Any(e => Contains(part, e)))
+                Stop(part, "proof argument may have side effects");
+            edits.Add(part);
+        }
+        if (edits.Count == 0) return text;
+        if (current.FirstOrDefault(p => p.Kind == "conditional") is { } conditional)
+            Stop(conditional, conditional.Risk);
+        foreach (var added in edits)
+            if (existing.Any(old => old.Kind == added.Kind && (old.Owner == added.Owner ||
+                    original[old.Start..old.End] == text[added.Start..added.End])))
+                Stop(added, "cannot distinguish a modified existing annotation from a new one");
+
+        // Keep an import required by non-proof code, e.g. [Pure].
+        if (Regex.IsMatch(text, @"\b(Pure|PureAttribute|ContractClass|ContractClassFor|ContractPublicPropertyName)\b"))
+            edits.RemoveAll(p => p.Kind == "import");
+
+        // A new static class consisting entirely of removed specs is itself
+        // proof-only, including when it was added to an existing source file.
+        foreach (var container in current.Where(p => p.Kind == "container"))
+        {
+            if (baseline.Any(p => p.Owner == container.Owner && p.Kind is "type" or "container")) continue;
+            var members = current.Where(p => p.Kind == "member" && Contains(container, p));
+            if (!members.All(m => edits.Any(e => Spec(e) && Contains(e, m)))) continue;
+            edits.RemoveAll(e => Contains(container, e));
+            edits.Add(container);
+        }
+        string cleaned = text;
+        int next = text.Length;
+        foreach (var part in edits.OrderByDescending(p => p.Start))
+        {
+            if (part.End > next) Stop(part, "overlapping proof edits");
+            cleaned = Remove(cleaned, part.Start, part.End, fsharp && part.Kind is "contract" or "proof");
+            next = part.Start;
+        }
+        var remaining = Scan(cleaned);
+        if (original == null && edits.Any(p => Spec(p) || p.Kind is "helper" or "container") &&
+            (fsharp ? !remaining.Any(p => p.Kind == "declaration") : CSharpSource.Empty(cleaned)))
+            return null;
+        return cleaned;
+    }
+
+    // Whole-line annotations take their indentation and line terminator with
+    // them. For inline annotations leave the surrounding statement intact.
+    public static string Remove(string text, int start, int end, bool semicolon = false)
+    {
+        int line = text.AsSpan(0, start).LastIndexOf('\n') + 1;
+        if (semicolon && end < text.Length && text[end] == ';') end++;
+        while (end < text.Length && text[end] is ' ' or '\t') end++;
+        if (text.AsSpan(line, start - line).IsWhiteSpace() &&
+            (end == text.Length || text[end] is '\r' or '\n'))
+        {
+            start = line;
+            if (end < text.Length && text[end] == '\r') end++;
+            if (end < text.Length && text[end] == '\n') end++;
+            // A blank separator on both sides of a removed declaration
+            // belongs to just one side now.
+            int previous = start > 0 ? text.AsSpan(0, start - 1).LastIndexOf('\n') + 1 : 0;
+            bool blankBefore = text.AsSpan(previous, start - previous).IsWhiteSpace();
+            if (blankBefore && end < text.Length && text[end] == '\r') end++;
+            if (blankBefore && end < text.Length && text[end] == '\n') end++;
+            if (blankBefore && end == text.Length) start = previous;
+        }
+        return text.Remove(start, end - start);
+    }
+}

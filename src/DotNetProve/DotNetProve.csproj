@@ -27,6 +27,21 @@
     <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <!-- Self-verification only needs the IL checker. Keep both source parsers out of the assembly under proof. -->
+  <PropertyGroup>
+    <ProveEngineOnly Condition="'$(SelfProof)' == 'true'">true</ProveEngineOnly>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(ProveEngineOnly)' == 'true'">
+    <DefineConstants>$(DefineConstants);PROVE_ENGINE_ONLY</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ProveEngineOnly)' == 'true'">
+    <Compile Remove="Export/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ProveEngineOnly)' != 'true'">
+    <ProjectReference Include="../ProofExport.FSharp/ProofExport.FSharp.fsproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+    <EmbeddedResource Include="../../annotations/Prove.cs;../../annotations/Prove.fs" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
     <None Include="$(Z3Dir)**" Link="z3/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
