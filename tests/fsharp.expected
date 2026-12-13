@@ -304,6 +304,8 @@ ok   selectedAllMiss (nint 64): fails, as it must: returns false at ArrayPredica
 ok   unusedFilter (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/unusedFilter@111::Invoke IL_0001
 ok   filterAfterMatch (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@116-1::Invoke IL_0001
 ok   filterAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@121-2::Invoke IL_0001
+ok   initializedIntegers (nint 64): proved
+ok   initializedBytes (nint 64): fails, as it must: returns false at ArrayPredicates::initializedBytes
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

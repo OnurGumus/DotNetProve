@@ -100,6 +100,25 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   generic argument and local signature bounds"
         if [ "$mode" = "--self" ]; then break; fi
     fi
+    if [ "$name" = conversions ]; then
+        dotnet fsi --exec "$dir/InitializerChecks.fsx" "$out/Specs.dll" "$work"
+        for test in missing-flag wrong-length; do
+            case "$test" in
+                missing-flag) reason='invalid array initializer field' ;;
+                wrong-length) reason='an array initializer with a different storage size' ;;
+            esac
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/$test.dll" --no-neighbours \
+                --only ConstantPredicateStops --widths 16,32,64 --report text > "$work/initializer.txt" || code=$?
+            for width in 16 32 64; do
+                if [ "$code" -ne 1 ] || ! grep -Fq "FAIL ConstantPredicateStops (nint $width): skipped: $reason" "$work/initializer.txt"; then
+                    cat "$work/initializer.txt"
+                    exit 1
+                fi
+            done
+        done
+        echo "ok   invalid array initializers"
+    fi
     if [ "$name" = array-limits ]; then
         # No fallback to a local type with the same name when the
         # external enum's defining assembly is missing.

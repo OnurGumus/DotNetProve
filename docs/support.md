@@ -56,6 +56,19 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
+C# and F# can store an array literal's bytes in the assembly and copy them
+into a fresh array with `RuntimeHelpers.InitializeArray`. The prover follows
+that copy for fixed-width integers, `bool`, `char`, `float` and `double`.
+Each array has its own mutable storage, even when two literals use the same
+data field. Later element assignments replace the copied values.
+
+The prover checks the framework call, the local field's layout and the
+exact byte count. It skips the copy if the data might change, an instruction
+branches into the initializer, or the element type or layout is unsupported.
+General field handles and ZeroCore initializers remain unsupported.
+See the [C# cases](../tests/conversions/ConstantArrays.cs) and
+[F# cases](../tests/fsharp/ArrayPredicates.fs).
+
 A fresh array must fit the prover's `Array.MaxLength` limit. On 32-bit .NET the
 prover also checks that the payload leaves at least 12 bytes for the object
 header, method table pointer and length. This check applies to array creation,

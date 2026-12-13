@@ -120,3 +120,14 @@ let filterAfterMatch () =
 let filterAfterMiss () =
     let selected = [1; 256] |> List.filter (fun x -> Checked.byte x = 0uy)
     System.Linq.Enumerable.Any(selected, fun (x: int) -> x = 0)
+
+[<Prove>]
+let initializedIntegers () =
+    let a = [| 1; -2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12; 13 |]
+    a.[0] <- 42
+    a.[0] = 42 && a.[1] = -2 && a.[12] = 13
+
+[<ProveFails("returns false")>]
+let initializedBytes () =
+    let a = [| 1uy; 2uy; 3uy; 4uy; 5uy; 6uy; 7uy; 8uy |]
+    a.[2] = 0uy

@@ -836,7 +836,7 @@ sealed partial class World
 
     // A dependency with the same simple name as a framework facade
     // may define its own System.UInt32, for example a byte-backed enum.
-    static bool FrameworkReference(string source, string token) => source switch
+    internal static bool FrameworkReference(string source, string token) => source switch
     {
         "System.Runtime" => token == "B03F5F7F11D50A3A",
         "netstandard" => token == "CC7B13FFCD2DDD51",
@@ -8571,8 +8571,10 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Newarr:
             {
                 if (Allocates(st, "new array", f, pc)) return;
-                int elemToken = r.ReadInt32();
-                Push(NewArray(st, Subst(m.TypeName(MetadataTokens.EntityHandle(elemToken)), f.TypeArgs), Pop(), method, pc));
+                var element = MetadataTokens.EntityHandle(r.ReadInt32());
+                Val array = NewArray(st, Subst(m.TypeName(element), f.TypeArgs), Pop(), method, pc);
+                InitializeArrayData(m, f, st, pc, element, array, ref r);
+                Push(array);
                 Next(); return;
             }
             case ILOpCode.Ldelem_i1: case ILOpCode.Ldelem_u1: case ILOpCode.Ldelem_i2: case ILOpCode.Ldelem_u2:
