@@ -6,6 +6,14 @@ ok   CanFoldSignedDivision (nint 32): proved (with the contracts of ConstantBits
 ok   CanFoldSignedDivision (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   FixedOperandSize (nint 32): proved
+ok   FixedOperandSize (nint 64): proved
+ok   SwitchSize (nint 32): proved
+ok   SwitchSize (nint 64): proved
+ok   InstructionEnd (nint 32): proved
+ok   InstructionEnd (nint 64): proved
+ok   BranchTarget (nint 32): proved
+ok   BranchTarget (nint 64): proved
 ok   GenericArgsAt (nint 32): proved
 ok   GenericArgsAt (nint 64): proved
 ok   ArgumentEnd (nint 32): proved

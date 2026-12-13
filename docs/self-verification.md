@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers seven methods at both native widths.
+[expected report](../tests/self.expected) covers eleven methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -65,6 +65,27 @@ on all 299,593 strings of length zero through six over `a/.,<>[]`. They also che
 512 triples of known arguments, including nested generics, array ranks, empty arguments,
 compiler-generated names and Unicode.
 
+## IL decoding
+
+[IlDecoder](../src/DotNetProve/IlDecoder.cs) has four contracts. The fixed operand
+widths must match a separate numeric encoding table. The switch size includes
+the count and every displacement. The end of a complete instruction must advance
+the reader without passing the end of the method. Relative jumps use the end of
+the instruction as their base, including the entire table for a switch. The last
+three helpers return −1 for invalid results and use wider arithmetic in their
+contracts to catch overflow.
+
+In temporary copies, both widths rejected a four-byte operand for `ldc.i8`,
+rejection of the largest representable switch, rejection of an exact fit at the
+end of a body and acceptance of a jump to the first byte past the body.
+
+The [runtime checks](../tests/self/DecoderChecks.cs) compare widths with
+`System.Reflection.Emit.OpCodes` and try truncated instructions and malformed
+destinations. Before scanning each method for side effects, the CLI checks the
+stream and requires explicit jumps to land on instruction starts, including the
+first prefix of a chain. This scan is runtime-tested. The four proofs cover its
+arithmetic. They leave metadata tokens, stack effects and prefix legality unchecked.
+
 ## Findings from the trials
 
 | Issue | Finding | Treatment in this trial |
@@ -87,10 +108,17 @@ compiler-generated names and Unicode.
 | [#66](https://github.com/OnurGumus/DotNetProve/issues/66) | Checking character and part indices together slowed the solver | Try witness indices first and keep all instances for the quantified retry. |
 | [#68](https://github.com/OnurGumus/DotNetProve/issues/68) | Distinct string classes can contain the same text | Compare every byte when a quantified predicate compares two stored strings of equal length. |
 | [#69](https://github.com/OnurGumus/DotNetProve/issues/69) | String array metadata could reuse a scalar parameter name | Use a separate prefix for string array input symbols. |
+| [#70](https://github.com/OnurGumus/DotNetProve/issues/70) | A switch in `Ensures` created a temporary local the prover rejected | Put the encoding table in a proof-only helper. |
+| [#71](https://github.com/OnurGumus/DotNetProve/issues/71) | The reader could not resolve an `ILOpCode` local | Switch on an integer and cast the opcode constants. |
 | [#73](https://github.com/OnurGumus/DotNetProve/issues/73) | A counterexample printed the array length and a scalar with the same name | Label the length as `a.Length` and omit it when the array is null. |
+| [#74](https://github.com/OnurGumus/DotNetProve/issues/74) | Truncated opcodes, operands and switch tables caused unhandled exceptions | Check instruction bounds before reading operands and report invalid IL. |
+| [#75](https://github.com/OnurGumus/DotNetProve/issues/75) | Unknown opcodes defaulted to zero operand bytes | Reject undefined opcodes before looking up widths. |
+| [#76](https://github.com/OnurGumus/DotNetProve/issues/76) | Branches could target the middle of an instruction | Record valid starts and check branch and switch destinations against them. |
+| [#77](https://github.com/OnurGumus/DotNetProve/issues/77) | Multiplying a switch count by four could wrap | Check the maximum count before multiplying. |
 | [#82](https://github.com/OnurGumus/DotNetProve/issues/82) | An unrelated replay callback was selected for invariant checking | Discover captured writers only when some loaded assembly declares an object invariant. |
 | [#87](https://github.com/OnurGumus/DotNetProve/issues/87) | A callback helper could mutate a captured object whose type was erased | Refuse calls with unknown effects and check the callback for every invariant consumer. |
 | [#88](https://github.com/OnurGumus/DotNetProve/issues/88) | Constructors could hide the same writes | Include `newobj` in the refusal and exercise both native widths. |
+| [#90](https://github.com/OnurGumus/DotNetProve/issues/90) | A final instruction with a fallthrough path could crash the interpreter | Require a terminal instruction before scanning the body. |
 | [#92](https://github.com/OnurGumus/DotNetProve/issues/92) | Captures typed as a base class or interface could hide invariant writes | Scan the callback when the field's runtime type can vary. |
 | [#93](https://github.com/OnurGumus/DotNetProve/issues/93) | An async callback could schedule another state machine that writes through a capture | Restrict the scheduling exception to the current generated state machine. |
 | [#95](https://github.com/OnurGumus/DotNetProve/issues/95) | A symbolic string array could exceed the runtime length limit | Bound its length by `Array.MaxLength` on .NET. |
@@ -98,3 +126,4 @@ compiler-generated names and Unicode.
 | [#100](https://github.com/OnurGumus/DotNetProve/issues/100) | Missing interface metadata could hide a captured writer | Treat unresolved reference types as open. |
 | [#101](https://github.com/OnurGumus/DotNetProve/issues/101) | Generic null checks on string arrays reported boxing allocations | Preserve the original reference for IL `box`. |
 | [#102](https://github.com/OnurGumus/DotNetProve/issues/102) | A global class named `Object` could mask an erased capture | Check the primitive signature before looking up the user type. |
+| [#106](https://github.com/OnurGumus/DotNetProve/issues/106) | An invalid body diagnostic could name multiple constructors | Include the method token, declaring type and signature. |

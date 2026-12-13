@@ -102,3 +102,5 @@ foreach (string a in arguments)
                 throw new Exception($"Wrong argument boundaries for '{list}'");
         }
 Console.WriteLine("ok   self type name parsing");
+DecoderChecks.Run();
+if (args.Length == 1) DecoderChecks.WriteTruncatedConstructor(args[0]);

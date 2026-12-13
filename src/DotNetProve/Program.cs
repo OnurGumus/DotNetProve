@@ -159,7 +159,13 @@ if (Cli.Parse(args) is not { } options)
 
 string z3 = options.Z3;
 var modules = options.Assemblies.Select(p => new Module(p)).ToList();
-var world = new World(modules);
+World world;
+try { world = new World(modules); }
+catch (BadImageFormatException e)
+{
+    Console.Error.WriteLine("Invalid IL: " + e.Message);
+    return 2;
+}
 Module specs = world.Specs;
 string only = options.Only;
 
@@ -869,11 +875,30 @@ sealed partial class World
                 var body0 = md0.RelativeVirtualAddress;
                 if (body0 == 0)
                     continue;
+                BlobReader il;
+                try
+                {
+                    il = m.Pe.GetMethodBody(body0).GetILReader();
+                    IlDecoder.BranchTargets(il);
+                }
+                catch (BadImageFormatException e)
+                {
+                    // The token identifies the method even if the signature
+                    // itself is malformed or two overloads print alike.
+                    string id = $"{m.Name} 0x{MetadataTokens.GetToken(h):x8}";
+                    try
+                    {
+                        id += " " + Key(m.TypeName(md0.GetDeclaringType()), m.R.GetString(md0.Name),
+                            md0.DecodeSignature(new TypeText(m), null));
+                    }
+                    catch (BadImageFormatException) { }
+                    throw new BadImageFormatException($"{id}: {e.Message}", e);
+                }
                 // A static constructor's stores to its own type's fields
                 // are its initial values (Proof.Statics), not a change.
                 bool cctor = m.R.GetString(md0.Name) == ".cctor";
                 string own = m.TypeName(md0.GetDeclaringType()) + "::";
-                foreach (var (field, load, store) in Proof.StoredStatics(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                foreach (var (field, load, store) in Proof.StoredStatics(m, il))
                     if (!(cctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                     {
                         if (field.Contains("/<>O::<", StringComparison.Ordinal))
@@ -895,13 +920,13 @@ sealed partial class World
                 // that is its own type's, or that of a type it is nested in
                 // (Proof.Singletons collects only those).
                 string self = own[..^2];
-                foreach (string type in Proof.Made(m, m.Pe.GetMethodBody(body0).GetILReader(), md0.GetDeclaringType()))
+                foreach (string type in Proof.Made(m, il, md0.GetDeclaringType()))
                     // (its own, or one nested in it directly: a union's
                     // cases, which Singletons reads up to the union)
                     if (!cctor || type != self && !(type.StartsWith(self + "/", StringComparison.Ordinal) && type.IndexOf('/', self.Length + 1) < 0))
                         MadeOutsideCctors.Add(type);
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
-                foreach (string field in Proof.StoredFields(m, m.Pe.GetMethodBody(body0).GetILReader()))
+                foreach (string field in Proof.StoredFields(m, il))
                     if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                         StoredOutsideCtors.Add(field);
             }
@@ -5637,12 +5662,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     int n = (int)il.ReadUInt32();
                     int baseAt = il.Offset + 4 * n;
-                    targets = Enumerable.Range(0, n).Select(_ => baseAt + il.ReadInt32()).ToArray();
+                    targets = Enumerable.Range(0, n).Select(_ => IlDecoder.BranchTarget(baseAt, il.ReadInt32(), il.Length)).ToArray();
                 }
                 else if (code.IsBranch())
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
-                    targets = [il.Offset + delta];
+                    targets = [IlDecoder.BranchTarget(il.Offset, delta, il.Length)];
                 }
                 // A verified delegate initializer has the stack effect of
                 // its leading ldsfld and no user-visible write or pop.
@@ -5725,12 +5750,12 @@ sealed partial class Proof(World world, int nativeWidth)
                     int count = (int)il.ReadUInt32();
                     int baseAt = il.Offset + 4 * count;
                     for (int k = 0; k < count; k++)
-                        BackIntoBlock(at, baseAt + il.ReadInt32());
+                        BackIntoBlock(at, IlDecoder.BranchTarget(baseAt, il.ReadInt32(), il.Length));
                 }
                 else if (code.IsBranch())
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
-                    int target = il.Offset + delta;
+                    int target = IlDecoder.BranchTarget(il.Offset, delta, il.Length);
                     if (at < blockEnd || target != 0 || code is not (ILOpCode.Br or ILOpCode.Br_s) || !TailJump(method, at))
                         BackIntoBlock(at, target);
                 }
@@ -6833,53 +6858,9 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     // The offsets branches and switches jump to.
-    static HashSet<int> BranchTargets(BlobReader il)
-    {
-        var targets = new HashSet<int>();
-        while (il.RemainingBytes > 0)
-        {
-            int op = il.ReadByte();
-            if (op == 0xFE)
-                op = 0xFE00 | il.ReadByte();
-            var code = (ILOpCode)op;
-            if (code == ILOpCode.Switch)
-            {
-                int n = (int)il.ReadUInt32();
-                int end = il.Offset + 4 * n;
-                for (int i = 0; i < n; i++)
-                    targets.Add(end + il.ReadInt32());
-            }
-            else if (code.IsBranch())
-            {
-                int d = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
-                targets.Add(il.Offset + d);
-            }
-            else
-                il.Offset += OperandSize(code);
-        }
-        return targets;
-    }
+    static HashSet<int> BranchTargets(BlobReader il) => IlDecoder.BranchTargets(il);
 
-    static int OperandSize(ILOpCode code)
-    {
-        if (code.IsBranch())
-            return code.GetBranchOperandSize();
-        return code switch
-        {
-            ILOpCode.Ldarg_s or ILOpCode.Starg_s or ILOpCode.Ldloc_s or ILOpCode.Stloc_s or ILOpCode.Ldc_i4_s
-                or ILOpCode.Ldarga_s or ILOpCode.Ldloca_s or ILOpCode.Unaligned => 1,
-            ILOpCode.Ldarg or ILOpCode.Starg or ILOpCode.Ldloc or ILOpCode.Stloc or ILOpCode.Ldarga or ILOpCode.Ldloca => 2,
-            ILOpCode.Ldc_i8 or ILOpCode.Ldc_r8 => 8,
-            ILOpCode.Ldc_i4 or ILOpCode.Ldc_r4 or ILOpCode.Jmp or ILOpCode.Call or ILOpCode.Calli or ILOpCode.Callvirt
-                or ILOpCode.Cpobj or ILOpCode.Ldobj or ILOpCode.Ldstr or ILOpCode.Newobj or ILOpCode.Castclass
-                or ILOpCode.Isinst or ILOpCode.Unbox or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld
-                or ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Box
-                or ILOpCode.Newarr or ILOpCode.Ldelema or ILOpCode.Ldelem or ILOpCode.Stelem or ILOpCode.Unbox_any
-                or ILOpCode.Refanyval or ILOpCode.Mkrefany or ILOpCode.Ldtoken or ILOpCode.Ldftn
-                or ILOpCode.Ldvirtftn or ILOpCode.Initobj or ILOpCode.Constrained or ILOpCode.Sizeof => 4,
-            _ => 0,
-        };
-    }
+    static int OperandSize(ILOpCode code) => IlDecoder.FixedOperandSize((int)code);
 
     // !!0 in a generic method's types, by its type arguments.
     static string Subst(string type, string[] typeArgs)
@@ -7727,7 +7708,11 @@ sealed partial class Proof(World world, int nativeWidth)
             add(st);
         }
 
-        int Target(bool shortForm) => shortForm ? r.ReadSByte() + r.Offset : r.ReadInt32() + r.Offset;
+        int Target(bool shortForm)
+        {
+            int delta = shortForm ? r.ReadSByte() : r.ReadInt32();
+            return IlDecoder.BranchTarget(r.Offset, delta, r.Length);
+        }
 
         Val Arith(string op, bool checkDiv, bool signed)
         {
@@ -8560,7 +8545,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 for (int i = 0; i < count; i++)
                 {
                     Cond c = _s.Compare("=", v, Smt.Const((ulong)i, v.Width));
-                    add(st.Fork(fall + targets[i], _s.And(rest, c)));
+                    add(st.Fork(IlDecoder.BranchTarget(fall, targets[i], r.Length), _s.And(rest, c)));
                     rest = _s.And(rest, _s.Not(c));
                 }
                 st.Pc = fall; st.Path = rest; add(st);

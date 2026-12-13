@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../src/DotNetProve/ConstantBits.cs" />
     <Compile Include="../../src/DotNetProve/TypeNames.cs" />
+    <Compile Include="../../src/DotNetProve/IlDecoder.cs" />
   </ItemGroup>
 </Project>
