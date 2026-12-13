@@ -1,0 +1,70 @@
+using System.Reflection.Metadata;
+
+sealed partial class Proof
+{
+    const string NullGuard = "System.ArgumentNullException::ThrowIfNull(Object,String)Void";
+    const string EmptyGuard = "System.ArgumentException::ThrowIfNullOrEmpty(String,String)Void";
+    const string NegativeGuard = "System.ArgumentOutOfRangeException::ThrowIfNegative(!!0,String)Void`1";
+    const string ZeroGuard = "System.ArgumentOutOfRangeException::ThrowIfZero(!!0,String)Void`1";
+
+    // Restrict generic math to built-in integers. User-defined numeric types
+    // may implement IsNegative or IsZero with arbitrary code.
+    static bool ArgumentGuard(Callee callee) => callee is { HasThis: false } && callee.Key switch
+    {
+        NullGuard or EmptyGuard => callee.MethodArgs.Length == 0,
+        NegativeGuard or ZeroGuard => callee.MethodArgs is ["SByte" or "Byte" or "Int16" or "UInt16"
+            or "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr"],
+        _ => false
+    };
+
+    // Calls supplies the offset after the call. Accept only the straight-line
+    // prefix "load parameter, load literal parameter name (or null), call".
+    // Any branch, computation or other statement ends the implicit contract.
+    static bool DirectGuard(BlobReader il, int start, int end, bool instance)
+    {
+        il.Offset = start;
+        int op;
+        do { op = il.ReadByte(); } while (op == (int)ILOpCode.Nop);
+        if (op == 0xfe) op = 0xfe00 | il.ReadByte();
+        int operand = (ILOpCode)op switch
+        {
+            ILOpCode.Ldarg_s => il.ReadByte(),
+            ILOpCode.Ldarg => il.ReadUInt16(),
+            _ => 0
+        };
+        if (IlDecoder.ArgumentLoad(op, operand) < (instance ? 1 : 0)) return false;
+        switch ((ILOpCode)il.ReadByte())
+        {
+            case ILOpCode.Ldstr: il.Offset += 4; break;
+            case ILOpCode.Ldnull: break;
+            default: return false;
+        }
+        return il.Offset == end - 5 && il.ReadByte() == (byte)ILOpCode.Call;
+    }
+
+    Cond IsNullOrEmpty(Val s) => s.IsNullLiteral ? Cond.True
+        : _s.Or(Smt.NullOf(s), _s.Compare("=", Text(s, "string.IsNullOrEmpty").Length, Smt.Const(0, 32)));
+
+    void CheckArgumentGuard(Callee callee, Val value, string parameter, State st, Frame f, int pc)
+    {
+        RequireFrameworkMember(callee);
+        Cond valid;
+        if (callee.Key == NullGuard)
+            valid = _s.Not(Smt.NullOf(value));
+        else if (callee.Key == EmptyGuard)
+            valid = _s.Not(IsNullOrEmpty(value));
+        else
+        {
+            var slot = SlotOf(callee.MethodArgs[0]);
+            value = StoreTo(value, slot);
+            valid = callee.Key == ZeroGuard ? _s.NonZero(value)
+                : slot.Signed ? _s.Compare("bvsge", value, Smt.Const(0, value.Width)) : Cond.True;
+        }
+
+        string name = Short(callee.Key) + (parameter is null ? "" : $"({parameter})");
+        if (pc < Contracts(f.Method).GuardEnd)
+            Require(st, valid, f, name);
+        else
+            NumericGuard(st, valid, "throws in " + name, f, pc);
+    }
+}

@@ -8,6 +8,22 @@ ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
 ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   MovePaths (nint 64): proved
+ok   ValidPaths (nint 64): proved (with the contracts of ArgumentGuards::MovePaths)
+ok   NullSource (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::MovePaths: System.ArgumentException::ThrowIfNullOrEmpty(source) at ArgumentGuards::NullSource IL_0006
+ok   EmptyDestination (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::MovePaths: System.ArgumentException::ThrowIfNullOrEmpty(destination) at ArgumentGuards::EmptyDestination IL_000a
+ok   CheckedLength (nint 64): proved
+ok   GoodPath (nint 64): proved (with the contracts of ArgumentGuards::CheckedLength)
+ok   BadPath (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::CheckedLength at ArgumentGuards::BadPath IL_0005
+ok   WeakRequires (nint 64): fails, as it must: throws in System.ArgumentException::ThrowIfNullOrEmpty(path) at ArgumentGuards::WeakRequires IL_000f when path = "" (0 chars)
+ok   BufferLength (nint 64): proved
+ok   MissingBuffer (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::BufferLength: System.ArgumentNullException::ThrowIfNull(buffer) at ArgumentGuards::MissingBuffer IL_0001
+ok   Divide (nint 64): proved
+ok   NegativeDivisor (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::Divide: System.ArgumentOutOfRangeException::ThrowIfNegative(divisor) at ArgumentGuards::NegativeDivisor IL_0002
+ok   ZeroDivisor (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::Divide: System.ArgumentOutOfRangeException::ThrowIfZero(divisor) at ArgumentGuards::ZeroDivisor IL_0002
+ok   UnsignedHighBit (nint 64): fails, as it must: returns false at ArgumentGuards::UnsignedHighBit when n = 4294967295 (0xFFFFFFFF)
+ok   ComputedGuard (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfZero(n - 1) at ArgumentGuards::ComputedGuard IL_0008 when n = 1 (0x1)
+ok   ConditionalGuard (nint 64): fails, as it must: throws in System.ArgumentNullException::ThrowIfNull(path) at ArgumentGuards::ConditionalGuard IL_0009 when check = true, path = null
 ok   .ctor (nint 64): fails, as it must: makes an array of negative length at IntStack::.ctor IL_0008 when capacity = -2147483648 (0x80000000), this = { _items = null, _count = 0 }
        makes an array longer than Array.MaxLength at IntStack::.ctor IL_0008 when capacity = 2147483616 (0x7FFFFFE0), this = { _items = null, _count = 0 }
 ok   .ctor (nint 64): proved
