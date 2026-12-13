@@ -98,6 +98,20 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
             fi
         done
         echo "ok   generic argument and local signature bounds"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/invalid.loops.dll" --no-neighbours \
+            --widths 32,64 --report text > "$work/loops.txt" || code=$?
+        for width in 32 64; do
+            if [ "$code" -ne 1 ] || ! grep -Fq "ok   Isolated (nint $width): proved" "$work/loops.txt"; then
+                cat "$work/loops.txt"
+                exit 1
+            fi
+            for spec in Read Store Address IntoLoad IntoBranch; do
+                grep -Fq "FAIL $spec (nint $width): skipped: a loop condition must be read-only (Stloc_0 " "$work/loops.txt" \
+                    || { cat "$work/loops.txt"; exit 1; }
+            done
+        done
+        echo "ok   isolated loop condition temporaries"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = array-limits ]; then
@@ -196,6 +210,20 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
             done
         done
         echo "ok   --only mutual recursion"
+
+        # Roslyn emits a store/load of the branch condition in Debug.
+        # Check positive proofs, genuine failures and a mutating guard.
+        dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loops" -v quiet -nologo \
+            > "$work/debug-build.log" 2>&1 || { cat "$work/debug-build.log"; exit 2; }
+        for spec in Down CountTo BadStep Stuck GuardWrites BooleanLocal; do
+            dotnet "$work/tool/DotNetProve.dll" "$work/debug-loops/Specs.dll" --only "$spec" \
+                --widths 32,64 --report text > "$work/debug-loop.txt" || { cat "$work/debug-loop.txt"; exit 1; }
+            for width in 32 64; do
+                grep -Fq "ok   $spec (nint $width):" "$work/debug-loop.txt" \
+                    || { cat "$work/debug-loop.txt"; exit 1; }
+            done
+        done
+        echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
         # The same console effects must be recognized when the resolver
