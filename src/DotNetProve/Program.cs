@@ -705,6 +705,42 @@ sealed partial class Module
         return true;
     }
 
+    public enum FSharpKind { SumType = 1, RecordType = 2 }
+
+    public bool HasFSharpKind(TypeDefinition td, FSharpKind kind)
+    {
+        foreach (var ca in td.GetCustomAttributes())
+        {
+            var a = R.GetCustomAttribute(ca);
+            // The attribute constructor may be local when reading FSharp.Core itself.
+            EntityHandle parent;
+            MethodSignature<string> sig;
+            if (a.Constructor.Kind == HandleKind.MemberReference)
+            {
+                var mr = R.GetMemberReference((MemberReferenceHandle)a.Constructor);
+                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(this), null));
+            }
+            else
+            {
+                var cd = R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
+                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(this), null));
+            }
+            if (TypeName(parent) != "Microsoft.FSharp.Core.CompilationMappingAttribute")
+                continue;
+            // Only the constructors that start with SourceConstructFlags (one
+            // takes a resource name first).
+            if (sig is not { ParameterTypes: [var first, ..] }
+                || first != "Microsoft.FSharp.Core.SourceConstructFlags")
+                continue;
+            var blob = R.GetBlobReader(a.Value);
+            blob.ReadUInt16();  // prolog
+            // SourceConstructFlags stores the kind in the low five bits.
+            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == (int)kind)
+                return true;
+        }
+        return false;
+    }
+
     // An F# assembly: its own code can't make an array or an F# type null
     // (but with Unchecked.defaultof).
     public bool IsFSharp => Has(R.GetAssemblyDefinition().GetCustomAttributes(), "FSharpInterfaceDataVersionAttribute");
@@ -3586,39 +3622,7 @@ sealed partial class Proof(World world, int nativeWidth)
         return _fsharpUnions[type] = found;
     }
 
-    static bool IsSumType(Module m, TypeDefinition td)
-    {
-        foreach (var ca in td.GetCustomAttributes())
-        {
-            var a = m.R.GetCustomAttribute(ca);
-            // Another assembly's attribute, or FSharp.Core's own (its unions).
-            EntityHandle parent;
-            MethodSignature<string> sig;
-            if (a.Constructor.Kind == HandleKind.MemberReference)
-            {
-                var mr = m.R.GetMemberReference((MemberReferenceHandle)a.Constructor);
-                (parent, sig) = (mr.Parent, mr.DecodeMethodSignature(new TypeText(m), null));
-            }
-            else
-            {
-                var cd = m.R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor);
-                (parent, sig) = (cd.GetDeclaringType(), cd.DecodeSignature(new TypeText(m), null));
-            }
-            if (!m.TypeName(parent).EndsWith("CompilationMappingAttribute", StringComparison.Ordinal))
-                continue;
-            // Only the constructors that start with SourceConstructFlags (one
-            // takes a resource name first).
-            if (sig is not { ParameterTypes: [var first, ..] }
-                || !first.EndsWith("SourceConstructFlags", StringComparison.Ordinal))
-                continue;
-            var blob = m.R.GetBlobReader(a.Value);
-            blob.ReadUInt16();  // prolog
-            // SourceConstructFlags, its low bits the kind: SumType is 1.
-            if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == 1)
-                return true;
-        }
-        return false;
-    }
+    static bool IsSumType(Module m, TypeDefinition td) => m.HasFSharpKind(td, Module.FSharpKind.SumType);
 
     // Is every object of `type` also one of `of`? Null when a type on the
     // way isn't read.

@@ -172,6 +172,7 @@ cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
 [<NoAlloc>]
+[<Impure>]
 let next (n: int) =
     Contract.Requires(n >= 0)
     Contract.Ensures(Contract.Result<int>() > n)

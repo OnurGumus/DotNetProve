@@ -27,3 +27,10 @@ let print () = printfn "hello"
 [<Pure; NoAlloc>]
 let boxUnit (value: unit) (n: int) =
     if n > 0 then box value else box ()
+
+// A handwritten record query is only selected with --fsharp-purity.
+type Reading =
+    { mutable Value: int }
+    member r.Advance() =
+        r.Value <- r.Value + 1
+        r.Value

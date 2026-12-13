@@ -5,4 +5,10 @@ FAIL printAndReturn (nint 64): violates F# purity convention: writes to the cons
 FAIL explicitUnit (nint 64): violates [Pure]: writes to the console at Convention::explicitUnit IL_0000
 FAIL explicitCurried (nint 64): violates [Pure]: writes to pre-existing memory at Convention/Counter::set_Count IL_0002 when c = { Count = 0 }
 ok   existingContract (nint 64): proved
+FAIL pureCaller (nint 64): violates [Pure]: writes to pre-existing memory at Convention/Meter::set_Value IL_0002 when m = { Value = 0 }
+FAIL explicitWins (nint 64): violates [Pure]: writes to pre-existing memory at Convention/Meter::set_Value IL_0002 when m = { Value = 0 }
+FAIL stillChecked (nint 64): breaks its Ensures (IL_0008) at Convention::stillChecked when n = 1 (0x1)
+ok   Current (nint 64): proved
+ok   get_Doubled (nint 64): proved
+FAIL Advance (nint 64): violates F# purity convention: writes to pre-existing memory at Convention/Meter::set_Value IL_0002 when this = { Value = 0 }
 exit 1

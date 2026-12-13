@@ -50,3 +50,7 @@ type Prove =
 // The caller supplies a Dictionary or HashSet using the default key comparer.
 [<AttributeUsage(AttributeTargets.Parameter)>]
 type DefaultComparerAttribute() = inherit Attribute()
+
+// Opt out of --fsharp-purity for a method or property with intentional effects.
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Property)>]
+type ImpureAttribute() = inherit Attribute()
