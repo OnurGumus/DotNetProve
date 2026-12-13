@@ -71,3 +71,14 @@ let firstStepIsNotEnough (lines: int[]) =
 [<Prove>]
 let countLines (lines: int[]) =
     Array.fold (fun n _ -> Checked.(+) n 1) 0 lines = lines.Length
+
+// The compiler can leave the length read inside FSharp.Core.
+[<Prove>]
+let foldLongBytes () =
+    let data = Array.zeroCreate<byte> 50000
+    Array.fold (fun acc (x: byte) -> acc + int x) 0 data = 0
+
+[<Prove>]
+let foldAtSignedLimit () =
+    let data = Array.zeroCreate<byte> 32767
+    Array.fold (fun acc (x: byte) -> acc + int x) 0 data = 0

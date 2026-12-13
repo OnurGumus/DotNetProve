@@ -269,6 +269,8 @@ ok   validLines (nint 64): proved
 ok   totalCredits (nint 64): proved
 ok   firstStepIsNotEnough (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ArrayFolds::firstStepIsNotEnough
 ok   countLines (nint 64): proved
+ok   foldLongBytes (nint 64): proved
+ok   foldAtSignedLimit (nint 64): proved
 ok   validAmounts (nint 64): proved
 ok   withinLimit (nint 64): proved
 ok   overLimit (nint 64): proved
