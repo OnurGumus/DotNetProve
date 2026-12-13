@@ -56,3 +56,24 @@ public static class ArrayTypeIdentities
     [ProveFails("returns false")]
     static bool EnumStorageAlias(System.TinyRow[] a, byte[] b) => (object)a != b;
 }
+
+public static class StaticReads
+{
+    static long stable = 0;
+    static int mutable;
+
+    [Prove]
+    static bool FrameworkRead() => System.Threading.Volatile.Read(ref stable) == 0;
+
+    public static void Update() => External::System.Threading.Volatile.Read(ref mutable);
+
+    [ProveFails("skipped: static field StaticReads::mutable, which a method may set")]
+    static bool ExternalReadCanWrite() => mutable == 0;
+
+    [ProveFails("skipped: an unrecognized implementation of System.Threading.Volatile::Read")]
+    static bool ExternalReadIsNotIntrinsic()
+    {
+        short value = 0;
+        return External::System.Threading.Volatile.Read(ref value) == 0;
+    }
+}

@@ -1,3 +1,51 @@
+ok   ConstantPredicateThrows (nint 16): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
+ok   ConstantPredicateThrows (nint 32): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
+ok   ConstantPredicateThrows (nint 64): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
+ok   ConstantPredicateStops (nint 16): proved
+ok   ConstantPredicateStops (nint 32): proved
+ok   ConstantPredicateStops (nint 64): proved
+ok   ConstantPredicateWrong (nint 16): fails, as it must: returns false at ConstantArrays::ConstantPredicateWrong
+ok   ConstantPredicateWrong (nint 32): fails, as it must: returns false at ConstantArrays::ConstantPredicateWrong
+ok   ConstantPredicateWrong (nint 64): fails, as it must: returns false at ConstantArrays::ConstantPredicateWrong
+ok   ConstantWordOrder (nint 16): proved
+ok   ConstantWordOrder (nint 32): proved
+ok   ConstantWordOrder (nint 64): proved
+ok   ConstantBytes (nint 16): proved
+ok   ConstantBytes (nint 32): proved
+ok   ConstantBytes (nint 64): proved
+ok   ConstantShorts (nint 16): proved
+ok   ConstantShorts (nint 32): proved
+ok   ConstantShorts (nint 64): proved
+ok   ConstantLongs (nint 16): proved
+ok   ConstantLongs (nint 32): proved
+ok   ConstantLongs (nint 64): proved
+ok   ConstantFloats (nint 16): proved
+ok   ConstantFloats (nint 32): proved
+ok   ConstantFloats (nint 64): proved
+ok   PartialInitializer (nint 16): proved
+ok   PartialInitializer (nint 32): proved
+ok   PartialInitializer (nint 64): proved
+ok   ConstantNotZero (nint 16): fails, as it must: returns false at ConstantArrays::ConstantNotZero
+ok   ConstantNotZero (nint 32): fails, as it must: returns false at ConstantArrays::ConstantNotZero
+ok   ConstantNotZero (nint 64): fails, as it must: returns false at ConstantArrays::ConstantNotZero
+ok   ConstantDoubles (nint 16): proved
+ok   ConstantDoubles (nint 32): proved
+ok   ConstantDoubles (nint 64): proved
+ok   ConstantFlags (nint 16): proved
+ok   ConstantFlags (nint 32): proved
+ok   ConstantFlags (nint 64): proved
+ok   ConstantChars (nint 16): proved
+ok   ConstantChars (nint 32): proved
+ok   ConstantChars (nint 64): proved
+ok   ConstantAllocation (nint 16): fails, as it must: allocates: new array at ConstantArrays::ConstantAllocation IL_0001
+ok   ConstantAllocation (nint 32): fails, as it must: allocates: new array at ConstantArrays::ConstantAllocation IL_0001
+ok   ConstantAllocation (nint 64): fails, as it must: allocates: new array at ConstantArrays::ConstantAllocation IL_0001
+ok   ConstantUpdate (nint 16): proved
+ok   ConstantUpdate (nint 32): proved
+ok   ConstantUpdate (nint 64): proved
+ok   ConstantEnum (nint 16): skipped, as it must: an array initializer for ConstantArrays/Item
+ok   ConstantEnum (nint 32): skipped, as it must: an array initializer for ConstantArrays/Item
+ok   ConstantEnum (nint 64): skipped, as it must: an array initializer for ConstantArrays/Item
 ok   ExtendAfterNarrowing (nint 16): proved
 ok   ExtendAfterNarrowing (nint 32): proved
 ok   ExtendAfterNarrowing (nint 64): proved

@@ -872,7 +872,7 @@ sealed partial class World
 
     // A dependency with the same simple name as a framework facade
     // may define its own System.UInt32, for example a byte-backed enum.
-    static bool FrameworkReference(string source, string token) => source switch
+    internal static bool FrameworkReference(string source, string token) => source switch
     {
         "System.Runtime" => token == "B03F5F7F11D50A3A",
         "netstandard" => token == "CC7B13FFCD2DDD51",
@@ -4431,18 +4431,26 @@ sealed partial class Proof(World world, int nativeWidth)
             return true;
         if (code != ILOpCode.Call || il.RemainingBytes < 4)
             return false;
-        var h = MetadataTokens.EntityHandle(il.ReadInt32());
+        return FrameworkVolatileRead(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+    }
+
+    // Check the reference itself, even when its assembly was not supplied.
+    // A local or third-party Read can store through the address it receives.
+    static bool FrameworkVolatileRead(Module m, EntityHandle h)
+    {
         if (h.Kind == HandleKind.MethodSpecification)
             h = m.R.GetMethodSpecification((MethodSpecificationHandle)h).Method;
-        (string type, string name) = h.Kind switch
-        {
-            HandleKind.MethodDefinition => (m.TypeName(m.R.GetMethodDefinition((MethodDefinitionHandle)h).GetDeclaringType()),
-                m.R.GetString(m.R.GetMethodDefinition((MethodDefinitionHandle)h).Name)),
-            HandleKind.MemberReference => (m.TypeName(m.R.GetMemberReference((MemberReferenceHandle)h).Parent),
-                m.R.GetString(m.R.GetMemberReference((MemberReferenceHandle)h).Name)),
-            _ => ("", ""),
-        };
-        return type == "System.Threading.Volatile" && name == "Read";
+        if (h.Kind != HandleKind.MemberReference) return false;
+        var member = m.R.GetMemberReference((MemberReferenceHandle)h);
+        if (member.Parent.Kind != HandleKind.TypeReference || !m.R.StringComparer.Equals(member.Name, "Read")
+            || m.TypeName(member.Parent) != "System.Threading.Volatile") return false;
+        var scope = m.R.GetTypeReference((TypeReferenceHandle)member.Parent).ResolutionScope;
+        if (scope.Kind != HandleKind.AssemblyReference) return false;
+        var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
+        string name = m.R.GetString(assembly.Name);
+        string token = Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []);
+        return assembly.Culture.IsNil && (name == "System.Threading" ? token == "B03F5F7F11D50A3A"
+            : World.FrameworkReference(name, token));
     }
 
     // The class C# makes for a lambda's captured variables (<>c__DisplayClass),
@@ -8617,8 +8625,10 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Newarr:
             {
                 if (Allocates(st, "new array", f, pc)) return;
-                int elemToken = r.ReadInt32();
-                Push(NewArray(st, Subst(m.TypeName(MetadataTokens.EntityHandle(elemToken)), f.TypeArgs), Pop(), method, pc));
+                var element = MetadataTokens.EntityHandle(r.ReadInt32());
+                Val array = NewArray(st, Subst(m.TypeName(element), f.TypeArgs), Pop(), method, pc);
+                InitializeArrayData(m, f, st, pc, element, array, ref r);
+                Push(array);
                 Next(); return;
             }
             case ILOpCode.Ldelem_i1: case ILOpCode.Ldelem_u1: case ILOpCode.Ldelem_i2: case ILOpCode.Ldelem_u2:
@@ -8962,7 +8972,8 @@ sealed partial class Proof(World world, int nativeWidth)
             }
             case ILOpCode.Call or ILOpCode.Callvirt:
             {
-                var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                var target = MetadataTokens.EntityHandle(r.ReadInt32());
+                var callee = world.Resolve(m, target);
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 if (code == ILOpCode.Callvirt && callee.Key == "System.Object::GetType()System.Type" && callee.HasThis
@@ -8971,6 +8982,15 @@ sealed partial class Proof(World world, int nativeWidth)
                     RequireFrameworkMember(callee);
                     if (!NotNull(Pop(), "calls GetType")) return;
                     Push(_s.FromCond(exactList));
+                    Next(); return;
+                }
+                if (callee.Key.StartsWith("System.Threading.Volatile::Read(", StringComparison.Ordinal))
+                {
+                    if (!FrameworkVolatileRead(m, target) || callee.HasThis
+                        || callee.Sig.ParameterTypes is not [var parameter] || !parameter.EndsWith('&'))
+                        throw new Unsupported("an unrecognized implementation of " + Short(callee.Key));
+                    RefV at = Pop().Ref ?? throw new Unsupported("Volatile.Read of something not a ref");
+                    Push(Load(st, at, SlotOf(callee.Sig.ReturnType == "!!0" ? methodArgs[0] : callee.Sig.ReturnType), f, pc));
                     Next(); return;
                 }
                 if (Special(callee, typeArgs, methodArgs, st, f, pc, out bool dies))
@@ -9774,12 +9794,6 @@ sealed partial class Proof(World world, int nativeWidth)
             if (Smt.NullOf(of).K != false)
                 throw new Unsupported("GetReference of a span of an array that may be null");
             stack.Add(new("ref", 0, null, Ref: new(span.Mem, span.Start)));
-            return true;
-        }
-        if (key.StartsWith("System.Threading.Volatile::Read(", StringComparison.Ordinal) && callee.Sig.ParameterTypes[0].EndsWith('&'))
-        {
-            RefV at = Pop().Ref ?? throw new Unsupported("Volatile.Read of something not a ref");
-            stack.Add(Load(st, at, SlotOf(callee.Sig.ReturnType == "!!0" ? methodArgs[0] : callee.Sig.ReturnType), f, pc));
             return true;
         }
         if (key.StartsWith("System.Runtime.CompilerServices.Unsafe::", StringComparison.Ordinal))

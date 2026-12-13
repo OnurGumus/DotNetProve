@@ -226,6 +226,29 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        dotnet fsi --exec "$root/tests/conversions/InitializerChecks.fsx" "$work"
+        for test in missing-flag wrong-length interface-storage invalid-packing \
+                    inline-storage byref-storage direct-writer alias-writer; do
+            spec=ConstantPredicateStops
+            case "$test" in
+                missing-flag) reason='invalid array initializer field' ;;
+                interface-storage|invalid-packing|inline-storage|byref-storage) reason='invalid array initializer storage type' ;;
+                direct-writer|alias-writer)
+                    spec=initializedIntegers
+                    reason='potentially writable array initializer data' ;;
+                wrong-length) reason='an array initializer with a different storage size' ;;
+            esac
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/$test.dll" --no-neighbours \
+                --only "$spec" --widths 16,32,64 --report text > "$work/initializer.txt" || code=$?
+            for width in 16 32 64; do
+                if [ "$code" -ne 1 ] || ! grep -Fq "FAIL $spec (nint $width): skipped: $reason" "$work/initializer.txt"; then
+                    cat "$work/initializer.txt"
+                    exit 1
+                fi
+            done
+        done
+        echo "ok   invalid array initializers"
         # The same console effects must be recognized when the resolver
         # can see the actual framework method bodies.
         console=$(dotnet --list-runtimes | sed -nE 's|^Microsoft\.NETCore\.App ([^ ]+) \[(.*)\]$|\2/\1/System.Console.dll|p' | tail -1)
