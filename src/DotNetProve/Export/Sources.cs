@@ -4,6 +4,15 @@ namespace ProofExport;
 
 static class Sources
 {
+    // Retained code may still need ContractFailedEventArgs, an attribute
+    // spelled [Pure], or a call such as Contract.ForAll.
+    static readonly HashSet<string> contractTypes = typeof(System.Diagnostics.Contracts.Contract).Assembly
+        .GetExportedTypes().Where(t => t.Namespace == "System.Diagnostics.Contracts")
+        .SelectMany(t => t.Name.EndsWith("Attribute", StringComparison.Ordinal)
+            ? new[] { t.Name, t.Name[..^9] } : new[] { t.Name }).ToHashSet(StringComparer.Ordinal);
+
+    public static bool ContractType(string identifier) => contractTypes.Contains(identifier);
+
     public static bool MightContainProof(string text) =>
         text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc")
         || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
@@ -50,23 +59,17 @@ static class Sources
             if (part.Risk.Length > 0) Stop(part, part.Risk);
             if (Spec(part) && baseline.Any(p => p.Kind == "member" && p.Owner == part.Owner))
                 Stop(part, "a proof attribute would remove a pre-existing member");
-            if (part.Kind == "contract" && !current.Any(p => p.Kind == "import"))
-                Stop(part, "cannot identify Contract without a System.Diagnostics.Contracts import");
             if (part.Kind is "proof" or "contract" or "invariant" && effects.Any(e => Contains(part, e)))
                 Stop(part, "proof argument may have side effects");
             edits.Add(part);
         }
-        if (edits.Count == 0) return text;
         if (current.FirstOrDefault(p => p.Kind == "conditional") is { } conditional)
             Stop(conditional, conditional.Risk);
+        if (edits.Count == 0) return text;
         foreach (var added in edits)
             if (existing.Any(old => old.Kind == added.Kind && (old.Owner == added.Owner ||
                     original[old.Start..old.End] == text[added.Start..added.End])))
                 Stop(added, "cannot distinguish a modified existing annotation from a new one");
-
-        // Keep an import required by non-proof code, e.g. [Pure].
-        if (Regex.IsMatch(text, @"\b(Pure|PureAttribute|ContractClass|ContractClassFor|ContractPublicPropertyName)\b"))
-            edits.RemoveAll(p => p.Kind == "import");
 
         // A new static class consisting entirely of removed specs is itself
         // proof-only, including when it was added to an existing source file.
@@ -78,14 +81,24 @@ static class Sources
             edits.RemoveAll(e => Contains(container, e));
             edits.Add(container);
         }
-        string cleaned = text;
-        int next = text.Length;
-        foreach (var part in edits.OrderByDescending(p => p.Start))
+        string Apply(bool keepImports)
         {
-            if (part.End > next) Stop(part, "overlapping proof edits");
-            cleaned = Remove(cleaned, part.Start, part.End, fsharp && part.Kind is "contract" or "proof");
-            next = part.Start;
+            string result = text;
+            int next = text.Length;
+            foreach (var part in edits.OrderByDescending(p => p.Start))
+            {
+                if (keepImports && part.Kind == "import") continue;
+                if (part.End > next) Stop(part, "overlapping proof edits");
+                result = Remove(result, part.Start, part.End, fsharp && part.Kind is "contract" or "proof");
+                next = part.Start;
+            }
+            return result;
         }
+        string cleaned = Apply(false);
+        if (edits.Any(p => p.Kind == "import") && (fsharp
+                ? Regex.Matches(cleaned, @"\b\w+\b").Any(m => ContractType(m.Value))
+                : CSharpSource.UsesContracts(cleaned)))
+            cleaned = Apply(true);
         var remaining = Scan(cleaned);
         if (original == null && edits.Any(p => Spec(p) || p.Kind is "helper" or "container") &&
             (fsharp ? !remaining.Any(p => p.Kind == "declaration") : CSharpSource.Empty(cleaned)))

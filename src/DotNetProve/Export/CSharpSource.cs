@@ -43,7 +43,7 @@ static class CSharpSource
             ("Contract.Result" or "Contract.OldValue" or "Contract.ForAll" or "Contract.Exists"
             or "System.Diagnostics.Contracts.Contract.Result" or "System.Diagnostics.Contracts.Contract.OldValue"
             or "System.Diagnostics.Contracts.Contract.ForAll" or "System.Diagnostics.Contracts.Contract.Exists"),
-        AssignmentExpressionSyntax or AwaitExpressionSyntax or ThrowExpressionSyntax
+        AssignmentExpressionSyntax or AwaitExpressionSyntax or ThrowExpressionSyntax or ThrowStatementSyntax
             or BaseObjectCreationExpressionSyntax or ConditionalAccessExpressionSyntax => true,
         ArgumentSyntax arg => arg.RefKindKeyword.Kind() is SyntaxKind.RefKeyword or SyntaxKind.OutKeyword,
         _ => n.Kind() is SyntaxKind.PostIncrementExpression or SyntaxKind.PostDecrementExpression
@@ -61,9 +61,15 @@ static class CSharpSource
             BaseTypeDeclarationSyntax t => t.Identifier.ValueText,
             UsingDirectiveSyntax u => u.Alias?.Name.Identifier.ValueText,
             ParameterSyntax p => p.Identifier.ValueText,
+            PropertyDeclarationSyntax p => p.Identifier.ValueText,
+            SingleVariableDesignationSyntax d => d.Identifier.ValueText,
+            ForEachStatementSyntax f => f.Identifier.ValueText,
+            CatchDeclarationSyntax c => c.Identifier.ValueText,
             VariableDeclaratorSyntax v => v.Identifier.ValueText,
             _ => null
         }).Where(s => s is "Contract" or "Prove").ToHashSet();
+        bool imported = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
+            .Any(u => u.Alias == null && u.Name?.ToString() == "System.Diagnostics.Contracts");
         void Add(SyntaxNode node, string kind, string risk = "") =>
             parts.Add(new(node.SpanStart, node.Span.End, kind, Owner(node), risk));
 
@@ -104,7 +110,7 @@ static class CSharpSource
                                     && Call(c) is "Contract.Invariant" or "System.Diagnostics.Contracts.Contract.Invariant")
                                 : method.ExpressionBody?.Expression is InvocationExpressionSyntax c
                                     && Call(c) is "Contract.Invariant" or "System.Diagnostics.Contracts.Contract.Invariant";
-                            if (!onlyInvariants || method.DescendantNodes().OfType<InvocationExpressionSyntax>()
+                            if (shadowed.Contains("Contract") || !onlyInvariants || method.DescendantNodes().OfType<InvocationExpressionSyntax>()
                                 .Any(invocation => invocation.ArgumentList.DescendantNodes().Any(PossibleEffect)))
                                 risk = "invariant method may have side effects";
                         }
@@ -137,8 +143,10 @@ static class CSharpSource
                         reason = "possibly executable runtime contract";
                     if (call.ArgumentList.DescendantNodes().Any(PossibleEffect))
                         reason = "proof argument may have side effects";
+                    if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
+                        reason = "cannot identify Contract without a System.Diagnostics.Contracts import";
                     if (shadowed.Contains(full.Split('.')[0])) reason = "the proof name is also declared in this file";
-                    Add((SyntaxNode)statement ?? call, full.StartsWith("Contract.", StringComparison.Ordinal)
+                    Add((SyntaxNode)statement ?? call, name.StartsWith("Contract.", StringComparison.Ordinal)
                         ? "contract" : "proof", reason);
                     break;
             }
@@ -148,6 +156,10 @@ static class CSharpSource
                 parts.Add(new(disabled.SpanStart, disabled.Span.End, "disabled", "", "proof in conditional code"));
         return parts.ToArray();
     }
+
+    public static bool UsesContracts(string text) =>
+        CSharpSyntaxTree.ParseText(text).GetRoot().DescendantTokens()
+            .Any(t => t.IsKind(SyntaxKind.IdentifierToken) && Sources.ContractType(t.ValueText));
 
     // An added file containing just a spec container has no declarations left to ship.
     public static bool Empty(string cleaned)

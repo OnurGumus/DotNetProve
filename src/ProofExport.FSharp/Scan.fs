@@ -1,6 +1,7 @@
 namespace ProofExport
 
 open System
+open System.Collections.Generic
 open System.IO
 open System.Text.RegularExpressions
 open FSharp.Compiler.CodeAnalysis
@@ -67,6 +68,26 @@ module FSharpSource =
         | ParsedInput.ImplFile input when not input.Trivia.ConditionalDirectives.IsEmpty ->
             parts.Add(Part(0, text.Length, "conditional", "", "conditional F# source"))
         | _ -> ()
+        // Declarations can follow their uses. Collect possible shadowing
+        // names before deciding if a short call can be removed.
+        let shadowed = HashSet<string>(StringComparer.Ordinal)
+        let mutable imported = false
+        let declare (id: Ident) =
+            if id.idText = "Contract" || id.idText = "Prove" then
+                shadowed.Add(id.idText) |> ignore
+        ParsedInput.fold (fun () _ node ->
+            match node with
+            | SyntaxNode.SynModule (SynModuleDecl.Open(SynOpenDeclTarget.ModuleOrNamespace(id, _), _))
+                when name id = "System.Diagnostics.Contracts" -> imported <- true
+            | SyntaxNode.SynModuleOrNamespace (SynModuleOrNamespace(longId = ids))
+            | SyntaxNode.SynModule (SynModuleDecl.NestedModule(moduleInfo = SynComponentInfo(longId = ids)))
+            | SyntaxNode.SynTypeDefn (SynTypeDefn(typeInfo = SynComponentInfo(longId = ids))) ->
+                List.iter declare ids
+            | SyntaxNode.SynModule (SynModuleDecl.ModuleAbbrev(id, _, _))
+            | SyntaxNode.SynPat (SynPat.Named(ident = SynIdent(id, _))) -> declare id
+            | SyntaxNode.SynPat (SynPat.LongIdent(longDotId = id)) -> List.iter declare id.LongIdent
+            | _ -> ()) () parsed.ParseTree
+
         let attributes (lists: SynAttributes) owner =
             for list in lists do
                 let marks =
@@ -112,6 +133,7 @@ module FSharpSource =
                     let risk =
                         match pat, path with
                         | _ when bindingName b = "new" -> "proof attribute on a constructor"
+                        | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
                              List.contains a ["NoAlloc"; "NoAllocAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
@@ -131,16 +153,28 @@ module FSharpSource =
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
                 | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
                 | "Prove.Modifies" | "Prove.EnsuresPermutation" ->
+                    // A single 'do Contract.Requires(...)' owns the entire do
+                    // binding. In a sequence only remove the call itself.
+                    let initializer =
+                        match path with
+                        | SyntaxNode.SynBinding (SynBinding(kind = SynBindingKind.Do; expr = body; attributes = []) as b)
+                          :: SyntaxNode.SynMemberDefn (SynMemberDefn.LetBindings _) :: _ when body.Range = r ->
+                            Some b.RangeOfBindingWithRhs
+                        | _ -> None
                     let risk =
                         match path with
+                        | _ when shadowed.Contains(full.Split('.')[0]) -> "the proof name is also declared in this file"
+                        | _ when not imported && full.StartsWith("Contract.", StringComparison.Ordinal) ->
+                            "cannot identify Contract without a System.Diagnostics.Contracts import"
                         | _ when short = "Contract.Assert" || short = "Contract.Assume" -> "possibly executable runtime contract"
                         | _ when short = "Contract.Requires" && (match fn with SynExpr.TypeApp _ -> true | _ -> false) ->
                             "possibly executable runtime contract"
                         | SyntaxNode.SynExpr (SynExpr.Sequential(isTrueSeq = true; expr1 = first)) :: _
                             when first.Range = r -> ""
+                        | _ when initializer.IsSome -> ""
                         | _ -> "proof call is not a standalone statement before another expression"
-                    let kind = if full.StartsWith("Contract.") then "contract" else "proof"
-                    add r kind owner risk
+                    let kind = if short.StartsWith("Contract.", StringComparison.Ordinal) then "contract" else "proof"
+                    add (defaultArg initializer r) kind owner risk
                 | _ when not (knownFunction short) ->
                     match fn with
                     | SynExpr.App(_, true, _, _, _) -> () // second half of an infix operator

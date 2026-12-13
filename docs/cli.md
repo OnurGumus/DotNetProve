@@ -94,7 +94,9 @@ helpers, conditional code and project-specific configuration can require manual 
 Comments, string literals, editor settings and tool manifests may still mention the prover.
 The exporter warns about common remaining references. It stops on ambiguous changes such
 as modifying an existing contract, marking an existing method as a spec, or calling an
-unknown function inside a proof argument. It cannot establish that every property getter
+unknown function inside a proof argument. It also stops if an F# file with proof references
+uses conditional compilation, since inactive branches may contain application code.
+It cannot establish that every property getter
 or overloaded operator is pure. Keep runtime validation and ordinary regression tests in
 the code you share.
 

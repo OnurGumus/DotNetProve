@@ -221,4 +221,109 @@ FS
 record "Conditional code alongside a proof"
 reject --no-verify
 grep -q 'conditional F# source' "$work/error.log"
+
+# Regression cases for distinguishing application code from proof annotations.
+# Squash each preview to inspect just the latest fixture.
+mkdir "$work/receivers"
+cd "$work/receivers"
+git init -q -b main
+git config user.name "Export test"
+git config user.email "test@example.invalid"
+cat > Example.cs <<'CS'
+using System.Diagnostics.Contracts;
+class C { int M(int n) { Contract.Requires(n > 0); return n; } }
+CS
+cat > Example.fs <<'FS'
+module Example
+open System.Diagnostics.Contracts
+let f n =
+    Contract.Requires(n > 0)
+    n
+FS
+record "Baseline"
+git switch -qc feature
+expect_rejection() {
+    git add Example.cs Example.fs
+    git commit -qm "$1"
+    reject --no-verify --squash
+    grep -q "$1" "$work/error.log" || { cat "$work/error.log"; exit 1; }
+}
+sed 's/Contract.Requires(n > 0)/System.Diagnostics.Contracts.Contract.Requires(n > 1)/' Example.cs > temp && mv temp Example.cs
+expect_rejection "modified existing annotation"
+git show main:Example.cs > Example.cs
+sed 's/Contract.Requires(n > 0)/System.Diagnostics.Contracts.Contract.Requires(n > 1)/' Example.fs > temp && mv temp Example.fs
+expect_rejection "modified existing annotation"
+git show main:Example.fs > Example.fs
+cat >> Example.cs <<'CS'
+class Client {
+    Validator Prove => new Validator();
+    void Validate() { Prove.Assume(true); }
+}
+CS
+expect_rejection "also declared"
+git show main:Example.cs > Example.cs
+cat >> Example.fs <<'FS'
+module Prove =
+    let mutable calls = 0
+    let Assume (_: bool) = calls <- calls + 1
+let validate () =
+    Prove.Assume true
+    Prove.calls
+FS
+expect_rejection "also declared"
+git show main:Example.fs > Example.fs
+cat >> Example.cs <<'CS'
+class Probe {
+    void Validate(System.Exception error) {
+        Contract.Requires(Contract.ForAll(0, 1, i => { throw error; }));
+    }
+}
+CS
+expect_rejection "side effects"
+git show main:Example.cs > Example.cs
+cat > Example.fs <<'FS'
+module Example
+#if PROOFS
+[<Prove>]
+let check n = n = n
+#endif
+let f n = n
+FS
+expect_rejection "conditional F# source"
+git show main:Example.fs > Example.fs
+cat > Retained.cs <<'CS'
+using System.Diagnostics.Contracts;
+class Handler {
+    bool Check(ContractFailedEventArgs e) {
+        Contract.Requires(e != null);
+        return Contract.ForAll(0, 5, i => i < 5);
+    }
+}
+CS
+cat > Retained.fs <<'FS'
+module Retained
+open System.Diagnostics.Contracts
+type Account(limit: int) =
+    do Contract.Requires(limit >= 0)
+    do
+        Contract.Requires(limit < 100)
+        printfn "Keep this"
+    member _.Limit = limit
+let handle (e: ContractFailedEventArgs) = e.Message
+FS
+cat > Qualified.cs <<'CS'
+class Qualified { int F(int i) { System.Diagnostics.Contracts.Contract.Requires(i > 0); return i; } }
+CS
+cat > Qualified.fs <<'FS'
+module Qualified
+let f n =
+    System.Diagnostics.Contracts.Contract.Requires(n > 0)
+    n
+FS
+record "Preserve application references"
+export_branch --branch retained --squash --no-verify
+git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
+git show retained:Retained.fs | grep -q '^open System.Diagnostics.Contracts'
+git show retained:Retained.fs | grep -q 'printfn "Keep this"'
+if git grep -q 'Requires' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
 echo 'ok   export'
