@@ -163,6 +163,27 @@ ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a prov
 ok   KnownInvoice (nint 64): proved
 ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
 ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
+ok   ValidInvoice (nint 64): proved
+ok   HasInvalidLine (nint 64): proved
+ok   PaymentBalance (nint 64): proved
+ok   BusinessInvoiceTotal (nint 64): proved
+ok   CreditTotal (nint 64): proved
+ok   EntryCopy (nint 64): proved
+ok   MissingLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::MissingLine IL_0008
+ok   BadInvoice (nint 64): fails, as it must: returns false at BusinessArrays::BadInvoice
+ok   PaidCharges (nint 64): proved
+ok   RowReplacement (nint 64): proved
+ok   SharedOrder (nint 64): proved
+ok   MutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   InputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   SharedInputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array (when second is first)
+ok   EqualFieldsAreNotIdentity (nint 64): skipped, as it must: comparing array elements by object identity
+ok   MutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::EmptyBatch IL_0007
+ok   ReadQuantity (nint 64): proved
+ok   NullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::ReadQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::NullRowArgument IL_0008
+ok   CheckedRowArgument (nint 64): proved (with the contracts of BusinessArrays::ReadQuantity)
+ok   RowPresenceByte (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -231,6 +252,23 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   ListPayments (nint 64): proved
+ok   ListCredits (nint 64): proved
+ok   ListLimit (nint 64): proved
+ok   ListOrder (nint 64): proved
+ok   ListCount (nint 64): proved
+ok   ListEmptySeed (nint 64): proved
+ok   ListValidated (nint 64): proved
+ok   ListOverdraft (nint 64): fails, as it must: returns false at ListFolds::ListOverdraft
+ok   ListOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ListFolds/<>c::<ListOverflow>b__8_0 IL_0002
+ok   ListMissingSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate on null at ListFolds::ListMissingSource IL_0021
+ok   ListNullFolder (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at ListFolds::ListNullFolder IL_0007
+ok   ListChangesDuringFold (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   ListFoldSharedStorage (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   UncheckedListCount (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
+ok   UncheckedListPredicate (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
+ok   GuardedListCount (nint 64): proved
+ok   DerivedListCount (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
 ok   LedgerDeposit (nint 64): proved
 ok   LedgerLast (nint 64): proved
 ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
@@ -565,6 +603,21 @@ ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor o
 ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
 ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
 ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
+ok   OnlyPaidShips (nint 64): proved
+ok   CancelledStaysCancelled (nint 64): proved
+ok   CannotShipWithoutPayment (nint 64): proved
+ok   TerminalState (nint 64): proved
+ok   ShipmentRequiresPayment (nint 64): proved
+ok   ForgotPayment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::ForgotPayment
+ok   PaidThenShip (nint 64): proved
+ok   RefundThenShip (nint 64): proved
+ok   PaymentAlwaysShips (nint 64): fails, as it must: returns false at OrderStates::PaymentAlwaysShips
+ok   CannotReachShipment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::CannotReachShipment
+ok   UnnamedResult (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::UnnamedResult
+ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::UnnamedSeed
+ok   SparseStates (nint 64): proved
+ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   InlineCommands (nint 64): proved
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -586,6 +639,19 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   SettleList (nint 64): proved
+ok   CountArray (nint 64): proved
+ok   EmptySummary (nint 64): proved
+ok   CountApprovals (nint 64): proved
+ok   CreditSummary (nint 64): proved
+ok   ReceiptTotal (nint 64): proved
+ok   DoubleCount (nint 64): fails, as it must: returns false at RecordFolds::DoubleCount
+ok   MissesZeros (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::MissesZeros
+ok   CounterOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at RecordFolds/<>c::<CounterOverflow>b__13_0 IL_0007
+ok   ChangedSeed (nint 64): skipped, as it must: a write to an object used as a fold accumulator
+ok   ConstructorAssumption (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   CountWith (nint 64): proved
+ok   NonzeroStart (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::NonzeroStart
 ok   Point (nint 64): proved
 ok   Copy (nint 64): proved
 ok   IIntervalSource.Next (nint 64): proved

@@ -114,17 +114,17 @@ sealed partial class Proof
         return true;
     }
 
+    bool ObjectCtor(Callee c)
+    {
+        if (c.Key != "System.Object::.ctor()Void") return false;
+        RequireFrameworkMember(c);
+        return true;
+    }
+
     // Object itself or a local class like Val whose constructor only
     // copies arguments into this and calls the framework Object constructor.
     bool PlainSentinelCtor(Module m, Callee callee)
     {
-        bool ObjectCtor(Callee c)
-        {
-            if (c.Key != "System.Object::.ctor()Void") return false;
-            RequireFrameworkMember(c);
-            return true;
-        }
-
         if (ObjectCtor(callee)) return true;
         if (callee.Def is not { } ctor || ctor.M != m || callee.LocalOwner != m
             || callee.TypeArgs.Length != 0 || !IsCtor(ctor))
@@ -136,10 +136,21 @@ sealed partial class Proof
             || InvariantOf(m.TypeName(owner)) != null
             || td.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
             return false;
+        return CopiesArguments(ctor, callee.Sig.ParameterTypes.Length, valueType: false);
+    }
+
+    // Used for both static sentinels and read-only fold steps. A struct
+    // writes its own fields without invoking the Object constructor.
+    bool CopiesArguments(MethodRef ctor, int parameters, bool valueType)
+    {
+        var m = ctor.M;
+        var md = m.R.GetMethodDefinition(ctor.H);
+        var owner = md.GetDeclaringType();
+        if (md.RelativeVirtualAddress == 0) return false;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length != 0) return false;
         var il = body.GetILReader();
-        bool calledBase = false;
+        bool calledBase = valueType;
         while (il.RemainingBytes > 0)
         {
             var op = (ILOpCode)il.ReadByte();
@@ -160,7 +171,7 @@ sealed partial class Proof
                 ILOpCode.Ldarg_s => il.ReadByte(),
                 _ => 0,
             };
-            if (arg == 0 || arg > callee.Sig.ParameterTypes.Length || il.ReadByte() != (int)ILOpCode.Stfld)
+            if (arg == 0 || arg > parameters || il.ReadByte() != (int)ILOpCode.Stfld)
                 return false;
             var token = MetadataTokens.EntityHandle(il.ReadInt32());
             if (token.Kind != HandleKind.FieldDefinition) return false;

@@ -46,11 +46,12 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
-Numeric arrays support [element predicates](proofs.md#array-predicates),
+Numeric arrays and [arrays of records](proofs.md#invoice-lines-as-records) support [element predicates](proofs.md#array-predicates),
 [integer and decimal sums](proofs.md#invoice-totals) and
 [seeded folds](proofs.md#folds-over-arrays) in C# and F#. Decimal sums
-require a proven length of at most eight. Folds can prove inductive
-bounds on a scalar accumulator for arrays of any length.
+require a proven length of at most eight. For arrays of any length, folds
+can prove bounds on numeric accumulators and [state transitions](proofs.md#order-state-machines)
+over enum commands.
 
 Object invariants can use an array's length. Reading its elements in an invariant is unsupported
 because another reference can change them without calling a method on the owner.
@@ -65,7 +66,17 @@ because another reference can change them without calling a method on the owner.
   and reads an array field is skipped unless it is marked `[SeparateInputs]`.
 - If the prover replays a constructor to learn a `readonly` field and the constructor reads an
   array field, the prover leaves the value unconstrained. This can produce false failures.
-- Arrays of strings, objects or structs aren't modelled.
+- One-dimensional arrays can contain flat structs or sealed classes derived directly
+  from `object`, including C# and F# records. Use scalar fields such as integers,
+  enums, booleans or decimals. Reference elements can be null, including in a
+  freshly allocated array. The prover supports field reads and simple getters.
+- You can replace an array slot and copy struct values. Reference elements are
+  represented by their field values and a null flag. The prover skips identity
+  comparisons, writes that could change a stored object's fields through an alias,
+  and calls or loops that could invalidate these values.
+- Arrays of strings, nested records, classes with object invariants and record
+  arrays held in fields are unsupported. Record arrays have a logical layout.
+  Raw byte access, span views and replay of record array inputs are unsupported.
 
 Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
 `Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and
@@ -84,6 +95,13 @@ type. Each throw .NET has (a range past the end, a destination too short, null) 
 
 ## Lists
 
+Seeded folds over arrays and lists can carry a [record accumulator](proofs.md#record-accumulators).
+The prover checks field bounds and whether two initially zero counters of the
+same width add up to the number of items processed. An accumulator can also
+be a CLR enum or contain one. For [order state machines](proofs.md#order-state-machines),
+the prover can relate an enum state to a Boolean field tracking a past event.
+Unnamed enum values remain possible unless the proof rules them out.
+
 For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
 empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
 `RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
@@ -91,6 +109,11 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
+- [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral or enum
+  elements and a read-only folder. For `Aggregate`, `All` and `Any`, use a list
+  constructed locally or establish its exact type with a runtime check such as
+  `xs != null && xs.GetType() == typeof(List<int>)`. A subclass can change
+  the enumeration, so unguarded calls on list parameters are skipped.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the
   prover may miss a match or report a later one.
@@ -137,9 +160,12 @@ let filteredPositive (xs: int list) =
   first decisive element. Filters visit every element. For optimized F# loops,
   the prover recognizes simple comparisons on the head followed by a step to
   the tail with the other arguments unchanged.
-- A filtered list can feed another filter or a predicate. Its length and
-  indexing are unsupported. Nested collection predicates and replay of non-null
-  functional inputs are outside this model.
+- [List.fold](proofs.md#folds-over-lists) accepts a read-only folder and an
+  explicit seed. Use a lambda directly. The prover skips some compiler-generated
+  adapters, including a null function stored in a local by SDK 11.
+  A filtered list can feed a fold, another filter or a predicate.
+  Its length and indexing are unsupported. Nested collection predicates and
+  replay of non-null functional inputs are outside this model.
 - [List induction](proofs.md#f-list-induction) supports recursive contracts,
   including list-valued results. A single list can supply the termination measure.
 

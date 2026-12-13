@@ -95,6 +95,12 @@ sealed partial class Proof
         _ => null
     };
 
+    // F# emits Convert.ToDecimal for the same conversion for which
+    // C# emits Decimal.op_Implicit. Limit it to integral overloads.
+    static bool ConvertsIntegerToDecimal(Callee c) => !c.HasThis && c.Sig.ReturnType == "System.Decimal"
+        && c.Sig.ParameterTypes is ["Byte" or "SByte" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"]
+        && Short(c.Key) == "System.Convert::ToDecimal";
+
     Val IntegerDecimal(Val v, string type)
     {
         if (type is not ("Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"))

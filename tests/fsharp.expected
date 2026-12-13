@@ -203,6 +203,58 @@ ok   unboundedAmounts (nint 64): skipped, as it must: integer sum bounds inconcl
 ok   unboundedDecimal (nint 64): skipped, as it must: decimal sum without a proven length of at most 8
 ok   knownInvoice (nint 64): proved
 ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::assumesFixedPrice
+ok   validInvoice (nint 64): proved
+ok   hasInvalidLine (nint 64): proved
+ok   paymentBalance (nint 64): proved
+ok   businessInvoiceTotal (nint 64): proved
+ok   creditTotal (nint 64): proved
+ok   entryCopy (nint 64): proved
+ok   missingLine (nint 64): fails, as it must: uses a field of null at BusinessArrays::missingLine IL_000e
+ok   badInvoice (nint 64): fails, as it must: returns false at BusinessArrays::badInvoice
+ok   paidCharges (nint 64): proved
+ok   rowReplacement (nint 64): proved
+ok   mutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   mutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   emptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::emptyBatch IL_0009
+ok   readQuantity (nint 64): proved
+ok   nullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::readQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::nullRowArgument IL_000e
+ok   checkedRowArgument (nint 64): proved (with the contracts of BusinessArrays::readQuantity)
+ok   onlyPaidShips (nint 64): proved
+ok   cancelledStaysCancelled (nint 64): proved
+ok   cannotShipWithoutPayment (nint 64): proved
+ok   terminalState (nint 64): proved
+ok   shipmentRequiresPayment (nint 64): proved
+ok   forgotPayment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::forgotPayment
+ok   paidThenShip (nint 64): proved
+ok   refundThenShip (nint 64): proved
+ok   paymentAlwaysShips (nint 64): fails, as it must: returns false at OrderStates::paymentAlwaysShips
+ok   cannotReachShipment (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::cannotReachShipment
+ok   unnamedResult (nint 64): skipped, as it must: fold invariant inconclusive: returns false at OrderStates::unnamedResult
+ok   unnamedSeed (nint 64): fails, as it must: returns false at OrderStates::unnamedSeed
+ok   sparseStates (nint 64): proved
+ok   cannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   inlineCommands (nint 64): proved
+ok   settleList (nint 64): proved
+ok   countArray (nint 64): proved
+ok   emptySummary (nint 64): proved
+ok   countApprovals (nint 64): proved
+ok   creditSummary (nint 64): proved
+ok   receiptTotal (nint 64): proved
+ok   doubleCount (nint 64): fails, as it must: returns false at RecordFolds::doubleCount
+ok   missesZeros (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::missesZeros
+ok   nonzeroStart (nint 64): skipped, as it must: fold invariant inconclusive: returns false at RecordFolds::nonzeroStart
+ok   listPayments (nint 64): proved
+ok   listCredits (nint 64): proved
+ok   listLimit (nint 64): proved
+ok   listOrder (nint 64): proved
+ok   listCount (nint 64): proved
+ok   listEmptySeed (nint 64): proved
+ok   listValidated (nint 64): proved
+ok   filteredCredits (nint 64): proved
+ok   filteredRates (nint 64): proved
+ok   reversedDigits (nint 64): proved
+ok   listOverdraft (nint 64): fails, as it must: returns false at ListFolds::listOverdraft
+ok   listFirstStep (nint 64): skipped, as it must: fold invariant inconclusive: returns false at ListFolds::listFirstStep
 ok   paymentsNeverOverdraw (nint 64): proved
 ok   withdrawals (nint 64): proved
 ok   countPaid (nint 64): proved

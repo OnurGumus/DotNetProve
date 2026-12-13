@@ -12,6 +12,7 @@ sealed partial class Proof
 
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
     {
+        public int[] SwitchTargets { get; init; }
         public int Argument => Code switch
         {
             >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3 => Code - ILOpCode.Ldarg_0,
@@ -48,7 +49,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    List<Instruction> Instructions(Frame f, bool annotated, bool scanOnly = false)
+    List<Instruction> Instructions(Frame f, bool annotated, bool forwardSwitches = false, bool scanOnly = false)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -58,14 +59,27 @@ sealed partial class Proof
             int at = il.Offset, op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
-            // A capture scan needs every instruction, but no control-flow
-            // edges. A loop or tail-call analysis still needs all targets.
-            if (code == ILOpCode.Switch && scanOnly)
+            if (code == ILOpCode.Switch && (scanOnly || forwardSwitches))
             {
                 uint count = il.RemainingBytes >= 4 ? il.ReadUInt32() : uint.MaxValue;
                 if (count > il.RemainingBytes / 4)
                     throw new Unsupported($"a truncated switch at IL_{at:x4}");
-                il.Offset += (int)count * 4;
+                // A capture scan needs every instruction but no edges.
+                // A fold needs all targets and can only jump forward.
+                int end = il.Offset + 4 * (int)count;
+                if (scanOnly)
+                {
+                    il.Offset = end;
+                    continue;
+                }
+                var targets = new int[count];
+                for (int k = 0; k < count; k++)
+                {
+                    int delta = il.ReadInt32();
+                    if (delta < 0 || delta >= il.Length - end) return null;
+                    targets[k] = end + delta;
+                }
+                ins.Add(new(at, end, code, (int)count, null, -1) { SwitchTargets = targets });
                 continue;
             }
             if (code == ILOpCode.Switch)
