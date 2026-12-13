@@ -153,6 +153,14 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
             exit 1
         fi
         echo "ok   16-bit array payload"
+        narrow=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Combined16BitPayload \
+            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Combined16BitPayload (nint 16): keeps arrays live beyond the target address space" "$work/narrow.txt"; then
+            cat "$work/narrow.txt"
+            exit 1
+        fi
+        echo "ok   16-bit simultaneous payloads"
         for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
@@ -168,7 +176,7 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
                 exit 1
             fi
         done
-        for spec in EmptyNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
@@ -208,6 +216,36 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
         grep -Fq "ok   foldAtSignedLimit (nint 16): proved" "$work/loop-length.txt" \
             || { cat "$work/loop-length.txt"; exit 1; }
         echo "ok   F# array loop lengths"
+        # Reads in the loop must survive the summary, including reads at
+        # different indices. Empty and short-circuited paths count nothing.
+        for spec in scanLiveRead scanDifferentIndices sumLiveRead; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Fq "FAIL $spec (nint 32): keeps arrays live beyond the target address space" "$work/live-loop.txt"; then
+                cat "$work/live-loop.txt"
+                exit 1
+            fi
+        done
+        # Over eight items the reduction is an approximation. A possible
+        # overlap must prevent a proof, without claiming a concrete failure.
+        for spec in foldLiveIterations sumLiveIterations sumLiveProjection; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Eq "^FAIL $spec \(nint 32\): skipped: (fold invariant|integer sum bounds) inconclusive: keeps arrays live beyond the target address space" "$work/live-loop.txt"; then
+                cat "$work/live-loop.txt"
+                exit 1
+            fi
+        done
+        for spec in scanEmpty scanStoppedBeforeRead sumUnusedBranch foldExclusiveBuffers; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 32): proved" "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
+        done
+        echo "ok   F# array loop storage"
     fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"

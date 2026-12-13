@@ -82,3 +82,25 @@ let foldLongBytes () =
 let foldAtSignedLimit () =
     let data = Array.zeroCreate<byte> 32767
     Array.fold (fun acc (x: byte) -> acc + int x) 0 data = 0
+
+[<Prove>]
+let foldLiveIterations () =
+    let items = Array.zeroCreate<int> 9
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let mutable acc = 0
+    for i in items do
+        acc <- if acc = 0 then 1 + int a.[i] else 1 + int b.[i]
+    acc + int c.[0]
+
+[<Prove>]
+let foldExclusiveBuffers (first: bool) =
+    let items = Array.zeroCreate<int> 9
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let mutable acc = 0
+    for i in items do
+        acc <- acc + (if first then int a.[i] else int b.[i])
+    acc + int c.[0]

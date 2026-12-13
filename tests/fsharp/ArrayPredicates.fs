@@ -54,3 +54,36 @@ let ignoreLastLine () =
 let scanLongBytes () =
     let data = Array.zeroCreate<byte> 50000
     Array.exists (fun (x: byte) -> x = 0uy) data
+
+[<Prove>]
+let scanLiveRead () =
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let found = Array.exists (fun i -> a.[i] = 0uy) [| 0 |]
+    found && b.[0] = c.[0]
+
+[<Prove>]
+let scanStoppedBeforeRead () =
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let found = Array.exists (fun i -> i = 0 || a.[0] = 0uy) [| 0; 1 |]
+    found && b.[0] = c.[0]
+
+[<Prove>]
+let scanEmpty () =
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let found = Array.exists (fun i -> a.[i] = 0uy) (Array.zeroCreate<int> 0)
+    not found && b.[0] = c.[0]
+
+[<Prove>]
+let scanDifferentIndices () =
+    let indices = [| 0; 1 |]
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let found = Array.exists (fun i -> if i = 0 then a.[0] <> 0uy else b.[0] = 0uy) indices
+    found && c.[0] = 0uy

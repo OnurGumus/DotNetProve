@@ -30,10 +30,10 @@ sealed partial class Proof
             items = source.List ?? throw new Unsupported("fold on an unknown F# list");
         else if (WholeArray(source) is int region && _regions[region].ArrayOf == ArrayElem(input))
         {
-            CheckLengthRead(st, source.Span.Length, f, pc);
+            Val length = ReadArrayLength(st, source, f, pc);
             if (st.Path.K == false) return dies = true;
             Slot elem = SlotOf(input);
-            items = new(source.Span.Length, i =>
+            items = new(length, i =>
             {
                 Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
                 return ReadArrayItem(st.Mem, new(region, offset), elem);
@@ -193,7 +193,7 @@ sealed partial class Proof
         _s.ArrayIndices.Add(i.Smt);
         Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
         int before = _obligations.Count;
-        Val next = step(acc, i, range);
+        Val next = CollectReads(st, () => step(acc, i, range), out var reads);
         Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
         Cond Invariant(Val x, Val k) => facts.Aggregate(Cond.True, (p, fact) => _s.And(p, fact(x, k)));
 
@@ -217,6 +217,13 @@ sealed partial class Proof
         // is ignored. Only the proven invariant may restrict these checks.
         for (int k = before; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(premise, _obligations[k].Path) };
+        UseReductionArrays(st, reads, _ =>
+        {
+            Val k = FoldValue(ScalarSlot("Int32")), value = ArbitraryAccumulator(slot);
+            _s.ArrayIndices.Add(k.Smt);
+            Cond present = _s.And(st.Path, _s.Compare("bvult", k, n));
+            return step(value, k, _s.And(present, Invariant(value, k)));
+        });
         Val final = ArbitraryAccumulator(slot);
         st.Path = _s.And(st.Path, Invariant(final, n));
         return _s.Ite(_s.NonZero(n), final, seed);

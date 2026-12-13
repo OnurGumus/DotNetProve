@@ -56,19 +56,39 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
-A fresh array must fit the runtime element-count limit. On 32-bit .NET the
+A fresh array must fit the prover's `Array.MaxLength` limit. On 32-bit .NET the
 prover also checks that the payload leaves at least 12 bytes for the object
 header, method table pointer and length. This check applies to array creation,
 span copies and the minimum backing storage for a list. Input lists and vectors use
 the same limits where their storage size is known. Spans over native memory can have more
 elements than a managed array.
 
-These checks assume sufficient heap space for each otherwise representable
-allocation. They do not track the sum of live allocations, allocator limits,
-alignment, spare list capacity or the temporary storage needed for growth.
-For ZeroCore inputs the count is a nonnegative Int32 and the 32-bit size check
-uses only the payload. The 16-bit mode also checks the payload alone. It requires
-array length reads to fit a signed 16-bit integer to avoid sign extension.
+On 16- and 32-bit targets the prover also checks for overlapping lifetimes of
+fresh arrays in a single method invocation. For example, if a method allocates
+three 1.5 GiB arrays and then reads all three, the 32-bit check fails. An older
+array read after a new allocation must have survived that allocation. A second
+reference to the same array adds no storage. A span copy can require the source
+and destination at once. In an inlined F# array scan, the prover counts a
+predicate's reads only when the scan reaches them. Different iterations of
+a sum or fold can read different arrays. For reductions longer than eight
+items the prover uses bounds or an invariant. If those allow an overlap
+that exceeds the address space, the proof can be inconclusive.
+
+This is a lower bound on simultaneous storage. After branches meet, the
+prover keeps allocations common to both paths and remembers which path
+used each array. Only a successful, nonempty span copy accesses both
+buffers. A span's stored length can be read without its array. The check can miss
+arrays retained through other calls, fields or inputs. Proofs still assume
+sufficient heap space, including alignment and other allocator overhead.
+
+ZeroCore inputs may have any nonnegative Int32 count that fits the modeled
+payload limit. The 32-bit ZeroCore and 16-bit checks count payload bytes alone.
+The prover cannot infer a target allocator's count limit from ZeroCore metadata.
+It conservatively checks fresh allocations against the host `Array.MaxLength`.
+Copying a ZeroCore `byte[]` can therefore report a possible failure on both
+32- and 64-bit targets. If callers guarantee that bound, state it as a
+precondition. The 16-bit mode also requires reads of managed array lengths
+to fit a signed 16-bit integer to avoid sign extension.
 
 Reference arrays use the native pointer size even when the prover represents
 each element by its fields. On 16- and 32-bit targets, the prover skips new nonempty
@@ -138,6 +158,12 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
+- On 32-bit .NET an input list may be full. The prover checks whether its
+  current buffer and the new buffer can coexist during growth. For a full
+  nonempty list, .NET doubles capacity up to `Array.MaxLength`. For example,
+  a list of 402,653,184 integers can need 1.5 GiB plus 3 GiB while copying.
+  The model does not track spare capacity, so it can warn when a particular
+  list already has room. Locally created lists retain the minimum-size check.
 - [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral or enum
   elements and a read-only folder. For `Aggregate`, `All` and `Any`, use a list
   constructed locally or establish its exact type with a runtime check such as

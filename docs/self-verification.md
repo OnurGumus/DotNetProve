@@ -125,6 +125,10 @@ or missed one byte of overlap all broke their contracts.
 the arrays. They cover element count limits, widening a copy, string references
 and the 32-bit address limit. The suite repeats the enum checks without the
 referenced assembly and checks a 65,536-byte payload in 16-bit mode.
+[Live storage tests](../tests/array-limits/LiveStorage.cs) cover simultaneous
+arrays, aliasing, intervening allocations and the 32-bit list growth threshold.
+[ZeroCore tests](../tests/zero/ArrayLimits.cs) distinguish input bounds from
+the conservative limit on fresh allocations.
 The arithmetic proofs cover the concrete helpers.
 The symbolic expressions, allocation model and callers still need separate review.
 
@@ -198,8 +202,8 @@ and reversed the choice between sign and zero extension.
 | [#93](https://github.com/OnurGumus/DotNetProve/issues/93) | An async callback could schedule another state machine that writes through a capture | Restrict the scheduling exception to the current generated state machine. |
 | [#94](https://github.com/OnurGumus/DotNetProve/issues/94) | A near-limit array could leave no room for its header | Reserve at least three 32-bit words for a CLR vector. |
 | [#95](https://github.com/OnurGumus/DotNetProve/issues/95) | A symbolic array could exceed the runtime length limit | Bound input vectors consistently, including aliases, field arrays and string arrays. |
-| [#96](https://github.com/OnurGumus/DotNetProve/issues/96) | Several live arrays can exceed the address space together | The model checks each allocation separately and assumes sufficient available memory. |
-| [#97](https://github.com/OnurGumus/DotNetProve/issues/97) | List growth may temporarily require two backing arrays | Actual capacities and transient storage remain outside the model. |
+| [#96](https://github.com/OnurGumus/DotNetProve/issues/96) | Several live arrays can exceed the address space together | Count distinct fresh arrays observed to survive other allocations in the same invocation. |
+| [#97](https://github.com/OnurGumus/DotNetProve/issues/97) | List growth may temporarily require two backing arrays | Check 32-bit input list growth with a full buffer and capped doubling. |
 | [#99](https://github.com/OnurGumus/DotNetProve/issues/99) | A direct callback receiver could hide a derived type | Inspect unsealed receivers as well as fields. |
 | [#100](https://github.com/OnurGumus/DotNetProve/issues/100) | Missing interface metadata could hide a captured writer | Treat unresolved reference types as open. |
 | [#101](https://github.com/OnurGumus/DotNetProve/issues/101) | Generic null checks on string arrays reported boxing allocations | Preserve the original reference for IL `box`. |
@@ -223,7 +227,7 @@ and reversed the choice between sign and zero extension.
 | [#122](https://github.com/OnurGumus/DotNetProve/issues/122) | F# can leave a length read inside a library call | Check array folds and predicates even when the compiler does not inline them. |
 | [#123](https://github.com/OnurGumus/DotNetProve/issues/123) | LINQ summaries could hide a signed length conversion | Check the managed length before summarizing an array query. |
 | [#124](https://github.com/OnurGumus/DotNetProve/issues/124) | A span constructed from an array could bypass the signed length check | Guard non-null array conversions and leave native spans unrestricted by that check. |
-| [#125](https://github.com/OnurGumus/DotNetProve/issues/125) | A ZeroCore input can exceed the modeled allocation limit | Keep the conservative bound pending confirmation of ZeroCore's actual limit. |
+| [#125](https://github.com/OnurGumus/DotNetProve/issues/125) | A ZeroCore byte-array copy can exceed the host count bound | Keep the wider input range and test the conservative allocation warning. |
 | [#126](https://github.com/OnurGumus/DotNetProve/issues/126) | An unsigned assembly with a framework name could supply an enum with a different width | Check framework identity before borrowing primitive widths. |
 | [#128](https://github.com/OnurGumus/DotNetProve/issues/128) | A checked cast could report a false return after throwing | Keep the overflow check and follow only successful conversions to the next instruction. |
 | [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate can also report a false return | Keep the overflow check and track callback completion separately as follow-up work. |

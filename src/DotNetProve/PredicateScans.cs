@@ -112,8 +112,7 @@ sealed partial class Proof
             if (WholeArray(a) is null) return false;
             NumericGuard(st, _s.Not(Smt.NullOf(a)), "reads the length of null", f, scan.Array.Pc);
             lo = st.Locals[scan.Index];
-            hi = a.Span.Length;
-            CheckLengthRead(st, hi, f, scan.Array.Pc);
+            hi = ReadArrayLength(st, a, f, scan.Array.Pc);
             if (st.Path.K == false) return true;
         }
         else
@@ -121,9 +120,11 @@ sealed partial class Proof
             lo = st.Args[^1];
             hi = st.Args[^2];
         }
+        List<ArrayUse> reads = st.FreshArrays.Count >= 2 ? [] : null;
         var result = Quantify(lo, hi, st, f, exists, true, (i, range) =>
         {
             var body = st.Fork(scan.Start, range);
+            body.LoopReads = reads;
             body.Stack.Clear();
             (exists ? body.Locals : body.Args)[scan.Index] = i;
             Cond yes = Cond.False;
@@ -155,7 +156,7 @@ sealed partial class Proof
                 Step(f.Method.M, f, path, pending.Push, []);
             }
             return yes;
-        });
+        }, reads);
         if (exists)
         {
             st.Locals[scan.Found] = _s.FromCond(result);

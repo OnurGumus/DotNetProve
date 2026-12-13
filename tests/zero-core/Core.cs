@@ -1,11 +1,13 @@
-// Enough zerocore metadata to test interface dispatch without installing bflat.
+// Minimal ZeroCore metadata for dispatch and array specifications.
 namespace System
 {
     public class Object { }
     public abstract class ValueType { }
     public struct Void { }
     public struct Boolean { }
+    public struct Byte { }
     public struct Int32 { }
+    public abstract class Array { public int Length { get; } }
     public sealed class String { }
     public abstract class Attribute { }
     public abstract class Enum : ValueType { }

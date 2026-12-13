@@ -82,8 +82,7 @@ sealed partial class Proof
         Val source = load.Argument >= 0 ? st.Args[load.Argument] : st.Locals[load.Local];
         if (WholeArray(source) is null) return false;
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads the length of null", f, load.Pc);
-        var length = source.Span.Length;
-        CheckLengthRead(st, length, f, load.Pc);
+        var length = ReadArrayLength(st, source, f, load.Pc);
         if (st.Path.K == false) return true;
         if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
         Slot slot = f.LocalSlots[loop.Total];
@@ -95,7 +94,7 @@ sealed partial class Proof
             body.Stack.Clear();
             body.Locals[loop.Index] = i;
             body.Locals[loop.Total] = acc;
-            return ReductionStep(f, body, end, slot, acc);
+            return ReductionStep(f, st, body, end, slot, acc);
         }
         st.Locals[loop.Total] = sum
             ? Sum(st, f, loop.Add, length, initial, (i, path) => Update(initial, i, path))
@@ -112,9 +111,10 @@ sealed partial class Proof
     }
 
     // Both array and list loops leave one new accumulator on the stack.
-    Val ReductionStep(Frame f, State body, int end, Slot slot, Val acc)
+    Val ReductionStep(Frame f, State st, State body, int end, Slot slot, Val acc)
     {
         int start = body.Pc;
+        if (st.FreshArrays.Count >= 2 && st.LoopReads is null) body.LoopReads = [];
         var pending = new Stack<State>();
         pending.Push(body);
         Val result = acc;
@@ -132,6 +132,9 @@ sealed partial class Proof
                 throw new Unsupported("a jump out of a reduction");
             Step(f.Method.M, f, current, pending.Push, []);
         }
+        if (body.LoopReads is not null && st.LoopReads is null)
+            foreach (var read in body.LoopReads)
+                UseArray(st, read.Region, read.Method, read.Pc, read.Path);
         return result;
     }
 }
