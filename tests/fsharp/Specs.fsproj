@@ -33,5 +33,6 @@
     <Compile Include="NoAlloc.fs" />
     <Compile Include="Functional.fs" />
     <Compile Include="Induction.fs" />
+    <Compile Include="Purity.fs" />
   </ItemGroup>
 </Project>

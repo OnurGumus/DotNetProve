@@ -1,0 +1,112 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+sealed partial class Module
+{
+    // Only the assembly being proved opts in. The signature selects a
+    // proof obligation, never an assumption about a call to another DLL.
+    readonly HashSet<MethodDefinitionHandle> _fsharpPurity = new();
+    public bool PureByConvention(MethodDefinitionHandle method) => _fsharpPurity.Contains(method);
+
+    public void EnableFSharpPurity()
+    {
+        foreach (var h in R.MethodDefinitions)
+        {
+            var md = R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0 || RequiresPurity(h) ||
+                Has(md.GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
+            // F# emits closure classes, state machines and lifted functions
+            // with an @ in their generated names.
+            var owner = md.GetDeclaringType();
+            if (R.GetString(md.Name).Contains('@') || TypeName(owner).Contains('@') ||
+                Has(R.GetTypeDefinition(owner).GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
+            var sig = md.DecodeSignature(new TypeText(this), null);
+            // A sole () normally compiles away. A unit argument in a
+            // curried function can survive as Microsoft.FSharp.Core.Unit.
+            if (sig.ParameterTypes.Length == 0 || sig.ParameterTypes.Contains("Microsoft.FSharp.Core.Unit")) continue;
+            string result = sig.ReturnType;
+            if (result.EndsWith('>') && World.GenericArgsAt(result) is >= 0 and int lt)
+                result = result[..lt];
+            if (result is "Void" or "Microsoft.FSharp.Core.Unit"
+                or "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1"
+                or "System.Threading.Tasks.ValueTask" or "System.Threading.Tasks.ValueTask`1"
+                or "Microsoft.FSharp.Control.FSharpAsync`1") continue;
+            _fsharpPurity.Add(h);
+        }
+    }
+
+    // Property and event annotations live on the metadata row, not on the
+    // accessor methods. Only the Code Contracts attribute has this meaning.
+    HashSet<MethodDefinitionHandle> _pure;
+    public bool RequiresPurity(MethodDefinitionHandle method)
+    {
+        if (PureByConvention(method)) return true;
+        if (_pure != null) return _pure.Contains(method);
+        bool Marked(CustomAttributeHandleCollection attributes) =>
+            Has(attributes, "System.Diagnostics.Contracts.PureAttribute", exact: true);
+        _pure = new();
+        foreach (var handle in R.TypeDefinitions)
+        {
+            var type = R.GetTypeDefinition(handle);
+            bool all = Marked(type.GetCustomAttributes());
+            foreach (var h in type.GetMethods())
+                if (all || Marked(R.GetMethodDefinition(h).GetCustomAttributes()))
+                    _pure.Add(h);
+            foreach (var ph in type.GetProperties())
+            {
+                var property = R.GetPropertyDefinition(ph);
+                if (!Marked(property.GetCustomAttributes())) continue;
+                var accessors = property.GetAccessors();
+                _pure.Add(accessors.Getter);
+                _pure.Add(accessors.Setter);
+            }
+            foreach (var eh in type.GetEvents())
+            {
+                var ev = R.GetEventDefinition(eh);
+                if (!Marked(ev.GetCustomAttributes())) continue;
+                var accessors = ev.GetAccessors();
+                _pure.Add(accessors.Adder);
+                _pure.Add(accessors.Remover);
+                _pure.Add(accessors.Raiser);
+            }
+        }
+        _pure.Remove(default);
+        return _pure.Contains(method);
+    }
+}
+
+sealed partial class Proof
+{
+    // An empty write frame protects all memory present on entry, including
+    // objects reached later through fields. Locals and new objects are free
+    // to change. A constructor also initializes its own receiver.
+    WriteFrame _purity;
+
+    // A static counter may have any entry value. A store ends the path
+    // with a purity violation, so every read on a surviving path sees the
+    // same value. Keep the usual restrictions for references and addresses.
+    readonly Dictionary<(Module, int), Val> _staticInputs = new();
+    Val ReadMutableStatic(Module m, int token)
+    {
+        if (_staticInputs.TryGetValue((m, token), out var value)) return value;
+        var h = MetadataTokens.EntityHandle(token);
+        if (h.Kind != HandleKind.FieldDefinition) return null;
+        string field = FieldName(m, token);
+        if (!world.StoredStatics.Contains(field)) return null;
+        var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
+        if (Statics(m, fd.GetDeclaringType()) == null) return null;
+        Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
+        if (slot.Kind != 's' || slot.Type != null || slot.Number != NumberKind.Bits) return null;
+        string name = "in_" + SmtName(field);
+        _inputs.Add((name, slot, slot.Bits));
+        return _staticInputs[(m, token)] = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+    }
+
+    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc)
+    {
+        if (_quiet > 0)
+            throw new Unsupported("a possible side effect in a contract expression under [Pure]");
+        string promise = _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
+        Oblige(st, allowed, $"violates {promise}: {effect}", method, pc);
+    }
+}

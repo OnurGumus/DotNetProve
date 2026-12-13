@@ -172,6 +172,7 @@ catch (BadImageFormatException e)
     return 2;
 }
 Module specs = world.Specs;
+if (options.FSharpPurity && specs.IsFSharp) specs.EnableFSharpPurity();
 string only = options.Only;
 
 int failures = 0, ran = 0;
@@ -309,12 +310,12 @@ bool MakesChecked(MethodDefinitionHandle h)
 }
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
-    // A [Prove] spec, a [NoAlloc] method, a method stating a contract, and
+    // A [Prove] spec, a [NoAlloc] or [Pure] method, a method stating a contract, and
     // any callable from outside that makes an object whose invariant is
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
-        && !specs.HasAttribute(h, "NoAllocAttribute")
+        && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.RequiresPurity(h)
         && !boundaries.Contains(h) && !HasContract(h) && !MakesChecked(h))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
@@ -421,7 +422,7 @@ for (int di = 0; di < done.Count; di++)
 // build whose contracts compiled away (no CONTRACTS_FULL).
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [NoAlloc] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [Pure] or [NoAlloc] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -435,7 +436,7 @@ sealed class Unsupported(string message) : Exception(message);
 
 // ---------------------------------------------------------------- metadata
 
-sealed class Module
+sealed partial class Module
 {
     public readonly MetadataReader R;
     public readonly PEReader Pe;
@@ -559,7 +560,7 @@ sealed class Module
     }
 
     // Whether any of these attributes is of the named type (by simple name).
-    public bool Has(CustomAttributeHandleCollection attributes, string attributeName)
+    public bool Has(CustomAttributeHandleCollection attributes, string attributeName, bool exact = false)
     {
         foreach (var ca in attributes)
         {
@@ -568,7 +569,7 @@ sealed class Module
                 ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
                 : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
             string n = TypeName(type);
-            if (n == attributeName || n.EndsWith("." + attributeName, StringComparison.Ordinal))
+            if (n == attributeName || !exact && n.EndsWith("." + attributeName, StringComparison.Ordinal))
                 return true;
         }
         return false;
@@ -1660,6 +1661,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).Def;
         _self = self;
+        if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body: " + self.Key);
         // A static constructor proved as a spec: its type's statics are
         // what it sets, not modelled before it runs.
         if (m.R.GetString(md.Name) == ".cctor")
@@ -1963,6 +1965,18 @@ sealed partial class Proof(World world, int nativeWidth)
                 }
                 continue;
             }
+            // A scalar ref is caller-owned storage. Until we can model
+            // aliasing with another ref, span or field, require the other
+            // arguments to be scalars passed by value.
+            bool byRef = slot is { Kind: 'r', Type: null } && m.RequiresPurity(h);
+            if (byRef)
+            {
+                if (slots.Where((_, j) => j != i).Any(s => s.Kind != 's' || IsStruct(s)))
+                    throw new Unsupported("a ref argument that may alias another input");
+                slot = SlotOf(sig.ParameterTypes[i - (instance ? 1 : 0)][..^1]);
+                if (slot.Kind != 's' || IsStruct(slot) || slot.Number == NumberKind.Decimal)
+                    throw new Unsupported("a non-scalar ref argument");
+            }
             if (slot.Kind != 's')
                 throw new Unsupported("a spec argument of type " + sig.ParameterTypes[i - (instance ? 1 : 0)]);
             Val v;
@@ -1980,7 +1994,15 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (slot.Type is not null)
                     InputIds(v.Smt, slot.Type, 0);
             }
-            args[i] = v;
+            if (byRef)
+            {
+                int region = _regions.Count;
+                _regions.Add(new(name, Smt.Const((ulong)slot.Bits / 8, 64)));
+                var offset = Smt.Const(0, 64);
+                mem = StoreMem(mem.SetItem(region, ZeroMem()), region, offset, v, slot.Bits / 8);
+                args[i] = new("ref", 0, null, Ref: new(region, offset));
+            }
+            else args[i] = v;
         }
         // A union input can occupy several pooled regions. All inputs
         // follow the entry rules below, even through a wrapper field.
@@ -2022,6 +2044,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 continue;
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
+        }
+        if (m.RequiresPurity(h))
+        {
+            int receiverRegion = IsCtor(self) ? args[0].Ref?.Mem ?? throw new Unsupported("a constructor with an unknown receiver") : -1;
+            _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
+            _frames.Push(_purity);
         }
         var allocations = m.HasAttribute(h, "NoAllocAttribute") ? AllocationScope.Body : AllocationScope.None;
         Val receiver = captured == null ? null : args[0];
@@ -2258,8 +2286,8 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         's' => ZeroScalar(l),
         'V' => DefaultCase(l.Type),
-        // (A string local before it is set: null.)
-        't' or 'Q' or 'D' or 'p' or 'l' => NullLiteral,
+        // Reference locals and F# unit start as null.
+        't' or 'Q' or 'D' or 'p' or 'l' or 'u' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -4598,9 +4626,17 @@ sealed partial class Proof(World world, int nativeWidth)
         _quiet = 0;
         _constructing = 0;
         Dictionary<string, Val> values;
+        // Lazy type initialization has its own context. Its writes to
+        // newly initialized data do not belong to the triggering method.
+        var frames = _frames;
+        var purity = _purity;
+        if (purity != null) _frames = new();
+        _purity = null;
         try { values = StaticsRun(m, th, made); }
         finally
         {
+            _frames = frames;
+            _purity = purity;
             // Each check it made must hold for certain.
             bool failed = _quietDoubts != doubts
                 || _obligations.Skip(obligations).Any(o => o.Prop.K != true && Feasible(_s.And(o.Path, _s.Not(o.Prop))));
@@ -7627,6 +7663,10 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
+        // A compiled F# unit argument is represented by null.
+        if (type == "Microsoft.FSharp.Core.Unit" && _code is { IsFSharp: true }
+            && (!world.Types.TryGetValue(type, out var unit) || unit?.M.Name == "FSharp.Core"))
+            return new(0, 0, false, 'u');
         if (type is "String[]" or StringList)
         {
             CheckElementName("String");
@@ -8377,6 +8417,10 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     Push(value); Next(); return;
                 }
+                if (_purity != null && ReadMutableStatic(m, token) is Val current)
+                {
+                    Push(current); Next(); return;
+                }
                 Slot slot = StaticField(m, token, out string name);
                 var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
                 if (Statics(m, fd.GetDeclaringType()).TryGetValue(name, out Val known))
@@ -8387,6 +8431,9 @@ sealed partial class Proof(World world, int nativeWidth)
                         : throw new Unsupported("a static field that isn't a number"));
                 Next(); return;
             }
+            case ILOpCode.Stsfld when _purity != null:
+                CheckPurity(st, Cond.False, "writes static field " + FieldName(m, r.ReadInt32()), method, pc);
+                return;
             case ILOpCode.Stsfld when InCctorUnderProof(m, method):
             {
                 // The static constructor under proof setting a field: of its
@@ -8579,7 +8626,16 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldc_r4: Push(FloatBits(r.ReadUInt32(), 32)); Next(); return;
             case ILOpCode.Ldc_r8: Push(FloatBits(r.ReadUInt64(), 64)); Next(); return;
             case ILOpCode.Ldc_i8: Push(Smt.Const((ulong)r.ReadInt64(), 64)); Next(); return;
-            case ILOpCode.Ldstr: Push(StringConstant(m, r.ReadInt32())); Next(); return;
+            case ILOpCode.Ldstr:
+            {
+                int token = r.ReadInt32();
+                if (_purity != null && FSharpPrint(m, f, token, r))
+                {
+                    CheckPurity(st, Cond.False, "writes to the console", method, pc);
+                    return;
+                }
+                Push(StringConstant(m, token)); Next(); return;
+            }
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
             case ILOpCode.Ldftn:
             {
@@ -9315,6 +9371,8 @@ sealed partial class Proof(World world, int nativeWidth)
 
     Val StoreTo(Val v, Slot slot, string type = null)
     {
+        if (slot.Kind == 'u')
+            return v.IsNullLiteral ? v : throw new Unsupported("a non-null F# unit argument");
         if (v.Row != null)
             return slot.Kind == 'r' && (slot.Type == v.Row.Layout.Type || slot.Type == "System.Object")
                 ? v : throw new Unsupported("an array element used as another type");
@@ -9452,6 +9510,13 @@ sealed partial class Proof(World world, int nativeWidth)
             || CollectionFold(callee, methodArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
+        if (_purity != null && callee.Def == null && callee.ReferencedAssembly is "System.Console" or "netstandard"
+            && Short(key) is "System.Console::Write" or "System.Console::WriteLine")
+        {
+            CheckPurity(st, Cond.False, "writes to the console", method, pc);
+            dies = true;
+            return true;
+        }
         if (f.Allocations != AllocationScope.None && IsNativeAlloc(callee))
         {
             dies = Allocates(st, "calls " + Short(key), f, pc);

@@ -358,6 +358,15 @@ unsupported. See the [C#](../tests/csharp/Collections.cs) and [F#](../tests/fsha
 
 ## Other limits
 
+[Purity checks](specs.md#checking-purity) detect writes to existing memory, including
+writes through aliases. A proof can take one scalar by reference when all other inputs
+are scalars passed by value. Possible aliases with other references, spans or fields can
+cause a skip. Initializing a fresh object is allowed. Writing to a field of an object
+passed to its constructor is still a side effect.
+
+The CLI reports `Console.Write`, `Console.WriteLine` and the simple F# console calls
+below as side effects during a purity check. More complex I/O can cause a skip.
+
 For F# console logging, the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) recognizes standalone `printf` and `printfn` statements with
 literal text or one `int` constant, argument or local printed with `%A`, `%d` or `%i`. It assumes
 the console write completes normally without changing program state. Custom formatters, other

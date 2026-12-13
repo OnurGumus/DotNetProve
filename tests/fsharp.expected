@@ -1,3 +1,7 @@
+ok   isSmall (nint 64): proved
+ok   fresh (nint 64): proved
+ok   write (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Purity::write IL_001b when a = 1 items [00 00 00 00]
+ok   print (nint 64): fails, as it must: violates [Pure]: writes to the console at Purity::print IL_0000
 ok   lengthCorrect (nint 64): proved
 ok   countdown (nint 64): proved (with the contracts of Induction::countdown)
 ok   even (nint 64): proved (with the contracts of Induction::odd)

@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits csharp fsharp zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
+for name in self conversions array-limits csharp fsharp fsharp-purity zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -41,6 +41,7 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
     [ "$name" = self ] && options+=(--widths 32,64)
+    [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [ "$name" = zero ] && options+=(--widths 32,64)

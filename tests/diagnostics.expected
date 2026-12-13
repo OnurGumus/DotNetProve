@@ -19,4 +19,6 @@ FAIL Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decima
 tests/diagnostics/Failures.cs(64,39): error PROVE001: Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]
 FAIL Allocating (nint 64): allocates: new array at D::MakeBuffer IL_0001 when n = 7 (0x7)
 tests/diagnostics/Failures.cs(69,34): error PROVE001: Allocating (nint 64): allocates: new array at D::MakeBuffer IL_0001 when n = 7 (0x7)
+FAIL .ctor (nint 64): violates [Pure]: writes to pre-existing memory at Snapshot::.ctor IL_001b when this = { Value = 0 }, source = { Value = 0 }
+tests/diagnostics/Failures.cs(80,9): error PROVE001: .ctor (nint 64): violates [Pure]: writes to pre-existing memory at Snapshot::.ctor IL_001b when this = { Value = 0 }, source = { Value = 0 }
 exit 1

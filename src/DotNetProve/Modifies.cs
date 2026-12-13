@@ -7,6 +7,8 @@ sealed class WriteFrame(ImmutableDictionary<int, string> entry, bool loop = fals
 {
     public readonly Dictionary<int, WriteSegment> Segments = new();
     public readonly bool Loop = loop;
+    public bool Pure { get; init; }
+    public int Receiver { get; init; } = -1;
     public bool OnEntry(int region) => entry.ContainsKey(region);
 }
 
@@ -16,7 +18,7 @@ sealed partial class Proof
     readonly HashSet<MethodRef> _framedMethods = new();
     // Inline calls inherit all enclosing frames. Modular calls have to
     // fit their own declared writes inside each of them.
-    readonly Stack<WriteFrame> _frames = new();
+    Stack<WriteFrame> _frames = new();
 
     void DeclareSegment(WriteFrame frame, State st, Frame f, int pc)
     {
@@ -47,7 +49,8 @@ sealed partial class Proof
             throw new Unsupported("a Prove.Modifies declaration reached on multiple paths");
     }
 
-    bool Protected(WriteFrame frame, int region) => frame.OnEntry(region) || _regions[region].PreExisting;
+    bool Protected(WriteFrame frame, int region) => region != frame.Receiver &&
+        (frame.OnEntry(region) || _regions[region].PreExisting || frame.Pure && _constantMem.ContainsKey(region));
 
     // One arbitrary byte suffices to prove containment in the union,
     // including a write that spans adjacent declared intervals.
@@ -57,6 +60,13 @@ sealed partial class Proof
         foreach (var frame in _frames)
         {
             if (!Protected(frame, region)) continue;
+            if (frame.Pure)
+            {
+                // A conditional collection update has an empty range when
+                // the operation leaves the table untouched.
+                CheckPurity(st, _s.Compare("=", start, end), "writes to pre-existing memory", method, pc);
+                continue;
+            }
             if (_quiet > 0)
                 throw new Unsupported("a write in a contract expression under Prove.Modifies");
             var at = _s.Fresh($"frameByte{_frameBytes++}", 64);
@@ -105,6 +115,26 @@ sealed partial class Proof
         ImmutableDictionary<int, string> mem, Cond path)
     {
         if (!WritesMemory(method)) return mem;
+        // Invoke already put the callee in Relies. A failed or skipped
+        // proof invalidates every caller using its purity guarantee.
+        if (method.M.RequiresPurity(method.H))
+        {
+            if (!IsCtor(method)) return mem;
+            if (args[0].Ref is { } receiver && !_frames.Any(frame => Protected(frame, receiver.Mem)))
+            {
+                // The initialized object could now hold a reference to
+                // another object allocated by the caller.
+                _escapedAll = true;
+                return mem.SetItem(receiver.Mem, _s.FreshMem($"havoc{_havocs++}"));
+            }
+        }
+        // A possible write in IL or a declared Modifies range alone is
+        // insufficient evidence of a reachable mutation.
+        if (_purity != null)
+        {
+            if (!Feasible(path)) return mem;
+            throw new Unsupported($"cannot establish [Pure] across a call to {Short(method.Key)} that may write memory");
+        }
         if (pass.Writes is not { } frame)
         {
             if (_frames.Count != 0)
