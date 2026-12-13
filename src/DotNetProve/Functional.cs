@@ -375,6 +375,51 @@ sealed partial class Proof
         throw new Unsupported("a collection predicate not made here");
     }
 
+    // A derived List<T> can reimplement IEnumerable<T>. Recognize the
+    // runtime guard xs.GetType() == typeof(List<T>) and its negation.
+    // The result belongs to the object, but only paths establishing
+    // equality can use the backing storage for LINQ.
+    readonly Dictionary<int, Cond> _exactLists = new();
+
+    bool ListTypeTest(Module m, Val value, ref BlobReader rest, out Cond result)
+    {
+        result = null;
+        var r = rest;
+        if (value.Ref is not { Offset.K: 0 } at || r.RemainingBytes < 15
+            || r.ReadByte() != (byte)ILOpCode.Ldtoken) return false;
+        string type = m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32()));
+        var region = _regions[at.Mem];
+        if (region.Fields?.Type != type || ListElem(type) == null || r.ReadByte() != (byte)ILOpCode.Call)
+            return false;
+        var fromHandle = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+        if (fromHandle.HasThis || fromHandle.Key != "System.Type::GetTypeFromHandle(System.RuntimeTypeHandle)System.Type"
+            || r.ReadByte() != (byte)ILOpCode.Call) return false;
+        var compare = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+        bool equal = compare.Key == "System.Type::op_Equality(System.Type,System.Type)Boolean";
+        if (compare.HasThis || !equal && compare.Key != "System.Type::op_Inequality(System.Type,System.Type)Boolean")
+            return false;
+        RequireFrameworkMember(fromHandle);
+        RequireFrameworkMember(compare);
+        if (region.Exact) result = Cond.True;
+        else if (!_exactLists.TryGetValue(at.Mem, out result))
+            _exactLists[at.Mem] = result = _s.FreshBool($"exact_list{at.Mem}");
+        if (!equal) result = _s.Not(result);
+        rest.Offset = r.Offset;
+        return true;
+    }
+
+    ListV MutableListItems(State st, Val source, string type, string member)
+    {
+        Slot element = FunctionalScalar(type);
+        if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
+            throw new Unsupported("LINQ on an unknown sequence");
+        if (!_regions[at.Mem].Exact && (!_exactLists.TryGetValue(at.Mem, out var exact)
+            || Feasible(_s.And(st.Path, _s.Not(exact)))))
+            throw new Unsupported("LINQ requires an exact List<T> to rule out custom enumeration");
+        SpanV items = ListElements(st, at.Mem, element.Bits / 8, member);
+        return new(items.Length, i => ReadScalar(ElementOf(st, items, i), element));
+    }
+
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
     {
         string key = Short(c.Key);
@@ -403,12 +448,8 @@ sealed partial class Proof
             list = source.List;
         else if (linq)
         {
-            string type = Subst(c.MethodArgs[0], f.TypeArgs);
-            Slot element = FunctionalScalar(type);
-            if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
-                throw new Unsupported("a predicate over an unknown sequence");
-            SpanV elements = ListElements(st, at.Mem, element.Bits / 8, n == 1 ? "get_Count" : MethodName(c.Key));
-            list = new(elements.Length, i => ReadScalar(ElementOf(st, elements, i), element));
+            list = MutableListItems(st, source, Subst(c.MethodArgs[0], f.TypeArgs),
+                n == 1 ? "get_Count" : MethodName(c.Key));
         }
         else throw new Unsupported("a predicate over an unknown list");
         // Filtering can build fresh list cells. LINQ can also allocate

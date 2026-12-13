@@ -41,7 +41,8 @@ sealed partial class Proof
                 or "calls Microsoft.FSharp.Collections.ArrayModule::Fold on null"
                 or "calls System.Linq.Enumerable::Sum on null"
                 or "calls System.Linq.Enumerable::Sum with a null selector" => nameof(ArgumentNullException),
-            "invokes a null Array.fold function" => nameof(NullReferenceException),
+            "invokes a null Array.fold function" or "invokes a null List.fold function"
+                or "calls Microsoft.FSharp.Collections.ListModule::Fold on null" => nameof(NullReferenceException),
             "divides by zero" => nameof(DivideByZeroException),
             "looks up a missing key" => nameof(KeyNotFoundException),
             "adds a duplicate dictionary key" => nameof(ArgumentException),
@@ -123,6 +124,8 @@ sealed partial class Proof
                 if (slot.Kind != 'S' || slot.Type != "array")
                     throw new Unsupported("unsupported argument type");
             }
+            if (!text && ArrayLayout(slot.Elem) != null)
+                throw new Unsupported("replay of record array inputs");
             int size = text ? 2 : slot.ElemBytes;
             BigInteger length = Read(text ? $@"\(str_len {name}\)" : name + "_len");
             if (length > (text ? 32 : 16) / size)

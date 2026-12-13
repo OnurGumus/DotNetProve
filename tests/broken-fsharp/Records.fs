@@ -89,9 +89,8 @@ let readingShifted (by: int) : int -> Reading = fun d -> Degrees (d + by)
 let readingClosures () : (int -> Reading) list = [ fun d -> Degrees d ]
 let readingClosuresBy (by: int) : (int -> Reading) list = [ fun d -> Degrees (d + by) ]
 
-// A union whose static constructor does more than make its field-less
-// cases (a static let making a case, which F#'s file startup code runs):
-// reported skipped, valid or not (not modelled yet: issue on GitHub).
+// The file initializer makes an invalid case. Its invariant must fail
+// at creation and a caller cannot take the bad value on trust.
 type Thermo =
     private
     | Temp of d: int
@@ -221,3 +220,9 @@ type CapturedCounter() =
 type MissingCounter() =
     [<DefaultValue>]
     val mutable Counter: CapturedCounter
+
+[<ProveFails("skipped: the static constructor of Records/Thermo")>]
+let badTemperature () =
+    match Thermo.Bad with
+    | Temp d -> d >= -273
+    | Off -> true

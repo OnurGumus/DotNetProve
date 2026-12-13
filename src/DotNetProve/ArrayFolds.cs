@@ -3,36 +3,52 @@ sealed partial class Proof
     static bool LinqAggregate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key == Linq + "Aggregate(" + LinqSource + ",!!1,System.Func`3<!!1,!!0,!!1>)!!1`2";
 
-    const string FoldCall = ArrayModule + "Fold(Microsoft.FSharp.Core.FSharpFunc`2<!!1,Microsoft.FSharp.Core.FSharpFunc`2<!!0,!!1>>,!!1,!!0[])!!1`2";
+    const string Folder = "Fold(Microsoft.FSharp.Core.FSharpFunc`2<!!1,Microsoft.FSharp.Core.FSharpFunc`2<!!0,!!1>>,!!1,";
+    const string ArrayFoldCall = ArrayModule + Folder + "!!0[])!!1`2";
+    const string ListFoldCall = ListModule + "::" + Folder + ListType + "<!!0>)!!1`2";
 
     static bool FunctionBaseCtor(Callee c) => c.ReferencedAssembly == "FSharp.Core" && c.Key is
         "Microsoft.FSharp.Core.FSharpFunc`2::.ctor()Void" or "Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3::.ctor()Void";
 
-    bool ArrayFold(Callee c, string[] types, State st, Frame f, int pc, out bool dies)
+    bool CollectionFold(Callee c, string[] types, State st, Frame f, int pc, out bool dies)
     {
         dies = false;
-        bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key == FoldCall;
+        bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key is ArrayFoldCall or ListFoldCall;
         if (types.Length != 2 || !fs && !LinqAggregate(c)) return false;
         string input = types[0], state = types[1];
-        if (!SumType(state) && state != "Boolean")
+        Slot slot = SlotOf(state);
+        if (!SumType(state) && state != "Boolean" && !EnumState(slot) && AccumulatorLayout(slot) == null)
             throw new Unsupported("fold accumulator of type " + state);
         var last = PopNumber(st);
-        Slot slot = SlotOf(state);
         var seed = StoreTo(PopNumber(st), slot);
         var first = PopNumber(st);
         var (source, fn) = fs ? (last, first) : (first, last);
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls " + Short(c.Key) + " on null", f, pc);
         if (st.Path.K == false) return dies = true;
-        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(Primitive(input)))
-            throw new Unsupported("fold on a source other than a numeric array");
+        ListV items;
+        if (fs && c.Key == ListFoldCall)
+            items = source.List ?? throw new Unsupported("fold on an unknown F# list");
+        else if (WholeArray(source) is int region && _regions[region].ArrayOf == ArrayElem(Primitive(input)))
+        {
+            Slot elem = SlotOf(input);
+            items = new(source.Span.Length, i =>
+            {
+                Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
+                return ReadArrayItem(st.Mem, new(region, offset), elem);
+            });
+        }
+        else if (!fs)
+            items = MutableListItems(st, source, input, "Aggregate");
+        else
+            throw new Unsupported("fold on an unknown array");
         if (fn.IsNullLiteral)
         {
             // LINQ validates the delegate up front. F# only dereferences
             // the folder when the first element is processed.
             if (fs)
             {
-                NumericGuard(st, _s.Not(_s.NonZero(source.Span.Length)),
-                    "invokes a null Array.fold function", f, pc);
+                NumericGuard(st, _s.Not(_s.NonZero(Indexed(items).Length)),
+                    c.Key == ListFoldCall ? "invokes a null List.fold function" : "invokes a null Array.fold function", f, pc);
                 if (st.Path.K == false) return dies = true;
                 st.Stack.Add(seed);
                 return true;
@@ -41,10 +57,26 @@ sealed partial class Proof
             return dies = true;
         }
         string signature = $"({state},{input}){state}";
-        DelegateV d = fn.Del;
-        if (fs && fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
+        DelegateV d = fs ? OptimizedFolder(fn, state, input) : fn.Del;
+        if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn, slot))
+            throw new Unsupported("fold requires a read-only accumulator function");
+        st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
-            // Array.fold adapts an optimized two-argument F# closure.
+            Val result = acc;
+            foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
+                result = _s.Ite(ret.Path, FoldState(ret.Value, slot, ret.Mem), result);
+            return result;
+        }));
+        return true;
+    }
+
+    DelegateV OptimizedFolder(Val fn, string state, string input)
+    {
+        string signature = $"({state},{input}){state}";
+        DelegateV d = null;
+        if (fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
+        {
+            // Both F# folds adapt an optimized two-argument closure.
             // An unrelated overload named Invoke is not its implementation.
             var md = invoke.M.R.GetMethodDefinition(invoke.H);
             var owner = invoke.M.R.GetTypeDefinition(md.GetDeclaringType());
@@ -53,20 +85,18 @@ sealed partial class Proof
                     == System.Reflection.MethodAttributes.Virtual)
                 d = new(fn, invoke);
         }
-        if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn))
-            throw new Unsupported("fold requires a read-only accumulator function");
-        Slot elem = SlotOf(input);
-        st.Stack.Add(Fold(st, source.Span.Length, slot, seed, (acc, i, path) =>
-        {
-            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
-            Val value = LoadScalar(st.Mem, new(region, offset), elem);
-            Val result = acc;
-            foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
-                result = _s.Ite(ret.Path, StoreTo(ret.Value, slot), result);
-            return result;
-        }));
-        return true;
+        return d;
     }
+
+    // A filter retains the source indices. Only selected elements can
+    // run the folder, including its overflow and division checks.
+    Val FoldItems(State st, ListV items, Slot slot, Val seed, Func<Val, Val, Cond, Val> step) =>
+        Fold(st, items.Length, slot, seed, (acc, i, path) =>
+        {
+            Cond keep = items.Keep?.Invoke(i) ?? Cond.True;
+            Val next = step(acc, items.At(i), _s.And(path, keep));
+            return _s.Ite(keep, next, acc);
+        });
 
     readonly List<string> _foldNames = new();
 
@@ -111,19 +141,15 @@ sealed partial class Proof
     {
         if (_indices.Count != 0)
             throw new Unsupported("a fold inside a quantified predicate");
+        seed = FoldState(seed, slot, st.Mem);
         if (ShortReduction(st, n))
             return ReduceInOrder(st, n, seed, step);
         return InductFold(st, n, slot, seed, step);
     }
 
-    Val InductFold(State st, Val n, Slot slot, Val seed, Func<Val, Val, Cond, Val> step)
+    List<Func<Val, Val, Cond>> ScalarFacts(Slot slot, Val seed)
     {
-        Val i = FoldValue(ScalarSlot("Int32")), acc = FoldValue(slot);
-        _s.FoldIndices.Add(i.Smt);
-        Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
-        int before = _obligations.Count;
-        Val next = step(acc, i, range);
-        Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
+        if (EnumState(slot)) return EnumFacts(slot, seed);
         Val zero = ZeroScalar(slot);
         Cond Le(Val x, Val y) => slot.Number == NumberKind.Decimal
             ? _s.Name($"(<= {x} {y})") : _s.Compare("bvsle", x, y);
@@ -155,6 +181,18 @@ sealed partial class Proof
                 facts.Add((x, k) => Le(_s.Binary("bvsub", zero, Bound(k)), x));
             }
         }
+        return facts;
+    }
+
+    Val InductFold(State st, Val n, Slot slot, Val seed, Func<Val, Val, Cond, Val> step)
+    {
+        var facts = FoldFacts(st, slot, seed);
+        Val i = FoldValue(ScalarSlot("Int32")), acc = ArbitraryAccumulator(slot);
+        _s.ArrayIndices.Add(i.Smt);
+        Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
+        int before = _obligations.Count;
+        Val next = step(acc, i, range);
+        Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
         Cond Invariant(Val x, Val k) => facts.Aggregate(Cond.True, (p, fact) => _s.And(p, fact(x, k)));
 
         // Drop candidates that fail preservation or time out. Recheck
@@ -177,7 +215,7 @@ sealed partial class Proof
         // is ignored. Only the proven invariant may restrict these checks.
         for (int k = before; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(premise, _obligations[k].Path) };
-        Val final = FoldValue(slot);
+        Val final = ArbitraryAccumulator(slot);
         st.Path = _s.And(st.Path, Invariant(final, n));
         return _s.Ite(_s.NonZero(n), final, seed);
     }
