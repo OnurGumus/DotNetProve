@@ -121,10 +121,11 @@ the precondition. Both checks should report `ok` because the second one expects 
   the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
   the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
   the prover would try to prove it.
-- **Classes and invariants** work as in C#, with an explicit constructor for now
-  ([`tests/fsharp/Account.fs`](../tests/fsharp/Account.fs)). A primary constructor stores its arguments
-  in fields before `do Contract.Requires`, and the prover doesn't yet allow writes inside a contract
-  block (issue #9). Inside `Contract.Ensures(...)` write `((a = b))`: F# reads `f(a = b)` as a named
+- **Classes and invariants** work with F# primary and explicit constructors.
+  In [Account.fs](../tests/fsharp/Account.fs), `type Account(limit: int)` starts with
+  `do Contract.Requires(limit >= 0)`. The prover runs the compiler's direct argument
+  copies into fields of the new object once on entry. Postconditions see any changes
+  the body made. Put computed field initializers after the contract block. Inside `Contract.Ensures(...)` write `((a = b))`: F# reads `f(a = b)` as a named
   argument `a`.
 - **Records with an invariant** use a private representation and a checked creator
   ([`tests/fsharp/Records.fs`](../tests/fsharp/Records.fs)):

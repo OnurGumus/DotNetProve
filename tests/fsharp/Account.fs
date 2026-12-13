@@ -4,45 +4,38 @@ module Accounts
 
 open System.Diagnostics.Contracts
 
-// An explicit constructor: a primary one (type Account(limit) = ...) stores
-// limit in a field before its `do Contract.Requires`, and the prover doesn't
-// take writes inside a contract block yet (issue #9).
-type Account =
-    val mutable private balance: int
-    val private limit: int
-
-    new(limit: int) =
-        Contract.Requires(limit >= 0)
-        { balance = 0; limit = limit }
+type Account(limit: int) =
+    do Contract.Requires(limit >= 0)
+    let mutable balance = 0
 
     [<ContractInvariantMethod>]
     member private this.ObjectInvariant() =
-        Contract.Invariant(this.balance >= 0)
-        Contract.Invariant(this.balance <= this.limit)
+        Contract.Invariant(balance >= 0)
+        Contract.Invariant(balance <= limit)
 
-    member this.Balance = this.balance
-    member this.Limit = this.limit
+    member this.Balance = balance
+    member this.Limit = limit
 
     member this.Deposit(amount: int) =
-        Contract.Requires(amount > 0 && amount <= this.limit - this.balance)
+        Contract.Requires(amount > 0 && amount <= limit - balance)
         // Double parentheses: F# reads `f(x = y)` as a named argument x.
-        Contract.Ensures((this.balance = Contract.OldValue(this.balance) + amount))
-        this.balance <- this.balance + amount
+        Contract.Ensures((balance = Contract.OldValue(balance) + amount))
+        balance <- balance + amount
 
     member this.Withdraw(amount: int) =
-        Contract.Requires(amount > 0 && amount <= this.balance)
-        Contract.Ensures((this.balance = Contract.OldValue(this.balance) - amount))
-        this.balance <- this.balance - amount
+        Contract.Requires(amount > 0 && amount <= balance)
+        Contract.Ensures((balance = Contract.OldValue(balance) - amount))
+        balance <- balance - amount
 
     // Forgets the limit: a deposit can push balance past it.
     [<ProveFails("breaks the invariant of Account")>]
     member this.DepositUnchecked(amount: int) =
         Contract.Requires(amount > 0)
-        this.balance <- this.balance + amount
+        balance <- balance + amount
 
     member this.TryWithdraw(amount: int) =
         Contract.Requires(amount > 0)
-        if amount > this.balance then false
+        if amount > balance then false
         else
             this.Withdraw amount
             true
@@ -81,3 +74,29 @@ let withdrawIfCanLeavesOther (a: Account) (b: Account) =
     let b0 = b.Balance
     withdrawIfCan a 5 |> ignore
     b.Balance = b0
+
+// A primary constructor can capture several arguments, including ldarg.s.
+type Window(a: int, b: int, c: int, d: int) =
+    do Contract.Requires(a <= b && b <= c && c <= d)
+    member _.Bounds = a <= b && b <= c && c <= d
+    [<ContractInvariantMethod>]
+    member private w.Inv() = Contract.Invariant(w.Bounds)
+
+[<Prove>]
+let validWindow () = Window(0, 1, 2, 3).Bounds
+
+[<ProveFails("breaks the Requires")>]
+let reversedWindow () = Window(0, 1, 3, 2).Bounds
+
+// Replaying the initial store during the exit pass would hide this write.
+type Changed [<ProveFails("breaks its Ensures")>] (initial: int) =
+    let mutable value = initial
+    do Contract.Ensures((value = initial))
+    do value <- initial + 1
+    member _.Value = value
+
+// Computed stores are outside the argument-copy prefix.
+type Computed [<ProveFails("skipped: a contract block with a statement that writes memory")>] (initial: int) =
+    let value = initial + 1
+    do Contract.Requires(initial >= 0)
+    member _.Value = value
