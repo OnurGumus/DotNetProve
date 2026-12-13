@@ -8,7 +8,10 @@ sealed partial class Proof
     // exactly as in the surrounding method. Unrecognized loops keep their
     // normal bounded execution.
     sealed record Scan(int Start, int Success, int Failure, int Index, int Found = -1,
-        Instruction Array = null, int Exit = -1, int[] Temps = null);
+        Instruction Array = null, int Exit = -1)
+    {
+        public int[] Temps { get; init; } = [];
+    }
 
     Dictionary<int, Scan> PredicateScans(Frame f, List<Instruction> code)
     {

@@ -183,6 +183,7 @@ ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at Bus
 ok   ReadQuantity (nint 64): proved
 ok   NullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::ReadQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::NullRowArgument IL_0008
 ok   CheckedRowArgument (nint 64): proved (with the contracts of BusinessArrays::ReadQuantity)
+ok   RowPresenceByte (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved

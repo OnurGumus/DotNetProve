@@ -62,6 +62,8 @@ sealed partial class Proof
             throw new Unsupported("storing a different or unresolved object in a record array");
         int bytes = layout.Size + 1;
         Val present = _s.Ite(Smt.NullOf(item), Smt.Const(0, 8), Smt.Const(1, 8));
+        // StoreMem writes the low byte first. The high byte of this
+        // concatenation lands at offset layout.Size, after the fields.
         Store(st, at, _s.Name($"(concat {present} {data})", bytes * 8), bytes, f, pc);
     }
 

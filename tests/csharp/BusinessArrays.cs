@@ -155,4 +155,17 @@ public static class BusinessArrays
     static bool CheckedRowArgument(Line[] lines) =>
         lines.Length == 0 || lines[0] is null || ReadQuantity(lines[0]) >= 0;
 #nullable restore
+
+    [Prove]
+    static bool RowPresenceByte()
+    {
+        var lines = new Line[3];
+        lines[0] = new Line(0x12345678, 0);
+        lines[1] = new Line(0, -1);
+        lines[2] = lines[0];
+        lines[0] = null;
+        return lines[0] is null && lines[1] is not null && lines[2] is not null &&
+            lines[1].Quantity == 0 && lines[1].UnitPrice == -1 &&
+            lines[2].Quantity == 0x12345678 && lines[2].UnitPrice == 0;
+    }
 }

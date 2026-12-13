@@ -4092,6 +4092,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 int store = il.Offset - 1;
                 found.Add((FieldName(m, il.ReadInt32()), load, store));
+                load = -1;
             }
             else if (code == ILOpCode.Ldsflda)
             {

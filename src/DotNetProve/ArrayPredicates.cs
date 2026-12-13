@@ -19,10 +19,11 @@ sealed partial class Proof
     // no jump into the middle and no writes through the field's address.
     bool SameMethodGroup(string name, Module m, int pc, int end, int body)
     {
+        if (!world.MethodGroupSites.TryGetValue(name, out var sites) || sites.Count == 0) return false;
         var source = m.Pe.GetMethodBody(body).GetILReader();
         source.Offset = pc;
         var bytes = source.ReadBytes(end - pc);
-        foreach (var (owner, at, load, store) in world.MethodGroupSites[name])
+        foreach (var (owner, at, load, store) in sites)
         {
             if (owner != m || load < 0 || store + 5 - load != bytes.Length) return false;
             var il = m.Pe.GetMethodBody(at).GetILReader();
