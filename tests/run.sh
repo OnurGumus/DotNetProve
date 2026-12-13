@@ -88,6 +88,22 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"
     fi
+    if [ "$name" = broken-fsharp ]; then
+        # The final static values agree. Only the file initializer reveals
+        # that the invariant reads a field before it has been initialized.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only orderCheck \
+            --widths 32,64 --report text > "$work/startup.txt" || code=$?
+        for width in 32 64; do
+            if [ "$code" -ne 1 ] ||
+                ! grep -Fq "FAIL orderCheck (nint $width): relies on" "$work/startup.txt" ||
+                ! grep -Fq "FAIL .cctor (nint $width): skipped: static field StartupOrder/Ticket::" "$work/startup.txt"; then
+                cat "$work/startup.txt"
+                exit 1
+            fi
+        done
+        echo "ok   --only F# startup order"
+    fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi
