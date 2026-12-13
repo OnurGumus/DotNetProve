@@ -71,7 +71,8 @@ public static class ListFolds
     static int ListChangesDuringFold()
     {
         var xs = new List<int> { 1 };
-        return xs.Aggregate(0, (n, x) => { xs.Add(x); return n + x; });
+        // A folder must leave the source untouched even when Count stays the same.
+        return xs.Aggregate(0, (n, x) => { xs[0] = x + 1; return n + x; });
     }
 
     [ProveFails("skipped: a list may share its backing array")]
