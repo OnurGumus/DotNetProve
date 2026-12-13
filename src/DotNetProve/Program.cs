@@ -8630,7 +8630,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 int wide = Math.Max(v.Width, bits) + 1;
                 Val asIs = _s.Resize(v, wide, fromSigned);
                 Val asTarget = _s.Resize(target, wide, toSigned);
-                Oblige(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", method, pc);
+                NumericGuard(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", f, pc);
                 Push(_s.Resize(target, stackWidth, toSigned));
                 Next(); return;
             }

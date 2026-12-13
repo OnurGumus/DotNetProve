@@ -43,6 +43,39 @@ static class IntegerCasts
         return checked((ulong)x);
     }
 
+    // A throwing conversion never reaches its comparison. A different
+    // input to the same cast may still reach a failing return.
+    [ProveFails("overflows (checked conversion)")]
+    static bool ThrowingCast(int x)
+    {
+        Prove.Assume(x == 256);
+        return checked((byte)x) != 0;
+    }
+
+    [ProveFails("overflows (checked conversion)|returns false")]
+    static bool MixedCastPaths(int x)
+    {
+        Prove.Assume(x == 256 || x == 1);
+        return checked((byte)x) != 1;
+    }
+
+    static long NativeMax() => (long)((ulong)unchecked((nuint)(-1)) >> 1);
+
+    [Prove]
+    static bool NativeEndpoints(long x)
+    {
+        long max = NativeMax();
+        Prove.Assume(x == -max - 1 || x == max);
+        return (long)checked((nint)x) == x;
+    }
+
+    [ProveFails("overflows (checked conversion)")]
+    static nint AboveNativeMax(ulong x)
+    {
+        Prove.Assume(x == (ulong)NativeMax() + 1);
+        return checked((nint)x);
+    }
+
     [Prove]
     static bool SaturateAtUInt64(double x) => !(x >= 18446744073709551616.0) || (ulong)x == ulong.MaxValue;
 
