@@ -1718,7 +1718,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     {
                         string on = inNames[ownerIndex];
                         ownerLen = _s.Fresh(on + "_len", 32);
-                        _s.Defs.Append($"(assert (bvsge {ownerLen.Smt} (_ bv0 32)))\n");
+                        BoundArrayLength(ownerLen, ArrayStorageBytes(slots[ownerIndex]) ?? 1);
                         size = _s.Binary("bvmul", _s.Resize(ownerLen, 64, false), Smt.Const((ulong)slots[ownerIndex].ElemBytes, 64));
                         // The arrays of a block are one array here: non-null
                         // if any of them is declared so.
@@ -1772,7 +1772,8 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 // Any length, any contents; an array may be null.
                 Val len = _s.Fresh(name + "_len", 32);
-                _s.Defs.Append($"(assert (bvsge {len.Smt} (_ bv0 32)))\n");
+                if (slot.Type == "array") BoundArrayLength(len, ArrayStorageBytes(slot) ?? 1);
+                else _s.Defs.Append($"(assert (bvsge {len.Smt} (_ bv0 32)))\n");
                 Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)slot.ElemBytes, 64));
                 // On a 32-bit target a span (over native memory too) fits in
                 // the address space: a bigger one would have two indexes at
@@ -2332,7 +2333,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         string name = $"arr{_regions.Count}";
         Val len = _s.Fresh(name + "_len", 32);
-        _s.Defs.Append($"(assert (bvsge {len.Smt} (_ bv0 32)))\n");
+        BoundArrayLength(len, elemBytes);
         Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)elemBytes, 64));
         if (nativeWidth < 64)
             _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
@@ -2354,6 +2355,28 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("a possibly shared empty array compared by reference");
     }
 
+    // All input arrays are single-dimensional vectors. Spans can also
+    // point at native memory, so only arrays have the CLR count bound.
+    void BoundArrayLength(Val length, int stride)
+    {
+        ulong limit = UsesZeroCore() ? int.MaxValue : MaxArrayLength;
+        if (nativeWidth == 32)
+            limit = Math.Min(limit, MaxPayload32() / (ulong)stride);
+        _s.Defs.Append($"(assert (bvule {length.Smt} (_ bv{limit} 32)))\n");
+    }
+
+    // Reserve at least the 32-bit CLR object header, method table pointer
+    // and length. This checks representability, not available heap space.
+    ulong MaxPayload32() => UsesZeroCore() ? uint.MaxValue : (1UL << 32) - 12;
+
+    void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
+    {
+        if (nativeWidth != 32) return;
+        Cond fits = _s.Compare("bvule", ScaledBytes(length, stride), Smt.Const(MaxPayload32(), 64));
+        Oblige(st, fits, "makes an array too large for the target address space", method, pc);
+        st.Path = _s.And(st.Path, fits);
+    }
+
     // A new array of n elements of this type, all zero (newarr, F#'s
     // Array.zeroCreate).
     Val NewArray(State st, string elemType, Val n, MethodRef method, int pc, bool shareEmpty = false)
@@ -2364,15 +2387,23 @@ sealed partial class Proof(World world, int nativeWidth)
         Val len = _s.Resize(n, 32, true);
         if (n.Width > 32)
             Oblige(st, _s.Compare("bvsle", n, Smt.Const(int.MaxValue, n.Width)), "makes an array too long", method, pc);
-        if (elemType is "String" or "System.String")
+        bool strings = elemType is "String" or "System.String";
+        Cond fits = _s.Compare("bvule", len, Smt.Const(MaxArrayLength, 32));
+        Oblige(st, _s.Or(_s.Compare("bvslt", n, Smt.Const(0, n.Width)), fits),
+            strings ? "makes a string array too long" : "makes an array longer than Array.MaxLength", method, pc);
+        st.Path = _s.And(st.Path, fits);
+        if (strings)
         {
             CheckElementName(elemType);
-            Oblige(st, _s.Compare("bvule", len, Smt.Const(MaxArrayLength, 32)), "makes a string array too long", method, pc);
+            CheckPayload(st, len, nativeWidth / 8, method, pc);
             return NewStrings(st, len, ZeroMem());
         }
         Slot array = ArraySlot(elemType);
         int stride = array.ElemBytes;
-        _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)stride, 64)),
+        if (nativeWidth == 32 && len.K != 0)
+            CheckPayload(st, len, ArrayStorageBytes(array) ??
+                throw new Unsupported("the physical size of a struct array element " + elemType), method, pc);
+        _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
             Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: shareEmpty && len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
@@ -2434,6 +2465,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 "makes a list of negative capacity", f, pc);
             NumericGuard(st, _s.Compare("bvule", capacity, Smt.Const(MaxArrayLength, capacity.Width)),
                 "makes a list with capacity above Array.MaxLength", f, pc);
+            CheckPayload(st, capacity, elem == "String" ? nativeWidth / 8 : SlotOf(elem).Bits / 8, f.Method, pc);
         }
         if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
@@ -2507,6 +2539,8 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported($"List.{name} on something not a list");
         SpanV items = ListElements(st, k, e, name);
         Val count = items.Length;
+        if (name is "Add" or "Insert")
+            CheckPayload(st, _s.Binary("bvadd", count, Smt.Const(1, 32)), e, method, pc);
         // Capacity isn't modelled, so either operation may grow the backing array.
         if (f.Allocations != AllocationScope.None && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
@@ -2579,6 +2613,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "ToArray" when args.Length == 0:
                 if (f.Allocations != AllocationScope.None)
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(count)));
+                CheckPayload(st, count, e, method, pc);
                 stack.Add(strings ? NewStrings(st, count, st.Mem[k]) : ArrayOfSpan(st, items, elemType));
                 return true;
         }
@@ -2698,7 +2733,7 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("an array of something not a number");
         Val len = sp.Length;
         string src = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
-        Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)sp.ElemBytes, 64));
+        Val size = ScaledBytes(len, sp.ElemBytes);
         _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: sp.ElemBytes,
             SharedEmpty: len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, _s.MemFn($"(ite (bvult a {size.Smt}) ({src} (bvadd {sp.Start.Smt} a)) (_ bv0 8))"));
@@ -6931,10 +6966,19 @@ sealed partial class Proof(World world, int nativeWidth)
 
     // ------------------------------------------------------------ memory
 
+    Val ScaledBytes(Val count, int stride)
+    {
+        if (count.K is ulong n && n <= uint.MaxValue && stride is 1 or 2 or 4 or 8 or 16)
+            return Smt.Const(MemoryRanges.ByteOffset((uint)n, stride), 64);
+        return _s.Binary("bvmul", _s.Resize(count, 64, false), Smt.Const((ulong)stride, 64));
+    }
+
     // Is [offset, offset + bytes) inside the region?
     Cond InBounds(RefV at, int bytes)
     {
         Val size = _regions[at.Mem].Size;
+        if (at.Offset.K is ulong start && size.K is ulong length)
+            return MemoryRanges.FitsRegion(start, (ulong)bytes, length) ? Cond.True : Cond.False;
         Val n = Smt.Const((ulong)bytes, 64);
         return _s.And(_s.Compare("bvule", n, size), _s.Compare("bvule", at.Offset, _s.Binary("bvsub", size, n)));
     }
@@ -7181,8 +7225,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 slot = new Slot(0, 32, false, 'a', slot.ElemBytes) { Type = "array", Elem = slot.Elem, Nullness = m.FieldNullness(fh) };
             if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
+            int end = MemoryRanges.FieldEnd(size, slot.Bits);
+            if (end < 0)
+                throw new Unsupported($"a field layout of {type} that cannot be represented in bits");
             fields.Add((m.R.GetString(fd.Name), size, slot));
-            size += slot.Bits / 8;
+            size = end;
         }
         return new(type, Math.Max(size, isValue ? 1 : 0), isValue, fields);
     }
@@ -8139,7 +8186,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 st.Path = _s.And(st.Path, valid);
                 if (st.Path.K == false) return null;
             }
-            return new(a.Mem, _s.Binary("bvadd", a.Start, _s.Binary("bvmul", i, Smt.Const((ulong)a.ElemBytes, 64))));
+            return new(a.Mem, _s.Binary("bvadd", a.Start, ScaledBytes(i, a.ElemBytes)));
         }
 
         Val Conv(int bits, bool signed, int stackWidth, bool fromUnsigned = false)
@@ -9879,6 +9926,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 }
                 if (f.Allocations != AllocationScope.None)
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(span.Length)));
+                CheckPayload(st, span.Length, span.ElemBytes, f.Method, pc);
                 stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
                 return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):

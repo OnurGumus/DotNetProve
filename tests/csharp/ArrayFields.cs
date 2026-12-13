@@ -122,7 +122,7 @@ public sealed class BoundedStack
 
     public BoundedStack(int capacity)
     {
-        Contract.Requires(capacity >= 0);
+        Contract.Requires(capacity >= 0 && capacity <= int.MaxValue / sizeof(int));
         _items = new int[capacity];
     }
 
