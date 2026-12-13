@@ -741,7 +741,8 @@ sealed class TypeText(Module m, HashSet<string> pointerTargets = null) : ISignat
         return e;
     }
     public string GetGenericInstantiation(string g, ImmutableArray<string> a) => g + "<" + string.Join(",", a) + ">";
-    public string GetGenericTypeParameter(object c, int i) => "!" + i;
+    public string GetGenericTypeParameter(object c, int i)
+        => c is string[] args && (uint)i < (uint)args.Length ? args[i] : "!" + i;
     public string GetGenericMethodParameter(object c, int i) => "!!" + i;
     public string GetModifiedType(string mod, string t, bool req) => t;
     public string GetFunctionPointerType(MethodSignature<string> s) => "fnptr";
@@ -1774,6 +1775,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     continue;
                 }
                 Layout l = LayoutOf(slot.Type);
+                bool exact = instance && i == 0 ? IsSealed(slot.Type) : concrete is [var only] && only == slot.Type;
                 if (Shared(i) && First(i) != i)
                 {
                     // One object with an input before it: its memory, laid
@@ -1782,9 +1784,11 @@ sealed partial class Proof(World world, int nativeWidth)
                     int j = First(i);
                     int region = args[j].Ref.Mem;
                     int at = _objectInputs.FindIndex(o => o.Name == inNames[j]);
-                    if (l.Size > _objectInputs[at].Layout.Size)
+                    // A later alias can pin down the exact class even if
+                    // it adds no fields to the base layout.
+                    if (exact || l.Size > _objectInputs[at].Layout.Size)
                     {
-                        _regions[region] = _regions[region] with { Size = Smt.Const((ulong)l.Size, 64), Fields = l };
+                        _regions[region] = _regions[region] with { Size = Smt.Const((ulong)l.Size, 64), Fields = l, Exact = exact };
                         _objectInputs[at] = (inNames[j], l);
                     }
                     if (!mayBeNull)
@@ -1796,7 +1800,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     continue;
                 }
                 _regions.Add(new(name, Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l,
-                    Exact: instance && i == 0 ? IsSealed(slot.Type) : concrete is [var only] && only == slot.Type, PreExisting: true));
+                    Exact: exact, PreExisting: true));
                 mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
                 // A constructor's object is new: its fields zero (below), not
                 // objects there before.
@@ -2899,6 +2903,10 @@ sealed partial class Proof(World world, int nativeWidth)
         // Replaying a constructor tells us nothing about reference identities.
         if (fixedFields is null || !l.Fields.Where((f, i) => fixedFields[i]).Any(f => f.Slot.Kind == 's'))
             return;
+        // A constructor may pass this object to the spec before setting
+        // its readonly fields. Final values would rule out that call.
+        if (ConstructorsLetOut(m, th).Lets)
+            return;
         var ways = new List<string>();
         int ctorNo = 0;
         foreach (var mh in m.R.GetTypeDefinition(th).GetMethods())
@@ -3220,14 +3228,15 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (outer == inner || depth >= 16)
             return true;
-        if (outer.EndsWith('>') && World.GenericArgsAt(outer) is >= 0 and int lt
-            && World.SplitArgs(outer[(lt + 1)..^1]).Any(t => Holds(t, inner, depth + 1)))
-            return true;
-        if (!world.Types.TryGetValue(OpenName(outer), out var d) || d is not var (m, h))
-            return false;
+        // Substitute type arguments into actual struct fields. A List<U>
+        // field holds a reference, whereas a ValueTuple<U, int> embeds U.
+        int lt = outer.EndsWith('>') ? World.GenericArgsAt(outer) : -1;
+        string[] args = lt < 0 ? [] : World.SplitArgs(outer[(lt + 1)..^1]);
+        if (!world.Types.TryGetValue(lt < 0 ? outer : outer[..lt], out var d) || d is not var (m, h))
+            return args.Any(t => Holds(t, inner, depth + 1));
         var td = m.R.GetTypeDefinition(h);
         return IsValueType(m, td) && td.GetFields().Select(m.R.GetFieldDefinition)
-            .Any(fd => (fd.Attributes & FieldAttributes.Static) == 0 && Holds(fd.DecodeSignature(new TypeText(m), null), inner, depth + 1));
+            .Any(fd => (fd.Attributes & FieldAttributes.Static) == 0 && Holds(fd.DecodeSignature(new TypeText(m), args), inner, depth + 1));
     }
 
     List<string> UnionCases(string type)

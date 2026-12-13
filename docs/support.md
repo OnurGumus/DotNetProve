@@ -42,7 +42,8 @@ it skips proofs that depend on the union's case list.
 
 For a class argument whose exact type is known, the prover can replay its constructors to learn
 the possible values of `readonly` fields, just as it does for an object reached through a field.
-It leaves a field unconstrained if an `init` accessor can set it or a constructor cannot be modelled.
+It leaves a field unconstrained if an `init` accessor can set it, a constructor cannot be modelled,
+or a constructor might expose `this` before it finishes.
 
 ## Arrays and spans
 

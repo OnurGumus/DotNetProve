@@ -423,8 +423,17 @@ struct ArgumentCase : System.Runtime.CompilerServices.IUnion
     static unsafe void Inspect(void* address) { }
 }
 
+// The list is a reference. Its elements are not part of this struct.
+union ReferencedCase(Ok, Err);
+struct ListHolder { public System.Collections.Generic.List<ReferencedCase> Items; }
+
 static class PointerInputs
 {
+    public static unsafe void ObserveList(ListHolder* holder) { }
+
+    [Prove]
+    static bool ReferencedCaseOk(ReferencedCase value) => value.Value is null or Ok or Err;
+
     public static unsafe void Replace(CaseHolder* p) => *(object*)p = new Cash();
 
     [ProveFails("skipped: field _v of PinnedCase")]
@@ -448,8 +457,31 @@ static class PointerInputs
 }
 #pragma warning restore CS8500
 
+public class BadgeBase { }
+sealed class GoldBadge : BadgeBase { public readonly int Level = 1; }
+
+sealed class EarlyBadge
+{
+    public readonly int Level;
+
+    public EarlyBadge()
+    {
+        EarlyBadgeCheck(this);
+        Level = 1;
+    }
+
+    [ProveFails("returns false")]
+    static bool EarlyBadgeCheck(EarlyBadge b) => b == null || b.Level == 1;
+}
+
 static class DirectInputs
 {
+    [Prove]
+    static bool BaseThenBadge(BadgeBase a, GoldBadge b) => b == null || b.Level == 1;
+
+    [Prove]
+    static bool BadgeThenBase(GoldBadge b, BadgeBase a) => b == null || b.Level == 1;
+
     [Prove]
     static bool DirectBadge(Badge b) => b == null || b.Level == 1;
 
