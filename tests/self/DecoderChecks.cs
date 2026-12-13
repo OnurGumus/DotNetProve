@@ -57,6 +57,9 @@ static class DecoderChecks
         }
 
         Reject();
+        Reject(0x17);                               // missing return
+        Reject(0x16, 0x2d, 0xfd);                   // conditional fallthrough
+        Reject(0x16, 0x45, 0, 0, 0, 0);             // switch default falls off
         Reject(0xfe);
         Reject(0x24);
         Reject(0xfe, 0xff);

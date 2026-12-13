@@ -133,6 +133,10 @@ static class IlDecoder
             il.Offset = end;
             prefixed = code is ILOpCode.Unaligned or ILOpCode.Volatile or ILOpCode.Tail
                 or ILOpCode.Constrained or ILOpCode.Readonly;
+            if (end == il.Length && !prefixed && code is not
+                (ILOpCode.Ret or ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Jmp or ILOpCode.Leave or ILOpCode.Leave_s
+                or ILOpCode.Throw or ILOpCode.Rethrow or ILOpCode.Endfinally or ILOpCode.Endfilter))
+                throw new BadImageFormatException($"instruction falls past end of method at IL_{start:x4}");
         }
         if (il.Length == 0 || prefixed)
             throw new BadImageFormatException("missing instruction at end of method");
