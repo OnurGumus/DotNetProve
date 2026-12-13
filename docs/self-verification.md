@@ -230,6 +230,8 @@ and reversed the choice between sign and zero extension.
 | [#125](https://github.com/OnurGumus/DotNetProve/issues/125) | A ZeroCore byte-array copy can exceed the host count bound | Keep the wider input range and test the conservative allocation warning. |
 | [#126](https://github.com/OnurGumus/DotNetProve/issues/126) | An unsigned assembly with a framework name could supply an enum with a different width | Check framework identity before borrowing primitive widths. |
 | [#128](https://github.com/OnurGumus/DotNetProve/issues/128) | A checked cast could report a false return after throwing | Keep the overflow check and follow only successful conversions to the next instruction. |
-| [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate can also report a false return | Keep the overflow check and track callback completion separately as follow-up work. |
+| [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate could also report a false return | Check the reached element for overflow and require each visited predicate to return before continuing the scan or its caller. |
 | [#131](https://github.com/OnurGumus/DotNetProve/issues/131) | Undeclared arguments and locals could crash analysis | Validate slot indices before inspecting method bodies for effects. |
 | [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |
+| [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | Nested LINQ predicates can be reported as writes | Keep the existing refusal pending support for nested callback effects. |
+| [#137](https://github.com/OnurGumus/DotNetProve/issues/137) | A checked cast in an eager F# list filter could throw and still let the caller return false | Continue after a match or a miss and stop at the first overflow. |

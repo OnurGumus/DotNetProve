@@ -491,7 +491,7 @@ sealed partial class Proof
             }
             else holds = Predicate(d, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
-        });
+        }, filter: filter);
         // each_q includes the old selection and the predicate, evaluated
         // with the memory at the filter call, even if the result is unused.
         stack.Add(filter ? ListValue(list with { Keep = i => _s.Name($"({selector} {i.Smt})") }) : _s.FromCond(result));

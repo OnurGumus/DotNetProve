@@ -87,3 +87,29 @@ let scanDifferentIndices () =
     let c = Array.zeroCreate<byte> 0x60000000
     let found = Array.exists (fun i -> if i = 0 then a.[0] <> 0uy else b.[0] = 0uy) indices
     found && c.[0] = 0uy
+
+[<ProveFails("overflows (checked conversion)")>]
+let throwingExists (a: int[]) =
+    Prove.Assume(a.Length = 1 && a.[0] = 256)
+    Array.exists (fun x -> Checked.byte x = 0uy) a
+
+[<ProveFails("returns false")>]
+let selectedMiss () =
+    [256; 1] |> List.filter (fun x -> x < 256) |> List.exists (fun x -> Checked.byte x = 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let selectedThrow () =
+    [1; 256] |> List.filter (fun x -> x <> 1) |> List.forall (fun x -> Checked.byte x <> 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let unusedFilter () =
+    [256] |> List.filter (fun x -> Checked.byte x = 0uy) |> ignore
+    false
+
+[<ProveFails("overflows (checked conversion)")>]
+let filterAfterMatch () =
+    [0; 256] |> List.filter (fun x -> Checked.byte x = 0uy) |> List.exists (fun x -> x <> 0)
+
+[<ProveFails("overflows (checked conversion)")>]
+let filterAfterMiss () =
+    [1; 256] |> List.filter (fun x -> Checked.byte x = 0uy) |> List.exists (fun x -> x = 0)

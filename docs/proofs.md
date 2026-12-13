@@ -173,7 +173,10 @@ On an empty array, `All` and `Array.forall` return true, while `Any` and
 array. A predicate can capture a limit or other values. It must be read-only.
 Put assumptions and `Prove.UpTo` bounds outside the predicate.
 The prover checks for exceptions only up to and including the first element
-that decides the result.
+that decides the result. For example, `a.Any(x => checked((byte)x) == 0)`
+returns true for `[0, 256]` and throws for `[256, 0]`. In the second case
+the prover reports the overflow. A false return needs its own input, such
+as `[1]`. See the [checked predicate tests](../tests/conversions/PredicateCasts.cs).
 
 Use a lambda defined at the call site. General enumerable
 sources and LINQ pipelines are unsupported. F# may compile these calls into
@@ -354,7 +357,9 @@ Both operations process elements from left to right and return the seed
 when no elements qualify. The [array fold rules](#folds-over-arrays)
 for accumulators and induction apply here too. The eight-item threshold
 uses the source length before filtering. Use integral list elements and a
-read-only folder.
+read-only folder. F# `List.filter` evaluates its predicate eagerly. Both a
+match and a miss lead to the next element. A checked cast that overflows
+stops the filter, even when the caller ignores the resulting list.
 
 A subclass of `List<T>` can change what LINQ enumerates while leaving
 `Count` and the indexer unchanged. For a list parameter, guard the call

@@ -49,4 +49,46 @@ ok   LastUnsignedDecimal (nint 64): proved
 ok   DecimalPastUInt64 (nint 16): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
 ok   DecimalPastUInt64 (nint 32): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
 ok   DecimalPastUInt64 (nint 64): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
+ok   ThrowingAny (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAny>b__0_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   ThrowingAny (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAny>b__0_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   ThrowingAny (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAny>b__0_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   ThrowingAll (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAll>b__1_0 IL_0001 when a = 1 items [FF FF FF FF]
+ok   ThrowingAll (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAll>b__1_0 IL_0001 when a = 1 items [FF FF FF FF]
+ok   ThrowingAll (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingAll>b__1_0 IL_0001 when a = 1 items [FF FF FF FF]
+ok   MixedAny (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<MixedAny>b__2_0 IL_0001 when a = 1 items [00 01 00 00]
+       returns false at PredicateCasts::MixedAny when a = 1 items [01 00 00 00]
+ok   MixedAny (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<MixedAny>b__2_0 IL_0001 when a = 1 items [00 01 00 00]
+       returns false at PredicateCasts::MixedAny when a = 1 items [01 00 00 00]
+ok   MixedAny (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<MixedAny>b__2_0 IL_0001 when a = 1 items [00 01 00 00]
+       returns false at PredicateCasts::MixedAny when a = 1 items [01 00 00 00]
+ok   SkipThrowingSuffix (nint 16): proved
+ok   SkipThrowingSuffix (nint 32): proved
+ok   SkipThrowingSuffix (nint 64): proved
+ok   WrongEarlyResult (nint 16): fails, as it must: returns false at PredicateCasts::WrongEarlyResult when a = 2 items [00 00 00 00 00 01 00 00]
+ok   WrongEarlyResult (nint 32): fails, as it must: returns false at PredicateCasts::WrongEarlyResult when a = 2 items [00 00 00 00 00 01 00 00]
+ok   WrongEarlyResult (nint 64): fails, as it must: returns false at PredicateCasts::WrongEarlyResult when a = 2 items [00 00 00 00 00 01 00 00]
+ok   ThrowBeforeMatch (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeMatch>b__5_0 IL_0001 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   ThrowBeforeMatch (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeMatch>b__5_0 IL_0001 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   ThrowBeforeMatch (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeMatch>b__5_0 IL_0001 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   ThrowingList (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingList>b__6_0 IL_0001
+ok   ThrowingList (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingList>b__6_0 IL_0001
+ok   ThrowingList (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowingList>b__6_0 IL_0001
+ok   ThrowBeforeDivision (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeDivision>b__7_0 IL_0004 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   ThrowBeforeDivision (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeDivision>b__7_0 IL_0004 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   ThrowBeforeDivision (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowBeforeDivision>b__7_0 IL_0004 when a = 2 items [00 01 00 00 00 00 00 00]
+ok   WrongEarlyAll (nint 16): fails, as it must: returns false at PredicateCasts::WrongEarlyAll when a = 2 items [00 00 00 00 00 01 00 00]
+ok   WrongEarlyAll (nint 32): fails, as it must: returns false at PredicateCasts::WrongEarlyAll when a = 2 items [00 00 00 00 00 01 00 00]
+ok   WrongEarlyAll (nint 64): fails, as it must: returns false at PredicateCasts::WrongEarlyAll when a = 2 items [00 00 00 00 00 01 00 00]
+ok   ThrowAfterMiss (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowAfterMiss>b__9_0 IL_0001 when a = 2 items [01 00 00 00 00 01 00 00]
+ok   ThrowAfterMiss (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowAfterMiss>b__9_0 IL_0001 when a = 2 items [01 00 00 00 00 01 00 00]
+ok   ThrowAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<ThrowAfterMiss>b__9_0 IL_0001 when a = 2 items [01 00 00 00 00 01 00 00]
+ok   EmptyCheckedScan (nint 16): proved
+ok   EmptyCheckedScan (nint 32): proved
+ok   EmptyCheckedScan (nint 64): proved
+ok   DiscardedAny (nint 16): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<DiscardedAny>b__11_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   DiscardedAny (nint 32): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<DiscardedAny>b__11_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   DiscardedAny (nint 64): fails, as it must: overflows (checked conversion) at PredicateCasts/<>c::<DiscardedAny>b__11_0 IL_0001 when a = 1 items [00 01 00 00]
+ok   ArbitrarySuffix (nint 16): proved
+ok   ArbitrarySuffix (nint 32): proved
+ok   ArbitrarySuffix (nint 64): proved
 exit 0
