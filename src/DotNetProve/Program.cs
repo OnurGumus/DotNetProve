@@ -4923,7 +4923,9 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             bool inBody = false;
-            foreach (var (key, end) in Calls(m, il))
+            foreach (var (callee, end) in Calls(m, il))
+            {
+                string key = callee?.Key;
                 if (key == LoopInvariant)
                 {
                     _loopMethods.Add(method);
@@ -4942,6 +4944,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     _explicitMeasures.Add(method);
                     blockEnd = end;
                 }
+            }
         }
         return (has, blockEnd);
     }
@@ -6061,10 +6064,10 @@ sealed partial class Proof(World world, int nativeWidth)
         typeof(System.Reflection.Emit.OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static)
             .Select(fi => (System.Reflection.Emit.OpCode)fi.GetValue(null)).ToDictionary(o => o.Value);
 
-    // Each call and newobj in a method's IL: the callee's key (null for one
+    // Each call and newobj in a method's IL: the callee (null for one
     // the check can't resolve, such as a name two assemblies define), the
     // offset after it.
-    IEnumerable<(string Key, int End)> Calls(Module m, BlobReader il)
+    IEnumerable<(Callee Target, int End)> Calls(Module m, BlobReader il)
     {
         il.Offset = 0;
         while (il.RemainingBytes > 0)
@@ -6076,10 +6079,10 @@ sealed partial class Proof(World world, int nativeWidth)
             if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
             {
                 var token = MetadataTokens.EntityHandle(il.ReadInt32());
-                string key;
-                try { key = world.Resolve(m, token).Key; }
-                catch (Unsupported) { key = null; }
-                yield return (key, il.Offset);
+                Callee target;
+                try { target = world.Resolve(m, token); }
+                catch (Unsupported) { target = null; }
+                yield return (target, il.Offset);
                 continue;
             }
             if (code == ILOpCode.Switch)
@@ -6705,8 +6708,7 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("Contract.ForAll of a delegate not made here");
         // Its body runs once for every index: one that writes memory would
         // write it for all of them, which a single run can't stand for.
-        if (WritesMemory(d.Fn))
-            throw new Unsupported("a Contract.ForAll whose lambda writes memory");
+        RequireReadOnlyPredicate(d.Fn, "a Contract.ForAll whose lambda writes memory");
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
