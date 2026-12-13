@@ -96,7 +96,7 @@ sealed partial class Proof
         Oblige(st, present, "calls " + Short(c.Key) + " on null", f.Method, pc);
         st.Path = _s.And(st.Path, present);
         if (st.Path.K == false) return dies = true;
-        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(Primitive(types[0])))
+        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(types[0]))
             throw new Unsupported(Short(c.Key) + " on a source other than a numeric array");
         Val length = source.Span.Length;
         if (emptyTest)

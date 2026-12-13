@@ -9,6 +9,15 @@ public static class ArrayAllocationLimits
 
     // These allocations are never executed. Their payloads (or the
     // minimum object size) cannot fit a 32-bit target.
+    [Prove] static int Exceeds16BitPayload() => new byte[65536].Length;
+
+    [ProveFails("returns false|reads an array length outside the signed 16-bit range")]
+    static bool NegativeArrayLength() => new byte[50000].Length < 0;
+    [ProveFails("returns false|reads an array length outside the signed 16-bit range")]
+    static bool MissingLongInput(byte[] a) => a.Length != 50000;
+    [ProveFails("returns false|reads an array length outside the signed 16-bit range")]
+    static bool MissingLongAlias(byte[] a, byte[] b) => a != b || a.Length != 50000;
+
     [Prove] static int HeaderReachesFourGiB() => new int[0x3ffffffd].Length;
     [Prove] static int NoSpaceForHeader() => new int[0x3fffffff].Length;
     [Prove] static int FourGiBArray() => new int[0x40000000].Length;

@@ -67,10 +67,11 @@ These checks assume sufficient heap space for each otherwise representable
 allocation. They do not track the sum of live allocations, allocator limits,
 alignment, spare list capacity or the temporary storage needed for growth.
 For ZeroCore inputs the count is a nonnegative Int32 and the 32-bit size check
-uses only the payload.
+uses only the payload. The 16-bit mode also checks the payload alone. It requires
+array length reads to fit a signed 16-bit integer to avoid sign extension.
 
 Reference arrays use the native pointer size even when the prover represents
-each element by its fields. On 32-bit targets, the prover skips new nonempty
+each element by its fields. On 16- and 32-bit targets, the prover skips new nonempty
 struct arrays when padding or layout makes the physical stride uncertain.
 It keeps the element-count limit for such inputs.
 

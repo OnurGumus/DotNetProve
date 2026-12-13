@@ -821,6 +821,7 @@ sealed partial class World
     // A type reference may name a user type in the global namespace
     // even when its defining assembly wasn't supplied.
     public readonly HashSet<string> GlobalReferences = new();
+    public readonly HashSet<string> AmbiguousStorage = new();
 
     // Every type the assemblies define, by name; null for a name two define.
     public readonly Dictionary<string, (Module M, TypeDefinitionHandle H)?> Types = new();
@@ -842,7 +843,10 @@ sealed partial class World
             {
                 string name = m.TypeName(th);
                 if (!Types.TryAdd(name, (m, th)))
+                {
                     Types[name] = null;
+                    AmbiguousStorage.Add(name);
+                }
                 var td = m.R.GetTypeDefinition(th);
                 if (td.BaseType.IsNil || m.TypeName(td.BaseType) != "System.Enum")
                     continue;
@@ -867,6 +871,32 @@ sealed partial class World
                     }
                 }
                 EnumNames.TryAdd(name, names);
+            }
+        // A missing dependency can have a namesake in the specs. Never
+        // borrow that type's storage width for a reference to the dependency.
+        foreach (Module m in modules)
+            foreach (var h in m.R.TypeReferences)
+            {
+                string name = m.TypeName(h);
+                if (Types.GetValueOrDefault(name) is not { } def) continue;
+                var scope = m.R.GetTypeReference(h).ResolutionScope;
+                while (scope.Kind == HandleKind.TypeReference)
+                    scope = m.R.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
+                if (scope.Kind != HandleKind.AssemblyReference)
+                {
+                    if (m != def.M) AmbiguousStorage.Add(name);
+                    continue;
+                }
+                var reference = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
+                string source = m.R.GetString(reference.Name);
+                var target = def.M.R;
+                if (target.IsAssembly && source == target.GetString(target.GetAssemblyDefinition().Name))
+                    continue;
+                // Framework facades can forward types to CoreLib.
+                if (source is "System.Runtime" or "netstandard" or "mscorlib"
+                    && def.M == Types.GetValueOrDefault("System.Object")?.M)
+                    continue;
+                AmbiguousStorage.Add(name);
             }
         foreach (Module m in modules)
             foreach (var h in m.R.MethodDefinitions)
@@ -2360,19 +2390,20 @@ sealed partial class Proof(World world, int nativeWidth)
     void BoundArrayLength(Val length, int stride)
     {
         ulong limit = UsesZeroCore() ? int.MaxValue : MaxArrayLength;
-        if (nativeWidth == 32)
-            limit = Math.Min(limit, MaxPayload32() / (ulong)stride);
+        if (nativeWidth < 64)
+            limit = Math.Min(limit, MaxPayload() / (ulong)stride);
         _s.Defs.Append($"(assert (bvule {length.Smt} (_ bv{limit} 32)))\n");
     }
 
     // Reserve at least the 32-bit CLR object header, method table pointer
     // and length. This checks representability, not available heap space.
-    ulong MaxPayload32() => UsesZeroCore() ? uint.MaxValue : uint.MaxValue - 12UL;
+    ulong MaxPayload() => nativeWidth == 16 ? ushort.MaxValue :
+        UsesZeroCore() ? uint.MaxValue : uint.MaxValue - 12UL;
 
     void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
     {
-        if (nativeWidth != 32) return;
-        Cond fits = _s.Compare("bvule", ScaledBytes(length, stride), Smt.Const(MaxPayload32(), 64));
+        if (nativeWidth == 64) return;
+        Cond fits = _s.Compare("bvule", ScaledBytes(length, stride), Smt.Const(MaxPayload(), 64));
         Oblige(st, fits, "makes an array too large for the target address space", method, pc);
         st.Path = _s.And(st.Path, fits);
     }
@@ -2400,11 +2431,11 @@ sealed partial class Proof(World world, int nativeWidth)
         }
         Slot array = ArraySlot(elemType);
         int stride = array.ElemBytes;
-        if (nativeWidth == 32 && len.K != 0)
+        if (nativeWidth < 64 && len.K != 0)
             CheckPayload(st, len, ArrayStorageBytes(array) ??
                 throw new Unsupported("the physical size of a struct array element " + elemType), method, pc);
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
-            Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: stride,
+            Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: shareEmpty && len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, stride));
@@ -2734,7 +2765,7 @@ sealed partial class Proof(World world, int nativeWidth)
         Val len = sp.Length;
         string src = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
         Val size = ScaledBytes(len, sp.ElemBytes);
-        _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(Primitive(elemType)), ArrayLen: len, ElemBytes: sp.ElemBytes,
+        _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(elemType), ArrayLen: len, ElemBytes: sp.ElemBytes,
             SharedEmpty: len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, _s.MemFn($"(ite (bvult a {size.Smt}) ({src} (bvadd {sp.Start.Smt} a)) (_ bv0 8))"));
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, sp.ElemBytes));
@@ -7330,6 +7361,8 @@ sealed partial class Proof(World world, int nativeWidth)
     void CheckElementName(string type)
     {
         string p = Primitive(type);
+        if (world.AmbiguousStorage.Contains(type))
+            throw new Unsupported("ambiguous element type " + type);
         if ((p is "Half" or "Decimal" || Enum.TryParse<PrimitiveTypeCode>(p, out _))
             && (world.GlobalReferences.Contains(type) || world.Types.TryGetValue(type, out var def)
                 && (type == p || def is null || world.Enums.ContainsKey(type)
@@ -7342,8 +7375,9 @@ sealed partial class Proof(World world, int nativeWidth)
     string ArrayElem(string elem)
     {
         CheckElementName(elem);
-        if (world.Enums.TryGetValue(elem, out string underlying))
-            elem = Primitive(underlying);
+        // Resolve the full enum name before shortening primitive names.
+        // System.Tiny and a global row Tiny can have different widths.
+        elem = Primitive(world.Enums.GetValueOrDefault(elem, elem));
         return elem switch { "SByte" => "Byte", "Int16" => "UInt16", "Int32" => "UInt32", "Int64" => "UInt64", "IntPtr" => "UIntPtr", _ => elem };
     }
 
@@ -8362,6 +8396,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (!NotNull(array, "reads the length"))
                     return;
                 Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
+                // A signed conversion after ldlen can otherwise turn
+                // a managed length above 32767 into a negative Int32.
+                if (nativeWidth == 16)
+                    NumericGuard(st, _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width)),
+                        "reads an array length outside the signed 16-bit range", f, pc);
                 Push(_s.Resize(length, nativeWidth, false));
                 Next(); return;
             }

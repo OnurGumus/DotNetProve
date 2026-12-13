@@ -22,7 +22,7 @@ sealed partial class Proof
         var source = PopNumber(st);
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls System.Linq.Enumerable::Sum on null", f, pc);
         if (st.Path.K == false) return dies = true;
-        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(Primitive(input)))
+        if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(input))
             throw new Unsupported("Sum on a source other than a numeric array");
         if (by && selector.IsNullLiteral)
         {

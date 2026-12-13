@@ -18,7 +18,7 @@ sealed partial class Proof
         CheckElementName(type);
         string elem = Primitive(type);
         if (world.Enums.TryGetValue(type, out string underlying))
-            return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = elem };
+            return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = type };
         if (!world.Types.TryGetValue(type, out var definition) || definition is not var (m, h) || elem != type
             || Enum.TryParse<PrimitiveTypeCode>(elem, out _) || elem is "Decimal" or "Half")
             return new Slot(0, 0, false, 'S', SizeOf(type)) { Type = "array", Elem = elem };

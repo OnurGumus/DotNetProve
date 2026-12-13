@@ -1,5 +1,13 @@
 ok   ExcessiveByteCount (nint 32): fails, as it must: makes an array longer than Array.MaxLength at ArrayAllocationLimits::ExcessiveByteCount IL_0005
 ok   ExcessiveByteCount (nint 64): fails, as it must: makes an array longer than Array.MaxLength at ArrayAllocationLimits::ExcessiveByteCount IL_0005
+ok   Exceeds16BitPayload (nint 32): proved
+ok   Exceeds16BitPayload (nint 64): proved
+ok   NegativeArrayLength (nint 32): fails, as it must: returns false at ArrayAllocationLimits::NegativeArrayLength
+ok   NegativeArrayLength (nint 64): fails, as it must: returns false at ArrayAllocationLimits::NegativeArrayLength
+ok   MissingLongInput (nint 32): fails, as it must: returns false at ArrayAllocationLimits::MissingLongInput when a = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   MissingLongInput (nint 64): fails, as it must: returns false at ArrayAllocationLimits::MissingLongInput when a = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   MissingLongAlias (nint 32): fails, as it must: returns false at ArrayAllocationLimits::MissingLongAlias when a = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
+ok   MissingLongAlias (nint 64): fails, as it must: returns false at ArrayAllocationLimits::MissingLongAlias when a = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
 FAIL HeaderReachesFourGiB (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::HeaderReachesFourGiB IL_0005
 ok   HeaderReachesFourGiB (nint 64): proved
 FAIL NoSpaceForHeader (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::NoSpaceForHeader IL_0005
@@ -36,4 +44,16 @@ ok   DisguisedRowAlias (nint 32): skipped, as it must: ambiguous element type UI
 ok   DisguisedRowAlias (nint 64): skipped, as it must: ambiguous element type UInt64
 FAIL WiderCopy (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::WiderCopy IL_0003 when a = 1073741831 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   WiderCopy (nint 64): proved
+ok   ExternalRowLength (nint 32): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalRowLength (nint 64): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalAlias (nint 32): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalAlias (nint 64): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalEnumLength (nint 32): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalEnumLength (nint 64): skipped, as it must: ambiguous element type ArrayTypes.Narrow
+ok   ExternalAllocation (nint 32): skipped, as it must: ambiguous element type ArrayTypes.Wide
+ok   ExternalAllocation (nint 64): skipped, as it must: ambiguous element type ArrayTypes.Wide
+ok   ShortNameLength (nint 32): fails, as it must: returns false at ArrayTypeIdentities::ShortNameLength when a = 536870912 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], unused = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   ShortNameLength (nint 64): fails, as it must: returns false at ArrayTypeIdentities::ShortNameLength when a = 536870912 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], unused = 96 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   EnumStorageAlias (nint 32): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
+ok   EnumStorageAlias (nint 64): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
 exit 1

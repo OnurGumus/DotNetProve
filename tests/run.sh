@@ -41,7 +41,7 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
     [ "$name" = self ] && options+=(--widths 32,64)
-    [ "$name" = array-limits ] && options+=(--widths 32,64)
+    [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [ "$name" = zero ] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     [ "$name" = diagnostics ] && options=(--report msbuild)
@@ -76,6 +76,32 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
         fi
         echo "ok   invalid IL identifies the constructor overload"
         if [ "$mode" = "--self" ]; then break; fi
+    fi
+    if [ "$name" = array-limits ]; then
+        # No fallback to a local type with the same name when the
+        # external enum's defining assembly is missing.
+        missing=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours \
+            --widths 32,64 --report text > "$work/missing.out" || missing=$?
+        perl -pe 's/ \[[0-9]+ ms\]$//' "$work/missing.out" > "$work/missing.txt"
+        echo "exit $missing" >> "$work/missing.txt"
+        diff -u "$out.txt" "$work/missing.txt"
+        echo "ok   array-limits without dependency"
+        narrow=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Exceeds16BitPayload \
+            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Exceeds16BitPayload (nint 16): makes an array too large for the target address space" "$work/narrow.txt"; then
+            cat "$work/narrow.txt"
+            exit 1
+        fi
+        echo "ok   16-bit array payload"
+        for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 16): fails, as it must: reads an array length outside the signed 16-bit range" "$work/length.txt" \
+                || { cat "$work/length.txt"; exit 1; }
+        done
+        echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
         # Starting with the caller alone must discover all three contracts

@@ -107,7 +107,9 @@ or missed one byte of overlap all broke their contracts.
 
 [Allocation tests](../tests/array-limits/ArrayLimits.cs) read IL without allocating
 the arrays. They cover element count limits, widening a copy, string references
-and the 32-bit address limit. The arithmetic proofs cover the concrete helpers.
+and the 32-bit address limit. The suite repeats the enum checks without the
+referenced assembly and checks a 65,536-byte payload in 16-bit mode.
+The arithmetic proofs cover the concrete helpers.
 The symbolic expressions, allocation model and callers still need separate review.
 
 ## Findings from the trials
@@ -162,3 +164,8 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#107](https://github.com/OnurGumus/DotNetProve/issues/107) | A reference array's logical row width can differ from the size of a pointer | Use native pointer width for the physical limits on inputs, aliases and allocations. |
 | [#108](https://github.com/OnurGumus/DotNetProve/issues/108) | A struct's logical size may omit padding or a declared size | Skip new nonempty 32-bit arrays with unknown element stride and keep the count bound on inputs. |
 | [#109](https://github.com/OnurGumus/DotNetProve/issues/109) | A user-defined field type could be mistaken for a primitive inside a record array | Refuse ambiguous scalar field names before using the layout. |
+| [#110](https://github.com/OnurGumus/DotNetProve/issues/110) | Duplicate enum definitions could supply the wrong element width | Refuse conflicting definitions for elements and fields. |
+| [#111](https://github.com/OnurGumus/DotNetProve/issues/111) | Shortening an enum name could select an unrelated record layout | Resolve enum storage by full name before shortening primitive names. |
+| [#112](https://github.com/OnurGumus/DotNetProve/issues/112) | An unloaded dependency could borrow a local enum's width | Compare the reference scope with the defining assembly. |
+| [#113](https://github.com/OnurGumus/DotNetProve/issues/113) | The 16-bit mode accepted impossible allocations | Check the payload against the native unsigned limit. |
+| [#114](https://github.com/OnurGumus/DotNetProve/issues/114) | A signed conversion could produce a negative managed length on 16-bit targets | Require each length read to fit a signed native integer in that mode. |

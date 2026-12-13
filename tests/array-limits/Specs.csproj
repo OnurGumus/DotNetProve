@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../annotations/Prove.cs" />
+    <ProjectReference Include="../array-types/ArrayTypes.csproj" Aliases="External" />
   </ItemGroup>
 </Project>
