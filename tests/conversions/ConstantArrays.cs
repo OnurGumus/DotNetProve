@@ -99,3 +99,13 @@ static class ConstantArrays
     [ProveFails("skipped: an array initializer for")]
     static bool ConstantEnum() => new[] { Item.A, Item.B, Item.C, Item.D }[2] == Item.C;
 }
+
+// The metadata tests copy each special attribute onto an otherwise ordinary
+// initializer storage type. The source assembly itself stays valid.
+[System.Runtime.CompilerServices.InlineArray(3)]
+internal struct InlineStorage
+{
+    private int first;
+}
+
+internal ref struct ByRefStorage { }

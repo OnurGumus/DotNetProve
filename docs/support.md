@@ -63,7 +63,9 @@ Each array has its own mutable storage, even when two literals use the same
 data field. Later element assignments replace the copied values.
 
 The prover checks the framework call, the local field's layout and the
-exact byte count. It skips the copy if the data might change, an instruction
+exact byte count. For compiler-generated storage structs it accepts only
+a plain nested type with explicit layout, no fields and no custom attributes.
+It skips the copy if the data might change, an instruction
 branches into the initializer, or the element type or layout is unsupported.
 General field handles and ZeroCore initializers remain unsupported.
 See the [C# cases](../tests/conversions/ConstantArrays.cs) and

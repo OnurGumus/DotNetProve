@@ -69,6 +69,32 @@ let fixtures (source: string) (output: string) =
     BitConverter.GetBytes(uint32 (td.Attributes ||| TypeAttributes.Interface)).CopyTo(invalid, typeFlags)
     File.WriteAllBytes(Path.Combine(output, "interface-storage.dll"), invalid)
 
+    // Retarget one attribute in each copy. Keep the CustomAttribute table
+    // ordered by its parent index, as required by the metadata reader.
+    let withAttribute name file =
+        let attr =
+            md.CustomAttributes
+            |> Seq.filter (fun h ->
+                let ctor = md.GetCustomAttribute(h).Constructor
+                if ctor.Kind <> HandleKind.MemberReference then false else
+                let parent = md.GetMemberReference(MemberReferenceHandle.op_Explicit(ctor)).Parent
+                parent.Kind = HandleKind.TypeReference &&
+                    md.GetString(md.GetTypeReference(TypeReferenceHandle.op_Explicit(parent)).Name) = name)
+            |> Seq.exactlyOne
+        let table = TableIndex.CustomAttribute
+        let offset = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(table)
+        let size = md.GetTableRowSize(table)
+        if size <> 6 then failwith "Expected small CustomAttribute indices"
+        let rows = Array.init (md.GetTableRowCount(table)) (fun i -> Array.sub bytes (offset + i * size) size)
+        let parent = uint16 (CodedIndex.HasCustomAttribute(storage))
+        BitConverter.GetBytes(parent).CopyTo(rows[MetadataTokens.GetRowNumber(attr) - 1], 0)
+        let copy = Array.copy bytes
+        rows |> Array.sortBy (fun row -> BitConverter.ToUInt16(row, 0))
+             |> Array.iteri (fun i row -> row.CopyTo(copy, offset + i * size))
+        File.WriteAllBytes(Path.Combine(output, file), copy)
+    withAttribute "InlineArrayAttribute" "inline-storage.dll"
+    withAttribute "IsByRefLikeAttribute" "byref-storage.dll"
+
     let packing = rowFor pe md bytes TableIndex.ClassLayout 6 typeRow
     let badPacking = Array.copy bytes
     BitConverter.GetBytes(3us).CopyTo(badPacking, packing)

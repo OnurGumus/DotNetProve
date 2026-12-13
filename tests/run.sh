@@ -199,11 +199,12 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
     fi
     if [ "$name" = fsharp ]; then
         dotnet fsi --exec "$root/tests/conversions/InitializerChecks.fsx" "$work"
-        for test in missing-flag wrong-length interface-storage invalid-packing direct-writer alias-writer; do
+        for test in missing-flag wrong-length interface-storage invalid-packing \
+                    inline-storage byref-storage direct-writer alias-writer; do
             spec=ConstantPredicateStops
             case "$test" in
                 missing-flag) reason='invalid array initializer field' ;;
-                interface-storage|invalid-packing) reason='invalid array initializer storage type' ;;
+                interface-storage|invalid-packing|inline-storage|byref-storage) reason='invalid array initializer storage type' ;;
                 direct-writer|alias-writer)
                     spec=initializedIntegers
                     reason='potentially writable array initializer data' ;;

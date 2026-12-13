@@ -137,9 +137,13 @@ sealed partial class Proof
         var type = sig.ReadTypeHandle();
         if (type.Kind != HandleKind.TypeDefinition || sig.RemainingBytes != 0) return 0;
         var td = m.R.GetTypeDefinition((TypeDefinitionHandle)type);
-        const TypeAttributes mask = TypeAttributes.ClassSemanticsMask | TypeAttributes.LayoutMask
-            | TypeAttributes.Abstract | TypeAttributes.Sealed;
-        if ((td.Attributes & mask) != (TypeAttributes.Class | TypeAttributes.ExplicitLayout | TypeAttributes.Sealed)
+        // Both compilers emit a plain nested type alongside the field.
+        // Attributes such as InlineArray and IsByRefLike change whether
+        // the runtime can use the type for static storage.
+        const TypeAttributes storage = TypeAttributes.NestedAssembly | TypeAttributes.ExplicitLayout | TypeAttributes.Sealed;
+        if ((td.Attributes & ~TypeAttributes.BeforeFieldInit) != storage
+            || td.GetDeclaringType() != field.GetDeclaringType() || td.GetCustomAttributes().Count != 0
+            || td.GetInterfaceImplementations().Count != 0 || td.GetMethodImplementations().Count != 0
             || td.GetFields().Count != 0 || td.GetMethods().Count != 0 || td.GetGenericParameters().Count != 0
             || !FrameworkType(m, td.BaseType, "System.ValueType")) return 0;
         // The CLR checks packing even for a fieldless explicit-layout type.
