@@ -1,0 +1,7 @@
+ok   nameLength (nint 32): proved
+ok   nameLength (nint 64): proved
+ok   keepCopy (nint 32): proved
+ok   keepCopy (nint 64): proved
+FAIL returnRow (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::returnRow IL_0020
+FAIL returnRow (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::returnRow IL_0020
+exit 1

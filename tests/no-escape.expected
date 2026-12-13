@@ -1,0 +1,35 @@
+ok   Count (nint 32): proved
+ok   Count (nint 64): proved
+ok   KeepCopy (nint 32): proved
+ok   KeepCopy (nint 64): proved
+ok   Reuse (nint 32): proved
+ok   Reuse (nint 64): proved
+FAIL ReturnRow (nint 32): [NoEscape] possible arena escape through the return value at Rows::ReturnRow IL_001a
+FAIL ReturnRow (nint 64): [NoEscape] possible arena escape through the return value at Rows::ReturnRow IL_001a
+FAIL Publish (nint 32): [NoEscape] possible arena escape through an instance field at Rows::Publish IL_0010
+FAIL Publish (nint 64): [NoEscape] possible arena escape through an instance field at Rows::Publish IL_0010
+FAIL Save (nint 32): [NoEscape] possible arena escape through a static field at Rows::Save IL_0010
+FAIL Save (nint 64): [NoEscape] possible arena escape through a static field at Rows::Save IL_0010
+FAIL Store (nint 32): [NoEscape] possible arena escape through an array element at Rows::Store IL_0010
+FAIL Store (nint 64): [NoEscape] possible arena escape through an array element at Rows::Store IL_0010
+FAIL Branch (nint 32): [NoEscape] possible use after object scope disposal at Rows::Branch IL_001f
+FAIL Branch (nint 64): [NoEscape] possible use after object scope disposal at Rows::Branch IL_001f
+FAIL NextRow (nint 32): [NoEscape] possible use after object scope disposal at Rows::NextRow IL_000c
+FAIL NextRow (nint 64): [NoEscape] possible use after object scope disposal at Rows::NextRow IL_000c
+FAIL Unknown (nint 32): skipped: [NoEscape] unmodelled call to Rows::Retain at Rows::Unknown IL_000f
+FAIL Unknown (nint 64): skipped: [NoEscape] unmodelled call to Rows::Retain at Rows::Unknown IL_000f
+FAIL ManualDispose (nint 32): skipped: [NoEscape] no recognized using (arena.OpenObjectScope()) at Rows::ManualDispose IL_0000
+FAIL ManualDispose (nint 64): skipped: [NoEscape] no recognized using (arena.OpenObjectScope()) at Rows::ManualDispose IL_0000
+ok   ReplaceEveryRow (nint 32): proved
+ok   ReplaceEveryRow (nint 64): proved
+ok   SaveCopy (nint 32): proved
+ok   SaveCopy (nint 64): proved
+FAIL Reopened (nint 32): [NoEscape] possible use after object scope disposal at Rows::Reopened IL_0022
+FAIL Reopened (nint 64): [NoEscape] possible use after object scope disposal at Rows::Reopened IL_0022
+FAIL Nested (nint 32): skipped: [NoEscape] nested object scopes are unsupported at Rows::Nested IL_0008
+FAIL Nested (nint 64): skipped: [NoEscape] nested object scopes are unsupported at Rows::Nested IL_0008
+FAIL EarlyDispose (nint 32): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
+FAIL EarlyDispose (nint 64): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
+FAIL Combined (nint 32): skipped: try blocks in Rows::Combined(Arena)Void
+FAIL Combined (nint 64): skipped: try blocks in Rows::Combined(Arena)Void
+exit 1

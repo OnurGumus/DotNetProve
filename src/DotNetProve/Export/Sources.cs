@@ -14,7 +14,7 @@ static class Sources
     public static bool ContractType(string identifier) => contractTypes.Contains(identifier);
 
     public static bool MightContainProof(string text) =>
-        text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc")
+        text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
         || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
 
     static string Template(string name)

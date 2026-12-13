@@ -28,6 +28,10 @@ type SeparateInputsAttribute() = inherit Attribute()
 type NoAllocAttribute() = inherit Attribute()
 
 // NoInlining: fsc inlines an empty method, and the call is the mark.
+/// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type NoEscapeAttribute() = inherit Attribute()
+
 /// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
 [<AbstractClass; Sealed>]
 type Prove =

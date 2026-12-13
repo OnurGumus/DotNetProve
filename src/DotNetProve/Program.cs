@@ -251,6 +251,11 @@ void ProveMethod(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRe
         if (result == "proved" && bounded is int bound)
             result = $"proved for spans up to {bound} items";
     }
+    catch (PossibleEscape e)
+    {
+        // A conservative dataflow finding has no concrete solver witness.
+        result = e.Message;
+    }
     catch (Unsupported e)
     {
         result = "skipped: " + e.Message + (proof.AliasNote is string note ? $" (when {note})" : "");
@@ -310,12 +315,12 @@ bool MakesChecked(MethodDefinitionHandle h)
 }
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
-    // A [Prove] spec, a [NoAlloc] or [Pure] method, a method stating a contract, and
+    // A [Prove] spec, a [NoAlloc], [NoEscape] or [Pure] method, a method stating a contract, and
     // any callable from outside that makes an object whose invariant is
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
-        && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.RequiresPurity(h)
+        && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.RequiresPurity(h)
         && !boundaries.Contains(h) && !HasContract(h) && !MakesChecked(h))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
@@ -422,7 +427,7 @@ for (int di = 0; di < done.Count; di++)
 // build whose contracts compiled away (no CONTRACTS_FULL).
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [Pure] or [NoAlloc] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [Pure], [NoAlloc] or [NoEscape] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -1748,6 +1753,15 @@ sealed partial class Proof(World world, int nativeWidth)
         if (captures.Count > 0 && (indirect || captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
             throw new Unsupported("a complex closure that may change an object with an invariant");
         string captured = captures.SingleOrDefault();
+        if (m.HasAttribute(h, "NoEscapeAttribute"))
+        {
+            CheckObjectScopes(self, md);
+            // Never discharge a separate obligation with the lifetime analysis.
+            if (!contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
+                && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
+                && !m.HasAttribute(h, "ProveAttribute") && !m.HasAttribute(h, "ProveFailsAttribute"))
+                return;
+        }
         bool marked = m.HasAttribute(h, "ProveAttribute") || m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool returnsBool = sig.ReturnType == "Boolean" && marked;

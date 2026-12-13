@@ -43,7 +43,7 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
-    [NoAlloc]
+    [NoAlloc, NoEscape]
     public static int Discount(int n)
     {
         Contract.Requires(
@@ -99,7 +99,7 @@ test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
 for rev in $(git rev-list main..review); do
-    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
+    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|NoEscape|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
 done
 export_branch --branch single --squash --message "Ship pricing" --no-verify
 test "$(git rev-parse single^{tree})" = "$(git rev-parse review^{tree})"
@@ -171,7 +171,7 @@ sed '/<Compile Include="Demo.fs"/i\
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
-[<NoAlloc>]
+[<NoAlloc; NoEscape>]
 [<Impure>]
 let next (n: int) =
     Contract.Requires(n >= 0)
