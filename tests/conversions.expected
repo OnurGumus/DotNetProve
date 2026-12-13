@@ -1,0 +1,37 @@
+ok   ExtendAfterNarrowing (nint 16): proved
+ok   ExtendAfterNarrowing (nint 32): proved
+ok   ExtendAfterNarrowing (nint 64): proved
+ok   WidenUnsigned (nint 16): proved
+ok   WidenUnsigned (nint 32): proved
+ok   WidenUnsigned (nint 64): proved
+ok   NativeRoundTrip (nint 16): proved
+ok   NativeRoundTrip (nint 32): proved
+ok   NativeRoundTrip (nint 64): proved
+ok   SignedNativeRoundTrip (nint 16): proved
+ok   SignedNativeRoundTrip (nint 32): proved
+ok   SignedNativeRoundTrip (nint 64): proved
+ok   UnsignedToNative (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
+ok   UnsignedToNative (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
+ok   UnsignedToNative (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
+ok   NegativeToNative (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::NegativeToNative IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   NegativeToNative (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::NegativeToNative IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   NegativeToNative (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::NegativeToNative IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   UnsignedToSigned64 (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToSigned64 IL_0012 when x = 9223372036854775808 (0x8000000000000000)
+ok   UnsignedToSigned64 (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToSigned64 IL_0012 when x = 9223372036854775808 (0x8000000000000000)
+ok   UnsignedToSigned64 (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToSigned64 IL_0012 when x = 9223372036854775808 (0x8000000000000000)
+ok   SignedToUnsigned64 (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::SignedToUnsigned64 IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   SignedToUnsigned64 (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::SignedToUnsigned64 IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   SignedToUnsigned64 (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::SignedToUnsigned64 IL_000b when x = -1 (0xFFFFFFFFFFFFFFFF)
+ok   SaturateAtUInt64 (nint 16): proved
+ok   SaturateAtUInt64 (nint 32): proved
+ok   SaturateAtUInt64 (nint 64): proved
+ok   SaturateAtInt64 (nint 16): proved
+ok   SaturateAtInt64 (nint 32): proved
+ok   SaturateAtInt64 (nint 64): proved
+ok   LastUnsignedDecimal (nint 16): proved
+ok   LastUnsignedDecimal (nint 32): proved
+ok   LastUnsignedDecimal (nint 64): proved
+ok   DecimalPastUInt64 (nint 16): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
+ok   DecimalPastUInt64 (nint 32): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
+ok   DecimalPastUInt64 (nint 64): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
+exit 0

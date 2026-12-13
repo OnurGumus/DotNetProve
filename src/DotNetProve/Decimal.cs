@@ -151,7 +151,7 @@ sealed partial class Proof
         if (target is not ("Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"))
             throw new Unsupported("decimal conversion to " + target);
         Slot slot = ScalarSlot(target);
-        BigInteger limit = BigInteger.One << (slot.Signed ? slot.Bits - 1 : slot.Bits);
+        BigInteger limit = BigInteger.One + IntegerConversions.Maximum(slot.Bits, slot.Signed);
         string x = _s.Term("Int", $"(* (ite (< {a} 0) (- 1) 1) (div (abs {a}) {Unit}))");
         string min = slot.Signed ? $"(- {limit})" : "0";
         NumericGuard(st, _s.Name($"(and (<= {min} {x}) (< {x} {limit}))"), "overflows (decimal conversion)", f, pc);

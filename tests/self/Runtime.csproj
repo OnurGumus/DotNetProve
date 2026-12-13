@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/DotNetProve/ConstantBits.cs" />
+    <Compile Include="../../src/DotNetProve/IntegerConversions.cs" />
     <Compile Include="../../src/DotNetProve/TypeNames.cs" />
     <Compile Include="../../src/DotNetProve/IlDecoder.cs" />
     <Compile Include="../../src/DotNetProve/MemoryRanges.cs" />

@@ -2,6 +2,8 @@ ok   Mask (nint 32): proved
 ok   Mask (nint 64): proved
 ok   SignExtend (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   SignExtend (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   ResizeWord (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   ResizeWord (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   CanFoldSignedDivision (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   CanFoldSignedDivision (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
@@ -14,6 +16,18 @@ ok   InstructionEnd (nint 32): proved
 ok   InstructionEnd (nint 64): proved
 ok   BranchTarget (nint 32): proved
 ok   BranchTarget (nint 64): proved
+ok   TargetBits (nint 32): proved
+ok   TargetBits (nint 64): proved
+ok   SignedTarget (nint 32): proved
+ok   SignedTarget (nint 64): proved
+ok   CheckedUnsignedSource (nint 32): proved
+ok   CheckedUnsignedSource (nint 64): proved
+ok   StackBits (nint 32): proved (with the contracts of IntegerConversions::TargetBits)
+ok   StackBits (nint 64): proved (with the contracts of IntegerConversions::TargetBits)
+ok   Minimum (nint 32): proved (with the contracts of ConstantBits::Mask)
+ok   Minimum (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   Maximum (nint 32): proved (with the contracts of ConstantBits::Mask)
+ok   Maximum (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   FieldEnd (nint 32): proved
 ok   FieldEnd (nint 64): proved
 ok   ByteOffset (nint 32): proved
