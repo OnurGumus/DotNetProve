@@ -102,6 +102,26 @@ ok   SameArrayTwice (nint 32): proved
 ok   SameArrayTwice (nint 64): proved
 ok   BranchReads (nint 32): proved
 ok   BranchReads (nint 64): proved
+FAIL SavedRefRead (nint 32): keeps arrays live beyond the target address space at LiveStorage::SavedRefRead IL_0029
+ok   SavedRefRead (nint 64): proved
+FAIL SavedRefWrite (nint 32): keeps arrays live beyond the target address space at LiveStorage::SavedRefWrite IL_002a
+ok   SavedRefWrite (nint 64): proved
+ok   SpanMetadata (nint 32): proved
+ok   SpanMetadata (nint 64): proved
+FAIL LiveCopy (nint 32): keeps arrays live beyond the target address space at LiveStorage::LiveCopy IL_002d
+ok   LiveCopy (nint 64): proved
+FAIL TryLiveCopy (nint 32): keeps arrays live beyond the target address space at LiveStorage::TryLiveCopy IL_0040 when enough = true
+ok   TryLiveCopy (nint 64): proved
+ok   NoCopy (nint 32): proved
+ok   NoCopy (nint 64): proved
+FAIL ReadAfterTry (nint 32): keeps arrays live beyond the target address space at LiveStorage::ReadAfterTry IL_0040 when enough = true
+ok   ReadAfterTry (nint 64): proved
+FAIL CompareLiveSpans (nint 32): keeps arrays live beyond the target address space at LiveStorage::CompareLiveSpans IL_003d when sameLength = true
+ok   CompareLiveSpans (nint 64): proved
+ok   ShorterThanPrefix (nint 32): proved
+ok   ShorterThanPrefix (nint 64): proved
+FAIL SearchSpan (nint 32): keeps arrays live beyond the target address space at LiveStorage::SearchSpan IL_002d
+ok   SearchSpan (nint 64): proved
 FAIL CopyNeedsBothArrays (nint 32): keeps arrays live beyond the target address space at LiveStorage::CopyNeedsBothArrays IL_0012
 ok   CopyNeedsBothArrays (nint 64): proved
 ok   CopyBelowLimit (nint 32): proved

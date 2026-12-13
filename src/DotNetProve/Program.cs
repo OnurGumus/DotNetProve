@@ -2446,8 +2446,7 @@ sealed partial class Proof(World world, int nativeWidth)
     Val ReadArrayLength(State st, Val array, Frame f, int pc, Cond isNull = null)
     {
         Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
-        if (isNull is null || isNull.K == false)
-            UseArray(st, array.Strings?.Region ?? array.Span.Mem, f.Method, pc);
+        UseArray(st, array.Strings?.Region ?? array.Span.Mem, f.Method, pc, isNull is null ? null : _s.Not(isNull));
         if (nativeWidth != 16) return length;
         Cond fits = _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width));
         // A null array converts to an empty span without reading its length.
@@ -2781,6 +2780,7 @@ sealed partial class Proof(World world, int nativeWidth)
     {
         if (sp.Length.K == 0)
             return;
+        UseSpan(st, sp, method, pc, when);
         if (_constantMem.ContainsKey(sp.Mem))
             throw new Unsupported("writing memory no one writes (a string's, a literal's)");
         string prev = st.Mem.TryGetValue(sp.Mem, out string m) ? m : Initial(sp.Mem);
@@ -2818,6 +2818,7 @@ sealed partial class Proof(World world, int nativeWidth)
             throw new Unsupported("copying between spans of different elements");
         if (when.K == false)
             return;
+        UseSpan(st, from, method, pc, when);
         string src = st.Mem.TryGetValue(from.Mem, out string m) ? m : Initial(from.Mem);
         WriteSpan(st, to with { Length = from.Length }, method, pc, rel => $"({src} (bvadd {from.Start.Smt} {rel}))", when,
             sameRegionSource: from.Mem == to.Mem ? from.Start : null);
@@ -2849,9 +2850,11 @@ sealed partial class Proof(World world, int nativeWidth)
     // a Boolean of its own: equal ones have equal lengths, unequal ones
     // of one length differ at an index of their own.
     int _sameSpans;
-    Cond SameElements(State st, SpanV x, SpanV y)
+    Cond SameElements(State st, SpanV x, SpanV y, MethodRef method, int pc)
     {
         Cond sameLen = _s.Compare("=", x.Length, y.Length);
+        UseSpan(st, x, method, pc, sameLen);
+        UseSpan(st, y, method, pc, sameLen);
         if ((x.Length.K ?? y.Length.K) is ulong n && n <= 64)
         {
             Cond all = sameLen;
@@ -2982,7 +2985,9 @@ sealed partial class Proof(World world, int nativeWidth)
             case "SequenceEqual" when pts.Length == 2 && pts.All(IsSpan) && integral:
             {
                 var a = PopN(2);
-                stack.Add(_s.FromCond(SameElements(st, a[0].Span ?? throw new Unsupported("SequenceEqual of something not a span"), a[1].Span ?? throw new Unsupported("SequenceEqual of something not a span"))));
+                SpanV x = a[0].Span ?? throw new Unsupported("SequenceEqual of something not a span");
+                SpanV y = a[1].Span ?? throw new Unsupported("SequenceEqual of something not a span");
+                stack.Add(_s.FromCond(SameElements(st, x, y, f.Method, pc)));
                 return true;
             }
             case "StartsWith" when pts.Length == 2 && pts.All(IsSpan) && integral:
@@ -2991,13 +2996,14 @@ sealed partial class Proof(World world, int nativeWidth)
                 SpanV x = a[0].Span ?? throw new Unsupported("StartsWith of something not a span"), y = a[1].Span ?? throw new Unsupported("StartsWith of something not a span");
                 Cond fits = _s.Compare("bvule", y.Length, x.Length);
                 // (The prefix read only where it fits: within x's memory.)
-                stack.Add(_s.FromCond(_s.And(fits, SameElements(st, x with { Length = _s.Ite(fits, y.Length, x.Length) }, y))));
+                stack.Add(_s.FromCond(_s.And(fits, SameElements(st, x with { Length = _s.Ite(fits, y.Length, x.Length) }, y, f.Method, pc))));
                 return true;
             }
             case "IndexOf" or "Contains" when pts.Length == 2 && IsSpan(pts[0]) && !IsSpan(pts[1]) && integral:
             {
                 var a = PopN(2);
                 SpanV x = a[0].Span ?? throw new Unsupported(name + " of something not a span");
+                UseSpan(st, x, f.Method, pc);
                 Val r = IndexOfIn(st, x, _s.Resize(a[1], 8 * elem, false));
                 stack.Add(name == "IndexOf" ? r : _s.FromCond(_s.Not(_s.Compare("=", r, Smt.Const(0xFFFFFFFF, 32)))));
                 return true;
@@ -7186,6 +7192,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (slot.Kind != 's' || bytes <= 0)
             throw new Unsupported("reading something not a number through a ref");
         OneField(at, bytes, StructOf(slot));
+        UseArray(st, at.Mem, f.Method, pc);
         Oblige(st, InBounds(at, bytes), "reads outside its memory", f.Method, pc);
         var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
         return LoadScalar(memory, at, slot);
@@ -7197,6 +7204,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (bytes <= 0 || v.Span is not null || v.Ref is not null)
             throw new Unsupported("writing something not a number through a ref");
         OneField(at, bytes, v.Number == NumberKind.Decimal ? "System.Decimal" : type is null ? null : StructOf(type));
+        UseArray(st, at.Mem, f.Method, pc);
         Oblige(st, InBounds(at, bytes), "writes outside its memory", f.Method, pc);
         if (_frames.Count != 0)
             CheckWrite(st, at.Mem, at.Offset, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)bytes, 64)), f.Method, pc);
@@ -9979,7 +9987,6 @@ sealed partial class Proof(World world, int nativeWidth)
             span = args.Length == 1 ? args[0].Span : null;
         if (span is null)
             throw new Unsupported($"Span member {name} on something not a span");
-        if (callee.HasThis && spanNull.K == false) UseArray(st, span.Mem, f.Method, pc);
         Val ElemOffset(Val index) => Wrap(_s.Binary("bvadd", span.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const((ulong)elem, 64))));
         switch (name)
         {
@@ -10042,7 +10049,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 CheckPayload(st, span.Length, span.ElemBytes, f.Method, pc);
                 stack.Add(ArrayOfSpan(st, span, typeArgs[0]));
                 // Copying needs the source until the destination exists.
-                if (spanNull.K == false) UseArray(st, span.Mem, f.Method, pc);
+                UseSpan(st, span, f.Method, pc);
                 return true;
             case "op_Implicit" when callee.Sig.ParameterTypes[0].StartsWith("System.Span`1", StringComparison.Ordinal):
                 stack.Add(args[0]);

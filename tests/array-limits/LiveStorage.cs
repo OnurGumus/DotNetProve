@@ -56,6 +56,99 @@ public static class LiveStorage
         return x + c[0];
     }
 
+    [Prove]
+    static int SavedRefRead()
+    {
+        ref byte first = ref (new byte[Block])[0];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return first + b[0] + c[0];
+    }
+
+    [Prove]
+    static int SavedRefWrite()
+    {
+        ref byte first = ref (new byte[Block])[0];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        first = 1;
+        return b[0] + c[0];
+    }
+
+    [Prove]
+    static int SpanMetadata()
+    {
+        Span<byte> a = new byte[Block];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return a.IsEmpty ? 0 : a.Length + b[0] + c[0];
+    }
+
+    [Prove]
+    static int LiveCopy()
+    {
+        Span<byte> to = new byte[Block];
+        Span<byte> from = new byte[Block];
+        var c = new byte[Block];
+        from.CopyTo(to);
+        return c[0];
+    }
+
+    [Prove]
+    static bool TryLiveCopy(bool enough)
+    {
+        Span<byte> to = new byte[Block];
+        Span<byte> from = new byte[Block];
+        var c = new byte[Block];
+        return from.TryCopyTo(to.Slice(0, enough ? Block : 0)) == enough && c[0] == 0;
+    }
+
+    [Prove]
+    static bool NoCopy(bool empty)
+    {
+        Span<byte> to = new byte[Block];
+        Span<byte> from = new byte[Block];
+        var c = new byte[Block];
+        return from.Slice(0, empty ? 0 : Block).TryCopyTo(to.Slice(0, 0)) == empty && c[0] == 0;
+    }
+
+    [Prove]
+    static int ReadAfterTry(bool enough)
+    {
+        Span<byte> to = new byte[Block];
+        Span<byte> from = new byte[Block];
+        var c = new byte[Block];
+        from.TryCopyTo(to.Slice(0, enough ? Block : 0));
+        return to[0] + c[0];
+    }
+
+    [Prove]
+    static bool CompareLiveSpans(bool sameLength)
+    {
+        ReadOnlySpan<byte> a = new byte[Block];
+        ReadOnlySpan<byte> b = new byte[Block];
+        var c = new byte[Block];
+        return a.SequenceEqual(b.Slice(0, sameLength ? Block : 1)) == sameLength && c[0] == 0;
+    }
+
+    [Prove]
+    static bool ShorterThanPrefix()
+    {
+        ReadOnlySpan<byte> a = new byte[Block];
+        ReadOnlySpan<byte> b = new byte[Block];
+        var c = new byte[Block];
+        return !a.Slice(1).StartsWith(b) && c[0] == 0;
+    }
+
+    [Prove]
+    static int SearchSpan()
+    {
+        ReadOnlySpan<byte> a = new byte[Block];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return a.IndexOf((byte)1) + b[0] + c[0];
+    }
+
     // Two payloads plus two 12-byte headers reach exactly 2^32.
     const int Half = 0x1ffffffd;
 

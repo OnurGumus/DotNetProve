@@ -71,7 +71,9 @@ reference to the same array adds no storage. A span copy can require the source
 and destination at once.
 
 This is a lower bound on simultaneous storage. After branches meet, the
-prover keeps only overlaps established on both paths. The check can miss
+prover keeps allocations common to both paths and remembers which path
+used each array. Only a successful, nonempty span copy accesses both
+buffers. A span's stored length can be read without its array. The check can miss
 arrays retained through other calls, fields or inputs. Proofs still assume
 sufficient heap space, including alignment and other allocator overhead.
 
