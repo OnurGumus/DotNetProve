@@ -862,7 +862,16 @@ sealed partial class World
                 }
                 catch (BadImageFormatException e)
                 {
-                    throw new BadImageFormatException($"{m.Name} {m.R.GetString(md0.Name)}: {e.Message}", e);
+                    // The token identifies the method even if the signature
+                    // itself is malformed or two overloads print alike.
+                    string id = $"{m.Name} 0x{MetadataTokens.GetToken(h):x8}";
+                    try
+                    {
+                        id += " " + Key(m.TypeName(md0.GetDeclaringType()), m.R.GetString(md0.Name),
+                            md0.DecodeSignature(new TypeText(m), null));
+                    }
+                    catch (BadImageFormatException) { }
+                    throw new BadImageFormatException($"{id}: {e.Message}", e);
                 }
                 // A static constructor's stores to its own type's fields
                 // are its initial values (Proof.Statics), not a change.

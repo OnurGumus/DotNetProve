@@ -1,13 +1,40 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.IO;
 using System.Linq;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 
 static class DecoderChecks
 {
+    sealed class Sample
+    {
+        public Sample() { }
+        public Sample(int value) => Value = value;
+        public int Value { get; }
+    }
+
+    // Corrupt only a temporary copy, so the CLI must identify which
+    // overload ends with a truncated two-byte opcode.
+    public static void WriteTruncatedConstructor(string destination)
+    {
+        var ctor = typeof(Sample).GetConstructor([typeof(int)]);
+        byte[] image = File.ReadAllBytes(typeof(Sample).Assembly.Location);
+        using var pe = new PEReader(new MemoryStream(image, writable: false));
+        var handle = (MethodDefinitionHandle)MetadataTokens.EntityHandle(ctor.MetadataToken);
+        int rva = pe.GetMetadataReader().GetMethodDefinition(handle).RelativeVirtualAddress;
+        var section = pe.PEHeaders.SectionHeaders[pe.PEHeaders.GetContainingSectionIndex(rva)];
+        int header = section.PointerToRawData + rva - section.VirtualAddress;
+        int start = header + ((image[header] & 3) == 2 ? 1 : (image[header + 1] >> 4) * 4);
+        int last = start + pe.GetMethodBody(rva).GetILReader().Length - 1;
+        if (image[last] != 0x2a) throw new Exception("Expected a final ret in Sample(int)");
+        image[last] = 0xfe;
+        File.WriteAllBytes(destination, image);
+    }
+
     static HashSet<int> Decode(byte[] bytes)
     {
         using var image = new PEReader(ImmutableArray.CreateRange(bytes));

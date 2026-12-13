@@ -66,7 +66,14 @@ for name in self csharp fsharp zero reference broken broken-fsharp private-union
         status=1
     fi
     if [ "$name" = self ]; then
-        dotnet run --project "$dir" -c Release
+        dotnet run --project "$dir" -c Release -- "$work/invalid.dll"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
+        if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then
+            cat "$work/invalid.txt"
+            exit 1
+        fi
+        echo "ok   invalid IL identifies the constructor overload"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = csharp ]; then

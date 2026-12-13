@@ -126,3 +126,4 @@ arithmetic. They leave metadata tokens, stack effects and prefix legality unchec
 | [#100](https://github.com/OnurGumus/DotNetProve/issues/100) | Missing interface metadata could hide a captured writer | Treat unresolved reference types as open. |
 | [#101](https://github.com/OnurGumus/DotNetProve/issues/101) | Generic null checks on string arrays reported boxing allocations | Preserve the original reference for IL `box`. |
 | [#102](https://github.com/OnurGumus/DotNetProve/issues/102) | A global class named `Object` could mask an erased capture | Check the primitive signature before looking up the user type. |
+| [#106](https://github.com/OnurGumus/DotNetProve/issues/106) | An invalid body diagnostic could name multiple constructors | Include the method token, declaring type and signature. |
