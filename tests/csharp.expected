@@ -665,6 +665,9 @@ ok   ClearFresh (nint 64): proved (with the contracts of ArrayFrames::ClearSegme
 ok   FreshContentsCanChange (nint 64): fails, as it must: returns false at PurityChecks::FreshContentsCanChange
 ok   EmptyRange (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
 ok   UnknownEffect (nint 64): skipped, as it must: cannot establish [Pure] across a call to PurityChecks::MayWrite that may write memory
+ok   CompareSnapshot (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at ReadingHolder::CompareSnapshot IL_0025 when SavedReading::Current = 64 (0x40), this = { Reading = SavedReading#1, Updates = 0 }, SavedReading#1 = { Saved = -65 }
+ok   DefaultReading (nint 64): proved
+ok   .cctor (nint 64): proved
 ok   AnyMatchesCount (nint 64): proved
 ok   AddedIsPresent (nint 64): proved
 ok   EmptyListHasItem (nint 64): fails, as it must: returns false at ListPredicates::EmptyListHasItem

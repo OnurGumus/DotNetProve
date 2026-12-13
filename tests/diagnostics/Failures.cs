@@ -80,3 +80,14 @@ public sealed class Snapshot
         Value = ++source.Value;
     }
 }
+
+[Pure]
+static class BadDefaults
+{
+    static BadDefaults() => Shared.Value = 23;
+}
+
+static class Shared
+{
+    public static int Value;
+}

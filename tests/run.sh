@@ -198,6 +198,21 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   --only mutual recursion"
     fi
     if [ "$name" = fsharp ]; then
+        # The same console effects must be recognized when the resolver
+        # can see the actual framework method bodies.
+        console=$(dotnet --list-runtimes | sed -nE 's|^Microsoft\.NETCore\.App ([^ ]+) \[(.*)\]$|\2/\1/System.Console.dll|p' | tail -1)
+        for lang in csharp fsharp; do
+            print=Print
+            refs=(--ref "$console")
+            if [ "$lang" = fsharp ]; then
+                print=print
+                refs+=(--ref "$work/tool/FSharp.Core.dll")
+            fi
+            dotnet "$work/tool/DotNetProve.dll" "$work/$lang/Specs.dll" --only "$print" --report text "${refs[@]}" > "$work/console.txt" \
+                || { cat "$work/console.txt"; exit 1; }
+            grep -Fq 'violates [Pure]: writes to the console' "$work/console.txt"
+        done
+        echo "ok   console effects with framework assemblies loaded"
         bash "$dir/constructor-branch.sh" "$work"
         # Both optimized loops and FSharp.Core calls can consume ldlen
         # without executing it in Step.

@@ -3,6 +3,18 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
+    // Resolution can find an unrelated definition with the same signature.
+    // Require both the original reference and any resolved owner to match.
+    static bool DefinedBy(Callee call, string assembly) =>
+        call.Def is null || call.Def.M.R.IsAssembly
+            && call.Def.M.R.StringComparer.Equals(call.Def.M.R.GetAssemblyDefinition().Name, assembly);
+
+    static bool ConsoleMember(Callee call) =>
+        call.ReferencedAssembly is "System.Console" or "netstandard" && DefinedBy(call, "System.Console");
+
+    static bool FSharpMember(Callee call) =>
+        call.ReferencedAssembly == "FSharp.Core" && DefinedBy(call, "FSharp.Core");
+
     // F# compiles a standalone printf into a format constructor, a temporary,
     // Console.Out, PrintFormat[Line]ToTextWriter and (for one value) Invoke.
     // Match the whole sequence so no user formatter or argument code is skipped.
@@ -19,7 +31,7 @@ sealed partial class Proof
         const string printfn = "Microsoft.FSharp.Core.PrintfModule::PrintFormatLineToTextWriter" + signature;
         Callee Target() => world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
         var ctor = Target();
-        if (ctor.Def is not null || ctor.ReferencedAssembly != "FSharp.Core"
+        if (!FSharpMember(ctor)
             || ctor.Key != "Microsoft.FSharp.Core.PrintfFormat`5::.ctor(String)Void"
             || ctor.TypeArgs is not [var printer, writer, unit, unit, var input]
             || !(printer == unit && input == unit || printer == intPrinter && input == "Int32"))
@@ -52,11 +64,11 @@ sealed partial class Proof
         int index = Local(true);
         if (index < 0 || index >= frame.LocalSlots.Length || frame.LocalSlots[index].StackWidth >= 0
             || il.ReadByte() != (byte)ILOpCode.Call
-            || Target() is not { Def: null, ReferencedAssembly: "System.Console" or "netstandard", Key: "System.Console::get_Out()" + writer }
+            || Target() is not { Key: "System.Console::get_Out()" + writer } output || !ConsoleMember(output)
             || Local(false) != index || il.RemainingBytes < 6 || il.ReadByte() != (byte)ILOpCode.Call)
             return false;
         var print = Target();
-        if (print.Def is not null || print.ReferencedAssembly != "FSharp.Core"
+        if (!FSharpMember(print)
             || print.Key is not (printf or printfn) || print.MethodArgs is not [var result] || result != printer)
             return false;
 
@@ -72,7 +84,7 @@ sealed partial class Proof
             il.Offset += size;
             if (il.ReadByte() != (byte)ILOpCode.Callvirt) return false;
             var invoke = Target();
-            if (invoke.Def is not null || invoke.ReferencedAssembly != "FSharp.Core"
+            if (!FSharpMember(invoke)
                 || invoke.Key != "Microsoft.FSharp.Core.FSharpFunc`2::Invoke(!0)!1" || invoke.TypeArgs is not ["Int32", unit])
                 return false;
         }

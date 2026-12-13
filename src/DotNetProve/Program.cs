@@ -8436,7 +8436,10 @@ sealed partial class Proof(World world, int nativeWidth)
                         : throw new Unsupported("a static field that isn't a number"));
                 Next(); return;
             }
-            case ILOpCode.Stsfld when _purity != null:
+            case ILOpCode.Stsfld when _purity != null &&
+                !(InCctorUnderProof(m, method)
+                  && MetadataTokens.EntityHandle(PeekToken(r)) is { Kind: HandleKind.FieldDefinition } field
+                  && m.R.GetFieldDefinition((FieldDefinitionHandle)field).GetDeclaringType() == _cctorOf):
                 CheckPurity(st, Cond.False, "writes static field " + FieldName(m, r.ReadInt32()), method, pc);
                 return;
             case ILOpCode.Stsfld when InCctorUnderProof(m, method):
@@ -9515,7 +9518,7 @@ sealed partial class Proof(World world, int nativeWidth)
             || CollectionFold(callee, methodArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
-        if (_purity != null && callee.Def == null && callee.ReferencedAssembly is "System.Console" or "netstandard"
+        if (_purity != null && ConsoleMember(callee)
             && Short(key) is "System.Console::Write" or "System.Console::WriteLine")
         {
             CheckPurity(st, Cond.False, "writes to the console", method, pc);

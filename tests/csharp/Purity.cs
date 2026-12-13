@@ -209,3 +209,30 @@ static class PurityChecks
         MayWrite(a);
     }
 }
+
+sealed class SavedReading
+{
+    public static int Current;
+    public readonly int Saved = Current;
+    public static void Change(int value) => Current = value;
+}
+
+sealed class ReadingHolder
+{
+    public SavedReading Reading;
+    public int Updates;
+
+    [Pure, ProveFails("writes to pre-existing memory")]
+    public void CompareSnapshot()
+    {
+        int now = SavedReading.Current;
+        if (Reading != null && Reading.Saved != now) Updates++;
+    }
+}
+
+[Pure]
+static class PureDefaults
+{
+    static readonly int DefaultValue = 23;
+    public static int DefaultReading() => DefaultValue;
+}

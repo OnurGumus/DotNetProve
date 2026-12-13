@@ -88,6 +88,9 @@ sealed partial class Proof
     readonly Dictionary<(Module, int), Val> _staticInputs = new();
     Val ReadMutableStatic(Module m, int token)
     {
+        // Reconstructing an existing object's readonly fields runs its
+        // constructor in the past. A mutable static could have changed since.
+        if (_constructing > 0) return null;
         if (_staticInputs.TryGetValue((m, token), out var value)) return value;
         var h = MetadataTokens.EntityHandle(token);
         if (h.Kind != HandleKind.FieldDefinition) return null;

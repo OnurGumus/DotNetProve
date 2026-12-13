@@ -212,7 +212,8 @@ sealed class Counter
 
 `Read` passes. `ReadAndAdvance` fails at the increment. A write counts even if the method
 later restores the value. A method may initialize a new object or array. A constructor may
-initialize its receiver. Add `[NoAlloc]` separately if allocations are also forbidden.
+initialize its receiver, and a static constructor may initialize its own type's static fields.
+Add `[NoAlloc]` separately if allocations are also forbidden.
 
 ```fsharp
 open System.Diagnostics.Contracts
