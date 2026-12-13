@@ -235,7 +235,8 @@ At a call with a separate contract, the prover can infer that the implementation
 nothing or use a purity promise that it also checks. If the callee's proof fails or is
 skipped, callers depending on it cannot pass. If the call may write and the contract leaves
 its effects uncertain, the purity check is skipped. A `Prove.Modifies` range grants permission
-to write but does not establish that a write occurs.
+to write but does not establish that a write occurs. A verified range that is empty or
+confined to a fresh array is compatible with purity.
 
 ### F# purity by convention
 

@@ -23,3 +23,7 @@ let write (a: int array) =
 
 [<Pure; ProveFails("writes to the console")>]
 let print () = printfn "hello"
+
+[<Pure; NoAlloc>]
+let boxUnit (value: unit) (n: int) =
+    if n > 0 then box value else box ()

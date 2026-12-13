@@ -4534,6 +4534,13 @@ sealed partial class Proof(World world, int nativeWidth)
     // A static field no method stores to: its default value, zero. Its
     // address points into memory of its own, zero too.
     readonly Dictionary<(Module, int), int> _staticRegions = new();
+
+    // A verified F# file initializer can be the field's only writer.
+    bool MayWriteStatic(Module m, TypeDefinitionHandle owner, string name) =>
+        world.StoredStatics.Contains(name) && !(UnionFile(m, owner) is { File: var file }
+            && world.SoleStaticWriter.GetValueOrDefault(name) == (m, file.H)
+            && Statics(m, owner)?.ContainsKey(name) == true);
+
     Slot StaticField(Module m, int token, out string name)
     {
         var h = MetadataTokens.EntityHandle(token);
@@ -4545,9 +4552,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // throw; it isn't modeled (as in Run).
         if (Statics(m, fd.GetDeclaringType()) is null)
             throw StaticInitializationError(m, fd.GetDeclaringType());
-        if (world.StoredStatics.Contains(name) && !(UnionFile(m, fd.GetDeclaringType()) is { File: var file }
-            && world.SoleStaticWriter.GetValueOrDefault(name) == (m, file.H)
-            && Statics(m, fd.GetDeclaringType()).ContainsKey(name)))
+        if (MayWriteStatic(m, fd.GetDeclaringType(), name))
             throw new Unsupported("static field " + name + ", which a method may set");
         // Only the assemblies read are searched for stores: one that isn't
         // readonly and that code outside them can reach may be set there.
@@ -8960,7 +8965,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' })
+                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' or 'u' })
                 {
                     Next(); return;
                 }

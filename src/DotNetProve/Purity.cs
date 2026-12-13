@@ -92,9 +92,9 @@ sealed partial class Proof
         var h = MetadataTokens.EntityHandle(token);
         if (h.Kind != HandleKind.FieldDefinition) return null;
         string field = FieldName(m, token);
-        if (!world.StoredStatics.Contains(field)) return null;
         var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
-        if (Statics(m, fd.GetDeclaringType()) == null) return null;
+        var owner = fd.GetDeclaringType();
+        if (!MayWriteStatic(m, owner, field) || Statics(m, owner) == null) return null;
         Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
         if (slot.Kind != 's' || slot.Type != null || slot.Number != NumberKind.Bits) return null;
         string name = "in_" + SmtName(field);
@@ -102,11 +102,12 @@ sealed partial class Proof
         return _staticInputs[(m, token)] = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
     }
 
+    string PurityPromise => _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
+
     void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc)
     {
         if (_quiet > 0)
-            throw new Unsupported("a possible side effect in a contract expression under [Pure]");
-        string promise = _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
-        Oblige(st, allowed, $"violates {promise}: {effect}", method, pc);
+            throw new Unsupported($"a possible side effect in a contract expression under {PurityPromise}");
+        Oblige(st, allowed, $"violates {PurityPromise}: {effect}", method, pc);
     }
 }

@@ -128,15 +128,15 @@ sealed partial class Proof
                 return mem.SetItem(receiver.Mem, _s.FreshMem($"havoc{_havocs++}"));
             }
         }
-        // A possible write in IL or a declared Modifies range alone is
-        // insufficient evidence of a reachable mutation.
-        if (_purity != null)
-        {
-            if (!Feasible(path)) return mem;
-            throw new Unsupported($"cannot establish [Pure] across a call to {Short(method.Key)} that may write memory");
-        }
+        Unsupported UnknownEffect() =>
+            new($"cannot establish {PurityPromise} across a call to {Short(method.Key)} that may write memory");
         if (pass.Writes is not { } frame)
         {
+            if (_purity != null)
+            {
+                if (!Feasible(path)) return mem;
+                throw UnknownEffect();
+            }
             if (_frames.Count != 0)
                 throw new Unsupported($"a writing call to {Short(method.Key)} without Prove.Modifies inside a frame");
             return HavocReached(mem, args, method);
@@ -145,6 +145,14 @@ sealed partial class Proof
         var caller = new State { Path = path };
         foreach (var segment in frame.Segments.Values)
         {
+            // A declared range permits a write without proving one.
+            // Fresh storage may change. An empty range changes nothing.
+            if (_purity != null && Protected(_purity, segment.Region))
+            {
+                Cond nonempty = _s.Not(_s.Compare("=", segment.Start, segment.End));
+                if (Feasible(_s.And(path, nonempty))) throw UnknownEffect();
+                continue;
+            }
             CheckWrite(caller, segment.Region, segment.Start, segment.End, pass.CallSiteMethod, pass.CallSitePc);
             if (changed[segment.Region] == mem[segment.Region])
                 changed = changed.SetItem(segment.Region, _s.FreshMem($"havoc{_havocs++}"));

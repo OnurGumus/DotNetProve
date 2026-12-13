@@ -177,6 +177,31 @@ static class PurityChecks
         if (a[0] == 7) a[0] = 0;
     }
 
+    [Pure, Prove]
+    static bool ClearFresh()
+    {
+        var a = new int[] { 7 };
+        ArrayFrames.ClearSegment(a, 0, 1);
+        return a[0] == 0;
+    }
+
+    [Pure, ProveFails("returns false")]
+    static bool FreshContentsCanChange()
+    {
+        var a = new int[] { 7 };
+        MayWrite(a);
+        return a[0] == 7;
+    }
+
+    [Pure, Prove]
+    static bool EmptyRange(int[] a, int end)
+    {
+        Contract.Requires(a != null && a.Length == 1 && end == 0);
+        int before = a[0];
+        ArrayFrames.ClearSegment(a, 0, end);
+        return a[0] == before;
+    }
+
     [Pure, ProveFails("skipped: cannot establish [Pure]")]
     static void UnknownEffect(int[] a)
     {

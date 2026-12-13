@@ -8,7 +8,9 @@ type Absolute =
     | Off
     static let zero = Kelvin 0
     static let room = Kelvin 293
+    static let mutable offset = 273
     static let mutable current = Kelvin 1
+    static member Offset = offset
     static member Current = current
     static member Reset() = current <- Off
     static member Zero = zero
@@ -35,3 +37,8 @@ let mutableTemperature () =
     match Absolute.Current with
     | Kelvin k -> k = 1
     | _ -> false
+
+[<Pure>]
+let initialOffset () =
+    Contract.Ensures(Contract.Result<int>() = 273)
+    Absolute.Offset
