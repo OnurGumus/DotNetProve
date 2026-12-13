@@ -336,7 +336,7 @@ reach the folder.
 [Prove]
 static bool ListPayments(int balance, List<int> payments)
 {
-    Prove.Assume(balance >= 0 && payments != null);
+    Prove.Assume(balance >= 0 && payments != null && payments.GetType() == typeof(List<int>));
     return payments.Aggregate(balance, (left, p) => p > 0 && p <= left ? left - p : left) >= 0;
 }
 ```
@@ -354,8 +354,14 @@ Both operations process elements from left to right and return the seed
 when no elements qualify. The [array fold rules](#folds-over-arrays)
 for accumulators and induction apply here too. The eight-item threshold
 uses the source length before filtering. Use integral list elements and a
-read-only folder. A custom enumerator or a folder that changes the list
-falls outside this model.
+read-only folder.
+
+A subclass of `List<T>` can change what LINQ enumerates while leaving
+`Count` and the indexer unchanged. For a list parameter, guard the call
+with `xs.GetType() == typeof(List<int>)` after checking for null, using
+the actual element type. This limits the proof to ordinary lists. A list
+created with `new List<T>()` already has the exact type. F# immutable lists
+need no such guard. A folder that changes the list is unsupported.
 
 See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
 specs for order-sensitive calculations, counting and counterexamples.
@@ -371,7 +377,7 @@ public readonly record struct Summary(int Balance, int Accepted, int Rejected);
 [Prove]
 static bool SettleList(int initial, List<int> payments)
 {
-    Prove.Assume(initial >= 0 && payments != null);
+    Prove.Assume(initial >= 0 && payments != null && payments.GetType() == typeof(List<int>));
     var result = payments.Aggregate(new Summary(initial, 0, 0), (s, p) =>
         p > 0 && p <= s.Balance
             ? new Summary(s.Balance - p, checked(s.Accepted + 1), s.Rejected)

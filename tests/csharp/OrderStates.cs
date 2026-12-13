@@ -30,7 +30,7 @@ public static class OrderStates
     [Prove]
     static bool CannotShipWithoutPayment(List<Command> commands)
     {
-        Prove.Assume(commands != null && commands.All(c => c != Command.Pay));
+        Prove.Assume(commands != null && commands.GetType() == typeof(List<Command>) && commands.All(c => c != Command.Pay));
         var result = commands.Aggregate(Status.Pending, (s, c) => Apply(s, c));
         return result == Status.Pending || result == Status.Cancelled;
     }

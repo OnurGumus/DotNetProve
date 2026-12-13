@@ -1230,8 +1230,9 @@ sealed class Smt
             if (a.Row is { } left && b.Row is { } right && left.Layout == right.Layout)
                 return a with { Row = new(left.Layout, Ite(c, left.Fields, right.Fields)),
                     Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
-            if (a.IsNullLiteral || b.IsNullLiteral)
-                return (a.IsNullLiteral ? b : a) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
+            // A zero-initialized reference local is also definitely null.
+            if (a.Row == null && NullOf(a).K == true || b.Row == null && NullOf(b).K == true)
+                return (a.Row != null ? a : b) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
             throw new Unsupported("an array element meets another object");
         }
         if (a.List != null || b.List != null || a.Case != null || b.Case != null
@@ -7748,7 +7749,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
-                    if (arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.Row != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                     // Its proof starts with each object's invariant, including
@@ -8437,6 +8438,14 @@ sealed partial class Proof(World world, int nativeWidth)
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (code == ILOpCode.Callvirt && callee.Key == "System.Object::GetType()System.Type" && callee.HasThis
+                    && ListTypeTest(m, stack[^1], ref r, out var exactList))
+                {
+                    RequireFrameworkMember(callee);
+                    if (!NotNull(Pop(), "calls GetType")) return;
+                    Push(_s.FromCond(exactList));
+                    Next(); return;
+                }
                 if (Special(callee, typeArgs, methodArgs, st, f, pc, out bool dies))
                 {
                     if (!dies) Next();

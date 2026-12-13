@@ -4,7 +4,7 @@ using System.Linq;
 public static class ListPredicates
 {
     [Prove]
-    static bool AnyMatchesCount(List<int> xs) => xs == null || xs.Any() == (xs.Count != 0);
+    static bool AnyMatchesCount(List<int> xs) => xs == null || xs.GetType() != typeof(List<int>) || xs.Any() == (xs.Count != 0);
 
     [Prove]
     static bool AddedIsPresent(int x)
@@ -26,7 +26,7 @@ public static class ListPredicates
     [ProveFails("skipped: a collection predicate that writes memory")]
     static bool ChangesList(List<int> xs)
     {
-        Prove.Assume(xs != null && xs.Count > 0);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && xs.Count > 0);
         return xs.All(x => (xs[0] = x) == x);
     }
 
@@ -40,7 +40,7 @@ public static class ListPredicates
     [ProveFails("skipped: a list may share its backing array")]
     static bool SharedPredicate(List<int> xs, int[] a)
     {
-        Prove.Assume(xs != null && a != null && a.Length > 0);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && a != null && a.Length > 0);
         bool before = xs.All(v => v == 1);
         a[0] = 2;
         return !before || xs.All(v => v == 1);

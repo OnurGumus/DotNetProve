@@ -8,7 +8,7 @@ public static class RecordFolds
     [Prove]
     static bool SettleList(int initial, List<int> payments)
     {
-        Prove.Assume(initial >= 0 && payments != null);
+        Prove.Assume(initial >= 0 && payments != null && payments.GetType() == typeof(List<int>));
         var result = payments.Aggregate(new Summary(initial, 0, 0), (state, p) =>
             p > 0 && p <= state.Balance
                 ? new Summary(state.Balance - p, checked(state.Accepted + 1), state.Rejected)
@@ -55,7 +55,7 @@ public static class RecordFolds
     [Prove]
     static bool CreditSummary(List<int> credits)
     {
-        Prove.Assume(credits != null && credits.All(x => x >= 0));
+        Prove.Assume(credits != null && credits.GetType() == typeof(List<int>) && credits.All(x => x >= 0));
         var result = credits.Aggregate(new Total(0, 0), (s, x) =>
             new Total(checked(s.Amount + x), checked(s.Lines + 1)));
         return result.Amount >= 0 && result.Lines == credits.Count;

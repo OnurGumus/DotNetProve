@@ -1,3 +1,4 @@
+using System.Diagnostics.Contracts;
 using System.Linq;
 
 public static class BusinessArrays
@@ -139,4 +140,19 @@ public static class BusinessArrays
 
     [ProveFails("reads an array out of range")]
     static int EmptyBatch() => (new Payment[0])[0].Amount;
+
+#nullable enable
+    static int ReadQuantity(Line line)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return line.Quantity & int.MaxValue;
+    }
+
+    [ProveFails("passes null to")]
+    static int NullRowArgument() => ReadQuantity((new Line[1])[0]);
+
+    [Prove]
+    static bool CheckedRowArgument(Line[] lines) =>
+        lines.Length == 0 || lines[0] is null || ReadQuantity(lines[0]) >= 0;
+#nullable restore
 }

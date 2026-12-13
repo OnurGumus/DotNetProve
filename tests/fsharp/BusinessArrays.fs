@@ -88,3 +88,19 @@ let mutableElement () =
 let emptyBatch () =
     let batch = Array.zeroCreate<Payment> 0
     batch.[0].Amount
+
+open System.Diagnostics.Contracts
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let readQuantity (line: Line) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    line.Quantity &&& System.Int32.MaxValue
+
+[<ProveFails("passes null to")>]
+let nullRowArgument () =
+    let lines = Array.zeroCreate<Line> 1
+    readQuantity lines.[0]
+
+[<Prove>]
+let checkedRowArgument (lines: Line[]) =
+    lines.Length = 0 || isNull (box lines.[0]) || readQuantity lines.[0] >= 0

@@ -7,21 +7,21 @@ public static class ListFolds
     [Prove]
     static bool ListPayments(int balance, List<int> payments)
     {
-        Prove.Assume(balance >= 0 && payments != null);
+        Prove.Assume(balance >= 0 && payments != null && payments.GetType() == typeof(List<int>));
         return payments.Aggregate(balance, (left, p) => p > 0 && p <= left ? left - p : left) >= 0;
     }
 
     [Prove]
     static bool ListCredits(List<int> xs)
     {
-        Prove.Assume(xs != null && xs.All(x => x >= 0));
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && xs.All(x => x >= 0));
         return xs.Aggregate(0L, (total, x) => checked(total + x)) >= 0;
     }
 
     [Prove]
     static bool ListLimit(int limit, List<int> xs)
     {
-        Prove.Assume(xs != null);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>));
         return xs.Aggregate(0, (n, x) => x > limit ? checked(n + 1) : n) <= xs.Count;
     }
 
@@ -37,21 +37,21 @@ public static class ListFolds
     [Prove]
     static bool ListCount(List<int> xs)
     {
-        Prove.Assume(xs != null);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>));
         return xs.Aggregate(0, (n, _) => checked(n + 1)) == xs.Count;
     }
 
     [Prove]
     static bool ListEmptySeed(List<int> xs, int seed)
     {
-        Prove.Assume(xs != null && xs.Count == 0);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && xs.Count == 0);
         return xs.Aggregate(seed, (n, x) => n / x) == seed;
     }
 
     [Prove]
     static bool ListValidated(List<int> xs)
     {
-        Prove.Assume(xs != null && xs.All(x => x >= 0));
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && xs.All(x => x >= 0));
         return xs.Aggregate(true, (valid, x) => valid && x >= 0);
     }
 
@@ -77,8 +77,37 @@ public static class ListFolds
     [ProveFails("skipped: a list may share its backing array")]
     static bool ListFoldSharedStorage(List<int> xs, int[] data)
     {
-        Prove.Assume(xs != null && data != null && data.Length > 0);
+        Prove.Assume(xs != null && xs.GetType() == typeof(List<int>) && data != null && data.Length > 0);
         data[0] = 0;
+        return xs.Aggregate(0, (n, _) => n + 1) == xs.Count;
+    }
+
+    // A subclass may reimplement IEnumerable<int> independently of Count.
+    [ProveFails("skipped: LINQ requires an exact List<T>")]
+    static bool UncheckedListCount(List<int> xs)
+    {
+        Prove.Assume(xs != null);
+        return xs.Aggregate(0, (n, _) => n + 1) == xs.Count;
+    }
+
+    [ProveFails("skipped: LINQ requires an exact List<T>")]
+    static bool UncheckedListPredicate(List<int> xs)
+    {
+        Prove.Assume(xs != null && xs.Count == 0);
+        return xs.All(x => x > 0);
+    }
+
+    [Prove]
+    static bool GuardedListCount(List<int> xs)
+    {
+        if (xs == null || xs.GetType() != typeof(List<int>)) return true;
+        return xs.Aggregate(0, (n, _) => n + 1) == xs.Count;
+    }
+
+    [ProveFails("skipped: LINQ requires an exact List<T>")]
+    static bool DerivedListCount(List<int> xs)
+    {
+        if (xs == null || xs.GetType() == typeof(List<int>)) return true;
         return xs.Aggregate(0, (n, _) => n + 1) == xs.Count;
     }
 }

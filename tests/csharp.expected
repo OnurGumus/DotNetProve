@@ -180,6 +180,9 @@ ok   SharedInputAlias (nint 64): skipped, as it must: a write to an object that 
 ok   EqualFieldsAreNotIdentity (nint 64): skipped, as it must: comparing array elements by object identity
 ok   MutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
 ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::EmptyBatch IL_0007
+ok   ReadQuantity (nint 64): proved
+ok   NullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::ReadQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::NullRowArgument IL_0008
+ok   CheckedRowArgument (nint 64): proved (with the contracts of BusinessArrays::ReadQuantity)
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -261,6 +264,10 @@ ok   ListMissingSource (nint 64): fails, as it must: calls System.Linq.Enumerabl
 ok   ListNullFolder (nint 64): fails, as it must: calls System.Linq.Enumerable::Aggregate with a null accumulator at ListFolds::ListNullFolder IL_0007
 ok   ListChangesDuringFold (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   ListFoldSharedStorage (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   UncheckedListCount (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
+ok   UncheckedListPredicate (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
+ok   GuardedListCount (nint 64): proved
+ok   DerivedListCount (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
 ok   LedgerDeposit (nint 64): proved
 ok   LedgerLast (nint 64): proved
 ok   LedgerFirst (nint 64): fails, as it must: indexes a list out of range at Ledger::LedgerFirst IL_0007 when this = { Balance = 0, _history = List`1<Int64>#1 }, List`1<Int64>#1 = { Count = 0 }
