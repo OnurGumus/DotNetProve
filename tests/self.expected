@@ -10,6 +10,16 @@ ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits:
 ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   FixedOperandSize (nint 32): proved
 ok   FixedOperandSize (nint 64): proved
+ok   ArgumentLoad (nint 32): proved
+ok   ArgumentLoad (nint 64): proved
+ok   ArgumentIndex (nint 32): proved (with the contracts of IlDecoder::ArgumentLoad)
+ok   ArgumentIndex (nint 64): proved (with the contracts of IlDecoder::ArgumentLoad)
+ok   LocalIndex (nint 32): proved
+ok   LocalIndex (nint 64): proved
+ok   LoadsLocal (nint 32): proved
+ok   LoadsLocal (nint 64): proved
+ok   StoresLocal (nint 32): proved
+ok   StoresLocal (nint 64): proved
 ok   SwitchSize (nint 32): proved
 ok   SwitchSize (nint 64): proved
 ok   InstructionEnd (nint 32): proved

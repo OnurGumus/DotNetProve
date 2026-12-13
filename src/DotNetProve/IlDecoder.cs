@@ -47,6 +47,82 @@ static class IlDecoder
         };
     }
 
+    // Bare argument loads only. Taking an address or storing an
+    // argument must not match a loop that reads its input directly.
+    public static int ArgumentLoad(int op, int operand)
+    {
+        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
+        Contract.Ensures(Contract.Result<int>() ==
+            (op >= 0x02 && op <= 0x05 ? op - 2 : op == 0x0e || op == 0xfe09 ? operand : -1));
+
+        return op switch
+        {
+            >= (int)ILOpCode.Ldarg_0 and <= (int)ILOpCode.Ldarg_3 => op - (int)ILOpCode.Ldarg_0,
+            (int)ILOpCode.Ldarg or (int)ILOpCode.Ldarg_s => operand,
+            _ => -1,
+        };
+    }
+
+    public static int ArgumentIndex(int op, int operand)
+    {
+        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
+        Contract.Ensures(Contract.Result<int>() ==
+            (op >= 0x02 && op <= 0x05 ? op - 2 :
+             op >= 0x0e && op <= 0x10 || op >= 0xfe09 && op <= 0xfe0b ? operand : -1));
+
+        return op is (int)ILOpCode.Ldarga or (int)ILOpCode.Ldarga_s or (int)ILOpCode.Starg or (int)ILOpCode.Starg_s
+            ? operand : ArgumentLoad(op, operand);
+    }
+
+    // Address loads identify a local, but do not read its value.
+    public static int LocalIndex(int op, int operand)
+    {
+        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
+        Contract.Ensures(Contract.Result<int>() ==
+            (op >= 0x06 && op <= 0x0d ? (op - 6) % 4 :
+             op >= 0x11 && op <= 0x13 || op >= 0xfe0c && op <= 0xfe0e ? operand : -1));
+
+        return op switch
+        {
+            >= (int)ILOpCode.Ldloc_0 and <= (int)ILOpCode.Ldloc_3 => op - (int)ILOpCode.Ldloc_0,
+            >= (int)ILOpCode.Stloc_0 and <= (int)ILOpCode.Stloc_3 => op - (int)ILOpCode.Stloc_0,
+            (int)ILOpCode.Ldloc or (int)ILOpCode.Ldloc_s or (int)ILOpCode.Stloc or (int)ILOpCode.Stloc_s
+                or (int)ILOpCode.Ldloca or (int)ILOpCode.Ldloca_s => operand,
+            _ => -1,
+        };
+    }
+
+    public static bool LoadsLocal(int op)
+    {
+        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
+        Contract.Ensures(Contract.Result<bool>() == (op >= 0x06 && op <= 0x09 || op == 0x11 || op == 0xfe0c));
+
+        return op is >= (int)ILOpCode.Ldloc_0 and <= (int)ILOpCode.Ldloc_3 or (int)ILOpCode.Ldloc or (int)ILOpCode.Ldloc_s;
+    }
+
+    public static bool StoresLocal(int op)
+    {
+        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
+        Contract.Ensures(Contract.Result<bool>() == (op >= 0x0a && op <= 0x0d || op == 0x13 || op == 0xfe0e));
+
+        return op is >= (int)ILOpCode.Stloc_0 and <= (int)ILOpCode.Stloc_3 or (int)ILOpCode.Stloc or (int)ILOpCode.Stloc_s;
+    }
+
+    // The contract scan calls this on every instruction. Leave operands
+    // of unrelated instructions for their own decoders.
+    public static int ReadLocal(int op, ref BlobReader il)
+    {
+        int slot = LocalIndex(op, 0);
+        if (slot < 0) return -1;
+        return FixedOperandSize(op) switch
+        {
+            0 => slot,
+            1 => il.ReadByte(),
+            2 => il.ReadUInt16(),
+            _ => throw new BadImageFormatException("invalid local operand size")
+        };
+    }
+
     // Include the four-byte count. Reject overflow before multiplying.
     public static int SwitchSize(uint count)
     {
@@ -85,10 +161,32 @@ static class IlDecoder
         return delta < -end || delta >= length - end ? -1 : end + delta;
     }
 
+    // Read just the counts here. Type resolution belongs to the later
+    // signature decoder. The generic arity precedes the parameter count.
+    public static void ValidateBody(MetadataReader metadata, MethodDefinition method, MethodBodyBlock body)
+    {
+        var sig = metadata.GetBlobReader(method.Signature);
+        var header = sig.ReadSignatureHeader();
+        bool instance = (method.Attributes & System.Reflection.MethodAttributes.Static) == 0;
+        if (header.Kind != SignatureKind.Method || header.IsInstance != instance)
+            throw new BadImageFormatException("invalid method signature header");
+        if (header.IsGeneric) sig.ReadCompressedInteger();
+        int arguments = sig.ReadCompressedInteger() + (instance ? 1 : 0);
+        int locals = 0;
+        if (!body.LocalSignature.IsNil)
+        {
+            var local = metadata.GetBlobReader(metadata.GetStandaloneSignature(body.LocalSignature).Signature);
+            if (local.ReadSignatureHeader().Kind != SignatureKind.LocalVariables)
+                throw new BadImageFormatException("invalid local signature header");
+            locals = local.ReadCompressedInteger();
+        }
+        BranchTargets(body.GetILReader(), (arguments, locals));
+    }
+
     // Validate the entire stream before using any of its stores or calls
     // in whole-assembly analyses. Include unreachable instructions. A branch
     // may land on the first prefix but never in the middle of a prefix chain.
-    public static HashSet<int> BranchTargets(BlobReader il)
+    public static HashSet<int> BranchTargets(BlobReader il, (int Arguments, int Locals)? slots = null)
     {
         var targets = new HashSet<int>();
         var starts = new bool[il.Length];
@@ -129,6 +227,16 @@ static class IlDecoder
             {
                 int delta = size == 1 ? il.ReadSByte() : il.ReadInt32();
                 targets.Add(BranchTarget(end, delta, il.Length));
+            }
+            else if (slots is { } counts)
+            {
+                int operand = size switch { 1 => il.ReadByte(), 2 => il.ReadUInt16(), _ => 0 };
+                int argument = ArgumentIndex(op, operand);
+                if (argument >= counts.Arguments)
+                    throw new BadImageFormatException($"invalid argument {argument} at IL_{start:x4}");
+                int local = LocalIndex(op, operand);
+                if (local >= counts.Locals)
+                    throw new BadImageFormatException($"invalid local {local} at IL_{start:x4}");
             }
             il.Offset = end;
             prefixed = code is ILOpCode.Unaligned or ILOpCode.Volatile or ILOpCode.Tail

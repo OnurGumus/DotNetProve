@@ -76,6 +76,13 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
             exit 1
         fi
         echo "ok   invalid IL identifies the constructor overload"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/invalid.slot.dll" --no-neighbours > "$work/slot.txt" 2>&1 || code=$?
+        if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: .*DecoderChecks/Sample::\.ctor\(Int32\)Void: invalid argument 2 at IL_0000' "$work/slot.txt"; then
+            cat "$work/slot.txt"
+            exit 1
+        fi
+        echo "ok   invalid IL identifies the undeclared slot"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = array-limits ]; then

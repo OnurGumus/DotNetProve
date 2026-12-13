@@ -13,22 +13,10 @@ sealed partial class Proof
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
     {
         public int[] SwitchTargets { get; init; }
-        public int Argument => Code switch
-        {
-            >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3 => Code - ILOpCode.Ldarg_0,
-            ILOpCode.Ldarg or ILOpCode.Ldarg_s => Operand,
-            _ => -1
-        };
-        public int Local => Code switch
-        {
-            >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => Code - ILOpCode.Ldloc_0,
-            >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 => Code - ILOpCode.Stloc_0,
-            ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Stloc or ILOpCode.Stloc_s
-                or ILOpCode.Ldloca or ILOpCode.Ldloca_s => Operand,
-            _ => -1
-        };
-        public bool LoadsLocal => Code is >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldloc or ILOpCode.Ldloc_s;
-        public bool StoresLocal => Code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc or ILOpCode.Stloc_s;
+        public int Argument => IlDecoder.ArgumentLoad((int)Code, Operand);
+        public int Local => IlDecoder.LocalIndex((int)Code, Operand);
+        public bool LoadsLocal => IlDecoder.LoadsLocal((int)Code);
+        public bool StoresLocal => IlDecoder.StoresLocal((int)Code);
     }
 
     // Release C# and F# compile a while as:
