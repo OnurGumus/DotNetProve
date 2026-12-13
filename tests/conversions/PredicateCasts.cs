@@ -122,4 +122,42 @@ static class PredicateCasts
         Prove.Assume(a != null && a.Length > 0);
         return a.All(x => { a[0] = x; return a.Any(); });
     }
+
+    // The first conversion truncates to zero, so All reaches the overflow.
+    [ProveFails("overflows (checked conversion)")]
+    static bool FloatCasts() =>
+        new double[] { 0.25, 257.25 }.All(x => checked((byte)x) == 0);
+
+    [Prove]
+    static bool FloatShortCircuit() =>
+        new double[] { 0.25, 257.25 }.Any(x => checked((byte)x) == 0);
+
+    // Both paths use the same array length. Only one reaches the second cast.
+    [ProveFails("returns false|overflows (checked conversion)")]
+    static bool FloatEither(bool stop) =>
+        new double[] { stop ? 1.25 : 0.25, 257.25 }.All(x => checked((byte)x) == 0);
+
+    [ProveFails("overflows (checked conversion)")]
+    static bool FloatThrowBeforeDivision() =>
+        new double[] { 257.25, 0.25 }.Any(x => 1 / checked((byte)x) > 0);
+
+    // A longer scan must still check its last element.
+    [ProveFails("overflows (checked conversion)")]
+    static bool PastExactScanLimit()
+    {
+        var a = new int[9];
+        a[8] = 256;
+        return a.All(x => checked((byte)x) == 0);
+    }
+
+    // An expanded scan has no symbolic witness to share with other queries.
+    [Prove]
+    static bool IndexedScanAndQuantifiers(int[] a)
+    {
+        Prove.Assume(a != null && a.Length >= 2);
+        var indices = new int[] { 0, 1 };
+        return indices.All(i => checked((byte)i) == i && a[i] >= 0)
+            == (a[0] >= 0 && a[1] >= 0)
+            && a.Any(x => x < 0) == !a.All(x => x >= 0);
+    }
 }

@@ -6767,15 +6767,22 @@ sealed partial class Proof(World world, int nativeWidth)
                 if (check.StopsScan == q)
                     completion = _s.And(completion, _s.Or(_s.Not(check.Path), check.Prop));
             }
+        // A symbolic prefix can make even two floating-point conversions
+        // time out. Expand only a complete, statically known range. Keep
+        // nested quantifiers and loop storage tracking on the general path.
+        bool canThrow = completion.K != true;
+        bool expand = shortCircuit && canThrow && lo.K == 0 && hi.K is <= ExactItems
+            && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
-        var atIndex = OverIndex(defs, q, out string extra);
+        var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
+        if (expand)
+            return ExactScan(st, exists, (int)hi.K.Value, q, atIndex, each, completion, checksBefore);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        bool canThrow = completion.K != true;
         if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
@@ -6827,13 +6834,46 @@ sealed partial class Proof(World world, int nativeWidth)
         return result;
     }
 
+    Cond ExactScan(State st, bool exists, int length, string q, Func<string, string> atIndex,
+        Cond each, Cond completion, int checksBefore)
+    {
+        // Instantiate the same indexed body as the quantified scan, including
+        // separate NaN choices and the path to each check within the callback.
+        Cond At(string expr, int i) => _s.Name($"(let (({q} (_ bv{i} 32))) {expr})");
+        string holds = atIndex(each.Smt), done = atIndex(completion.Smt);
+        var skipped = new Cond[length];
+        Cond more = Cond.True, normal = Cond.True;
+        for (int i = 0; i < length; i++)
+        {
+            skipped[i] = _s.Not(more);
+            Cond completed = At(done, i), match = At(holds, i);
+            normal = _s.And(normal, _s.Or(skipped[i], completed));
+            more = _s.And(more, _s.And(completed, exists ? _s.Not(match) : match));
+        }
+
+        // Keep one obligation per source check. A failure at any visited
+        // index must still be visible on the original entry path.
+        for (int k = checksBefore; k < _obligations.Count; k++)
+        {
+            var check = _obligations[k];
+            string required = atIndex($"(=> {check.Path.Smt} {check.Prop.Smt})");
+            Cond safe = Cond.True;
+            for (int i = 0; i < length; i++)
+                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            _obligations[k] = check with { Path = st.Path, Prop = safe };
+        }
+        // On a normal exit, reaching the end means All held or Any missed.
+        st.Path = _s.And(st.Path, normal);
+        return exists ? _s.Not(more) : more;
+    }
+
     // The definitions in defs that mention q (or one that does) written
     // again with q as their first parameter (name_q, q the quantifier's own
     // variable, so a nested one's don't clash). Return the same rewrite
     // for the predicate and any paths that read array storage.
     static readonly System.Text.RegularExpressions.Regex SmtToken = new(@"[A-Za-z_][A-Za-z0-9_.!$]*");
     readonly HashSet<string> _predicateIndices = new();
-    Func<string, string> OverIndex(string defs, string q, out string extra)
+    Func<string, string> OverIndex(string defs, string q, bool hasWitness, out string extra)
     {
         var deps = new Dictionary<string, bool>();  // name -> takes parameters
         var sb = new StringBuilder();
@@ -6886,7 +6926,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // At a witness w for a predicate reading a[i-1] and a[i], the
             // frame and value bounds also matter at w-1. Instantiate them
             // at the actual index expressions, using the functions above.
-            if (parms.Length == 0 && _predicateIndices.Contains(name))
+            if (hasWitness && parms.Length == 0 && _predicateIndices.Contains(name))
                 _s.WitnessIndices.Add($"({name}_{q} w_{q})");
         }
         extra = sb.ToString();
