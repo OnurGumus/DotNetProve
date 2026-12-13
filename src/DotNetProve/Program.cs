@@ -753,7 +753,8 @@ sealed class World
     public readonly HashSet<string> StoredStatics = new();
     // A file initializer can store an F# union's progress flag many times.
     public readonly Dictionary<string, (Module, MethodDefinitionHandle)> SoleStaticWriter = new();
-    // A compiler delegate cache must have exactly one initialization site.
+    // A delegate cache needs one store site. Two stores in the same
+    // method count here even though SoleStaticWriter still names it.
     public readonly HashSet<string> ReassignedStatics = new();
 
     // The methods of each module that some module read makes into
@@ -1933,7 +1934,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // one if the method actually reads it.
         if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
             && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
-            throw new Unsupported("the static constructor of " + m.TypeName(md.GetDeclaringType()));
+            throw StaticInitializationError(m, md.GetDeclaringType());
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length > 0)
             throw new Unsupported("try blocks in " + method.Key);
@@ -4164,8 +4165,8 @@ sealed partial class Proof(World world, int nativeWidth)
         // Its type's static constructor runs at the first read and could
         // throw; it isn't modeled (as in Run).
         if (Statics(m, fd.GetDeclaringType()) is null)
-            throw new Unsupported("the static constructor of " + m.TypeName(fd.GetDeclaringType()));
-        if (world.StoredStatics.Contains(name) && !(UnionFile(m, fd.GetDeclaringType()) is { } file
+            throw StaticInitializationError(m, fd.GetDeclaringType());
+        if (world.StoredStatics.Contains(name) && !(UnionFile(m, fd.GetDeclaringType()) is { File: var file }
             && world.SoleStaticWriter.GetValueOrDefault(name) == (m, file.H)
             && Statics(m, fd.GetDeclaringType()).ContainsKey(name)))
             throw new Unsupported("static field " + name + ", which a method may set");
@@ -4298,8 +4299,12 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             while (il.RemainingBytes > 0)
             {
-                int op = il.ReadByte();
-                if (fileBody && op == 0xFE) op = 0xFE00 | il.ReadByte();
+                int pc = il.Offset, op = il.ReadByte();
+                if (op == 0xFE)
+                {
+                    if (il.RemainingBytes == 0) return _statics[(m, th)] = null;
+                    op = 0xFE00 | il.ReadByte();
+                }
                 var code = (ILOpCode)op;
                 switch (code)
                 {
@@ -4323,7 +4328,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     case ILOpCode.Ldnull:
                         stack.Add(NullLiteral);
                         break;
-                    case ILOpCode.Volatile when fileBody:
+                    case ILOpCode.Volatile:
                         break;
                     case ILOpCode.Call when fileBody:
                     case ILOpCode.Newobj:
@@ -4395,12 +4400,12 @@ sealed partial class Proof(World world, int nativeWidth)
                         // Continue into the file constructor only at the
                         // verified trigger. When that file is itself being
                         // proved it will perform these stores directly.
-                        if (!fileBody && il.RemainingBytes == 7 && UnionFile(m, th) is { } startup
-                            && name == DeclaringType(startup) + "::init@" && stack.Count == 1)
+                        if (!fileBody && UnionFile(m, th) is { File: var startup } trigger
+                            && pc == trigger.Store && stack.Count == 1)
                         {
                             stack.Clear();
                             if (_self == startup)
-                                il.Offset += 6; // leave the final ret
+                                il.Offset = trigger.Return;
                             else
                             {
                                 var file = m.Pe.GetMethodBody(m.R.GetMethodDefinition(startup.H).RelativeVirtualAddress);
@@ -4443,7 +4448,10 @@ sealed partial class Proof(World world, int nativeWidth)
                 }
             }
         }
-        catch (Unsupported) { }
+        catch (Unsupported ex)
+        {
+            if (fileBody) _startupErrors[(m, th)] = ex.Message;
+        }
         return _statics[(m, th)] = null;
     }
 
@@ -7920,10 +7928,10 @@ sealed partial class Proof(World world, int nativeWidth)
         switch (code)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: case ILOpCode.Tail: Next(); return;
-            case ILOpCode.Ldsfld when InCctorUnderProof(m, method) && r.RemainingBytes == 6
-                && UnionFile(m, _cctorOf) is { } startup && FieldName(m, PeekToken(r)) == DeclaringType(startup) + "::init@":
+            case ILOpCode.Ldsfld when InCctorUnderProof(m, method)
+                && UnionFile(m, _cctorOf) is { } trigger && pc == trigger.Load:
                 // The value is immediately popped. Verify the file too.
-                Relies.Add(startup);
+                Relies.Add(trigger.File);
                 r.ReadInt32();
                 Push(Smt.Const(0, 32));
                 Next(); return;
@@ -7999,7 +8007,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     Next(); return;
                 }
                 if (!name.StartsWith(m.TypeName(_cctorOf) + "::", StringComparison.Ordinal)
-                    && UnionFile(m, m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(storeToken)).GetDeclaringType()) != method)
+                    && UnionFile(m, m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(storeToken)).GetDeclaringType())?.File != method)
                     throw new Unsupported("a static constructor that sets another type's field " + name);
                 Val value = Pop();
                 {
