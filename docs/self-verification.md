@@ -238,3 +238,4 @@ and reversed the choice between sign and zero extension.
 | [#139](https://github.com/OnurGumus/DotNetProve/issues/139) | Some constant array initializers use `ldtoken` | The prover still skips these initializers. |
 | [#140](https://github.com/OnurGumus/DotNetProve/issues/140) | A checked conversion from `double` to `byte` in `All` can time out | The solver still reports an unknown result for this case. |
 | [#141](https://github.com/OnurGumus/DotNetProve/issues/141) | A checked cast prevented recognition of an optimized F# predicate over a filtered list | Accept checked conversions in the existing loop shape and check each selected element. |
+| [#142](https://github.com/OnurGumus/DotNetProve/issues/142) | A native integer literal in an optimized predicate can add an unchecked `conv.u` | The prover still skips this loop shape. |

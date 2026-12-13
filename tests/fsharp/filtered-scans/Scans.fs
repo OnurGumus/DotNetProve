@@ -1,0 +1,21 @@
+module FilteredScans
+
+// Some compilers emit a loop over the selected list, others call a
+// delegate. Both forms must report only the second element's overflow.
+[<ProveFails("overflows (checked conversion)")>]
+let overflowAfterMatch () =
+    [0; -1; 256]
+    |> List.filter (fun x -> x >= 0)
+    |> List.forall (fun x -> Checked.byte x = 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let overflowAfterMiss () =
+    [1; -1; 256]
+    |> List.filter (fun x -> x >= 0)
+    |> List.exists (fun x -> Checked.byte x = 0uy)
+
+[<ProveFails("returns false")>]
+let stopBeforeOverflow () =
+    [1; -1; 256]
+    |> List.filter (fun x -> x >= 0)
+    |> List.forall (fun x -> Checked.byte x = 0uy)
