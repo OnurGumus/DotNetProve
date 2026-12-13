@@ -102,9 +102,10 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
     fi
     if [ "$name" = conversions ]; then
         dotnet fsi --exec "$dir/InitializerChecks.fsx" "$out/Specs.dll" "$work"
-        for test in missing-flag wrong-length; do
+        for test in missing-flag wrong-length interface-storage; do
             case "$test" in
                 missing-flag) reason='invalid array initializer field' ;;
+                interface-storage) reason='invalid array initializer storage type' ;;
                 wrong-length) reason='an array initializer with a different storage size' ;;
             esac
             code=0

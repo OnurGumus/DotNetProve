@@ -1,5 +1,4 @@
-// The runtime checks the field's data flag as well as its RVA. Exercise
-// inconsistent metadata and a length mismatch only on temporary test copies.
+// Exercise invalid field flags, storage types and lengths on temporary copies.
 open System
 open System.IO
 open System.Reflection
@@ -32,6 +31,21 @@ let fixtures (source: string) (output: string) =
     let attrs = uint16 (field.Attributes &&& ~~~FieldAttributes.HasFieldRVA)
     BitConverter.GetBytes(attrs).CopyTo(missing, flags)
     File.WriteAllBytes(Path.Combine(output, "missing-flag.dll"), missing)
+
+    let mutable signature = md.GetBlobReader(field.Signature)
+    if signature.ReadSignatureHeader().Kind <> SignatureKind.Field ||
+       signature.ReadByte() <> byte SignatureTypeKind.ValueType then
+        failwith "Expected a value type for the initializer data"
+    let storage = signature.ReadTypeHandle()
+    if storage.Kind <> HandleKind.TypeDefinition then
+        failwith "Expected a local storage type"
+    let typeRow = MetadataTokens.GetRowNumber(storage)
+    let td = md.GetTypeDefinition(MetadataTokens.TypeDefinitionHandle(typeRow))
+    let typeFlags = pe.PEHeaders.MetadataStartOffset + md.GetTableMetadataOffset(TableIndex.TypeDef)
+                    + (typeRow - 1) * md.GetTableRowSize(TableIndex.TypeDef)
+    let invalid = Array.copy bytes
+    BitConverter.GetBytes(uint32 (td.Attributes ||| TypeAttributes.Interface)).CopyTo(invalid, typeFlags)
+    File.WriteAllBytes(Path.Combine(output, "interface-storage.dll"), invalid)
 
     let start = bytes.AsSpan().IndexOf(il.AsSpan())
     if start < 0 || bytes.AsSpan().LastIndexOf(il.AsSpan()) <> start then

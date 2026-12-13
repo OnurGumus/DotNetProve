@@ -70,6 +70,12 @@ ok   ShortNameLength (nint 32): fails, as it must: returns false at ArrayTypeIde
 ok   ShortNameLength (nint 64): fails, as it must: returns false at ArrayTypeIdentities::ShortNameLength when a = 536870912 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], unused = 96 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   EnumStorageAlias (nint 32): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
 ok   EnumStorageAlias (nint 64): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
+ok   FrameworkRead (nint 32): proved
+ok   FrameworkRead (nint 64): proved
+ok   ExternalReadCanWrite (nint 32): skipped, as it must: static field StaticReads::mutable, which a method may set
+ok   ExternalReadCanWrite (nint 64): skipped, as it must: static field StaticReads::mutable, which a method may set
+ok   ExternalReadIsNotIntrinsic (nint 32): skipped, as it must: an unrecognized implementation of System.Threading.Volatile::Read
+ok   ExternalReadIsNotIntrinsic (nint 64): skipped, as it must: an unrecognized implementation of System.Threading.Volatile::Read
 ok   LongAny (nint 32): proved
 ok   LongAny (nint 64): proved
 ok   LongAll (nint 32): proved

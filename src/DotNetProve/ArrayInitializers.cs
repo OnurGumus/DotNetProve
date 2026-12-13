@@ -57,7 +57,9 @@ sealed partial class Proof
         if (fd.Attributes != (data | FieldAttributes.InitOnly) && !(m.IsFSharp && fd.Attributes == data))
             throw new Unsupported("invalid array initializer field");
         int size = DataFieldSize(m, fd);
-        if (size <= 0 || MemoryRanges.ByteOffset((uint)count, span.ElemBytes) != (ulong)size)
+        if (size <= 0)
+            throw new Unsupported("invalid array initializer storage type");
+        if (MemoryRanges.ByteOffset((uint)count, span.ElemBytes) != (ulong)size)
             throw new Unsupported("an array initializer with a different storage size");
         CheckArrayDataFields(m);
         int rva = fd.GetRelativeVirtualAddress();
@@ -135,7 +137,8 @@ sealed partial class Proof
         var type = sig.ReadTypeHandle();
         if (type.Kind != HandleKind.TypeDefinition || sig.RemainingBytes != 0) return 0;
         var td = m.R.GetTypeDefinition((TypeDefinitionHandle)type);
-        if ((td.Attributes & (TypeAttributes.LayoutMask | TypeAttributes.Sealed)) != (TypeAttributes.ExplicitLayout | TypeAttributes.Sealed)
+        const TypeAttributes mask = TypeAttributes.ClassSemanticsMask | TypeAttributes.LayoutMask | TypeAttributes.Sealed;
+        if ((td.Attributes & mask) != (TypeAttributes.Class | TypeAttributes.ExplicitLayout | TypeAttributes.Sealed)
             || td.GetFields().Count != 0 || td.GetMethods().Count != 0 || td.GetGenericParameters().Count != 0
             || !FrameworkType(m, td.BaseType, "System.ValueType")) return 0;
         return td.GetLayout().Size;
