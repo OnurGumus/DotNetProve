@@ -125,7 +125,15 @@ sealed partial class Proof
         }
         Val a = _s.Fresh(name + "Lo", 32), b = _s.Fresh(name + "Hi", 32);
         _s.SumIndices.AddRange([a.Smt, b.Smt]);
-        Val low = Product(a), high = Product(b);
+        var (low, high) = CollectReads(st, () => (Product(a), Product(b)), out var reads);
+        // The two mean bounds constrain their indices. Reads anywhere
+        // in the projection need independent, unconstrained indices.
+        UseReductionArrays(st, reads, region =>
+        {
+            Val k = _s.Fresh($"{name}Read{region}", 32);
+            _s.SumIndices.Add(k.Smt);
+            return item(k, _s.And(st.Path, _s.Compare("bvult", k, n)));
+        });
         // Check an arbitrary index before restricting either witness.
         var line = st.Fork(pc, _s.And(st.Path, _s.Compare("bvult", a, n)));
         Oblige(line, _s.Compare("=", low, _s.Resize(_s.Resize(low, width, false), wide, true)),

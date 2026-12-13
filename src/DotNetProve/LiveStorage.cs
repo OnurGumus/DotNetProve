@@ -39,7 +39,8 @@ sealed partial class Proof
         {
             // Pure loop bodies run on forks. Their reads belong to the
             // continuation once the loop's reachability guard is known.
-            reads.Add(new(region, method, pc, _s.And(st.Path, when)));
+            if (st.FreshArrays.Any(p => p.Key > region && p.Value.Older.GetValueOrDefault(region)?.K != true))
+                reads.Add(new(region, method, pc, _s.And(st.Path, when)));
             return;
         }
         // Region numbers increase in allocation order. A later use covers
@@ -58,6 +59,30 @@ sealed partial class Proof
             st.FreshArrays = st.FreshArrays.SetItem(id, at with { Total = total, Older = older });
             Oblige(st, _s.Or(_s.Not(first), _s.Compare("bvule", total, Smt.Const(NativeLimit, 64))),
                 "keeps arrays live beyond the target address space", method, pc);
+        }
+    }
+
+    // A long reduction summarizes many iterations with one step (two for
+    // a sum). Record which arrays its body can touch. Each distinct array
+    // then gets its own arbitrary step, sharing the outer state and inputs.
+    // A single step cannot see both sides of an iteration-dependent branch.
+    T CollectReads<T>(State st, Func<T> run, out List<ArrayUse> reads)
+    {
+        var outer = st.LoopReads;
+        st.LoopReads = reads = st.FreshArrays.Count >= 2 ? [] : null;
+        try { return run(); }
+        finally { st.LoopReads = outer; }
+    }
+
+    void UseReductionArrays(State st, List<ArrayUse> reads, Func<int, Val> step)
+    {
+        if (reads is null) return;
+        foreach (int region in reads.Select(r => r.Region).Distinct())
+        {
+            CollectReads(st, () => step(region), out var iteration);
+            foreach (var read in iteration)
+                if (read.Region == region)
+                    UseArray(st, region, read.Method, read.Pc, read.Path);
         }
     }
 

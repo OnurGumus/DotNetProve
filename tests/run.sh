@@ -206,7 +206,19 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
                 exit 1
             fi
         done
-        for spec in scanEmpty scanStoppedBeforeRead sumUnusedBranch; do
+        # Over eight items the reduction is an approximation. A possible
+        # overlap must prevent a proof, without claiming a concrete failure.
+        for spec in foldLiveIterations sumLiveIterations sumLiveProjection; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 32 --report text > "$work/live-loop.txt" || code=$?
+            if [ "$code" -ne 1 ] ||
+                ! grep -Eq "^FAIL $spec \(nint 32\): skipped: (fold invariant|integer sum bounds) inconclusive: keeps arrays live beyond the target address space" "$work/live-loop.txt"; then
+                cat "$work/live-loop.txt"
+                exit 1
+            fi
+        done
+        for spec in scanEmpty scanStoppedBeforeRead sumUnusedBranch foldExclusiveBuffers; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 32 --report text > "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 32): proved" "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }

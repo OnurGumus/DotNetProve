@@ -193,12 +193,7 @@ sealed partial class Proof
         _s.ArrayIndices.Add(i.Smt);
         Cond range = _s.And(st.Path, _s.Compare("bvult", i, n));
         int before = _obligations.Count;
-        var outerReads = st.LoopReads;
-        List<ArrayUse> reads = st.FreshArrays.Count >= 2 ? [] : null;
-        st.LoopReads = reads;
-        Val next;
-        try { next = step(acc, i, range); }
-        finally { st.LoopReads = outerReads; }
+        Val next = CollectReads(st, () => step(acc, i, range), out var reads);
         Val successor = _s.Binary("bvadd", i, Smt.Const(1, 32));
         Cond Invariant(Val x, Val k) => facts.Aggregate(Cond.True, (p, fact) => _s.And(p, fact(x, k)));
 
@@ -222,9 +217,13 @@ sealed partial class Proof
         // is ignored. Only the proven invariant may restrict these checks.
         for (int k = before; k < _obligations.Count; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(premise, _obligations[k].Path) };
-        if (reads is not null)
-            foreach (var read in reads)
-                UseArray(st, read.Region, read.Method, read.Pc, _s.And(premise, read.Path));
+        UseReductionArrays(st, reads, _ =>
+        {
+            Val k = FoldValue(ScalarSlot("Int32")), value = ArbitraryAccumulator(slot);
+            _s.ArrayIndices.Add(k.Smt);
+            Cond present = _s.And(st.Path, _s.Compare("bvult", k, n));
+            return step(value, k, _s.And(present, Invariant(value, k)));
+        });
         Val final = ArbitraryAccumulator(slot);
         st.Path = _s.And(st.Path, Invariant(final, n));
         return _s.Ite(_s.NonZero(n), final, seed);

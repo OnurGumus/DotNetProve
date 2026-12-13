@@ -109,3 +109,29 @@ let sumUnusedBranch () =
     let c = Array.zeroCreate<byte> 0x60000000
     let result = Array.sumBy (fun i -> if i = 1 then int a.[0] else 0) [| 0 |]
     result + int b.[0] + int c.[0]
+
+[<Prove>]
+let sumLiveIterations () =
+    let items = Array.zeroCreate<int> 9
+    items.[1] <- 1
+    items.[2] <- 2
+    let a = Array.zeroCreate<byte> 0x50000000
+    let b = Array.zeroCreate<byte> 0x50000000
+    let c = Array.zeroCreate<byte> 0x50000000
+    let d = Array.zeroCreate<byte> 0x50000000
+    let total = Array.sumBy (fun i ->
+        if i = 0 then int a.[0]
+        elif i = 1 then int b.[0]
+        else int c.[0]) items
+    total + int d.[0]
+
+// F# can spill the running total on a conditional projection, selecting
+// the general fold. A straight-line projection exercises the sum bounds.
+[<Prove>]
+let sumLiveProjection () =
+    let items = Array.zeroCreate<int> 9
+    let a = Array.zeroCreate<byte> 0x60000000
+    let b = Array.zeroCreate<byte> 0x60000000
+    let c = Array.zeroCreate<byte> 0x60000000
+    let total = Array.sumBy (fun i -> int a.[i]) items
+    total + int b.[0] + int c.[0]

@@ -207,6 +207,8 @@ ok   assumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconc
 ok   reduceLongBytes (nint 64): proved
 ok   sumLiveRead (nint 64): proved
 ok   sumUnusedBranch (nint 64): proved
+ok   sumLiveIterations (nint 64): proved
+ok   sumLiveProjection (nint 64): proved
 ok   validInvoice (nint 64): proved
 ok   hasInvalidLine (nint 64): proved
 ok   paymentBalance (nint 64): proved
@@ -273,6 +275,8 @@ ok   firstStepIsNotEnough (nint 64): skipped, as it must: fold invariant inconcl
 ok   countLines (nint 64): proved
 ok   foldLongBytes (nint 64): proved
 ok   foldAtSignedLimit (nint 64): proved
+ok   foldLiveIterations (nint 64): proved
+ok   foldExclusiveBuffers (nint 64): proved
 ok   validAmounts (nint 64): proved
 ok   withinLimit (nint 64): proved
 ok   overLimit (nint 64): proved
