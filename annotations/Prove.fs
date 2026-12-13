@@ -11,7 +11,7 @@ open System.Runtime.CompilerServices
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
-/// <summary>Expects a counterexample, or a specific skip when the reason starts with <c>skipped:</c>.</summary>
+/// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type ProveFailsAttribute(reason: string | null) =
     inherit Attribute()
@@ -33,7 +33,8 @@ type NoAllocAttribute() = inherit Attribute()
 type Prove =
     /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
     /// <remarks>
-    /// The prover assumes this condition without checking it. The method does nothing at run time.
+    /// The prover takes this condition as true when checking the current method.
+    /// If it appears in the method's contract block, checked callers must establish it.
     /// </remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
@@ -60,9 +61,11 @@ type Prove =
     [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
     static member EnsuresPermutation(a: byte[]) = ()
 
-    /// <summary>States a condition that must hold before each loop test, including the final test.</summary>
+    /// <summary>States a condition that the prover checks at the loop head.</summary>
     /// <remarks>
     /// Put invariants first in the loop body, followed by <c>Prove.Decreases</c>.
+    /// For a pre-test loop, include the final test. For a range compiled with a separate
+    /// empty-range check and final equality test, the condition holds at each body entry.
     /// </remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Invariant(condition: bool) = ()
