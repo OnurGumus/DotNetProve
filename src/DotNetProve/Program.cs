@@ -944,8 +944,9 @@ sealed partial class World
                 BlobReader il;
                 try
                 {
-                    il = m.Pe.GetMethodBody(body0).GetILReader();
-                    IlDecoder.BranchTargets(il);
+                    var body = m.Pe.GetMethodBody(body0);
+                    IlDecoder.ValidateBody(m.R, md0, body);
+                    il = body.GetILReader();
                 }
                 catch (BadImageFormatException e)
                 {
@@ -5853,19 +5854,14 @@ sealed partial class Proof(World world, int nativeWidth)
                     afterClosure = made.Def is not null && ClosureModelled(DeclaringType(made.Def));
                     continue;
                 }
-                int? local = code switch
+                int local = IlDecoder.ReadLocal(op, ref il);
+                if (local >= 0)
                 {
-                    >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3 => code - ILOpCode.Ldloc_0,
-                    >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 => code - ILOpCode.Stloc_0,
-                    ILOpCode.Ldloc_s or ILOpCode.Ldloca_s or ILOpCode.Stloc_s => il.ReadByte(),
-                    ILOpCode.Ldloc or ILOpCode.Ldloca or ILOpCode.Stloc => il.ReadUInt16(),
-                    _ => null,
-                };
-                // The closure's own local, stored right after it is made.
-                if (local is int && wasAfterClosure && code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc)
-                    { }
-                else if (local is int l2)
-                    (code is >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc ? stores : reads).Add((at, l2));
+                    // Ignore the closure's own local stored right after construction.
+                    bool store = IlDecoder.StoresLocal(op);
+                    if (!store || !wasAfterClosure)
+                        (store ? stores : reads).Add((at, local));
+                }
                 else if (code == ILOpCode.Switch)
                 {
                     int count = (int)il.ReadUInt32();
@@ -8403,18 +8399,16 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldarg: Push(LoadSlot(true, r.ReadUInt16())); Next(); return;
             case ILOpCode.Starg_s: StoreSlot(true, r.ReadByte(), Pop()); Next(); return;
             case ILOpCode.Starg: StoreSlot(true, r.ReadUInt16(), Pop()); Next(); return;
-            case ILOpCode.Ldloc_0: case ILOpCode.Ldloc_1: case ILOpCode.Ldloc_2: case ILOpCode.Ldloc_3:
-                Push(LoadSlot(false, op - (int)ILOpCode.Ldloc_0)); Next(); return;
-            case ILOpCode.Ldloc_s: Push(LoadSlot(false, r.ReadByte())); Next(); return;
-            case ILOpCode.Ldloc: Push(LoadSlot(false, r.ReadUInt16())); Next(); return;
-            case ILOpCode.Stloc_0: case ILOpCode.Stloc_1: case ILOpCode.Stloc_2: case ILOpCode.Stloc_3:
-                StoreSlot(false, op - (int)ILOpCode.Stloc_0, Pop()); Next(); return;
-            case ILOpCode.Stloc_s: StoreSlot(false, r.ReadByte(), Pop()); Next(); return;
-            case ILOpCode.Stloc: StoreSlot(false, r.ReadUInt16(), Pop()); Next(); return;
+            case >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3:
+            case ILOpCode.Ldloc_s: case ILOpCode.Ldloc:
+                Push(LoadSlot(false, IlDecoder.ReadLocal(op, ref r))); Next(); return;
+            case >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3:
+            case ILOpCode.Stloc_s: case ILOpCode.Stloc:
+                StoreSlot(false, IlDecoder.ReadLocal(op, ref r), Pop()); Next(); return;
             case ILOpCode.Ldarga_s: Push(AddressOf(true, r.ReadByte())); Next(); return;
             case ILOpCode.Ldarga: Push(AddressOf(true, r.ReadUInt16())); Next(); return;
-            case ILOpCode.Ldloca_s: Push(AddressOf(false, r.ReadByte())); Next(); return;
-            case ILOpCode.Ldloca: Push(AddressOf(false, r.ReadUInt16())); Next(); return;
+            case ILOpCode.Ldloca_s: case ILOpCode.Ldloca:
+                Push(AddressOf(false, IlDecoder.ReadLocal(op, ref r))); Next(); return;
             case ILOpCode.Ldind_r4: Push(Load(st, PopRef(), ScalarSlot("Single"), f, pc)); Next(); return;
             case ILOpCode.Ldind_r8: Push(Load(st, PopRef(), ScalarSlot("Double"), f, pc)); Next(); return;
             case ILOpCode.Ldind_i1: Push(Load(st, PopRef(), new(32, 8, true), f, pc)); Next(); return;

@@ -103,6 +103,10 @@ foreach (string a in arguments)
         }
 Console.WriteLine("ok   self type name parsing");
 DecoderChecks.Run();
-if (args.Length == 1) DecoderChecks.WriteTruncatedConstructor(args[0]);
+if (args.Length == 1)
+{
+    DecoderChecks.WriteInvalidConstructors(args[0]);
+    DecoderChecks.WriteSlotFixtures(args[0]);
+}
 MemoryChecks.Run();
 ConversionChecks.Run();

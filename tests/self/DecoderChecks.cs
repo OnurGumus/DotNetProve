@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -19,7 +20,7 @@ static class DecoderChecks
 
     // Corrupt only a temporary copy, so the CLI must identify which
     // overload ends with a truncated two-byte opcode.
-    public static void WriteTruncatedConstructor(string destination)
+    public static void WriteInvalidConstructors(string destination)
     {
         var ctor = typeof(Sample).GetConstructor([typeof(int)]);
         byte[] image = File.ReadAllBytes(typeof(Sample).Assembly.Location);
@@ -33,6 +34,56 @@ static class DecoderChecks
         if (image[last] != 0x2a) throw new Exception("Expected a final ret in Sample(int)");
         image[last] = 0xfe;
         File.WriteAllBytes(destination, image);
+
+        // The instance constructor has this and one explicit argument.
+        image[last] = 0x2a;
+        if (image[start] != (byte)ILOpCode.Ldarg_0) throw new Exception("Expected a receiver load");
+        image[start] = (byte)ILOpCode.Ldarg_2;
+        File.WriteAllBytes(Path.ChangeExtension(destination, "slot.dll"), image);
+    }
+
+    // One assembly per invalid case so each diagnostic is exercised
+    // through the CLI. The control reads the last valid slot in each body.
+    public static void WriteSlotFixtures(string destination)
+    {
+        foreach (string test in new[] { "valid", "generic", "empty", "locals" })
+        {
+            var assembly = new PersistedAssemblyBuilder(new AssemblyName("Slots"), typeof(object).Assembly);
+            var type = assembly.DefineDynamicModule("Slots").DefineType("SlotCases",
+                TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+            const MethodAttributes flags = MethodAttributes.Public | MethodAttributes.Static;
+
+            // One type parameter, two ordinary parameters.
+            var generic = type.DefineMethod("Generic", flags, typeof(int), [typeof(int), typeof(int)]);
+            generic.DefineGenericParameters("T");
+            var il = generic.GetILGenerator();
+            il.Emit(test == "generic" ? OpCodes.Ldarg_2 : OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ret);
+
+            il = type.DefineMethod("Empty", flags, typeof(int), Type.EmptyTypes).GetILGenerator();
+            il.Emit(test == "empty" ? OpCodes.Ldloc_0 : OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Ret);
+
+            il = type.DefineMethod("Locals", flags, typeof(int), Type.EmptyTypes).GetILGenerator();
+            il.DeclareLocal(typeof(int));
+            il.DeclareLocal(typeof(int));
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Stloc_1);
+            il.Emit(test == "locals" ? OpCodes.Ldloc_2 : OpCodes.Ldloc_1);
+            il.Emit(OpCodes.Ret);
+
+            type.CreateType();
+            string path = Path.ChangeExtension(destination, test + ".dll");
+            assembly.Save(path);
+            if (test != "valid") continue;
+            using var pe = new PEReader(File.OpenRead(path));
+            var metadata = pe.GetMetadataReader();
+            foreach (var handle in metadata.MethodDefinitions)
+            {
+                var method = metadata.GetMethodDefinition(handle);
+                IlDecoder.ValidateBody(metadata, method, pe.GetMethodBody(method.RelativeVirtualAddress));
+            }
+        }
     }
 
     static HashSet<int> Decode(byte[] bytes)
@@ -48,12 +99,65 @@ static class DecoderChecks
         throw new Exception($"Accepted invalid IL {Convert.ToHexString(bytes)}");
     }
 
+    static void CheckSlots(OpCode code)
+    {
+        int op = (ushort)code.Value;
+        string[] parts = code.Name.Split('.');
+        bool load = parts[0] == "ldloc";
+        bool store = parts[0] == "stloc";
+        bool local = load || store || parts[0] == "ldloca";
+        bool argument = parts[0] == "ldarg";
+        bool anyArgument = argument || parts[0] is "starg" or "ldarga";
+        if (IlDecoder.LoadsLocal(op) != load || IlDecoder.StoresLocal(op) != store)
+            throw new Exception($"Wrong local access for {code}");
+
+        // The suffix encodes either a fixed slot or a short operand.
+        // Unrelated operations must leave the reader at its original offset.
+        int width = code.OperandType switch
+        {
+            OperandType.InlineVar => 2, OperandType.ShortInlineVar => 1, _ => 0
+        };
+        foreach (int operand in new[] { 0, 1, 3, 4, 127, 128, 255, 256, 32767, 32768, 65535 })
+        {
+            if (width == 1 && operand > 255) continue;
+            int index = parts.Length == 2 && int.TryParse(parts[1], out int n) ? n : operand;
+            if (IlDecoder.ArgumentLoad(op, operand) != (argument ? index : -1) ||
+                IlDecoder.ArgumentIndex(op, operand) != (anyArgument ? index : -1) ||
+                IlDecoder.LocalIndex(op, operand) != (local ? index : -1))
+                throw new Exception($"Wrong slot for {code} with operand {operand}");
+
+            using var image = new PEReader(ImmutableArray.Create((byte)operand, (byte)(operand >> 8), (byte)0x2a));
+            var il = image.GetEntireImage().GetReader();
+            if (IlDecoder.ReadLocal(op, ref il) != (local ? index : -1) || il.Offset != (local ? width : 0))
+                throw new Exception($"Wrong local read for {code} with operand {operand}");
+            if (local || anyArgument)
+            {
+                // A frame with index + 1 entries admits this slot. Removing
+                // the last entry must reject exactly the same instruction.
+                var bytes = new byte[code.Size + width + 1];
+                if (code.Size == 2) bytes[0] = 0xfe;
+                bytes[code.Size - 1] = (byte)op;
+                if (width > 0) bytes[code.Size] = (byte)operand;
+                if (width == 2) bytes[code.Size + 1] = (byte)(operand >> 8);
+                bytes[^1] = 0x2a;
+                using var body = new PEReader(ImmutableArray.CreateRange(bytes));
+                var reader = body.GetEntireImage().GetReader();
+                IlDecoder.BranchTargets(reader, local ? (0, index + 1) : (index + 1, 0));
+                try { IlDecoder.BranchTargets(reader, local ? (0, index) : (index, 0)); }
+                catch (BadImageFormatException error) when (error.Message.Contains(
+                    $"invalid {(local ? "local" : "argument")} {index} at IL_0000")) { continue; }
+                throw new Exception($"Accepted undeclared slot {index} for {code}");
+            }
+        }
+    }
+
     public static void Run()
     {
         // The runtime's operand descriptions are independent of both the
         // named opcode switch and the numeric ranges in its contract.
         var codes = typeof(OpCodes).GetFields().Select(f => f.GetValue(null)).OfType<OpCode>()
             .ToDictionary(op => (ushort)op.Value);
+        foreach (var op in codes.Values) CheckSlots(op);
         foreach (var code in Enum.GetValues<ILOpCode>())
         {
             var op = codes[(ushort)code];

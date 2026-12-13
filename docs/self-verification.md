@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers twenty-two methods at both native widths.
+[expected report](../tests/self.expected) covers twenty-seven methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -67,7 +67,7 @@ compiler-generated names and Unicode.
 
 ## IL decoding
 
-[IlDecoder](../src/DotNetProve/IlDecoder.cs) has four contracts. The fixed operand
+[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
 the count and every displacement. The end of a complete instruction must advance
 the reader without passing the end of the method. Relative jumps use the end of
@@ -83,8 +83,24 @@ The [runtime checks](../tests/self/DecoderChecks.cs) compare widths with
 `System.Reflection.Emit.OpCodes` and try truncated instructions and malformed
 destinations. Before scanning each method for side effects, the CLI checks the
 stream and requires explicit jumps to land on instruction starts, including the
-first prefix of a chain. This scan is runtime-tested. The four proofs cover its
+first prefix of a chain. This scan is runtime-tested. The first four proofs cover its
 arithmetic. They leave metadata tokens, stack effects and prefix legality unchecked.
+
+Five more contracts cover the slots used by array scans, loop recognition and
+F# tail-call induction. `ArgumentLoad` recognizes a direct read. `ArgumentIndex`
+also includes stores and address loads. `LocalIndex` identifies all three forms
+of access, while `LoadsLocal` and `StoresLocal` exclude address loads. The
+contracts compare named opcodes with their numeric encodings and distinguish
+implicit slots 0 through 3 from explicit unsigned operands.
+
+Before analysis the decoder checks each slot against the declared counts,
+including the receiver of an instance method. Runtime tests check the reader
+offset and both sides of each slot boundary, with operands up to 65535. A
+temporary build with a wrong argument offset, a missing argument address load,
+a wrong local store offset, a misclassified local address load and a missing
+long store broke all five contracts at both widths. The proofs cover the slot
+calculations. Signature parsing, reader movement and the consumers' control
+flow remain outside the contracts.
 
 ## Memory layout and bounds
 
@@ -210,3 +226,6 @@ and reversed the choice between sign and zero extension.
 | [#125](https://github.com/OnurGumus/DotNetProve/issues/125) | A ZeroCore input can exceed the modeled allocation limit | Keep the conservative bound pending confirmation of ZeroCore's actual limit. |
 | [#126](https://github.com/OnurGumus/DotNetProve/issues/126) | An unsigned assembly with a framework name could supply an enum with a different width | Check framework identity before borrowing primitive widths. |
 | [#128](https://github.com/OnurGumus/DotNetProve/issues/128) | A checked cast could report a false return after throwing | Keep the overflow check and follow only successful conversions to the next instruction. |
+| [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate can also report a false return | Keep the overflow check and track callback completion separately as follow-up work. |
+| [#131](https://github.com/OnurGumus/DotNetProve/issues/131) | Undeclared arguments and locals could crash analysis | Validate slot indices before inspecting method bodies for effects. |
+| [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |
