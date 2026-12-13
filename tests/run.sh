@@ -100,26 +100,6 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   generic argument and local signature bounds"
         if [ "$mode" = "--self" ]; then break; fi
     fi
-    if [ "$name" = conversions ]; then
-        dotnet fsi --exec "$dir/InitializerChecks.fsx" "$out/Specs.dll" "$work"
-        for test in missing-flag wrong-length interface-storage; do
-            case "$test" in
-                missing-flag) reason='invalid array initializer field' ;;
-                interface-storage) reason='invalid array initializer storage type' ;;
-                wrong-length) reason='an array initializer with a different storage size' ;;
-            esac
-            code=0
-            dotnet "$work/tool/DotNetProve.dll" "$work/$test.dll" --no-neighbours \
-                --only ConstantPredicateStops --widths 16,32,64 --report text > "$work/initializer.txt" || code=$?
-            for width in 16 32 64; do
-                if [ "$code" -ne 1 ] || ! grep -Fq "FAIL ConstantPredicateStops (nint $width): skipped: $reason" "$work/initializer.txt"; then
-                    cat "$work/initializer.txt"
-                    exit 1
-                fi
-            done
-        done
-        echo "ok   invalid array initializers"
-    fi
     if [ "$name" = array-limits ]; then
         # No fallback to a local type with the same name when the
         # external enum's defining assembly is missing.
@@ -218,6 +198,28 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   --only mutual recursion"
     fi
     if [ "$name" = fsharp ]; then
+        dotnet fsi --exec "$root/tests/conversions/InitializerChecks.fsx" "$work"
+        for test in missing-flag wrong-length interface-storage invalid-packing direct-writer alias-writer; do
+            spec=ConstantPredicateStops
+            case "$test" in
+                missing-flag) reason='invalid array initializer field' ;;
+                interface-storage|invalid-packing) reason='invalid array initializer storage type' ;;
+                direct-writer|alias-writer)
+                    spec=initializedIntegers
+                    reason='potentially writable array initializer data' ;;
+                wrong-length) reason='an array initializer with a different storage size' ;;
+            esac
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/$test.dll" --no-neighbours \
+                --only "$spec" --widths 16,32,64 --report text > "$work/initializer.txt" || code=$?
+            for width in 16 32 64; do
+                if [ "$code" -ne 1 ] || ! grep -Fq "FAIL $spec (nint $width): skipped: $reason" "$work/initializer.txt"; then
+                    cat "$work/initializer.txt"
+                    exit 1
+                fi
+            done
+        done
+        echo "ok   invalid array initializers"
         # The same console effects must be recognized when the resolver
         # can see the actual framework method bodies.
         console=$(dotnet --list-runtimes | sed -nE 's|^Microsoft\.NETCore\.App ([^ ]+) \[(.*)\]$|\2/\1/System.Console.dll|p' | tail -1)

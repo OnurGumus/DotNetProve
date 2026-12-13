@@ -137,11 +137,14 @@ sealed partial class Proof
         var type = sig.ReadTypeHandle();
         if (type.Kind != HandleKind.TypeDefinition || sig.RemainingBytes != 0) return 0;
         var td = m.R.GetTypeDefinition((TypeDefinitionHandle)type);
-        const TypeAttributes mask = TypeAttributes.ClassSemanticsMask | TypeAttributes.LayoutMask | TypeAttributes.Sealed;
+        const TypeAttributes mask = TypeAttributes.ClassSemanticsMask | TypeAttributes.LayoutMask
+            | TypeAttributes.Abstract | TypeAttributes.Sealed;
         if ((td.Attributes & mask) != (TypeAttributes.Class | TypeAttributes.ExplicitLayout | TypeAttributes.Sealed)
             || td.GetFields().Count != 0 || td.GetMethods().Count != 0 || td.GetGenericParameters().Count != 0
             || !FrameworkType(m, td.BaseType, "System.ValueType")) return 0;
-        return td.GetLayout().Size;
+        // The CLR checks packing even for a fieldless explicit-layout type.
+        var layout = td.GetLayout();
+        return layout.PackingSize is 0 or 1 or 2 or 4 or 8 or 16 or 32 or 64 or 128 ? layout.Size : 0;
     }
 
     // F# emits internal fields without initonly. Exclude writes, including
