@@ -83,6 +83,20 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
             exit 1
         fi
         echo "ok   invalid IL identifies the undeclared slot"
+        for test in generic empty locals; do
+            case "$test" in
+                generic) expected='Generic.*invalid argument 2 at IL_0000' ;;
+                empty)   expected='Empty.*invalid local 0 at IL_0000' ;;
+                locals)  expected='Locals.*invalid local 2 at IL_0002' ;;
+            esac
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/invalid.$test.dll" --no-neighbours > "$work/slot.txt" 2>&1 || code=$?
+            if [ "$code" -ne 2 ] || ! grep -Eq "^Invalid IL: .*SlotCases::$expected" "$work/slot.txt"; then
+                cat "$work/slot.txt"
+                exit 1
+            fi
+        done
+        echo "ok   generic argument and local signature bounds"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = array-limits ]; then

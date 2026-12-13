@@ -228,3 +228,4 @@ and reversed the choice between sign and zero extension.
 | [#128](https://github.com/OnurGumus/DotNetProve/issues/128) | A checked cast could report a false return after throwing | Keep the overflow check and follow only successful conversions to the next instruction. |
 | [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate can also report a false return | Keep the overflow check and track callback completion separately as follow-up work. |
 | [#131](https://github.com/OnurGumus/DotNetProve/issues/131) | Undeclared arguments and locals could crash analysis | Validate slot indices before inspecting method bodies for effects. |
+| [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |

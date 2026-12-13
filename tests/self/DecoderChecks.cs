@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -39,6 +40,50 @@ static class DecoderChecks
         if (image[start] != (byte)ILOpCode.Ldarg_0) throw new Exception("Expected a receiver load");
         image[start] = (byte)ILOpCode.Ldarg_2;
         File.WriteAllBytes(Path.ChangeExtension(destination, "slot.dll"), image);
+    }
+
+    // One assembly per invalid case so each diagnostic is exercised
+    // through the CLI. The control reads the last valid slot in each body.
+    public static void WriteSlotFixtures(string destination)
+    {
+        foreach (string test in new[] { "valid", "generic", "empty", "locals" })
+        {
+            var assembly = new PersistedAssemblyBuilder(new AssemblyName("Slots"), typeof(object).Assembly);
+            var type = assembly.DefineDynamicModule("Slots").DefineType("SlotCases",
+                TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+            const MethodAttributes flags = MethodAttributes.Public | MethodAttributes.Static;
+
+            // One type parameter, two ordinary parameters.
+            var generic = type.DefineMethod("Generic", flags, typeof(int), [typeof(int), typeof(int)]);
+            generic.DefineGenericParameters("T");
+            var il = generic.GetILGenerator();
+            il.Emit(test == "generic" ? OpCodes.Ldarg_2 : OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Ret);
+
+            il = type.DefineMethod("Empty", flags, typeof(int), Type.EmptyTypes).GetILGenerator();
+            il.Emit(test == "empty" ? OpCodes.Ldloc_0 : OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Ret);
+
+            il = type.DefineMethod("Locals", flags, typeof(int), Type.EmptyTypes).GetILGenerator();
+            il.DeclareLocal(typeof(int));
+            il.DeclareLocal(typeof(int));
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Stloc_1);
+            il.Emit(test == "locals" ? OpCodes.Ldloc_2 : OpCodes.Ldloc_1);
+            il.Emit(OpCodes.Ret);
+
+            type.CreateType();
+            string path = Path.ChangeExtension(destination, test + ".dll");
+            assembly.Save(path);
+            if (test != "valid") continue;
+            using var pe = new PEReader(File.OpenRead(path));
+            var metadata = pe.GetMetadataReader();
+            foreach (var handle in metadata.MethodDefinitions)
+            {
+                var method = metadata.GetMethodDefinition(handle);
+                IlDecoder.ValidateBody(metadata, method, pe.GetMethodBody(method.RelativeVirtualAddress));
+            }
+        }
     }
 
     static HashSet<int> Decode(byte[] bytes)
