@@ -1621,7 +1621,7 @@ sealed record Return(Cond Path, Val Value, ImmutableDictionary<int, string> Mem)
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string StopsScan = null);
 
 sealed partial class Proof(World world, int nativeWidth)
 {
@@ -6689,7 +6689,7 @@ sealed partial class Proof(World world, int nativeWidth)
     }
 
     Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
-        List<ArrayUse> reads = null)
+        List<ArrayUse> reads = null, bool filter = false)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
@@ -6712,6 +6712,18 @@ sealed partial class Proof(World world, int nativeWidth)
         finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
+        // A numeric guard cuts the throwing path out of the predicate's
+        // result. Keep it distinct from a normal false return. The check's
+        // path includes the range, any filter and branches inside the body.
+        Cond completion = Cond.True;
+        int bodyChecks = _obligations.Count;
+        if (shortCircuit || filter)
+            for (int k = checksBefore; k < bodyChecks; k++)
+            {
+                var check = _obligations[k];
+                if (check.StopsScan == q)
+                    completion = _s.And(completion, _s.Or(_s.Not(check.Path), check.Prop));
+            }
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, out string extra);
         _s.Defs.Append(extra);
@@ -6720,11 +6732,17 @@ sealed partial class Proof(World world, int nativeWidth)
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        int bodyChecks = _obligations.Count;
-        if (shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
+        bool canThrow = completion.K != true;
+        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
             if (exists) earlier = $"(not {earlier})";
+            if (canThrow)
+            {
+                _s.Defs.Append($"(define-fun done_{q} (({q} (_ BitVec 32))) Bool {atIndex(completion.Smt)})\n");
+                // An eager filter continues after either Boolean result.
+                earlier = filter ? $"(done_{q} p_{q})" : $"(and (done_{q} p_{q}) {earlier})";
+            }
             string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
             reached = _s.And(reached, _s.Name(prior));
             // Each read may be reached at a different index. Its path
@@ -6735,6 +6753,10 @@ sealed partial class Proof(World world, int nativeWidth)
                     Cond used = _s.Name($"(exists (({q} (_ BitVec 32))) (and {atIndex(read.Path.Smt)} {prior}))");
                     UseArray(st, read.Region, read.Method, read.Pc, used);
                 }
+            // Check the throwing element on the original entry path. Only
+            // the caller needs every reached callback to have completed.
+            if (canThrow)
+                st.Path = _s.And(st.Path, _s.Name($"(forall (({q} (_ BitVec 32))) (=> {prior} (done_{q} {q})))"));
         }
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
@@ -7778,7 +7800,7 @@ sealed partial class Proof(World world, int nativeWidth)
     // asks that some way it returns can happen at all).
     int _replayNarrowed;
 
-    void Oblige(State st, Cond prop, string what, MethodRef m, int pc)
+    void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string stopsScan = null)
     {
         if (prop.K == true || st.Path.K == false)
             return;
@@ -7787,7 +7809,7 @@ sealed partial class Proof(World world, int nativeWidth)
             _quietDoubts++;
             return;
         }
-        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc));
+        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -9384,7 +9406,8 @@ sealed partial class Proof(World world, int nativeWidth)
 
     void NumericGuard(State st, Cond ok, string what, Frame f, int pc)
     {
-        Oblige(st, ok, what, f.Method, pc);
+        _indices.TryPeek(out string index);
+        Oblige(st, ok, what, f.Method, pc, stopsScan: index);
         st.Path = _s.And(st.Path, ok);
     }
 

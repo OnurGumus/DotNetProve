@@ -198,6 +198,19 @@ for name in self conversions array-limits csharp fsharp zero reference broken br
     fi
     if [ "$name" = fsharp ]; then
         bash "$dir/constructor-branch.sh" "$work"
+        # The overflow site is a loop in some F# builds and a delegate in
+        # others. ProveFails checks every diagnostic in both forms.
+        dotnet build "$dir/filtered-scans/Scans.fsproj" -c Release -o "$work/scans" \
+            --artifacts-path "$work/scan-build" -v quiet -nologo
+        dotnet "$work/tool/DotNetProve.dll" "$work/scans/Scans.dll" \
+            --widths 16,32,64 --report text > "$work/scans.txt" || { cat "$work/scans.txt"; exit 1; }
+        for width in 16 32 64; do
+            for spec in overflowAfterMatch overflowAfterMiss stopBeforeOverflow; do
+                grep -Fq "ok   $spec (nint $width): fails, as it must:" "$work/scans.txt" \
+                    || { cat "$work/scans.txt"; exit 1; }
+            done
+        done
+        echo "ok   F# filtered predicate scans"
         # Both optimized loops and FSharp.Core calls can consume ldlen
         # without executing it in Step.
         for spec in reduceLongBytes scanLongBytes foldLongBytes; do

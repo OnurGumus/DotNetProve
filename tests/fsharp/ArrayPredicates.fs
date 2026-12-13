@@ -87,3 +87,36 @@ let scanDifferentIndices () =
     let c = Array.zeroCreate<byte> 0x60000000
     let found = Array.exists (fun i -> if i = 0 then a.[0] <> 0uy else b.[0] = 0uy) indices
     found && c.[0] = 0uy
+
+[<ProveFails("overflows (checked conversion)")>]
+let throwingExists (a: int[]) =
+    Prove.Assume(a.Length = 1 && a.[0] = 256)
+    Array.exists (fun x -> Checked.byte x = 0uy) a
+
+[<ProveFails("returns false")>]
+let selectedMiss () =
+    [256; 1] |> List.filter (fun x -> x < 256) |> List.exists (fun x -> Checked.byte x = 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let selectedThrow () =
+    let selected = [1; 256] |> List.filter (fun x -> x <> 1)
+    System.Linq.Enumerable.All(selected, fun (x: int) -> Checked.byte x <> 0uy)
+
+[<ProveFails("returns false")>]
+let selectedAllMiss () =
+    [256; 0] |> List.filter (fun x -> x < 256) |> List.forall (fun x -> Checked.byte x <> 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let unusedFilter () =
+    [256] |> List.filter (fun x -> Checked.byte x = 0uy) |> ignore
+    false
+
+[<ProveFails("overflows (checked conversion)")>]
+let filterAfterMatch () =
+    let selected = [0; 256] |> List.filter (fun x -> Checked.byte x = 0uy)
+    System.Linq.Enumerable.Any(selected, fun (x: int) -> x <> 0)
+
+[<ProveFails("overflows (checked conversion)")>]
+let filterAfterMiss () =
+    let selected = [1; 256] |> List.filter (fun x -> Checked.byte x = 0uy)
+    System.Linq.Enumerable.Any(selected, fun (x: int) -> x = 0)

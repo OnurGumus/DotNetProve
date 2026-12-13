@@ -355,6 +355,11 @@ sealed partial class Proof
             }
             if (!(code >= arg && code < arg + last || op is ILOpCode.Ldloc_2 or ILOpCode.Nop
                 or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8 or >= ILOpCode.Add and <= ILOpCode.Not
+                // Checked conversions can throw, but do not change the loop
+                // state. NumericGuard records the check on the selected head.
+                or >= ILOpCode.Conv_ovf_i1_un and <= ILOpCode.Conv_ovf_u_un
+                or >= ILOpCode.Conv_ovf_i1 and <= ILOpCode.Conv_ovf_u8
+                or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
                 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un)) return false;
             if (OperandSize(op) > il.RemainingBytes) return false;
             il.Offset += OperandSize(op);
@@ -491,7 +496,7 @@ sealed partial class Proof
             }
             else holds = Predicate(d, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
-        });
+        }, filter: filter);
         // each_q includes the old selection and the predicate, evaluated
         // with the memory at the filter call, even if the result is unused.
         stack.Add(filter ? ListValue(list with { Keep = i => _s.Name($"({selector} {i.Smt})") }) : _s.FromCond(result));
