@@ -4901,11 +4901,10 @@ sealed partial class Proof(World world, int nativeWidth)
     const string Permutation = "Prove::EnsuresPermutation(Byte[])Void";
     const string ContractType = "System.Diagnostics.Contracts.Contract::";
 
-    // Whether a method states a contract (calls Contract.Requires, Ensures
-    // or EndContractBlock), and the IL offset just after the last such call:
-    // its contract block ends there.
-    readonly Dictionary<MethodRef, (bool Has, int BlockEnd)> _contracts = new();
-    public (bool Has, int BlockEnd) Contracts(MethodRef method)
+    // GuardEnd ends the initial argument checks. BlockEnd also includes
+    // explicit contracts. Both offsets point just past the last call.
+    readonly Dictionary<MethodRef, (bool Has, int BlockEnd, int GuardEnd)> _contracts = new();
+    public (bool Has, int BlockEnd, int GuardEnd) Contracts(MethodRef method)
     {
         if (_contracts.TryGetValue(method, out var known))
             return known;
@@ -4917,26 +4916,33 @@ sealed partial class Proof(World world, int nativeWidth)
         // type calls it, maybe on an object not finished yet: its keeping
         // the invariant is checked in its own proof (KeepsPrivately).
         if (!result.Has && !IsPrivate(method) && KeepsInvariant(method, out _))
-            result = (true, result.BlockEnd);
+            result = (true, result.BlockEnd, result.GuardEnd);
         return _contracts[method] = result;
     }
 
-    // Whether the method itself calls Contract.Requires, Ensures,
+    // Whether the method starts with guards or calls Contract.Requires, Ensures,
     // EndContractBlock, Prove.Modifies or Prove.EnsuresPermutation, and where
     // that block ends. A method-level Prove.Decreases also extends the block,
     // but on its own it leaves the method inline.
-    (bool Has, int BlockEnd) StatedContract(MethodRef method)
+    (bool Has, int BlockEnd, int GuardEnd) StatedContract(MethodRef method)
     {
         bool has = false;
-        int blockEnd = 0;
+        int blockEnd = 0, guardEnd = 0;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
-            bool inBody = false;
+            bool inBody = false, prefix = true;
             foreach (var (callee, end) in Calls(m, il))
             {
+                if (prefix && ArgumentGuard(callee) && DirectGuard(il, guardEnd, end, (md.Attributes & MethodAttributes.Static) == 0))
+                {
+                    has = true;
+                    guardEnd = blockEnd = end;
+                    continue;
+                }
+                prefix = false;
                 string key = callee?.Key;
                 if (key == LoopInvariant)
                 {
@@ -4958,7 +4964,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 }
             }
         }
-        return (has, blockEnd);
+        return (has, blockEnd, guardEnd);
     }
 
     // Object invariants, as Code Contracts had them: a type's method marked
@@ -5837,8 +5843,8 @@ sealed partial class Proof(World world, int nativeWidth)
                     pushes = code == ILOpCode.Newobj || callee.Sig.ReturnType != "Void" ? 1 : 0;
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
-                    else if (callee.Key == Modifies)
-                        contract = "Requires"; // Evaluate bounds only on entry.
+                    else if (callee.Key == Modifies || ArgumentGuard(callee))
+                        contract = "Requires"; // Evaluate guards and bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
                         contract = "Ensures";
@@ -6220,6 +6226,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
+                            || ModelledArgumentGuard(callee)
                             || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
@@ -6474,7 +6481,7 @@ sealed partial class Proof(World world, int nativeWidth)
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledStringMember(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
                         continue;
@@ -6985,6 +6992,24 @@ sealed partial class Proof(World world, int nativeWidth)
             pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
     }
 
+    void Require(State st, Cond c, Frame f, string text)
+    {
+        Pass pass = f.Pass ?? throw new Unsupported("Contract.Requires in " + Short(f.Method.Key) + " outside its contract block");
+        if (pass.After) return; // met before the body
+
+        // At a call, the caller must establish the precondition. The method's
+        // own proof and subsequent preconditions can then rely on it.
+        if (pass.CallSite is not null && st.Path.K != false && c.K != true)
+        {
+            if (_constructing > 0)
+                _quietDoubts++;  // a replay: what the caller passes isn't checked
+            else if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
+                _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""),
+                    pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
+        }
+        st.Path = _s.And(st.Path, c);
+    }
+
     bool ContractMember(string name, int count, State st, Frame f, int pc)
     {
         if (name is not ("ForAll" or "Exists"))
@@ -7002,29 +7027,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 string message = count > 1 ? TextOf(a[1]) : null, expression = count > 2 ? TextOf(a[2]) : null;
                 Cond c = _s.NonZero(a[0]);
                 string text = string.Join(": ", new[] { expression, message }.Where(x => x is not null));
-                Pass pass = f.Pass;
                 if (name == "Assert")
                     Oblige(st, c, "fails a Contract.Assert" + (text.Length > 0 ? ": " + text : ""), f.Method, pc);
                 else if (name == "Assume")
                     AssumeIn(st, c, f, text);
-                else if (pass is null)
-                    throw new Unsupported("Contract.Requires in " + Short(f.Method.Key) + " outside its contract block");
-                else if (pass.After)
-                    ;  // met before the body
-                else if (pass.CallSite is not null)
-                {
-                    // Checked where it is called, against what the caller knows.
-                    if (st.Path.K != false && c.K != true && _constructing > 0)
-                        _quietDoubts++;  // a replay: what the caller passes isn't checked
-                    else if (st.Path.K != false && c.K != true)
-                        if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
-                            _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), pass.CallSite, pass.CallSiteMethod, pass.CallSitePc));
-                    // Reported once: the Requires after it may rely on it,
-                    // as the callee's own proof does.
-                    st.Path = _s.And(st.Path, c);
-                }
                 else
-                    st.Path = _s.And(st.Path, c);  // the method's own Requires
+                    Require(st, c, f, text);
                 return true;
             }
             case "Ensures":
@@ -9669,6 +9677,12 @@ sealed partial class Proof(World world, int nativeWidth)
             Pop();
             return true;
         }
+        if (ModelledArgumentGuard(callee))
+        {
+            string parameter = TextOf(Pop());
+            CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);
+            return true;
+        }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))
             return ContractMember(Short(key)[ContractType.Length..], ArgCount(key), st, f, pc);
         if (key == "Prove::Assume(Boolean)Void")
@@ -9819,6 +9833,8 @@ sealed partial class Proof(World world, int nativeWidth)
             or "Microsoft.FSharp.Core.StringModule::Length(String)Int32";
     }
 
+    static SpanV Text(Val v, string what) => v.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported(what + " of something not a string");
+
     // String's members, as .NET documents them (ordinal comparisons; Concat
     // takes null as empty).
     bool StringMember(Callee callee, State st, Frame f, int pc, out bool dies)
@@ -9828,7 +9844,6 @@ sealed partial class Proof(World world, int nativeWidth)
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         MethodRef method = f.Method;
-        SpanV Text(Val v, string what) => v.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported(what + " of something not a string");
         // An instance member's string: null throws.
         bool Live(Val s, string what, ref bool died)
         {
@@ -9852,8 +9867,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "System.String::IsNullOrEmpty(String)Boolean":
             {
                 Val s = Pop();
-                stack.Add(_s.FromCond(s.IsNullLiteral ? Cond.True
-                    : _s.Or(Smt.NullOf(s), _s.Compare("=", Text(s, "string.IsNullOrEmpty").Length, Smt.Const(0, 32)))));
+                stack.Add(_s.FromCond(IsNullOrEmpty(s)));
                 return true;
             }
             case "System.String::op_Equality(String,String)Boolean" or "System.String::op_Inequality(String,String)Boolean"

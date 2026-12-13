@@ -1,10 +1,58 @@
 # Write a spec
 
-[C# example](#c-example) · [F# example](#f-example) · [Purity](#checking-purity) · [Allocations](#checking-allocations) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Purity](#checking-purity) · [Allocations](#checking-allocations) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
 With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
+
+## Argument guards
+
+You can check a library that uses ordinary .NET guards. The library needs no
+proof annotations, package reference or special build flags. For example,
+here is the [library used in the cross-assembly test](../tests/ref-base/PathNames.cs).
+
+```csharp
+public static bool SameInitial(string source, string destination)
+{
+    ArgumentException.ThrowIfNullOrEmpty(source);
+    ArgumentException.ThrowIfNullOrEmpty(destination);
+    return source[0] == destination[0];
+}
+```
+
+DotNetProve discovers this method in the compiled library and uses its two
+preconditions to prove that both strings have a first character. A developer
+who wants to check a caller can put a spec in a [separate project](../tests/reference/Specs.cs).
+
+```csharp
+[Prove]
+static void ValidNames(string? source, string? destination)
+{
+    if (!string.IsNullOrEmpty(source) && !string.IsNullOrEmpty(destination))
+        PathNames.SameInitial(source, destination);
+}
+```
+
+Build the specs with a reference to the library. Run `dotnet prove Specs.dll`
+with the library DLL beside it, or pass `--ref path/to/Library.dll`. Use the
+implementation DLL because the guards live in the method body. A call such
+as `PathNames.SameInitial("source", "")` fails the check for `destination`.
+Only callers reached by a proof are checked. To let callers rely on a property
+of the return value, state it with `Contract.Ensures`.
+
+Consecutive guards at method entry become preconditions when each checks a
+parameter directly and the parameter name is a literal or null. Conditional
+guards and guards on computed values must be proved safe where they run.
+
+| Guard | Caller must establish |
+| --- | --- |
+| `ArgumentNullException.ThrowIfNull(x)` (object overload) | `x is not null` |
+| `ArgumentException.ThrowIfNullOrEmpty(s)` | `!string.IsNullOrEmpty(s)` |
+| `ArgumentOutOfRangeException.ThrowIfNegative(n)` | `n >= 0` |
+| `ArgumentOutOfRangeException.ThrowIfZero(n)` | `n != 0` |
+
+The numeric guards support signed and unsigned 8-, 16-, 32-, 64-bit and native integers.
 
 ## Set up contracts
 
@@ -18,6 +66,23 @@ in your project file. Without `CONTRACTS_FULL`, the compiler omits the contract 
 ```xml
 <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 ```
+
+### Combining explicit contracts with runtime guards
+
+If you want to state a precondition explicitly, put it before the guard.
+
+```csharp
+Contract.Requires(!string.IsNullOrEmpty(path));
+ArgumentException.ThrowIfNullOrEmpty(path);
+```
+
+Define `CONTRACTS_FULL` only for the build DotNetProve reads. The checker
+verifies that the stated precondition makes the guard succeed. For example,
+`Contract.Requires(path != null)` lets an empty string reach the guard and
+produces a counterexample. The ordinary build keeps the guard. Test exception
+types, parameter names and validation order there. The generic overload
+`Contract.Requires<TException>` needs the Code Contracts rewriter on modern
+.NET even when `CONTRACTS_FULL` is off.
 
 ## C# example
 

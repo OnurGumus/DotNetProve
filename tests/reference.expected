@@ -2,4 +2,7 @@ ok   ShapeNull (nint 64): fails, as it must: returns false at ReferenceAssemblyI
 ok   ShapeNonNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::ShapeNonNull when k = 3 (0x3), s = { }
 ok   FriendNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::FriendNull when item = { }
 ok   FriendNonNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::FriendNonNull when k = 3 (0x3), item = { }
+ok   ValidNames (nint 64): proved (with the contracts of PathNames::SameInitial)
+ok   MissingName (nint 64): fails, as it must: breaks the Requires of PathNames::SameInitial: System.ArgumentException::ThrowIfNullOrEmpty(destination) at GuardedLibraryCalls::MissingName IL_000a
+ok   SameInitial (nint 64): proved
 exit 0

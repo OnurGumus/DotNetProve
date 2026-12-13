@@ -46,6 +46,7 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 | Question | Example |
 | --- | --- |
+| Do callers satisfy a library’s argument checks? | [Standard .NET guards](docs/specs.md#argument-guards) |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |
