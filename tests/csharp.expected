@@ -823,12 +823,16 @@ ok   NotHeld (nint 64): fails, as it must: returns false at RecastUnions::NotHel
 ok   Small (nint 64): fails, as it must: returns false at RecastUnions::Small when u = { Value = Grade#1 }, Grade#1 = 128
 ok   Clear (nint 64): proved
 ok   PaymentKept (nint 64): fails, as it must: returns false at UnionFrames::PaymentKept when a = { Cents = 0 }, b = { Cents = 0 }
+ok   FixedArrayCases (nint 64): skipped, as it must: field <Value>k__BackingField of ArrayCase, of type Object
+ok   FieldCases (nint 64): skipped, as it must: field <Value>k__BackingField of FieldCase, of type Object
 ok   ReferencedCaseOk (nint 64): proved
 ok   PinnedOnlyOk (nint 64): skipped, as it must: field _v of PinnedCase, of type Object
 ok   IndirectOnlyOk (nint 64): skipped, as it must: field _v of AddressedCase, of type Object
 ok   StackOnlyOk (nint 64): skipped, as it must: field _v of StackCase, of type Object
 ok   ArgumentOnlyOk (nint 64): skipped, as it must: field _v of ArgumentCase, of type Object
 ok   EarlyBadgeCheck (nint 64): fails, as it must: returns false at EarlyBadge::EarlyBadgeCheck when b = { Level = 0 }
+ok   ReadonlyView (nint 64): fails, as it must: returns false at DirectInputs::ReadonlyView when b = { Level = 0 }
+ok   ReadonlyViewInField (nint 64): fails, as it must: returns false at DirectInputs::ReadonlyViewInField when box = { Badge = AliasedBadge#1 }, AliasedBadge#1 = { Level = 0 }
 ok   BaseThenBadge (nint 64): proved
 ok   BadgeThenBase (nint 64): proved
 ok   DirectBadge (nint 64): proved

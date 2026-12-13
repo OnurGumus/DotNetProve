@@ -427,8 +427,29 @@ struct ArgumentCase : System.Runtime.CompilerServices.IUnion
 union ReferencedCase(Ok, Err);
 struct ListHolder { public System.Collections.Generic.List<ReferencedCase> Items; }
 
+union ArrayCase(Ok, Err);
+union FieldCase(Ok, Err);
+struct FieldHolder { public FieldCase Item; }
+
 static class PointerInputs
 {
+    // Taking the address is enough. Check both an array pinned by
+    // fixed and a field address converted without a pointer local.
+    static unsafe void Observe(void* address) { }
+
+    public static unsafe void ObserveArray(ArrayCase[] values)
+    {
+        fixed (ArrayCase* p = values) Observe(p);
+    }
+
+    public static unsafe void ObserveField(FieldHolder holder) => Observe(&holder.Item);
+
+    [ProveFails("skipped: field")]
+    static bool FixedArrayCases(ArrayCase value) => value.Value is null or Ok or Err;
+
+    [ProveFails("skipped: field")]
+    static bool FieldCases(FieldCase value) => value.Value is null or Ok or Err;
+
     public static unsafe void ObserveList(ListHolder* holder) { }
 
     [Prove]
@@ -474,8 +495,19 @@ sealed class EarlyBadge
     static bool EarlyBadgeCheck(EarlyBadge b) => b == null || b.Level == 1;
 }
 
+sealed class AliasedBadge { public readonly int Level = 1; }
+sealed class BadgeBox { public AliasedBadge Badge; }
+
 static class DirectInputs
 {
+    public static object View(ref AliasedBadge b) => System.Runtime.CompilerServices.Unsafe.As<AliasedBadge, object>(ref b);
+
+    [ProveFails("returns false")]
+    static bool ReadonlyView(AliasedBadge b) => b == null || b.Level == 1;
+
+    [ProveFails("returns false")]
+    static bool ReadonlyViewInField(BadgeBox box) => box?.Badge == null || box.Badge.Level == 1;
+
     [Prove]
     static bool BaseThenBadge(BadgeBase a, GoldBadge b) => b == null || b.Level == 1;
 

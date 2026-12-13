@@ -738,6 +738,9 @@ sealed class TypeText(Module m, HashSet<string> pointerTargets = null) : ISignat
     {
         // Release builds can lower fixed (U* p = &u) to just a pinned U&.
         if (e.EndsWith('&')) pointerTargets?.Add(e[..^1]);
+        // A fixed array pins the array itself, exposing its elements.
+        else if (e.EndsWith(']') && e.LastIndexOf('[') is >= 0 and int bracket)
+            pointerTargets?.Add(e[..bracket]);
         return e;
     }
     public string GetGenericInstantiation(string g, ImmutableArray<string> a) => g + "<" + string.Join(",", a) + ">";
@@ -3016,10 +3019,11 @@ sealed partial class Proof(World world, int nativeWidth)
            && LayoutOf(type).Fields.Any(f => f.Slot.Kind is 'o' or 'a' || f.Slot.Kind == 's' && f.Slot.Type is not null && HoldsObjects(f.Slot.Type, depth + 1));
 
     // For each field of a class's layout (Lay's order): whether only a
-    // constructor sets it (readonly). Null for a type not read.
+    // constructor sets it (readonly). Reinterpreting a class or one of
+    // its bases can write a field without naming it in a store.
     List<bool> InitOnly(string type)
     {
-        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th))
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, th) || MayReinterpret(type))
             return null;
         var td = m.R.GetTypeDefinition(th);
         var list = new List<bool>();
@@ -3223,6 +3227,9 @@ sealed partial class Proof(World world, int nativeWidth)
         return op == 0x7D && il.RemainingBytes == 5 && il.ReadInt32() == field && il.ReadByte() == 0x2A;  // stfld field, ret
     }
 
+    // An unresolved type parameter could stand for any of the inputs.
+    bool MayReinterpret(string type) => world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type));
+
     // Is `inner` the struct `outer`, or among its fields at any depth?
     bool Holds(string outer, string inner, int depth = 0)
     {
@@ -3260,7 +3267,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // nor through a raw pointer, Unsafe.As or MemoryMarshal,
                 // on it or on a struct holding it (a type parameter there
                 // may be it)
-                && !world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type)))
+                && !MayReinterpret(type))
             {
                 cases = [];
                 int holderToken = MetadataTokens.GetToken(holder);
@@ -3980,6 +3987,9 @@ sealed partial class Proof(World world, int nativeWidth)
     public static List<string> Reinterpreted(Module m, BlobReader il, string owner,
         MethodSignature<string> sig, ImmutableArray<string> locals, HashSet<string> pointers)
     {
+        static bool ConvertsAddress(BlobReader next) =>
+            next.RemainingBytes > 0 && (ILOpCode)next.ReadByte() is ILOpCode.Conv_u or ILOpCode.Conv_i;
+
         var found = new List<string>();
         while (il.RemainingBytes > 0)
         {
@@ -4000,8 +4010,7 @@ sealed partial class Proof(World world, int nativeWidth)
             {
                 bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
                 int index = OperandSize(code) == 1 ? il.ReadByte() : il.ReadUInt16();
-                var next = il;
-                if (next.RemainingBytes == 0 || (ILOpCode)next.ReadByte() is not (ILOpCode.Conv_u or ILOpCode.Conv_i))
+                if (!ConvertsAddress(il))
                     continue;
                 if (arg && sig.Header.IsInstance)
                 {
@@ -4015,6 +4024,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 var slots = arg ? sig.ParameterTypes : locals;
                 if ((uint)index < (uint)slots.Length)
                     pointers.Add(slots[index]);
+            }
+            else if (code is ILOpCode.Ldflda or ILOpCode.Ldsflda or ILOpCode.Ldelema)
+            {
+                int token = il.ReadInt32();
+                if (ConvertsAddress(il))
+                    pointers.Add(code == ILOpCode.Ldelema ? m.TypeName(MetadataTokens.EntityHandle(token)) : FieldTypeOf(m, token));
             }
             else if (code == ILOpCode.Switch)
             {
