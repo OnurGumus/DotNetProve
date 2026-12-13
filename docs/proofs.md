@@ -178,10 +178,14 @@ returns true for `[0, 256]` and throws for `[256, 0]`. In the second case
 the prover reports the overflow. A false return needs its own input, such
 as `[1]`. See the [checked predicate tests](../tests/conversions/PredicateCasts.cs).
 
-Use a lambda defined at the call site. General enumerable
-sources and LINQ pipelines are unsupported. F# may compile these calls into
-loops. The prover recognizes the standard optimized loops with simple predicates.
-Other loop shapes use the usual bounded execution. The restriction on reading
+Use a lambda defined at the call site. If it calls LINQ `Any` or `All` with
+another predicate, the prover reports `nested collection predicates`. It
+cannot yet check which inner calls run or what effects they have.
+
+General enumerable sources and LINQ pipelines are unsupported. F# may compile
+these calls into loops. The prover recognizes the standard optimized loops
+with simple predicates. Other loop shapes use the usual bounded execution.
+The restriction on reading
 array elements in object invariants still applies, since aliases can change them.
 
 ### Invoice lines as records

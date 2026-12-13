@@ -478,7 +478,7 @@ sealed partial class Proof
         if (!loop)
         {
             exists = filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
-            if (WritesMemory(d.Fn)) throw new Unsupported("a collection predicate that writes memory");
+            RequireReadOnlyPredicate(d.Fn, "a collection predicate that writes memory");
         }
         string selector = null;
         Cond result = Quantify(ZeroIndex, list.Length, st, f, exists, !filter, (i, range) =>

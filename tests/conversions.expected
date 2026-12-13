@@ -91,4 +91,19 @@ ok   DiscardedAny (nint 64): fails, as it must: overflows (checked conversion) a
 ok   ArbitrarySuffix (nint 16): proved
 ok   ArbitrarySuffix (nint 32): proved
 ok   ArbitrarySuffix (nint 64): proved
+ok   NestedAny (nint 16): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAny (nint 32): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAny (nint 64): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedOverflow (nint 16): skipped, as it must: nested collection predicates
+ok   NestedOverflow (nint 32): skipped, as it must: nested collection predicates
+ok   NestedOverflow (nint 64): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 16): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 32): skipped, as it must: nested collection predicates
+ok   NestedAll (nint 64): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 16): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 32): skipped, as it must: nested collection predicates
+ok   NestedInContract (nint 64): skipped, as it must: nested collection predicates
+ok   WritesBeforeAny (nint 16): skipped, as it must: an array predicate that writes memory
+ok   WritesBeforeAny (nint 32): skipped, as it must: an array predicate that writes memory
+ok   WritesBeforeAny (nint 64): skipped, as it must: an array predicate that writes memory
 exit 0

@@ -14,6 +14,22 @@ sealed partial class Proof
 
     static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c);
 
+    void RequireReadOnlyPredicate(MethodRef method, string writeDiagnostic)
+    {
+        if (!WritesMemory(method)) return;
+
+        // The effect check can stop at a compiler-generated delegate cache
+        // before it reaches the nested call. Inspect the whole callback for
+        // the diagnostic only. Neither the cache nor the inner predicate is
+        // assumed safe.
+        var m = method.M;
+        int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
+        if (rva != 0 && Calls(m, m.Pe.GetMethodBody(rva).GetILReader())
+            .Any(call => call.Target is { } target && LinqPredicate(target)))
+            throw new Unsupported("nested collection predicates");
+        throw new Unsupported(writeDiagnostic);
+    }
+
     // Roslyn can reuse one cache field at several call sites. Require
     // byte-identical initializers in the same module (same tokens), with
     // no jump into the middle and no writes through the field's address.
@@ -116,8 +132,7 @@ sealed partial class Proof
             d = new(predicate, invoke);
         if (d is null || !d.Fn.Key.EndsWith($"({types[0]})Boolean", StringComparison.Ordinal))
             throw new Unsupported("an array predicate not made here");
-        if (WritesMemory(d.Fn))
-            throw new Unsupported("an array predicate that writes memory");
+        RequireReadOnlyPredicate(d.Fn, "an array predicate that writes memory");
         bool exists = MethodName(c.Key) is "Any" or "Exists";
         Slot elem = SlotOf(types[0]);
         st.Stack.Add(_s.FromCond(Quantify(Smt.Const(0, 32), length, st, f, exists, true, (i, range) =>

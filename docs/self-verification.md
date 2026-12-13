@@ -247,7 +247,7 @@ and reversed the choice between sign and zero extension.
 | [#130](https://github.com/OnurGumus/DotNetProve/issues/130) | A throwing LINQ predicate could also report a false return | Check the reached element for overflow and require each visited predicate to return before continuing the scan or its caller. |
 | [#131](https://github.com/OnurGumus/DotNetProve/issues/131) | Undeclared arguments and locals could crash analysis | Validate slot indices before inspecting method bodies for effects. |
 | [#133](https://github.com/OnurGumus/DotNetProve/issues/133) | Tests with explicit counts bypassed signature parsing | Exercise generic and local slot boundaries in generated assemblies. |
-| [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | Nested LINQ predicates can be reported as writes | Keep the existing refusal pending support for nested callback effects. |
+| [#135](https://github.com/OnurGumus/DotNetProve/issues/135) | A read-only nested LINQ predicate was reported as a write | Identify nested `Any` and `All` predicates and keep skipping them until their effects can be checked. |
 | [#137](https://github.com/OnurGumus/DotNetProve/issues/137) | A checked cast in an eager F# list filter could throw and still let the caller return false | Continue after a match or a miss and stop at the first overflow. |
 | [#139](https://github.com/OnurGumus/DotNetProve/issues/139) | Some constant array initializers use `ldtoken` | The prover still skips these initializers. |
 | [#140](https://github.com/OnurGumus/DotNetProve/issues/140) | A checked conversion from `double` to `byte` in `All` can time out | The solver still reports an unknown result for this case. |
