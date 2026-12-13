@@ -13,17 +13,20 @@ sealed partial class Module
         // Impure opts out of inferred checks only. An explicit Pure mark
         // still selects the method, including marks on its declaring type.
         bool OptedOut(CustomAttributeHandleCollection attrs) => Has(attrs, "ImpureAttribute", exact: true);
-        var optedOutGetters = new HashSet<MethodDefinitionHandle>();
+        var optedOutAccessors = new HashSet<MethodDefinitionHandle>();
         foreach (var handle in R.PropertyDefinitions)
         {
             var property = R.GetPropertyDefinition(handle);
-            if (OptedOut(property.GetCustomAttributes())) optedOutGetters.Add(property.GetAccessors().Getter);
+            if (!OptedOut(property.GetCustomAttributes())) continue;
+            var accessors = property.GetAccessors();
+            optedOutAccessors.Add(accessors.Getter);
+            optedOutAccessors.Add(accessors.Setter);
         }
         foreach (var h in R.MethodDefinitions)
         {
             var md = R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0 || RequiresPurity(h) ||
-                optedOutGetters.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
+                optedOutAccessors.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
                 Has(md.GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
             // F# emits closure classes, state machines and lifted functions
             // with an @ in their generated names.

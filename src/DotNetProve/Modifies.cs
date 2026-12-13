@@ -128,15 +128,15 @@ sealed partial class Proof
                 return mem.SetItem(receiver.Mem, _s.FreshMem($"havoc{_havocs++}"));
             }
         }
-        Unsupported UnknownEffect() =>
-            new($"cannot establish {PurityPromise} across a call to {Short(method.Key)} that may write memory");
+        Unsupported UnknownEffect(string reason = "write memory") =>
+            new($"cannot establish {PurityPromise} across a call to {Short(method.Key)} that may {reason}");
+        if (_purity != null && (pass.Writes is null || WritesMemory(method, outsideFrame: true)))
+        {
+            if (!Feasible(path)) return mem;
+            throw pass.Writes is null ? UnknownEffect() : UnknownEffect("have effects outside Prove.Modifies");
+        }
         if (pass.Writes is not { } frame)
         {
-            if (_purity != null)
-            {
-                if (!Feasible(path)) return mem;
-                throw UnknownEffect();
-            }
             if (_frames.Count != 0)
                 throw new Unsupported($"a writing call to {Short(method.Key)} without Prove.Modifies inside a frame");
             return HavocReached(mem, args, method);

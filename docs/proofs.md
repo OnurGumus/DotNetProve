@@ -618,6 +618,13 @@ Annotate every loop inside an annotated loop. An unannotated inner back
 edge causes the proof to be skipped. Fully unannotated loops retain their
 existing unrolling limit.
 
+An [in-place quicksort](../tests/csharp/QuickSort.cs) can swap two array elements
+inside an annotated loop with `(a[i], a[j]) = (a[j], a[i]);`. The compiler may
+use a temporary reference for the swap. Each read of that reference must follow
+an assignment in the same basic block. Both writes must satisfy the loop's
+frame, and both indices must be in bounds. Carrying a reference from one
+iteration to the next can still cause a skipped proof.
+
 ## Array frame conditions
 
 `Prove.Modifies(a, lo, hi)` permits writes to the elements of `a` from `lo`

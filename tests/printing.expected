@@ -1,0 +1,5 @@
+ok   printedNext (nint 64): fails, as it must: breaks its Ensures (IL_0014) at Printing::printedNext when n = 2147483647 (0x7FFFFFFF)
+ok   boundedNext (nint 64): proved
+ok   computedArgument (nint 64): skipped, as it must: new Microsoft.FSharp.Core.PrintfFormat`5::.ctor
+ok   customPrinter (nint 64): skipped, as it must: new Microsoft.FSharp.Core.PrintfFormat`5::.ctor
+exit 0

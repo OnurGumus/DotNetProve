@@ -279,6 +279,7 @@ ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at Ar
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -381,6 +382,8 @@ ok   BooleanLocal (nint 64): proved
 ok   MemoryOnly (nint 64): fails, as it must: returns false at LoopState::MemoryOnly when loop IL_0042 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
 ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::AddressTaken when n = 1 (0x1), loop IL_0025 memory (under invariant)
 ok   FlipZero (nint 64): proved
+ok   CarriedRef (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument
+ok   SwapOutsideFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at LoopReferences::SwapOutsideFrame IL_004d when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 2 = 0 (under invariant), loop IL_0053 arg 1 = 1073741824 (under invariant), loop IL_0053 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
 ok   ClearSegment (nint 64): proved
 ok   OutsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
 ok   LoopOnly (nint 64): proved
@@ -454,6 +457,7 @@ ok   CachedLambda (nint 64): fails, as it must: allocates: new cached delegate a
 ok   ExcludedSummary (nint 64): proved (with the contracts of AllocationChecks::Unmarked)
 ok   AdmittedSummary (nint 64): fails, as it must: allocates: calls AllocationChecks::Unmarked, whose contract doesn't say [NoAlloc] at AllocationChecks::AdmittedSummary IL_0005 when n = -1 (0xFFFFFFFF)
 ok   ExcludedAssumption (nint 64): proved
+ok   LeadingContractAssume (nint 64): proved
 ok   AdmittedAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001 when n = -2147483648 (0x80000000)
 ok   LateAssumption (nint 64): fails, as it must: allocates: new array at AllocationChecks::Buffer IL_0001
 ok   ManagedName (nint 64): proved
@@ -701,6 +705,9 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
+ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
+ok   Partition (nint 64): proved
 ok   SettleList (nint 64): proved
 ok   CountArray (nint 64): proved
 ok   EmptySummary (nint 64): proved

@@ -137,6 +137,7 @@ sealed partial class Proof
 
         _nestedLoops |= loops.Count > roots.Count;
         PredicateCaches(m, ins, loops);
+        var temporaryRefs = TemporaryRefs(f, ins);
         // Validate from the inside out. Each enclosing induction must forget
         // everything its children can assign, even on paths that break out.
         for (int i = loops.Count - 1; i >= 0; i--)
@@ -200,13 +201,34 @@ sealed partial class Proof
                     || x.Code == ILOpCode.Call && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
-                if (x.StoresLocal) loop.Modified.Add((false, x.Local));
+                if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
                 if (x.Code == ILOpCode.Stfld && ClosureModelled(FieldOwner(FieldName(m, x.Operand))))
                     throw new Unsupported("a loop modifying captured variables");
             }
         }
         return roots;
+    }
+
+    // A tuple swap can spill an element address to a ref local. Its value
+    // needn't cross a loop cut if every read, even after the loop, follows
+    // a store in the same basic block. Still execute the stores and loads
+    // normally, including all memory, bounds and frame checks.
+    static HashSet<int> TemporaryRefs(Frame f, List<Instruction> code)
+    {
+        var candidates = Enumerable.Range(0, f.LocalSlots.Length)
+            .Where(i => f.LocalSlots[i] is { Kind: 'r', Type: null }).ToHashSet();
+        if (candidates.Count == 0) return candidates;
+        var targets = code.Where(x => x.Target >= 0).Select(x => x.Target).ToHashSet();
+        var assigned = new HashSet<int>();
+        foreach (var x in code)
+        {
+            if (targets.Contains(x.Pc) || x.Code.IsBranch()) assigned.Clear();
+            if (!candidates.Contains(x.Local)) continue;
+            if (x.StoresLocal) assigned.Add(x.Local);
+            else if (!x.LoadsLocal || !assigned.Contains(x.Local)) candidates.Remove(x.Local);
+        }
+        return candidates;
     }
 
     // Roslyn caches a captured Predicate in a display-class field inside

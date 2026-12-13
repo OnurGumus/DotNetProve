@@ -1258,23 +1258,41 @@ sealed class Smt
     // are true whatever the quantifier's value (an instance of a forall
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
-    public readonly List<string> WitnessIndices = new();
+    public readonly List<(string Q, string Term)> WitnessIndices = new();
+    // Large collections of concrete accesses (e.g. unrolled loops) would
+    // expand every path predicate at every access. Use shared hints then.
+    const int MaxAccessIndices = 16;
+    readonly HashSet<string> _accessIndices = new();
+    public void NoteAccess(string index)
+    {
+        if (_accessIndices.Count <= MaxAccessIndices) _accessIndices.Add(index);
+    }
+    public bool TryLocalInstances => !MixedTheory && !Nested && Quantifiers.Count >= 4
+        && _accessIndices.Count <= MaxAccessIndices;
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
-    public string QuantifierHints(bool witnessesOnly = false)
+    public string QuantifierHints(bool witnessesOnly = false, HashSet<string> path = null, HashSet<string> goals = null)
     {
-        var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList()
-            : Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-                .Concat(Quantifiers.Count > 1 ? WitnessIndices : []).Concat(SumIndices).Concat(ArrayIndices).Distinct().ToList();
+        // For a single obligation, try just the witnesses of the predicates
+        // being checked. Instantiate the path's predicates at these indices,
+        // their neighbours (a[k+1], etc.) and actual array accesses.
+        var witnesses = Quantifiers.Where(x => goals == null || goals.Contains(x.Name)).ToList();
+        if (witnesses.Count == 0) return "";
+        var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList() : goals == null
+            ? Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
+                .Concat(Quantifiers.Count > 1 ? WitnessIndices.Select(i => i.Term) : []).Concat(SumIndices).Concat(ArrayIndices).Distinct().ToList()
+            : witnesses.Select(x => $"w_{x.Q}")
+                .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
+                .Concat(_accessIndices).Distinct().ToList();
         var sb = new StringBuilder();
-        foreach (var x in Quantifiers)
+        foreach (var x in witnesses)
         {
             sb.Append($"(declare-const w_{x.Q} (_ BitVec 32))\n");
             sb.Append(x.Exists
                 ? $"(assert (=> {x.Name} (each_{x.Q} w_{x.Q})))\n"
                 : $"(assert (=> (not {x.Name}) (not (each_{x.Q} w_{x.Q}))))\n");
         }
-        foreach (var x in Quantifiers)
+        foreach (var x in Quantifiers.Where(x => path == null || path.Contains(x.Name)))
             foreach (string t in points)
                 sb.Append(x.Exists
                     ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {t}))))\n"
@@ -1284,7 +1302,9 @@ sealed class Smt
     // ackermannize_bv gives up (unknown) past 1000 lemmas: a ForAll's
     // instances read memory at many indices, each read one more.
     public bool MixedTheory;
-    public string CheckSat => MixedTheory ? "(check-sat)" : "(check-sat-using (then simplify (using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat))";
+    const string BitBlast = "(using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat";
+    public string CheckSat => MixedTheory ? "(check-sat)" : $"(check-sat-using (then simplify {BitBlast}))";
+    public const string CheckInstances = $"(check-sat-using (then simplify propagate-values solve-eqs {BitBlast}))";
     // A quantifier inside another's body: no Boolean stands for it, so the
     // quantifier-free first round can't be asked.
     public bool Nested;
@@ -6126,18 +6146,21 @@ sealed partial class Proof(World world, int nativeWidth)
     // static, or bytes through a ref or span)? The IL of the method and of
     // everything it calls is read; anything not read (no IL, a virtual
     // call, a call too deep) counts as yes.
-    readonly Dictionary<MethodRef, bool> _writes = new();
+    // A verified Modifies frame covers stores through references, but not
+    // static state or external effects such as console output. For purity
+    // we also need to know whether the latter can occur independently.
+    readonly Dictionary<(MethodRef, bool OutsideFrame), bool> _writes = new();
     // A throw partway leaves no method marked as being worked out: that
     // mark means "writes nothing" to a later question.
-    bool WritesMemory(MethodRef method, int depth = 0)
+    bool WritesMemory(MethodRef method, int depth = 0, bool outsideFrame = false)
     {
-        try { return WritesMemoryOf(method, depth); }
-        catch { _writing.Remove(method); throw; }
+        try { return WritesMemoryOf(method, depth, outsideFrame); }
+        catch { _writing.Remove((method, outsideFrame)); throw; }
     }
 
-    bool WritesMemoryOf(MethodRef method, int depth)
+    bool WritesMemoryOf(MethodRef method, int depth, bool outsideFrame)
     {
-        if (_writes.TryGetValue(method, out bool known))
+        if (_writes.TryGetValue((method, outsideFrame), out bool known))
             return known;
         if (depth > MaxDepth)
             return true;
@@ -6145,7 +6168,7 @@ sealed partial class Proof(World world, int nativeWidth)
         // own, the least answer (a cycle of calls writes nothing that its
         // other instructions don't). Only the first method's answer is kept
         // from that guess (see below): the ones on the cycle depend on it.
-        if (!_writing.Add(method))
+        if (!_writing.Add((method, outsideFrame)))
             return false;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
@@ -6181,19 +6204,24 @@ sealed partial class Proof(World world, int nativeWidth)
                         writes = field != "System.String::Empty" && !LocalInitialization(FieldOwner(field), depth);
                         continue;
                     }
-                    case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk
+                    case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Calli or ILOpCode.Jmp:
+                        writes = true;
+                        continue;
+                    case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk
                         or ILOpCode.Stind_i or ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4
                         or ILOpCode.Stind_i8 or ILOpCode.Stind_r4 or ILOpCode.Stind_r8 or ILOpCode.Stind_ref
                         or ILOpCode.Stelem or ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
                         or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 or ILOpCode.Stelem_r4 or ILOpCode.Stelem_r8
-                        or ILOpCode.Stelem_ref or ILOpCode.Calli or ILOpCode.Jmp
+                        or ILOpCode.Stelem_ref
                         or ILOpCode.Initobj or ILOpCode.Cpobj:
+                        if (outsideFrame) break;
                         writes = true;
                         continue;
                     // A lambda's closure is no memory (Closure): filling it
                     // writes nothing anyone else sees.
                     case ILOpCode.Stfld:
                     {
+                        if (outsideFrame) break;
                         string written = FieldName(m, il.ReadInt32());
                         writes = !ClosureModelled(written[..written.LastIndexOf("::", StringComparison.Ordinal)]);
                     }
@@ -6206,7 +6234,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                         writes = !ModelledStringMember(callee) && !StringListRead(callee) && (callee.Def is null
-                            || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1)));
+                            || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
                     }
                     case ILOpCode.Call or ILOpCode.Newobj:
@@ -6229,7 +6257,7 @@ sealed partial class Proof(World world, int nativeWidth)
                             || ModelledArgumentGuard(callee)
                             || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
-                        writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
+                        writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
                         continue;
                     }
                     case ILOpCode.Switch:
@@ -6242,12 +6270,12 @@ sealed partial class Proof(World world, int nativeWidth)
                 il.Offset += OperandSize(code);
             }
         }
-        _writing.Remove(method);
+        _writing.Remove((method, outsideFrame));
         if (_writing.Count == 0 || writes)
-            _writes[method] = writes;
+            _writes[(method, outsideFrame)] = writes;
         return writes;
     }
-    readonly HashSet<MethodRef> _writing = new();
+    readonly HashSet<(MethodRef, bool OutsideFrame)> _writing = new();
 
     // Memory after a call that may have written it: anything, but literals.
     int _havocs;
@@ -6946,7 +6974,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // frame and value bounds also matter at w-1. Instantiate them
             // at the actual index expressions, using the functions above.
             if (hasWitness && parms.Length == 0 && _predicateIndices.Contains(name))
-                _s.WitnessIndices.Add($"({name}_{q} w_{q})");
+                _s.WitnessIndices.Add((q, $"({name}_{q} w_{q})"));
         }
         extra = sb.ToString();
         return Rewrite;
@@ -8435,6 +8463,8 @@ sealed partial class Proof(World world, int nativeWidth)
             UseArray(st, a.Mem, method, pc);
             if (_indices.Count == 1 && index.Width == 32)
                 _predicateIndices.Add(index.Smt);
+            if (_indices.Count == 0 && index.Width == 32)
+                _s.NoteAccess(index.Smt);
             Val i = _s.Resize(index, 64, true);
             Cond valid = _s.Compare("bvult", i, _s.Resize(a.Length, 64, false));
             Oblige(st, valid, $"{does} an array out of range", method, pc);
@@ -8723,12 +8753,16 @@ sealed partial class Proof(World world, int nativeWidth)
             case ILOpCode.Ldstr:
             {
                 int token = r.ReadInt32();
-                if (_purity != null && FSharpPrint(m, f, token, r))
+                if (!FSharpPrint(m, f, token, ref r))
+                    Push(StringConstant(m, token));
+                else if (_purity != null)
                 {
                     CheckPurity(st, Cond.False, "writes to the console", method, pc);
                     return;
                 }
-                Push(StringConstant(m, token)); Next(); return;
+                else if (Allocates(st, "new PrintfFormat", f, pc))
+                    return;
+                Next(); return;
             }
             case ILOpCode.Ldnull: Push(new Val("null", 0, null)); Next(); return;
             case ILOpCode.Ldftn:
@@ -10345,40 +10379,50 @@ sealed partial class Proof(World world, int nativeWidth)
         // a weaker formula, so its unsat is the real one's, and bit-blasting
         // can decide it. A question that comes back otherwise is asked again
         // with the real quantifiers, which Z3's own solver takes.
-        // A large set of instances is shared by every obligation. Let Z3
-        // reuse it across push/pop instead of bit-blasting it from scratch
-        // at every check. The second round still uses the real quantifiers.
-        // When a store relates a string to its source, the predicates
-        // range over both character and collection indices. Trying every
-        // endpoint of one domain in the other expands many unrelated reads.
-        // Start with witnesses only and retain all instances on the retry.
-        string hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
-        // The crossover is a performance heuristic. Small proofs such as
-        // Sorted are much faster with the original bit-vector tactic.
-        // Nested induction often relates two fresh sets of counters by
-        // equalities. Eliminate those before expanding bit-vector products.
-        string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
-            : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
-            : _s.CheckSat;
-        string failure = null;
-        string definitions = _s.Defs.ToString();
-        var answers = _s.Nested ? Enumerable.Range(0, _obligations.Count).ToDictionary(i => i, _ => (Answer: "unknown", Model: ""))
-            : Ask(z3, definitions + hints, Enumerable.Range(0, _obligations.Count), check, seconds, inputs, out failure);
-        if (failure is not null)
-            return failure;
-        if (_s.Quantifiers.Count > 0 || _s.Nested)
+        string defs = _s.Defs.ToString();
+        bool global = false;
+        var dependencies = _s.Quantifiers.Count == 0 ? null : QuantifierDependencies(defs, out global);
+        string hints = null;
+        var all = Enumerable.Range(0, _obligations.Count);
+        var answers = all.ToDictionary(i => i, _ => (Answer: "unknown", Model: ""));
+        if (!_s.Nested)
+        {
+            // Local instances are a weaker question. Keep only unsat, and
+            // retry everything else with the usual shared hints and models.
+            if (_s.TryLocalInstances && !_quantifiedStringStore && _s.SumIndices.Count == 0 && _s.ArrayIndices.Count == 0 && _foldNames.Count == 0)
+            {
+                answers = Ask(z3, defs, all, "(check-sat)", Math.Min(seconds, 5), inputs, out var error, dependencies);
+                if (error != null) return error;
+            }
+            var remaining = all.Where(i => answers[i].Answer != "unsat").ToList();
+            if (remaining.Count > 0)
+            {
+                // Share large sets of instances across push/pop. For nested
+                // induction, eliminate equalities before expanding products.
+                string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
+                    : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
+                    : _s.CheckSat;
+                hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
+                var shared = Ask(z3, defs + hints, remaining, check, seconds, inputs, out var error);
+                if (error != null) return error;
+                foreach (var a in shared) answers[a.Key] = a.Value;
+            }
+        }
+        if (dependencies != null)
         {
             // A sat whose question reaches no quantifier's Boolean is the real
             // question's: kept. Only the others are asked again.
-            var reaches = QuestionReach(definitions, _s.Quantifiers.Select(x => x.Name));
+            bool Reaches(Obligation o) => global || dependencies(o.Path.Smt).Count > 0 || dependencies(o.Prop.Smt).Count > 0;
             var again = answers.Where(a => a.Value.Answer != "unsat"
-                && (a.Value.Answer != "sat" || reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
+                && (a.Value.Answer != "sat" || Reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
+                string real = defs;
                 foreach (var x in _s.Quantifiers)
-                    definitions = definitions.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+                    real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
                 if (_quantifiedStringStore) hints = _s.QuantifierHints();
-                var second = Ask(z3, definitions + hints, again, "(check-sat)", seconds, inputs, out failure);
+                defs = real;
+                var second = Ask(z3, real + (hints ?? _s.QuantifierHints()), again, "(check-sat)", seconds, inputs, out var failure);
                 if (failure is not null)
                     return failure;
                 // Round 2's answer is the one for these: round 1's sat may be
@@ -10392,9 +10436,9 @@ sealed partial class Proof(World world, int nativeWidth)
         bool sat = false;
         string uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
-            ? QuestionReach(definitions, _foldNames) : null;
+            ? QuestionReach(defs, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
-            ? QuestionReach(definitions, _sumTotals.Concat(_s.SumIndices)) : null;
+            ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
         {
             var o = _obligations[index];
@@ -10456,10 +10500,38 @@ sealed partial class Proof(World world, int nativeWidth)
         return o => global || Uses(o.Path.Smt) || Uses(o.Prop.Smt);
     }
 
+    // Track the quantifier Booleans each expression reaches through the
+    // definitions. A global assertion can affect every counterexample.
+    Func<string, HashSet<string>> QuantifierDependencies(string defs, out bool global)
+    {
+        var reaches = _s.Quantifiers.ToDictionary(x => x.Name, x => new HashSet<string> { x.Name });
+        global = false;
+        HashSet<string> Uses(string text)
+        {
+            var names = new HashSet<string>();
+            foreach (System.Text.RegularExpressions.Match mt in SmtToken.Matches(text))
+                if (reaches.TryGetValue(mt.Value, out var dependencies))
+                    names.UnionWith(dependencies);
+            return names;
+        }
+        // Each definition uses only names defined before it. Avoid recursion
+        // here as chains of memory versions can run thousands long.
+        foreach (string line in defs.Split('\n'))
+            if (line.StartsWith("(define-fun ", StringComparison.Ordinal) && SmtToken.Match(line, 12) is { Success: true } name)
+            {
+                var names = Uses(line[(12 + name.Length)..]);
+                if (names.Count > 0) reaches[name.Value] = names;
+            }
+            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global)
+                global = Uses(line).Count > 0;
+        return Uses;
+    }
+
     // Asks z3 each of the given obligations on these definitions: its
     // answer and, for sat, the model's values of the inputs. failure is set
     // when z3 didn't answer them all.
-    Dictionary<int, (string Answer, string Model)> Ask(string z3, string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string failure)
+    Dictionary<int, (string Answer, string Model)> Ask(string z3, string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string failure,
+        Func<string, HashSet<string>> dependencies = null)
     {
         failure = null;
         var sb = new StringBuilder();
@@ -10469,9 +10541,23 @@ sealed partial class Proof(World world, int nativeWidth)
         foreach (int i in asked)
         {
             var o = _obligations[i];
-            sb.Append($"(push)\n(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{checkSat}\n");
-            if (inputs.Length > 0)
-                sb.Append($"(get-value ({inputs}))\n");
+            sb.Append("(push)\n");
+            string tactic = checkSat;
+            if (dependencies != null)
+            {
+                var path = dependencies(o.Path.Smt);
+                var goals = dependencies(o.Prop.Smt);
+                goals.ExceptWith(path);
+                if (goals.Count > 0)
+                {
+                    sb.Append(_s.QuantifierHints(path: path, goals: goals));
+                    tactic = Smt.CheckInstances;
+                }
+            }
+            sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");
+            string values = dependencies == null ? inputs : "";
+            if (values.Length > 0)
+                sb.Append($"(get-value ({values}))\n");
             sb.Append("(pop)\n");
         }
         string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");

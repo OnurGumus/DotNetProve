@@ -358,3 +358,38 @@ public static class LoopState
         return x == 0f;
     }
 }
+
+public static class LoopReferences
+{
+    // A ref carried across a back edge is not a temporary. Keeping its
+    // entry value at the exit would incorrectly prove this method.
+    [ProveFails("skipped: an annotated loop changing a non-numeric local or argument")]
+    static bool CarriedRef(int[] a, int n)
+    {
+        Prove.Assume(a != null && a.Length == 2 && a[0] == 0 && a[1] == 1 && n > 0);
+        ref int current = ref a[0];
+        while (n > 0)
+        {
+            Prove.Invariant(n >= 0);
+            Prove.Decreases(n);
+            current = ref a[1];
+            n--;
+        }
+        return current == 0;
+    }
+
+    [ProveFails("writes outside loop Prove.Modifies")]
+    static bool SwapOutsideFrame(int[] a, int n)
+    {
+        Prove.Assume(a != null && a.Length == 2 && n == 1);
+        while (n > 0)
+        {
+            Prove.Invariant(n >= 0);
+            Prove.Modifies(a, 0, 1);
+            Prove.Decreases(n);
+            (a[0], a[1]) = (a[1], a[0]);
+            n--;
+        }
+        return true;
+    }
+}

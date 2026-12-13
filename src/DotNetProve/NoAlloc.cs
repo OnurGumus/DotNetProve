@@ -33,7 +33,7 @@ sealed partial class Proof
                 Callee callee;
                 try { callee = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(il.ReadInt32())); }
                 catch (Unsupported) { break; }
-                if (Short(callee.Key) is "Prove::Assume" or ContractType + "Assume")
+                if (callee.Key == "Prove::Assume(Boolean)Void" || Short(callee.Key) == ContractType + "Assume")
                     end = il.Offset;
                 else if (callee.Sig.ReturnType == "Void")
                     break;

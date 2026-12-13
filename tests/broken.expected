@@ -100,6 +100,7 @@ ok   .ctor (nint 64): proved
 ok   P (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Linked::P when this = { _next = null, _lo = 2145386496, _hi = -2147483647 }
 FAIL One (nint 64): skipped: IL Stsfld in SelfKept::.ctor
 ok   ISelfMaker.Make (nint 64): fails, as it must: new SelfKept breaks its invariant (IL_001d) at SelfKept::ISelfMaker.Make IL_000c when this = { _self = null, Lo = 1073741825, Hi = 1073741824 }
+FAIL .cctor (nint 64): violates [Pure]: writes static field OutsideState::Value at ForeignInitialization::.cctor IL_0001
 FAIL FieldReturn (nint 64): the Reading it returns breaks its invariant (IL_000c) at Reading/Holder::FieldReturn when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }
 ok   GetItem (nint 64): proved
 FAIL ViaGetter (nint 64): breaks the invariant of Reading before calling Reading/Holder::GetItem (IL_000c) at Reading/Holder::ViaGetter IL_001b when this = { _item = Reading#2 }, Reading#2 = { _n = 0 }

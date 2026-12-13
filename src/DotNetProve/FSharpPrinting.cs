@@ -18,8 +18,9 @@ sealed partial class Proof
     // F# compiles a standalone printf into a format constructor, a temporary,
     // Console.Out, PrintFormat[Line]ToTextWriter and (for one value) Invoke.
     // Match the whole sequence so no user formatter or argument code is skipped.
-    bool FSharpPrint(Module m, Frame frame, int literal, BlobReader il)
+    bool FSharpPrint(Module m, Frame frame, int literal, ref BlobReader next)
     {
+        var il = next;
         if (il.RemainingBytes < 18 || il.ReadByte() != (byte)ILOpCode.Newobj || !m.IsFSharp)
             return false;
 
@@ -88,6 +89,8 @@ sealed partial class Proof
                 || invoke.Key != "Microsoft.FSharp.Core.FSharpFunc`2::Invoke(!0)!1" || invoke.TypeArgs is not ["Int32", unit])
                 return false;
         }
-        return il.RemainingBytes > 0 && il.ReadByte() == (byte)ILOpCode.Pop;
+        if (il.RemainingBytes == 0 || il.ReadByte() != (byte)ILOpCode.Pop) return false;
+        next = il;
+        return true;
     }
 }

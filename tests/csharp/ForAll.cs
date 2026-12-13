@@ -321,3 +321,18 @@ public static class ArrayContractTraps
         Contract.Ensures(Contract.ForAll(0, a.Length, i => a[i] == Contract.OldValue(ReadElement(a, i))));
     }
 }
+
+public static class QuantifiedChecks
+{
+    // The first three facts allow zero. A failed proof must still get a
+    // real counterexample even if the first pass uses only a few instances.
+    [ProveFails("breaks its Ensures")]
+    static void ZeroAllowed(int[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1);
+        Contract.Requires(Contract.ForAll(0, 1, i => a[i] >= 0));
+        Contract.Requires(Contract.ForAll(0, 1, i => a[i] <= 1));
+        Contract.Requires(Contract.Exists(0, 1, i => a[i] != 1));
+        Contract.Ensures(Contract.ForAll(0, 1, i => a[i] > 0));
+    }
+}

@@ -164,6 +164,13 @@ static class AllocationChecks
         return n;
     }
 
+    [NoAlloc]
+    static int LeadingContractAssume(int n)
+    {
+        Contract.Assume(n >= 0 || Buffer().Length == 0);
+        return n;
+    }
+
     [NoAlloc, ProveFails("allocates: new array")]
     static int AdmittedAssumption(int n)
     {

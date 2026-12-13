@@ -55,6 +55,9 @@ type Meter =
     member m.Next =
         m.Value <- 1
         m.Value
+    member m.Advancing =
+        m.Value <- m.Value + 1
+        m.Value
     member m.ReadTask() = Task.FromResult(m.Value)
     member m.Reset() = m.Value <- 0
     static member Create() = { Value = 0 }
@@ -79,3 +82,25 @@ let intentional (m: Meter) =
 let stillChecked (n: int) =
     Contract.Ensures(Contract.Result<int>() = 0)
     n
+
+// Executable builds place FSharp.Core beside the assembly.
+[<Impure>]
+let printedPostcondition (n: int) =
+    Contract.Ensures(Contract.Result<int>() <> 7)
+    printfn "hello"
+    printfn "%d" n
+    n
+
+// A write frame covers the array, but says nothing about console output.
+let clearAndPrint (a: int array) =
+    Contract.Requires(not (isNull a) && a.Length = 1)
+    Prove.Modifies(a, 0, 1)
+    a.[0] <- 0
+    printfn "cleared"
+
+[<Pure; ProveFails("skipped: cannot establish [Pure]")>]
+let printedFreshWrite () = clearAndPrint [| 7 |]
+
+[<EntryPoint>]
+[<Impure>]
+let main _ = 0

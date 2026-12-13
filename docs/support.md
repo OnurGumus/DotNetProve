@@ -382,9 +382,11 @@ passed to its constructor is still a side effect.
 The CLI reports `Console.Write`, `Console.WriteLine` and the simple F# console calls
 below as side effects during a purity check. More complex I/O can cause a skip.
 
-For F# console logging, the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) recognizes standalone `printf` and `printfn` statements with
-literal text or one `int` constant, argument or local printed with `%A`, `%d` or `%i`. It assumes
-the console write completes normally without changing program state. Custom formatters, other
+For F# console logging, the CLI and the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
+recognize standalone `printf` and `printfn` statements with
+literal text or one `int` constant, argument or local printed with `%A`, `%d` or `%i`.
+For checks of ordinary postconditions, the verifier assumes the console write
+completes normally without changing program state. Custom formatters, other
 argument types and computed arguments can still cause a skipped proof.
 
 DotNetProve models static constructors that store constants, null, field-less F# union cases
