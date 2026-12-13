@@ -160,7 +160,7 @@ if (Cli.Parse(args) is not { } options)
 string z3 = options.Z3;
 var modules = options.Assemblies.Select(p => new Module(p)).ToList();
 var world = new World(modules);
-Module specs = modules[^1];
+Module specs = world.Specs;
 string only = options.Only;
 
 int failures = 0, ran = 0;
@@ -756,6 +756,9 @@ sealed class World
     // apart by name, so it isn't followed.
     readonly HashSet<string> _ambiguous = new();
     public readonly List<Module> Modules;
+    // Cli appends the specs after all references. The --raw form also
+    // takes the specs last, even when the specs are CoreLib itself.
+    public Module Specs => Modules[^1];
 
     // Static fields some method may write, by name ("Type::field"): a store
     // from another assembly names the field through a MemberReference.
@@ -882,26 +885,32 @@ sealed class World
         {
             var pointers = new HashSet<string>();
             var types = new TypeText(m, pointers);
+            // A pinned byref or pointer may appear only in a local signature,
+            // with no ldloca. Decode each distinct signature once per module.
+            var localTypes = new Dictionary<StandaloneSignatureHandle, ImmutableArray<string>>();
             foreach (var fh in m.R.FieldDefinitions)
                 m.R.GetFieldDefinition(fh).DecodeSignature(types, null);
             foreach (var h in m.R.MethodDefinitions)
             {
                 var md = m.R.GetMethodDefinition(h);
                 var sig = md.DecodeSignature(types, null);
-                string key = Key(m.TypeName(md.GetDeclaringType()), m.R.GetString(md.Name), sig);
+                string owner = m.TypeName(md.GetDeclaringType());
+                string key = Key(owner, m.R.GetString(md.Name), sig);
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
                     _ambiguous.Add(key);
                 if (md.RelativeVirtualAddress == 0)
                     continue;
                 var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
-                var locals = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty
-                    : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(types, null);
-                Reinterpreted.UnionWith(Proof.Reinterpreted(m, body.GetILReader(), sig, locals, pointers));
+                var locals = ImmutableArray<string>.Empty;
+                var handle = body.LocalSignature;
+                if (!handle.IsNil && !localTypes.TryGetValue(handle, out locals))
+                    localTypes[handle] = locals = m.R.GetStandaloneSignature(handle).DecodeLocalSignature(types, null);
+                Reinterpreted.UnionWith(Proof.Reinterpreted(m, body.GetILReader(), owner, sig, locals, pointers));
             }
             // CoreLib has open T* signatures independent of the specs. Keep
             // concrete targets everywhere and open ones in application code.
             foreach (string target in pointers)
-                if (m != core || m == modules[^1] || !target.Contains('!'))
+                if (m != core || m == Specs || !target.Contains('!'))
                     Reinterpreted.Add(target);
         }
     }
@@ -3959,8 +3968,8 @@ sealed partial class Proof(World world, int nativeWidth)
     // The type arguments of the Unsafe and MemoryMarshal methods it calls
     // (or takes the address of). Also record stack addresses converted
     // to pointers: in optimized IL there may be no pointer signature.
-    public static List<string> Reinterpreted(Module m, BlobReader il, MethodSignature<string> sig,
-        ImmutableArray<string> locals, HashSet<string> pointers)
+    public static List<string> Reinterpreted(Module m, BlobReader il, string owner,
+        MethodSignature<string> sig, ImmutableArray<string> locals, HashSet<string> pointers)
     {
         var found = new List<string>();
         while (il.RemainingBytes > 0)
@@ -3985,7 +3994,15 @@ sealed partial class Proof(World world, int nativeWidth)
                 var next = il;
                 if (next.RemainingBytes == 0 || (ILOpCode)next.ReadByte() is not (ILOpCode.Conv_u or ILOpCode.Conv_i))
                     continue;
-                if (arg && sig.Header.IsInstance) index--;
+                if (arg && sig.Header.IsInstance)
+                {
+                    if (index == 0)
+                    {
+                        pointers.Add(owner);
+                        continue;
+                    }
+                    index--;
+                }
                 var slots = arg ? sig.ParameterTypes : locals;
                 if ((uint)index < (uint)slots.Length)
                     pointers.Add(slots[index]);
