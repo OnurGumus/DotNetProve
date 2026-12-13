@@ -4,10 +4,18 @@ using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
+// A primitive object signature still denotes System.Object.
+public sealed class Object { }
 public interface IMarker { }
-public abstract class Marker { }
-public sealed class HiddenWriter : Marker, IMarker
+public abstract class Marker
 {
+    public Action ViaReceiver() => () => HiddenWriter.ChangeReceiver(this);
+}
+public sealed class HiddenWriter : Marker, IMarker, System.ComponentModel.INotifyPropertyChanged
+{
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
+    internal static void ChangeReceiver(Marker item) => Helper.Change(item);
+    public static Action ViaExternal(System.ComponentModel.INotifyPropertyChanged item) => () => Helper.Change(item);
     int value;
     [ContractInvariantMethod] void Valid() => Contract.Invariant(value >= 0);
 

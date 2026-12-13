@@ -25,7 +25,8 @@ sealed partial class Proof
     Val UnknownStringArray(string name, Cond nil)
     {
         Val length = _s.Fresh(name + "_len", 32);
-        _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
+        // Unsigned comparison also rules out a negative Int32 length.
+        _s.Defs.Append($"(assert (bvule {length.Smt} (_ bv{(UsesZeroCore() ? int.MaxValue : MaxArrayLength)} 32)))\n");
         return new Val("strings", 0, null, Null: nil) { Strings = new(-1, length) };
     }
 

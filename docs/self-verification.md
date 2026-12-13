@@ -93,3 +93,8 @@ compiler-generated names and Unicode.
 | [#88](https://github.com/OnurGumus/DotNetProve/issues/88) | Constructors could hide the same writes | Include `newobj` in the refusal and exercise both native widths. |
 | [#92](https://github.com/OnurGumus/DotNetProve/issues/92) | Captures typed as a base class or interface could hide invariant writes | Scan the callback when the field's runtime type can vary. |
 | [#93](https://github.com/OnurGumus/DotNetProve/issues/93) | An async callback could schedule another state machine that writes through a capture | Restrict the scheduling exception to the current generated state machine. |
+| [#95](https://github.com/OnurGumus/DotNetProve/issues/95) | A symbolic string array could exceed the runtime length limit | Bound its length by `Array.MaxLength` on .NET. |
+| [#99](https://github.com/OnurGumus/DotNetProve/issues/99) | A direct callback receiver could hide a derived type | Inspect unsealed receivers as well as fields. |
+| [#100](https://github.com/OnurGumus/DotNetProve/issues/100) | Missing interface metadata could hide a captured writer | Treat unresolved reference types as open. |
+| [#101](https://github.com/OnurGumus/DotNetProve/issues/101) | Generic null checks on string arrays reported boxing allocations | Preserve the original reference for IL `box`. |
+| [#102](https://github.com/OnurGumus/DotNetProve/issues/102) | A global class named `Object` could mask an erased capture | Check the primitive signature before looking up the user type. |

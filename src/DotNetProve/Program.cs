@@ -8475,7 +8475,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' })
+                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' })
                 {
                     Next(); return;
                 }

@@ -123,8 +123,15 @@ sealed partial class Proof
             // With an erased capture the concrete type may occur only in
             // the callback's cast, store or call, not in its field list.
             // An interface or an open base can hide a concrete receiver too.
+            // An unsealed receiver can itself be the capture. When the
+            // defining assembly is missing, only primitive signatures
+            // establish a closed type. Array elements are visited below.
+            bool primitive = type is "Boolean" or "Char" or "Byte" or "SByte" or "Int16" or "UInt16"
+                or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double"
+                or "IntPtr" or "UIntPtr" or "String";
             bool erased = Primitive(type) == "Object" || type.StartsWith('!')
-                || !baseLayout && depth > 0 && world.Types.ContainsKey(OpenName(type)) && !IsSealed(OpenName(type));
+                || !baseLayout && !type.EndsWith(']') && !IsSealed(OpenName(type))
+                    && (!primitive || world.Types.ContainsKey(type) || world.GlobalReferences.Contains(type));
             if (!inspectedBody && erased && WritesMemory(method))
             {
                 inspectedBody = true;
@@ -133,7 +140,13 @@ sealed partial class Proof
                 foreach (var ins in code)
                 {
                     if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)
-                        pending.Push((FieldOwner(FieldName(m, ins.Operand)), directDepth + 1, false));
+                    {
+                        // The current type is already being inspected at
+                        // its actual depth. A direct field store on that
+                        // receiver alone does not add an indirect capture.
+                        string owner = FieldOwner(FieldName(m, ins.Operand));
+                        if (owner != type) pending.Push((owner, directDepth + 1, false));
+                    }
                     else if (ins.Code is ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Unbox_any)
                         pending.Push((m.TypeName(MetadataTokens.EntityHandle(ins.Operand)), directDepth + 1, false));
                     // A helper or constructor can recover the concrete

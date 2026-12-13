@@ -4,7 +4,12 @@ using System.Diagnostics.Contracts;
 
 public static class StringSequenceSpecs
 {
-    [Prove] static bool StringArrayLength(string[] parts) => parts.Length >= 0;
+    [Prove] static bool StringArrayLength(string[] parts) => parts.Length >= 0 && parts.Length < int.MaxValue;
+
+    static bool GenericReferenceIsNull<T>(T value) => (object?)value == null;
+
+    [NoAlloc, Prove] static bool StringArrayNullCheck(string[]? parts)
+        => GenericReferenceIsNull(parts) == (parts == null);
     [Prove] static bool StringBuilderItems(string? s)
     {
         var xs = new List<string?> { s, null, s };

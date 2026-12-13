@@ -800,6 +800,7 @@ ok   SearchBadInvariant (nint 64): fails, as it must: indexes a string out of ra
 ok   QuantifiedSearch (nint 64): skipped, as it must: String.IndexOf inside a quantified predicate
 ok   UnsupportedLastIndex (nint 64): skipped, as it must: unsupported instance call to System.String::LastIndexOf(Char)Int32
 ok   StringArrayLength (nint 64): proved
+ok   StringArrayNullCheck (nint 64): proved
 ok   StringBuilderItems (nint 64): proved
 ok   StringArraySlots (nint 64): proved
 ok   StringSnapshots (nint 64): proved
