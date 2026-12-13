@@ -70,7 +70,9 @@ sealed partial class Proof
         }
 
         string name = Short(callee.Key) + (parameter is null ? "" : $"({parameter})");
-        if (pc < Contracts(f.Method).GuardEnd)
+        // An inline callback has no contract pass. Its guard must hold for
+        // each invocation reached by the predicate, including short-circuit scans.
+        if (f.Pass is not null && pc < Contracts(f.Method).GuardEnd)
             Require(st, valid, f, name);
         else
             NumericGuard(st, valid, "throws in " + name, f, pc);

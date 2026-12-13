@@ -29,6 +29,11 @@ ok   GuardDoesNotWrite (nint 64): proved (with the contracts of ArgumentGuards::
 ok   ResetGuardedCell (nint 64): proved
 ok   GuardedWriteIsLocal (nint 64): proved (with the contracts of ArgumentGuards::ResetGuardedCell)
 ok   GuardedWriteIsVisible (nint 64): fails, as it must: returns false at ArgumentGuards::GuardedWriteIsVisible
+ok   ValidIndex (nint 64): proved
+ok   SafeGuardedCallback (nint 64): proved
+ok   UnsafeGuardedCallback (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfNegative(i) at ArgumentGuards::ValidIndex IL_0006
+ok   GuardAfterMatch (nint 64): proved
+ok   GuardBeforeMatch (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfNegative(i) at ArgumentGuards::ValidIndex IL_0006
 ok   .ctor (nint 64): fails, as it must: makes an array of negative length at IntStack::.ctor IL_0008 when capacity = -2147483648 (0x80000000), this = { _items = null, _count = 0 }
        makes an array longer than Array.MaxLength at IntStack::.ctor IL_0008 when capacity = 2147483616 (0x7FFFFFE0), this = { _items = null, _count = 0 }
 ok   .ctor (nint 64): proved

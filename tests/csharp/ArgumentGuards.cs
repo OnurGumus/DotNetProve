@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 static class ArgumentGuards
 {
@@ -119,4 +120,22 @@ static class ArgumentGuards
         ResetGuardedCell(cell);
         return cell.Value == 42;
     }
+
+    static bool ValidIndex(int i)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(i);
+        return i >= 0;
+    }
+
+    [Prove]
+    static bool SafeGuardedCallback() => Contract.ForAll(0, 3, new Predicate<int>(ValidIndex));
+
+    [ProveFails("throws in System.ArgumentOutOfRangeException::ThrowIfNegative")]
+    static void UnsafeGuardedCallback() => Contract.ForAll(-1, 3, new Predicate<int>(ValidIndex));
+
+    [Prove]
+    static bool GuardAfterMatch() => new[] { 0, -1 }.Any(new Func<int, bool>(ValidIndex));
+
+    [ProveFails("throws in System.ArgumentOutOfRangeException::ThrowIfNegative")]
+    static bool GuardBeforeMatch() => new[] { -1, 0 }.Any(new Func<int, bool>(ValidIndex));
 }
