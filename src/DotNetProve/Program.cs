@@ -6226,6 +6226,7 @@ sealed partial class Proof(World world, int nativeWidth)
                         if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal)
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
+                            || ModelledArgumentGuard(callee)
                             || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1);
@@ -6480,7 +6481,7 @@ sealed partial class Proof(World world, int nativeWidth)
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledStringMember(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee))
                             continue;
                         only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
                         continue;
@@ -9676,7 +9677,7 @@ sealed partial class Proof(World world, int nativeWidth)
             Pop();
             return true;
         }
-        if (ArgumentGuard(callee))
+        if (ModelledArgumentGuard(callee))
         {
             string parameter = TextOf(Pop());
             CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);

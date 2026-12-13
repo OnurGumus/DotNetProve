@@ -199,6 +199,17 @@ for name in self conversions array-limits csharp fsharp fsharp-purity zero refer
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
+        # Without CoreLib IL, the guard models must preserve untouched memory
+        # and still account for writes after the guards in the same method.
+        for spec in GuardDoesNotWrite GuardedWriteIsLocal GuardedWriteIsVisible; do
+            PROVE_ONLY="$spec" PROVE_WIDTHS=32,64 PROVE_REPORT=text \
+                dotnet "$work/tool/DotNetProve.dll" --raw "${Z3:-z3}" "$out/Specs.dll" > "$work/guard.txt" \
+                || { cat "$work/guard.txt"; exit 1; }
+            for width in 32 64; do
+                grep -Fq "ok   $spec (nint $width):" "$work/guard.txt" || { cat "$work/guard.txt"; exit 1; }
+            done
+        done
+        echo "ok   argument guards without CoreLib IL"
         # Starting with the caller alone must discover all three contracts
         # and reject the cycle, even through the uncontracted inline helper.
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only CannotAssumeCircularProof \

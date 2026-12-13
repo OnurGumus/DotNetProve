@@ -84,4 +84,39 @@ static class ArgumentGuards
     {
         if (check) ArgumentNullException.ThrowIfNull(path);
     }
+
+    sealed class Cell { public int Value; }
+
+    static void CheckCell(Cell cell) => ArgumentNullException.ThrowIfNull(cell);
+
+    [Pure, Prove]
+    static bool GuardDoesNotWrite(Cell cell)
+    {
+        if (cell == null) return true;
+        int before = cell.Value;
+        CheckCell(cell);
+        return cell.Value == before;
+    }
+
+    static void ResetGuardedCell(Cell cell)
+    {
+        ArgumentNullException.ThrowIfNull(cell);
+        cell.Value = 0;
+    }
+
+    [Prove]
+    static bool GuardedWriteIsLocal()
+    {
+        var other = new Cell { Value = 42 };
+        ResetGuardedCell(new Cell());
+        return other.Value == 42;
+    }
+
+    [ProveFails("returns false")]
+    static bool GuardedWriteIsVisible()
+    {
+        var cell = new Cell { Value = 42 };
+        ResetGuardedCell(cell);
+        return cell.Value == 42;
+    }
 }

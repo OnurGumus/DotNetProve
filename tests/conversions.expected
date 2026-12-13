@@ -1,3 +1,21 @@
+ok   CheckIntegers (nint 16): proved
+ok   CheckIntegers (nint 32): proved
+ok   CheckIntegers (nint 64): proved
+ok   GuardBoundaries (nint 16): proved (with the contracts of IntegerGuards::CheckIntegers)
+ok   GuardBoundaries (nint 32): proved (with the contracts of IntegerGuards::CheckIntegers)
+ok   GuardBoundaries (nint 64): proved (with the contracts of IntegerGuards::CheckIntegers)
+ok   NegativeByte (nint 16): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(a) at IntegerGuards::NegativeByte IL_000b
+ok   NegativeByte (nint 32): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(a) at IntegerGuards::NegativeByte IL_000b
+ok   NegativeByte (nint 64): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(a) at IntegerGuards::NegativeByte IL_000b
+ok   NegativeShort (nint 16): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(c) at IntegerGuards::NegativeShort IL_000e
+ok   NegativeShort (nint 32): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(c) at IntegerGuards::NegativeShort IL_000e
+ok   NegativeShort (nint 64): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(c) at IntegerGuards::NegativeShort IL_000e
+ok   NegativeNative (nint 16): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(f) at IntegerGuards::NegativeNative IL_000a
+ok   NegativeNative (nint 32): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(f) at IntegerGuards::NegativeNative IL_000a
+ok   NegativeNative (nint 64): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfNegative(f) at IntegerGuards::NegativeNative IL_000a
+ok   ZeroNative (nint 16): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
+ok   ZeroNative (nint 32): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
+ok   ZeroNative (nint 64): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
 ok   ConstantPredicateThrows (nint 16): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
 ok   ConstantPredicateThrows (nint 32): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
 ok   ConstantPredicateThrows (nint 64): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001

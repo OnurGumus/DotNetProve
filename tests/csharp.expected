@@ -24,6 +24,11 @@ ok   ZeroDivisor (nint 64): fails, as it must: breaks the Requires of ArgumentGu
 ok   UnsignedHighBit (nint 64): fails, as it must: returns false at ArgumentGuards::UnsignedHighBit when n = 4294967295 (0xFFFFFFFF)
 ok   ComputedGuard (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfZero(n - 1) at ArgumentGuards::ComputedGuard IL_0008 when n = 1 (0x1)
 ok   ConditionalGuard (nint 64): fails, as it must: throws in System.ArgumentNullException::ThrowIfNull(path) at ArgumentGuards::ConditionalGuard IL_0009 when check = true, path = null
+ok   CheckCell (nint 64): proved
+ok   GuardDoesNotWrite (nint 64): proved (with the contracts of ArgumentGuards::CheckCell)
+ok   ResetGuardedCell (nint 64): proved
+ok   GuardedWriteIsLocal (nint 64): proved (with the contracts of ArgumentGuards::ResetGuardedCell)
+ok   GuardedWriteIsVisible (nint 64): fails, as it must: returns false at ArgumentGuards::GuardedWriteIsVisible
 ok   .ctor (nint 64): fails, as it must: makes an array of negative length at IntStack::.ctor IL_0008 when capacity = -2147483648 (0x80000000), this = { _items = null, _count = 0 }
        makes an array longer than Array.MaxLength at IntStack::.ctor IL_0008 when capacity = 2147483616 (0x7FFFFFE0), this = { _items = null, _count = 0 }
 ok   .ctor (nint 64): proved

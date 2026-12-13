@@ -17,6 +17,15 @@ sealed partial class Proof
         _ => false
     };
 
+    // Only trusted framework implementations have the modelled effects.
+    // The caller still scans every instruction after the guard.
+    bool ModelledArgumentGuard(Callee callee)
+    {
+        if (!ArgumentGuard(callee)) return false;
+        RequireFrameworkMember(callee);
+        return true;
+    }
+
     // Calls supplies the offset after the call. Accept only the straight-line
     // prefix "load parameter, load literal parameter name (or null), call".
     // Any branch, computation or other statement ends the implicit contract.
@@ -47,7 +56,6 @@ sealed partial class Proof
 
     void CheckArgumentGuard(Callee callee, Val value, string parameter, State st, Frame f, int pc)
     {
-        RequireFrameworkMember(callee);
         Cond valid;
         if (callee.Key == NullGuard)
             valid = _s.Not(Smt.NullOf(value));
