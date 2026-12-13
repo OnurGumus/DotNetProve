@@ -117,7 +117,16 @@ public sealed class ErasedCounter
 {
     int _n;
     [ContractInvariantMethod] void Inv() => Contract.Invariant(_n >= 0);
-    public static Action Change(object c) => () => ((ErasedCounter)c)._n = -1;
+    // The capture scan must keep looking for erased writes after a switch.
+    public static Action Change(object c, int k) => () =>
+    {
+        switch (k)
+        {
+            case 0: case 2: case 5: case 6: return;
+            case 1: case 3: case 4: k++; break;
+        }
+        ((ErasedCounter)c)._n = -1;
+    };
     [Prove] public static bool ErasedValid(ErasedCounter c) => c._n >= 0;
 }
 

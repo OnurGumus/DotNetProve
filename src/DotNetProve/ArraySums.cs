@@ -54,7 +54,7 @@ sealed partial class Proof
         var m = fn.M;
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         bool switches = transition || EnumState(accumulator);
-        return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, false, switches)
+        return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, annotated: false, forwardSwitches: switches)
             is { } code && code.All(x => x.Code is ILOpCode.Switch or ILOpCode.Ret or ILOpCode.Ldarga or ILOpCode.Ldarga_s || x.StoresLocal
                 || (accumulator == null ? SumExpression(m, x) : FoldExpression(m, x, accumulator) || StructUpdate(fn, x, accumulator)));
     }

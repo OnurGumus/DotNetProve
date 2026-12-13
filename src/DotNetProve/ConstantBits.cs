@@ -1,0 +1,49 @@
+using System;
+using System.Diagnostics.Contracts;
+
+// Concrete bit-vector operations used by the SMT constant folder.
+// Wider bit-vectors stay symbolic, but Mask also handles their low word.
+static class ConstantBits
+{
+    public static ulong Mask(int w)
+    {
+        Contract.Requires(w >= 0);
+        Contract.Ensures(Contract.Result<ulong>() ==
+            (w == 0 ? 0UL : w >= 64 ? ulong.MaxValue : ulong.MaxValue >> (64 - w)));
+
+        return w >= 64 ? ulong.MaxValue : (1UL << w) - 1;
+    }
+
+    public static long SignExtend(ulong k, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(((ulong)Contract.Result<long>() & Mask(w)) == (k & Mask(w)));
+        Contract.Ensures(((ulong)Contract.Result<long>() & ~Mask(w)) ==
+            ((k & (1UL << (w - 1))) == 0 ? 0UL : ~Mask(w)));
+
+        return w >= 64 ? (long)k : (long)(k << (64 - w)) >> (64 - w);
+    }
+
+    // A signed division or remainder can throw on zero or MinValue / -1.
+    public static bool CanFoldSignedDivision(ulong x, ulong y, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(Contract.Result<bool>() ==
+            ((y & Mask(w)) != 0 && !((x & Mask(w)) == (1UL << (w - 1)) && (y & Mask(w)) == Mask(w))));
+
+        long divisor = SignExtend(y, w);
+        return divisor != 0 && !(divisor == -1 && SignExtend(x, w) == SignExtend(1UL << (w - 1), w));
+    }
+
+    // SMT shifts by the width or more leave just copies of the sign bit.
+    public static long ArithmeticShiftRight(ulong x, ulong count, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(count >= (ulong)w ||
+            Contract.Result<long>() == SignExtend(x >> (int)count, w - (int)count));
+        Contract.Ensures(count < (ulong)w ||
+            Contract.Result<long>() == ((x & (1UL << (w - 1))) == 0 ? 0L : -1L));
+
+        return SignExtend(x, w) >> (int)Math.Min(count, (ulong)w - 1);
+    }
+}
