@@ -83,8 +83,8 @@ sealed partial class Proof
         if (v.Width == 16) v = ToFloat(v, 32);
         string format = FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
-        ulong sign = 1UL << (bits - 1);
-        string upper = $"((_ to_fp {format}) RNE {System.Numerics.BigInteger.One << (signed ? bits - 1 : bits)}.0)";
+        ulong maximum = IntegerConversions.Maximum(bits, signed);
+        string upper = $"((_ to_fp {format}) RNE {System.Numerics.BigInteger.One + maximum}.0)";
         string lower = signed ? $"(fp.neg {upper})" : $"(_ +zero {format})";
         Cond ok = _s.Name($"(and (fp.geq {x} {lower}) (fp.lt {x} {upper}))");
         Val result = _s.Name($"((_ fp.to_{(signed ? "s" : "u")}bv {bits}) RTZ {x})", bits);
@@ -93,7 +93,7 @@ sealed partial class Proof
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
-            Val min = Smt.Const(signed ? sign : 0, bits), max = Smt.Const(signed ? sign - 1 : ConstantBits.Mask(bits), bits);
+            Val min = Smt.Const(IntegerConversions.Minimum(bits, signed), bits), max = Smt.Const(maximum, bits);
             result = _s.Ite(ok, result, _s.Ite(_s.Name($"(fp.isNaN {x})"), Smt.Const(0, bits),
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }

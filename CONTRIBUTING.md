@@ -33,6 +33,11 @@ The prover uses its own constant folder during these proofs. As a separate check
 and compare it with `BigInteger` on every pair of words through 8 bits and boundary
 values through 64 bits.
 
+[IntegerConversions](src/DotNetProve/IntegerConversions.cs) checks how casts
+interpret the input and select the result type, stack width and numeric limits.
+The [runtime checks](tests/self/ConversionChecks.cs) use the .NET opcode table
+and compare constant resizing and endpoints with `BigInteger`.
+
 [TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
 top-level commas and the number, lengths and contents of the parts. The proof
 checks each slice and the returned array. Runtime checks also compare each part

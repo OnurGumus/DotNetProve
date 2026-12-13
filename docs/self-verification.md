@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers fifteen methods at both native widths.
+[expected report](../tests/self.expected) covers twenty-two methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -112,6 +112,35 @@ referenced assembly and checks a 65,536-byte payload in 16-bit mode.
 The arithmetic proofs cover the concrete helpers.
 The symbolic expressions, allocation model and callers still need separate review.
 
+## Numeric conversions
+
+[IntegerConversions](../src/DotNetProve/IntegerConversions.cs) checks the destination
+width, signedness, checked source interpretation and stack width against numeric
+IL encodings. A checked `.un` conversion reads an unsigned input even when its
+destination is signed. A short result is promoted to 32 bits on the evaluation
+stack, while a native result retains the target's pointer width.
+
+The endpoint contracts cover signed and unsigned widths from 1 through 64.
+Floating-point and decimal conversions form the exclusive upper bound by adding
+one to the maximum in `BigInteger` arithmetic. This includes 2⁶⁴ for `ulong`.
+[ResizeWord](../src/DotNetProve/ConstantBits.cs) checks which low bits survive a
+constant conversion, when the sign bit is replicated and that no bits remain
+above the target width.
+
+The [runtime checks](../tests/self/ConversionChecks.cs) compare every opcode
+value through 0xffff with the runtime's instruction names at native widths
+16, 32 and 64. They check range endpoints and constant resizing against
+`BigInteger`. The [conversion specs](../tests/conversions/IntegerCasts.cs)
+exercise the compiled IL at all three widths, including the signed and unsigned
+64-bit boundaries. The contracts cover the concrete helpers. The symbolic
+overflow test, rounding and IL dispatch still rely on the interpreter.
+
+In a temporary build, both native widths rejected all seven changes to the
+implementations. These changed an 8-bit destination to 16 bits, swapped signed
+and unsigned destinations, missed the first checked `.un` opcode, left a short
+on the stack, shifted the signed minimum one bit too far, swapped the maxima,
+and reversed the choice between sign and zero extension.
+
 ## Findings from the trials
 
 | Issue | Finding | Treatment in this trial |
@@ -178,3 +207,6 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#122](https://github.com/OnurGumus/DotNetProve/issues/122) | F# can leave a length read inside a library call | Check array folds and predicates even when the compiler does not inline them. |
 | [#123](https://github.com/OnurGumus/DotNetProve/issues/123) | LINQ summaries could hide a signed length conversion | Check the managed length before summarizing an array query. |
 | [#124](https://github.com/OnurGumus/DotNetProve/issues/124) | A span constructed from an array could bypass the signed length check | Guard non-null array conversions and leave native spans unrestricted by that check. |
+| [#125](https://github.com/OnurGumus/DotNetProve/issues/125) | A ZeroCore input can exceed the modeled allocation limit | Keep the conservative bound pending confirmation of ZeroCore's actual limit. |
+| [#126](https://github.com/OnurGumus/DotNetProve/issues/126) | An unsigned assembly with a framework name could supply an enum with a different width | Check framework identity before borrowing primitive widths. |
+| [#128](https://github.com/OnurGumus/DotNetProve/issues/128) | A checked cast could report a false return after throwing | Keep the overflow check and follow only successful conversions to the next instruction. |

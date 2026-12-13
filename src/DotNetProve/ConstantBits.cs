@@ -24,6 +24,22 @@ static class ConstantBits
         return w >= 64 ? (long)k : (long)(k << (64 - w)) >> (64 - w);
     }
 
+    // Truncate or extend a constant word. Preserve all shared low bits,
+    // replicate only the source sign bit and clear bits above the result.
+    public static ulong ResizeWord(ulong value, int source, int target, bool signed)
+    {
+        Contract.Requires(source >= 1 && source <= 64);
+        Contract.Requires(target >= 1 && target <= 64);
+        Contract.Ensures((Contract.Result<ulong>() & ~Mask(target)) == 0);
+        Contract.Ensures((Contract.Result<ulong>() & Mask(source)) ==
+            (value & Mask(source) & Mask(target)));
+        Contract.Ensures((Contract.Result<ulong>() & ~Mask(source)) ==
+            (signed && (value & (1UL << (source - 1))) != 0 ? Mask(target) & ~Mask(source) : 0UL));
+
+        ulong extended = signed ? (ulong)SignExtend(value, source) : value & Mask(source);
+        return extended & Mask(target);
+    }
+
     // A signed division or remainder can throw on zero or MinValue / -1.
     public static bool CanFoldSignedDivision(ulong x, ulong y, int w)
     {
