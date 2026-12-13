@@ -4408,6 +4408,10 @@ sealed partial class Proof(World world, int nativeWidth)
                                 il.Offset = trigger.Return;
                             else
                             {
+                                // Replay checks the final state. The initializer's
+                                // own proof also checks each case at creation, when
+                                // a later static field may still be uninitialized.
+                                Relies.Add(startup);
                                 var file = m.Pe.GetMethodBody(m.R.GetMethodDefinition(startup.H).RelativeVirtualAddress);
                                 if (file.ExceptionRegions.Length != 0) return _statics[(m, th)] = null;
                                 il = file.GetILReader();

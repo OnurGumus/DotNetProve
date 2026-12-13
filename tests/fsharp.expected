@@ -119,7 +119,7 @@ ok   sameCustomer (nint 64): proved
 ok   differentNames (nint 64): fails, as it must: returns false at Strings::differentNames when c = { Name = string #1, Email = string #1, Visits = 0 }, d = { Name = string #2, Email = string #1, Visits = 0 }
 ok   .ctor (nint 64): proved
 ok   unknownFirst (nint 64): skipped, as it must: the static constructor of UnknownStartup/Sample (a call System.Environment::get_TickCount()Int32 in F# startup code)
-ok   staticTemperatures (nint 64): proved
+ok   staticTemperatures (nint 64): proved (with the contracts of <StartupCode$Specs>.$UnionStartup::.cctor)
 ok   roomIsZero (nint 64): fails, as it must: returns false at UnionStartup::roomIsZero
 ok   mutableTemperature (nint 64): skipped, as it must: static field UnionStartup/Absolute::current, which a method may set
 ok   .cctor (nint 64): proved (with the contracts of <StartupCode$Specs>.$UnionStartup::.cctor)

@@ -1,3 +1,6 @@
+FAIL orderCheck (nint 64): relies on the contract of <StartupCode$Specs>.$StartupOrder::.cctor, which is not proved
+FAIL .cctor (nint 64): relies on the contract of <StartupCode$Specs>.$StartupOrder::.cctor, which is not proved
+FAIL .cctor (nint 64): skipped: static field StartupOrder/Ticket::init@8, which a method may set
 ok   positiveIsPositive (nint 64): fails, as it must: returns false at Records::positiveIsPositive when s = Positive { _p = 0 }
 ok   readingHeld (nint 64): fails, as it must: new Degrees breaks its invariant (IL_0027) at Records/Reading::NewDegrees IL_0001
 FAIL readingMaker (nint 64): skipped: a value of type Microsoft.FSharp.Core.Unit

@@ -276,7 +276,9 @@ For F# unions, the prover follows the compiler's initialization flag into the fi
 startup code. It checks the invariant when a `static let` creates a case from constants.
 A getter can use the stored value when only that initializer writes it. See
 [UnionStartup.fs](../tests/fsharp/UnionStartup.fs). This covers straight-line startup
-code for one union with direct case factories. Other calls and writes to unrelated
+code for one union with direct case factories. A proof using those values also
+requires the file initializer to pass on its own. An invariant that reads a later
+static value during initialization can prevent this. Other calls and writes to unrelated
 types still prevent the prover from using the initialized values.
 
 DotNetProve **skips** specs that reach other unsupported static constructors.
