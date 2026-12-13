@@ -2414,11 +2414,13 @@ sealed partial class Proof(World world, int nativeWidth)
     // A signed conversion after ldlen can turn a managed length above
     // 32767 into a negative Int32. Summaries that consume ldlen must
     // check it too, before substituting the full length for the loop bound.
-    void CheckLengthRead(State st, Val length, Frame f, int pc)
+    void CheckLengthRead(State st, Val length, Frame f, int pc, Cond isNull = null)
     {
-        if (nativeWidth == 16)
-            NumericGuard(st, _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width)),
-                "reads an array length outside the signed 16-bit range", f, pc);
+        if (nativeWidth != 16) return;
+        Cond fits = _s.Compare("bvule", length, Smt.Const((ulong)short.MaxValue, length.Width));
+        // A null array converts to an empty span without reading its length.
+        NumericGuard(st, _s.Or(isNull ?? Cond.False, fits),
+            "reads an array length outside the signed 16-bit range", f, pc);
     }
 
     void CheckPayload(State st, Val length, int stride, MethodRef method, int pc)
@@ -2686,8 +2688,9 @@ sealed partial class Proof(World world, int nativeWidth)
     // A span of an array, as new Span<T>(array[, start, length]) and
     // AsSpan make it: a null array gives an empty span (with a range
     // other than 0, 0 it throws), a range past its end throws.
-    Val SpanOfArray(State st, Val arr, Val start, Val length, int elem, MethodRef method, int pc)
+    Val SpanOfArray(State st, Val arr, Val start, Val length, int elem, Frame f, int pc)
     {
+        var method = f.Method;
         if (arr.IsNullLiteral)
         {
             if (start is not null)
@@ -2701,6 +2704,7 @@ sealed partial class Proof(World world, int nativeWidth)
         if (arr.Span is not { } a || a.ElemBytes != elem)
             throw new Unsupported("a span of something not an array");
         Cond isNull = Smt.NullOf(arr);
+        if (arr.Smt == "array") CheckLengthRead(st, a.Length, f, pc, isNull);
         Val from = start ?? Smt.Const(0, 32);
         Val len = length ?? _s.Binary("bvsub", a.Length, from);
         if (start is not null)
@@ -2905,7 +2909,7 @@ sealed partial class Proof(World world, int nativeWidth)
         {
             var a = PopN(pts.Length);
             Val str = a[0].IsNullLiteral ? a[0] : a[0] with { Span = a[0].Span is { } ss ? ss with { Id = null } : null };
-            stack.Add(SpanOfArray(st, str, pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, 2, f.Method, pc));
+            stack.Add(SpanOfArray(st, str, pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, 2, f, pc));
             return true;
         }
         // (Generic over T: its size from the method's type argument.)
@@ -2920,7 +2924,7 @@ sealed partial class Proof(World world, int nativeWidth)
             case "AsSpan" when pts.Length is >= 1 and <= 3 && pts[0].EndsWith("[]", StringComparison.Ordinal) && pts.Skip(1).All(t => t == "Int32"):
             {
                 var a = PopN(pts.Length);
-                stack.Add(SpanOfArray(st, a[0], pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, elem, f.Method, pc));
+                stack.Add(SpanOfArray(st, a[0], pts.Length > 1 ? a[1] : null, pts.Length > 2 ? a[2] : null, elem, f, pc));
                 return true;
             }
             case "Reverse" when pts.Length == 1 && IsSpan(pts[0]):
@@ -8750,7 +8754,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     RequireFrameworkMember(callee);
                     var sa = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = sa.Length - 1; i >= 0; i--) sa[i] = Pop();
-                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(Subst(callee.TypeArgs[0], f.TypeArgs)), method, pc));
+                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(Subst(callee.TypeArgs[0], f.TypeArgs)), f, pc));
                     Next(); return;
                 }
                 if (callee.Def is null || callee.TypeArgs.Length > 0)
@@ -9906,7 +9910,7 @@ sealed partial class Proof(World world, int nativeWidth)
             Val at = Pop();
             if (at.Held is not HeldV into || args.Length is not (1 or 3) || !callee.Sig.ParameterTypes[0].EndsWith("[]", StringComparison.Ordinal))
                 throw new Unsupported("Span member .ctor of something not an array");
-            Val made = SpanOfArray(st, args[0], args.Length == 3 ? args[1] : null, args.Length == 3 ? args[2] : null, elem, f.Method, pc);
+            Val made = SpanOfArray(st, args[0], args.Length == 3 ? args[1] : null, args.Length == 3 ? args[2] : null, elem, f, pc);
             if (into.IsArg) st.Args[into.Index] = made; else st.Locals[into.Index] = made;
             return true;
         }
@@ -10003,6 +10007,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // array's, so the span keeps the null condition: a ref taken
                 // from it (GetReference) is refused while it may be null.
                 Cond isNull = Smt.NullOf(args[0]);
+                CheckLengthRead(st, span.Length, f, pc, isNull);
                 stack.Add(isNull.K == false ? args[0] with { Smt = "span", Null = null } : new("span", 0, null,
                     Span: new(span.Mem, span.Start, _s.Ite(isNull, Smt.Const(0, 32), span.Length), elem), Null: isNull));
                 return true;

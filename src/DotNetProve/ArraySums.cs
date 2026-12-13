@@ -24,6 +24,8 @@ sealed partial class Proof
         if (st.Path.K == false) return dies = true;
         if (WholeArray(source) is not int region || _regions[region].ArrayOf != ArrayElem(input))
             throw new Unsupported("Sum on a source other than a numeric array");
+        CheckLengthRead(st, source.Span.Length, f, pc);
+        if (st.Path.K == false) return dies = true;
         if (by && selector.IsNullLiteral)
         {
             Oblige(st, Cond.False, "calls System.Linq.Enumerable::Sum with a null selector", f.Method, pc);

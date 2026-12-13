@@ -70,4 +70,26 @@ ok   ShortNameLength (nint 32): fails, as it must: returns false at ArrayTypeIde
 ok   ShortNameLength (nint 64): fails, as it must: returns false at ArrayTypeIdentities::ShortNameLength when a = 536870912 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], unused = 96 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   EnumStorageAlias (nint 32): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
 ok   EnumStorageAlias (nint 64): fails, as it must: returns false at ArrayTypeIdentities::EnumStorageAlias when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when b is a)
+ok   LongAny (nint 32): proved
+ok   LongAny (nint 64): proved
+ok   LongAll (nint 32): proved
+ok   LongAll (nint 64): proved
+ok   LongSum (nint 32): proved
+ok   LongSum (nint 64): proved
+ok   LongAggregate (nint 32): proved
+ok   LongAggregate (nint 64): proved
+ok   LongAsSpan (nint 32): proved
+ok   LongAsSpan (nint 64): proved
+ok   LongSpanCtor (nint 32): proved
+ok   LongSpanCtor (nint 64): proved
+ok   LongImplicitSpan (nint 32): proved
+ok   LongImplicitSpan (nint 64): proved
+ok   CopyStringReferences (nint 32): proved
+ok   CopyStringReferences (nint 64): proved
+ok   EmptyNullSpan (nint 32): proved
+ok   EmptyNullSpan (nint 64): proved
+ok   AtSignedLimit (nint 32): proved
+ok   AtSignedLimit (nint 64): proved
+ok   NativeSpanCanBeLong (nint 32): fails, as it must: returns false at ManagedLengthReads::NativeSpanCanBeLong when s = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   NativeSpanCanBeLong (nint 64): fails, as it must: returns false at ManagedLengthReads::NativeSpanCanBeLong when s = 50000 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 exit 1

@@ -175,3 +175,6 @@ The symbolic expressions, allocation model and callers still need separate revie
 | [#119](https://github.com/OnurGumus/DotNetProve/issues/119) | An unresolved scalar's width could hide an allocation branch | Check reference scope for scalar inputs as well as fields. |
 | [#120](https://github.com/OnurGumus/DotNetProve/issues/120) | A global enum could narrow an ordinary primitive parameter | Refuse ambiguous primitive names before selecting enum storage. |
 | [#121](https://github.com/OnurGumus/DotNetProve/issues/121) | Optimized F# reductions and scans bypassed the signed length check | Apply the same length obligation when a loop summary consumes a length read. |
+| [#122](https://github.com/OnurGumus/DotNetProve/issues/122) | F# can leave a length read inside a library call | Check array folds and predicates even when the compiler does not inline them. |
+| [#123](https://github.com/OnurGumus/DotNetProve/issues/123) | LINQ summaries could hide a signed length conversion | Check the managed length before summarizing an array query. |
+| [#124](https://github.com/OnurGumus/DotNetProve/issues/124) | A span constructed from an array could bypass the signed length check | Guard non-null array conversions and leave native spans unrestricted by that check. |

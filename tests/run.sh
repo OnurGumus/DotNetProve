@@ -117,6 +117,20 @@ for name in self array-limits csharp fsharp zero reference broken broken-fsharp 
             grep -Fq "ok   $spec (nint 16): fails, as it must: reads an array length outside the signed 16-bit range" "$work/length.txt" \
                 || { cat "$work/length.txt"; exit 1; }
         done
+        for spec in LongAny LongAll LongSum LongAggregate LongAsSpan LongSpanCtor LongImplicitSpan; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || code=$?
+            if [ "$code" -ne 1 ] || ! grep -Fq "FAIL $spec (nint 16): reads an array length outside the signed 16-bit range" "$work/length.txt"; then
+                cat "$work/length.txt"
+                exit 1
+            fi
+        done
+        for spec in EmptyNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
+        done
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
