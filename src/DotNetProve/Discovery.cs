@@ -8,11 +8,17 @@ enum Trial { None, Contracts, Pure, NoAlloc, NoEscape }
 
 sealed partial class Proof
 {
+    // Restrict speculative trials only. Keep the caller graph and regular
+    // proof run intact, including checks outside the editor selection.
+    sealed record DiscoveryScope(string[] Files, int First, int Last);
+
     public int Discover(Module m, Options options, bool editor, string? zeroDir,
         Func<MethodDefinitionHandle, int, Solver, Trial, ProofResult> check)
     {
         var callers = new Dictionary<string, HashSet<MethodDefinitionHandle>>();
         var candidates = new List<(MethodRef Method, bool Scope, int Calls, int Size)>();
+        var selection = editor && Environment.GetEnvironmentVariable("DOTNETPROVE_DISCOVERY_SCOPE") is { Length: > 0 } json
+            ? JsonSerializer.Deserialize<DiscoveryScope>(json) : null;
         int matched = 0;
         foreach (var h in m.R.MethodDefinitions)
         {
@@ -34,6 +40,11 @@ sealed partial class Proof
             string name = m.R.GetString(md.Name);
             if (!string.IsNullOrEmpty(options.Only) && options.Only != name) continue;
             matched++;
+            // The editor includes both original and remapped preview paths.
+            if (selection != null && (m.SourceAt(h, 0) is not { } point ||
+                point.Line < selection.First || point.Line > selection.Last ||
+                !selection.Files.Contains(point.File, OperatingSystem.IsWindows()
+                    ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))) continue;
             if (md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"

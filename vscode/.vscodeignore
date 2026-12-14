@@ -8,6 +8,7 @@
 !proofApi.js
 !codeLens.js
 !discovery.js
+!contractActions.js
 !contracts.js
 !folding.js
 !presentation.js

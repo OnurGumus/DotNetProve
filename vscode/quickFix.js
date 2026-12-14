@@ -60,7 +60,7 @@ function inferenceEdit(text, method) {
     if (raw.trim() !== code[header] || /[#"{}]/.test(raw.replace(/\{\s*$/, ''))) return;
     const name = method.name;
     if (!/^[A-Za-z_]\w*$/.test(name)) return;
-    const signature = fs ? /^\s*let\s+(?:(?:private|internal|inline)\s+)*(\w+)\b[^=]*?=(.*)$/
+    const signature = fs ? /^\s*(?:let\s+(?:(?:private|internal|inline|rec)\s+)*|(?:static\s+)?member\s+(?:\w+\.)?)(\w+)\b[^=]*?=(.*)$/
         : /^\s*(?:(?:private|public|internal|protected|static|inline)\s+)*(?:int|long|bool|uint|ulong|void)\s+(\w+)\s*\([^()]*\)\s*(.*)$/;
     const match = signature.exec(raw);
     if (!match || match[1] !== name) return;
@@ -121,19 +121,23 @@ function verified(before, after, issue, edit) {
 
 function preservesIssues(before, after, file, edit) {
     // A previously failing caller may now also violate the new precondition.
-    // Translate baseline positions through this single-line range edit.
+    // Apply changes bottom-up so their original coordinates remain valid.
     // A diagnostic inside replaced text has no reliable correspondence.
-    const inserted = edit?.insert.split(/\r?\n/);
-    const baseline = before.issues.map(old => {
-        if (!edit || old.file !== file || old.line < edit.line) return old;
-        const line = old.line + inserted.length - 1;
-        if (old.line > edit.line) return { ...old, line };
-        if (old.column < edit.column) return old;
-        const end = edit.endColumn ?? edit.column;
-        if (old.column < end) return undefined;
-        const start = inserted.length === 1 ? edit.column : 0;
-        return { ...old, line, column: start + inserted.at(-1).length + old.column - end };
-    });
+    const edits = Array.isArray(edit) ? [...edit].sort((a, b) => b.line - a.line) : edit ? [edit] : [];
+    let baseline = [...before.issues];
+    for (const change of edits) {
+        const inserted = change.insert.split(/\r?\n/);
+        baseline = baseline.map(old => {
+            if (!old || old.file !== file || old.line < change.line) return old;
+            const line = old.line + inserted.length - 1;
+            if (old.line > change.line) return { ...old, line };
+            if (old.column < change.column) return old;
+            const end = change.endColumn ?? change.column;
+            if (old.column < end) return undefined;
+            const start = inserted.length === 1 ? change.column : 0;
+            return { ...old, line, column: start + inserted.at(-1).length + old.column - end };
+        });
+    }
     return after.issues.every(d => {
         if (!d.proof) return false;
         const i = baseline.findIndex(old => old?.proof && identity(old.proof) === identity(d.proof) &&

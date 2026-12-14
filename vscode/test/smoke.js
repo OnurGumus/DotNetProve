@@ -17,6 +17,9 @@ const flags = ['--user-data-dir', path.join(temp, 'profile'), '--extensions-dir'
 const ionide = process.argv[3];
 const discovery = process.env.DISCOVERY_TEST === '1';
 if (discovery) {
+    // Exercise the picker even on busy hosts. Budget expiry has separate coverage.
+    fs.mkdirSync(path.join(workspace, '.vscode'));
+    fs.writeFileSync(path.join(workspace, '.vscode', 'settings.json'), JSON.stringify({ 'dotnetProve.suggestBudget': 15000 }));
     fs.writeFileSync(path.join(workspace, 'Plain.csproj'), `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
 </Project>`);

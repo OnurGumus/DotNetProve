@@ -84,15 +84,17 @@ test('discarding a dirty file before the first result invalidates discovery', as
     const noop = () => {};
     const vscode = {
         EventEmitter: class { fire() {} },
+        CodeActionKind: { RefactorRewrite: 'refactor.rewrite', QuickFix: 'quickfix' },
         ProgressLocation: { Notification: 1 },
         workspace: {
+            registerTextDocumentContentProvider: noop,
             textDocuments: [doc], onDidChangeTextDocument: noop, onDidChangeWorkspaceFolders: noop,
             onDidCloseTextDocument: callback => { close = callback; }
         },
         commands: { registerCommand(name, callback) {
             if (name === 'dotnetProve.discoverContracts') run = callback;
         } },
-        languages: { registerCodeLensProvider: noop },
+        languages: { registerCodeLensProvider: noop, registerCodeActionsProvider: noop },
         window: {
             withProgress: () => new Promise(resolve => { finish = resolve; }),
             showInformationMessage: () => { published = true; }

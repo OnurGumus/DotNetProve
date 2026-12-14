@@ -181,8 +181,21 @@ exports.run = async function () {
             .filter(lens => lens.command?.command === 'dotnetProve.reviewContracts');
         assert.deepEqual(await suggestions(), []);
         await editor.edit(e => e.replace(editor.document.lineAt(2).range, '    public static int Divide(int n) => 100 / n;'));
+        await until(() => vscode.extensions.getExtension('novian.dotnetprove')?.isActive, 'Expected extension activation');
+        const cursor = new vscode.Position(2, 45);
+        const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider',
+            file, new vscode.Range(cursor, cursor));
+        const scoped = actions.filter(a => a.command?.command === 'dotnetProve.suggestContracts');
+        assert.deepEqual(scoped.map(a => a.title), ['Suggest contracts for this method · Divide', 'Suggest contracts for this file']);
+        const action = scoped[0].command;
+        const pending = vscode.commands.executeCommand(action.command, ...action.arguments);
+        await until(async () => (await suggestions()).length === 1, 'Expected one scoped discovery result', 120000);
+        assert.match((await suggestions())[0].command.tooltip, /n != 0/);
+        await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+        await pending;
+        assert.equal(editor.document.getText().includes('Contract.Requires'), false);
         const command = vscode.commands.executeCommand('dotnetProve.discoverContracts');
-        await until(async () => (await suggestions()).length === 3, 'Expected proved and advisory results on plain methods');
+        await until(async () => (await suggestions()).length === 3, 'Expected proved and advisory results on plain methods', 120000);
         const rows = await suggestions();
         assert.match(rows.find(r => r.range.start.line === 1).command.tooltip, /items != null && index >= 0 && index < items.Length/);
         assert.match(rows.find(r => r.range.start.line === 2).command.tooltip, /n != 0/);

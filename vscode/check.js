@@ -214,7 +214,10 @@ async function checkSources(options) {
         }
         const overlay = path.join(temp, 'sources.json');
         await fs.writeFile(overlay, JSON.stringify(Object.fromEntries(copies)));
-        const result = await check({ ...options, onDiscovery: options.onDiscovery &&
+        const scope = options.discoveryScope;
+        const discoveryScope = scope && { ...scope,
+            paths: [scope.file, ...[...originals.keys()].filter(key => originals.get(key) === scope.file)] };
+        const result = await check({ ...options, discoveryScope, onDiscovery: options.onDiscovery &&
             (row => options.onDiscovery({ ...row, file: originals.get(row.file) ?? row.file })) }, temp, overlay, dir);
         for (const file of result.inputs) {
             if (copies.has(file)) throw new Error('MSBuild kept a saved source during live checking. See DotNetProve output.');
@@ -231,7 +234,7 @@ async function checkSources(options) {
     }
 }
 
-async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, suggest = false, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
+async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
     dir, overlay, stableDir = dir) {
     const start = performance.now();
     const cwd = path.dirname(project);
@@ -312,7 +315,11 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const counts = {};
     const discoveries = [];
     const physical = await fs.realpath(cwd);
-    const runs = [...assemblies].flatMap(([file, target]) => proofRuns(file, zero.get(file), target.platform));
+    // Use the evaluated Compile items to identify shared files. Avoid
+    // running any prover for projects which did not compile this source.
+    const paths = discoveryScope && (discoveryScope.paths ?? [discoveryScope.file]);
+    const unrelated = suggest && paths && !paths.some(file => inputs.has(file));
+    const runs = unrelated ? [] : [...assemblies].flatMap(([file, target]) => proofRuns(file, zero.get(file), target.platform));
     for (const { assembly, args, targets, core, width, dotnetDir } of runs) {
         const runtime = targets && 'Zero ' + targets.join(', ');
         log('Checking ' + assembly + (runtime ? ' (' + runtime + (core ? ', ' + width + '-bit, ' + core : '') + ')' : ''));
@@ -335,6 +342,9 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
             if (visible.length) log(visible.join('\n'));
         }, {
             DOTNETPROVE_EDITOR: '1',
+            DOTNETPROVE_DISCOVERY_SCOPE: suggest && discoveryScope ? JSON.stringify({
+                Files: paths, First: discoveryScope.start + 1, Last: discoveryScope.end + 1
+            }) : '',
             DOTNETPROVE_SMALL_INPUTS: process.env.Z3 ? '0' : '1',
             DOTNETPROVE_ZERO_DOTNET_DIR: dotnetDir ?? '',
             ...(fingerprint && {

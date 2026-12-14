@@ -10,6 +10,31 @@ const labels = {
 };
 const priority = Object.keys(labels);
 
+// A completed local function can lie between the method signature and
+// both the cursor and the first sequence point. Only accept a declaration
+// whose body actually contains the requested line.
+function csharpScope(code, line) {
+    for (let i = line; i >= 0; i--) {
+        const match = /^(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|unsafe|readonly)\s+)*[\w.<>?,\[\]]+\s+(\w+)\s*\([^()]*\)\s*(.*)$/.exec(code[i]);
+        if (!match || /^(?:return|throw|yield|await|new)\b/.test(code[i])) continue;
+        let end = i, tail = match[2];
+        while (!tail && end + 1 < code.length) tail = code[++end];
+        if (/^=>/.test(tail)) {
+            while (!tail.includes(';') && end + 1 < code.length) tail = code[++end];
+            if (!/;$/.test(tail)) continue;
+        } else if (tail.startsWith('{')) {
+            let depth = 0;
+            do {
+                for (const ch of tail) depth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
+                if (!depth || end + 1 === code.length) break;
+                tail = code[++end];
+            } while (depth > 0);
+            if (depth) continue;
+        } else continue;
+        if (line <= end) return { kind: 'method', name: match[1], start: i, end };
+    }
+}
+
 // A Release PDB generally points at the first statement. Look back from that
 // exact sequence point, so overloads and identically named members stay apart.
 function declaration(lines, method, fsharp) {
@@ -28,6 +53,10 @@ function declaration(lines, method, fsharp) {
         if (member.test(code) && !/^(?:return|throw|if|while)\b/.test(code)) return i;
         if (fsharp && /^(?:let|member|override|type|module|and)\b/.test(code)) break;
         if (!fsharp && i < line && /\{/.test(code) && !/^(?:unsafe\s*)?\{$/.test(code)) break;
+    }
+    if (!fsharp) {
+        const scope = csharpScope(lines, line);
+        if (scope?.name === name) return scope.start;
     }
 }
 
@@ -157,4 +186,4 @@ function proofLenses(vscode, results) {
     };
 }
 
-module.exports = { proofLenses, methodGroups, labels, declaration };
+module.exports = { proofLenses, methodGroups, labels, declaration, csharpScope };
