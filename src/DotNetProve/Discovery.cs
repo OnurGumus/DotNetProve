@@ -123,7 +123,12 @@ sealed partial class Proof
                         {
                             // Never strengthen a contract based on an existing
                             // promise, a delegate call or an unresolved dispatch.
-                            if (Contracts(method).Has || Overridable(method) || world.FunctionTargetsOf(m).Contains(h)
+                            // A sealed override or final interface implementation
+                            // can still be called through a different metadata slot.
+                            bool dispatch = md.Attributes.HasFlag(MethodAttributes.Virtual)
+                                || m.R.GetTypeDefinition(md.GetDeclaringType()).GetMethodImplementations()
+                                    .Any(i => m.R.GetMethodImplementation(i).MethodBody == h);
+                            if (Contracts(method).Has || dispatch || world.FunctionTargetsOf(m).Contains(h)
                                 || known > 0 && (Has("NoOverflow") || Has("NoAlloc") || m.RequiresPurity(h)))
                                 blocked = "existing obligations or indirect dispatch";
                             else if (callers.TryGetValue(method.Key, out var sites))

@@ -51,6 +51,9 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     assert any(('position' if fs else 'offset') + ' < xs.Count' in clause for clause in suggested('forward'))
     assert not items['forward']
     if not fs:
+        for name in ('ViaInterface', 'ViaBase'):
+            assert 'Withheld precondition for Dispatch::' + name in report
+            assert not items.get(name.lower())
         assert 'store' not in items and items['allocate'] == ['[Pure]']
         assert not items['unsafedivide'] and 'badcaller' not in items
         assert notes['unsafedivide'][0]['level'] == 'Refuted' and 'BadCaller' in notes['unsafedivide'][0]['text']

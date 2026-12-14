@@ -76,3 +76,56 @@ test('a preview preserves existing caller diagnostics at their translated locati
     after.issues = [issue];
     assert.equal(verifiedProposal(before, after, method, edit), false);
 });
+
+test('discarding a dirty file before the first result invalidates discovery', async () => {
+    const { registerDiscovery } = require('../discovery');
+    const doc = { isDirty: true, uri: { fsPath: 'Caller.cs' }, getText: () => 'unsaved' };
+    let run, close, finish, published = false;
+    const noop = () => {};
+    const vscode = {
+        EventEmitter: class { fire() {} },
+        ProgressLocation: { Notification: 1 },
+        workspace: {
+            textDocuments: [doc], onDidChangeTextDocument: noop, onDidChangeWorkspaceFolders: noop,
+            onDidCloseTextDocument: callback => { close = callback; }
+        },
+        commands: { registerCommand(name, callback) {
+            if (name === 'dotnetProve.discoverContracts') run = callback;
+        } },
+        languages: { registerCodeLensProvider: noop },
+        window: {
+            withProgress: () => new Promise(resolve => { finish = resolve; }),
+            showInformationMessage: () => { published = true; }
+        }
+    };
+    registerDiscovery(vscode, { subscriptions: [] }, () => [], () => true, noop, noop,
+        { onDidChange: noop, onDidCreate: noop, onDidDelete: noop });
+    const pending = run();
+    close(doc);
+    finish();
+    await pending;
+    assert.equal(published, false);
+});
+
+test('overlapping saved discovery builds use private manifests and clean up on failure', async t => {
+    const { checkProject } = require('../check');
+    const fs = require('node:fs/promises');
+    const path = require('node:path');
+    const cache = await fs.mkdtemp(path.join(require('node:os').tmpdir(), 'discover-'));
+    t.after(() => fs.rm(cache, { recursive: true, force: true }));
+    const builds = [];
+    let release;
+    const waiting = new Promise(resolve => { release = resolve; });
+    const worker = { async build(project, extension, properties) {
+        builds.push(properties);
+        if (builds.length === 2) release();
+        await waiting;
+        return 'failed';
+    } };
+    const run = () => checkProject({ project: path.join(cache, 'Test.csproj'), extension: cache,
+        cache, worker, suggest: true, signal: new AbortController().signal, restoreMissingAssets: false });
+    await Promise.all([assert.rejects(run(), /Build failed/), assert.rejects(run(), /Build failed/)]);
+    assert.notEqual(builds[0].ArtifactsPath, builds[1].ArtifactsPath);
+    assert.notEqual(builds[0].DotNetProveManifest, builds[1].DotNetProveManifest);
+    assert.deepEqual(await fs.readdir(cache), []);
+});

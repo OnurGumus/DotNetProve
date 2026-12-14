@@ -90,10 +90,11 @@ function verifiedProposal(before, after, method, edit) {
 function registerDiscovery(vscode, context, roots, source, settings, log, watcher) {
     const { workspace, window, commands, languages } = vscode;
     const changed = new vscode.EventEmitter();
-    let session, items = [];
+    let session, captured, items = [];
     function clear() {
         session?.abort();
         session = undefined;
+        captured = undefined;
         items = [];
         changed.fire();
     }
@@ -155,6 +156,7 @@ function registerDiscovery(vscode, context, roots, source, settings, log, watche
         const current = session = new AbortController();
         const snapshots = new Map(workspace.textDocuments.filter(d => d.isDirty && source(d.uri))
             .map(d => [d.uri.fsPath, d.getText()]));
+        captured = snapshots;
         let failed = 0;
         const projects = new Map();
         await window.withProgress({ location: vscode.ProgressLocation.Notification,
@@ -207,7 +209,7 @@ function registerDiscovery(vscode, context, roots, source, settings, log, watche
             if (doc) return show(items.filter(item => item.file === file && item.line === line));
         }),
         workspace.onDidChangeTextDocument(e => { if (e.contentChanges.length && source(e.document.uri)) clear(); }),
-        workspace.onDidCloseTextDocument(doc => { if (items.some(item => item.snapshots.has(doc.uri.fsPath))) clear(); }),
+        workspace.onDidCloseTextDocument(doc => { if (captured?.has(doc.uri.fsPath)) clear(); }),
         workspace.onDidChangeWorkspaceFolders(clear),
         watcher.onDidChange(invalidate), watcher.onDidCreate(invalidate), watcher.onDidDelete(invalidate),
         languages.registerCodeLensProvider({ scheme: 'file', pattern: '**/*.{cs,fs}' }, {
