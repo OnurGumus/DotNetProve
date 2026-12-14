@@ -214,9 +214,10 @@ var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
 // Per entry of done: each problem and where it is (--report msbuild).
-var doneFound = new List<List<(string Text, MethodRef At, int Pc)>>();
-var done = new List<(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted, string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays)>();
-void ProveMethod(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRef> peers = null, int replace = -1)
+var done = new List<ProofResult>();
+var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)>();
+ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver solver,
+    HashSet<MethodRef> peers = null, ProofResult previous = null)
 {
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string reason);
     var sw = Stopwatch.StartNew();
@@ -235,7 +236,7 @@ void ProveMethod(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRe
         {
             if (c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            proof.RunSpec(m, h, z3);
+            proof.RunSpec(m, h, solver);
             result = proof.Check(options);
             relies.UnionWith(proof.Relies);
             foreach (string type in proof.AssumesInitialized)
@@ -264,27 +265,16 @@ void ProveMethod(Module m, MethodDefinitionHandle h, int width, HashSet<MethodRe
     var id = world.Resolve(m, h).Def;
     long elapsed = sw.ElapsedMilliseconds;
     checks.Remove(id);
-    if (replace >= 0)
+    if (previous != null)
     {
         // A second run must not introduce an unchecked dependency.
-        if (result == "proved" && (!relies.SetEquals(done[replace].Relies) || !checks.SetEquals(done[replace].Boundaries)))
+        if (result == "proved" && (!relies.SetEquals(previous.Relies) || !checks.SetEquals(previous.Boundaries)))
             result = "skipped: recursive contract dependencies changed";
-        elapsed += done[replace].Ms;
+        elapsed += previous.Ms;
     }
-    var outcome = (name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays);
-    // With the way inputs coincided, as the result says it.
-    var found = result.StartsWith("proved") ? []
-        : proof.Found.Select(x => (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList();
-    if (replace < 0)
-    {
-        done.Add(outcome);
-        doneFound.Add(found);
-    }
-    else
-    {
-        done[replace] = outcome;
-        doneFound[replace] = found;
-    }
+    return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays,
+        result.StartsWith("proved") ? [] : proof.Found.Select(x =>
+            (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc)).ToList());
 }
 // Include methods that must preserve an invariant even without an
 // explicit contract. If discovery fails, report the method as skipped.
@@ -327,19 +317,41 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         continue;
     ran++;
     foreach (int width in widths)
-        ProveMethod(specs, h, width);
+        pending.Add((specs, h, width));
 }
-// The contracts the proofs relied on are proved too, wherever they are
-// (zerocore's own), also when PROVE_ONLY left them out.
-for (int i = 0; i < done.Count; i++)
-    foreach (MethodRef r in done[i].Relies.Union(done[i].Boundaries))
-        if (!done.Any(o => o.Ref == r && o.Width == done[i].Width))
-            ProveMethod(r.M, r.H, done[i].Width);
+
+// Alias cases stay together. Workers only write their own result slots.
+// Publish each wave in discovery order before scheduling its dependencies.
+// Replay executes user code, so preserve the original serial order there.
+var scheduled = pending.ToHashSet();
+while (pending.Count > 0)
+{
+    var results = new ProofResult[pending.Count];
+    int next = -1;
+    int workers = options.Replay ? 1 : Math.Min(options.Jobs, pending.Count);
+    Parallel.For(0, workers, _ =>
+    {
+        using var solver = new Solver(z3);
+        int i;
+        while ((i = Interlocked.Increment(ref next)) < pending.Count)
+        {
+            var (m, h, width) = pending[i];
+            results[i] = ProveMethod(m, h, width, solver);
+        }
+    });
+    done.AddRange(results);
+    pending.Clear();
+    foreach (var result in results)
+        foreach (var r in result.Relies.Union(result.Boundaries))
+            if (scheduled.Add((r.M, r.H, result.Width)))
+                pending.Add((r.M, r.H, result.Width));
+}
 // Only the executed calls tell us which contracts depend on one another
 // (including calls through inline helpers and virtual dispatch). Recheck
 // the edges that close cycles, independently for each native width.
 foreach (int width in widths)
 {
+    using var solver = new Solver(z3);
     var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
     for (int i = 0; i < done.Count; i++)
     {
@@ -347,7 +359,7 @@ foreach (int width in widths)
         if (d.Width != width || d.Result != "proved") continue;
         var peers = Proof.RecursiveCallees(graph, d.Ref);
         if (peers.Count != 0)
-            ProveMethod(d.Ref.M, d.Ref.H, width, peers, i);
+            done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
     }
 }
 // A proof that called a method with a contract took that contract on
@@ -411,10 +423,10 @@ for (int di = 0; di < done.Count; di++)
         // have failed, was skipped or relied on an unproved contract has
         // only its own line.
         // One error per line: an editor reads one line as one error.
-        var found = d.MustFail || doneFound[di].Count == 0
+        var found = d.MustFail || d.Found.Count == 0
             ? (result.StartsWith("z3 failed", StringComparison.Ordinal) ? [result.Split('\n')[0]] : result.Split('\n'))
                 .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1)).ToList()
-            : doneFound[di];
+            : d.Found;
         foreach (var (text, at, atPc) in found)
         {
             var src = at?.M.SourceAt(at.H, Math.Max(atPc, 0)) ?? d.Ref.M.SourceAt(d.Ref.H, 0);
@@ -436,6 +448,10 @@ if (ran == 0)
     return 1;
 }
 return failures == 0 ? 0 : 1;
+
+sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string Reason, bool Refuted,
+    string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
+    List<(string Text, MethodRef At, int Pc)> Found);
 
 sealed class Unsupported(string message) : Exception(message);
 
@@ -654,17 +670,20 @@ sealed partial class Module
     Dictionary<MethodDefinitionHandle, PropertyDefinitionHandle> _propertyOf;
     PropertyDefinition? PropertyOf(MethodDefinitionHandle accessor)
     {
-        if (_propertyOf is null)
+        var map = LazyInitializer.EnsureInitialized(ref _propertyOf, ReadAccessors);
+        return map.TryGetValue(accessor, out var found) ? R.GetPropertyDefinition(found) : null;
+    }
+
+    Dictionary<MethodDefinitionHandle, PropertyDefinitionHandle> ReadAccessors()
+    {
+        var map = new Dictionary<MethodDefinitionHandle, PropertyDefinitionHandle>();
+        foreach (var ph in R.PropertyDefinitions)
         {
-            _propertyOf = new();
-            foreach (var ph in R.PropertyDefinitions)
-            {
-                var acc = R.GetPropertyDefinition(ph).GetAccessors();
-                if (!acc.Getter.IsNil) _propertyOf[acc.Getter] = ph;
-                if (!acc.Setter.IsNil) _propertyOf[acc.Setter] = ph;
-            }
+            var acc = R.GetPropertyDefinition(ph).GetAccessors();
+            if (!acc.Getter.IsNil) map[acc.Getter] = ph;
+            if (!acc.Setter.IsNil) map[acc.Setter] = ph;
         }
-        return _propertyOf.TryGetValue(accessor, out var found) ? R.GetPropertyDefinition(found) : null;
+        return map;
     }
 
     // A field's declared nullness, as Nullness reads a parameter's: 1 never
@@ -1698,14 +1717,14 @@ sealed partial class Proof(World world, int nativeWidth)
     readonly List<(string Name, Layout Layout)> _objectInputs = new();
     readonly List<(string Name, string Id)> _choiceInputs = new();
     readonly List<string> _stringInputs = new();
-    string _z3;
+    Solver _solver;
 
     // The module of the code proved.
     Module _code;
 
-    public void RunSpec(Module m, MethodDefinitionHandle h, string z3)
+    public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver)
     {
-        _z3 = z3;
+        _solver = solver;
         _code = m;
         _s.ObjectId = ObjectId;
         _s.StringId = StringIdOf;
@@ -3732,9 +3751,12 @@ sealed partial class Proof(World world, int nativeWidth)
 
     List<string> ConcreteTypes(string type)
     {
-        if (!world.ConcreteTypes.TryGetValue(type, out var list))
-            world.ConcreteTypes[type] = list = FindConcreteTypes(type);
-        return list;
+        lock (world.ConcreteTypes)
+        {
+            if (!world.ConcreteTypes.TryGetValue(type, out var list))
+                world.ConcreteTypes[type] = list = FindConcreteTypes(type);
+            return list;
+        }
     }
 
     List<string> FindConcreteTypes(string type)
@@ -7402,27 +7424,16 @@ sealed partial class Proof(World world, int nativeWidth)
         if (path.K is bool k)
             return k ? "sat" : "unsat";
         // A minute at most: no answer only keeps the path.
-        int seconds = Math.Min(60, int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 60);
-        string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
+        int seconds = Math.Min(60, int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 60);
         try
         {
-            File.WriteAllText(tmp, $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}{hints}(assert {path.Smt})\n{_s.CheckSat}\n");
-            var psi = new ProcessStartInfo(_z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
-            using var p = Process.Start(psi)!;
-            var errors = p.StandardError.ReadToEndAsync();
-            string answer = p.StandardOutput.ReadToEnd().Trim();
-            p.WaitForExit();
-            _ = errors.Result;
-            return answer;
+            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}{hints}(assert {path.Smt})\n{_s.CheckSat}\n");
+            return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
         {
             // No answer: the path stays, and the loop limit still ends it.
             return "no answer";
-        }
-        finally
-        {
-            File.Delete(tmp);
         }
     }
 
@@ -10372,12 +10383,11 @@ sealed partial class Proof(World world, int nativeWidth)
 
     public string Check(Options options)
     {
-        string z3 = options.Z3;
         if (_obligations.Count == 0)
             return "proved";
         ConstrainTableCounts();
         // An answer of "unknown" (out of time) fails like a counterexample.
-        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) ? t : 300;
+        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
         // Span arguments: their length and first bytes.
         string inputs = string.Join(" ", _inputs.Select(i => i.Name)
             .Concat(_loopValues.Select(i => i.Name))
@@ -10408,7 +10418,7 @@ sealed partial class Proof(World world, int nativeWidth)
             // retry everything else with the usual shared hints and models.
             if (_s.TryLocalInstances && !_quantifiedStringStore && _s.SumIndices.Count == 0 && _s.ArrayIndices.Count == 0 && _foldNames.Count == 0)
             {
-                answers = Ask(z3, defs, all, "(check-sat)", Math.Min(seconds, 5), inputs, out var error, dependencies);
+                answers = Ask(defs, all, "(check-sat)", Math.Min(seconds, 5), inputs, out var error, dependencies);
                 if (error != null) return error;
             }
             var remaining = all.Where(i => answers[i].Answer != "unsat").ToList();
@@ -10420,7 +10430,7 @@ sealed partial class Proof(World world, int nativeWidth)
                     : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
-                var shared = Ask(z3, defs + hints, remaining, check, seconds, inputs, out var error);
+                var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
                 if (error != null) return error;
                 foreach (var a in shared) answers[a.Key] = a.Value;
             }
@@ -10439,9 +10449,20 @@ sealed partial class Proof(World world, int nativeWidth)
                     real = real.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
                 if (_quantifiedStringStore) hints = _s.QuantifierHints();
                 defs = real;
-                var second = Ask(z3, real + (hints ?? _s.QuantifierHints()), again, "(check-sat)", seconds, inputs, out var failure);
-                if (failure is not null)
-                    return failure;
+                string quantified = real + (hints ?? _s.QuantifierHints());
+                // Quantifier instantiations from earlier questions can stall a
+                // later one. Reserve the rest of its budget for a clean solver.
+                int first = again.Count > 1 ? Math.Min(seconds, 5) : seconds;
+                var second = Ask(quantified, again, "(check-sat)", first, inputs, out var failure);
+                if (failure is not null) return failure;
+                if (first < seconds)
+                    foreach (int i in again)
+                    {
+                        if (second[i].Answer != "unknown") continue;
+                        var isolated = Ask(quantified, [i], "(check-sat)", seconds - first, inputs, out failure);
+                        if (failure is not null) return failure;
+                        second[i] = isolated[i];
+                    }
                 // Round 2's answer is the one for these: round 1's sat may be
                 // an artifact of its weaker question (a quantifier's Boolean
                 // held only at a few indices), so it is no counterexample.
@@ -10547,12 +10568,13 @@ sealed partial class Proof(World world, int nativeWidth)
     // Asks z3 each of the given obligations on these definitions: its
     // answer and, for sat, the model's values of the inputs. failure is set
     // when z3 didn't answer them all.
-    Dictionary<int, (string Answer, string Model)> Ask(string z3, string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string failure,
+    Dictionary<int, (string Answer, string Model)> Ask(string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string failure,
         Func<string, HashSet<string>> dependencies = null)
     {
         failure = null;
         var sb = new StringBuilder();
-        sb.Append($"(set-option :produce-models true)\n(set-option :timeout {seconds * 1000})\n");
+        int timeout = (int)Math.Min((long)seconds * 1000, int.MaxValue);
+        sb.Append($"(set-option :produce-models true)\n(set-option :timeout {timeout})\n");
         sb.Append(defs);
         var asked = which.ToList();
         foreach (int i in asked)
@@ -10577,19 +10599,11 @@ sealed partial class Proof(World world, int nativeWidth)
                 sb.Append($"(get-value ({values}))\n");
             sb.Append("(pop)\n");
         }
-        string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
-        File.WriteAllText(tmp, sb.ToString());
-        if (Environment.GetEnvironmentVariable("PROVE_KEEP") is { Length: > 0 })
-            Console.Error.WriteLine("smt: " + tmp);
-        var psi = new ProcessStartInfo(z3, [tmp]) { RedirectStandardOutput = true, RedirectStandardError = true };
-        using var p = Process.Start(psi)!;
-        // Both pipes drain at once: a full stderr pipe would stall z3.
-        var errors = p.StandardError.ReadToEndAsync();
-        string output = p.StandardOutput.ReadToEnd();
-        p.WaitForExit();
-        if (Environment.GetEnvironmentVariable("PROVE_KEEP") is not { Length: > 0 })
-            File.Delete(tmp);
-
+        string script = sb.ToString();
+        string key = _solver.CacheKey(script);
+        if (_solver.Proved(key))
+            return asked.ToDictionary(i => i, _ => ("unsat", ""));
+        var (output, errors, clean) = _solver.Run(script);
         var answers = new Dictionary<int, (string, string)>();
         var wanted = asked.ToHashSet();
         // A z3 built for Windows ends its lines with \r\n.
@@ -10611,15 +10625,21 @@ sealed partial class Proof(World world, int nativeWidth)
                 int j = i + 2;
                 while (j < lines.Length && !lines[j].StartsWith('#')) model += lines[j++].Trim() + " ";
             }
-            answers[index] = (answer, model);
+            if (!answers.TryAdd(index, (answer, model)))
+            {
+                failure = $"z3 failed: duplicate answer for #{index}";
+                return answers;
+            }
         }
         // Every question must have its answer, or z3 stopped partway (killed,
         // out of memory) and the ones it never reached would pass unchecked.
         // z3 exits with 1 even then, for get-value after unsat ("model is not
         // available"), so that is the one error allowed.
-        string odd = string.Join("\n", lines.Where(l => l.StartsWith("(error") && !l.Contains("model is not available")));
-        if (answers.Count != asked.Count || odd.Length > 0)
-            failure = $"z3 failed: {answers.Count} of {asked.Count} answered\n{odd}\n{errors.Result}".TrimEnd();
+        string odd = string.Join("\n", lines.Where(Solver.IsError));
+        if (answers.Count != asked.Count || odd.Length > 0 || !clean)
+            failure = $"z3 failed: {answers.Count} of {asked.Count} answered\n{odd}\n{errors}".TrimEnd();
+        else if (answers.Values.All(a => a.Item1 == "unsat"))
+            _solver.Remember(key);
         return answers;
     }
 

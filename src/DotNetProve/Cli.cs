@@ -19,6 +19,7 @@
 //   --fsharp-purity    check eligible F# functions for side effects
 //   --widths <32,64>   native int widths to prove for (default: this
 //                      process's)
+//   --jobs <n>         maximum simultaneous proofs (default up to 4)
 //   --timeout <s>      seconds per Z3 question (default 300)
 //   --replay           run counterexamples from trusted specs in child processes
 //   --report msbuild   also print each problem as a compiler error,
@@ -33,11 +34,11 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity);
+sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs);
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]\n"
 #if !PROVE_ENGINE_ONLY
         + "       " + ProofExport.Export.Usage + "\n"
 #endif
@@ -53,11 +54,12 @@ static class Cli
         s_msbuild = reportEnv == "msbuild";
         string only = Environment.GetEnvironmentVariable("PROVE_ONLY");
         string widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
+        int jobs = Math.Min(4, Environment.ProcessorCount);
         if (args.Length > 0 && args[0] == "--raw")
         {
             if (args.Length < 3)
                 return Fail(Usage);
-            return Make(Z3Path(args[1]), args.Skip(2).ToList(), only, widthText ?? "32,64");
+            return Make(Z3Path(args[1]), args.Skip(2).ToList(), only, widthText ?? "32,64", jobs);
         }
 
         string specs = null, corelib = null, z3 = null;
@@ -86,9 +88,13 @@ static class Cli
                         s_msbuild = r == "msbuild";
                     break;
                 case "--widths": widthText = Next(); break;
+                case "--jobs":
+                    if (!int.TryParse(Next(), out jobs) || jobs < 1)
+                        return Fail("--jobs needs a positive number of workers");
+                    break;
                 case "--timeout":
-                    if (Next() is var t && !int.TryParse(t, out _))
-                        return Fail("--timeout needs a number of seconds");
+                    if (Next() is var t && (!int.TryParse(t, out int seconds) || seconds < 0))
+                        return Fail("--timeout needs a nonnegative number of seconds");
                     Environment.SetEnvironmentVariable("PROVE_TIMEOUT", t);
                     break;
                 case "-h" or "--help": Console.WriteLine(Usage); return null;
@@ -138,7 +144,7 @@ static class Cli
         if (verbose)
             foreach (string f in list)
                 Console.Error.WriteLine("reading " + f);
-        return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), replay, fsharpPurity);
+        return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity);
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
@@ -147,7 +153,7 @@ static class Cli
         => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null)
            : File.Exists(z3) ? Path.GetFullPath(z3) : FindOnPath(z3);
 
-    static Options Make(string z3, List<string> assemblies, string only, string widthText, bool replay = false, bool fsharpPurity = false)
+    static Options Make(string z3, List<string> assemblies, string only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false)
     {
         if (z3 is null)
             return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
@@ -161,7 +167,7 @@ static class Cli
         }
         if (widths.Count == 0)
             return Fail("no native int width given");
-        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay, fsharpPurity);
+        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay, fsharpPurity, jobs);
     }
 
     // The CoreLib of the shared runtime the assembly targets: for

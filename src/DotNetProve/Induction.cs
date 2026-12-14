@@ -96,7 +96,7 @@ sealed partial class Proof
         {
             if (!_lengthProofs.TryGetValue((fn, type), out bool proved))
             {
-                var proof = new Proof(world, nativeWidth) { _self = fn, _code = fn.M, _z3 = _z3 };
+                var proof = new Proof(world, nativeWidth) { _self = fn, _code = fn.M, _solver = _solver };
                 try { proved = proof.ProveLength(fn, type, types); }
                 catch (Unsupported) { proved = false; }
                 _lengthProofs[(fn, type)] = proved;
