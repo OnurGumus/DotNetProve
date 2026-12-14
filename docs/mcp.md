@@ -1,4 +1,51 @@
-# Throwaway proofs with MCP
+# DotNetProve over MCP
+
+## Discover and verify a workflow
+
+Can a requester approve their own expense after a colleague reopens it?
+With this checkout as the trusted server root, call `discover_rules` on the
+[expense transition](../tests/histories-identities/Orders.fs).
+
+```json
+{
+  "project": "tests/histories-identities/Specs.fsproj",
+  "method": "apply",
+  "initial": "initial",
+  "widths": [32, 64]
+}
+```
+
+Inspect `discovery.methods[0].advice`. The `Workflow` entry describes the
+starting record. Look for the `Invariant` entry
+`When Status = Approved, Requester <> Approver.` Review its draft `spec`
+against the policy. A `Witness` shows a concrete path. An `Incomplete`
+entry leaves part of the analysis unresolved.
+
+This project already contains the rule. Call `prove_project` with its name.
+
+```json
+{
+  "project": "tests/histories-identities/Specs.fsproj",
+  "method": "separation",
+  "widths": [32, 64]
+}
+```
+
+Expect a `proved` check for each width. Also check `preservesRequester` to
+verify that reopening keeps the original requester. Change the method to
+`selfApproval` to test the deliberately faulty version. Its `refuted`
+checks include a history in `problems[0].counterexample`.
+
+```text
+Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
+```
+
+For a C# [decision table](specs.md#checking-decision-tables), use
+`tests/decisions/Specs.csproj` with `prove_project`. The `Approval` check
+passes. The `Conflict` check reports overlapping rules for a reviewer
+handling their own request.
+
+## Check a temporary spec
 
 Ask a coding agent to *check whether every integer passed to Counter.Next gives
 a larger result, show a counterexample if it fails, and leave the project alone*.
@@ -35,9 +82,8 @@ With an installed CLI that includes MCP, register it from a trusted repository.
 codex mcp add dotnet-prove -- dotnet prove mcp --root "$PWD"
 ```
 
-For [Copilot in VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration),
-put this in `.mcp.json` at the workspace root with the path to your trusted
-repository.
+For a client using an `mcpServers` configuration, replace the example path
+with your trusted repository.
 
 ```json
 {
@@ -46,7 +92,7 @@ repository.
       "type": "stdio",
       "command": "dotnet",
       "args": ["prove", "mcp", "--root", "/path/to/trusted/repo"],
-      "tools": ["prove_temporary", "prove_project"]
+      "tools": ["discover_rules", "prove_project", "prove_temporary"]
     }
   }
 }
@@ -58,33 +104,45 @@ From source, run `dotnet build src/DotNetProve -c Release` once. Replace
 the server through PATH or an absolute `Z3` path. Other stdio clients can
 launch the same command with an absolute root.
 
+After upgrading, reconnect the client and check `tools/list` for all three
+tools and their `widths` arguments. A client can cache the older tool list.
+If necessary, start a new session and check the executable path and tool
+allowlist in the client configuration.
+
 ## Tools
 
-- `prove_temporary(project, spec, language?, framework?)` creates a temporary
+- `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
+  runs [discovery](specs.md#discovering-business-invariants) on the named
+  method. Choose a workflow start by enum member, union case or initializer
+  name. The default budget is 15,000 ms per method. Review and compile
+  accepted drafts before calling `prove_project`. An empty result is inconclusive.
+- `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
   (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
   then compiles the spec for the same framework against the resulting DLLs.
-  Specify a framework for multi-targeted projects.
-- `prove_project(project, method?, framework?)` checks the project's existing
+  Define a temporary `StateMachine` spec and its step in the same type or
+  module. Specify a framework for multi-targeted projects.
+- `prove_project(project, method?, framework?, widths?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
 
-Both tools build Release in a fresh temporary artifacts directory, use the host
-native width and allow 15 seconds per solver query and two minutes per call.
+All three tools build Release in a fresh temporary artifacts directory.
+The host native width is the default. Pass an array such as `[32, 64]` to
+select widths. Each solver query has 15 seconds and a call has two minutes.
 They delete the temporary project and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
 editor buffers are outside the proof. To keep a spec, add it to a specs project
 and use `prove_project`.
 
-Both tools return the [CLI JSON report](cli.md#json-reports). A refutation
+The tools return the [CLI JSON report](cli.md#json-reports). A refutation
 is a proof result. Build and setup failures return an MCP tool error.
 
 **Use only with trusted projects, dependencies and spec source.** The server
 restricts the selected project to a .csproj or .fsproj under its root and
 rejects symlink paths below it. Builds can run arbitrary MSBuild targets,
 analyzers and generators, access other projects, restore packages and write
-elsewhere. The temporary directory provides cleanup only. Neither tool uses
+elsewhere. The temporary directory provides cleanup only. No tool uses
 `--replay`.

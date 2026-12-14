@@ -3,16 +3,26 @@ using System.Text;
 // Keep feasibility separate from the ordinary proof obligations. A witness
 // in any alias case is enough for reachability. Only unanimous unsat can
 // establish that an entry, assertion or rejection of a condition is impossible.
-enum ProbeKind { Body, Accept, Reject, Assertion }
+enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
 readonly record struct Probe(ProbeKind Kind, int Pc);
 sealed record ProofDiagnostic(string Code, int Pc, string Message)
 {
-    public bool IsError => Code is "PROVE004" or "PROVE007";
+    public bool IsError => Code is "PROVE004" or "PROVE007" or "PROVE008" or "PROVE009";
 }
 
 sealed class ProofCoverage
 {
     readonly Dictionary<Probe, Reachability> _answers = new();
+    readonly Dictionary<int, string> _names = new();
+    public void NameRule(int pc, string name)
+    {
+        if (_names.TryGetValue(pc, out string? previous) && previous != name)
+            throw new Unsupported("Prove.Rule needs a constant name");
+        if (_names.Any(p => p.Key != pc && p.Value == name))
+            throw new Unsupported($"duplicate decision rule name '{name}'");
+        _names[pc] = name;
+    }
+
     public void Include(Probe probe, Reachability answer)
     {
         _answers[probe] = InputCases.Union(_answers.GetValueOrDefault(probe), answer);
@@ -35,6 +45,13 @@ sealed class ProofCoverage
 
         foreach (var (probe, answer) in _answers.OrderBy(pair => pair.Key.Pc))
         {
+            if (probe.Kind == ProbeKind.Rule && answer != Reachability.Possible)
+            {
+                string row = _names.TryGetValue(probe.Pc, out string? name) ? $"'{name}'" : $"at IL_{probe.Pc:x4}";
+                diagnostics.Add(answer == Reachability.Impossible
+                    ? new("PROVE008", probe.Pc, $"unreachable decision rule {row}: no allowed input matches")
+                    : new("PROVE009", probe.Pc, $"skipped: could not establish reachability of decision rule {row}"));
+            }
             if (answer != Reachability.Impossible) continue;
             if (probe.Kind == ProbeKind.Assertion)
                 diagnostics.Add(new("PROVE006", probe.Pc, "unreachable assertion: no allowed input reaches this assertion"));
@@ -60,6 +77,7 @@ sealed partial class Proof
     void RegisterSite(string? key, int pc)
     {
         if (key == null) return;
+        if (key == RuleMarker) _rules?.TryAdd(pc, new());
         string name = Short(key);
         if (name is ContractType + "Assert" or "System.Diagnostics.Debug::Assert")
             _assertions.TryAdd(pc, new());
@@ -94,7 +112,7 @@ sealed partial class Proof
     // requires a witness for every query in the identical batch.
     public void CheckCoverage(ProofCoverage coverage)
     {
-        if (_entrySites.Count == 0 && _assertions.Count == 0) return;
+        if (_entrySites.Count == 0 && _assertions.Count == 0 && _rules == null) return;
         var queries = new Dictionary<string, List<Probe>>();
         void AskIf(Probe probe, IEnumerable<string> paths)
         {
@@ -125,6 +143,12 @@ sealed partial class Proof
         }
         foreach (var (pc, paths) in _assertions)
             AskIf(new(ProbeKind.Assertion, pc), paths.Select(p => p.Smt));
+        if (_rules != null)
+            foreach (var (pc, rule) in _rules)
+            {
+                if (rule.Name != null) coverage.NameRule(pc, rule.Name);
+                AskIf(new(ProbeKind.Rule, pc), [rule.Matches.Smt]);
+            }
         if (queries.Count == 0) return;
 
         // A sat answer must use the actual predicates, not the weaker

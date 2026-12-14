@@ -8,6 +8,25 @@ using System;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
+/// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class DecisionTableAttribute : Attribute;
+
+/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <remarks>
+/// Use an enum member, a fieldless F# union case, or the name of a pure
+/// zero-argument function returning an immutable F# record. Command cases may
+/// carry one bool, uint64, enum or fieldless union. Record fields and command
+/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// A third name tracks whether that command has occurred in the history.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class StateMachineAttribute : Attribute
+{
+    public StateMachineAttribute(string transition, string initial) { }
+    public StateMachineAttribute(string transition, string initial, string observed) { }
+}
+
 #nullable enable annotations
 /// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
@@ -50,6 +69,9 @@ sealed class NoEscapeAttribute : Attribute;
 /// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
 static class Prove
 {
+    /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
+    public static void Rule(string name, bool matches) { }
+
     /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
     /// <remarks>
     /// The prover takes this condition as true when checking the current method.

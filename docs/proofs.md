@@ -436,6 +436,335 @@ classifications.
 
 ## Order state machines
 
+Can a customer ship an order without ever sending a payment command?
+[Run the examples](examples.md#order-histories) to compare two versions of
+the same workflow. The [C#](../tests/histories/Orders.cs) and
+[F#](../tests/histories-fsharp/Orders.fs) transition functions implement
+these changes from reachable states.
+
+| Current status | Command | Next status |
+| --- | --- | --- |
+| Pending | Pay | Paid |
+| Pending | Cancel | Cancelled |
+| Paid | Ship | Shipped |
+| Paid | Refund | Refunded |
+
+Other commands leave the status unchanged. The C# example also has an
+`Invalid` state with a transition to `Shipped`. No sequence starting in
+`Pending` reaches `Invalid`.
+
+Mark a static Boolean spec with `StateMachine`. Supply the transition
+method name, initial state name and, optionally, one command name to track.
+The checker reads the compiled step function in the same type or module.
+Use a pure, non-generic function with signature `State × Command → State`.
+A state can be a CLR enum, a fieldless F# reference union or an
+[immutable F# record](#record-states). A command can be a CLR enum or
+an F# reference union. Each command case can have
+[one supported field](#commands-with-payloads). You can mix enum states
+with union commands or vice versa. No array or loop is required.
+
+| Spec arguments | What must hold |
+| --- | --- |
+| `(State state)` | The predicate holds initially and after every prefix. |
+| `(State before, Command command, State after)` | Every step from a reachable state satisfies the rule, including steps that leave the state unchanged. |
+| `(State state, bool seen)` | The predicate holds initially and after every prefix, with the third attribute argument naming the command to remember. |
+
+```csharp
+[StateMachine(nameof(Apply), nameof(Status.Pending), nameof(Command.Pay))]
+static bool ShipmentRequiresPayment(Status state, bool paymentSeen) =>
+    state != Status.Shipped || paymentSeen;
+
+[StateMachine(nameof(Apply), nameof(Status.Cancelled))]
+static bool CancelledStaysCancelled(Status state) => state == Status.Cancelled;
+```
+
+The [F# union version](../tests/histories-unions/Orders.fs) uses the
+same checks as the [F# enum version](../tests/histories-fsharp/Orders.fs).
+The case names in the attributes refer directly to the domain types.
+
+```fsharp
+type Status = Pending | Paid | Shipped | Cancelled | Refunded
+type Command = Pay | Ship | Cancel | Refund | Retry
+
+let apply state command =
+    match state with
+    | Status.Pending ->
+        match command with
+        | Command.Pay -> Status.Paid
+        | Command.Cancel -> Status.Cancelled
+        | _ -> state
+    | Status.Paid ->
+        match command with
+        | Command.Ship -> Status.Shipped
+        | Command.Refund -> Status.Refunded
+        | _ -> state
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Pending, nameof Command.Pay)>]
+let shipmentRequiresPayment (state: Status) paymentSeen =
+    state <> Status.Shipped || paymentSeen
+
+[<StateMachine(nameof apply, nameof Status.Pending)>]
+let onlyPaidCanShip (before: Status) (command: Command) (after: Status) =
+    after <> Status.Shipped || before = Status.Shipped ||
+    (before = Status.Paid && command = Command.Ship)
+```
+
+The repository example matches both values together with
+`match state, command with`. Build it in Release. A Debug build can retain
+a `System.Tuple` local that the prover skips. The nested matches above
+work in both configurations.
+
+The flag starts false and stays true once the command occurs, even when
+the workflow ignores it. For example, `[Cancel, Pay]` leaves the status
+`Cancelled` with `paymentSeen = true`. To check successful payment, model
+an event such as `PaymentAccepted` or encode acceptance in the state.
+
+The transition check alone can miss a bug. Suppose `Retry` takes a cancelled
+order back to `Paid`. The final shipping step still starts in `Paid`, but
+the history check finds `[Cancel, Retry, Ship]` with `Pay seen = false`.
+
+### Commands with payloads
+
+A workflow might require approval by a manager. Checking for any
+`Approve` command would let a clerk's approval satisfy that rule.
+The [F# approval example](../tests/histories-payload/Orders.fs)
+checks the role as well as the command.
+
+```fsharp
+type Status = Draft | Pending | Approved | Rejected
+type Role = Clerk | Manager
+type DocumentType = Invoice | Receipt
+type Command = Submit of DocumentType | Approve of Role | Reject
+
+let apply state command =
+    match state, command with
+    | Draft, Submit Invoice -> Pending
+    | Pending, Approve Manager -> Approved
+    | Pending, Reject -> Rejected
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Draft, "Approve(Manager)")>]
+let requiresManager (state: Status) seen = state <> Approved || seen
+```
+
+The third attribute argument selects what the flag remembers.
+
+| Argument | Sets the flag on |
+| --- | --- |
+| `nameof Command.Approve` | Any `Approve`, including `Approve Clerk` |
+| `"Approve(Manager)"` | Only `Approve Manager` |
+| `"Allow(true)"` | Only `Allow true` for a Boolean command case |
+
+Write the exact case and member names without spaces or type qualifiers.
+Use lowercase `true` and `false`. An unknown selector skips the check.
+The flag includes ignored requests. To require the right role on the
+actual transition to `Approved`, also check the three-argument edge rule
+`onlyManager` in the example.
+
+If a second branch lets a clerk approve a pending invoice, the broad
+approval check still passes. The role-specific check finds this history.
+
+```text
+history = [Submit(Invoice), Approve(Clerk)], state = Approved, Approve(Manager) seen = false
+```
+
+Build and check both versions from the repository root. The second proof
+is deliberately false and exits with code 1.
+
+```sh
+dotnet build tests/histories-payload -c Release
+dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only requiresManager
+dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only bypass
+```
+
+### Record states
+
+Can the person who submitted a request approve it? The answer depends
+on the requester stored by an earlier step. The [F# request workflow](../tests/histories-records/Orders.fs)
+keeps both people, the status and a signature flag in one record.
+
+```fsharp
+type Person = Alice | Bob
+type Status = Draft | Pending | Approved
+type Request = { Status: Status; Requester: Person; Approver: Person; Signed: bool }
+type Command = Submit of Person | Approve of Person | Reset
+
+let initial () =
+    { Status = Draft; Requester = Alice; Approver = Alice; Signed = false }
+
+let apply state command =
+    match state.Status, command with
+    | Draft, Submit who -> { state with Status = Pending; Requester = who }
+    | Pending, Approve who when who <> state.Requester ->
+        { state with Status = Approved; Approver = who; Signed = true }
+    | _, Reset -> initial ()
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof initial)>]
+let separation (state: Request) =
+    state.Status <> Approved || state.Requester <> state.Approver
+```
+
+The initial names are placeholders. The requester becomes meaningful
+on submission and the approver on approval. This example proves the rule
+for the two declared people and every finite history of their commands.
+Use the actual domain when checking a production policy.
+
+For a record, the second attribute argument names a pure, parameterless
+function in the same module. The checker verifies that the function
+returns one valid starting record. In this example each distinct combination
+of field values counts toward the reachable state limit. Two pending requests
+with different requesters can have different successors. Returning an
+unchanged record or allocating a copy with identical fields reaches the
+same combination. A transition spec can inspect the actual before and
+after objects.
+
+Use an immutable F# reference record with Boolean, [uint64 identity](#symbolic-identities),
+CLR enum or fieldless F# reference union fields. Mutable fields, nested records, struct records
+and type invariants on the state are unsupported. A null record or a null
+union field fails the check.
+
+```sh
+dotnet build tests/histories-records -c Release
+dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --only separation
+dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --only selfApproval
+```
+
+The second spec checks a faulty version that lets Alice approve her own
+request. The prover reports the following counterexample and exits with code 1.
+
+```text
+history = [Submit(Alice), Approve(Alice)], state = { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
+```
+
+### Symbolic identities
+
+An expense can be submitted by any user. Even after a rejection and
+reopening, the original requester must not approve it. Use `uint64` or
+an F# type abbreviation such as `UserId` for record fields and command
+payloads. Each command can carry any of the 2⁶⁴ possible values, including
+zero and `UInt64.MaxValue`. Each step can reuse an earlier ID or introduce
+a new one.
+
+```fsharp
+type UserId = uint64
+type Status = Draft | Pending | Rejected | Approved
+type Expense = { Status: Status; Requester: UserId; Approver: UserId }
+type Command = Submit of UserId | Reject of UserId | Reopen of UserId | Approve of UserId
+
+let initial () = { Status = Draft; Requester = 0UL; Approver = 0UL }
+
+let apply state command =
+    match state.Status, command with
+    | Draft, Submit who -> { state with Status = Pending; Requester = who }
+    | Pending, Reject who when who <> state.Requester -> { state with Status = Rejected }
+    | Rejected, Reopen _ -> { state with Status = Pending }
+    | Pending, Approve who when who <> state.Requester ->
+        { state with Status = Approved; Approver = who }
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof initial)>]
+let separation (state: Expense) =
+    state.Status <> Approved || state.Requester <> state.Approver
+
+[<StateMachine(nameof apply, nameof initial)>]
+let preservesRequester (before: Expense) (cmd: Command) (after: Expense) =
+    before.Status = Draft || before.Requester = after.Requester
+```
+
+Check both rules. Overwriting the requester on reopening could let a
+self-approval pass the final inequality test. The edge rule checks that
+the requester stays fixed after submission. Zero in the draft is a
+placeholder and remains a legal user ID.
+
+The [expense example](../tests/histories-identities/Orders.fs) includes
+a faulty variant that checks the approver against the person who reopened
+the expense. Run the first two checks to verify the intended rules and
+the last one to see the bug.
+
+```sh
+dotnet build tests/histories-identities -c Release
+dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --only separation
+dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --only preservesRequester
+dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --only selfApproval
+```
+
+```text
+history = [Submit(UserA), Reject(UserB), Reopen(UserC), Approve(UserA)]
+```
+
+A label has the same numeric ID throughout one report. The report includes
+the actual IDs so you can run the commands again. The [test replay](../tests/histories-identities/Replay.fsx)
+does this against both implementations.
+
+The checker groups records by their other field values and which ID fields
+are equal. It keeps a concrete history for each group. Before returning a
+proof, it asks Z3 whether **any** record in those groups can violate a check
+or reach an uncovered successor. Discovery also checks that all transitions
+are covered for each source group and command category. If a value such as a
+special account number matters, the checker can distinguish additional IDs
+and repeat the search. A possible failure in an unreachable record never
+counts as a counterexample.
+
+The 256-node limit counts groups including the history flag. If four
+refinements are insufficient, or Z3 cannot finish, the proof stays unresolved
+and discovery withholds the workflow facts. Use the command case name to
+track any `Approve` and compare IDs in a predicate to check who acted.
+Exact numeric ID selectors, `Guid` fields and single-case wrappers around
+`uint64` are outside this model.
+
+### Retries and persisted events
+
+A document receives a second completion command after it is published.
+Returning the previous result and requesting a second journal write can both
+leave the phase at `Published`. A terminal-state check passes in both cases.
+The seen-command flag also records attempts that the aggregate rejected.
+
+To detect the extra write, the [FCQRS experiment](../experiments/fcqrs/README.md)
+records the decision on **each** step in `after.WroteCompletion`. It sets the
+flag to true only for a request to persist a completion, clearing it on every
+other outcome. A transition rule then requires the **previous** phase to be
+waiting whenever the flag is true. The rule catches the second completion.
+Checking that the slug matches needs a separate rule.
+
+This uses an ordinary record state and an explicit observation. The experiment
+extracts a finite table by running the sample on selected inputs. A proof of
+that table covers every finite history over those commands. It leaves other
+inputs and the behavior of the actual journal open.
+
+### How history checks work
+
+The prover starts with the initial state and an empty history. For each
+reachable state and flag combination it checks the property and transition
+safety for every command. Enum commands include every bit pattern, even
+unnamed values. Union commands range over all declared cases. Each case
+can have one Boolean, `uint64`, CLR enum or fieldless F# reference union payload.
+Each step can use a different value, even when repeating the same case.
+Enum payloads include unnamed values as well.
+A union transition must return a declared state case. Returning
+`Unchecked.defaultof<Status>` (null) fails the check.
+
+The prover asks Z3 for commands leading to new combinations and visits them in
+breadth-first order. Once no new combination is reachable, the visited
+set is closed under every step. This proves safety for all finite histories,
+including cycles and retries. It does not establish that an order eventually
+ships.
+
+The checker skips exploration beyond 256 distinct state and flag combinations.
+This limits the size of the reachable set. There is no command-count bound.
+A timeout or undecided query also leaves the proof open. Put the complete
+workflow state in the enum value, union case or record. Struct unions,
+union states with payloads, multiple fields on a command, nested payloads and arbitrary data
+such as strings are unsupported. Keep data that affects later decisions in
+the model. Removing it can change the property being checked.
+Mutable static inputs, contract summaries,
+quantifiers, loop summaries, explicit bounds and `Prove.Assume` are unsupported.
+Use inline helpers and handle unexpected commands in the transition itself.
+The CLI prints a failing history. Automatic `--replay` of histories is unsupported.
+
+### Proving a fold over an array of commands
+
 Can an order ship without a payment? Start with a pure function that takes
 the current status and one command. The [C# example](../tests/csharp/OrderStates.cs)
 and [F# example](../tests/fsharp/OrderStates.fs) use these rules.

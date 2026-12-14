@@ -1,0 +1,36 @@
+ok   separation (nint 64): proved (all finite histories)
+ok   signed (nint 64): proved (all finite histories)
+ok   submitted (nint 64): proved (all finite histories)
+ok   sameRequester (nint 64): proved (all finite histories)
+FAIL selfApproval (nint 64): state invariant fails at Requests::selfApproval when history = [Submit(Alice), Approve(Alice)], state = { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
+tests/histories-records/Orders.fs(41,5): error PROVE001: selfApproval (nint 64): state invariant fails at Requests::selfApproval when history = [Submit(Alice), Approve(Alice)], state = { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
+FAIL cannotApproveSelf (nint 64): transition rule fails at Requests::cannotApproveSelf when history = [Submit(Alice), Approve(Alice)], state = { Status = Pending, Requester = Alice, Approver = Alice, Signed = false } -> { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
+tests/histories-records/Orders.fs(45,5): error PROVE001: cannotApproveSelf (nint 64): transition rule fails at Requests::cannotApproveSelf when history = [Submit(Alice), Approve(Alice)], state = { Status = Pending, Requester = Alice, Approver = Alice, Signed = false } -> { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
+FAIL alreadySubmitted (nint 64): state invariant fails at Requests::alreadySubmitted when history = [], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+tests/histories-records/Orders.fs(48,41): error PROVE001: alreadySubmitted (nint 64): state invariant fails at Requests::alreadySubmitted when history = [], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+ok   secondPerson (nint 64): proved (all finite histories)
+FAIL pendingAtStart (nint 64): state invariant fails at Requests::pendingAtStart when history = [Approve(Alice)], state = { Status = Approved, Requester = Bob, Approver = Alice, Signed = true }, Submit seen = false
+tests/histories-records/Orders.fs(56,44): error PROVE001: pendingAtStart (nint 64): state invariant fails at Requests::pendingAtStart when history = [Approve(Alice)], state = { Status = Approved, Requester = Bob, Approver = Alice, Signed = true }, Submit seen = false
+FAIL missingInitial (nint 64): invalid state record at Requests::missing when history = []
+tests/histories-records/Orders.fs(58,28): error PROVE001: missingInitial (nint 64): invalid state record at Requests::missing when history = []
+FAIL invalidField (nint 64): invalid state field Approver at Requests::invalid when history = [Reset], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+tests/histories-records/Orders.fs(64,5): error PROVE001: invalidField (nint 64): invalid state field Approver at Requests::invalid when history = [Reset], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+FAIL invalidRecord (nint 64): invalid state record at Requests::forget when history = [Reset], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+tests/histories-records/Orders.fs(72,5): error PROVE001: invalidRecord (nint 64): invalid state record at Requests::forget when history = [Reset], state = { Status = Draft, Requester = Alice, Approver = Alice, Signed = false }
+FAIL badStart (nint 64): skipped: [StateMachine] needs a pure 'unknown()' returning Request in the same module
+tests/histories-records/Orders.fs(80,33): error PROVE001: badStart (nint 64): skipped: [StateMachine] needs a pure 'unknown()' returning Request in the same module
+FAIL mutableState (nint 64): skipped: [StateMachine] needs immutable record fields for Requests/Mutable
+tests/histories-records/Orders.fs(87,37): error PROVE001: mutableState (nint 64): skipped: [StateMachine] needs immutable record fields for Requests/Mutable
+FAIL stringState (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union for Requests/Description.Name
+tests/histories-records/Orders.fs(94,40): error PROVE001: stringState (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union for Requests/Description.Name
+FAIL knownPhases (nint 64): state invariant fails at Requests::knownPhases when history = [42], state = { Phase = 42, Ready = false }
+tests/histories-records/Orders.fs(107,33): error PROVE001: knownPhases (nint 64): state invariant fails at Requests::knownPhases when history = [42], state = { Phase = 42, Ready = false }
+ok   readyRequiresGo (nint 64): proved (all finite histories)
+ok   resetRestoresInitial (nint 64): proved (all finite histories)
+ok   changedReference (nint 64): proved (all finite histories)
+FAIL restricted (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
+tests/histories-records/Orders.fs(125,35): error PROVE001: restricted (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+exit 1

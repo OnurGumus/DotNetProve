@@ -22,6 +22,9 @@ public sealed class Examples
     public static int UnsafeDivide(int n) => 50 / n;
     public static int BadCaller() => UnsafeDivide(0);
     public static int Identity(int n) => n;
+    public static bool CanApprove(bool reviewer, bool ownRequest) => reviewer && !ownRequest;
+    public static bool DenyAll(bool reviewer) => false;
+    public static bool Either(bool reviewer, bool admin) => reviewer || admin;
     public static int[] Allocate() => new int[3];
     static int saved;
     public static void Store(int n) => saved = n;

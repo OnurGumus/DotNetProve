@@ -1,5 +1,13 @@
-// Project the final proof results, after checking dependencies and expectations.
-// In particular, a successful [ProveFails] check is never itself a proof.
+// Discovery can succeed without checking a single annotated spec.
+sealed class DiscoveryReport(int[] widths)
+{
+    public int[] widths { get; } = widths;
+    public int examined { get; set; }
+    public List<object> methods { get; } = [];
+}
+
+// Project the final results after checking dependencies and expectations.
+// A successful [ProveFails] check is never itself a proof.
 static class JsonReport
 {
     static object? Source(MethodRef? method, int pc) =>

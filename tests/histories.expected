@@ -1,0 +1,39 @@
+ok   ShipmentRequiresPayment (nint 64): proved (all finite histories)
+ok   OnlyPaidCanShip (nint 64): proved (all finite histories)
+ok   CancelledStaysCancelled (nint 64): proved (all finite histories)
+FAIL UnpaidShipment (nint 64): state invariant fails at Orders::UnpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+tests/histories/Orders.cs(36,9): error PROVE001: UnpaidShipment (nint 64): state invariant fails at Orders::UnpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+FAIL CannotReopen (nint 64): transition rule fails at Orders::CannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+tests/histories/Orders.cs(40,9): error PROVE001: CannotReopen (nint 64): transition rule fails at Orders::CannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+FAIL AlreadyPaid (nint 64): state invariant fails at Orders::AlreadyPaid when history = [], state = Pending
+tests/histories/Orders.cs(43,46): error PROVE001: AlreadyPaid (nint 64): state invariant fails at Orders::AlreadyPaid when history = [], state = Pending
+FAIL NoPaymentAfterCancel (nint 64): state invariant fails at Orders::NoPaymentAfterCancel when history = [Cancel, Pay], state = Cancelled, Pay seen = true
+tests/histories/Orders.cs(48,9): error PROVE001: NoPaymentAfterCancel (nint 64): state invariant fails at Orders::NoPaymentAfterCancel when history = [Cancel, Pay], state = Cancelled, Pay seen = true
+FAIL BadSeed (nint 64): skipped: unknown [StateMachine] enum member 'Orders/Status.Missing'
+tests/histories/Orders.cs(51,42): error PROVE001: BadSeed (nint 64): skipped: unknown [StateMachine] enum member 'Orders/Status.Missing'
+FAIL BadTransition (nint 64): skipped: [StateMachine] needs a static 'Missing(State, Command)' returning State in the same type
+tests/histories/Orders.cs(54,48): error PROVE001: BadTransition (nint 64): skipped: [StateMachine] needs a static 'Missing(State, Command)' returning State in the same type
+FAIL BadCommand (nint 64): skipped: unknown [StateMachine] enum member 'Orders/Command.Missing'
+tests/histories/Orders.cs(57,56): error PROVE001: BadCommand (nint 64): skipped: unknown [StateMachine] enum member 'Orders/Command.Missing'
+FAIL BadSignature (nint 64): skipped: [StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command
+tests/histories/Orders.cs(60,58): error PROVE001: BadSignature (nint 64): skipped: [StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command
+FAIL HiddenFailure (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
+tests/histories/Orders.cs(65,9): error PROVE001: HiddenFailure (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
+FAIL SafeTransition (nint 64): throws at Orders::Throws IL_0015 when history = [Pay, Ship], state = Paid
+tests/histories/Orders.cs(70,9): error PROVE001: SafeTransition (nint 64): throws at Orders::Throws IL_0015 when history = [Pay, Ship], state = Paid
+FAIL Impure (nint 64): violates [StateMachine] purity: writes static field Orders::count at Orders::Writes IL_0004 when history = [Pay], state = Pending
+tests/histories/Orders.cs(78,33): error PROVE001: Impure (nint 64): violates [StateMachine] purity: writes static field Orders::count at Orders::Writes IL_0004 when history = [Pay], state = Pending
+ok   Restricted (nint 64): proved
+FAIL RestrictedDomain (nint 64): skipped: [StateMachine] needs a transition and spec without contract blocks
+tests/histories/Orders.cs(92,51): error PROVE001: RestrictedDomain (nint 64): skipped: [StateMachine] needs a transition and spec without contract blocks
+FAIL NamedStates (nint 64): state invariant fails at Hardware::NamedStates when history = [42], state = -7
+tests/histories/Orders.cs(104,45): error PROVE001: NamedStates (nint 64): state invariant fails at Hardware::NamedStates when history = [42], state = -7
+ok   DoneRequiresGo (nint 64): proved (all finite histories)
+FAIL NeverDone (nint 64): state invariant fails at Hardware::NeverDone when history = [Go], state = Done
+tests/histories/Orders.cs(110,43): error PROVE001: NeverDone (nint 64): state invariant fails at Hardware::NeverDone when history = [Go], state = Done
+ok   StaysInCycle (nint 64): proved (all finite histories)
+FAIL StopsEarly (nint 64): state invariant fails at LongCycle::StopsEarly when history = [Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance], state = 19
+tests/histories/Orders.cs(126,44): error PROVE001: StopsEarly (nint 64): state invariant fails at LongCycle::StopsEarly when history = [Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance, Advance], state = 19
+FAIL TooMany (nint 64): skipped: state machine exceeds 256 reachable states including history flags
+tests/histories/Orders.cs(131,41): error PROVE001: TooMany (nint 64): skipped: state machine exceeds 256 reachable states including history flags
+exit 1

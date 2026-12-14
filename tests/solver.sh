@@ -107,3 +107,79 @@ UNDECIDED=1 "${cmd[@]}" > "$work/unknown" || code=$?
 grep -q 'z3 says unknown' "$work/unknown"
 [ "$(grep -c '^retry$' "$LOG")" = 2 ]
 echo "ok   solver workers, interrupted output and isolated retries"
+
+# The universal checks pass, but the solver cannot find row witnesses.
+# An unknown answer is neither proof of reachability nor a dead row.
+cat > "$work/solver/rows" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -Fq '(get-value' "$1"; then exec "$REAL_Z3" "$@"; fi
+sed -n 's/^(echo "\(#[0-9]*\)")$/\1/p' "$1" | while read -r id; do
+    printf '%s\nunknown\n' "$id"
+done
+SH
+chmod +x "$work/solver/rows"
+code=0
+dotnet "$tool" "$work/decisions/Specs.dll" --only Approval --report msbuild \
+    --z3 "$work/solver/rows" > "$work/row-unknown" || code=$?
+[ "$code" = 1 ] && [ "$(grep -c 'error PROVE009:' "$work/row-unknown")" = 3 ] \
+    || { cat "$work/row-unknown"; exit 1; }
+echo "ok   unknown decision rule reachability"
+
+# A successful property check at the initial state alone cannot justify
+# a result about histories. Fail closed if the successor query stalls.
+cat > "$work/solver/history" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -Fq '(assert (not (or (and (= machineAfter' "$1"; then
+    printf '#0\nunknown\n'
+    exit 0
+fi
+exec "$REAL_Z3" "$@"
+SH
+chmod +x "$work/solver/history"
+code=0
+dotnet "$tool" "$work/histories/Specs.dll" --only UnpaidShipment --report msbuild \
+    --z3 "$work/solver/history" > "$work/history-unknown" || code=$?
+[ "$code" = 1 ] && grep -q 'skipped: z3 could not establish state machine reachability' "$work/history-unknown" \
+    || { cat "$work/history-unknown"; exit 1; }
+echo "ok   unknown state machine reachability"
+
+# Concrete representatives alone cannot establish the symbolic claim.
+cat > "$work/solver/identity" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -Fq '; symbolic identity coverage' "$1"; then
+    printf '#0\nunknown\n'
+    exit 0
+fi
+exec "$REAL_Z3" "$@"
+SH
+chmod +x "$work/solver/identity"
+code=0
+dotnet "$tool" "$work/histories-identities/Specs.dll" --only separation --report msbuild \
+    --z3 "$work/solver/identity" > "$work/identity-unknown" || code=$?
+[ "$code" = 1 ] && grep -q 'skipped: z3 could not establish symbolic identity coverage' "$work/identity-unknown" \
+    || { cat "$work/identity-unknown"; exit 1; }
+dotnet "$tool" "$work/histories-identities/Specs.dll" --only apply --suggest --suggest-budget 15000 \
+    --z3 "$work/solver/identity" > "$work/identity-discovery"
+grep -q 'Incomplete .*symbolic identity coverage' "$work/identity-discovery"
+if grep -Eq '  (Invariant|Witness|Workflow)  ' "$work/identity-discovery"; then exit 1; fi
+echo "ok   unknown symbolic identity coverage"
+
+# A partial workflow graph would make an outgoing edge appear impossible.
+cat > "$work/solver/partial" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -Fq '(assert (not (or (= machineAfter machineState) (and' "$1"; then
+    printf '#0\nunknown\n'
+    exit 0
+fi
+exec "$REAL_Z3" "$@"
+SH
+chmod +x "$work/solver/partial"
+dotnet "$tool" "$work/histories/Specs.dll" --only Apply --suggest --suggest-budget 5000 \
+    --z3 "$work/solver/partial" > "$work/partial-graph"
+grep -q 'Incomplete .*z3 could not establish state machine reachability' "$work/partial-graph"
+if grep -Eq '  (Invariant|Witness|Workflow)  ' "$work/partial-graph"; then exit 1; fi
+echo "ok   no workflow claims from a partial graph"

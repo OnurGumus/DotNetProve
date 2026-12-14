@@ -130,7 +130,9 @@ sealed partial class Proof
         return _staticInputs[(m, token)] = _s.Resize(raw, slot.StackWidth, slot.Signed);
     }
 
-    string PurityPromise => _deterministic ? "[Deterministic] purity"
+    string PurityPromise => _machine != null ? "[StateMachine] purity"
+        : _rules != null ? "[DecisionTable] purity"
+        : _deterministic ? "[Deterministic] purity"
         : _equivalentTo != null ? "[EquivalentTo] purity"
         : _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
 

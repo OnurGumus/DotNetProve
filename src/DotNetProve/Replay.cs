@@ -18,6 +18,7 @@ sealed partial class Proof
 
     string Replay(Options options, string problem, string model, bool underInvariant)
     {
+        if (_machine != null) return "skipped (state machine history)";
         if (underInvariant)
             return "skipped (loop state may be unreachable)";
         if (nativeWidth != IntPtr.Size * 8)

@@ -11,6 +11,23 @@ open System.Runtime.CompilerServices
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
+/// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type DecisionTableAttribute() = inherit Attribute()
+
+/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <remarks>
+/// Use an enum member, a fieldless F# union case, or the name of a pure
+/// zero-argument function returning an immutable F# record. Command cases may
+/// carry one bool, uint64, enum or fieldless union. Record fields and command
+/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// A third name tracks whether that command has occurred in the history.
+/// </remarks>
+[<AttributeUsage(AttributeTargets.Method)>]
+type StateMachineAttribute(transition: string, initial: string, observed: string | null) =
+    inherit Attribute()
+    new(transition, initial) = StateMachineAttribute(transition, initial, null)
+
 /// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type ProveFailsAttribute(reason: string | null) =
@@ -48,6 +65,10 @@ type NoEscapeAttribute() = inherit Attribute()
 /// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
+    /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rule(name: string, matches: bool) = ()
+
     /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
     /// <remarks>
     /// The prover takes this condition as true when checking the current method.

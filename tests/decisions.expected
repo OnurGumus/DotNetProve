@@ -1,0 +1,30 @@
+ok   Approval (nint 64): proved (decision table)
+FAIL Gap (nint 64): no decision rule matches at Decisions::Gap IL_0009 when reviewer = true, ownRequest = true
+tests/decisions/Specs.cs(19,9): error PROVE001: Gap (nint 64): no decision rule matches at Decisions::Gap IL_0009 when reviewer = true, ownRequest = true
+FAIL Conflict (nint 64): decision rules 'deny' and 'approve' overlap at Decisions::Conflict IL_0016 when reviewer = true, ownRequest = true
+tests/decisions/Specs.cs(27,9): error PROVE001: Conflict (nint 64): decision rules 'deny' and 'approve' overlap at Decisions::Conflict IL_0016 when reviewer = true, ownRequest = true
+FAIL ImpossibleRows (nint 64): unreachable decision rule 'suspended reviewer': no allowed input matches
+tests/decisions/Specs.cs(35,9): error PROVE008: ImpossibleRows (nint 64): unreachable decision rule 'suspended reviewer': no allowed input matches (IL_001f)
+tests/decisions/Specs.cs(36,9): error PROVE008: ImpossibleRows (nint 64): unreachable decision rule 'suspended applicant': no allowed input matches (IL_0033)
+FAIL Contradiction (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/decisions/Specs.cs(43,9): error PROVE004: Contradiction (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_000a)
+ok   Aliases (nint 64): proved (decision table)
+ok   Guarded (nint 64): proved (decision table)
+FAIL EarlyReturn (nint 64): no decision rule matches at Decisions::EarlyReturn IL_000a when flag = false
+tests/decisions/Specs.cs(66,9): error PROVE001: EarlyReturn (nint 64): no decision rule matches at Decisions::EarlyReturn IL_000a when flag = false
+FAIL LateAssumption (nint 64): an Assume restricts the inputs to [DecisionTable] at Decisions::LateAssumption IL_000c when flag = false
+tests/decisions/Specs.cs(73,9): error PROVE001: LateAssumption (nint 64): an Assume restricts the inputs to [DecisionTable] at Decisions::LateAssumption IL_000c when flag = false
+FAIL DuplicateNames (nint 64): skipped: duplicate decision rule name 'row'
+tests/decisions/Specs.cs(79,9): error PROVE001: DuplicateNames (nint 64): skipped: duplicate decision rule name 'row'
+FAIL Empty (nint 64): skipped: [DecisionTable] needs at least one Prove.Rule
+tests/decisions/Specs.cs(84,27): error PROVE001: Empty (nint 64): skipped: [DecisionTable] needs at least one Prove.Rule
+FAIL Dynamic (nint 64): skipped: Prove.Rule needs a constant, nonempty name on one line
+tests/decisions/Specs.cs(87,41): error PROVE001: Dynamic (nint 64): skipped: Prove.Rule needs a constant, nonempty name on one line
+FAIL Repeated (nint 64): skipped: Prove.Rule inside a loop
+tests/decisions/Specs.cs(92,14): error PROVE001: Repeated (nint 64): skipped: Prove.Rule inside a loop
+FAIL Mutation (nint 64): violates [DecisionTable] purity: writes to pre-existing memory at Decisions::Mutation IL_0013 when flags = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+tests/decisions/Specs.cs(99,9): error PROVE001: Mutation (nint 64): violates [DecisionTable] purity: writes to pre-existing memory at Decisions::Mutation IL_0013 when flags = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   Weak (nint 64): proved
+FAIL AbstractWitness (nint 64): skipped: decision table reachability needs inline code without contract or loop summaries
+tests/decisions/Specs.cs(112,9): error PROVE001: AbstractWitness (nint 64): skipped: decision table reachability needs inline code without contract or loop summaries
+exit 1

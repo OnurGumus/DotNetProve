@@ -64,6 +64,14 @@ static class Specs
         Prove.Assume(n >= 0);
         return Pricing.Discount(n) >= 0;
     }
+    [DecisionTable]
+    static void Review(bool own)
+    {
+        Prove.Rule("deny", own);
+        Prove.Rule("approve", !own);
+    }
+    [StateMachine("Apply", "Pending")]
+    static bool Order(System.DayOfWeek state) => state != System.DayOfWeek.Sunday;
     [NoAlloc, ProveFails("returns false")]
     static bool Negative() => false;
 }
@@ -100,7 +108,7 @@ test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
 for rev in $(git rev-list main..review); do
-    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|NoEscape|NoOverflow|EquivalentTo|Deterministic|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
+    if git grep -E '(Prove\.|ProveAttribute|StateMachine|DecisionTable|NoAlloc|NoEscape|NoOverflow|EquivalentTo|Deterministic|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
 done
 export_branch --branch single --squash --message "Ship pricing" --no-verify
 test "$(git rev-parse single^{tree})" = "$(git rev-parse review^{tree})"
@@ -185,6 +193,14 @@ let next (n: int) =
 let check (n: int) =
     Prove.Assume(n < 100)
     next n > n
+
+[<DecisionTable>]
+let review own =
+    Prove.Rule("deny", own)
+    Prove.Rule("approve", not own)
+
+[<StateMachine("Apply", "Pending")>]
+let order (state: System.DayOfWeek) = state <> System.DayOfWeek.Sunday
 FS
 record "Add increment"
 export_branch --branch clean

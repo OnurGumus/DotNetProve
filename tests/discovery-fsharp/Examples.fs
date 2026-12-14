@@ -6,6 +6,9 @@ let divide (n: int) = 100 / n
 let at (items: int[]) (index: int) = items[index]
 let length (value: string) = value.Length
 let identity (n: int) = n
+let canApprove reviewer ownRequest = reviewer && not ownRequest
+let denyAll (reviewer: bool) = false
+let either reviewer admin = reviewer || admin
 
 let keep (arena: Arena) (reader: DbDataReader) =
     use row = arena.OpenObjectScope()

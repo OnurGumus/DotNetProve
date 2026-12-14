@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,12 +44,16 @@ def exercise(server, root, scratch):
     assert "tools" in info["capabilities"]
     send("notifications/initialized", {})
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
-    assert {"prove_project", "prove_temporary"} <= tools.keys()
+    assert {"prove_project", "prove_temporary", "discover_rules"} <= tools.keys()
+    assert all("widths" in tools[t]["inputSchema"]["properties"]
+               for t in ("prove_project", "prove_temporary", "discover_rules"))
+    assert "method" in tools["discover_rules"]["inputSchema"]["required"]
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
     assert "server root" in call("prove_project", fail=True, project="../outside.csproj")
     if os.name != "nt":
         assert "symbolic links" in call("prove_project", fail=True, project="link.csproj")
     assert "language" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="x", language="unknown")
+    assert "widths" in call("prove_project", fail=True, project="TemporaryChecks.csproj", widths=[24])
     assert "Build failed" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="bad code!")
 
     # The target's default C# version predates the bundled annotation syntax.
@@ -57,6 +62,11 @@ static class Checks {
     [Prove] static bool Larger(int n) => Counter.Next(n) > n;
     [Prove] static bool Matches(int n) => Counter.Next(n) == unchecked(n + 1);
     [Prove] static bool Empty() { Prove.Assume(false); return false; }
+    [DecisionTable] static bool Complete(bool flag) {
+        Prove.Rule("on", flag);
+        Prove.Rule("off", !flag);
+        return true;
+    }
 }""")
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["Matches"]["status"] == "proved", report
@@ -64,16 +74,23 @@ static class Checks {
     assert bad["status"] == "refuted" and bad["source"]["line"] == 3, bad
     assert "2147483647" in bad["problems"][0]["counterexample"][0], bad
     assert checks["Empty"]["status"] == "error" and checks["Empty"]["diagnostics"][0]["code"] == "PROVE004", report
+    assert checks["Complete"]["status"] == "proved" and "decision table" in checks["Complete"]["message"], report
 
     report = call("prove_temporary", project="Counter.fsproj", spec="""module Checks
 [<Prove>]
 let matches (n: int) = Counter.next n = n + 1
 [<Prove>]
 let larger (n: int) = Counter.next n > n
+type Phase = Pending | Done
+type Command = Finish | Wait
+let apply phase command = if command = Finish then Done else phase
+[<StateMachine(nameof apply, nameof Phase.Pending, nameof Command.Finish)>]
+let required (phase: Phase) seen = phase <> Done || seen
 """)
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["matches"]["status"] == "proved", report
     assert checks["larger"]["status"] == "refuted" and "2147483647" in checks["larger"]["message"], report
+    assert checks["required"]["status"] == "proved" and "all finite histories" in checks["required"]["message"], report
     report = call("prove_project", project="TemporaryChecks.csproj", method="Expected")
     check, = report["checks"]
     assert report["expectationsMet"] and check["expectedFailure"] and check["status"] == "refuted", report
@@ -89,6 +106,34 @@ static class Specs {
     check, = report["checks"]
     assert check["status"] == "proved" and check["method"] == "PackageCall", report
 
+    def verify(project, method, status, text):
+        report = call("prove_project", project=project, method=method, widths=[32, 64])
+        assert report["expectationsMet"] == (status == "proved"), report
+        assert [(c["method"], c["width"], c["status"]) for c in report["checks"]] == [
+            (method, width, status) for width in (32, 64)], report
+        for c in report["checks"]:
+            assert text in c["message"], c
+            if status == "refuted":
+                assert c["problems"][0]["counterexample"], c
+
+    decisions = "cases/tests/decisions/Specs.csproj"
+    expenses = "cases/tests/histories-identities/Specs.fsproj"
+    verify(decisions, "Approval", "proved", "decision table")
+    verify(decisions, "Conflict", "refuted", "overlap")
+    verify(decisions, "Empty", "skipped", "needs at least one Prove.Rule")
+    verify(expenses, "separation", "proved", "all finite histories")
+    verify(expenses, "selfApproval", "refuted", "[Submit(UserA), Reject(UserB), Reopen(UserC), Approve(UserA)]")
+    report = call("discover_rules", project=expenses, method="apply", initial="initial", widths=[32, 64])
+    assert not report["checks"] and report["discovery"]["widths"] == [32, 64], report
+    entry, = report["discovery"]["methods"]
+    assert entry["name"] == "apply" and report["discovery"]["examined"] == 1
+    assert any(a["level"] == "Invariant" and a["text"] == "When Status = Approved, Requester <> Approver."
+               and "StateMachine" in a["spec"] for a in entry["advice"]), report
+    report = call("discover_rules", project=expenses, method="apply", initial="missing")
+    entry, = report["discovery"]["methods"]
+    assert any(a["level"] == "Incomplete" for a in entry["advice"]), report
+    assert all(a["level"] != "Invariant" for a in entry["advice"]), report
+
 
 with tempfile.TemporaryDirectory() as tmp:
     scratch = Path(tmp)
@@ -98,7 +143,13 @@ with tempfile.TemporaryDirectory() as tmp:
     <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
     <ItemGroup>{}</ItemGroup></Project>"""
     library = project.replace("net10.0", "netstandard2.1")
-    (root / "TemporaryChecks.csproj").write_text(library.format('<Compile Remove="consumer/**/*.cs" />'))
+    (root / "TemporaryChecks.csproj").write_text(library.format('<Compile Remove="consumer/**/*.cs;cases/**/*.cs" />'))
+    repo = Path(__file__).resolve().parents[1]
+    for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
+                 "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs"):
+        target = root / "cases" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(repo / path, target)
     if os.name != "nt":
         (root / "link.csproj").symlink_to(root / "TemporaryChecks.csproj")
     (root / "Counter.cs").write_text("""
@@ -144,4 +195,4 @@ public static class Checks {
             server.stdin.close()
             server.wait(timeout=15)
         assert server.returncode == 0
-print("ok   MCP temporary C# and F# proofs, project checks and cleanup")
+print("ok   MCP temporary and project proofs, decision tables, workflow histories, discovery and cleanup")

@@ -18,6 +18,8 @@
 //   --only <name>      one spec (and the contracts it relies on)
 //   --suggest          discover contracts and attributes without changing source
 //   --suggest-null-checks  include standalone null checks in discovery
+//   --suggest-initial <state>  start workflow discovery from this state name
+//   --suggest-specs    print copy-only state machine specs
 //   --suggest-budget <ms>  per-method discovery budget (default 1000)
 //   --infer            suggest verified Requires and Ensures for supported methods
 //   --fsharp-purity    check eligible F# functions for side effects
@@ -38,11 +40,11 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, bool Json = false);
+sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, string? SuggestInitial = null, bool SuggestSpecs = false, bool Json = false);
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -71,7 +73,8 @@ static class Cli
         string? specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
         int? budget = null;
-        bool suggestNullChecks = false;
+        bool suggestNullChecks = false, suggestSpecs = false;
+        string? initial = null;
         bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
@@ -83,6 +86,11 @@ static class Cli
             {
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
+                case "--suggest-initial":
+                    initial = Next();
+                    if (string.IsNullOrWhiteSpace(initial) || initial.StartsWith('-')) return Fail("--suggest-initial needs a state name");
+                    break;
+                case "--suggest-specs": suggestSpecs = true; break;
                 case "--suggest-budget":
                     if (!int.TryParse(Next(), out int ms) || ms <= 0) return Fail("--suggest-budget needs positive milliseconds");
                     budget = ms;
@@ -126,6 +134,8 @@ static class Cli
             return Fail(e.Message);
         }
         if (suggestNullChecks && !suggest) return Fail("--suggest-null-checks requires --suggest");
+        if (initial != null && !suggest) return Fail("--suggest-initial requires --suggest");
+        if (suggestSpecs && !suggest) return Fail("--suggest-specs requires --suggest");
         if (budget != null && !suggest) return Fail("--suggest-budget requires --suggest");
         if (specs is null)
             return Fail(Usage);
@@ -162,7 +172,8 @@ static class Cli
             foreach (string f in list)
                 Console.Error.WriteLine("reading " + f);
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks };
+        return options is null ? null : options with { SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+            SuggestInitial = initial, SuggestSpecs = suggestSpecs };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
@@ -173,7 +184,6 @@ static class Cli
 
     static Options? Make(string? z3, List<string> assemblies, string? only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false, bool infer = false, bool suggest = false)
     {
-        if (suggest && s_report == "json") return Fail("--suggest cannot be combined with --report json");
         if (suggest && (infer || replay)) return Fail("--suggest cannot be combined with --infer or --replay");
         if (z3 is null)
             return Fail((s_report == "msbuild" ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"

@@ -96,12 +96,12 @@ static class CSharpSource
                 case MethodDeclarationSyntax method:
                     Add(method, "member");
                     var attrs = method.AttributeLists.SelectMany(l => l.Attributes).Select(AttributeName).ToList();
-                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "ContractInvariantMethod"))
+                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ContractInvariantMethod"))
                     {
                         string risk = "";
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
-                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "ContractInvariantMethod"
+                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ContractInvariantMethod"
                             or "NoAlloc" or "NoEscape" or "NoOverflow" or "EquivalentTo" or "Deterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
@@ -117,13 +117,15 @@ static class CSharpSource
                                 risk = "invariant method may have side effects";
                         }
                         else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) ||
-                                 method.ReturnType.ToString() is not ("bool" or "Boolean" or "System.Boolean"))
+                                 method.ReturnType.ToString() is not ("bool" or "Boolean" or "System.Boolean") &&
+                                 !(attrs.Contains("DecisionTable") && method.ReturnType.ToString() == "void" &&
+                                   method.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(c => Call(c) == "Prove.Rule")))
                             risk = "expected a static Boolean proof method";
                         Add(method, "spec", risk);
                     }
                     break;
                 case AttributeListSyntax list when list.Parent is not MethodDeclarationSyntax &&
-                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "ContractInvariantMethod"):
+                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ContractInvariantMethod"):
                     Add(list, "unsupported", "proof attribute outside a method");
                     break;
                 case AttributeListSyntax list when list.Attributes.Any(IsMark):
@@ -135,7 +137,7 @@ static class CSharpSource
                     string name = full.StartsWith(prefix, StringComparison.Ordinal) ? full[prefix.Length..] : full;
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
-                        or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
+                        or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
                         or "Prove.Modifies" or "Prove.EnsuresPermutation")) break;
                     var statement = call.Parent as ExpressionStatementSyntax;
                     string reason = statement?.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax

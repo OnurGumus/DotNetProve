@@ -249,7 +249,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            proof.Explain = trial == Trial.None && editor && !mustFail && m == specs;
+            proof.Explain = trial == Trial.None && (editor || options.Json) && !mustFail && m == specs;
             proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial);
             result = proof.Check(options);
             if (result == "proved") proof.CheckCoverage(coverage);
@@ -299,9 +299,10 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList());
 }
+var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 int discovered = options.Suggest
     ? probe.Discover(specs, options with { Widths = widths }, editor, zeroDotnetDir,
-        (h, w, s, trial) => ProveMethod(specs, h, w, s, trial: trial)) : 0;
+        (h, w, s, trial) => ProveMethod(specs, h, w, s, trial: trial), discovery) : 0;
 // Include methods that must preserve an invariant even without an
 // explicit contract. If discovery fails, report the method as skipped.
 bool HasContract(MethodDefinitionHandle h)
@@ -336,6 +337,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
+        && !specs.HasAttribute(h, "DecisionTableAttribute") && !specs.HasAttribute(h, "StateMachineAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute")
         && !boundaries.Contains(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
@@ -438,6 +440,10 @@ for (int di = 0; di < done.Count; di++)
             && (d.Reason is null || d.Result.Split("\n       ").All(p => d.Reason.Split('|').Any(p.Contains)))
         : d.Result.StartsWith("proved");
     string result = d.Result;
+    if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DecisionTableAttribute"))
+        result += " (decision table)";
+    if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "StateMachineAttribute"))
+        result += " (all finite histories)";
     if (result.StartsWith("proved") && d.Ref.M.Attribute(d.Ref.H, "EquivalentToAttribute", out string? reference))
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
@@ -523,20 +529,22 @@ for (int di = 0; di < done.Count; di++)
         }
     }
 }
-if (options.Json)
-{
-    bool met = ran != 0 && failures == 0;
-    string? error = ran != 0 ? null : only is { Length: > 0 } ? "No spec named " + only
-        : "No checks found (is CONTRACTS_FULL defined?)";
-    Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = met, error, checks = jsonChecks }));
-    return met ? 0 : 1;
-}
 // A misspelled or renamed spec must not pass by checking nothing, nor a
 // build whose contracts compiled away (no CONTRACTS_FULL).
-if (ran == 0 && options.Suggest && (discovered > 0 || string.IsNullOrEmpty(only))) return 0;
+bool matched = ran != 0 || options.Suggest && (discovered > 0 || string.IsNullOrEmpty(only));
+if (jsonChecks != null)
+{
+    bool expectationsMet = matched && failures == 0;
+    string? error = matched ? null : only is { Length: > 0 }
+        ? (options.Suggest ? "No method named " : "No spec named ") + only
+        : "No checks found (is CONTRACTS_FULL defined?)";
+    Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet, error, checks = jsonChecks, discovery }));
+    return expectationsMet ? 0 : 1;
+}
+if (ran == 0 && matched) return 0;
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [Pure], [NoEscape], [NoAlloc], [NoOverflow], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -836,11 +844,15 @@ sealed partial class Module
         return true;
     }
 
-    public enum FSharpKind { SumType = 1, RecordType = 2 }
+    public enum FSharpKind { SumType = 1, RecordType = 2, UnionCase = 8 }
 
     public bool HasFSharpKind(TypeDefinition td, FSharpKind kind)
+        => FSharpMapping(td.GetCustomAttributes(), kind, out _);
+
+    public bool FSharpMapping(CustomAttributeHandleCollection attributes, FSharpKind kind, out int? sequence)
     {
-        foreach (var ca in td.GetCustomAttributes())
+        sequence = null;
+        foreach (var ca in attributes)
         {
             var a = R.GetCustomAttribute(ca);
             // The attribute constructor may be local when reading FSharp.Core itself.
@@ -867,7 +879,11 @@ sealed partial class Module
             blob.ReadUInt16();  // prolog
             // SourceConstructFlags stores the kind in the low five bits.
             if (blob.RemainingBytes >= 4 && (blob.ReadInt32() & 31) == (int)kind)
+            {
+                if (sig.ParameterTypes is [_, "Int32"] && blob.RemainingBytes >= 6)
+                    sequence = blob.ReadInt32();
                 return true;
+            }
         }
         return false;
     }
@@ -881,6 +897,16 @@ sealed partial class Module
     public bool Attribute(MethodDefinitionHandle h, string attributeName, out string? text)
     {
         text = null;
+        if (FindAttribute(h, attributeName) is not { } a) return false;
+        // Blob: prolog 0x0001, then a SerString (0xFF for null).
+        var blob = R.GetBlobReader(a.Value);
+        if (blob.Length > 2 && blob.ReadUInt16() == 1 && blob.RemainingBytes > 0)
+            text = blob.ReadSerializedString();
+        return true;
+    }
+
+    public CustomAttribute? FindAttribute(MethodDefinitionHandle h, string attributeName)
+    {
         foreach (var ca in R.GetMethodDefinition(h).GetCustomAttributes())
         {
             var a = R.GetCustomAttribute(ca);
@@ -889,15 +915,9 @@ sealed partial class Module
                 : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
             string n = TypeName(type);
             if (n == attributeName || n.EndsWith("." + attributeName, StringComparison.Ordinal) || n.EndsWith("/" + attributeName, StringComparison.Ordinal))
-            {
-                // Blob: prolog 0x0001, then a SerString (0xFF for null).
-                var blob = R.GetBlobReader(a.Value);
-                if (blob.Length > 2 && blob.ReadUInt16() == 1 && blob.RemainingBytes > 0)
-                    text = blob.ReadSerializedString();
-                return true;
-            }
+                return a;
         }
-        return false;
+        return null;
     }
 }
 
@@ -1884,6 +1904,13 @@ sealed partial class Proof
         if (Explain && Primitive(sig.ReturnType) is "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr" or "Boolean")
             _returnType = SlotOf(sig.ReturnType);
         if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body: " + self.Key);
+        if (m.FindAttribute(h, "StateMachineAttribute") is { } machine)
+        {
+            PrepareMachine(machine, sig);
+            return;
+        }
+        if (m.HasAttribute(h, "DecisionTableAttribute"))
+            StartDecisionTable(self, sig);
         // A static constructor proved as a spec: its type's statics are
         // what it sets, not modelled before it runs.
         if (m.R.GetString(md.Name) == ".cctor")
@@ -1918,7 +1945,7 @@ sealed partial class Proof
         {
             CheckObjectScopes(self, md);
             // Never discharge a separate obligation with the lifetime analysis.
-            if (!infer && !m.HasAttribute(h, "EquivalentToAttribute") && !m.HasAttribute(h, "DeterministicAttribute")
+            if (_rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute") && !m.HasAttribute(h, "DeterministicAttribute")
                 && !m.HasAttribute(h, "NoOverflowAttribute") && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
                 && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
                 && !m.HasAttribute(h, "ProveAttribute") && !m.HasAttribute(h, "ProveFailsAttribute"))
@@ -1928,7 +1955,7 @@ sealed partial class Proof
             _equivalentTo = ResolveReference(self, reference, sig);
         _deterministic = m.HasAttribute(h, "DeterministicAttribute");
         if (_deterministic) CheckComparisonSignature(self, sig, "Deterministic");
-        bool marked = m.HasAttribute(h, "ProveAttribute") ||
+        bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool returnsBool = sig.ReturnType == "Boolean" && marked;
@@ -2285,7 +2312,7 @@ sealed partial class Proof
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
-        if (_deterministic || _equivalentTo != null || trial == Trial.Pure || m.RequiresPurity(h))
+        if (_deterministic || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
         {
             int receiverRegion = IsCtor(self) ? args[0].Ref?.Mem ?? throw new Unsupported("a constructor with an unknown receiver") : -1;
             _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
@@ -2307,6 +2334,7 @@ sealed partial class Proof
         var rets = Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
+        if (_rules != null) CheckDecisionTable(rets);
         if (_inference != null) _inference.Returns = rets;
         if (_equivalentTo != null)
             CheckEquivalent(args, mem, entry, rets, sig.ReturnType);
@@ -2458,6 +2486,9 @@ sealed partial class Proof
         {
             if (st.Path.K == false)
                 return;
+            if (root && _rules != null && visits.Count != 0 && st.Pc <= sourcePc &&
+                _rules.Keys.Any(site => st.Pc <= site && site <= sourcePc))
+                throw new Unsupported("Prove.Rule inside a loop");
             if (sourcePc < f.PreconditionsEnd && st.Pc >= f.PreconditionsEnd)
                 Admit(f, st.Path);
             if (!pending.TryGetValue(st.Pc, out var list))
@@ -6858,15 +6889,16 @@ sealed partial class Proof
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
         if (_indices.Count > 0)
             throw new Unsupported("an assumption inside a quantified predicate");
         if (_inference != null && f.Pass is not { After: true } && (!f.Root || st.Pc >= f.PreconditionsEnd || st.Stack.Count != 0))
             _inference = null; // A body assumption must not hide an input.
         // Only the annotated method's entry assumptions define the comparison domain.
-        if ((_equivalentTo != null || _deterministic) && !_secondCall
+        if ((_equivalentTo != null || _deterministic || _rules != null) && !_secondCall
             && !(f.Root && st.Pc < f.PreconditionsEnd && st.Stack.Count == 0)
             && f.Pass is not { After: true } and not { CallSite: not null })
-            Oblige(st, c, "an Assume restricts the inputs to " + (_deterministic ? "[Deterministic]" : "[EquivalentTo]"), f.Method, st.Pc);
+            Oblige(st, c, "an Assume restricts the inputs to " + (_rules != null ? "[DecisionTable]" : _deterministic ? "[Deterministic]" : "[EquivalentTo]"), f.Method, st.Pc);
         if (st.Path.K != false && c.K != true && _constructing > 0)
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
@@ -8047,6 +8079,8 @@ sealed partial class Proof
         if (world.Enums.TryGetValue(type, out string? underlying))
             return ScalarSlot(Primitive(underlying)) with { Type = type };
         // object: a reference to an object of any type.
+        if (type == "System.Collections.IEqualityComparer" && _machine != null)
+            return new Slot(0, 0, false, 'r') { Type = type };
         if (p == "Object")
             return new Slot(0, 0, false, 'r') { Type = "System.Object" };
         if (p == "Boolean")
@@ -9290,6 +9324,12 @@ sealed partial class Proof
             {
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
+                if (_machine != null && callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
+                    && callee.ReferencedAssembly == "FSharp.Core" && UnusedMachineComparer(m, r))
+                {
+                    Push(NullLiteral);
+                    Next(); return;
+                }
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 if (code == ILOpCode.Callvirt && callee.Key == "System.Object::GetType()System.Type" && callee.HasThis
@@ -10012,6 +10052,12 @@ sealed partial class Proof
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))
             return ContractMember(Short(key)[ContractType.Length..], ArgCount(key), st, f, pc);
+        if (key == RuleMarker)
+        {
+            Cond matches = _s.NonZero(Pop());
+            RecordRule(f, pc, st.Path, TextOf(Pop()), matches);
+            return true;
+        }
         if (key == "Prove::Assume(Boolean)Void")
         {
             AssumeIn(st, _s.NonZero(Pop()), f, "");
@@ -10649,12 +10695,17 @@ sealed partial class Proof
     public string Check(Options options)
     {
         ConstrainTableCounts();
+        return _machine == null ? CheckObligations(options) : CheckMachine(_machine, options);
+    }
+
+    string CheckObligations(Options options)
+    {
         if (_obligations.Count == 0)
             return "proved";
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
         // Span arguments: their length and first bytes.
-        string inputs = string.Join(" ", _inputs.Select(i => i.Name)
+        string inputs = _machine != null ? _machine.ModelInputs : string.Join(" ", _inputs.Select(i => i.Name)
             .Concat(_loopValues.Select(i => i.Name))
             .Concat(_loopValues.Select(i => i.Path).Concat(_loopMemory.Select(i => i.Path))
                 .Where(path => path.K is null).Select(path => path.Smt).Distinct())
@@ -10998,6 +11049,7 @@ sealed partial class Proof
     List<string> Describe(string model, int obligation, out bool underInvariant)
     {
         underInvariant = false;
+        if (_machine != null) return [MachineWitness(_machine, model, obligation)];
         _mentioned.Clear();
         _stringNumbers.Clear();
         _stringInputIds.Clear();

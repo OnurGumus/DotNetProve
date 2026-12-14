@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -47,7 +47,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [[ "$name" = zero || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
-        diagnostics|vacuity|vacuity-fsharp|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
+        diagnostics|vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = replay ] && options+=(--replay)
@@ -396,9 +396,6 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         done
         echo "ok   --only F# startup order"
     fi
-    if [ "$name" = diagnostics ]; then
-        bash "$root/tests/solver.sh" "$work"
-    fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi
@@ -407,6 +404,9 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"
     bash "$root/tests/discovery-budget.sh" "$work"
+    python3 "$root/tests/workflow-discovery.py" "$work"
+    python3 "$root/tests/identity-histories.py" "$work"
+    bash "$root/tests/solver.sh" "$work"
     python3 "$root/tests/mcp.py" "$work/tool/DotNetProve.dll"
     bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"
 fi

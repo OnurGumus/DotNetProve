@@ -1,0 +1,11 @@
+ok   approval (nint 64): proved (decision table)
+FAIL adminBypass (nint 64): returns false at Decisions::adminBypass when ownRequest = true, role = Admin
+tests/decisions-fsharp/Specs.fs(20,20): error PROVE001: adminBypass (nint 64): returns false at Decisions::adminBypass when ownRequest = true, role = Admin
+FAIL gap (nint 64): no decision rule matches at Decisions::gap IL_000a when reviewer = true, ownRequest = true
+tests/decisions-fsharp/Specs.fs(28,5): error PROVE001: gap (nint 64): no decision rule matches at Decisions::gap IL_000a when reviewer = true, ownRequest = true
+FAIL conflict (nint 64): decision rules 'deny' and 'approve' overlap at Decisions::conflict IL_001e when reviewer = true, ownRequest = true
+tests/decisions-fsharp/Specs.fs(34,5): error PROVE001: conflict (nint 64): decision rules 'deny' and 'approve' overlap at Decisions::conflict IL_001e when reviewer = true, ownRequest = true
+FAIL unreachable (nint 64): unreachable decision rule 'deny': no allowed input matches
+tests/decisions-fsharp/Specs.fs(40,5): error PROVE008: unreachable (nint 64): unreachable decision rule 'deny': no allowed input matches (IL_001d)
+ok   identities (nint 64): proved (decision table)
+exit 1
