@@ -216,7 +216,9 @@ let asyncAtomic () =
   `await Task.Yield()`. It models `Task.CompletedTask` and supported
   `Task.FromResult` calls as already complete. A C# child task can be
   awaited directly when the checker recognizes the compiler's await
-  pattern. See `AsyncNested`, `AsyncTwice` and `AsyncCompleted`.
+  pattern. The suspension and `GetResult` must use the tested awaiter.
+  Manually probing a child's `IsCompleted` and then awaiting a different
+  task is unsupported. Compare `AsyncNestedResult` and `AsyncProbeThenYield`.
 - A lock can protect an update after a yield. Holding a monitor across
   suspension, starting overlapping child tasks, timers, external I/O,
   cancellation, custom awaiters, `async void` and arbitrary task schedulers

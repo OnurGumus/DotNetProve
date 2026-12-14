@@ -212,15 +212,52 @@ sealed partial class Proof
         var code = worker.Code.Instructions;
         var save = code[get.End];
         if (!save.StoresLocal) return false;
+        bool AwaiterAddress(Instruction x) =>
+            x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && x.Local == save.Local;
         var addr = code[save.End];
-        if (addr.Code is not (ILOpCode.Ldloca or ILOpCode.Ldloca_s) || addr.Local != save.Local) return false;
+        if (!AwaiterAddress(addr)) return false;
         var test = code[addr.End];
         if (test.Call == null || Short(test.Call) is not (TaskAwaiter + "::get_IsCompleted" or TaskAwaiter + "`1::get_IsCompleted"))
             return false;
         var branch = code[test.End];
         if (branch.Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s)) return false;
-        return code.Values.Any(i => i.Pc > branch.Pc && i.Pc < branch.Target && i.Call != null &&
-            BuilderCall(world.Resolve(worker.Code.Frame.Method.M, MetadataTokens.EntityHandle(i.Operand)), "AwaitUnsafeOnCompleted"));
+
+        // Both arms must use the local just tested. Debug builds can load
+        // the machine first to store a generic GetResult in a hoisted field.
+        var result = code[branch.Target];
+        if (result.Argument == 0) result = code[result.End];
+        if (!AwaiterAddress(result) || code[result.End].Call is not { } read ||
+            Short(read) is not (TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult"))
+            return false;
+
+        // A manual IsCompleted probe can branch over an unrelated await.
+        // Match the compiler's spill and builder call, with no intervening
+        // calls, branches or replacement of the awaiter.
+        var m = worker.Code.Frame.Method.M;
+        bool spilled = false;
+        for (int pc = branch.End; pc < branch.Target;)
+        {
+            var x = code[pc];
+            pc = x.End;
+            if (AwaiterAddress(x))
+            {
+                var machine = code[pc];
+                if (!spilled || machine.Argument != 0 && machine.Code is not (ILOpCode.Ldloca or ILOpCode.Ldloca_s))
+                    return false;
+                var suspend = code[machine.End];
+                return suspend.Pc < branch.Target && suspend.Call != null &&
+                    BuilderCall(world.Resolve(m, MetadataTokens.EntityHandle(suspend.Operand)), "AwaitUnsafeOnCompleted");
+            }
+            if (x.LoadsLocal && x.Local == save.Local)
+                spilled = code[pc].Code == ILOpCode.Stfld;
+            else if (x.StoresLocal && x.Local != save.Local || x.Argument == 0 ||
+                     x.Code is ILOpCode.Dup or ILOpCode.Nop or >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4)
+                continue;
+            else if (x.Code is not (ILOpCode.Stfld or ILOpCode.Ldflda) ||
+                     FieldOwner(FieldName(m, x.Operand)) != worker.Code.Async!.Type)
+                return false;
+        }
+        return false;
     }
 
     static bool AsyncCall(Callee call, ref Activation worker, State st)

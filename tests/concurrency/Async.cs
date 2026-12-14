@@ -84,6 +84,18 @@ sealed class AsyncCounter
         return Increment().GetAwaiter().IsCompleted;
     }
 
+    public async Task<bool> ProbeThenYield()
+    {
+        if (!Increment().GetAwaiter().IsCompleted)
+        {
+            await Task.Yield();
+            return false;
+        }
+        return true;
+    }
+
+    public async Task<int> NestedResult() => await Atomic();
+
     public async Task StartedEarly()
     {
         var pending = Increment();
@@ -233,6 +245,22 @@ static class AsyncChecks
         var c = new AsyncCounter();
         var (a, b) = Prove.ConcurrentAsync(c.InspectPending, c.InspectPending);
         return a && b;
+    }
+
+    [ConcurrentProve]
+    static bool AsyncProbeThenYield()
+    {
+        var c = new AsyncCounter();
+        var (a, b) = Prove.ConcurrentAsync(c.ProbeThenYield, c.ProbeThenYield);
+        return a && b;
+    }
+
+    [ConcurrentProve]
+    static bool AsyncNestedResult()
+    {
+        var c = new AsyncCounter();
+        var (a, b) = Prove.ConcurrentAsync(c.NestedResult, c.NestedResult);
+        return c.Count == 2 && a != b;
     }
 
     [ConcurrentProve]
