@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <!-- Compile the same sources against the model. The real package has a
+       different assembly identity and is used only by App and Specs. -->
+  <ItemGroup>
+    <Compile Include="../App/Orders.cs" />
+    <Compile Include="../Specs/Checks.cs" />
+    <Compile Include="../../../annotations/Prove.cs" />
+  </ItemGroup>
+</Project>
