@@ -55,6 +55,21 @@ compares the results on 32-bit and 64-bit targets without running allocations.
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
 mutation checks and issues found during the trials.
 
+## Maintaining the agent skill
+
+When changing a user-facing feature, check how it affects the
+[shared skill](skills/dotnet-prove/SKILL.md) for Claude Code and Codex.
+
+- Would an agent recognize a new kind of request? Update the skill description
+  if a new check adds a reason to invoke it.
+- Would the agent choose a different annotation, command or interpretation
+  of the result? Update the relevant step and link to the detailed guide in
+  `docs/`. Internal refactors usually need no skill edit.
+- If an example changes, build it with the matching file from `annotations/`
+  and run the local prover. Check both the good implementation and the
+  faulty variant described in the example. Confirm the failure is a real
+  counterexample to the intended property.
+
 ## Releasing
 
 Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<version>`. The release

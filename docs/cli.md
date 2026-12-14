@@ -19,6 +19,9 @@ Its platform-specific VSIX includes the prover and Z3 and enables `CONTRACTS_FUL
 
 ## Install as a .NET tool
 
+Install the published CLI with `dotnet tool install -g DotNetProve`.
+After installation, run `dotnet prove path/to/bin/Release/net10.0/MySpecs.dll`.
+
 To build the packages locally, you'll need Bash, Python 3 with pip, curl and unzip.
 
 ```sh
@@ -26,9 +29,6 @@ scripts/fetch-z3.sh                     # z3 for every platform, into z3/<rid>/
 dotnet pack src/DotNetProve -c Release -o packages
 dotnet tool install -g --add-source packages DotNetProve
 ```
-
-Once the first release is on NuGet, you can install it with `dotnet tool install -g DotNetProve`.
-After installation, run `dotnet prove path/to/bin/Release/net10.0/MySpecs.dll`.
 
 Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
 wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
