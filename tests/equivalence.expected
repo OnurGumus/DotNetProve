@@ -26,4 +26,9 @@ FAIL FloatingPoint (nint 64): skipped: [EquivalentTo] needs a static, non-generi
 tests/equivalence/Specs.cs(68,46): error PROVE001: FloatingPoint (nint 64): skipped: [EquivalentTo] needs a static, non-generic method with integer or Boolean parameters and result
 FAIL Partial (nint 64): divides by zero at Equivalence::Divide IL_0002 when n = 0 (0x0)
 tests/equivalence/Specs.cs(70,33): error PROVE001: Partial (nint 64): divides by zero at Equivalence::Divide IL_0002 when n = 0 (0x0)
+ok   Weak (nint 64): proved
+FAIL SameHelper (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+tests/equivalence/Specs.cs(78,37): error PROVE001: SameHelper (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+FAIL NoConcreteMismatch (nint 64): should fail but skipped: contracts or loop invariants allow different results for the same arguments
+tests/equivalence/Specs.cs(81,45): error PROVE001: NoConcreteMismatch (nint 64): should fail but skipped: contracts or loop invariants allow different results for the same arguments
 exit 1

@@ -543,6 +543,10 @@ static int NonNegative(int x)
   the input range. The reference must accept the whole range. Its
   preconditions and assumptions cannot hide a difference. Contradictory
   entry conditions [fail the proof](#checking-for-vacuous-proofs).
+- If a mismatch depends on a helper contract or loop invariant, the result
+  can be inconclusive. Two calls to the same helper may admit different
+  results under a weak contract. Strengthen its postcondition or the loop
+  invariant before treating the difference as a counterexample.
 - Equality follows the compiled arithmetic, including unchecked wraparound.
   Add [`NoOverflow`](#checking-integer-overflow) to check the annotated
   implementation for overflow as well.

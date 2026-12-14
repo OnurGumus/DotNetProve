@@ -778,6 +778,25 @@ public static class Pricing {
     assert.match(fixed.methods[0].result, /proved \(deterministic\)/);
 });
 
+test('AnyCPU editor proofs ignore the CLI width environment', async t => {
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'Demo.csproj');
+    await fs.writeFile(project, sdk);
+    await fs.writeFile(path.join(dir, 'Demo.cs'), 'static class Demo { public static int Divide(int n) => 100 / n; }');
+    const saved = process.env.PROVE_WIDTHS;
+    try {
+        delete process.env.PROVE_WIDTHS;
+        const baseline = await check(project, { inferContracts: true, proofCache: false });
+        const width = baseline.proofs[0].width;
+        process.env.PROVE_WIDTHS = width === 64 ? '32' : '64';
+        const result = await check(project, { inferContracts: true, proofCache: false });
+        assert.deepEqual(result.proofs.map(p => p.width), [width]);
+    } finally {
+        if (saved === undefined) delete process.env.PROVE_WIDTHS;
+        else process.env.PROVE_WIDTHS = saved;
+    }
+});
+
 test('contract inference previews verified C# and F# guards and postconditions without saving', async t => {
     const { inferenceEdit, verified } = require('../quickFix');
     const { methodGroups } = require('../codeLens');
@@ -788,11 +807,11 @@ test('contract inference previews verified C# and F# guards and postconditions w
         await fs.mkdir(app);
         const project = path.join(app, 'Example.' + ext + 'proj'), file = path.join(app, 'Demo.' + ext);
         await fs.writeFile(project, fsharp ? sdk.replace('</Project>', '<ItemGroup><Compile Include="Demo.fs" /></ItemGroup></Project>') : sdk);
-        const source = fsharp ? 'module Demo\nlet divide (n: int) = 100 / n\n'
-            : 'public static class Demo {\n    public static int Divide(int n) => 100 / n;\n}\n';
+        const source = fsharp ? 'module Demo\nlet divide (n: int) = 100 / n\nlet other (k: int) = 7 / k\n'
+            : 'public static class Demo {\n    public static int Divide(int n) => 100 / n;\n    public static int Other(int k) => 7 / k;\n}\n';
         await fs.writeFile(file, source);
         const disk = await check(project, { inferContracts: true });
-        assert.deepEqual(disk.counts, { failed: 1 });
+        assert.deepEqual(disk.counts, { failed: 2 });
         const method = disk.methods[0];
         assert.equal(method.suggestions.length, 2);
         assert.match(methodGroups(source, fsharp, disk.methods)[0].details, /Contract\.Ensures/);
@@ -800,8 +819,15 @@ test('contract inference previews verified C# and F# guards and postconditions w
         assert.match(edit.text, /Contract\.Requires\(n (!=|<>) 0\)/);
         const snapshots = new Map([[file, edit.text]]);
         const result = await check(project, { inferContracts: true, snapshots });
-        assert.deepEqual(result.counts, { proved: 1 });
-        assert.equal(verified(disk, result, method), true);
+        assert.deepEqual(result.counts, { proved: 1, failed: 1 });
+        assert.equal(result.issues.length, 1);
+        assert.ok(result.issues[0].line > disk.issues[1].line);
+        assert.equal(verified(disk, result, method, edit), true);
+        for (const change of [{ line: disk.issues[1].line }, { column: result.issues[0].column + 1 },
+            { message: 'different failure' }, { file: 'another.cs' }]) {
+            const issues = [{ ...result.issues[0], ...change }];
+            assert.equal(verified(disk, { ...result, issues }, method, edit), false);
+        }
         assert.equal(await fs.readFile(file, 'utf8'), source);
     }
 });

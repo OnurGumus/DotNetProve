@@ -70,4 +70,13 @@ static class Equivalence
     static int Divide(int n) => 1 / n;
     [EquivalentTo(nameof(Divide))]
     static int Partial(int n) => n == 0 ? 0 : 1 / n;
+
+    static int Weak(int n) { Contract.Requires(true); return n; }
+    static int Reference(int n) => Weak(n);
+
+    [EquivalentTo(nameof(Reference))]
+    static int SameHelper(int n) => Weak(n);
+
+    [EquivalentTo(nameof(Reference)), ProveFails]
+    static int NoConcreteMismatch(int n) => Weak(n);
 }

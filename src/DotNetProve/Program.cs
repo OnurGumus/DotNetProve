@@ -10710,13 +10710,13 @@ sealed partial class Proof(World world, int nativeWidth)
                 // Two independent summaries may choose different results
                 // even for a deterministic implementation. A weak invariant
                 // can similarly admit unreachable states in either call.
+                if (IsComparison(index) && (Relies.Count > 0 || _loopValues.Count > 0 || _loopMemory.Count > 0))
+                {
+                    inconclusiveComparison = true;
+                    continue;
+                }
                 if (ComparesCalls(index))
                 {
-                    if (Relies.Count > 0 || _loopValues.Count > 0 || _loopMemory.Count > 0)
-                    {
-                        inconclusiveComparison = true;
-                        continue;
-                    }
                     // The two orders of a pair of return paths often yield
                     // the same witness with the calls reversed.
                     if (showedCallPair) continue;

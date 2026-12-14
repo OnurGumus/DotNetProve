@@ -106,7 +106,7 @@ const identity = p => JSON.stringify([p.run, p.assembly, p.method, p.width]);
 
 // Absence of a diagnostic is insufficient. Require an unbounded proof for
 // the same method on every target and preserve the other successful checks.
-function verified(before, after, issue) {
+function verified(before, after, issue, edit) {
     if (!before.proofs?.includes(issue.proof) || !after.proofs?.length) return false;
     const remaining = new Map(after.proofs.map(p => [identity(p), p]));
     if (remaining.size !== after.proofs.length || after.proofs.length !== before.proofs.length) return false;
@@ -117,9 +117,28 @@ function verified(before, after, issue) {
         remaining.delete(identity(p));
     }
     // A previously failing caller may now also violate the new precondition.
-    return after.issues.every(d => d.proof && before.issues.some(old => old.proof &&
-        identity(old.proof) === identity(d.proof) && old.message === d.message &&
-        old.file === d.file && old.line === d.line && old.column === d.column));
+    // Translate baseline positions through this single-line range edit.
+    // A diagnostic inside replaced text has no reliable correspondence.
+    const inserted = edit?.insert.split(/\r?\n/);
+    const baseline = before.issues.map(old => {
+        if (!edit || old.file !== issue.file || old.line < edit.line) return old;
+        const line = old.line + inserted.length - 1;
+        if (old.line > edit.line) return { ...old, line };
+        if (old.column < edit.column) return old;
+        const end = edit.endColumn ?? edit.column;
+        if (old.column < end) return undefined;
+        const start = inserted.length === 1 ? edit.column : 0;
+        return { ...old, line, column: start + inserted.at(-1).length + old.column - end };
+    });
+    return after.issues.every(d => {
+        if (!d.proof) return false;
+        const i = baseline.findIndex(old => old?.proof && identity(old.proof) === identity(d.proof) &&
+            old.code === d.code && old.warning === d.warning && old.message === d.message &&
+            old.file === d.file && old.line === d.line && old.column === d.column);
+        if (i < 0) return false;
+        baseline.splice(i, 1);
+        return true;
+    });
 }
 
 function quickFixes(vscode, context, results, settings, log, diagnostics) {
@@ -181,7 +200,7 @@ function quickFixes(vscode, context, results, settings, log, diagnostics) {
                 fsharpPurity: settings().get('fsharpPurity'), inferContracts: settings().get('inferContracts'),
                 extension: context.extensionPath, cache: context.storageUri.fsPath,
                 restoreMissingAssets: false, proofCache: false, log: () => {}
-            }).then(result => verified(baseline, result, issue)).catch(error => {
+            }).then(result => verified(baseline, result, issue, edit)).catch(error => {
                 if (!controller.signal.aborted) log('Quick Fix verification failed — ' + error.message);
                 return false;
             }).finally(() => clearTimeout(timer));

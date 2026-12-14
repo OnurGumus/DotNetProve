@@ -22,7 +22,11 @@ function stop(child) {
 function launch(args, cwd, extra, pipe = false) {
     const env = { ...process.env, DOTNET_PROCESSOR_COUNT: '2', DOTNET_NOLOGO: '1' };
     // A developer's CLI filters must never silently narrow editor checks.
-    for (const key of ['PROVE_ONLY', 'PROVE_KEEP', 'PROVE_REPORT', 'DOTNETPROVE_CACHE_FILE', 'DOTNETPROVE_CACHE_CONTEXT']) delete env[key];
+    for (const key of Object.keys(env)) {
+        // Windows environment names are case insensitive even after copying.
+        if (['PROVE_ONLY', 'PROVE_WIDTHS', 'PROVE_KEEP', 'PROVE_REPORT', 'DOTNETPROVE_CACHE_FILE',
+            'DOTNETPROVE_CACHE_CONTEXT'].includes(key.toUpperCase())) delete env[key];
+    }
     Object.assign(env, extra);
     const child = spawn('dotnet', args, {
         cwd, env, windowsHide: true, detached: process.platform !== 'win32',

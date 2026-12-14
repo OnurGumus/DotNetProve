@@ -76,3 +76,16 @@ test('inference leaves standard argument guards at the start of the method', () 
     const edit = inferenceEdit(source, { name: 'Next', file: 'C.cs', line: 3, suggestions });
     assert.equal(edit.text, source.replace('    return', '    ' + suggestions.join('\n    ') + '\n    return'));
 });
+
+test('verification remaps columns and rejects extra diagnostics or changed severity', () => {
+    const other = { ...proof, method: 'Counter::other(Int32)Int32' };
+    const old = { ...issue, proof: other, line: 1, column: 40, warning: true };
+    const baseline = { proofs: [proof, other], issues: [issue, old] };
+    const edit = overflowEdit(text, issue);
+    const moved = { ...old, column: old.column + edit.insert.length };
+    const check = issues => verified(baseline, { proofs: [{ ...proof, proved: true, ok: true }, other], issues }, issue, edit);
+    assert.equal(check([moved]), true);
+    assert.equal(check([old]), false);
+    assert.equal(check([moved, moved]), false);
+    assert.equal(check([{ ...moved, warning: false }]), false);
+});
