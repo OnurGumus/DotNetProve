@@ -388,16 +388,19 @@ The method can allocate within the supported model. A separate `[NoAlloc]` check
 
 ```csharp
 [NoEscape]
-static unsafe int Count(Arena arena, DbDataReader reader)
+static int Count(Arena arena, DbDataReader reader)
 {
     int total = 0;
     while (reader.Read())
     {
-        using (arena.OpenObjectScope())
+        unsafe
         {
-            string name = reader.GetString(0);
-            Console.WriteLine(name);
-            total += name.Length;
+            using (arena.OpenObjectScope())
+            {
+                string name = reader.GetString(0);
+                Console.WriteLine(name);
+                total += name.Length;
+            }
         }
     }
     return total;
@@ -411,10 +414,13 @@ while the row is live.
 
 ```csharp
 [NoEscape]
-static unsafe string KeepCopy(Arena arena, DbDataReader reader)
+static string KeepCopy(Arena arena, DbDataReader reader)
 {
-    using var scope = arena.OpenObjectScope();
-    return scope.CopyOut(reader.GetString(0));
+    unsafe
+    {
+        using var scope = arena.OpenObjectScope();
+        return scope.CopyOut(reader.GetString(0));
+    }
 }
 ```
 
@@ -432,10 +438,13 @@ static string Name(DbDataReader reader) => reader.GetString(0);
 static int Measure(string text) => text.Length;
 
 [NoEscape]
-static unsafe int MeasureRow(Arena arena, DbDataReader reader)
+static int MeasureRow(Arena arena, DbDataReader reader)
 {
-    using (arena.OpenObjectScope())
-        return Measure(Name(reader));
+    unsafe
+    {
+        using (arena.OpenObjectScope())
+            return Measure(Name(reader));
+    }
 }
 ```
 
@@ -487,8 +496,8 @@ It trusts `OpenObjectScope`, `Dispose`, `CopyOut(string)`, reader `Read()` outsi
 the scope, `GetString(int)`, string length, two-string concatenation and synchronous
 `Console.WriteLine(string)`. It assumes these specific APIs, including reader
 overrides, do not retain row references or publish internal allocations.
-It does not inspect their implementations, type initializers or native code. Do not apply the result to a custom reader or a
-redirected console that can retain the string. The checker also tracks arrays,
+It does not inspect their implementations, type initializers or native code.
+Do not apply the result to a custom reader or a redirected console that can retain the string. The checker also tracks arrays,
 boxing, `new object()` and `new string(char, int)`. Keep the `unsafe` block and
 review the runtime assumptions.
 
