@@ -42,13 +42,14 @@ with tempfile.TemporaryDirectory() as folder:
     compile_il("Model.cs", model)
     compile_il("Specs.cs", specs, model, app)
     result = subprocess.run(["dotnet", tool / "bin/Release/net10.0/DotNetProve.dll", specs,
-                             "--corelib", core, "--no-neighbours", "--ref", app, "--ref", model,
+                             "--corelib", core, "--no-neighbours", "--ref", app, "--ref", data,
+                             "--shim", f"ZeroCSharp.Data={model}",
                              "--widths", "16,32,64", "--report", "json"], text=True, stdout=subprocess.PIPE,
                             timeout=180)
     if result.returncode != 1 or not result.stdout:
         sys.exit(f"Expected a counterexample, got exit {result.returncode}\n{result.stdout}")
     report = json.loads(result.stdout)
-    expected = {"Exact": "proved", "TooEager": "refuted", "MissingOrder": "refuted"}
+    expected = {"Exact": "conditional", "TooEager": "refuted", "MissingOrder": "refuted"}
     wanted = {(name, w): status for name, status in expected.items() for w in (16, 32, 64)}
     checks = report["checks"]
     actual = {(c["method"], c["width"]): c["status"] for c in checks}

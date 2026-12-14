@@ -1,9 +1,9 @@
 # Proof-only database shims
 
-The EF Core example uses a separate proof build of the same source files.
-The [ZeroCSharp example](#zerocsharp) checks the original application IL
-with a model of the data library. Both examples check the application's
-requests under explicit assumptions about the library.
+Both examples use [`--shim`](../../docs/cli.md#proof-shims) to check the
+original application IL with a proof-only database model. Each runner
+builds the prover from this checkout and inspects individual JSON results.
+Every model result depends on the assumptions below.
 
 ## Can an unauthorized request call SaveChanges?
 
@@ -26,8 +26,8 @@ model, the results are
 
 | Spec | What it checks | Result under the model |
 | --- | --- | --- |
-| SavePolicy | Guarded implementation, return value and save count | Proved |
-| ResultOnly | Late permission check, return value alone | Proved |
+| SavePolicy | Guarded implementation, return value and save count | Conditional |
+| ResultOnly | Late permission check, return value alone | Conditional |
 | LateAuthorization | Late permission check, return value and save count | Refuted when `authorized = false` |
 
 The last step runs the faulty example with the real EF Core base class and
@@ -36,12 +36,16 @@ entry it returns false and calls the override once. No database is involved.
 
 ## What the shim does
 
-The application and [specs](Specs/Checks.cs) build against the real package
-for the baseline check and runtime example. The prover checks assembly
-identity, so passing a different DLL with the same type names can leave the
-check skipped. The [proof project](Model/Model.csproj) instead compiles the
-same application and spec files with a [minimal DbContext](Model/DbContext.cs).
-Differences in overload resolution or binding between builds remain possible.
+The application and [specs](Specs/Checks.cs) compile against EF Core.
+Build the [model](Model/DbContext.cs) separately. After running the example,
+check the guarded implementation with the same application and specs DLLs.
+
+```sh
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll \
+  experiments/shims/Specs/bin/Release/net10.0/Specs.dll \
+  --shim Microsoft.EntityFrameworkCore=experiments/shims/Model/bin/Release/net10.0/Model.dll \
+  --only SavePolicy --widths 32,64
+```
 
 The model supplies an empty base constructor and a virtual method slot.
 The sealed `SaveProbe` override records calls and returns the spec's arbitrary
@@ -50,9 +54,8 @@ guarded method must request exactly one save for an authorized caller and
 zero otherwise. Success requires permission and a positive result.
 
 This checks calls to the override under normal return. It leaves EF change
-tracking, exceptions, transactions and durable writes unverified. The CLI
-doesn't label results as conditional on a model. The runner adds that label.
-Keep the model out of runtime builds.
+tracking, exceptions, transactions and durable writes unverified. Keep the
+model out of runtime builds.
 
 ## ZeroCSharp
 
@@ -78,14 +81,16 @@ Roslyn with `-nostdlib`. It then compiles a separate model in a temporary
 directory. Only the [proof harness](zero/Specs.cs) compiles against the
 model, which exposes the row count and call counters. DotNetProve reads
 the original application IL with `--corelib` pointing at ZeroCore and
-`--ref` pointing at the application and model. The model stays out of
+`--ref` pointing at the application and real data library. The flag
+`--shim ZeroCSharp.Data=<model-path>` selects the model. The model stays out of
 the NuGet cache and native builds.
 
-For every signed 32-bit row count, the spec checks one update call and the
+For non-null command and transaction inputs, the spec resets the counters
+and supplies any signed 32-bit row count. It checks one update call and the
 counts of commit and rollback requests. The correct version requests exactly
 one commit for one row and exactly one rollback otherwise. The faulty
 `>= 0` version also commits when no order matched or several rows changed.
-The prover proved the first and refuted the second at native integer widths
+The first passed conditionally and the second was refuted at native integer widths
 16, 32 and 64. The separate zero-row check reproduced the fault at each width.
 
 The model assumes calls return normally. It counts requests and leaves their

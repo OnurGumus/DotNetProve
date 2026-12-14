@@ -5,7 +5,7 @@ description: >-
   Use for questions about every allowed input, integer overflow, business
   invariants, state transitions, contract inference, determinism,
   equivalence after optimization, purity,
-  allocation guarantees, contract discovery, or diagnosing a failing or skipped dotnet prove check.
+  allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
 # Verify a .NET property
@@ -39,6 +39,15 @@ the checks. Avoid changing production build behavior just to run a proof.
 For loops and recursion, distinguish an explicit input bound from induction.
 For an unbounded claim, look for an invariant preserved by each step and a
 decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
+
+## Proof shims
+
+When a dependency blocks a proof and a model is justified, use the
+[CLI shim option](../../docs/cli.md#proof-shims) with the real application
+and original dependency available. Keep the model separate. Identify any
+omitted effects and test a faulty example. Report the `shims` list and
+`conditional` status explicitly. Counterexamples also depend on the model.
+A successful model run leaves the real library behavior unverified.
 
 ## Build and check
 
