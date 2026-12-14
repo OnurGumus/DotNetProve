@@ -126,6 +126,13 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             exit 1
         fi
         echo "ok   arena escape source diagnostic"
+        # Inference cannot model this signature. Its lifetime proof still applies.
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Count --infer --widths 32,64 \
+            --report text > "$work/escape-infer.txt" || { cat "$work/escape-infer.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   Count (nint $width): proved" "$work/escape-infer.txt"
+        done
+        echo "ok   arena lifetime proof with inference enabled"
     fi
     if [ "$name" = no-escape-fsharp ]; then
         # The F# entry point calls through two helpers in the C# assembly.

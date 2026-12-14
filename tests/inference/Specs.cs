@@ -41,4 +41,5 @@ public static class Infer
         Contract.Requires(n > 0);
         return n;
     }
+    static int Keyword(int @class) => 100 / @class;
 }

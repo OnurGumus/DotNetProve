@@ -66,3 +66,13 @@ test('inferred contracts preserve expression bodies, CRLF and clause order', () 
     assert.equal(inferenceEdit(source.replace('Half', 'Other'), method), undefined);
     assert.equal(inferenceEdit(source.replace(';\r\n    static', ';\r\n// static'), method), undefined);
 });
+
+test('inference leaves standard argument guards at the start of the method', () => {
+    const { inferenceEdit } = require('../quickFix');
+    const source = ['using System.Diagnostics.Contracts;', 'static int Next(int n)', '{',
+        '    ArgumentOutOfRangeException.ThrowIfNegative(n);', '    Contract.Requires(n != 42);',
+        '    return checked(n + 1);', '}'].join('\n');
+    const suggestions = ['Contract.Requires(n < int.MaxValue);', 'Contract.Ensures(Contract.Result<int>() == n + 1);'];
+    const edit = inferenceEdit(source, { name: 'Next', file: 'C.cs', line: 3, suggestions });
+    assert.equal(edit.text, source.replace('    return', '    ' + suggestions.join('\n    ') + '\n    return'));
+});

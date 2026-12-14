@@ -85,11 +85,10 @@ function inferenceEdit(text, method) {
         line++;
         if (!fs && !expression && code[line++] !== '{') return;
         if (line > method.line || !code[line] || code[line].startsWith('#')) return;
-        // Add new entry guards before existing statements. Append postconditions
-        // after simple existing Requires lines to preserve the contract block.
-        if (!clauses.some(s => s.includes('Contract.Requires('))) {
-            while (/^Contract\.Requires\(.*\);?$/.test(code[line])) line++;
-        }
+        // A standard argument guard is an implicit precondition only at entry.
+        // Preserve that prefix and keep existing requirements before promises.
+        while (/^(?:System\.)?(?:ArgumentNullException\.ThrowIfNull|ArgumentException\.ThrowIfNullOrEmpty|ArgumentOutOfRangeException\.ThrowIf(?:Negative|Zero))\([^;]*\);?$/.test(code[line])) line++;
+        while (/^Contract\.Requires\([^;]*\);?$/.test(code[line])) line++;
         if (!code[line] || code[line].startsWith('#')) return;
         const pad = lines[line].match(/^\s*/)[0];
         if (fs && pad.length <= indent.length) return;

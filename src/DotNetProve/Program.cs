@@ -246,7 +246,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
             proof.Explain = editor && !mustFail && m == specs;
-            proof.RunSpec(m, h, solver, options.Infer && !mustFail && m == specs);
+            proof.RunSpec(m, h, solver, options.Infer && !mustFail && m == specs && Proof.CanInfer(m, h));
             result = proof.Check(options);
             if (result == "proved") proof.CheckCoverage(coverage);
             relies.UnionWith(proof.Relies);
@@ -2204,7 +2204,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 && _regions[at.Mem] is { Exact: true, Fields.IsValueType: false })
                 Constructed(at.Mem, mem[at.Mem], args[i].Null);
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
-        if (infer && AliasCases == 1 && CanInfer(m, h) && names.Count == args.Length)
+        if (infer && AliasCases == 1 && names.Count == args.Length)
             _inference = new(names, args, sig, pass?.Result);
         // Objects given in hold their type's invariant (see InvariantOf):
         // every argument, and `this` but in a constructor or a private

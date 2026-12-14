@@ -61,4 +61,8 @@ FAIL Abs64 (nint 64): overflows (Math.Abs of MinValue) at Infer::Abs64 IL_0001 w
          Contract.Ensures(Contract.Result<long>() >= 0L);
 FAIL Impossible (nint 64): divides by zero at Infer::Impossible IL_000c when n = 0 (0x0)
 FAIL NoInputs (nint 64): contradictory preconditions: no allowed input reaches the method body
+FAIL Keyword (nint 64): divides by zero at Infer::Keyword IL_0003 when class = 0 (0x0)
+       Verified suggestion for Infer::Keyword(Int32)Int32
+         Contract.Requires(@class != 0);
+         Contract.Ensures(Contract.Result<int>() == 100 / @class);
 exit 1

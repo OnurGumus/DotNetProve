@@ -44,6 +44,30 @@ sealed partial class Proof
     }
     InferenceData _inference;
 
+    // The metadata name omits source escapes. Keep this independent of the
+    // compiler packages so the editor and CLI render identical suggestions.
+    static readonly HashSet<string> CsKeywords = new(("""
+        abstract as base bool break byte case catch char checked class const continue decimal default delegate do
+        double else enum event explicit extern false finally fixed float for foreach goto if implicit in int
+        interface internal is lock long namespace new null object operator out override params private protected
+        public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw
+        true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while
+        __arglist __makeref __reftype __refvalue
+        """).Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+
+    static readonly HashSet<string> FsKeywords = new(("""
+        abstract and as assert base begin class default delegate do done downcast downto elif else end exception
+        extern false finally fixed for fun function global if in inherit inline interface internal lazy let match
+        member module mutable namespace new null of open or override private public rec return sig static struct
+        then to true try type upcast use val void when while with yield atomic break checked component const
+        constraint constructor continue eager event external functor include method mixin object parallel
+        process protected pure sealed tailcall trait virtual volatile _
+        """).Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+
+    static string SourceName(string name, bool fs) => fs
+        ? FsKeywords.Contains(name) ? "``" + name + "``" : name
+        : CsKeywords.Contains(name) ? "@" + name : name;
+
     // A template only proposes a formula. The actual obligations, including
     // exceptions, checked operations and existing contracts, decide its validity.
     sealed record Candidate(string Text, string Term, int Priority = 0);
@@ -55,6 +79,7 @@ sealed partial class Proof
         if (data?.Returns is not { Count: > 0 and <= 24 } || Bound != null || AliasCases != 1
             || _s.Quantifiers.Count != 0 || _s.MixedTheory || _loopValues.Count != 0 || _loopMemory.Count != 0
             || _obligations.Count > 100 || data.Names.Any(n => !Regex.IsMatch(n, @"^[A-Za-z_][A-Za-z_0-9]*$"))
+            || data.Names.Contains("Contract") || _code.IsFSharp && data.Names.Any(n => n is "int64" or "not" or "isNull" or "System")
             || data.Names.Distinct().Count() != data.Names.Count || Relies.Contains(_self))
             return null;
         try { return Infer(data, proved); }
@@ -80,7 +105,7 @@ sealed partial class Proof
         }
         static string And(IEnumerable<string> xs) => "(and true " + string.Join(" ", xs) + ")";
         static string Or(IEnumerable<string> xs) => "(or false " + string.Join(" ", xs) + ")";
-        var terms = data.Args.Select((v, i) => new Operand(data.Names[i], v)).ToArray();
+        var terms = data.Args.Select((v, i) => new Operand(SourceName(data.Names[i], fs), v)).ToArray();
         var ints = terms.Where((_, i) => data.Signature.ParameterTypes[i] is "Int32" or "Int64").ToArray();
         var guards = new List<Candidate>();
         var posts = new List<Candidate>();
