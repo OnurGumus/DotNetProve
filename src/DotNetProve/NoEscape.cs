@@ -255,7 +255,14 @@ sealed partial class Proof
                     values.Add(top);
                     break;
                 case ILOpCode.Pop: Pop(); break;
-                case ILOpCode.Newarr: case ILOpCode.Box:
+                case ILOpCode.Box:
+                    // F# emits box even for an existing reference. Keep its
+                    // lifetime on the stack, including a live row reference.
+                    string type = m.TypeName(MetadataTokens.EntityHandle(i.Operand));
+                    if (!world.AmbiguousStorage.Contains(type) && BoxPreservesReference(type))
+                        break;
+                    goto case ILOpCode.Newarr;
+                case ILOpCode.Newarr:
                     Pop();
                     values.Add(allocation);
                     break;

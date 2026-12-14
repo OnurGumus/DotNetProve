@@ -7440,6 +7440,9 @@ sealed partial class Proof(World world, int nativeWidth)
         => !td.BaseType.IsNil && m.TypeName(td.BaseType) is "System.ValueType" or "System.Enum"
            && !(m.R.StringComparer.Equals(td.Name, "Enum") && m.R.StringComparer.Equals(td.Namespace, "System"));
 
+    bool BoxPreservesReference(string type) =>
+        TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' or 'u' };
+
     Slot TrySlotOf(string type)
     {
         try { return SlotOf(type); } catch (Unsupported) { return null; }
@@ -9112,7 +9115,7 @@ sealed partial class Proof(World world, int nativeWidth)
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
-                if (TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' or 'u' })
+                if (BoxPreservesReference(type))
                 {
                     Next(); return;
                 }

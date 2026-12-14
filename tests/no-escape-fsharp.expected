@@ -10,4 +10,10 @@ FAIL retainInLibrary (nint 32): [NoEscape] possible arena escape through a stati
 FAIL retainInLibrary (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::Forward called from RowsFs::retainInLibrary
 FAIL aliasInLibrary (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::aliasInLibrary IL_0025
 FAIL aliasInLibrary (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::aliasInLibrary IL_0025
+ok   boxOuter (nint 32): proved
+ok   boxOuter (nint 64): proved
+FAIL boxRow (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::boxRow IL_0025
+FAIL boxRow (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::boxRow IL_0025
+FAIL boxNumber (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::boxNumber IL_001f
+FAIL boxNumber (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::boxNumber IL_001f
 exit 1

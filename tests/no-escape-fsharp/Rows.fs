@@ -33,3 +33,19 @@ let retainInLibrary (arena: Arena) (reader: DbDataReader) =
 let aliasInLibrary (arena: Arena) (reader: DbDataReader) =
     use scope = arena.OpenObjectScope()
     RowHelpers.Identity(name reader)
+
+// IL box on a reference is the identity. Only a value needs a new box.
+[<NoEscape>]
+let boxOuter (arena: Arena) (text: string) =
+    use scope = arena.OpenObjectScope()
+    box text
+
+[<NoEscape>]
+let boxRow (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    box (reader.GetString(0))
+
+[<NoEscape>]
+let boxNumber (arena: Arena) (number: int) =
+    use scope = arena.OpenObjectScope()
+    box number
