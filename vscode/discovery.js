@@ -125,10 +125,11 @@ function scopedEntries(text, list) {
 function registerDiscovery(vscode, context, roots, source, settings, log, watcher) {
     const { workspace, window, commands, languages } = vscode;
     const changed = new vscode.EventEmitter();
-    let session, items = [];
+    let session, captured, items = [];
     function clear() {
         session?.abort();
         session = undefined;
+        captured = undefined;
         items = [];
         changed.fire();
     }
@@ -260,7 +261,7 @@ function registerDiscovery(vscode, context, roots, source, settings, log, watche
         const snapshots = new Map(workspace.textDocuments.filter(d => d.isDirty && source(d.uri))
             .map(d => [d.uri.fsPath, d.getText()]));
         if (scope) snapshots.set(scope.file, scope.doc.getText());
-        current.snapshots = snapshots;
+        captured = snapshots;
         let failed = 0;
         const projects = new Map();
         await window.withProgress({ location: vscode.ProgressLocation.Notification,
@@ -334,7 +335,7 @@ function registerDiscovery(vscode, context, roots, source, settings, log, watche
         workspace.onDidChangeTextDocument(e => { if (e.contentChanges.length && source(e.document.uri)) clear(); }),
         workspace.onDidCloseTextDocument(doc => {
             if (doc.uri.scheme === scheme) previews.delete(doc.uri.toString());
-            if (source(doc.uri) && session?.snapshots.has(doc.uri.fsPath)) clear();
+            if (source(doc.uri) && captured?.has(doc.uri.fsPath)) clear();
         }),
         workspace.onDidChangeWorkspaceFolders(clear),
         watcher.onDidChange(invalidate), watcher.onDidCreate(invalidate), watcher.onDidDelete(invalidate),

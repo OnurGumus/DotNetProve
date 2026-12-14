@@ -114,3 +114,21 @@ public static class Collections
     public static int GuardedIndex(Updates ctx, int[] values, int i)
         => i >= 0 && i < values.Length ? values[i] : ctx.Value;
 }
+
+public interface IDivisor
+{
+    int ViaInterface(int n);
+}
+
+public abstract class BaseDivisor
+{
+    public abstract int ViaBase(int n);
+}
+
+public sealed class Dispatch : BaseDivisor, IDivisor
+{
+    public int ViaInterface(int n) => 100 / n;
+    public override int ViaBase(int n) => 100 / n;
+    public static int ThroughInterface(IDivisor value) => value.ViaInterface(0);
+    public static int ThroughBase(BaseDivisor value) => value.ViaBase(0);
+}

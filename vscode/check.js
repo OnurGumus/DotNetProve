@@ -184,7 +184,7 @@ function* bindingLocations(bindings) {
 async function checkSources(options) {
     const { cache, project, snapshots, signal } = options;
     const dir = path.join(cache, createHash('sha256').update(project).digest('hex').slice(0, 16));
-    if (!snapshots?.size) return check(options, dir);
+    if (!snapshots?.size && !options.suggest) return check(options, dir);
 
     // Never let an unsaved DLL satisfy a later incremental build of saved
     // sources. Discard the entire preview, including symbols, on every exit.
@@ -193,6 +193,9 @@ async function checkSources(options) {
     const originals = new Map();
     const copies = new Map();
     try {
+        // Restarting discovery can overlap a canceled build. Even with saved
+        // sources, isolate its manifest and outputs but keep proof identities stable.
+        if (!snapshots?.size) return await check(options, temp, undefined, dir);
         const physicalTemp = await fs.realpath(temp);
         for (const [file, text] of snapshots) {
             signal.throwIfAborted();
