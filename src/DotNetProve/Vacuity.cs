@@ -1,0 +1,198 @@
+using System.Text;
+
+// Keep feasibility separate from the ordinary proof obligations. A witness
+// in any alias case is enough for reachability. Only unanimous unsat can
+// establish that an entry, assertion or rejection of a condition is impossible.
+enum ProbeKind { Body, Accept, Reject, Assertion }
+readonly record struct Probe(ProbeKind Kind, int Pc);
+sealed record ProofDiagnostic(string Code, int Pc, string Message)
+{
+    public bool IsError => Code is "PROVE004" or "PROVE007";
+}
+
+sealed class ProofCoverage
+{
+    readonly Dictionary<Probe, Reachability> _answers = new();
+    public void Include(Probe probe, Reachability answer)
+    {
+        _answers[probe] = InputCases.Union(_answers.GetValueOrDefault(probe), answer);
+    }
+
+    public List<ProofDiagnostic> Diagnostics()
+    {
+        var diagnostics = new List<ProofDiagnostic>();
+        foreach (var (body, entry) in _answers.Where(p => p.Key.Kind == ProbeKind.Body))
+        {
+            if (entry == Reachability.Impossible)
+            {
+                var site = _answers.Keys.Where(p => p.Kind == ProbeKind.Accept).OrderBy(p => p.Pc)
+                    .FirstOrDefault(p => _answers[p] == Reachability.Impossible, body);
+                return [new("PROVE004", site.Pc, "contradictory preconditions: no allowed input reaches the method body")];
+            }
+            if (entry == Reachability.Unknown)
+                return [new("PROVE007", body.Pc, "skipped: could not establish whether the preconditions admit any input")];
+        }
+
+        foreach (var (probe, answer) in _answers.OrderBy(pair => pair.Key.Pc))
+        {
+            if (answer != Reachability.Impossible) continue;
+            if (probe.Kind == ProbeKind.Assertion)
+                diagnostics.Add(new("PROVE006", probe.Pc, "unreachable assertion: no allowed input reaches this assertion"));
+            if (probe.Kind == ProbeKind.Reject && _answers[new(ProbeKind.Accept, probe.Pc)] == Reachability.Possible)
+                diagnostics.Add(new("PROVE005", probe.Pc, "redundant precondition: already implied by earlier conditions"));
+        }
+        return diagnostics;
+    }
+}
+
+sealed partial class Proof
+{
+    // Only the initial pass through the method under proof contributes
+    // sites. A caller's restrictions, inline helpers and the second pass
+    // through Ensures must not influence a method's entry checks.
+    readonly SortedSet<int> _entrySites = new();
+    readonly Dictionary<int, List<(Cond Path, Cond Condition)>> _clauses = new();
+    readonly Dictionary<int, List<Cond>> _assertions = new();
+    readonly List<Cond> _bodyPaths = new();
+
+    // Record sites before exploring branches. One input arrangement may
+    // bypass an Assume completely while another reaches it and is ruled out.
+    void RegisterSite(string key, int pc)
+    {
+        if (key == null) return;
+        string name = Short(key);
+        if (name is ContractType + "Assert" or "System.Diagnostics.Debug::Assert")
+            _assertions.TryAdd(pc, new());
+        if (name is ContractType + "Requires" or ContractType + "Assume" or ContractType + "EndContractBlock"
+            || key == "Prove::Assume(Boolean)Void")
+            _entrySites.Add(pc);
+    }
+
+    void Admit(Frame frame, Cond path)
+    {
+        _bodyPaths.Add(path);
+        if (frame.Checks != BodyChecks.None)
+            _admittedInputs = _s.Or(_admittedInputs, path);
+    }
+
+    void EntryCondition(Frame frame, State state, Cond condition)
+    {
+        if (!frame.Root || state.Pc >= frame.PreconditionsEnd) return;
+        if (!_clauses.TryGetValue(state.Pc, out var paths))
+            _clauses[state.Pc] = paths = new();
+        paths.Add((state.Path, condition));
+    }
+
+    void Assertion(Frame frame, State state)
+    {
+        if (frame.Root && _assertions.TryGetValue(state.Pc, out var paths))
+            paths.Add(state.Path);
+    }
+
+    // Don't insert these questions into the proof script. Extra definitions
+    // can change the model chosen for a counterexample. A cache hit here
+    // requires a witness for every query in the identical batch.
+    public void CheckCoverage(ProofCoverage coverage)
+    {
+        if (_entrySites.Count == 0 && _assertions.Count == 0) return;
+        var queries = new Dictionary<string, List<Probe>>();
+        void AskIf(Probe probe, IEnumerable<string> paths)
+        {
+            string[] terms = paths.Where(t => t != "false").Distinct().ToArray();
+            if (terms.Length == 0)
+            {
+                coverage.Include(probe, Reachability.Impossible);
+                return;
+            }
+            string term = terms.Contains("true") ? "true" : terms.Length == 1 ? terms[0] : $"(or {string.Join(" ", terms)})";
+            if (!queries.TryGetValue(term, out var probes)) queries[term] = probes = new();
+            probes.Add(probe);
+        }
+
+        if (_entrySites.Count > 0)
+        {
+            // The last site also locates a throw before EndContractBlock.
+            AskIf(new(ProbeKind.Body, _entrySites.Max), _bodyPaths.Select(p => p.Smt));
+        }
+        if (_entrySites.Count > 1)
+        {
+            foreach (var (pc, paths) in _clauses)
+            {
+                AskIf(new(ProbeKind.Accept, pc), paths.Select(p => $"(and {p.Path.Smt} {p.Condition.Smt})"));
+                if (pc != _entrySites.Min)
+                    AskIf(new(ProbeKind.Reject, pc), paths.Select(p => $"(and {p.Path.Smt} (not {p.Condition.Smt}))"));
+            }
+        }
+        foreach (var (pc, paths) in _assertions)
+            AskIf(new(ProbeKind.Assertion, pc), paths.Select(p => p.Smt));
+        if (queries.Count == 0) return;
+
+        // A sat answer must use the actual predicates, not the weaker
+        // instance-only approximation used to discharge universal claims.
+        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
+        int budget = SolverTimeout.Milliseconds(seconds);
+        bool quantified = _s.Quantifiers.Count != 0;
+        int firstPass = quantified ? Math.Min(budget, 1000) : budget;
+        string defs = QuantifiedDefinitions(_s.Defs.ToString());
+        var batch = queries.ToArray();
+        string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
+        {
+            // Include the full timeout in the cache identity, even when
+            // only the first part of it is spent on the initial batch.
+            var script = new StringBuilder();
+            script.Append($"; budget {budget} ms\n(set-option :timeout {timeout})\n").Append(defs).Append(assumptions);
+            foreach (int i in indices)
+                script.Append($"(push)\n(assert {batch[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
+            return script.ToString();
+        }
+
+        // Start quantified queries with independent SMT tactics. If one
+        // stalls, ask only that question in a clean default solver with the
+        // remaining budget. Never interpret unknown as a witness or proof.
+        var indices = Enumerable.Range(0, batch.Length).ToList();
+        // Decimal arrays admit many encodings of the same amount. First try
+        // small amounts with two decimal places. A witness in that subset
+        // establishes reachability. Every other answer needs the full domain.
+        if (!quantified && _decimalLoads.Count > 0 && (budget == 0 || budget > 250))
+        {
+            string amounts = string.Concat(_decimalLoads.Select(bits =>
+                $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
+            string trial = Script(indices, 150, "(check-sat)", amounts);
+            var witnesses = Solve(trial, indices, null, out string error);
+            if (error == null)
+            {
+                foreach (int i in indices.Where(i => witnesses[i].Answer == "sat"))
+                    foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
+                indices.RemoveAll(i => witnesses[i].Answer == "sat");
+                if (indices.Count == 0) return;
+                if (budget != 0) firstPass -= 150;
+            }
+        }
+        string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
+        var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string failure);
+        if (failure != null) throw new Unsupported(failure);
+        foreach (int i in indices)
+        {
+            if (quantified && answers[i].Answer == "unknown" && budget > firstPass)
+            {
+                var retry = Solve(Script([i], budget - firstPass, "(check-sat)"), [i], null, out failure);
+                if (failure != null) throw new Unsupported(failure);
+                answers[i] = retry[i];
+            }
+            foreach (var probe in batch[i].Value)
+                coverage.Include(probe, answers[i].Answer switch
+                {
+                    "sat" => Reachability.Possible,
+                    "unsat" => Reachability.Impossible,
+                    _ => Reachability.Unknown
+                });
+        }
+    }
+
+    string QuantifiedDefinitions(string defs)
+    {
+        foreach (var x in _s.Quantifiers)
+            defs = defs.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");
+        return defs;
+    }
+}

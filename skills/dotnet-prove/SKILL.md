@@ -3,7 +3,8 @@ name: dotnet-prove
 description: >-
   Use DotNetProve to prove C# or F# properties or find counterexamples.
   Use for questions about every allowed input, integer overflow, business
-  invariants, state transitions, equivalence after optimization, purity,
+  invariants, state transitions, contract inference, determinism,
+  equivalence after optimization, purity,
   allocation guarantees, or diagnosing a failing or skipped dotnet prove check.
 ---
 
@@ -21,8 +22,9 @@ within bounds but rarely implements the requested pricing rule.
 | --- | --- |
 | Does a business rule always hold? | A static boolean spec marked `[Prove]` or `[<Prove>]` calling the actual implementation. Use `Prove.Assume` for justified input constraints. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
-| Can intermediate integer arithmetic wrap? | Use a checked operation or compare each relevant intermediate with a wider calculation. A final result in range can hide earlier overflow. |
-| Does an optimization preserve results? | Compare the optimized function with an independent reference on the same inputs in a boolean spec. Keep the original domain. |
+| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
+| Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-arena-lifetimes). |
 
@@ -53,6 +55,10 @@ dotnet prove bin/Release/net10.0/Specs.dll
 
 - `--only` matches the exact, case-sensitive method name. Run the relevant
   assembly without the filter before claiming the whole suite passed.
+- Use [`--infer`](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#inferring-contracts)
+  with `--only` to suggest preconditions and postconditions. A proposed guard
+  can narrow the domain. Check it against the intended inputs and callers,
+  then rebuild and prove the edited code without `--infer`.
 - Native integers default to the host width. Use `--widths 32,64` when both matter.
 - If the CLI is unavailable and you have a DotNetProve checkout, replace
   `dotnet prove` with `dotnet run -c Release --project /path/to/DotNetProve/src/DotNetProve --`.
@@ -70,8 +76,9 @@ dotnet prove bin/Release/net10.0/Specs.dll
   when requested and rerun the same claim. For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
-- **Check for vacuity even on success** — Look for contradictory assumptions
-  and unreachable assertions. Check that representative legal inputs reach
+- **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-vacuous-proofs).
+  Contradictory preconditions fail the proof. Redundant preconditions and
+  unreachable assertions produce warnings. Check that representative legal inputs reach
   the claim. Never exclude a counterexample solely to make a proof pass.
 - **Skipped, timed out or no checks found** — Report the claim as unresolved.
   Check the DLL, filter, markers and build constants. For unsupported code,

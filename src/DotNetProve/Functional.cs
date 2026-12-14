@@ -245,7 +245,7 @@ sealed partial class Proof
             if (ys == null) return true;
             var xs = ReadList(Pop());
             if (xs == null) return true;
-            if (f.Allocations != AllocationScope.None)
+            if (f.NoAlloc)
                 Allocates(st, "calls " + key, f, pc, _s.Not(_s.And(_s.NonZero(xs.Length), _s.NonZero(ys.Length))));
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
                 _s.Ite(_s.Compare("bvult", i, xs.Length), xs.At(i), ys.At(_s.Binary("bvsub", i, xs.Length))))));
@@ -265,7 +265,7 @@ sealed partial class Proof
                 case "Length": case "get_Length": stack.Add(xs.Length); break;
                 case "IsEmpty": case "get_IsEmpty": PushBool(_s.Not(nonempty)); break;
                 case "Reverse":
-                    if (f.Allocations != AllocationScope.None)
+                    if (f.NoAlloc)
                         Allocates(st, "calls " + key, f, pc, _s.Compare("bvule", xs.Length, OneIndex));
                     stack.Add(ListValue(new(xs.Length, i => xs.At(_s.Binary("bvsub", Last(), i)))));
                     break;
@@ -459,7 +459,7 @@ sealed partial class Proof
         else throw new Unsupported("a predicate over an unknown list");
         // Filtering can build fresh list cells. LINQ can also allocate
         // an enumerator when the source is an F# list.
-        if (f.Allocations != AllocationScope.None)
+        if (f.NoAlloc)
         {
             if (linq && source.List != null) Allocates(st, "calls " + key, f, pc);
             else if (filter) Allocates(st, "calls " + key, f, pc, _s.Not(_s.NonZero(list.Length)));
@@ -492,7 +492,7 @@ sealed partial class Proof
             {
                 var inputs = (Val[])args.Clone();
                 inputs[^1] = ListValue(new(OneIndex, _ => item));
-                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem, allocations: f.AllocationsAt(pc)));
+                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem, checks: f.ChecksAt(pc)));
             }
             else holds = Predicate(d, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);

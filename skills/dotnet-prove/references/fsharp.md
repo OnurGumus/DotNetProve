@@ -1,8 +1,8 @@
 # F# proof example
 
 Before files that use the markers, include `annotations/Prove.fs` once.
-Use the file from the checkout matching your prover. For CLI 0.1.4,
-use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.4/annotations/Prove.fs).
+Use the file from the checkout matching your prover. For CLI 0.1.5,
+use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.5/annotations/Prove.fs).
 
 Keep its `namespace global` and `NoInlining` annotations so the prover can
 recognize `Prove.Assume` in the compiled IL.

@@ -1,8 +1,13 @@
+ok   .ctor (nint 64): proved
 ok   isSmall (nint 64): proved
 ok   fresh (nint 64): proved
 ok   write (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Purity::write IL_001b when a = 1 items [00 00 00 00]
 ok   print (nint 64): fails, as it must: violates [Pure]: writes to the console at Purity::print IL_0000
 ok   boxUnit (nint 64): proved
+ok   safeNext (nint 64): proved
+ok   next (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowChecks::next IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   previous (nint 64): fails, as it must: overflows (unchecked sub, UInt32) at OverflowChecks::previous IL_0002 when n = 0 (0x0)
+ok   total (nint 64): proved
 ok   lengthCorrect (nint 64): proved
 ok   countdown (nint 64): proved (with the contracts of Induction::countdown)
 ok   even (nint 64): proved (with the contracts of Induction::odd)
@@ -142,6 +147,7 @@ ok   addOfLits (nint 64): proved
 ok   builtTree (nint 64): proved
 ok   kelvinOk (nint 64): proved
 ok   madeKelvin (nint 64): proved
+WARN PROVE005: madeKelvin (nint 64): redundant precondition: already implied by earlier conditions (IL_0014)
 ok   notPoint (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
 ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red

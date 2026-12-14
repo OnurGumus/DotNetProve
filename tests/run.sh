@@ -6,7 +6,7 @@
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
 #         tests/run.sh --self       (only the prover's own contracts)
-# Needs:  the .NET 10 SDK (or newer) and z3 on PATH, or in $Z3.
+# Needs:  the .NET 10 SDK (or newer) Python 3 and z3 on PATH, or in $Z3.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mode=${1:-}
@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -46,7 +46,10 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [[ "$name" = zero || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
-    [ "$name" = diagnostics ] && options=(--report msbuild)
+    case "$name" in
+        diagnostics|vacuity|vacuity-fsharp|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
+        inference|inference-fsharp) options+=(--infer) ;;
+    esac
     [ "$name" = replay ] && options+=(--replay)
     # Neighbour discovery intentionally skips reference assemblies.
     [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
@@ -123,6 +126,13 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             exit 1
         fi
         echo "ok   arena escape source diagnostic"
+        # Inference cannot model this signature. Its lifetime proof still applies.
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Count --infer --widths 32,64 \
+            --report text > "$work/escape-infer.txt" || { cat "$work/escape-infer.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   Count (nint $width): proved" "$work/escape-infer.txt"
+        done
+        echo "ok   arena lifetime proof with inference enabled"
     fi
     if [ "$name" = no-escape-fsharp ]; then
         # The F# entry point calls through two helpers in the C# assembly.
@@ -393,5 +403,8 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         bash "$dir/worker.sh" "$work"
     fi
 done
-if [ "$mode" != "--self" ]; then bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"; fi
+if [ "$mode" != "--self" ]; then
+    python3 "$root/tests/inference-roundtrip.py" "$work"
+    bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"
+fi
 exit $status

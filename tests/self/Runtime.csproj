@@ -5,6 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/DotNetProve/ConstantBits.cs" />
+    <Compile Include="../../src/DotNetProve/OverflowMath.cs" />
+    <Compile Include="../../src/DotNetProve/Reachability.cs" />
+    <Compile Include="../../src/DotNetProve/SolverTimeout.cs" />
     <Compile Include="../../src/DotNetProve/IntegerConversions.cs" />
     <Compile Include="../../src/DotNetProve/TypeNames.cs" />
     <Compile Include="../../src/DotNetProve/IlDecoder.cs" />

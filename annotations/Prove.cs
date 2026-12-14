@@ -26,6 +26,23 @@ sealed class SeparateInputsAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoAllocAttribute : Attribute;
 
+/// <summary>Check integer arithmetic for wraparound, even in unchecked builds.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+sealed class NoOverflowAttribute : Attribute;
+
+/// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class DeterministicAttribute : Attribute;
+
+#nullable disable annotations
+/// <summary>Compare two pure static integer functions in the same type.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class EquivalentToAttribute(string reference) : Attribute
+{
+    public string Reference { get; } = reference;
+}
+#nullable restore annotations
+
 /// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class NoEscapeAttribute : Attribute;

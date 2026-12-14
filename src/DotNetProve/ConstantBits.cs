@@ -6,6 +6,29 @@ using System.Diagnostics.Contracts;
 [Pure]
 static class ConstantBits
 {
+#if SELF_PROOF
+    // Independent formulations for comparison. Only the self-proof assembly
+    // contains these methods. The production contracts define their inputs.
+    static ulong ReferenceMask(int w) =>
+        w == 0 ? 0UL : w >= 64 ? ulong.MaxValue : ulong.MaxValue >> (64 - w);
+
+    static long ReferenceSignExtend(ulong k, int w)
+    {
+        ulong mask = ReferenceMask(w);
+        ulong sign = 1UL << (w - 1);
+        return (long)((k & sign) == 0 ? k & mask : k | ~mask);
+    }
+
+    static bool ReferenceCanFold(ulong x, ulong y, int w)
+    {
+        ulong mask = ReferenceMask(w);
+        ulong divisor = y & mask;
+        if (divisor == 0) return false;
+        return divisor != mask || (x & mask) != (1UL << (w - 1));
+    }
+
+    [Pure, NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceMask))]
+#endif
     public static ulong Mask(int w)
     {
         Contract.Requires(w >= 0);
@@ -15,6 +38,9 @@ static class ConstantBits
         return w >= 64 ? ulong.MaxValue : (1UL << w) - 1;
     }
 
+#if SELF_PROOF
+    [NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceSignExtend))]
+#endif
     public static long SignExtend(ulong k, int w)
     {
         Contract.Requires(w >= 1 && w <= 64);
@@ -42,6 +68,9 @@ static class ConstantBits
     }
 
     // A signed division or remainder can throw on zero or MinValue / -1.
+#if SELF_PROOF
+    [NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceCanFold))]
+#endif
     public static bool CanFoldSignedDivision(ulong x, ulong y, int w)
     {
         Contract.Requires(w >= 1 && w <= 64);

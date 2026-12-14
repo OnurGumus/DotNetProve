@@ -1,0 +1,7 @@
+<Project>
+  <!-- ZeroTargets can add .NET without leaving TargetFrameworks set in the
+       inner builds. Separate both obj and bin before the SDK computes paths. -->
+  <PropertyGroup Condition="'$(ZeroSdkRoot)' != '' and '$(TargetFramework)' != '' and '$(ArtifactsPivots)' == ''">
+    <ArtifactsPivots>$(Configuration.ToLowerInvariant())_$(TargetFramework.ToLowerInvariant())</ArtifactsPivots>
+  </PropertyGroup>
+</Project>

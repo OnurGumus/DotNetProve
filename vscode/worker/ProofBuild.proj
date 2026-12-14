@@ -1,0 +1,7 @@
+<Project>
+  <!-- Run inside the SDK chosen by dotnet for the checked project's directory. -->
+  <UsingTask TaskName="ProofBuild" AssemblyFile="$(MSBuildThisFileDirectory)ProofBuild.dll" />
+  <Target Name="Serve">
+    <ProofBuild />
+  </Target>
+</Project>

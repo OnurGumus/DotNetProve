@@ -2,8 +2,8 @@
 
 Reuse existing markers if the project already defines them. Otherwise,
 include `annotations/Prove.cs` once.
-Use the file from the checkout matching your prover. For CLI 0.1.4,
-use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.4/annotations/Prove.cs).
+Use the file from the checkout matching your prover. For CLI 0.1.5,
+use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.5/annotations/Prove.cs).
 
 Suppose the discount is 20% of a nonnegative total in cents, rounded down.
 Checking only the bounds would let an implementation that always returns

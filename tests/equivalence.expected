@@ -1,0 +1,34 @@
+FAIL Shift (nint 64): differs from Equivalence::Half (returned -1, reference returned 0) at Equivalence::Shift when x = -1 (0xFFFFFFFF)
+tests/equivalence/Specs.cs(9,32): error PROVE001: Shift (nint 64): differs from Equivalence::Half (returned -1, reference returned 0) at Equivalence::Shift when x = -1 (0xFFFFFFFF)
+ok   NonNegative (nint 64): proved (equivalent to Half)
+ok   Rounded (nint 64): proved (equivalent to Half)
+ok   LowBit (nint 64): proved (equivalent to IsOdd)
+ok   Twice (nint 64): proved (equivalent to Double)
+ok   Restricted (nint 64): proved
+FAIL Wider (nint 64): breaks the Requires of Equivalence::Restricted in [EquivalentTo] at Equivalence::Restricted IL_0004 when n = 0 (0x0)
+tests/equivalence/Specs.cs(31,9): error PROVE001: Wider (nint 64): breaks the Requires of Equivalence::Restricted in [EquivalentTo] at Equivalence::Restricted IL_0004 when n = 0 (0x0)
+ok   Narrower (nint 64): proved (equivalent to Restricted)
+FAIL HiddenInput (nint 64): an Assume restricts the inputs to [EquivalentTo] at Equivalence::Assumes IL_0004 when n = 0 (0x0)
+tests/equivalence/Specs.cs(46,33): error PROVE001: HiddenInput (nint 64): an Assume restricts the inputs to [EquivalentTo] at Equivalence::Assumes IL_0004 when n = 0 (0x0)
+FAIL ImpureReference (nint 64): violates [EquivalentTo] purity: writes static field Equivalence::counter at Equivalence::Writes IL_0001 when n = 0 (0x0)
+tests/equivalence/Specs.cs(51,32): error PROVE001: ImpureReference (nint 64): violates [EquivalentTo] purity: writes static field Equivalence::counter at Equivalence::Writes IL_0001 when n = 0 (0x0)
+FAIL ImpureCandidate (nint 64): violates [EquivalentTo] purity: writes static field Equivalence::counter at Equivalence::ImpureCandidate IL_0001 when n = 0 (0x0)
+tests/equivalence/Specs.cs(56,41): error PROVE001: ImpureCandidate (nint 64): violates [EquivalentTo] purity: writes static field Equivalence::counter at Equivalence::ImpureCandidate IL_0001 when n = 0 (0x0)
+FAIL Vacuous (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/equivalence/Specs.cs(59,33): error PROVE004: Vacuous (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0001)
+FAIL Self (nint 64): skipped: [EquivalentTo] cannot compare a method with itself
+tests/equivalence/Specs.cs(62,31): error PROVE001: Self (nint 64): skipped: [EquivalentTo] cannot compare a method with itself
+FAIL MissingReference (nint 64): skipped: [EquivalentTo] needs a static 'Missing' with the same signature in the same type
+tests/equivalence/Specs.cs(64,43): error PROVE001: MissingReference (nint 64): skipped: [EquivalentTo] needs a static 'Missing' with the same signature in the same type
+FAIL WrongType (nint 64): skipped: [EquivalentTo] needs a static 'Half' with the same signature in the same type
+tests/equivalence/Specs.cs(66,38): error PROVE001: WrongType (nint 64): skipped: [EquivalentTo] needs a static 'Half' with the same signature in the same type
+FAIL FloatingPoint (nint 64): skipped: [EquivalentTo] needs a static, non-generic method with integer or Boolean parameters and result
+tests/equivalence/Specs.cs(68,46): error PROVE001: FloatingPoint (nint 64): skipped: [EquivalentTo] needs a static, non-generic method with integer or Boolean parameters and result
+FAIL Partial (nint 64): divides by zero at Equivalence::Divide IL_0002 when n = 0 (0x0)
+tests/equivalence/Specs.cs(70,33): error PROVE001: Partial (nint 64): divides by zero at Equivalence::Divide IL_0002 when n = 0 (0x0)
+ok   Weak (nint 64): proved
+FAIL SameHelper (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+tests/equivalence/Specs.cs(78,37): error PROVE001: SameHelper (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+FAIL NoConcreteMismatch (nint 64): should fail but skipped: contracts or loop invariants allow different results for the same arguments
+tests/equivalence/Specs.cs(81,45): error PROVE001: NoConcreteMismatch (nint 64): should fail but skipped: contracts or loop invariants allow different results for the same arguments
+exit 1

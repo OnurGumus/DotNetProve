@@ -118,20 +118,26 @@ sealed partial class Proof
         string field = FieldName(m, token);
         var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
         var owner = fd.GetDeclaringType();
-        if (!MayWriteStatic(m, owner, field) || Statics(m, owner) == null) return null;
+        bool external = _deterministic && (fd.Attributes & System.Reflection.FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd);
+        if (!external && !MayWriteStatic(m, owner, field) || Statics(m, owner) == null) return null;
         Slot slot = SlotOf(fd.DecodeSignature(new TypeText(m), null));
-        if (slot.Kind != 's' || slot.Type != null || slot.Number != NumberKind.Bits) return null;
-        string name = "in_" + SmtName(field);
+        if (slot.Kind != 's' || slot.Type is not (null or "Boolean") || slot.Number != NumberKind.Bits) return null;
+        string name = "in_" + SmtName(_deterministic ? $"{(_secondCall ? "second" : "first")} call {field}" : field);
         _inputs.Add((name, slot, slot.Bits));
-        return _staticInputs[(m, token)] = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+        var raw = FreshScalar(name, slot);
+        if (slot.Type == "Boolean")
+            _s.Defs.Append($"(assert (bvule {raw.Smt} (_ bv1 8)))\n");
+        return _staticInputs[(m, token)] = _s.Resize(raw, slot.StackWidth, slot.Signed);
     }
 
-    string PurityPromise => _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
+    string PurityPromise => _deterministic ? "[Deterministic] purity"
+        : _equivalentTo != null ? "[EquivalentTo] purity"
+        : _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
 
-    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc)
+    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc, ProofCaller caller = null)
     {
         if (_quiet > 0)
             throw new Unsupported($"a possible side effect in a contract expression under {PurityPromise}");
-        Oblige(st, allowed, $"violates {PurityPromise}: {effect}", method, pc);
+        Oblige(st, allowed, $"violates {PurityPromise}: {effect}", method, pc, caller: caller);
     }
 }

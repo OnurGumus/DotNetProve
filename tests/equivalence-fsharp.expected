@@ -1,0 +1,6 @@
+FAIL shift (nint 64): differs from Equivalence::half (returned -1, reference returned 0) at Equivalence::shift when x = -1 (0xFFFFFFFF)
+tests/equivalence-fsharp/Specs.fs(6,22): error PROVE001: shift (nint 64): differs from Equivalence::half (returned -1, reference returned 0) at Equivalence::shift when x = -1 (0xFFFFFFFF)
+ok   nonNegative (nint 64): proved (equivalent to half)
+ok   swapped (nint 64): proved (equivalent to multiply)
+ok   lowBit (nint 64): proved (equivalent to isEven)
+exit 1

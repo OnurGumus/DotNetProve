@@ -18,12 +18,12 @@ sealed partial class Proof
     // A helper can safely return a reference to its caller's live row. It
     // cannot publish it, or return a reference to a row it opened itself.
     // Keep calls with different argument lifetimes or allocators separate.
-    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ScopeCall parent)
+    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ProofCaller parent)
     {
         public readonly MethodRef Method = method;
         public readonly Lifetime Ambient = ambient;
         public readonly Lifetime[] Arguments = arguments;
-        public readonly ScopeCall Parent = parent;
+        public readonly ProofCaller Parent = parent;
         public readonly HashSet<ScopeCall> Callers = new();
         public Lifetime Returns;
     }
@@ -40,7 +40,7 @@ sealed partial class Proof
             if (queued.Add(call)) pending.Enqueue(call);
         }
 
-        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall caller)
+        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall caller, int pc = 0)
         {
             if (!calls.TryGetValue(method, out var contexts))
                 calls[method] = contexts = new();
@@ -49,7 +49,7 @@ sealed partial class Proof
             {
                 if (contexts.Count >= 256)
                     throw new Unsupported("[NoEscape] too many lifetime combinations for " + Short(method.Key));
-                contexts.Add(call = new(method, ambient, args, caller));
+                contexts.Add(call = new(method, ambient, args, caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent)));
                 Schedule(call);
             }
             if (caller != null) call.Callers.Add(caller);
@@ -122,7 +122,7 @@ sealed partial class Proof
             string text = $"[NoEscape] {reason} at {Short(method.Key)} IL_{pc:x4}";
             for (var parent = call.Parent; parent != null; parent = parent.Parent)
                 text += " called from " + Short(parent.Method.Key);
-            Found.Add((text, method, pc));
+            Found.Add((text, method, pc, call.Parent, null));
             return text;
         }
 
@@ -345,7 +345,7 @@ sealed partial class Proof
                                 if ((args[k] & (Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
                                     throw Stop("passing the active scope to a helper");
                             }
-                            var result = analysis.Invoke(callee.Def, allocation, args, call);
+                            var result = analysis.Invoke(callee.Def, allocation, args, call, pc);
                             if (result == Lifetime.None) continue; // wait for a normal return
                             if (callee.Sig.ReturnType != "Void") values.Add(result);
                             break;

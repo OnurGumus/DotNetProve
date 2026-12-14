@@ -1,0 +1,25 @@
+FAIL Impossible (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/Specs.cs(10,9): error PROVE004: Impossible (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_000f)
+FAIL EmptyAssumptions (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/Specs.cs(19,9): error PROVE004: EmptyAssumptions (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0010)
+FAIL EmptyLiteral (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/Specs.cs(26,9): error PROVE004: EmptyLiteral (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0001)
+FAIL ExpectedFailure (nint 64): should fail but contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/Specs.cs(34,9): error PROVE004: ExpectedFailure (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_000b)
+ok   Redundant (nint 64): proved
+tests/vacuity/Specs.cs(41,9): warning PROVE005: Redundant (nint 64): redundant precondition: already implied by earlier conditions (IL_000e)
+ok   Unreachable (nint 64): proved
+tests/vacuity/Specs.cs(50,20): warning PROVE006: Unreachable (nint 64): unreachable assertion: no allowed input reaches this assertion (IL_0014)
+tests/vacuity/Specs.cs(51,22): warning PROVE006: Unreachable (nint 64): unreachable assertion: no allowed input reaches this assertion (IL_0023)
+ok   DeadBranch (nint 64): proved
+tests/vacuity/Specs.cs(61,29): warning PROVE006: DeadBranch (nint 64): unreachable assertion: no allowed input reaches this assertion (IL_000a)
+ok   SometimesAliases (nint 64): proved
+ok   SameArray (nint 64): proved
+ok   LaterAssumption (nint 64): proved
+FAIL Quantified (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/Specs.cs(93,9): error PROVE004: Quantified (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0020)
+ok   BypassesAssume (nint 64): proved
+ok   SameOrDistinct (nint 64): proved
+FAIL ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableFailure IL_0011 when n = 1 (0x1)
+tests/vacuity/Specs.cs(117,21): error PROVE001: ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableFailure IL_0011 when n = 1 (0x1)
+exit 1

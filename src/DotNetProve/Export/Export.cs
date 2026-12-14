@@ -132,7 +132,7 @@ static class Export
     }
 
     static bool MentionsProof(string text) =>
-        Regex.IsMatch(text, @"\bdotnet[ -]?prove\b|\bCONTRACTS_FULL\b|\bProve(Fails|Attribute)?\b|\b(NoAlloc|NoEscape)(Attribute)?\b|\bContract\.(Requires|Ensures|Invariant)\b",
+        Regex.IsMatch(text, @"\bdotnet[ -]?prove\b|\bCONTRACTS_FULL\b|\bProve(Fails|Attribute)?\b|\b(NoAlloc|NoEscape|NoOverflow|EquivalentTo|Deterministic)(Attribute)?\b|\bContract\.(Requires|Ensures|Invariant)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // Always compare each input snapshot to the same fork. Comparing to the

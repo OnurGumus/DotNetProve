@@ -25,6 +25,8 @@ The gray `//` comment records the earlier failure. The red diagnostic has cleare
 
 </details>
 
+If the preconditions rule out every input, DotNetProve [flags the vacuous proof](docs/specs.md#checking-for-vacuous-proofs).
+
 ## VS Code extension
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer and [DotNetProve for VS Code](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove). The extension includes the prover and Z3.
@@ -41,6 +43,7 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 - **[Run from source](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
+- **[Suggest contracts](docs/specs.md#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
 ## Claude Code and Codex
 
@@ -87,6 +90,10 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Can a transfer charge a frozen account? | [F# bank transfers](docs/examples.md#f-bank) |
 | Can a sort lose a duplicate and still look sorted? | [C# quicksort](docs/examples.md#c-quicksort) |
 | Can this method change existing state? | [Checking purity in C# and F#](docs/specs.md#checking-purity) |
+| What inputs make a division safe, and what does it return? | [Inferred preconditions and postconditions](docs/specs.md#inferring-contracts) |
+| Can a change in a static field alter the result for the same arguments? | [`Deterministic` in C# and F#](docs/specs.md#checking-determinism) |
+| Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |
+| Can an intermediate calculation wrap even in an unchecked build? | [`NoOverflow` in C# and F#](docs/specs.md#checking-integer-overflow) |
 | Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
 | Can a row string outlive its ZeroCSharp arena scope? | [Experimental `NoEscape` check](docs/specs.md#checking-arena-lifetimes) |
 | Does a loop clear every element, for any array length? | [Loop invariants in C# and F#](docs/proofs.md#loop-invariants-and-termination) |

@@ -1,11 +1,17 @@
-ok   Mask (nint 32): proved
-ok   Mask (nint 64): proved
-ok   SignExtend (nint 32): proved (with the contracts of ConstantBits::Mask)
-ok   SignExtend (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   ReferenceMask (nint 32): proved
+ok   ReferenceMask (nint 64): proved
+ok   ReferenceSignExtend (nint 32): proved
+ok   ReferenceSignExtend (nint 64): proved
+ok   ReferenceCanFold (nint 32): proved
+ok   ReferenceCanFold (nint 64): proved
+ok   Mask (nint 32): proved (equivalent to ReferenceMask) (deterministic)
+ok   Mask (nint 64): proved (equivalent to ReferenceMask) (deterministic)
+ok   SignExtend (nint 32): proved (equivalent to ReferenceSignExtend) (deterministic) (with the contracts of ConstantBits::Mask)
+ok   SignExtend (nint 64): proved (equivalent to ReferenceSignExtend) (deterministic) (with the contracts of ConstantBits::Mask)
 ok   ResizeWord (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ResizeWord (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
-ok   CanFoldSignedDivision (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
-ok   CanFoldSignedDivision (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   CanFoldSignedDivision (nint 32): proved (equivalent to ReferenceCanFold) (deterministic) (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   CanFoldSignedDivision (nint 64): proved (equivalent to ReferenceCanFold) (deterministic) (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   EncodedSize (nint 32): proved
@@ -50,6 +56,12 @@ ok   FitsRegion (nint 32): proved
 ok   FitsRegion (nint 64): proved
 ok   DecimalOverlap (nint 32): proved
 ok   DecimalOverlap (nint 64): proved
+ok   Views (nint 32): proved
+ok   Views (nint 64): proved
+ok   ArithmeticBits (nint 32): proved (deterministic)
+ok   ArithmeticBits (nint 64): proved (deterministic)
+ok   ComparisonBits (nint 32): proved (deterministic)
+ok   ComparisonBits (nint 64): proved (deterministic)
 ok   StartsName (nint 32): proved
 ok   StartsName (nint 64): proved
 ok   GenericArgsAt (nint 32): proved
@@ -58,4 +70,8 @@ ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
 ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
 ok   SplitArgs (nint 64): proved (with the contracts of World::ArgumentEnd)
+ok   Union (nint 32): proved
+ok   Union (nint 64): proved
+ok   Milliseconds (nint 32): proved (deterministic)
+ok   Milliseconds (nint 64): proved (deterministic)
 exit 0

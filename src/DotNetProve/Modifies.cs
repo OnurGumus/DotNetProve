@@ -55,7 +55,7 @@ sealed partial class Proof
     // One arbitrary byte suffices to prove containment in the union,
     // including a write that spans adjacent declared intervals.
     int _frameBytes;
-    void CheckWrite(State st, int region, Val start, Val end, MethodRef method, int pc)
+    void CheckWrite(State st, int region, Val start, Val end, MethodRef method, int pc, ProofCaller caller = null)
     {
         foreach (var frame in _frames)
         {
@@ -64,7 +64,7 @@ sealed partial class Proof
             {
                 // A conditional collection update has an empty range when
                 // the operation leaves the table untouched.
-                CheckPurity(st, _s.Compare("=", start, end), "writes to pre-existing memory", method, pc);
+                CheckPurity(st, _s.Compare("=", start, end), "writes to pre-existing memory", method, pc, caller);
                 continue;
             }
             if (_quiet > 0)

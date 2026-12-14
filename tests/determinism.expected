@@ -1,0 +1,27 @@
+FAIL AddOffset (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::AddOffset when n = 0 (0x0), first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
+tests/determinism/Specs.cs(10,36): error PROVE001: AddOffset (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::AddOffset when n = 0 (0x0), first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
+FAIL Toggle (nint 64): different results for the same arguments (first call returned true, second call returned false) at Stable::Toggle when first call Stable::enabled = true, second call Stable::enabled = false
+tests/determinism/Specs.cs(13,29): error PROVE001: Toggle (nint 64): different results for the same arguments (first call returned true, second call returned false) at Stable::Toggle when first call Stable::enabled = true, second call Stable::enabled = false
+ok   Cancels (nint 64): proved (deterministic)
+ok   IsNegative (nint 64): proved (deterministic)
+ok   FixedByContract (nint 64): proved (deterministic)
+ok   FixedByAssumption (nint 64): proved (deterministic)
+ok   OnlyOnZero (nint 64): proved (deterministic)
+FAIL ChangesState (nint 64): violates [Deterministic] purity: writes static field Stable::Offset at Stable::ChangesState IL_0001 when n = 0 (0x0)
+tests/determinism/Specs.cs(47,38): error PROVE001: ChangesState (nint 64): violates [Deterministic] purity: writes static field Stable::Offset at Stable::ChangesState IL_0001 when n = 0 (0x0)
+FAIL Vacuous (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/determinism/Specs.cs(50,33): error PROVE004: Vacuous (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0001)
+FAIL LateAssumption (nint 64): an Assume restricts the inputs to [Deterministic] at Stable::LateAssumption IL_000e when n = 0 (0x0), first call Stable::Offset = 1 (0x1)
+tests/determinism/Specs.cs(56,9): error PROVE001: LateAssumption (nint 64): an Assume restricts the inputs to [Deterministic] at Stable::LateAssumption IL_000e when n = 0 (0x0), first call Stable::Offset = 1 (0x1)
+ok   Weak (nint 64): proved
+FAIL ByWeakContract (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+tests/determinism/Specs.cs(62,41): error PROVE001: ByWeakContract (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
+FAIL Unsupported (nint 64): skipped: [Deterministic] needs a static, non-generic method with integer or Boolean parameters and result
+tests/determinism/Specs.cs(65,44): error PROVE001: Unsupported (nint 64): skipped: [Deterministic] needs a static, non-generic method with integer or Boolean parameters and result
+FAIL Both (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::Both when first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
+tests/determinism/Specs.cs(68,26): error PROVE001: Both (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::Both when first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
+ok   Strong (nint 64): proved
+ok   ByStrongContract (nint 64): proved (deterministic) (with the contracts of Stable::Strong)
+FAIL Branches (nint 64): different results for the same arguments (first call returned 1, second call returned 2) at Stable::Branches when first call Stable::enabled = true, second call Stable::enabled = false
+tests/determinism/Specs.cs(82,9): error PROVE001: Branches (nint 64): different results for the same arguments (first call returned 1, second call returned 2) at Stable::Branches when first call Stable::enabled = true, second call Stable::enabled = false
+exit 1

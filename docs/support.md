@@ -413,7 +413,11 @@ DotNetProve **skips** specs that reach other unsupported static constructors.
 It also skips a read of a mutable static
 field that another assembly outside the proof could set. This includes public fields, protected
 fields in externally visible types, and internal fields accessible to a friend assembly outside
-the proof. CoreLib's throw paths reach `System.SR`, which is why `Math.Abs(int)` is skipped for now.
+the proof.
+
+The prover models `Math.Abs(int)` and `Math.Abs(long)` directly. For each overload
+it checks that the argument differs from the type's minimum value, whose
+absolute value would overflow.
 
 The same limit applies to unmodeled members of `String`, unsupported collections and generic
 types, `stackalloc` and virtual calls on an open hierarchy. A skipped spec counts as a failure

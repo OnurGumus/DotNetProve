@@ -1,0 +1,299 @@
+# DotNetProve for VS Code
+
+Can adding one to a nonnegative integer ever make it smaller? DotNetProve finds the one input that breaks this promise and shows it right in your editor.
+
+DotNetProve uses the [Z3 theorem prover](https://github.com/Z3Prover/z3) to check C# and F# Code Contracts across all inputs allowed by your preconditions. When it finds a counterexample, **hover over the squiggle** to see the input. Open **Problems** to jump to the failing line.
+
+## Get started
+
+1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer. Make sure VS Code can find `dotnet` on PATH.
+2. Install **DotNetProve** from Extensions. It includes the prover and Z3 for Windows, macOS and Linux on x64 and Arm64.
+3. Open a trusted folder containing an SDK-style `.csproj` or `.fsproj`. Save one of the examples below in a source file compiled by the project.
+
+### C#
+
+```csharp
+using System.Diagnostics.Contracts;
+
+public static class Counter
+{
+    public static int Next(int n)
+    {
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() > n);
+        return n + 1;
+    }
+}
+```
+
+### F#
+
+```fsharp
+module Counter
+
+open System.Diagnostics.Contracts
+
+let next (n: int) =
+    Contract.Requires(n >= 0)
+    Contract.Ensures(Contract.Result<int>() > n)
+    n + 1
+```
+
+### Find and fix the overflow
+
+The first contract allows any nonnegative integer. The second promises a larger result. In a default unchecked build, **Fails when n = 2147483647** appears beside `Contract.Ensures`. Adding one wraps to `-2147483648`.
+
+Try replacing `n + 1` with `n`. Pause without saving. Now even `n = 0` breaks the promise. For simple integer inputs DotNetProve asks Z3 to confirm a smaller example. If that fails, it keeps the original example.
+
+The inline text disappears as soon as you edit the file. It never changes your source. When a line has multiple failing inputs, the editor shows one example and a count. Hover over the squiggle or open **Problems** for the full details.
+
+If callers must leave room for one more increment, tighten the precondition.
+
+**C#**
+
+```csharp
+Contract.Requires(n >= 0 && n < int.MaxValue);
+```
+
+**F#**
+
+```fsharp
+Contract.Requires(n >= 0 && n < System.Int32.MaxValue)
+```
+
+Save again. The squiggle disappears when the proof succeeds.
+
+### Verified Quick Fixes
+
+In the original example, place the cursor anywhere on the failing `Contract.Ensures` line and press **Ctrl+.** (**Cmd+.** on macOS). Choose **Strengthen precondition** if you want to exclude the overflow input. Comments and blank lines between the contracts are preserved. Review the change with callers in mind. It narrows the method's accepted inputs, including for callers outside this project.
+
+This fix handles simple single-parameter `int` methods with an existing sign check followed by a strict increase or decrease promise. DotNetProve tests a new upper or lower bound in a private copy. It offers the edit only when the method proves across the project's checked targets and no new issues appear there. Applying a fix leaves the document open for review.
+
+### Infer preconditions and postconditions
+
+Enable `dotnetProve.inferContracts` to check eligible static methods even in projects without annotations. This can increase check time and surface additional failures. Click **Suggested contracts** above a method to inspect its proof and the proposed C# or F# clauses. For example, `static int Divide(int n) => 100 / n;` gets a nonzero precondition and an exact result guarantee.
+
+On a simple declaration or its first statement, press **Ctrl+.** (**Cmd+.** on macOS). The extension offers a Quick Fix when the targets agree on the suggestion and the exact edit passes the private proof check. The original failure stays visible until you change the code. Review callers outside the project before narrowing the input domain.
+
+### Check purity
+
+Mark a method with `[Pure]` in C# or `[<Pure>]` in F# from `System.Diagnostics.Contracts`.
+DotNetProve flags writes to existing state, including a write in a helper. For example,
+`[Pure] public int Read() => ++count;` fails at the increment. Initializing a new array or
+object is allowed. Unsupported effects can leave the check skipped.
+
+Turn on `dotnetProve.fsharpPurity` to discover F# projects without proof annotations and
+check functions by convention. A record instance counts as an input, so this includes
+queries like `meter.Current()` and computed properties. Use `[<Impure>]` from Prove.fs
+to opt out of an inferred check. Other parameterless methods, functions taking `unit`, and functions
+returning `unit`, `Task`, `ValueTask` or `Async` are excluded. An explicit `[<Pure>]` still
+requests a check. See [purity examples](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-purity).
+
+### Check determinism
+
+Use `[Deterministic]` in C# or `[<Deterministic>]` in F# on a pure static
+integer function. For example, `n + Offset` can return different results
+for the same `n` when a mutable static `Offset` changes between calls.
+The diagnostic shows both calls. Passing the offset as an explicit argument
+makes it part of the inputs that must stay the same.
+
+### Compare two implementations
+
+Use `[EquivalentTo(nameof(Half))]` in C# or `[<EquivalentTo(nameof half)>]`
+in F# to compare two pure static integer functions in the same type or module.
+For example, replacing `x / 2` with an arithmetic right shift changes the
+result for `x = -1`. The diagnostic shows the input and both results.
+DotNetProve checks the reference on every input allowed by the annotated method.
+
+### Check for integer overflow
+
+Add the project’s C# or F# proof annotations, then mark a method with
+`[NoOverflow]` or `[<NoOverflow>]`. For example, `(n + 1) / 2` can wrap at
+`int.MaxValue`. The diagnostic points to the addition even though the final
+quotient fits. For supported scalar inputs, the proof details show the exact
+calculation and the wrapped value. See the [integer overflow guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow)
+for the limits of signedness inference in compiled IL.
+
+### Check for vacuous proofs
+
+If no input satisfies the preconditions, the proof fails with `PROVE004`.
+For example, `n > 100` and `n < 50` cannot both hold. The Problems panel also
+shows warnings for a redundant precondition (`PROVE005`) or an unreachable
+assertion (`PROVE006`). A method can still prove with either warning.
+
+### Follow an allocation
+
+If a method marked `[NoAlloc]` or `[<NoAlloc>]` calls a helper that allocates, hover over the allocation for the call chain. Expand the diagnostic in **Problems** to jump to each caller with available debug symbols. If a helper's contract lacks a required allocation guarantee, the check stops at that call.
+
+## Standard .NET argument guards
+
+DotNetProve can discover a project from ordinary argument guards. For example, a method
+that starts with `ArgumentException.ThrowIfNullOrEmpty(path)` requires its callers to
+provide a nonempty string. When DotNetProve checks a caller, it reports a call that
+could pass null or an empty string. The library needs no extra package or annotation.
+
+The checker also recognizes `ArgumentNullException.ThrowIfNull` on objects and
+`ArgumentOutOfRangeException.ThrowIfNegative` and `ThrowIfZero` on supported integers.
+Use consecutive checks on parameters at method entry. A guard later in the body must
+be safe at that point. See the [examples and limits](https://github.com/OnurGumus/DotNetProve/blob/v0.1.1/docs/specs.md#argument-guards).
+
+## Zero C# apps and libraries
+
+Open a trusted folder containing a `ZeroCSharp.Sdk` project. Use a .NET SDK that can build the project and make sure NuGet can restore its packages. The same extension checks C# and F# files, including unsaved edits. No separate prover installation is needed. Tested with ZeroCSharp.Sdk 0.22.0.
+
+Try this method inside a Zero C# class. The squiggle points to the array allocation.
+
+```csharp
+[NoAlloc]
+public static int[] Allocate() => new int[4];
+```
+
+DotNetProve reads `ZeroTarget` or `ZeroTargets` from the evaluated project and uses the SDK default when neither is set. It checks compiled IL with the target's zerocore and native integer width. Targets that share both get one proof. A `dotnet` target gets a separate .NET check. Hover over a problem to see the targets, or open **DotNetProve: Show Output** for the selected runtime files.
+
+Proof builds skip native compilation and linking. They cannot verify the final native binary, device behavior or native code called from your project. Keep using the Zero SDK's own build checks too. The extension checks SDK projects and does not run repository proof scripts.
+
+### Check arena lifetimes with NoEscape
+
+A string created inside `arena.OpenObjectScope()` can point to reclaimed memory after disposal.
+Mark the entry method with `[NoEscape]` in C# or `[<NoEscape>]` in F#. If your project lacks the attribute,
+include its definition from [Prove.cs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/annotations/Prove.cs)
+or [Prove.fs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/annotations/Prove.fs).
+Compile the F# definition before its callers.
+
+Use a direct `using` or `use` binding. Returning a row string or storing it in a static field can trigger
+a diagnostic, even through a helper. Return its length instead, or use `scope.CopyOut(value)` if the previous
+allocator outlives the row.
+
+This experimental check covers normal execution under [specific API assumptions](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/docs/specs.md#checking-arena-lifetimes).
+Keep the required unsafe blocks and runtime guards. A skipped check leaves the lifetime unverified.
+
+## See proof results above a method
+
+Click **✓ Proven · 12 ms** or **✗ Failed · n = 2147483647** above a declaration to open **DotNetProve — Method** in Output. The time covers verification of that method and excludes the project build. The lens reuses the latest check. Clicking it never starts the solver.
+
+For the counter above, click **✗ Failed** to see why the postcondition fails.
+
+```text
+Counterexample · symbolic path
+  Input             n = 2147483647
+  Requires   L7     n >= 0  ✓ assumed
+  Evaluate   L9     2147483647 + 1 = 2147483648
+  Overflow   L9     Int32 wraps to -2147483648
+  Return     L9     result = -2147483648
+  Compare    L8     -2147483648 > 2147483647 → false
+  Ensures    L8     Contract.Result<int>() > n  ✗ false
+```
+
+The path uses the solver's counterexample without running your application. It shows selected branches, integer operations and named locals when available in the compiled method. Optimizations can remove steps or local names. Long paths, quantified contracts and failures under loop invariants may show only the original proof report. Each target keeps its own results.
+
+**Bounded** shows the maximum span length checked. **Skipped** means the prover could not analyze the method. **Undecided** means the solver returned an unknown result or the method relies on an unproved contract. An **Expected outcome** is a passing negative test such as `[ProveFails]`.
+
+For ordinary .NET projects, the proof uses the native integer width of each target framework’s evaluated `PlatformTarget`. For example, x86 uses 32 bits and x64 uses 64 bits. AnyCPU uses the host process width.
+
+When several targets share a declaration, failures take priority. Click the lens for each project's target, native integer width, time and full result. Methods without a recognizable declaration or a source location may have no lens. Enable VS Code's **Editor: Code Lens** to see lenses. Turn off `dotnetProve.codeLens` to hide just DotNetProve's.
+
+## Inspect a contract at a call
+
+Hover over **Next** in `Counter.Next(n)` or **next** in `Counter.next n` to see the called method's Requires, Ensures and proof status. **Callee · ✓ Proven** means the method meets its contract when its preconditions hold. It does not certify the arguments you supplied.
+
+If a checked caller violates a precondition, DotNetProve underlines a simple argument such as `-1` in `Counter.Next(-1)` or points to the called method. Open the diagnostic's related information to jump to the failing Requires clause.
+
+Hover uses the latest background check, including unsaved previews, and launches no extra solver queries. An ordinary method without a contract can show hovers even if the prover never checked its calls. If the compiled call, source or debug symbols cannot identify a unique match, you may see just the original diagnostic. Turn off `dotnetProve.contractHover` to hide hovers independently.
+
+## Read the proof summary
+
+The **Prove** status bar item shows how many checks proved, failed or were skipped in the latest checks. Each method or specification counts once per project, target framework and native integer width, even if it produces several diagnostics. Click **Prove** for the original output.
+
+A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check.
+
+## Where to look
+
+| What failed | Where DotNetProve points |
+| --- | --- |
+| A call violates `Contract.Requires` | The call that passes an invalid argument |
+| A method breaks `Contract.Ensures` | The promise the method failed to keep |
+| An object breaks `Contract.Invariant` | The invariant or the call that needs it |
+| A proof was skipped | The method, with a warning explaining what stopped the proof |
+
+A skipped proof or a timeout leaves the result undecided. For a complete log, run **DotNetProve: Show Output**. See the [prover guide](https://github.com/OnurGumus/DotNetProve#readme) for supported types, limitations and examples using [optional proof annotations](https://github.com/OnurGumus/DotNetProve/tree/main/annotations).
+
+### F# console output
+
+The prover recognizes standalone `printf "hello"` and `printfn "n = %A" n` calls with literal text or a single `int` constant, argument or local formatted with `%A`, `%d` or `%i`. Purity checks report console output as a side effect. Other checks assume the output completes without exceptions or changes to program state. Custom printers, computed arguments and other formatting patterns can still cause a skipped proof.
+
+## Fold contracts while reading
+
+Click the fold icon in the editor title bar or run **DotNetProve: Toggle Contract Folding** from the Command Palette. Run it again to show the contracts.
+
+In the active `.cs` or `.fs` file, the first line of each group of standalone `Contract.Requires` and `Contract.Ensures` calls stays visible. Its arrow folds the rest of the group, including comments between the calls. The function's own arrow still folds the entire body. A single one-line contract stays visible.
+
+If VS Code saved a fold from 0.1.2 or 0.1.3 that still covers the function arrow, select the text of that function header (or opening brace) and run **Remove Manual Folding Ranges** once.
+
+Your source stays unchanged. Checks continue while contracts are folded, and failures still appear in **Problems**. Select a problem to jump to the failing contract.
+
+## Use with Guide Coding
+
+[Guide Coding](https://marketplace.visualstudio.com/items?itemName=novian.guide-coding) can explain a counterexample when you choose **Check** on a C# or F# step. Guide sends the current step file’s saved proof summaries to your selected model. Turn off `guide.dotnetProve` to keep checking locally without this integration. Neither extension requires the other.
+
+### Read-only extension API
+
+In a trusted workspace, the active extension `novian.dotnetprove` exports `apiVersion: 1`, `enabled` and two synchronous methods.
+
+- `getReference(topic)` returns built-in help for `overview`, `contracts`, `annotations`, `loops` or `limits`.
+- `getProofSnapshot(uri)` returns `{ state, methods }` for a workspace C# or F# source URI. Only `ready` has entries. Each has a project path, target, native integer width, method, one-based line, status and detail. Other states are `pending`, `none`, `unavailable` and `error`. None establishes a proof.
+
+Reads use the latest completed saved check. They never start a build, run Z3 or return preview results.
+
+## Background checks
+
+**Live checking is on by default.** DotNetProve waits 1.5 seconds after your last edit, paste or workspace edit in a C# or F# file. Editing again cancels an obsolete check and clears stale squiggles. Saving, Auto Save and external file changes use the shorter 900 ms delay.
+
+For unsaved edits the extension builds temporary copies in VS Code workspace storage and removes them when the check finishes or is cancelled. Your editor stays unsaved. The file must already belong to a project. Save changes to project files and build settings before checking them. To run checks only on saved files, turn off **DotNetProve › Live Checking**.
+
+DotNetProve looks for contract calls, proof attributes and projects defining `CONTRACTS_FULL`. It associates source files with the closest matching project directory and tracks compiled inputs from referenced projects after the first build.
+
+On a fresh project, DotNetProve runs `dotnet restore` if `obj/project.assets.json` is missing. This gives Ionide and other language services the references they need. Subsequent checks skip this step while the file exists.
+
+The extension builds a separate Release copy in VS Code workspace storage with `CONTRACTS_FULL` and portable debug symbols enabled. You can leave your project settings unchanged. Restores and builds can download packages and run project targets, so checks require a trusted workspace.
+
+Only one project runs at a time. A periodic scan catches missed changes and leaves unchanged projects idle. Discovery reads up to two directories at a time without asking VS Code to run a recursive search. It skips build outputs, directory symlinks and nested `.claude`, `.codex` and `.worktrees` folders. Open a checkout directly as a workspace folder to check it.
+
+Automatic discovery starts when the workspace root contains a .NET solution, project, C# or F# source, `global.json` or `Directory.Build.*` file. If your projects are all nested, open a C# or F# source or project file to start discovery. **DotNetProve: Check Workspace** forces a check across all workspace folders.
+
+### Faster repeat checks
+
+Hover over **Prove** to see the latest project's build time, verification time and number of solver requests reused. The times exclude the delay after editing or saving. The tooltip marks checks that include unsaved edits.
+
+The extension gives the active project priority. A **cold** build starts a private MSBuild process. A **warm** build reuses that process and still evaluates the project and runs restore. The worker exits after 60 seconds idle or 50 builds. A **standard** build runs `dotnet build` separately, for example when the worker is unavailable or the project uses `Directory.Build.rsp`.
+
+MSBuild reuses up-to-date compilation outputs for saved files. Unsaved previews use separate build outputs. DotNetProve reads the current assemblies on each check and reconstructs the proof questions, including assumptions about called methods. When a solver request matches a previously proved one, the extension can skip that Z3 run. A changed or broken dependency can still invalidate a caller.
+
+The workspace proof cache persists across editor restarts. It stores hashes of successful requests. Counterexamples, skipped proofs and undecided results are checked again. Changes to the prover, bundled Z3, compiler settings or timeout can prevent reuse. Setting a custom `Z3` environment variable disables reuse.
+
+Run **DotNetProve: Clear Proof Cache** to discard the saved hashes for this workspace. Automatic checking starts a fresh pass if enabled. The command leaves build outputs intact.
+
+### Settings
+
+Search for `dotnetProve` in VS Code Settings.
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `dotnetProve.enabled` | `true` | Turn off for manual checks only |
+| `dotnetProve.inferContracts` | `false` | Suggest verified preconditions and postconditions for eligible C# and F# methods |
+| `dotnetProve.fsharpPurity` | `false` | Check eligible F# functions for side effects without requiring annotations |
+| `dotnetProve.codeLens` | `true` | Show clickable proof results above method declarations |
+| `dotnetProve.contractHover` | `true` | Show contracts and proof status at calls |
+| `dotnetProve.liveChecking` | `true` | Check unsaved edits to existing C# and F# project sources |
+| `dotnetProve.liveDelay` | 1500 ms | Wait after the last edit before checking unsaved files |
+| `dotnetProve.warmBuild` | `true` | Keep one MSBuild process ready for repeat checks. Turn off to release it after every build. |
+| `dotnetProve.proofCache` | `true` | Reuse successful solver answers across saves and restarts |
+| `dotnetProve.inlineCounterexamples` | `true` | Show one failing input beside the affected line. Turn off to keep squiggles and Problems without the extra text. |
+| `dotnetProve.restoreMissingAssets` | `true` | Restore missing editor references before checking. Turn off to manage the normal restore yourself. |
+| `dotnetProve.delay` | 900 ms | Wait after the last save before checking |
+| `dotnetProve.scanInterval` | 120 s | Rescan for changes, or use 0 for file events only |
+| `dotnetProve.timeout` | 5 s | Limit each question sent to Z3 |
+| `dotnetProve.projectTimeout` | 120 s | Limit the entire build and proof run for one project |
+
+If no diagnostics appear, save your file, run **DotNetProve: Check Workspace** and inspect **DotNetProve: Show Output** for build errors or a missing SDK. Linux requires glibc 2.27 or newer on x64 and 2.38 or newer on Arm64.
+
+[Source code](https://github.com/OnurGumus/DotNetProve) · [Report an issue](https://github.com/OnurGumus/DotNetProve/issues) · [MIT license](https://github.com/OnurGumus/DotNetProve/blob/main/LICENSE)

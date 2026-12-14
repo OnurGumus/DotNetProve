@@ -120,8 +120,8 @@ module FSharpSource =
                     list.Attributes |> List.filter (fun a ->
                         match name a.TypeName with
                         | "Impure" | "ImpureAttribute"
-                        | "NoAlloc" | "NoEscape" | "SeparateInputs" | "DefaultComparer"
-                        | "NoAllocAttribute" | "NoEscapeAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
+                        | "NoAlloc" | "NoEscape" | "NoOverflow" | "EquivalentTo" | "Deterministic" | "SeparateInputs" | "DefaultComparer"
+                        | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
                         | _ -> false)
                 if not marks.IsEmpty then
                     let risk = if marks.Length = list.Attributes.Length then "" else "mixed F# attributes"
@@ -145,8 +145,8 @@ module FSharpSource =
             | SyntaxNode.SynModule (SynModuleDecl.Open _) -> ()
             | SyntaxNode.SynModule (SynModuleDecl.Types _)
                 when Regex.IsMatch(source.GetSubTextFromRange node.Range,
-                                   @"^type\s+No(?:Alloc|Escape)Attribute\(\)\s*=\s*inherit\s+(System\.)?Attribute\(\)$") ->
-                let helper = if (source.GetSubTextFromRange node.Range).Contains("NoEscapeAttribute") then "NoEscapeAttribute" else "NoAllocAttribute"
+                                   @"^type\s+(?:No(?:Alloc|Escape|Overflow)|Deterministic)Attribute\(\)\s*=\s*inherit\s+(System\.)?Attribute\(\)$") ->
+                let helper = Regex.Match(source.GetSubTextFromRange node.Range, @"\w+Attribute").Value
                 add node.Range "helper" helper ""
             | SyntaxNode.SynModule _ -> add node.Range "declaration" owner ""
             | SyntaxNode.SynMemberDefn (SynMemberDefn.ImplicitCtor(attributes = attrs)) ->
@@ -172,7 +172,7 @@ module FSharpSource =
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
-                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
+                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
                         | _ when invariant && not (onlyInvariants body) -> "invariant contains other statements"
                         | SynPat.LongIdent _, SyntaxNode.SynModule(SynModuleDecl.Let(bindings = [_])) :: _

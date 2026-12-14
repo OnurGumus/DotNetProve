@@ -26,7 +26,7 @@ static class CSharpSource
         return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^9] : name;
     }
 
-    static bool IsMark(AttributeSyntax a) => AttributeName(a) is "NoAlloc" or "NoEscape" or "SeparateInputs" or "DefaultComparer";
+    static bool IsMark(AttributeSyntax a) => AttributeName(a) is "NoAlloc" or "NoEscape" or "NoOverflow" or "EquivalentTo" or "Deterministic" or "SeparateInputs" or "DefaultComparer";
 
     static string Call(InvocationExpressionSyntax call)
     {
@@ -79,7 +79,7 @@ static class CSharpSource
         {
             switch (node)
             {
-                case ClassDeclarationSyntax c when c.Identifier.ValueText is "NoAllocAttribute" or "NoEscapeAttribute" &&
+                case ClassDeclarationSyntax c when c.Identifier.ValueText is "NoAllocAttribute" or "NoEscapeAttribute" or "NoOverflowAttribute" or "DeterministicAttribute" &&
                     c.Members.Count == 0 && c.AttributeLists.Count == 0 && c.ParameterList == null &&
                     c.BaseList?.Types.Count == 1 && c.BaseList.Types[0].Type.ToString() is "Attribute" or "System.Attribute":
                     Add(c, "helper");
@@ -102,7 +102,7 @@ static class CSharpSource
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
                         else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "ContractInvariantMethod"
-                            or "NoAlloc" or "NoEscape" or "SeparateInputs")))
+                            or "NoAlloc" or "NoEscape" or "NoOverflow" or "EquivalentTo" or "Deterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
                         {

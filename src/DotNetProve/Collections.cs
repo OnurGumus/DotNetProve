@@ -244,7 +244,7 @@ sealed partial class Proof
         string op = key[(at + 2)..];
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
-        if (f.Allocations != AllocationScope.None && (op is "Add" or "TryAdd" or "set_Item"
+        if (f.NoAlloc && (op is "Add" or "TryAdd" or "set_Item"
             or "Singleton" or "OfList" or "TryFind"
             || op == "Remove" && owner is MapType or SetType or MapModule or SetModule))
             Allocates(st, "calls " + key, f, pc);
@@ -286,7 +286,7 @@ sealed partial class Proof
             if (_frames.Count != 0)
             {
                 Val zeroOffset = Smt.Const(0, 64);
-                CheckWrite(st, table.Region, zeroOffset, _s.Ite(writes, Smt.Const(1, 64), zeroOffset), f.Method, pc);
+                CheckWrite(st, table.Region, zeroOffset, _s.Ite(writes, Smt.Const(1, 64), zeroOffset), f.Method, pc, f.Caller);
             }
             st.Mem = st.Mem.SetItem(table.Region, next);
         }
