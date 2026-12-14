@@ -93,8 +93,9 @@ sealed class ProofServer(string root)
         new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup",
                 new XElement("TargetFramework", framework ?? "net10.0"),
+                // The bundled C# annotations use primary constructors even on older target frameworks.
+                ext == ".cs" ? new XElement("LangVersion", "latestMajor") : null,
                 new XElement("EnableDefaultCompileItems", false),
-                new XElement("CopyLocalLockFileAssemblies", true),
                 new XElement("DefineConstants", "$(DefineConstants);CONTRACTS_FULL")),
             new XElement("ItemGroup",
                 new XElement("Compile", new XAttribute("Include", markers)),
@@ -119,7 +120,9 @@ sealed class ProofServer(string root)
                 string work = dir.FullName;
                 string file = spec == null ? target : WriteSpec(work, target, spec, language, framework);
                 string targetFile = Path.Combine(work, "target.txt");
+                // The prover reads package implementations beside the DLL, including for class libraries.
                 var build = new ProcessStartInfo("dotnet", ["build", file, "-c", "Release", "-v:q", "--nologo", "--disable-build-servers",
+                    "-p:CopyLocalLockFileAssemblies=true",
                     "--artifacts-path", Path.Combine(work, "artifacts"), "-t:Build", "-getProperty:TargetPath",
                     "-getResultOutputFile:" + targetFile]) { WorkingDirectory = Path.GetDirectoryName(target) };
                 if (spec == null && framework != null)

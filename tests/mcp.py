@@ -51,7 +51,8 @@ def exercise(server, root, scratch):
     assert "language" in call("prove_temporary", fail=True, project="Counter.csproj", spec="x", language="unknown")
     assert "Build failed" in call("prove_temporary", fail=True, project="Counter.csproj", spec="bad code!")
 
-    report = call("prove_temporary", project="Counter.csproj", spec="""
+    # The target's default C# version predates the bundled annotation syntax.
+    report = call("prove_temporary", project="Counter.csproj", framework="netstandard2.1", spec="""
 static class Checks {
     [Prove] static bool Larger(int n) => Counter.Next(n) > n;
     [Prove] static bool Matches(int n) => Counter.Next(n) == unchecked(n + 1);
@@ -78,6 +79,9 @@ let larger (n: int) = Counter.next n > n
     assert report["expectationsMet"] and check["expectedFailure"] and check["status"] == "refuted", report
     report = call("prove_project", project="Counter.csproj", method="Missing")
     assert not report["expectationsMet"] and report["error"] and not report["checks"], report
+    report = call("prove_project", project="consumer/Consumer.csproj")
+    check, = report["checks"]
+    assert check["status"] == "proved" and check["method"] == "PackageCall", report
 
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -87,7 +91,8 @@ with tempfile.TemporaryDirectory() as tmp:
     project = """<Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
     <ItemGroup>{}</ItemGroup></Project>"""
-    (root / "Counter.csproj").write_text(project.format(""))
+    library = project.replace("net10.0", "netstandard2.1")
+    (root / "Counter.csproj").write_text(library.format('<Compile Remove="consumer/**/*.cs" />'))
     if os.name != "nt":
         (root / "link.csproj").symlink_to(root / "Counter.csproj")
     (root / "Counter.cs").write_text("""
@@ -99,6 +104,29 @@ public static class Counter {
 """)
     (root / "Counter.fsproj").write_text(project.format('<Compile Include="Counter.fs" />'))
     (root / "Counter.fs").write_text("module Counter\nlet next (n: int) = n + 1\n")
+    # A library needs the package's implementation DLL next to its own output.
+    package = scratch / "package"
+    package.mkdir()
+    (package / "ProofHelper.csproj").write_text(library.format(""))
+    (package / "Helper.cs").write_text("public static class Helper { public static int Twice(int n) => n * 2; }")
+    subprocess.run(["dotnet", "pack", "-o", str(scratch / "feed"), "--disable-build-servers", "-v:q"],
+                   cwd=package, check=True)
+    consumer = root / "consumer"
+    consumer.mkdir()
+    (consumer / "Consumer.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+      <TargetFramework>netstandard2.1</TargetFramework>
+      <RestoreSources>$(MSBuildProjectDirectory)/../../feed</RestoreSources>
+      <RestorePackagesPath>$(MSBuildProjectDirectory)/../../packages</RestorePackagesPath>
+    </PropertyGroup>
+    <ItemGroup><PackageReference Include="ProofHelper" Version="1.0.0" /></ItemGroup>
+    </Project>""")
+    (consumer / "Checks.cs").write_text("""
+class ProveAttribute : System.Attribute { }
+static class Checks {
+    [Prove] static bool PackageCall(int n) => Helper.Twice(n) == n + n;
+}
+""")
     env = dict(os.environ, TMPDIR=tmp, TEMP=tmp, TMP=tmp, PROVE_ONLY="Ignored", PROVE_KEEP="1",
                DOTNETPROVE_CACHE_FILE=str(root / "unexpected-cache"))
     with subprocess.Popen(["dotnet", sys.argv[1], "mcp", "--root", str(root)],
