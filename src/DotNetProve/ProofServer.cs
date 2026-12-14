@@ -42,7 +42,7 @@ sealed class ProofServer(string root)
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
         [Description("csharp or fsharp. Defaults to the target project's language.")] string language = null,
-        [Description("Framework of the temporary project (default net10.0).")] string framework = "net10.0",
+        [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string framework = null,
         CancellationToken cancellationToken = default)
         => Check(project, null, spec ?? "", language, framework, cancellationToken);
 
@@ -73,26 +73,23 @@ sealed class ProofServer(string root)
         return path;
     }
 
-    static string WriteSpec(string dir, string project, string spec, string language, string framework)
+    static string WriteSpec(string dir, string dll, string spec, string ext, string framework)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(spec);
-        string ext = language switch
-        {
-            "csharp" => ".cs", "fsharp" => ".fs", null => Path.GetExtension(project)[..3],
-            _ => throw new ArgumentException("language must be csharp or fsharp.")
-        };
-        // Keep user source out of the MSBuild document. Escape MSBuild
-        // metacharacters in Include separately from XML escaping.
-        string reference = Regex.Replace(project, @"[%$@();'*?]", m => $"%{(int)m.Value[0]:X2}");
+        // Reference the target's resolved assemblies. A ProjectReference would
+        // restore its packages again, outside the target's NuGet settings.
+        var references = Directory.EnumerateFiles(Path.GetDirectoryName(dll), "*.dll")
+            .Where(path => (ext != ".fs" || Path.GetFileName(path) != "FSharp.Core.dll") && Cli.HasIL(path))
+            .Select(path => new XElement("Reference", new XAttribute("Include",
+                Regex.Replace(path, @"[%$@();'*?]", m => $"%{(int)m.Value[0]:X2}"))));
         string markers = "Prove" + ext, source = "Checks" + ext;
         using (var input = typeof(ProofServer).Assembly.GetManifestResourceStream(markers))
         using (var output = File.Create(Path.Combine(dir, markers)))
             input.CopyTo(output);
         File.WriteAllText(Path.Combine(dir, source), spec);
-        string file = Path.Combine(dir, "TemporaryChecks" + ext + "proj");
+        string file = Path.Combine(dir, $"TemporaryChecks_{Guid.NewGuid():N}{ext}proj");
         new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup",
-                new XElement("TargetFramework", framework ?? "net10.0"),
+                new XElement("TargetFramework", framework),
                 // The bundled C# annotations use primary constructors even on older target frameworks.
                 ext == ".cs" ? new XElement("LangVersion", "latestMajor") : null,
                 new XElement("EnableDefaultCompileItems", false),
@@ -100,8 +97,35 @@ sealed class ProofServer(string root)
             new XElement("ItemGroup",
                 new XElement("Compile", new XAttribute("Include", markers)),
                 new XElement("Compile", new XAttribute("Include", source)),
-                new XElement("ProjectReference", new XAttribute("Include", reference)))).Save(file);
+                references)).Save(file);
         return file;
+    }
+
+    static async Task<(string Dll, string Framework)> Build(string file, string framework, string work,
+        string workingDirectory, CancellationToken token)
+    {
+        string targetFile = Path.Combine(work, Path.GetFileName(file) + ".json");
+        // The prover reads package implementations beside the DLL, including for class libraries.
+        var build = new ProcessStartInfo("dotnet", ["build", file, "-c", "Release", "-v:q", "--nologo",
+            "--disable-build-servers", "-p:CopyLocalLockFileAssemblies=true",
+            "--artifacts-path", Path.Combine(work, "artifacts"), "-t:Build",
+            "-getProperty:TargetPath,TargetFramework", "-getResultOutputFile:" + targetFile])
+        {
+            WorkingDirectory = workingDirectory
+        };
+        if (framework != null)
+        {
+            build.ArgumentList.Add("--framework");
+            build.ArgumentList.Add(framework);
+        }
+        var built = await Run(build, token);
+        if (built.ExitCode != 0)
+            throw new IOException("Build failed.\n" + built.Output + built.Errors);
+        var properties = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(targetFile)).GetProperty("Properties");
+        string dll = properties.GetProperty("TargetPath").GetString();
+        if (!File.Exists(dll))
+            throw new IOException("Build produced no TargetPath. For a multi-targeted project specify framework.");
+        return (dll, properties.GetProperty("TargetFramework").GetString());
     }
 
     async Task<CallToolResult> Check(string project, string method, string spec, string language, string framework, CancellationToken token)
@@ -114,25 +138,23 @@ sealed class ProofServer(string root)
             if (framework != null && !Regex.IsMatch(framework, @"\Anet[a-zA-Z0-9.\-]+\z"))
                 throw new ArgumentException("Expected a .NET target framework such as net10.0.");
             if (method != null) ArgumentException.ThrowIfNullOrWhiteSpace(method);
+            if (spec != null) ArgumentException.ThrowIfNullOrWhiteSpace(spec);
+            string ext = language switch
+            {
+                "csharp" => ".cs", "fsharp" => ".fs", null => Path.GetExtension(target)[..3],
+                _ => throw new ArgumentException("language must be csharp or fsharp.")
+            };
             var dir = Directory.CreateTempSubdirectory("dotnet-prove-");
             try
             {
                 string work = dir.FullName;
-                string file = spec == null ? target : WriteSpec(work, target, spec, language, framework);
-                string targetFile = Path.Combine(work, "target.txt");
-                // The prover reads package implementations beside the DLL, including for class libraries.
-                var build = new ProcessStartInfo("dotnet", ["build", file, "-c", "Release", "-v:q", "--nologo", "--disable-build-servers",
-                    "-p:CopyLocalLockFileAssemblies=true",
-                    "--artifacts-path", Path.Combine(work, "artifacts"), "-t:Build", "-getProperty:TargetPath",
-                    "-getResultOutputFile:" + targetFile]) { WorkingDirectory = Path.GetDirectoryName(target) };
-                if (spec == null && framework != null)
-                    build.ArgumentList.Add("-p:TargetFramework=" + framework);
-                var built = await Run(build, deadline.Token);
-                if (built.ExitCode != 0)
-                    return Error("Build failed.\n" + built.Output + built.Errors);
-                string dll = File.ReadAllText(targetFile).Trim();
-                if (!File.Exists(dll))
-                    return Error("Build produced no TargetPath. For a multi-targeted project specify framework.");
+                string cwd = Path.GetDirectoryName(target);
+                var (dll, tfm) = await Build(target, framework, work, cwd, deadline.Token);
+                if (spec != null)
+                {
+                    string file = WriteSpec(work, dll, spec, ext, tfm);
+                    (dll, _) = await Build(file, null, work, cwd, deadline.Token);
+                }
 
                 var prove = new ProcessStartInfo(Environment.ProcessPath) { WorkingDirectory = work };
                 if (Path.GetFileNameWithoutExtension(prove.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))

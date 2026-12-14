@@ -277,7 +277,7 @@ static class Cli
 
     // An assembly with code: not a native library, nor a reference
     // assembly (its bodies are throw null) nor a facade of type forwards.
-    static bool HasIL(string path)
+    internal static bool HasIL(string path)
     {
         try
         {

@@ -64,7 +64,9 @@ launch the same command with an absolute root.
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
-  (`csharp` or `fsharp`). The temporary project targets `net10.0` by default.
+  (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
+  then compiles the spec for the same framework against the resulting DLLs.
+  Specify a framework for multi-targeted projects.
 - `prove_project(project, method?, framework?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
