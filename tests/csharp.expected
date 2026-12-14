@@ -466,6 +466,33 @@ ok   MakesList (nint 64): fails, as it must: allocates: new System.Collections.G
 ok   GrowsList (nint 64): fails, as it must: allocates: calls System.Collections.Generic.List`1::Add at AllocationChecks::GrowsList IL_0016 when items = { Count = 0 }
 ok   EmptyListCopy (nint 64): proved
 ok   CopiesList (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesList IL_0015 when items = { Count = 1 }
+ok   IsNegative (nint 64): proved
+ok   BoundedTotal (nint 64): proved
+ok   LargeTotal (nint 64): fails, as it must: overflows (unchecked mul, Int32) at OverflowChecks::LargeTotal IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)
+ok   Intermediate (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowChecks::Intermediate IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   Decrement (nint 64): fails, as it must: overflows (unchecked sub, Int64) at OverflowChecks::Decrement IL_0003 when n = -9223372036854775808 (0x8000000000000000)
+ok   Negative (nint 64): fails, as it must: overflows (unchecked neg, Int32) at OverflowChecks::Negative IL_0001 when n = -2147483648 (0x80000000)
+ok   UnsignedNext (nint 64): fails, as it must: overflows (unchecked add, UInt32) at OverflowChecks::UnsignedNext IL_0002 when n = 4294967295 (0xFFFFFFFF)
+ok   UnsignedPrevious (nint 64): fails, as it must: overflows (unchecked sub, UInt64) at OverflowChecks::UnsignedPrevious IL_0003 when n = 0 (0x0)
+ok   SafeUnsigned (nint 64): proved
+ok   WideProduct (nint 64): fails, as it must: overflows (unchecked mul, Int64) at OverflowChecks::WideProduct IL_0013 when n = -9223372036854775808 (0x8000000000000000)
+ok   NarrowPrice (nint 64): fails, as it must: overflows (unchecked conversion to UInt8) at OverflowChecks::NarrowPrice IL_000e when n = 256 (0x100)
+ok   SafeNarrowing (nint 64): proved
+ok   StillChecked (nint 64): fails, as it must: overflows (checked arithmetic) at OverflowChecks::StillChecked IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   WrapStillAllowed (nint 64): proved
+ok   InlineNext (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowChecks::NextUnchecked IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   GuardedNext (nint 64): proved
+ok   AdmittedNext (nint 64): proved
+ok   CallsBounded (nint 64): proved (with the contracts of OverflowChecks::BoundedTotal)
+ok   OtherTotal (nint 64): proved
+ok   MissingOverflowPromise (nint 64): fails, as it must: calls OverflowChecks::OtherTotal, whose contract doesn't say [NoOverflow] at OverflowChecks::MissingOverflowPromise IL_0001
+ok   BrokenOverflowPromise (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowChecks::BrokenOverflowPromise IL_000e when n = 2147483647 (0x7FFFFFFF)
+ok   CallsBrokenOverflowPromise (nint 64): fails, as it must: relies on the contract of OverflowChecks::BrokenOverflowPromise, which is not proved
+ok   FloatingAddition (nint 64): proved
+ok   NativeNext (nint 64): fails, as it must: overflows (unchecked add, Int64) at OverflowPaths::NativeNext IL_0003 when n = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
+ok   LateAssume (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::LateAssume IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   PredicateOverflow (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths/<>c__DisplayClass2_0::<PredicateOverflow>b__0 IL_0007 when n = 2147483647 (0x7FFFFFFF)
+ok   ConflictingViews (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::ConflictingViews IL_000f when n = 2147483647 (0x7FFFFFFF)
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)

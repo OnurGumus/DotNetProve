@@ -27,7 +27,20 @@ type SeparateInputsAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type NoAllocAttribute() = inherit Attribute()
 
-// NoInlining: fsc inlines an empty method, and the call is the mark.
+/// <summary>Check integer arithmetic for wraparound, even in unchecked builds.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoOverflowAttribute() = inherit Attribute()
+
+/// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type DeterministicAttribute() = inherit Attribute()
+
+/// <summary>Compare two pure integer functions in the same module or type.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type EquivalentToAttribute(reference: string) =
+    inherit Attribute()
+    member _.Reference = reference
+
 /// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type NoEscapeAttribute() = inherit Attribute()

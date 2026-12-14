@@ -1,0 +1,6 @@
+{
+  "name": "dotnetprove-test-host",
+  "version": "0.0.1",
+  "publisher": "test",
+  "engines": { "vscode": "^1.96.0" }
+}

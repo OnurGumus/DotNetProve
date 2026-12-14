@@ -84,7 +84,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
 invariants and `Prove` calls, proof methods marked `Prove` or `ProveFails`, and marks
-such as `NoAlloc`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
+such as `NoAlloc`, `NoOverflow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
 definitions from changed project, props and targets files.
@@ -107,12 +107,13 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
+                         [--only name] [--infer] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
+| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
@@ -125,9 +126,15 @@ dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] 
 | `--replay` | Run supported counterexamples in .NET. |
 | `--report msbuild` | Emit source diagnostics for editors and builds. |
 
+To try inference on one method, run `dotnet prove Specs.dll --infer --only Divide`.
+The CLI prints suggestions under the original result for each native width. It leaves
+source files alone. A failing method still exits with code 1. Inference can reveal
+failures in methods that the default check would skip. The extra candidate queries
+have a short time limit of 150 ms each. An undecided candidate is omitted.
+
 Workers reuse Z3 processes and reset them between scripts. Reports keep their
 original order. Within a worker, identical scripts can reuse a result only
-when every question was answered `unsat`. Nothing is cached on disk.
+when every question was answered `unsat`. The CLI keeps this cache in memory. VS Code can also reuse successful queries from its private project cache.
 
 For batches of fully quantified questions with a timeout above five seconds,
 the prover spends up to five seconds per question in the batch. It retries
@@ -204,6 +211,17 @@ Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of
 A broken invariant or `Ensures` points at its own line, a broken `Requires` at the call, a spec that
 returns false or is skipped at the method. A missing z3 is `error PROVE002`. If the prover finds
 nothing to check, it reports `error PROVE003`. Check that `CONTRACTS_FULL` is defined.
+
+The [vacuous proof checks](specs.md#checking-for-vacuous-proofs) run automatically.
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `PROVE004` | Error | Contradictory preconditions rule out every input. |
+| `PROVE005` | Warning | Earlier conditions already imply this one. |
+| `PROVE006` | Warning | No allowed input reaches this assertion. |
+| `PROVE007` | Error | The solver could not decide whether an input is allowed. The proof is skipped. |
+
+Warnings alone leave the exit code at 0.
 
 ## Assembly discovery
 

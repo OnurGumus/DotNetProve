@@ -1,0 +1,8 @@
+FAIL impossible (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity-fsharp/Specs.fs(7,5): error PROVE004: impossible (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0010)
+FAIL empty (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity-fsharp/Specs.fs(13,5): error PROVE004: empty (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_000e)
+ok   redundant (nint 64): proved
+tests/vacuity-fsharp/Specs.fs(19,5): warning PROVE005: redundant (nint 64): redundant precondition: already implied by earlier conditions (IL_0011)
+tests/vacuity-fsharp/Specs.fs(20,19): warning PROVE006: redundant (nint 64): unreachable assertion: no allowed input reaches this assertion (IL_001b)
+exit 1

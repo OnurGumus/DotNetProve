@@ -1,0 +1,126 @@
+# Release notes
+
+## 0.1.22
+
+- Enable `dotnetProve.inferContracts` to see verified preconditions and postconditions and preview Quick Fixes in C# and F#.
+- Check intermediate integer overflow with `NoOverflow`, compare implementations with `EquivalentTo` and check mutable field dependencies with `Deterministic`.
+- Report contradictory preconditions, redundant assumptions and unreachable assertions.
+- Reuse isolated Z3 workers across proofs.
+
+## 0.1.21
+
+- Discover C# and F# projects that use only `[NoEscape]` or `[<NoEscape>]`.
+- Report possible escapes from ZeroCSharp arena object scopes and reads after disposal, including through supported helper calls.
+- Bundle the experimental lifetime checker from [DotNetProve 0.1.3](https://github.com/OnurGumus/DotNetProve/tree/v0.1.3).
+
+## 0.1.20
+
+- Check native integers at the width selected by each .NET target. This fixes an incorrect proof for x86 projects checked on a 64-bit host.
+- Discover projects that use only Contract.EndContractBlock, Prove.Modifies or Prove.EnsuresPermutation.
+- Verify array tuple swaps inside annotated loops and speed up proofs with several quantified array conditions, including recursive QuickSort.
+- Keep purity checks conservative when a helper can print as well as update a fresh array. Preserve allocation diagnostics inside helpers and honor leading assumptions.
+- Bundle the verifier from [DotNetProve CLI 0.1.2](https://github.com/OnurGumus/DotNetProve/tree/v0.1.2) with editor diagnostics, explanations and caching.
+
+## 0.1.18
+
+- Recognize standard .NET argument guards as preconditions in C# and F# projects. Check callers without adding contract attributes to the library.
+- Use the prover from DotNetProve 0.1.1 (fa0f761). Guards inside callbacks are checked when the callback runs. Explicit contracts can still describe additional requirements.
+
+## 0.1.17
+
+- Update the bundled prover to the source revision used by DotNetProve 0.1.0 on NuGet (2736510). This improves checks for constant array initializers, loop conditions in debug builds and nested LINQ predicates.
+- Verify `[Pure]` in C# and `[<Pure>]` in F#, with call chains for writes inside helpers.
+- Enable `dotnetProve.fsharpPurity` to check eligible F# functions without adding annotations.
+
+## 0.1.16
+
+- Update the bundled prover to DotNetProve main at b15f3f8, including mutual recursion, F# list induction and improved allocation and integer conversion checks.
+- Share the built-in contract reference and saved, per-file proof outcomes through a read-only API for optional integrations such as Guide Coding.
+
+## 0.1.15
+
+- Remove recursive VS Code search requests from startup and periodic checks. DotNetProve now reads up to two directories at a time.
+- Skip nested `.claude`, `.codex` and `.worktrees` directories during scans and file changes. Open a worktree directly to check it.
+- For folders with no .NET files at the top level, open a C# or F# file or run **DotNetProve: Check Workspace** to start checking.
+
+## 0.1.14
+
+- Hover over a C# or F# call to see the called method's preconditions, postconditions and latest proof status for each target.
+- A failed precondition now highlights a simple argument or the called method and links to the exact Requires clause when debug symbols identify it.
+- Both features reuse background results. Turn off `dotnetProve.contractHover` to keep just the diagnostics.
+
+## 0.1.13
+
+- Click a failed CodeLens to see how the failing input reaches the contract. The method output can show branch destinations, local values, integer overflow, the return value and the failed comparison.
+- Explanations reuse the solver model for the displayed input, including for unsaved changes and smaller counterexamples. Clicking runs no application code or extra proof.
+
+## 0.1.12
+
+- Click a CodeLens above a C# or F# method to inspect its proof results, including the target, native integer width and verification time. Zero C# projects use the same view.
+- See counterexamples, skipped checks, undecided results and span bounds at a glance. Multiple targets share one lens, with failures shown first.
+- Turn off `dotnetProve.codeLens` to hide method statuses while keeping checks and squiggles.
+
+## 0.1.11
+
+- Offer the verified overflow Quick Fix when comments or blank lines separate the precondition and postcondition. Preserve the comments when applying the edit.
+- Open Quick Fix anywhere on the failing `Contract.Ensures` line in C# or F#, including inside the expression.
+
+## 0.1.10
+
+- Follow indirect `NoAlloc` violations from the marked method to the allocation. Hover for the call chain and expand the problem to jump to each call site.
+- Use Quick Fix on simple C# and F# integer overflow failures to strengthen an existing precondition. DotNetProve checks the proposed edit on every project target before offering it. The edit changes which inputs callers may pass.
+
+## 0.1.9
+
+- Check ZeroCSharp.Sdk apps and libraries with the SDK's zerocore and target-specific native integer width. Hover over a diagnostic to see which targets it affects.
+- Discover C# and F# projects that use `NoAlloc` and show allocation violations on the source line. Live checking works for unsaved edits.
+- Keep native and .NET proofs separate in projects that build for both. Background checks skip native compilation and linking.
+
+## 0.1.8
+
+- Check unsaved C# and F# edits after a 1.5 second pause. Typing, pasting or applying workspace edits restarts the timer. Turn off `dotnetProve.liveChecking` for save-only checking, or adjust `dotnetProve.liveDelay`.
+- Show smaller integer counterexamples when Z3 confirms that the same contract still fails. Overflow failures keep their boundary inputs when needed.
+- Update the bundled prover to include the repository's merged support for additional F# invariants, loops and collections.
+
+## 0.1.7
+
+- Repeat checks reuse one MSBuild process for the active project. It exits after 60 seconds idle. Set `dotnetProve.warmBuild` to `false` to use a separate build each time.
+- Prioritize the active project even when editing a linked source file. Hover over **Prove** to see whether MSBuild was reused.
+- Checking still starts after a save, including VS Code Auto Save.
+
+## 0.1.6
+
+- Reuse successful solver answers across saves and restarts. Each check analyzes the current assemblies and their contracts before consulting the workspace cache.
+- Cancel obsolete checks as soon as a relevant file changes on disk.
+- Hover over **Prove** for build time, verification time and solver reuse. Run **DotNetProve: Clear Proof Cache** to start fresh.
+
+## 0.1.5
+
+- See a failing input beside the affected line. Turn off `dotnetProve.inlineCounterexamples` to keep only squiggles and Problems.
+- Common skipped proofs now explain what stopped verification. Undecided proofs appear as warnings.
+- The **Prove** status bar item summarizes proof results across saved projects. Click it for the complete report.
+
+## 0.1.4
+
+- Contract folding now starts on the first contract line. The arrow on the function header folds the entire function, even while its contracts are folded.
+
+## 0.1.3
+
+- Fixed a skipped F# proof when a function prints a literal or a single integer using `printf` or `printfn`. A failing postcondition now stays on `Contract.Ensures` after adding those log lines.
+
+## 0.1.2
+
+- Added **DotNetProve: Toggle Contract Folding** to the editor toolbar and Command Palette. Fold C# and F# preconditions and postconditions while checks continue.
+- Restore missing project assets before checking a fresh C# or F# project so the editor can resolve framework references.
+- Added `dotnetProve.restoreMissingAssets` for workspaces that manage their own restore.
+
+## 0.1.1
+
+- Added the DotNetProve icon and a quick start for C# and F#.
+- Documented how to read a counterexample, adjust background checks and troubleshoot missing diagnostics.
+- Kept the same prover, solver and checking behavior as 0.1.0.
+
+## 0.1.0
+
+- Added automatic checks for saved C# and F# projects, inline diagnostics and counterexamples.
+- Bundled DotNetProve and Z3 for Windows, Linux and macOS on x64 and Arm64.

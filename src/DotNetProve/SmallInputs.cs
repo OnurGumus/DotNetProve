@@ -1,0 +1,68 @@
+using System.Numerics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+sealed partial class Proof
+{
+    // Presentation only. The original unconstrained query must have failed.
+    // Never use a restricted query to prove an obligation or populate the cache.
+    void PreferSmallInputs(string inputs, Dictionary<int, (string Answer, string Model)> answers)
+    {
+        if (_s.Nested || _s.Quantifiers.Count != 0 || _s.MixedTheory || _inputs.Count is 0 or > 4
+            || _inputs.Any(i => i.Slot.Type != null || i.Slot.Number != NumberKind.Bits || i.Bits > 64)
+            || inputs != string.Join(" ", _inputs.Select(i => i.Name))) return;
+
+        BigInteger? Size(string model)
+        {
+            BigInteger size = 0;
+            foreach (var (name, slot, bits) in _inputs)
+            {
+                var m = Regex.Match(model, @"\(" + Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
+                if (!m.Success || Literal(m.Groups[1].Value) is not BigInteger value) return null;
+                size += slot.Signed ? BigInteger.Abs(ConstantBits.SignExtend((ulong)value, bits)) : value;
+            }
+            return size;
+        }
+
+        // One bounded follow-up process, even if several branches fail.
+        var trials = new List<int>();
+        var script = new StringBuilder();
+        foreach (var (index, (answer, model)) in answers)
+        {
+            if (answer != "sat" || !(Size(model) > 0)) continue;
+            if (trials.Count == 0)
+                script.Append("(set-option :produce-models true)\n(set-option :timeout 25)\n").Append(_s.Defs);
+            var o = _obligations[index];
+            foreach (int bound in new[] { 0, 1, 2 })
+            {
+                script.Append($"(push)\n(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n");
+                foreach (var (name, slot, bits) in _inputs)
+                {
+                    string upper = $"(bvule {name} (_ bv{bound} {bits}))";
+                    string range = !slot.Signed || bound == 0 ? upper
+                        : $"(or {upper} (bvuge {name} {Smt.Const(unchecked((ulong)-bound), bits).Smt}))";
+                    script.Append($"(assert {range})\n");
+                }
+                script.Append($"(echo \"#{trials.Count}\")\n(check-sat)\n(get-value ({ModelTerms(inputs, index)}))\n(pop)\n");
+                trials.Add(index);
+            }
+            if (trials.Count >= 9) break;
+        }
+        if (trials.Count == 0) return;
+        try
+        {
+            var candidates = Solve(script.ToString(), Enumerable.Range(0, trials.Count).ToList(), null, out string error);
+            if (error != null) return;
+            foreach (var (trial, candidate) in candidates)
+            {
+                int index = trials[trial];
+                if (candidate.Answer == "sat" && Size(candidate.Model) < Size(answers[index].Model))
+                    answers[index] = candidate;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            // The initial counterexample remains valid if refinement is unavailable.
+        }
+    }
+}

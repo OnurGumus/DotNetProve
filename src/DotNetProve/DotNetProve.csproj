@@ -10,7 +10,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dotnet-prove</ToolCommandName>
     <PackageId>DotNetProve</PackageId>
-    <Version>0.1.3</Version>
+    <Version>0.1.5</Version>
     <Authors>Onur Gumus</Authors>
     <Description>Proves properties and Code Contracts-style Requires/Ensures of C# and F# assemblies for every input, with the Z3 theorem prover.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

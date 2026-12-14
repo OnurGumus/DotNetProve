@@ -1,0 +1,64 @@
+FAIL Next (nint 64): overflows (unchecked add, Int32) at Infer::Next IL_0002 when n = 2147483647 (0x7FFFFFFF)
+       Verified suggestion for Infer::Next(Int32)Int32
+         Contract.Requires(n < int.MaxValue);
+         Contract.Ensures(Contract.Result<int>() == n + 1);
+FAIL Twice (nint 64): overflows (unchecked mul, Int32) at Infer::Twice IL_0002 when n = 1073741824 (0x40000000)
+       Verified suggestion for Infer::Twice(Int32)Int32
+         Contract.Requires(n >= -1073741824 && n <= 1073741823);
+         Contract.Ensures(Contract.Result<int>() == n * 2);
+FAIL Divide (nint 64): divides by zero at Infer::Divide IL_0003 when n = 0 (0x0)
+       Verified suggestion for Infer::Divide(Int32)Int32
+         Contract.Requires(n != 0);
+         Contract.Ensures(Contract.Result<int>() == 100 / n);
+FAIL Quotient (nint 64): divides by zero at Infer::Quotient IL_0002 when n = 0 (0x0), d = 0 (0x0)
+       divides MinValue by -1 at Infer::Quotient IL_0002 when n = -2147483648 (0x80000000), d = -1 (0xFFFFFFFF)
+       Verified suggestion for Infer::Quotient(Int32,Int32)Int32
+         Contract.Requires(d != 0 && (n != int.MinValue || d != -1));
+         Contract.Ensures(Contract.Result<int>() == n / d);
+FAIL At (nint 64): reads an element of null at Infer::At IL_0002 when a = null, i = 0 (0x0)
+       reads an array out of range at Infer::At IL_0002 when i = -2147483640 (0x80000008), a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       reads outside its memory at Infer::At IL_0002 when i = 1073741792 (0x3FFFFFE0), a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       Verified suggestion for Infer::At(Int32[],Int32)Int32
+         Contract.Requires(a != null && i >= 0 && i < a.Length);
+FAIL First (nint 64): reads an element of null at Infer::First IL_0002 when a = null
+       reads an array out of range at Infer::First IL_0002 when a = 0 items []
+       reads outside its memory at Infer::First IL_0002 when a = 0 items []
+       Verified suggestion for Infer::First(Int32[])Int32
+         Contract.Requires(a != null && a.Length > 0);
+FAIL Magnitude (nint 64): overflows (Math.Abs of MinValue) at Infer::Magnitude IL_0001 when n = -2147483648 (0x80000000)
+       Verified suggestion for Infer::Magnitude(Int32)Int32
+         Contract.Requires(n != int.MinValue);
+         Contract.Ensures(Contract.Result<int>() >= n);
+         Contract.Ensures(Contract.Result<int>() >= 0);
+ok   Bigger (nint 64): proved
+       Verified suggestion for Infer::Bigger(Int32,Int32)Int32
+         Contract.Ensures(Contract.Result<int>() >= x);
+         Contract.Ensures(Contract.Result<int>() >= y);
+ok   Clamp (nint 64): proved
+       Verified suggestion for Infer::Clamp(Int32)Int32
+         Contract.Ensures(Contract.Result<int>() >= 0);
+         Contract.Ensures(Contract.Result<int>() <= 100);
+ok   Fixed (nint 64): proved
+       Verified suggestion for Infer::Fixed()Int32
+         Contract.Ensures(Contract.Result<int>() == 42);
+ok   IsPositive (nint 64): proved
+       Verified suggestion for Infer::IsPositive(Int32)Boolean
+         Contract.Ensures(Contract.Result<bool>() == (n > 0));
+FAIL CheckedAdd (nint 64): overflows (checked arithmetic) at Infer::CheckedAdd IL_0002 when x = 5 (0x5), y = 2147483643 (0x7FFFFFFB)
+       Verified suggestion for Infer::CheckedAdd(Int32,Int32)Int32
+         Contract.Requires((long)x + (long)y >= -2147483648L && (long)x + (long)y <= 2147483647L);
+         Contract.Ensures(Contract.Result<int>() == x + y);
+ok   AlreadySafe (nint 64): proved
+       Verified suggestion for Infer::AlreadySafe(Int32)Int32
+         Contract.Ensures(Contract.Result<int>() == n + 1);
+FAIL ExistingPromise (nint 64): breaks its Ensures (IL_0008) at Infer::ExistingPromise when n = 2147483647 (0x7FFFFFFF)
+       Verified suggestion for Infer::ExistingPromise(Int32)Int32
+         Contract.Requires(n < int.MaxValue);
+FAIL Abs64 (nint 64): overflows (Math.Abs of MinValue) at Infer::Abs64 IL_0001 when n = -9223372036854775808 (0x8000000000000000)
+       Verified suggestion for Infer::Abs64(Int64)Int64
+         Contract.Requires(n != long.MinValue);
+         Contract.Ensures(Contract.Result<long>() >= n);
+         Contract.Ensures(Contract.Result<long>() >= 0L);
+FAIL Impossible (nint 64): divides by zero at Infer::Impossible IL_000c when n = 0 (0x0)
+FAIL NoInputs (nint 64): contradictory preconditions: no allowed input reaches the method body
+exit 1

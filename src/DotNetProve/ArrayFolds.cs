@@ -65,7 +65,7 @@ sealed partial class Proof
         st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
             Val result = acc;
-            foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, allocations: f.AllocationsAt(pc)))
+            foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, checks: f.ChecksAt(pc)))
                 result = _s.Ite(ret.Path, FoldState(ret.Value, slot, ret.Mem), result);
             return result;
         }));

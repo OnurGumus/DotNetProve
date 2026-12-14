@@ -91,3 +91,21 @@ static class Shared
 {
     public static int Value;
 }
+
+static class PricingOverflow
+{
+    [NoOverflow]
+    static int Total(int price, int quantity)
+    {
+        Contract.Requires(price == 46341 && quantity == 46341);
+        return price * quantity;
+    }
+}
+
+readonly struct Incremented
+{
+    public readonly int Value;
+
+    [NoOverflow]
+    public Incremented(int n) => Value = n + 1;
+}

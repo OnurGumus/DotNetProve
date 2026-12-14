@@ -1,6 +1,12 @@
 ok   CheckIntegers (nint 16): proved
+WARN PROVE005: CheckIntegers (nint 16): redundant precondition: already implied by earlier conditions (IL_0011)
+WARN PROVE005: CheckIntegers (nint 16): redundant precondition: already implied by earlier conditions (IL_0033)
 ok   CheckIntegers (nint 32): proved
+WARN PROVE005: CheckIntegers (nint 32): redundant precondition: already implied by earlier conditions (IL_0011)
+WARN PROVE005: CheckIntegers (nint 32): redundant precondition: already implied by earlier conditions (IL_0033)
 ok   CheckIntegers (nint 64): proved
+WARN PROVE005: CheckIntegers (nint 64): redundant precondition: already implied by earlier conditions (IL_0011)
+WARN PROVE005: CheckIntegers (nint 64): redundant precondition: already implied by earlier conditions (IL_0033)
 ok   GuardBoundaries (nint 16): proved (with the contracts of IntegerGuards::CheckIntegers)
 ok   GuardBoundaries (nint 32): proved (with the contracts of IntegerGuards::CheckIntegers)
 ok   GuardBoundaries (nint 64): proved (with the contracts of IntegerGuards::CheckIntegers)

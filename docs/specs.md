@@ -1,10 +1,24 @@
 # Write a spec
 
-[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Purity](#checking-purity) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
 With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
+
+Choose the promise you need. You can combine these checks on one method.
+
+| What must hold? | C# | F# |
+| --- | --- | --- |
+| The spec returns true for every allowed input | `[Prove]` | `[<Prove>]` |
+| The method [leaves existing state alone](#checking-purity) | `[Pure]` | `[<Pure>]` |
+| The same arguments [give the same result](#checking-determinism) | `[Deterministic]` | `[<Deterministic>]` |
+| Two implementations [return the same value](#comparing-two-implementations) | `[EquivalentTo(nameof(Half))]` | `[<EquivalentTo(nameof half)>]` |
+| Integer calculations [stay in range](#checking-integer-overflow) | `[NoOverflow]` | `[<NoOverflow>]` |
+| The method [avoids allocations](#checking-allocations) | `[NoAlloc]` | `[<NoAlloc>]` |
+
+For example, returning a fresh array can pass a purity check and fail an allocation
+check. Updating a caller's counter in place can do the reverse.
 
 ## Argument guards
 
@@ -171,6 +185,87 @@ dotnet prove bin/Release/net10.0/Specs.dll
 The discount stays within the order total for every allowed input. The second spec omits
 the assumption that the total is nonnegative, so the prover finds a call that violates
 the precondition. Both checks should report `ok` because the second one expects that failure.
+
+## Inferring contracts
+
+Given `static int Divide(int n) => 100 / n;`, run
+`dotnet prove Specs.dll --infer --only Divide`. The prover reports division by
+zero at `n = 0` and suggests these two lines for the start of the method body.
+
+```csharp
+Contract.Requires(n != 0);
+Contract.Ensures(Contract.Result<int>() == 100 / n);
+```
+
+For the F# function `let divide (n: int) = 100 / n`, use `--only divide`.
+Here is the function with the suggestions applied.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let divide (n: int) =
+    Contract.Requires(n <> 0)
+    Contract.Ensures(Contract.Result<int>() = 100 / n)
+    100 / n
+```
+
+The solver checks that at least one input can return successfully, that the
+proposed guard rules out every modeled failure, and that the promises hold on
+every return path under the guard and existing assumptions. A method that
+already proves can receive just a postcondition. For example, a clamp to
+`[0, 100]` can get both a lower and an upper result bound.
+
+Review the intended input domain before accepting a guard. You might want
+to handle zero in the implementation. Inference cannot determine that policy
+or guarantee the weakest possible precondition. [Enable contracts](#set-up-contracts),
+rebuild, and run the ordinary check on the whole project to check callers too.
+
+Inference uses a small set of templates for non-generic static methods with
+up to four integer or Boolean parameters, including at most one `int[]`,
+`long[]` or `byte[]`. It looks for array bounds, nonzero divisors, arithmetic
+limits, simple result expressions and comparisons. Result suggestions cover
+signed 32-bit and 64-bit integers and Booleans and skip existing `Ensures`.
+Use checked arithmetic or [NoOverflow](#checking-integer-overflow) to make
+wraparound a failure. Unsupported cases, inconclusive checks and contradictory
+preconditions can all leave a method without a suggestion.
+
+## Checking for vacuous proofs
+
+A proof can pass for the wrong reason if its preconditions rule out every input.
+DotNetProve checks for this automatically in C# and F#.
+
+```csharp
+static int Next(int n)
+{
+    Contract.Requires(n > 100);
+    Contract.Requires(n < 50);
+    Contract.Ensures(Contract.Result<int>() > n);
+    return n + 1;
+}
+```
+
+No integer satisfies both requirements. The proof fails at the second one with
+`PROVE004`. Changing the upper bound to `n < 150` admits inputs from 101 through
+149 and proves the postcondition. An empty input set supplies no counterexample
+for `[ProveFails]`.
+
+Two warnings help you review an otherwise successful proof.
+
+- `PROVE005` flags a later condition that earlier ones already imply. For example,
+  after `n > 100`, adding `n > 0` rules out no more inputs.
+- `PROVE006` flags an assertion that no allowed input can reach. For example,
+  after `n > 100`, the check in `if (n <= 100) Contract.Assert(false);` never runs.
+
+These checks cover the method's entry contracts, leading `Prove.Assume` and
+`Contract.Assume` calls, and `Contract.Assert` and `Debug.Assert` calls in the
+compiled method. The compiler may inline a helper's conditions or remove a
+debug assertion entirely. A later assumption in the body can affect which
+assertions are reachable. It does not restrict entry.
+
+The prover checks each native width separately. One allowed input, including
+one where two arguments refer to the same array, suffices to show reachability.
+If the solver cannot establish whether any input is allowed, the proof is
+[skipped](cli.md#build-diagnostics). A counterexample takes priority over these checks.
 
 ## F# compiler and type rules
 
@@ -344,6 +439,164 @@ With `--fsharp-purity`, `Current` is checked and `Take` opts out. A pure caller 
 invokes `Take` still has to account for its write. Explicit `[<Pure>]` on the method,
 property or type takes precedence over `[<Impure>]`. Other contracts and proof
 attributes still apply.
+
+## Checking determinism
+
+Use `[Deterministic]` or `[<Deterministic>]` to check that changing mutable
+static fields between calls cannot change the result for the same arguments.
+Use the current [C#](../annotations/Prove.cs) or [F#](../annotations/Prove.fs)
+annotations. The check includes [purity](#checking-purity). A method can
+satisfy `[Pure]` while still reading a value that changes between calls.
+
+```csharp
+public static class Pricing
+{
+    public static int Offset;
+
+    [Deterministic]
+    public static int Price(int n) => n + Offset;
+}
+```
+
+```fsharp
+module Pricing
+
+let mutable offset = 0
+
+[<Deterministic>]
+let price (n: int) = n + offset
+```
+
+For `n = 0`, one call can read an offset of 1 and return 1, while another
+can read 0 and return 0. The diagnostic shows both field values and both
+results. If the offset is a genuine input, pass it explicitly.
+
+```csharp
+[Deterministic]
+public static int Price(int n, int offset) => n + offset;
+```
+
+DotNetProve runs the compiled body twice symbolically. Both calls have
+the same arguments and must satisfy the entry conditions independently.
+Each mutable field has one value for the duration of a call, so
+`n + Offset - Offset` can prove in unchecked arithmetic. This model assumes
+no concurrent writes during a call.
+
+The check supports static, non-generic methods and F# module functions
+with integer or Boolean parameters and results, including native integers.
+It covers the mutable scalar fields the prover can model. Unsupported
+external calls can leave a proof skipped. If a callee's contract or a loop
+invariant allows multiple results, the checker can report an inconclusive
+proof. Adding a precise `Contract.Ensures` or strengthening the invariant
+can settle it.
+
+## Comparing two implementations
+
+Mark the implementation you want to check with `EquivalentTo`. Name a reference
+method in the same type or F# module. Include the latest [C#](../annotations/Prove.cs)
+or [F#](../annotations/Prove.fs) annotations in your project.
+
+```csharp
+static class Halves
+{
+    static int Half(int x) => x / 2;
+
+    [EquivalentTo(nameof(Half))]
+    static int Shift(int x) => x >> 1;
+}
+```
+
+```fsharp
+module Halves
+
+let half (x: int) = x / 2
+
+[<EquivalentTo(nameof half)>]
+let shift (x: int) = x >>> 1
+```
+
+At `x = -1`, the shift returns `-1` and division returns `0`. The report shows
+the input and both results. Division rounds toward zero. To preserve that
+behavior for negative odd numbers, use `(x < 0 ? x + 1 : x) >> 1` in C# or
+`(if x < 0 then x + 1 else x) >>> 1` in F#.
+
+If the API only accepts nonnegative inputs, state that requirement on the
+annotated method. The original shift then proves for the allowed inputs.
+
+```csharp
+[EquivalentTo(nameof(Half))]
+static int NonNegative(int x)
+{
+    Contract.Requires(x >= 0);
+    return x >> 1;
+}
+```
+
+- Both methods must be static and non-generic, with identical parameter
+  and return types. The checker resolves overloads by signature. Use integer
+  types up to 64 bits, native integers, `char` or `bool`. F# module functions
+  compile to static methods. Use the compiled name if it differs.
+- DotNetProve checks [purity](#checking-purity) on both bodies and compares
+  their results on the same inputs. Boolean results may both be false.
+  A reachable exception fails the check even if both methods would throw.
+- The annotated method's `Contract.Requires` and leading assumptions define
+  the input range. The reference must accept the whole range. Its
+  preconditions and assumptions cannot hide a difference. Contradictory
+  entry conditions [fail the proof](#checking-for-vacuous-proofs).
+- Equality follows the compiled arithmetic, including unchecked wraparound.
+  Add [`NoOverflow`](#checking-integer-overflow) to check the annotated
+  implementation for overflow as well.
+
+See the [self-checks](self-verification.md#equivalence) for three comparisons
+used in DotNetProve itself.
+
+## Checking integer overflow
+
+Use `[NoOverflow]` on a method or constructor, or `[<NoOverflow>]` on an F# function.
+Copy the [C#](../annotations/Prove.cs) or [F#](../annotations/Prove.fs) annotations into
+your project. The mark selects a method on its own. It leaves the runtime code unchecked.
+
+```csharp
+[NoOverflow]
+static int Total(int price, int quantity)
+{
+    Contract.Requires(price >= 0 && price <= 1_000_000);
+    Contract.Requires(quantity >= 0 && quantity <= 2_000);
+    return price * quantity;
+}
+```
+
+```fsharp
+[<NoOverflow>]
+let total (price: int) (quantity: int) =
+    Contract.Requires(price >= 0 && price <= 1_000_000)
+    Contract.Requires(quantity >= 0 && quantity <= 2_000)
+    price * quantity
+```
+
+The largest permitted total is 2,000,000,000. Without the upper bounds,
+46,341 × 46,341 is one possible failure. The mathematical result is
+2,147,488,281 and an unchecked `int` wraps to −2,147,479,015.
+Widen an operand before multiplying if those inputs should be accepted.
+Casting the product to `long` afterward leaves the overflow in place.
+
+The prover checks each executed integer addition, subtraction, multiplication,
+negation and narrowing integer conversion in the IL it models. This includes
+intermediate results and inline helpers. Checked operations and signed division
+already have their own exception checks. For `nint` and `nuint`, use
+`--widths 32,64` to check both targets. A helper used through its contract
+must also promise `[NoOverflow]`. The prover verifies that promise separately.
+A leading `Prove.Assume` can restrict the inputs. A later assumption cannot
+erase an earlier failure.
+
+Unchecked IL does not distinguish signed and unsigned addition, subtraction
+or multiplication. The checker uses typed operands and direct stores or returns.
+When the types conflict or none are known, it checks both interpretations.
+This can produce conservative warnings. A same-width cast can disappear
+during compilation, so a proof covers the inferred IL interpretation.
+Use explicit checked arithmetic where the source interpretation matters.
+The mark does not check bits discarded by shifts, pointer arithmetic,
+floating-point rounding or operations optimized away by the compiler.
 
 ## Checking allocations
 

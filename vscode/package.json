@@ -1,0 +1,188 @@
+{
+  "name": "dotnetprove",
+  "displayName": "DotNetProve",
+  "description": "Check C# and F# Code Contracts, NoAlloc and NoEscape on .NET and Zero C# as you edit. See failing inputs beside the contract.",
+  "publisher": "novian",
+  "version": "0.1.22",
+  "icon": "icon.png",
+  "galleryBanner": {
+    "color": "#191638",
+    "theme": "dark"
+  },
+  "keywords": [
+    "C#",
+    "F#",
+    ".NET",
+    "Code Contracts",
+    "Zero C#",
+    "NoAlloc",
+    "NoEscape",
+    "NoOverflow",
+    "Deterministic",
+    "EquivalentTo",
+    "static analysis",
+    "formal verification",
+    "theorem prover",
+    "Z3"
+  ],
+  "homepage": "https://github.com/OnurGumus/DotNetProve#readme",
+  "bugs": {
+    "url": "https://github.com/OnurGumus/DotNetProve/issues"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/OnurGumus/DotNetProve.git",
+    "directory": "vscode"
+  },
+  "engines": {
+    "vscode": "^1.96.0"
+  },
+  "categories": [
+    "Linters",
+    "Testing"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "onLanguage:csharp",
+    "onLanguage:fsharp"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "dotnetProve.toggleContracts",
+        "title": "DotNetProve: Toggle Contract Folding",
+        "icon": "$(fold)",
+        "enablement": "resourceExtname == .cs || resourceExtname == .fs"
+      },
+      {
+        "command": "dotnetProve.check",
+        "title": "DotNetProve: Check Workspace"
+      },
+      {
+        "command": "dotnetProve.clearProofCache",
+        "title": "DotNetProve: Clear Proof Cache"
+      },
+      {
+        "command": "dotnetProve.output",
+        "title": "DotNetProve: Show Output"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "dotnetProve.toggleContracts",
+          "when": "resourceExtname == .cs || resourceExtname == .fs",
+          "group": "navigation@50"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "DotNetProve",
+      "properties": {
+        "dotnetProve.inferContracts": {
+          "type": "boolean",
+          "default": false,
+          "description": "Check eligible static methods even without annotations. Show verified precondition and postcondition suggestions in proof details. May increase check time."
+        },
+        "dotnetProve.fsharpPurity": {
+          "type": "boolean",
+          "default": false,
+          "description": "Check F# functions and methods for side effects even without [<Pure>]. A record receiver counts as an input. Skips other parameterless methods, unit inputs and unit, Task, ValueTask or Async results. Explicit [<Pure>] always requests a check."
+        },
+        "dotnetProve.contractHover": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the called method's contracts and latest proof status on hover. Disabling this keeps call-site diagnostics."
+        },
+        "dotnetProve.codeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show clickable proof results above C# and F# methods. Uses the latest check and follows the editor's CodeLens setting."
+        },
+        "dotnetProve.liveChecking": {
+          "type": "boolean",
+          "default": true,
+          "description": "Check unsaved C# and F# files in a temporary build when editing pauses. Turn off to check saved files only."
+        },
+        "dotnetProve.liveDelay": {
+          "type": "integer",
+          "minimum": 500,
+          "default": 1500,
+          "description": "Wait this many milliseconds after the last edit or paste before checking unsaved files."
+        },
+        "dotnetProve.warmBuild": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep one private MSBuild process ready for repeat checks. It closes after 60 seconds of inactivity. Turn off to use a separate dotnet build for every check."
+        },
+        "dotnetProve.proofCache": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reuse successful solver answers for identical proof questions in this workspace across saves and VS Code restarts."
+        },
+        "dotnetProve.inlineCounterexamples": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show a failing input at the end of the affected line. Turning this off keeps squiggles and Problems."
+        },
+        "dotnetProve.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically build and check projects with contracts or proof annotations."
+        },
+        "dotnetProve.restoreMissingAssets": {
+          "type": "boolean",
+          "default": true,
+          "description": "Run dotnet restore when the project is missing NuGet assets needed by the editor. The proof build stays in private storage."
+        },
+        "dotnetProve.delay": {
+          "type": "integer",
+          "minimum": 250,
+          "default": 900,
+          "description": "Wait this many milliseconds after the last save before checking."
+        },
+        "dotnetProve.scanInterval": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 120,
+          "description": "Rescan for changed files every N seconds (minimum 15, zero disables periodic scans)."
+        },
+        "dotnetProve.timeout": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120,
+          "default": 5,
+          "description": "Time limit in seconds per Z3 question."
+        },
+        "dotnetProve.projectTimeout": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 1800,
+          "default": 120,
+          "description": "Time limit in seconds for a project's build and all its proofs."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "node package.js"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.0"
+  }
+}

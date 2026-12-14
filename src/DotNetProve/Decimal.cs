@@ -68,8 +68,11 @@ sealed partial class Proof
         return _s.Name($"(concat (ite (< {v} 0) #b1 #b0) ((_ int2bv 127) {packed}))", 128);
     }
 
+    readonly HashSet<string> _decimalLoads = new();
+
     Val UnpackDecimal(Val bits)
     {
+        if (_indices.Count == 0 && _decimalLoads.Count < 8) _decimalLoads.Add(bits.Smt);
         string mag = _s.Term("Int", $"(bv2int ((_ extract 95 0) {bits}))");
         string power = $"((_ extract 100 96) {bits})";
         string value = $"(* {mag} {Unit})";

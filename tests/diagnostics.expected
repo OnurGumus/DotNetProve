@@ -23,4 +23,8 @@ FAIL .ctor (nint 64): violates [Pure]: writes to pre-existing memory at Snapshot
 tests/diagnostics/Failures.cs(80,9): error PROVE001: .ctor (nint 64): violates [Pure]: writes to pre-existing memory at Snapshot::.ctor IL_001b when this = { Value = 0 }, source = { Value = 0 }
 FAIL .cctor (nint 64): violates [Pure]: writes static field Shared::Value at BadDefaults::.cctor IL_0002
 tests/diagnostics/Failures.cs(87,29): error PROVE001: .cctor (nint 64): violates [Pure]: writes static field Shared::Value at BadDefaults::.cctor IL_0002
+FAIL Total (nint 64): overflows (unchecked mul, Int32) at PricingOverflow::Total IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)
+tests/diagnostics/Failures.cs(101,9): error PROVE001: Total (nint 64): overflows (unchecked mul, Int32) at PricingOverflow::Total IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)
+FAIL .ctor (nint 64): overflows (unchecked add, Int32) at Incremented::.ctor IL_0003 when n = 2147483647 (0x7FFFFFFF), this = { Value = 0 }
+tests/diagnostics/Failures.cs(110,34): error PROVE001: .ctor (nint 64): overflows (unchecked add, Int32) at Incremented::.ctor IL_0003 when n = 2147483647 (0x7FFFFFFF), this = { Value = 0 }
 exit 1

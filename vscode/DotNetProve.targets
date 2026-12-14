@@ -1,0 +1,53 @@
+<Project>
+  <!-- Preserve the project's symbols. This import is only used in the extension's
+       private artifacts tree, including for referenced projects. -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <!-- Zero apps normally reserve the output PDB for the native linker. -->
+    <CopyOutputSymbolsToOutputDirectory Condition="'$(ZeroRefDir)' != ''">true</CopyOutputSymbolsToOutputDirectory>
+  </PropertyGroup>
+
+  <!-- CONTRACTS_FULL changes executable behavior. Do not write a proof build
+       over ordinary binaries if the project overrides SDK artifact paths. -->
+  <Target Name="DotNetProveCheckPaths" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <_ProofRoot>$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)'))</_ProofRoot>
+      <_ProofObj>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_ProofObj>
+    </PropertyGroup>
+    <Error Condition="!$(TargetPath.StartsWith('$(_ProofRoot)')) Or !$(_ProofObj.StartsWith('$(_ProofRoot)'))"
+           Text="DotNetProve requires an SDK project that respects --artifacts-path for output and intermediate files." />
+  </Target>
+
+  <UsingTask TaskName="PreviewSources" AssemblyFile="$(MSBuildThisFileDirectory)tool/ProofBuild.dll" />
+  <Target Name="DotNetProvePreview" BeforeTargets="CoreCompile" Condition="'$(DotNetProvePreview)' != ''">
+    <PreviewSources Sources="@(Compile)" Manifest="$(DotNetProvePreview)" PathMap="$(PathMap)">
+      <Output TaskParameter="Sources" ItemName="_DotNetProveSources" />
+      <Output TaskParameter="PathMap" PropertyName="PathMap" />
+    </PreviewSources>
+    <ItemGroup>
+      <Compile Remove="@(Compile)" />
+      <Compile Include="@(_DotNetProveSources)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Capture the actual outputs, including custom AssemblyName and each inner
+       build of a multi-targeted project. Builds are serialized by the caller. -->
+  <Target Name="DotNetProveCollect" AfterTargets="Build">
+    <WriteLinesToFile File="$(DotNetProveManifest)" Lines="$(MSBuildProjectFullPath)|$(TargetPath)|$(TargetFramework)|$(PlatformTarget)" />
+    <WriteLinesToFile File="$(DotNetProveManifest)"
+                      Lines="|$(TargetFramework)|$(PlatformTarget)|$(LangVersion)|$(CheckForOverflowUnderflow)|$(Optimize)|$(Nullable)|$(NETCoreSdkVersion)|$(DefineConstants.Replace(';',','))" />
+    <WriteLinesToFile File="$(DotNetProveManifest)" Lines="@(Compile->'%(FullPath)')" />
+    <!-- ZeroTarget=dotnet is an ordinary SDK build. Native targets share IL
+         but can use different zerocore assemblies and native integer widths. -->
+    <PropertyGroup Condition="'$(ZeroRefDir)' != ''">
+      <_ProofTargets>$(ZeroTarget)</_ProofTargets>
+      <_ProofTargets Condition="'$(_ZeroNativeTargets)' != '' and '$(_ZeroTargetGiven)' != 'true'">$(_ZeroNativeTargets.Replace(';',','))</_ProofTargets>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(DotNetProveManifest)" Condition="'$(ZeroRefDir)' != ''"
+                      Lines="|zero|$(TargetPath)|$(ZeroRefDir)|$(_ProofTargets)" />
+    <WriteLinesToFile File="$(DotNetProveManifest)" Condition="'$(ZeroRefDir)' != ''"
+                      Lines="@(ReferencePath->'|zero-ref|$(TargetPath)|%(FullPath)')" />
+    <WriteLinesToFile File="$(DotNetProveManifest)" Condition="'$(_ZeroDotnet)' == 'true'"
+                      Lines="|zero-dotnet|$(TargetPath)|$(ZeroDotnetDir)" />
+  </Target>
+</Project>

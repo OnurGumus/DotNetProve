@@ -1,0 +1,6 @@
+FAIL addOffset (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::addOffset when n = 0 (0x0), first call Stable::offset = 1 (0x1), second call Stable::offset = 0 (0x0)
+tests/determinism-fsharp/Specs.fs(7,26): error PROVE001: addOffset (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::addOffset when n = 0 (0x0), first call Stable::offset = 1 (0x1), second call Stable::offset = 0 (0x0)
+ok   cancels (nint 64): proved (deterministic)
+ok   fixedOffset (nint 64): proved (deterministic)
+ok   isEven (nint 64): proved (deterministic)
+exit 1

@@ -1,0 +1,160 @@
+'use strict';
+
+const { codeLines } = require('./folding');
+const { proofKind, describeIssue } = require('./presentation');
+
+const command = 'dotnetProve.showMethodProof';
+const labels = {
+    failed: '✗ Failed', errors: 'Check error', skipped: 'Skipped', undecided: 'Undecided',
+    bounded: 'Bounded', expected: 'Expected outcome', proved: '✓ Proven'
+};
+const priority = Object.keys(labels);
+
+// A Release PDB generally points at the first statement. Look back from that
+// exact sequence point, so overloads and identically named members stay apart.
+function declaration(lines, method, fsharp) {
+    let { name, line } = method;
+    if (line < 0 || line >= lines.length) return;
+    if (name === '.ctor') name = method.proof.method.split('::')[0].split(/[./]/).at(-1).split('`')[0];
+    if (!/^[\p{L}_][\p{L}\p{N}_']*$/u.test(name)) return;
+    const id = name.replace(/^(get|set)_/, '');
+    const member = fsharp
+        ? new RegExp(`(?:\\b(?:let|and|member|override)\\s+(?:(?:private|internal|inline|rec|mutable)\\s+)*|\\.)${id}(?![\\w'])`)
+        : new RegExp(`(?:^|[\\s@])${id}\\s*` + (id !== name ? '(?:[{=]|$)' : '(?:<[^()]*>\\s*)?\\('));
+    for (let i = line; i >= 0; i--) {
+        const code = lines[i];
+        if (!code) continue;
+        if (!fsharp && i < line && /[;}]$/.test(code)) break;
+        if (member.test(code) && !/^(?:return|throw|if|while)\b/.test(code)) return i;
+        if (fsharp && /^(?:let|member|override|type|module|and)\b/.test(code)) break;
+        if (!fsharp && i < line && /\{/.test(code) && !/^(?:unsafe\s*)?\{$/.test(code)) break;
+    }
+}
+
+const time = ms => ms === 0 ? '<1 ms' : ms + ' ms';
+const compact = s => s.length > 55 ? s.slice(0, 54) + '…' : s;
+
+function summary(group, showInputs) {
+    const first = group[0];
+    const kind = proofKind(first.proof.ok, first.result);
+    let title = labels[kind];
+    if (kind === 'proved') title += ' · ' + time(group.reduce((sum, m) => sum + m.ms, 0));
+    if (kind === 'bounded') {
+        const limits = group.map(m => /^proved for spans up to (\d+)/.exec(m.result)).filter(Boolean);
+        if (limits.length) title += ' · spans up to ' + Math.min(...limits.map(match => Number(match[1])));
+    }
+    if (kind === 'failed' && showInputs) {
+        const { witness } = describeIssue({ code: 'PROVE001',
+            message: first.name + ' (nint ' + first.proof.width + '): ' + first.result.split('\n')[0] });
+        if (witness) title += ' · ' + compact(witness.replace(/(-?\d+) \(0x[0-9a-f]+\)/gi, '$1'));
+    }
+    if (kind === 'skipped') title += ' · ' + compact(first.result.slice('skipped: '.length));
+    if (kind === 'undecided') title += first.result.startsWith('relies on ') ? ' · unproved dependency' : ' · solver returned unknown';
+    if (group.some(m => m.suggestions?.length)) title += ' · Suggested contracts';
+    if (group.length > 1) title += ' · ' + group.length + ' checks';
+    return title;
+}
+
+// The solver supplies values and source lines. Read snippets only from the
+// same document snapshot as the lens, including for an unsaved preview.
+function explain({ input, steps }, lines) {
+    const rows = ['Counterexample · symbolic path'];
+    const row = (kind, line, text) => rows.push('  ' + kind.padEnd(11) +
+        (line ? 'L' + line : '').padEnd(7) + text);
+    if (input) row('Input', null, input.replace(/(-?\d+) \(0x[0-9a-f]+\)/gi, '$1'));
+    for (const { kind, line, detail } of steps) {
+        const source = lines[line - 1]?.trim() ?? '';
+        const contract = /^(?:(?:global(?:::|\.))?System\.Diagnostics\.Contracts\.)?Contract\.(Requires|Ensures|Assert)\s*\((.*)\);?$/.exec(source);
+        let text = detail;
+        if (contract && contract[1] === kind && !contract[2].includes(';')) {
+            text = contract[2] + (kind === 'Requires' ? '  ✓ assumed' : '  ✗ false');
+        } else if (kind === 'Branch' && source) {
+            text = source + '  ' + detail;
+        } else if (kind === 'Failure' || kind === 'Ensures' || kind === 'Assert') {
+            text = '✗ ' + detail;
+        }
+        row(kind, line, text);
+    }
+    return rows.join('\n');
+}
+
+function methodGroups(text, fsharp, methods, showInputs = true) {
+    const lines = codeLines(text, fsharp);
+    let source;
+    const groups = new Map();
+    for (const method of methods) {
+        const line = declaration(lines, method, fsharp);
+        if (line === undefined) continue;
+        if (!groups.has(line)) groups.set(line, []);
+        groups.get(line).push(method);
+    }
+    const rank = m => priority.indexOf(proofKind(m.proof.ok, m.result));
+    return [...groups].map(([line, group]) => {
+        group.sort((a, b) => rank(a) - rank(b));
+        const heading = m => [
+            m.proof.method,
+            [m.project, m.target, 'nint ' + m.proof.width, time(m.ms)].filter(Boolean).join(' · ')
+        ].join('\n');
+        const report = m => m.suggestions?.length
+            ? [m.result, 'Verified contract suggestion', ...m.suggestions].join('\n') : m.result;
+        const tooltip = group.map(m => heading(m) + '\n' + report(m)).join('\n\n');
+        const hasPath = group.some(m => m.explanations?.length);
+        const details = !hasPath ? tooltip : group.map(m => {
+            const paths = (m.explanations ?? []).map(e => explain(e, source ??= text.split(/\r?\n/)));
+            return [heading(m), ...paths, report(m)].join('\n\n');
+        }).join('\n\n');
+        return { line, title: summary(group, showInputs), details,
+            tooltip: (hasPath ? 'Explain failure' : 'Show proof details') + '\n' + tooltip };
+    });
+}
+
+function proofLenses(vscode, results) {
+    const { workspace, commands, languages, window } = vscode;
+    const refresh = new vscode.EventEmitter();
+    let cached = new WeakMap();
+    let output;
+
+    function groups(doc) {
+        const config = workspace.getConfiguration('dotnetProve', doc.uri);
+        if (!config.get('codeLens')) return [];
+        const hit = cached.get(doc);
+        if (hit?.version === doc.version && hit.dirty === doc.isDirty) return hit.groups;
+        const file = doc.uri.fsPath;
+        const methods = [];
+        for (const [project, result] of results) {
+            if (!result.methods || result.versions.get(file) !== (doc.isDirty ? doc.version : undefined)) continue;
+            for (const m of result.methods) {
+                if (m.file === file) methods.push({ ...m, project: workspace.asRelativePath(project) });
+            }
+        }
+        const groups = methods.length ? methodGroups(doc.getText(), /\.fs$/i.test(file), methods,
+            config.get('inlineCounterexamples')) : [];
+        cached.set(doc, { version: doc.version, dirty: doc.isDirty, groups });
+        return groups;
+    }
+
+    const provider = languages.registerCodeLensProvider({ scheme: 'file', pattern: '**/*.{cs,fs}' }, {
+        onDidChangeCodeLenses: refresh.event,
+        provideCodeLenses(doc) {
+            return groups(doc).map(({ line, title, tooltip }) => new vscode.CodeLens(
+                new vscode.Range(line, 0, line, 0), {
+                    command, title, tooltip: 'DotNetProve · ' + tooltip,
+                    arguments: [doc.uri.fsPath, doc.version, line]
+                }));
+        }
+    });
+    const show = commands.registerCommand(command, (file, version, line) => {
+        const doc = workspace.textDocuments.find(d => d.uri.fsPath === file && d.version === version);
+        const entry = doc && groups(doc).find(g => g.line === line);
+        if (!entry) return;
+        output ??= window.createOutputChannel('DotNetProve — Method');
+        output.replace(entry.details + '\n');
+        output.show(true);
+    });
+    return {
+        update() { cached = new WeakMap(); refresh.fire(); },
+        dispose() { provider.dispose(); show.dispose(); refresh.dispose(); output?.dispose(); }
+    };
+}
+
+module.exports = { proofLenses, methodGroups, labels, declaration };

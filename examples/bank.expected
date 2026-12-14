@@ -1,3 +1,4 @@
+ok   .ctor (nint 64): proved
 ok   transfer (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Withdraw)
 ok   apply (nint 64): proved (with the contracts of Bank/Account::Deposit, Bank/Account::Freeze, Bank/Account::Withdraw)
 ok   otherAccountsUntouched (nint 64): proved (with the contracts of Bank::transfer)

@@ -47,8 +47,31 @@ for (int w = 0; w <= 128; w++)
             Check(ConstantBits.ArithmeticShiftRight(x, count, w) == expected, "ArithmeticShiftRight", w, x, count);
         }
     }
+
+    // Unsigned operation maxima must fit exactly in the chosen widths.
+    BigInteger largest = modulus - 1;
+    Check(2 * largest < BigInteger.One << OverflowMath.ArithmeticBits(w, false), "sum width", w);
+    Check(largest * largest < BigInteger.One << OverflowMath.ArithmeticBits(w, true), "product width", w);
+    for (int target = 1; target <= 64; target++)
+        Check(OverflowMath.ComparisonBits(w, target) == Math.Max(w, target) + 1, "comparison width", w);
 }
+
+foreach (int seconds in new[] { 0, 1, 300, 2_147_483, 2_147_484, int.MaxValue })
+    if (SolverTimeout.Milliseconds(seconds) != Math.Min((long)seconds * 1000, int.MaxValue))
+        throw new Exception($"Wrong timeout for {seconds} seconds");
 Console.WriteLine("ok   self against BigInteger");
+
+foreach (var a in Enum.GetValues<Reachability>())
+foreach (var b in Enum.GetValues<Reachability>())
+{
+    var expected = a == Reachability.Possible || b == Reachability.Possible ? Reachability.Possible
+        : a == Reachability.Unknown || b == Reachability.Unknown ? Reachability.Unknown
+        : Reachability.Impossible;
+    if (InputCases.Union(a, b) != expected)
+        throw new Exception($"Wrong reachability for {a} and {b}");
+}
+Console.WriteLine("ok   self reachability");
+
 
 // Compare GenericArgsAt with a linear scan, including adjacent brackets,
 // compiler-generated names and malformed inputs. SplitArgs is checked

@@ -2,7 +2,7 @@
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations. The
-[expected report](../tests/self.expected) covers 30 methods at both native widths.
+[expected report](../tests/self.expected) covers 38 methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -10,10 +10,77 @@ These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
 
+## Contract inference
+
+The full `tests/run.sh` suite also compiles the production helpers with checked
+arithmetic and their contract calls omitted. At both native widths, [inference](specs.md#inferring-contracts)
+finds that `ComparisonBits` needs both arguments below `int.MaxValue` and
+returns at least as much as either argument. For `Milliseconds`, the positive
+branch already caps large timeouts. The solver finds the lower bound
+`seconds >= -2147483` for safe multiplication. We keep the stronger
+`seconds >= 0` in the source because a negative timeout is invalid.
+
+## Determinism
+
+Six helpers carry [`Deterministic`](specs.md#checking-determinism) in the
+self-proof build. DotNetProve checks `Mask`, `SignExtend`, `CanFoldSignedDivision`,
+`ArithmeticBits`, `ComparisonBits` and `Milliseconds` at both native widths.
+
+In a temporary copy of [`Milliseconds`](../src/DotNetProve/SolverTimeout.cs),
+we replaced its exact result contract with a weaker nonnegative bound and
+let a mutable flag round zero seconds up to one millisecond. The two-call
+check caught the change at both widths. For the same input of zero seconds,
+one call returned 1 and the other returned 0.
+
+## Equivalence
+
+The self-proof build compares three [constant-folding helpers](../src/DotNetProve/ConstantBits.cs)
+with reference functions at both native widths. The references exist only in that build.
+
+| Helper | Reference calculation |
+| --- | --- |
+| `Mask` | Shift an all-ones word right to keep the low bits. |
+| `SignExtend` | Inspect the sign bit, then fill or clear the upper bits explicitly. |
+| `CanFoldSignedDivision` | Check masked operands for zero and the minimum signed value divided by minus one. |
+
+In a temporary build, clearing the high bits for negative inputs in
+`ReferenceSignExtend` failed at both widths. With `k = 1` and `w = 1`, the
+production method returned `-1` and the changed reference returned `1`.
+The original postconditions still held, so the failure came from the
+[equivalence check](specs.md#comparing-two-implementations).
+
+## Integer overflow
+
+Eight helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
+
+- [OverflowMath](../src/DotNetProve/OverflowMath.cs) checks which signed and
+  unsigned interpretations to test given the available type information.
+  It verifies that addition and subtraction get an extra bit, multiplication
+  gets twice the operand width, and comparisons across integer conversions
+  have room for both values and a sign bit.
+- [ConstantBits](../src/DotNetProve/ConstantBits.cs) checks low-bit masks,
+  sign extension and the guard for signed division and remainder.
+- [InputCases.Union](../src/DotNetProve/Reachability.cs) combines results from
+  different ways inputs can share storage. Any witness establishes reachability.
+  Impossibility requires every case to be impossible. The runtime test checks all
+  nine pairs of answers, including unknowns.
+- [SolverTimeout](../src/DotNetProve/SolverTimeout.cs) caps long Z3 timeouts
+  before converting seconds to milliseconds. The previous multiplication
+  could wrap above 2,147,483 seconds.
+
+In temporary copies, restoring the unchecked timeout multiplication,
+using a single operand width for products or reversing the comparison
+in `InputCases.Union` failed at both native widths. For the reversed
+comparison, the prover found a possible input in one case and an
+impossible one in another. The faulty helper discarded the witness.
+Independent runtime checks compare the bit operations with `BigInteger`
+and test the timeout boundary. The remaining sections describe the broader
+self-verification trials on the linked revisions.
+
 ## Purity
 
-The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 27 methods
-with result contracts and on three helpers used by those contracts (`EncodedSize`,
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 32 methods
+with result contracts and on the reference implementations and three helpers used by contracts (`EncodedSize`,
 `EncodedBits` and `StartsName`). The normal Release build omits the attributes.
 
 `ConstantBits`, `IntegerConversions` and `MemoryRanges` promise purity for the whole

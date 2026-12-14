@@ -64,7 +64,7 @@ sealed partial class Proof
         PopNumber(st);
         Cond returned = Cond.False;
         Val value = acc;
-        foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, item), [], st.Path, st.Mem, allocations: f.AllocationsAt(pc)))
+        foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, item), [], st.Path, st.Mem, checks: f.ChecksAt(pc)))
         {
             value = _s.Ite(ret.Path, StoreTo(ret.Value, slot), value);
             returned = _s.Or(returned, ret.Path);
