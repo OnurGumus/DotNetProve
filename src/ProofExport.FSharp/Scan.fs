@@ -77,6 +77,8 @@ module FSharpSource =
                                 | "StateMachine" | "StateMachineAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
+        | SynExpr.Paren(expr = inner) -> endsInRule inner
+        | SynExpr.IfThenElse(thenExpr = yes; elseExpr = Some no) -> endsInRule yes && endsInRule no
         | SynExpr.LetOrUse binding -> endsInRule binding.Body
         | SynExpr.App(funcExpr = fn) -> functionName fn = "Prove.Rule"
         | _ -> false

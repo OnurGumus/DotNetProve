@@ -27,4 +27,6 @@ tests/decisions/Specs.cs(99,9): error PROVE001: Mutation (nint 64): violates [De
 ok   Weak (nint 64): proved
 FAIL AbstractWitness (nint 64): skipped: decision table reachability needs inline code without contract or loop summaries
 tests/decisions/Specs.cs(112,9): error PROVE001: AbstractWitness (nint 64): skipped: decision table reachability needs inline code without contract or loop summaries
+FAIL WarningBeforeUnreachableRule (nint 64): unreachable decision rule 'no': no allowed input matches
+tests/decisions/Specs.cs(123,9): error PROVE008: WarningBeforeUnreachableRule (nint 64): unreachable decision rule 'no': no allowed input matches (IL_0020)
 exit 1

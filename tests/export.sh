@@ -199,6 +199,11 @@ let review own =
     Prove.Rule("deny", own)
     Prove.Rule("approve", not own)
 
+[<DecisionTable>]
+let branched flag =
+    if flag then (Prove.Rule("yes", true))
+    else Prove.Rule("no", true)
+
 [<StateMachine("Apply", "Pending")>]
 let order (state: System.DayOfWeek) = state <> System.DayOfWeek.Sunday
 FS

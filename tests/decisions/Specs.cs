@@ -113,4 +113,13 @@ static class Decisions
         Prove.Rule("yes", result);
         Prove.Rule("no", !result);
     }
+
+    [DecisionTable]
+    static void WarningBeforeUnreachableRule(bool flag)
+    {
+        Prove.Assume(flag);
+        Prove.Assume(flag);
+        Prove.Rule("yes", flag);
+        Prove.Rule("no", !flag);
+    }
 }

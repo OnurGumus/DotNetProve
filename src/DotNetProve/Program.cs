@@ -267,7 +267,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (result == "proved")
         {
             diagnostics = coverage.Diagnostics();
-            if (diagnostics.FirstOrDefault() is { IsError: true } issue)
+            if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
         if (result == "proved" && bounded is int bound)
