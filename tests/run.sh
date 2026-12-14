@@ -386,6 +386,9 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         done
         echo "ok   --only F# startup order"
     fi
+    if [ "$name" = diagnostics ]; then
+        bash "$root/tests/solver.sh" "$work"
+    fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi

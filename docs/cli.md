@@ -107,7 +107,7 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--replay] [--report msbuild]
+                         [--only name] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
 ```
 
 | Option | Effect |
@@ -115,7 +115,8 @@ dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] 
 | `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
-| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. |
+| `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
+| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
 | `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |
 | `--corelib p.dll` | Use a specific core library. |
 | `--no-neighbours` | Skip automatic discovery of assemblies beside the input DLL. |
@@ -123,6 +124,19 @@ dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] 
 | `--z3 path` | Choose a Z3 executable. |
 | `--replay` | Run supported counterexamples in .NET. |
 | `--report msbuild` | Emit source diagnostics for editors and builds. |
+
+Workers reuse Z3 processes and reset them between scripts. Reports keep their
+original order. Within a worker, identical scripts can reuse a result only
+when every question was answered `unsat`. Nothing is cached on disk.
+
+For batches of fully quantified questions with a timeout above five seconds,
+the prover spends up to five seconds per question in the batch. It retries
+each undecided question in isolation with the remaining time. If the answer
+is still unknown, the proof remains undecided.
+
+Set `PROVE_KEEP=1` to run each script from a separate file and print its path.
+This also disables reuse of answers. Wrappers named something other than
+`z3` or `z3.exe` receive the script as a file.
 
 ## Replay counterexamples
 

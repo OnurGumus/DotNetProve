@@ -1,0 +1,139 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
+
+// One Z3 process per worker. Reuse the process, never the assertions or
+// declarations of another proof. Each script still owns its push/pop scopes.
+sealed class Solver(string path) : IDisposable
+{
+    readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
+    bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
+    Process process;
+    volatile bool diagnostic;
+
+    // Exact input only, including the timeout, tactics, hints and model terms.
+    // Never cache counterexamples, undecided answers or partial results.
+    readonly HashSet<string> proved = new();
+    public string CacheKey(string script) => !keep && interactive
+        ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script))) : null;
+    public bool Proved(string key) => key != null && proved.Contains(key);
+    public void Remember(string key)
+    {
+        if (key != null && interactive && proved.Count < 4096) proved.Add(key);
+    }
+
+    public (string Output, string Errors, bool Clean) Run(string script)
+    {
+        if (!keep && interactive)
+        {
+            try
+            {
+                if (process == null)
+                {
+                    process = Process.Start(new ProcessStartInfo(path, ["-in", "-smt2"])
+                    {
+                        RedirectStandardInput = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        StandardInputEncoding = new UTF8Encoding(false)
+                    });
+                    process.ErrorDataReceived += (_, e) =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(e.Data)) diagnostic = true;
+                    };
+                    process.BeginErrorReadLine();
+                    // A wrapper may buffer until EOF. Confirm it can stream
+                    // responses before sending a potentially large script.
+                    process.StandardInput.WriteLine("(echo \"ready\")");
+                    process.StandardInput.Flush();
+                    if (process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult() != "ready")
+                        throw new IOException("Z3 did not acknowledge interactive mode.");
+                }
+                string output = Exchange(script).GetAwaiter().GetResult();
+                if (!diagnostic)
+                    return (output, "", true);
+            }
+            catch (Exception e) when (e is IOException or TimeoutException)
+            {
+                // Broken pipe or missing delimiter. Discard partial output.
+            }
+            // A wrapper may not support interactive input, or a reset may
+            // have failed. Never let that state influence a later script.
+            Dispose();
+            interactive = false;
+        }
+        return RunFile(script);
+    }
+
+    async Task<string> Exchange(string script)
+    {
+        // Drain output during the write. Large models can fill stdout
+        // while Z3 is still reading the remaining questions from stdin.
+        const string end = "DOTNETPROVE_END";
+        var reading = ReadResponse(process.StandardOutput, end);
+        await process.StandardInput.WriteAsync(script);
+        await process.StandardInput.WriteLineAsync($"(reset)\n(echo \"{end}\")");
+        await process.StandardInput.FlushAsync();
+        return await reading;
+    }
+
+    static async Task<string> ReadResponse(StreamReader reader, string end)
+    {
+        var output = new StringBuilder();
+        bool failed = false;
+        while (await reader.ReadLineAsync() is string line)
+        {
+            if (line == end)
+            {
+                if (failed) throw new IOException("Z3 rejected the script or reset.");
+                return output.ToString();
+            }
+            failed |= IsError(line);
+            output.AppendLine(line);
+        }
+        throw new EndOfStreamException("Z3 stopped before completing the script.");
+    }
+
+    // A get-value following unsat has no model by design.
+    public static bool IsError(string line) => line == "unsupported"
+        || line.StartsWith("(error", StringComparison.Ordinal) && !line.Contains("model is not available");
+
+    // Preserve file-based solvers, wrappers and PROVE_KEEP traces.
+    (string Output, string Errors, bool Clean) RunFile(string script)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName() + ".smt2");
+        try
+        {
+            File.WriteAllText(tmp, script);
+            if (keep) Console.Error.WriteLine("smt: " + tmp);
+            using var p = Process.Start(new ProcessStartInfo(path, [tmp])
+            {
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            var errors = p.StandardError.ReadToEndAsync();
+            string output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            // get-value after unsat sets Z3's exit code to 1.
+            return (output, errors.Result, p.ExitCode is 0 or 1 && string.IsNullOrWhiteSpace(errors.Result));
+        }
+        finally
+        {
+            if (!keep) File.Delete(tmp);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (process == null) return;
+        using var child = process;
+        process = null;
+        try { child.StandardInput.Close(); }
+        catch (IOException) { } // The solver may already have closed its pipe.
+        if (!child.WaitForExit(1000))
+        {
+            child.Kill();
+            child.WaitForExit();
+        }
+    }
+}

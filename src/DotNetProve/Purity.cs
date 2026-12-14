@@ -58,37 +58,41 @@ sealed partial class Module
     public bool RequiresPurity(MethodDefinitionHandle method)
     {
         if (PureByConvention(method)) return true;
-        if (_pure != null) return _pure.Contains(method);
+        return LazyInitializer.EnsureInitialized(ref _pure, ReadPureMethods).Contains(method);
+    }
+
+    HashSet<MethodDefinitionHandle> ReadPureMethods()
+    {
         bool Marked(CustomAttributeHandleCollection attributes) =>
             Has(attributes, "System.Diagnostics.Contracts.PureAttribute", exact: true);
-        _pure = new();
+        var pure = new HashSet<MethodDefinitionHandle>();
         foreach (var handle in R.TypeDefinitions)
         {
             var type = R.GetTypeDefinition(handle);
             bool all = Marked(type.GetCustomAttributes());
             foreach (var h in type.GetMethods())
                 if (all || Marked(R.GetMethodDefinition(h).GetCustomAttributes()))
-                    _pure.Add(h);
+                    pure.Add(h);
             foreach (var ph in type.GetProperties())
             {
                 var property = R.GetPropertyDefinition(ph);
                 if (!Marked(property.GetCustomAttributes())) continue;
                 var accessors = property.GetAccessors();
-                _pure.Add(accessors.Getter);
-                _pure.Add(accessors.Setter);
+                pure.Add(accessors.Getter);
+                pure.Add(accessors.Setter);
             }
             foreach (var eh in type.GetEvents())
             {
                 var ev = R.GetEventDefinition(eh);
                 if (!Marked(ev.GetCustomAttributes())) continue;
                 var accessors = ev.GetAccessors();
-                _pure.Add(accessors.Adder);
-                _pure.Add(accessors.Remover);
-                _pure.Add(accessors.Raiser);
+                pure.Add(accessors.Adder);
+                pure.Add(accessors.Remover);
+                pure.Add(accessors.Raiser);
             }
         }
-        _pure.Remove(default);
-        return _pure.Contains(method);
+        pure.Remove(default);
+        return pure;
     }
 }
 
