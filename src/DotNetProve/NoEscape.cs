@@ -122,7 +122,7 @@ sealed partial class Proof
             string text = $"[NoEscape] {reason} at {Short(method.Key)} IL_{pc:x4}";
             for (var parent = call.Parent; parent != null; parent = parent.Parent)
                 text += " called from " + Short(parent.Method.Key);
-            Found.Add((text, method, pc, call.Parent, null));
+            Found.Add(new(text, method, pc, call.Parent, null));
             return text;
         }
 

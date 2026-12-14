@@ -35,10 +35,11 @@
     <DefineConstants>$(DefineConstants);PROVE_ENGINE_ONLY</DefineConstants>
   </PropertyGroup>
   <ItemGroup Condition="'$(ProveEngineOnly)' == 'true'">
-    <Compile Remove="Export/**/*.cs" />
+    <Compile Remove="Export/**/*.cs;ProofServer.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(ProveEngineOnly)' != 'true'">
     <ProjectReference Include="../ProofExport.FSharp/ProofExport.FSharp.fsproj" />
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.1.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <EmbeddedResource Include="../../annotations/Prove.cs;../../annotations/Prove.fs" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
