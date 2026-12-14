@@ -37,6 +37,11 @@ const reference = {
             + 'when the project lacks them. Compile Prove.fs first. Keep Prove in the global namespace.',
         'A [Prove] static bool method or [<Prove>] F# function returning bool must hold for all allowed inputs. '
             + 'Prove.Assume restricts those inputs. [ProveFails] is a negative test that expects a failure.',
+        'Use [ConcurrentProve] or [<ConcurrentProve>] on a static Boolean spec with optional int or bool inputs. '
+            + 'Place Prove.Assume calls at entry. Call Prove.Concurrent once for synchronous workers or '
+            + 'Prove.ConcurrentAsync once for task workers. Keep the spec synchronous. Task.Yield suspends '
+            + 'and resumes with saved locals. Checks all allowed inputs '
+            + 'and interleavings of two to four workers under sequential consistency, including monitor deadlocks and int Interlocked updates.',
         'Use System.Diagnostics.Contracts.PureAttribute ([Pure] in C#, [<Pure>] in F#) to check for writes to pre-existing state. '
             + 'New objects can be initialized. The optional dotnetProve.fsharpPurity setting checks eligible F# functions automatically.',
         'Use [NoAlloc] or [<NoAlloc>] on a method or constructor to check for reachable allocations. '

@@ -1,0 +1,89 @@
+FAIL AsyncLostUpdate (nint 64): returns false at AsyncChecks::AsyncLostUpdate when schedule = [A reads Count = 0, A awaits Task.Yield, A resumes, B reads Count = 0, B awaits Task.Yield, B resumes, A writes Count = 1, B writes Count = 1]
+ok   AsyncAtomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   AsyncSymbolic (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL AsyncCheckThenAct (nint 64): returns false at AsyncChecks::AsyncCheckThenAct when schedule = [A reads Count = 0, A awaits Task.Yield, A resumes, A reads Count = 0, B reads Count = 0, B awaits Task.Yield, B resumes, A writes Count = 1, A returns true, B reads Count = 1, B writes Count = 2, B returns true]
+FAIL AsyncNested (nint 64): returns false at AsyncChecks::AsyncNested when schedule = [A reads Count = 0, A awaits Task.Yield, A resumes, B reads Count = 0, B awaits Task.Yield, B resumes, A writes Count = 1, A reads Count = 1, A returns 1, B writes Count = 1, B reads Count = 1, B returns 1]
+FAIL AsyncTwice (nint 64): returns false at AsyncChecks::AsyncTwice when schedule = [A awaits Task.Yield, A resumes, A reads Count = 0, A awaits Task.Yield, A resumes, B reads Count = 0, B awaits Task.Yield, B resumes, A writes Count = 1, B writes Count = 1]
+ok   AsyncCompleted (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL AsyncFailure (nint 64): divides by zero at AsyncCounter/<Divide>d__9::MoveNext IL_0074 when schedule = [A awaits Task.Yield, A resumes, B awaits Task.Yield, B resumes, A reads Count = 0]
+FAIL AsyncLambda (nint 64): returns false at AsyncChecks::AsyncLambda when schedule = [A reads Count = 0, A awaits Task.Yield, A resumes, B reads Count = 0, B awaits Task.Yield, B resumes, A writes Count = 1, B writes Count = 1]
+ok   AsyncLocked (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   AsyncThree (nint 64): proved (all interleavings, 3 workers, sequential consistency)
+ok   AsyncFour (nint 64): proved (all interleavings, 4 workers, sequential consistency)
+FAIL AsyncFourLost (nint 64): returns false at AsyncChecks::AsyncFourLost when schedule = [A reads Count = 0, A awaits Task.Yield, A resumes, A writes Count = 1, B reads Count = 1, B awaits Task.Yield, B resumes, B writes Count = 2, C reads Count = 2, C awaits Task.Yield, C resumes, D reads Count = 2, D awaits Task.Yield, D resumes, C writes Count = 3, D writes Count = 3]
+FAIL AsyncMonitorAcrossAwait (nint 64): skipped: [ConcurrentProve] a monitor held across an await
+FAIL AsyncUnknownWait (nint 64): skipped: [ConcurrentProve] unsupported task operation System.Threading.Tasks.Task::Delay
+FAIL AsyncOverlappingChild (nint 64): skipped: [ConcurrentProve] await or return the worker task directly
+FAIL AsyncInspectPending (nint 64): skipped: [ConcurrentProve] await or return the worker task directly
+FAIL AsyncWrongMarker (nint 64): skipped: [ConcurrentProve] use Prove.ConcurrentAsync for task workers
+FAIL CannotOversell (nint 64): returns false at Races::CannotOversell when schedule = [A reads Stock = 1, A reads Stock = 1, B reads Stock = 1, A writes Stock = 0, A returns true, B reads Stock = 0, B writes Stock = -1, B returns true]
+FAIL LostUpdate (nint 64): returns false at Races::LostUpdate when schedule = [A reads Stock = 1, B reads Stock = 1, A writes Stock = 2, B writes Stock = 2]
+FAIL SingleClaim (nint 64): returns false at Races::SingleClaim when schedule = [A reads Claimed = false, B reads Claimed = false, A writes Claimed = true, A returns true, B writes Claimed = true, B returns true]
+ok   IndependentWrites (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   ReadDuringReservation (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   SeparateObjects (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   PublicationOrder (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL EarlyPublication (nint 64): returns false at Races::EarlyPublication when schedule = [A writes Claimed = true, B reads Claimed = true, B reads Stock = 1, B returns false, A writes Stock = 2, A returns true]
+FAIL SecondCanWin (nint 64): returns false at Races::SecondCanWin when schedule = [B reads Claimed = false, B writes Claimed = true, B returns true, A reads Claimed = true, A returns false]
+FAIL DivisionIsSafe (nint 64): divides by zero at Inventory::Divide IL_0008 when schedule = [B writes Stock = 0, B returns 0, A reads Stock = 0]
+FAIL Loop (nint 64): skipped: [ConcurrentProve] does not support loops in Inventory::Loop
+ok   RepeatedIncrements (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL NoAssumptions (nint 64): skipped: [ConcurrentProve] cannot restrict schedules with Assume
+FAIL WrongMarker (nint 64): skipped: call Prove.Concurrent directly in a [ConcurrentProve] spec
+FAIL NoMarker (nint 64): skipped: [ConcurrentProve] needs exactly one direct call to Prove.Concurrent or Prove.ConcurrentAsync
+ok   Atomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   Locked (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   IndependentFields (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+ok   SharedAtomic (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL LateConflict (nint 64): returns false at Reduction::LateConflict when schedule = [B reads Y = 0, B writes Y = 1, B writes X = 1, B returns 0, A reads X = 1, A returns 1]
+FAIL FirstTicket (nint 64): returns false at Reduction::FirstTicket when schedule = [B Interlocked.Increment(Count) returns 1, B returns 1, A Interlocked.Increment(Count) returns 2, A returns 2]
+FAIL BeyondBudget (nint 64): skipped: [ConcurrentProve] exploration limit (20000 steps or 512 paths)
+FAIL CannotOverdraw (nint 64): returns false at Symbolic::CannotOverdraw when balance = 1, amountA = 1, amountB = 1, schedule = [A reads Balance = 1, A reads Balance = 1, B reads Balance = 1, A writes Balance = 0, A returns true, B reads Balance = 0, B writes Balance = -1, B returns true]
+ok   CannotOverdrawLocked (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL DeadlockIfReversed (nint 64): deadlock: A waits for lock #2 (Right) held by B, B waits for lock #1 (Left) held by A at SharedCounter::Both IL_001d (A) and SharedCounter::Reverse IL_001d (B) when key = 42, reverse = true, schedule = [A enters lock #1 (Left), B enters lock #2 (Right)]
+ok   SharedOrder (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+ok   ConsistentWhenAllowed (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL Impossible (nint 64): contradictory preconditions: no allowed input reaches the method body
+FAIL BadInput (nint 64): skipped: [ConcurrentProve] spec inputs must be bool or int
+ok   BranchSetup (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL SetupError (nint 64): divides by zero at Symbolic::SetupError IL_0008 when divisor = 0
+FAIL EmptyDomain (nint 64): contradictory preconditions: no allowed input reaches the method body
+FAIL NoWorkerAssume (nint 64): skipped: [ConcurrentProve] unsupported worker call to Prove::Assume
+ok   IncrementAndDecrement (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   ExchangeAndAdd (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   CompareExchangeOnce (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   MaskAndSet (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   AtomicWraps (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL AtomicAndPlain (nint 64): returns false at Synchronization::AtomicAndPlain when schedule = [B reads Count = 0, A Interlocked.Increment(Count) returns 1, A returns 1, B writes Count = 1, B returns 0]
+FAIL AtomicAfterCheck (nint 64): returns false at Synchronization::AtomicAfterCheck when schedule = [A reads Count = 0, B reads Count = 0, A Interlocked.Increment(Count) returns 1, A returns true, B Interlocked.Increment(Count) returns 2, B returns true]
+ok   LockedClaim (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL DifferentLocks (nint 64): returns false at Synchronization::DifferentLocks when schedule = [A enters lock #1 (Left), A reads Count = 0, B enters lock #2 (Right), B reads Count = 0, A writes Count = 1, A exits lock #1 (Left), B writes Count = 1, B exits lock #2 (Right)]
+ok   ConsistentOrder (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL OppositeOrder (nint 64): deadlock: A waits for lock #2 (Right) held by B, B waits for lock #1 (Left) held by A at SharedCounter::Both IL_001d (A) and SharedCounter::Reverse IL_001d (B) when schedule = [A enters lock #1 (Left), B enters lock #2 (Right)]
+ok   ReturnThroughTwoLocks (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   Reentrant (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   TryEnterCounts (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL TryEnterCanFail (nint 64): returns false at Synchronization::TryEnterCanFail when schedule = [A enters lock #1 (Left), A reads Count = 0, A writes Count = 1, B cannot take lock #1 (Left), B returns false, A exits lock #1 (Left), A returns true]
+ok   NoOwnershipTransfer (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL LeakedMonitor (nint 64): A returns holding lock #1 (Left) (depth 1) at SharedCounter::Leak IL_000b when schedule = [A enters lock #1 (Left)]
+FAIL UnownedExit (nint 64): A exits lock #1 (Right) without owning it at SharedCounter::BadExit IL_0006
+FAIL InvalidFlag (nint 64): A passes true for lockTaken at SharedCounter::BadFlag IL_000a
+FAIL WaitUnsupported (nint 64): skipped: [ConcurrentProve] unsupported Monitor overload System.Threading.Monitor::Wait(Object)Boolean
+ok   SameObjectThroughTwoFields (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL NoSharedGate (nint 64): returns false at MonitorEdges::NoSharedGate when schedule = [A enters lock #2, A reads Count = 0, B enters lock #1, B reads Count = 0, A writes Count = 1, A exits lock #2, B writes Count = 1, B exits lock #1]
+ok   InfeasibleCycle (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL NullLock (nint 64): A uses a null monitor at SharedCounter::NullLock IL_0001
+FAIL UnsupportedCatch (nint 64): skipped: try blocks in SharedCounter::Catch()Void
+ok   TwoConnections (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL ThreeConnections (nint 64): returns false at Workers::ThreeConnections when schedule = [A reads Active = 0, A Interlocked.Increment(Active) returns 1, A returns true, B reads Active = 1, C reads Active = 1, B Interlocked.Increment(Active) returns 2, B returns true, C Interlocked.Increment(Active) returns 3, C returns true]
+ok   ThreeLocked (nint 64): proved (all interleavings, 3 workers, sequential consistency)
+FAIL FourConnections (nint 64): returns false at Workers::FourConnections when schedule = [A reads Active = 0, A Interlocked.Increment(Active) returns 1, A returns true, B reads Active = 1, C reads Active = 1, B Interlocked.Increment(Active) returns 2, B returns true, C Interlocked.Increment(Active) returns 3, C returns true, D reads Active = 3, D returns false]
+ok   FourLocked (nint 64): proved (all interleavings, 4 workers, sequential consistency)
+ok   FourTickets (nint 64): proved (all allowed inputs, all interleavings, 4 workers, sequential consistency)
+FAIL FourthCanWin (nint 64): returns false at Workers::FourthCanWin when schedule = [D Interlocked.Increment(Count) returns 1, D returns 1, A Interlocked.Increment(Count) returns 2, A returns 2, B Interlocked.Increment(Count) returns 3, B returns 3, C Interlocked.Increment(Count) returns 4, C returns 4]
+ok   MixedResults (nint 64): proved (all allowed inputs, all interleavings, 4 workers, sequential consistency)
+FAIL ThreeCycle (nint 64): deadlock: A waits for lock #2 (Two) held by B, B waits for lock #3 (Three) held by C, C waits for lock #1 (One) held by A at Gates::Take IL_0013 (A) and Gates::Take IL_0013 (B) and Gates::Take IL_0013 (C) when schedule = [A enters lock #1 (One), B enters lock #2 (Two), C enters lock #3 (Three)]
+FAIL FourCycle (nint 64): deadlock: A waits for lock #2 (Two) held by B, B waits for lock #3 (Three) held by C, C waits for lock #4 (Four) held by D, D waits for lock #1 (One) held by A at Gates::Take IL_0013 (A) and Gates::Take IL_0013 (B) and Gates::Take IL_0013 (C) and Gates::Take IL_0013 (D) when schedule = [A enters lock #1 (One), B enters lock #2 (Two), C enters lock #3 (Three), D enters lock #4 (Four)]
+ok   FourOrdered (nint 64): proved (all interleavings, 4 workers, sequential consistency)
+FAIL PartialCycle (nint 64): deadlock: B waits for lock #2 (Two) held by C, C waits for lock #1 (One) held by B at Gates::Take IL_0013 (B) and Gates::Take IL_0013 (C) when reverse = true, schedule = [B enters lock #1 (One), C enters lock #2 (Two)]
+exit 1

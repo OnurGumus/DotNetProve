@@ -10,6 +10,14 @@ formulas for [Z3](https://github.com/Z3Prover/z3). It can inline methods from th
 overflow, `MinValue / -1` and shifts. Floating-point and decimal operations have their own
 rounding rules.
 
+[ConcurrentProve](concurrency.md) checks two to four calls under sequential consistency
+for every allowed combination of `int` and `bool` inputs, with a bounded
+exploration budget. [Async workers](concurrency.md#async-workers) can
+suspend at `Task.Yield()` and resume with their saved locals.
+[Partial-order reduction and exact state merging](concurrency.md#reducing-the-number-of-schedules)
+avoid redundant work. Ordinary proofs assume sequential execution. See [the concurrency limits](concurrency.md#what-the-proof-covers)
+before interpreting a passing check as evidence about a race.
+
 ## Objects and types
 
 Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
