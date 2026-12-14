@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -9,7 +11,6 @@ sealed class Solver(string path) : IDisposable
     readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
     bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
     Process process;
-    volatile bool diagnostic;
 
     // Exact input only, including the timeout, tactics, hints and model terms.
     // Never cache counterexamples, undecided answers or partial results.
@@ -37,21 +38,27 @@ sealed class Solver(string path) : IDisposable
                         RedirectStandardError = true,
                         StandardInputEncoding = new UTF8Encoding(false)
                     });
-                    process.ErrorDataReceived += (_, e) =>
-                    {
-                        if (!string.IsNullOrWhiteSpace(e.Data)) diagnostic = true;
-                    };
-                    process.BeginErrorReadLine();
                     // A wrapper may buffer until EOF. Confirm it can stream
                     // responses before sending a potentially large script.
                     process.StandardInput.WriteLine("(echo \"ready\")");
                     process.StandardInput.Flush();
                     if (process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult() != "ready")
                         throw new IOException("Z3 did not acknowledge interactive mode.");
+                    if (!StderrEmpty()) throw new IOException("Could not verify a clean Z3 startup.");
                 }
-                string output = Exchange(script).GetAwaiter().GetResult();
-                if (!diagnostic)
-                    return (output, "", true);
+                Task<string> exchange = Exchange(script);
+                // No other reader may consume stderr. Look for pending bytes
+                // after the stdout end marker, and during long writes/reads so a
+                // full diagnostic pipe cannot block the worker indefinitely.
+                Task[] tasks = [exchange];
+                while (Task.WaitAny(tasks, 100) < 0)
+                    if (!StderrEmpty())
+                    {
+                        process.Kill();
+                        break;
+                    }
+                string output = exchange.GetAwaiter().GetResult();
+                if (StderrEmpty()) return (output, "", true);
             }
             catch (Exception e) when (e is IOException or TimeoutException)
             {
@@ -64,6 +71,40 @@ sealed class Solver(string path) : IDisposable
         }
         return RunFile(script);
     }
+
+    // StreamReader events can lag stdout and never deliver an unterminated
+    // line. Inspect the pipe itself. Errors and unsupported handles fall back
+    // to file mode, where both streams are read through EOF.
+    bool StderrEmpty()
+    {
+        SafeHandle handle = process.StandardError.BaseStream switch
+        {
+            PipeStream pipe => pipe.SafePipeHandle,
+            FileStream file => file.SafeFileHandle,
+            _ => null
+        };
+        if (handle == null || handle.IsInvalid) return false;
+        if (OperatingSystem.IsWindows())
+            return PeekNamedPipe(handle, 0, 0, 0, out uint available, 0) && available == 0;
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) return false;
+        var fd = new PollFd { Descriptor = (int)handle.DangerousGetHandle(), Events = 1 /* POLLIN */ };
+        int ready = poll(ref fd, 1, 0);
+        GC.KeepAlive(handle);
+        return ready == 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct PollFd
+    {
+        public int Descriptor;
+        public short Events, Returned;
+    }
+
+    [DllImport("libc")]
+    static extern int poll(ref PollFd fds, nuint count, int timeout);
+
+    [DllImport("kernel32.dll")]
+    static extern bool PeekNamedPipe(SafeHandle pipe, nint buffer, uint length, nint read, out uint available, nint left);
 
     async Task<string> Exchange(string script)
     {

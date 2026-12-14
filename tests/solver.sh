@@ -17,6 +17,19 @@ if [ "$1" = -in ]; then
         tee "$TRACE_INPUT" | "$REAL_Z3" "$@"
         exit 0
     fi
+    if [ -n "${DIAGNOSTIC:-}" ]; then
+        read -r greeting
+        echo ready
+        while read -r line; do
+            if [ "$line" = '(echo "DOTNETPROVE_END")' ]; then
+                # No newline or EOF. A line-based stderr handler cannot see
+                # this warning before the worker accepts the bogus proof.
+                printf '%*s' "$DIAGNOSTIC" warning >&2
+                printf '#0\nunsat\nDOTNETPROVE_END\n'
+            fi
+        done
+        exit 0
+    fi
     if [ "${BREAK_PIPE:-}" = 1 ]; then
         # A plausible answer followed by EOF without the end marker.
         read -r greeting
@@ -46,6 +59,13 @@ diff -u "$work/serial" "$work/parallel"
 BREAK_PIPE=1 run --jobs 1 --z3 "$work/solver/z3" --only Wrong > "$work/interrupted"
 grep -q 'error PROVE001: Wrong' "$work/interrupted"
 grep -q '^file$' "$LOG"
+
+# The file retry must find the genuine counterexample even if stderr
+# never completed a line or the solver filled its entire diagnostic pipe.
+for size in 7 262144; do
+    DIAGNOSTIC=$size run --jobs 1 --z3 "$work/solver/z3" --only Wrong > "$work/dirty"
+    grep -q 'returns false at D::Wrong' "$work/dirty"
+done
 
 # These scalar scripts are identical across widths. Only the proof can
 # hit the worker cache. The counterexample must be obtained twice.
