@@ -1,6 +1,7 @@
 'use strict';
 
 const { codeLines } = require('./folding');
+const { csharpScope } = require('./codeLens');
 const { inferenceEdit } = require('./quickFix');
 
 const command = 'dotnetProve.suggestContracts';
@@ -41,26 +42,8 @@ function scopes(text, file, line) {
         }
         if (member) result.unshift(member);
     } else {
-        for (let i = line; i >= 0; i--) {
-            const match = /^(?:(?:public|private|internal|protected|static|sealed|override|virtual|new|unsafe|readonly)\s+)*[\w.<>?,\[\]]+\s+(\w+)\s*\([^()]*\)\s*(.*)$/.exec(code[i]);
-            if (!match || /^(?:return|throw|yield|await|new)\b/.test(code[i])) continue;
-            let end = i, tail = match[2];
-            while (!tail && end + 1 < code.length) tail = code[++end];
-            if (/^=>/.test(tail)) {
-                while (!tail.includes(';') && end + 1 < code.length) tail = code[++end];
-                if (!/;$/.test(tail)) continue;
-            } else if (tail.startsWith('{')) {
-                let depth = 0;
-                do {
-                    for (const ch of tail) depth += ch === '{' ? 1 : ch === '}' ? -1 : 0;
-                    if (!depth || end + 1 === code.length) break;
-                    tail = code[++end];
-                } while (depth > 0);
-                if (depth) continue;
-            } else continue;
-            if (line <= end) result.push({ kind: 'method', name: match[1], start: i, end });
-            break;
-        }
+        const method = csharpScope(code, line);
+        if (method) result.push(method);
     }
     result.push({ kind: 'file', start: 0, end: code.length - 1 });
     return result;

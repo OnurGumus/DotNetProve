@@ -967,7 +967,11 @@ module Other =
         if (x > 100) return 100;
         return x;
     }
-    public static int identity(int x) => x;
+    public static int identity(int x)
+    {
+        int Local(int y) => y;
+        return Local(x);
+    }
 }
 `;
         if (!fsCode) {

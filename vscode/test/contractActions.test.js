@@ -81,3 +81,19 @@ test('combined edits preserve shifted diagnostics and require the same proved ta
     after.proofs.pop();
     assert.equal(verifiedSelection(before, after, methods, edits), false);
 });
+
+test('a completed C# local function does not hide the method at its first sequence point', () => {
+    for (const local of [['int Local(int y) => y;'], ['int Local(int y)', '{', '    return y;', '}']]) {
+        const lines = ['class C {', '    int Outer(int x)', '    {', ...local.map(s => '        ' + s),
+            '        return Local(x);', '    }', '    int Next(int x) => x;', '}'];
+        const source = lines.join('\n');
+        const line = 3 + local.length;
+        assert.deepEqual(scopes(source, 'C.cs', line)[0], { kind: 'method', name: 'Outer', start: 1, end: line + 1 });
+        const clause = 'Contract.Ensures(Contract.Result<int>() == x);';
+        const entries = scopedEntries(source, [{ file: 'C.cs', name: 'Outer', line, choices: [[clause]] }]);
+        assert.equal(entries.length, 1);
+        assert.equal(combine(source, entries).text.split('\n')[3].trim(),
+            'global::System.Diagnostics.Contracts.Contract.Ensures(global::System.Diagnostics.Contracts.Contract.Result<int>() == x);');
+        assert.equal(scopes(source, 'C.cs', line + 2)[0].name, 'Next');
+    }
+});
