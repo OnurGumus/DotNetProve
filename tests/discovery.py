@@ -23,6 +23,7 @@ def run(assembly, *args, expected=0, directory=out):
 
 for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     assert 'PROVE003' in run(project, expected=1)
+    assert run(project, '--suggest', '--report', 'json', expected=2) == ''
     report = run(project, '--suggest')
     assert 'PROVE_EDITOR ' not in report and 'error PROVE' not in report
     data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]

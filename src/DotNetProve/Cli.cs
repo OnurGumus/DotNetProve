@@ -38,25 +38,26 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false);
+sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, bool Json = false);
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
+        + "\n       dotnet prove mcp [--root <trusted-directory>]"
         + "\n       " + ProofExport.Export.Usage
 #endif
         ;
 
-    static bool s_msbuild;
+    static string? s_report;
 
     public static Options? Parse(string[] args)
     {
         string? reportEnv = Environment.GetEnvironmentVariable("PROVE_REPORT");
-        if (reportEnv is { Length: > 0 } and not ("msbuild" or "text"))
-            return Fail($"PROVE_REPORT is msbuild or text, not {reportEnv}");
-        s_msbuild = reportEnv == "msbuild";
+        if (reportEnv is { Length: > 0 } and not ("msbuild" or "text" or "json"))
+            return Fail($"PROVE_REPORT is msbuild, text or json, not {reportEnv}");
+        s_report = reportEnv;
         string? only = Environment.GetEnvironmentVariable("PROVE_ONLY");
         string? widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
         int jobs = Math.Min(4, Environment.ProcessorCount);
@@ -96,10 +97,10 @@ static class Cli
                 case "--z3": z3 = Next(); break;
                 case "--only": only = Next(); break;
                 case "--report":
-                    if (Next() is var r && r is not ("msbuild" or "text"))
-                        return Fail("--report is msbuild or text");
+                    if (Next() is var r && r is not ("msbuild" or "text" or "json"))
+                        return Fail("--report is msbuild, text or json");
                     else
-                        s_msbuild = r == "msbuild";
+                        s_report = r;
                     break;
                 case "--widths": widthText = Next(); break;
                 case "--jobs":
@@ -172,9 +173,10 @@ static class Cli
 
     static Options? Make(string? z3, List<string> assemblies, string? only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false, bool infer = false, bool suggest = false)
     {
+        if (suggest && s_report == "json") return Fail("--suggest cannot be combined with --report json");
         if (suggest && (infer || replay)) return Fail("--suggest cannot be combined with --infer or --replay");
         if (z3 is null)
-            return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
+            return Fail((s_report == "msbuild" ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
                 + (s_bundledProblem is null ? "" : $" ({s_bundledProblem})"));
         var widths = new List<int>();
         foreach (string w in widthText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -185,7 +187,7 @@ static class Cli
         }
         if (widths.Count == 0)
             return Fail("no native int width given");
-        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay, fsharpPurity, jobs, infer, suggest);
+        return new(z3, assemblies, only, widths.ToArray(), s_report == "msbuild", replay, fsharpPurity, jobs, infer, suggest, Json: s_report == "json");
     }
 
     // The CoreLib of the shared runtime the assembly targets: for
@@ -291,7 +293,7 @@ static class Cli
 
     // An assembly with code: not a native library, nor a reference
     // assembly (its bodies are throw null) nor a facade of type forwards.
-    static bool HasIL(string path)
+    internal static bool HasIL(string path)
     {
         try
         {

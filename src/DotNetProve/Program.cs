@@ -156,6 +156,9 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["mcp", ..])
+    return ProofServer.RunAsync(args[1..]).GetAwaiter().GetResult();
+
 if (args is ["export", ..])
     return ProofExport.Export.Run(args[1..]);
 #endif
@@ -294,7 +297,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     }
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
-            (proof.AliasNote is string why ? $"{x.Text} (when {why})" : x.Text, x.At, x.Pc, x.Caller, x.Requirement)).ToList());
+            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList());
 }
 int discovered = options.Suggest
     ? probe.Discover(specs, options with { Widths = widths }, editor, zeroDotnetDir,
@@ -414,6 +417,7 @@ for (bool changed = true; changed;)
         changed = true;
     }
 }
+var jsonChecks = options.Json ? new List<object>() : null;
 for (int di = 0; di < done.Count; di++)
 {
     var d = done[di];
@@ -446,10 +450,15 @@ for (int di = 0; di < done.Count; di++)
                : "fails, as it must: " + result;
     if (!ok)
         failures++;
-    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
     var suggested = d.Suggested;
     if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Width == d.Width && o.Ref == r && o.Result == "proved")))
         suggested = null;
+    if (options.Json)
+    {
+        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested));
+        continue;
+    }
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
     if (suggested != null)
     {
         Console.WriteLine("       Verified suggestion for " + d.Ref.Key);
@@ -496,7 +505,7 @@ for (int di = 0; di < done.Count; di++)
         var found = d.MustFail || d.Found.Count == 0
             ? (result.StartsWith("z3 failed", StringComparison.Ordinal) ? [result.Split('\n')[0]] : result.Split('\n'))
                 .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1, (ProofCaller?)null, (Requirement?)null)).ToList()
-            : d.Found;
+            : d.Found.Select(f => (f.Text, f.At, f.Pc, f.Caller, f.Requirement)).ToList();
         foreach (var (text, at, atPc, caller, requirement) in found)
         {
             var src = at?.M.SourceAt(at.H, Math.Max(atPc, 0)) ?? d.Ref.M.SourceAt(d.Ref.H, 0);
@@ -514,6 +523,14 @@ for (int di = 0; di < done.Count; di++)
         }
     }
 }
+if (options.Json)
+{
+    bool met = ran != 0 && failures == 0;
+    string? error = ran != 0 ? null : only is { Length: > 0 } ? "No spec named " + only
+        : "No checks found (is CONTRACTS_FULL defined?)";
+    Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = met, error, checks = jsonChecks }));
+    return met ? 0 : 1;
+}
 // A misspelled or renamed spec must not pass by checking nothing, nor a
 // build whose contracts compiled away (no CONTRACTS_FULL).
 if (ran == 0 && options.Suggest && (discovered > 0 || string.IsNullOrEmpty(only))) return 0;
@@ -529,9 +546,12 @@ if (ran == 0)
 }
 return failures == 0 ? 0 : 1;
 
+sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement,
+    string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false);
+
 sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
-    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement)> Found);
+    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found);
 
 sealed class Unsupported(string message) : Exception(message);
 
@@ -10624,7 +10644,7 @@ sealed partial class Proof
     public bool Refuted { get; private set; }
 
     // Each problem Check found, with where it is (for --report msbuild).
-    public readonly List<(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement)> Found = new();
+    public readonly List<Finding> Found = new();
 
     public string Check(Options options)
     {
@@ -10731,6 +10751,7 @@ sealed partial class Proof
             if (answer == "unsat")
                 continue;
             bool underInvariant = false;
+            List<string>? witness = null;
             if (answer == "sat")
             {
                 // A bound or invariant can admit states no concrete array
@@ -10757,7 +10778,8 @@ sealed partial class Proof
                     showedCallPair = true;
                 }
                 sat = true;
-                string shown = Describe(model, index, out underInvariant);
+                witness = Describe(model, index, out underInvariant);
+                string shown = string.Join(", ", witness);
                 problems.Add($"{o.What}{ComparedValues(index, model)} at {o.Where}" + (shown.Length > 0 ? $" when {shown}" : ""));
                 if (CanExplain(index) && !underInvariant && !Found.Any(x => x.Text == problems[^1]))
                     ExplainFailure(o, model, shown);
@@ -10767,7 +10789,7 @@ sealed partial class Proof
             var requirement = answer == "sat" ? o.Requirement : null;
             if (!Found.Any(x => x.Text == problems[^1] && (!options.Msbuild || x.Caller == o.Caller && x.Requirement == requirement)))
             {
-                Found.Add((problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement));
+                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant));
                 if (options.Replay && answer == "sat")
                     Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
             }
@@ -10973,7 +10995,7 @@ sealed partial class Proof
         return v;
     }
 
-    string Describe(string model, int obligation, out bool underInvariant)
+    List<string> Describe(string model, int obligation, out bool underInvariant)
     {
         underInvariant = false;
         _mentioned.Clear();
@@ -11151,7 +11173,9 @@ sealed partial class Proof
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
         // not shown here gets the model as Z3 wrote it.
-        return parts.Count > 0 ? string.Join(", ", parts) : inputs ? model.Trim() : "";
+        if (parts.Count == 0 && inputs && !string.IsNullOrWhiteSpace(model))
+            parts.Add(model.Trim());
+        return parts;
     }
 
     // A string's first 16 chars as C# would write them, `...` past them.

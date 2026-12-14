@@ -107,7 +107,7 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
+                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 ```
 
 | Option | Effect |
@@ -127,6 +127,7 @@ dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] 
 | `-v` | List the assemblies read. |
 | `--z3 path` | Choose a Z3 executable. |
 | `--replay` | Run supported counterexamples in .NET. |
+| `--report json` | Emit one [JSON report](#json-reports) for scripts and [MCP clients](mcp.md). |
 | `--report msbuild` | Emit source diagnostics for editors and builds. |
 
 Run `dotnet prove Specs.dll --suggest --widths 32,64` for an advisory scan. Include the portable PDB next to the DLL to see source locations. A successful run can have zero suggestions. Use `--only` to limit the methods considered for edits. The caller check still scans the assembly. Discovery considers methods with fewer calls first and prints findings as it goes. `--timeout` limits individual solver queries. `--suggest-budget` bounds the speculative work for one method and leaves normal proof checks unchanged. A method that runs out of time can still receive copy-only hints. Review [range, result and collection suggestions](specs.md#discovering-contracts) with their evidence labels. Treat **Suggested** as unverified and **Incomplete** as unknown.
@@ -202,6 +203,22 @@ strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 by
 Longer inputs have only a prefix in the model. Replay skips those, unsupported signatures and
 methods that need runtime contract rewriting. It also skips states introduced by loop induction,
 since the input alone may never reach the state allowed by the invariant.
+
+## JSON reports
+
+Use `--report json` for the same report the MCP tools return in
+`structuredContent`. Each entry in `checks` includes the signature, native
+width, dependencies, source position when available and a `status` of
+`proved`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
+`error`. Read `diagnostics` for warnings, including unreachable assertions.
+Inspect `problems` for counterexample values and source locations.
+A witness marked `underInvariant` may describe an unreachable loop state.
+Only `proved` establishes the full claim under the stated assumptions and
+supported model. `expectationsMet` follows the CLI exit code, so it can be
+true for an expected refutation or skip. No matching checks gives an empty
+`checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
+errors still go to stderr with exit 2. Contract discovery (`--suggest`) uses
+its own text output and cannot be combined with `--report json`.
 
 ## Build diagnostics
 

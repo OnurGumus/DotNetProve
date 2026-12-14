@@ -47,6 +47,10 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 ## Claude Code and Codex
 
+The [MCP server](docs/mcp.md) lets agents check a temporary C# or F# spec
+against your project and discard it afterwards. It can also run existing
+proofs and return counterexamples with source locations.
+
 Try asking *“Can this discount calculation overflow for any nonnegative
 total? Show me a counterexample or prove it safe.”* The
 [dotnet-prove skill](skills/dotnet-prove/SKILL.md) shows the agent how to

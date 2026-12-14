@@ -42,6 +42,14 @@ decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNet
 
 ## Build and check
 
+If the [DotNetProve MCP server](../../docs/mcp.md) is available and the project
+and spec are trusted, use `prove_temporary` for a throwaway check of a public
+API. Send a complete C# file or F# module with a spec. Annotations are supplied.
+Use `prove_project` for existing checks. Both build saved files in Release.
+Inspect each `status`, `diagnostics` and `problems`. An expected failure or
+skip can satisfy `expectationsMet`. Check a referenced project's invariants
+separately when the result depends on them.
+
 Use the repository's tool and SDK when available. The prover reads compiled
 IL. Rebuild after each edit and use the actual output DLL containing the specs.
 For the C# example in a project named Specs targeting .NET 10, run these
