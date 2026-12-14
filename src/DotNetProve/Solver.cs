@@ -37,7 +37,7 @@ sealed class Solver(string path) : IDisposable
                         RedirectStandardOutput = true,
                         RedirectStandardError = true,
                         StandardInputEncoding = new UTF8Encoding(false)
-                    });
+                    }) ?? throw new IOException($"Could not start interactive solver '{path}'.");
                     // A wrapper may buffer until EOF. Confirm it can stream
                     // responses before sending a potentially large script.
                     process.StandardInput.WriteLine("(echo \"ready\")");
@@ -151,7 +151,7 @@ sealed class Solver(string path) : IDisposable
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
-            });
+            }) ?? throw new IOException($"Could not start solver '{path}'.");
             var errors = p.StandardError.ReadToEndAsync();
             string output = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
