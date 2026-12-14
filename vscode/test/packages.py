@@ -29,7 +29,7 @@ for filename in sys.argv[2:]:
         files = {name: hashlib.sha256(package.read(name)).digest() for name in package.namelist()
                  if name.startswith("extension/") and not name.startswith("extension/tool/z3/")}
         for name in ("tool/DotNetProve.dll", "tool/ProofBuild.dll", "DotNetProve.props", "DotNetProve.targets",
-                     "extension.js", "discovery.js", "proofApi.js", "check.js", "quickFix.js", "codeLens.js", "contracts.js"):
+                     "extension.js", "discovery.js", "contractActions.js", "proofApi.js", "check.js", "quickFix.js", "codeLens.js", "contracts.js"):
             require("extension/" + name in files, f"Missing {name} in {filename}")
         require(common is None or files == common, f"Inconsistent extension payload in {filename}")
         common = files

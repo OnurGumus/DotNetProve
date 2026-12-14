@@ -940,3 +940,62 @@ public static class Demo {
     assert.ok(faulty.issues.some(issue => /Ensures/.test(issue.message)));
     assert.equal(await fs.readFile(file, 'utf8'), source);
 });
+
+test('scoped suggestions isolate overloads and modules and reprove a combined unsaved edit', async t => {
+    const { scopes, combine } = require('../contractActions');
+    const { proposals, scopedEntries, verifiedSelection } = require('../discovery');
+    const { dir, check } = await fixture(t);
+    for (const ext of ['cs', 'fs']) {
+        const fsCode = ext === 'fs', app = path.join(dir, ext);
+        await fs.mkdir(app);
+        const project = path.join(app, 'Demo.' + ext + 'proj'), file = path.join(app, 'Demo.' + ext);
+        await fs.writeFile(project, fsCode ? sdk.replace('</Project>', '<ItemGroup><Compile Include="Demo.fs" /></ItemGroup></Project>') : sdk);
+        const text = fsCode ? `module Demo
+module Bounds =
+    let clamp (x: int) =
+        if x < 0 then 0
+        elif x > 100 then 100
+        else x
+    let identity (x: int) = x
+module Other =
+    let clamp (x: int) = x
+` : `public sealed class Demo {
+    public static long clamp(long x) => x;
+    public int clamp(int x)
+    {
+        if (x < 0) return 0;
+        if (x > 100) return 100;
+        return x;
+    }
+    public static int identity(int x) => x;
+}
+`;
+        if (!fsCode) {
+            // Identical basename and line number, different compiler input.
+            await fs.mkdir(path.join(app, 'Other'));
+            await fs.writeFile(path.join(app, 'Other', 'Demo.cs'),
+                'class Other {\n\n    public int clamp(int x) => x;\n}');
+        }
+        const disk = text.replaceAll('100', '50');
+        await fs.writeFile(file, disk);
+        const targets = scopes(text, file, 4);
+        for (const scope of targets.slice(0, 2)) {
+            const snapshots = new Map([[file, text]]);
+            const before = await check(project, { suggest: true, suggestBudget: 15000, discoveryScope: { ...scope, file }, snapshots });
+            const rows = proposals(before);
+            assert.deepEqual(rows.map(r => r.name).sort(), scope === targets[0] ? ['clamp'] :
+                fsCode ? ['clamp', 'identity'] : ['clamp', 'clamp', 'identity']);
+            const entries = scopedEntries(text, rows);
+            const selected = entries.filter(e => e.picked);
+            const preview = combine(text, selected);
+            assert.match(preview.text, /Contract.Result<int>\(\) >= 0/);
+            assert.match(preview.text, /Contract.Result<int>\(\) <= 100/);
+            assert.match(preview.text, /Contracts.Pure/);
+            assert.doesNotMatch(preview.text, /NoAlloc/);
+            const after = await check(project, { snapshots: snapshots.set(file, preview.text) });
+            assert.ok(verifiedSelection(before, after, rows, preview.changes),
+                JSON.stringify({ preview: preview.text, issues: after.issues }));
+            assert.equal(await fs.readFile(file, 'utf8'), disk);
+        }
+    }
+});

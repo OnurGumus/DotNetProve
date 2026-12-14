@@ -69,6 +69,14 @@ In the original example, place the cursor anywhere on the failing `Contract.Ensu
 
 This fix handles simple single-parameter `int` methods with an existing sign check followed by a strict increase or decrease promise. DotNetProve tests a new upper or lower bound in a private copy. It offers the edit only when the method proves across the project's checked targets and no new issues appear there. Applying a fix leaves the document open for review.
 
+### Suggest contracts at the cursor
+
+Press **Ctrl+.** (**Cmd+.** on macOS) inside a C# method or an F# function or member. Choose **Suggest contracts for this method** or **Suggest contracts for this function**. You can also select the enclosing F# module or the current file. This works without a diagnostic and with `dotnetProve.inferContracts` off. Discovery starts when you choose an action and uses unsaved source edits.
+
+Select the guarantees you want to keep. For example, a function that clamps an integer to the range 0 through 100 can offer both bounds separately. Input restrictions start unchecked and stay together with the guarantees that depend on them. Review external callers before accepting a restriction. `NoAlloc` and `NoEscape` also start unchecked because they need matching attribute definitions.
+
+DotNetProve checks the combined edit in a private build on every checked target. Review the diff, then choose **Apply** to make one unsaved edit or **Discard** to leave the source alone. Editing the source invalidates the preview. If a declaration spans several lines or cannot be identified, try the file action. Shared sources and incomplete workspace checks allow copying only.
+
 ### Discover contracts
 
 Open the Command Palette and run **DotNetProve: Discover Contracts**. This scans C# and F# projects once, including unsaved changes and projects with no proof annotations. It leaves your background checking settings unchanged.

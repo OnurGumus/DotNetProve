@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Press **Ctrl+.** or **Cmd+.** to suggest contracts for a method, function, F# module or file. Select guarantees and review the verified diff before applying an unsaved edit.
 - Run **DotNetProve: Discover Contracts** on C# and F# projects. Review input bounds, relationships between parameters, result guarantees and attributes. Verify edits privately before applying them to an unsaved document.
 - Copy unverified hints separately. Discovery respects nullable annotations and omits standalone null checks by default. Use `dotnetProve.suggestNullChecks` to include them and `dotnetProve.suggestBudget` to limit time per method.
 
