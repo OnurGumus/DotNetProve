@@ -43,7 +43,7 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
-    [NoAlloc]
+    [NoAlloc, NoEscape]
     public static int Discount(int n)
     {
         Contract.Requires(
@@ -99,7 +99,7 @@ test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
 for rev in $(git rev-list main..review); do
-    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
+    if git grep -E '(Prove\.|ProveAttribute|NoAlloc|NoEscape|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
 done
 export_branch --branch single --squash --message "Ship pricing" --no-verify
 test "$(git rev-parse single^{tree})" = "$(git rev-parse review^{tree})"
@@ -171,7 +171,7 @@ sed '/<Compile Include="Demo.fs"/i\
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
-[<NoAlloc>]
+[<NoAlloc; NoEscape>]
 [<Impure>]
 let next (n: int) =
     Contract.Requires(n >= 0)
@@ -222,6 +222,20 @@ FS
 record "Conditional code alongside a proof"
 reject --no-verify
 grep -q 'conditional F# source' "$work/error.log"
+
+# A branch that copied the previous release's annotations still exports
+# cleanly, including the explicit F# compile entry. Pin the original bytes.
+git switch -qc legacy-input main
+cp "$root"/tests/export-templates/0.1.2/Prove.{cs,fs} .
+sed '/<Compile Include="Demo.fs"/i\
+    <Compile Include="Prove.fs" />
+' Demo.fsproj > temp && mv temp Demo.fsproj
+echo 'let answer = 42' >> Demo.fs
+record "Use the 0.1.2 annotation templates"
+export_branch --branch legacy --no-verify
+test "$(git ls-tree --name-only legacy)" = "$(git ls-tree --name-only main)"
+test "$(git rev-parse legacy:Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
+git show legacy:Demo.fs | grep -q 'let answer = 42'
 
 # Regression cases for distinguishing application code from proof annotations.
 # Squash each preview to inspect just the latest fixture.

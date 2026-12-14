@@ -20,7 +20,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -44,7 +44,7 @@ for name in self conversions array-limits csharp fsharp fsharp-purity printing z
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [ "$name" = zero ] && options+=(--widths 32,64)
+    [[ "$name" = zero || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     [ "$name" = diagnostics ] && options=(--report msbuild)
     [ "$name" = replay ] && options+=(--replay)
@@ -113,6 +113,35 @@ for name in self conversions array-limits csharp fsharp fsharp-purity printing z
         done
         echo "ok   isolated loop condition temporaries"
         if [ "$mode" = "--self" ]; then break; fi
+    fi
+    if [ "$name" = no-escape ]; then
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Publish --widths 64 \
+            --report msbuild > "$work/escape.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Eq 'Rows.cs\([0-9]+,[0-9]+\): error PROVE001: Publish .*possible arena escape through an instance field' "$work/escape.txt"; then
+            cat "$work/escape.txt"
+            exit 1
+        fi
+        echo "ok   arena escape source diagnostic"
+    fi
+    if [ "$name" = no-escape-fsharp ]; then
+        # The F# entry point calls through two helpers in the C# assembly.
+        # --only must still locate the actual write in that dependency.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Rows.dll" --only retainInLibrary --widths 64 \
+            --report msbuild > "$work/escape-helper.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Eq 'Rows.cs\([0-9]+,[0-9]+\): error PROVE001: retainInLibrary .*static field at RowHelpers::Remember' "$work/escape-helper.txt"; then
+            cat "$work/escape-helper.txt"
+            exit 1
+        fi
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Rows.dll" --only measureInLibrary --widths 64 \
+            --no-neighbours --report text > "$work/escape-missing.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'skipped: [NoEscape] unmodelled call to RowHelpers::Measure' "$work/escape-missing.txt"; then
+            cat "$work/escape-missing.txt"
+            exit 1
+        fi
+        echo "ok   cross-assembly escape diagnostics and missing helpers"
     fi
     if [ "$name" = array-limits ]; then
         # No fallback to a local type with the same name when the

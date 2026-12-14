@@ -1,0 +1,69 @@
+ok   Count (nint 32): proved
+ok   Count (nint 64): proved
+ok   KeepCopy (nint 32): proved
+ok   KeepCopy (nint 64): proved
+ok   Reuse (nint 32): proved
+ok   Reuse (nint 64): proved
+FAIL ReturnRow (nint 32): [NoEscape] possible arena escape through the return value at Rows::ReturnRow IL_001a
+FAIL ReturnRow (nint 64): [NoEscape] possible arena escape through the return value at Rows::ReturnRow IL_001a
+FAIL Publish (nint 32): [NoEscape] possible arena escape through an instance field at Rows::Publish IL_0010
+FAIL Publish (nint 64): [NoEscape] possible arena escape through an instance field at Rows::Publish IL_0010
+FAIL Save (nint 32): [NoEscape] possible arena escape through a static field at Rows::Save IL_0010
+FAIL Save (nint 64): [NoEscape] possible arena escape through a static field at Rows::Save IL_0010
+FAIL Store (nint 32): [NoEscape] possible arena escape through an array element at Rows::Store IL_0010
+FAIL Store (nint 64): [NoEscape] possible arena escape through an array element at Rows::Store IL_0010
+FAIL Branch (nint 32): [NoEscape] possible use after object scope disposal at Rows::Branch IL_001f
+FAIL Branch (nint 64): [NoEscape] possible use after object scope disposal at Rows::Branch IL_001f
+FAIL NextRow (nint 32): [NoEscape] possible use after object scope disposal at Rows::NextRow IL_000c
+FAIL NextRow (nint 64): [NoEscape] possible use after object scope disposal at Rows::NextRow IL_000c
+FAIL RetainInHelper (nint 32): [NoEscape] possible arena escape through a static field at Rows::Retain IL_0001 called from Rows::RetainInHelper
+FAIL RetainInHelper (nint 64): [NoEscape] possible arena escape through a static field at Rows::Retain IL_0001 called from Rows::RetainInHelper
+FAIL ManualDispose (nint 32): skipped: [NoEscape] an unmatched OpenObjectScope at Rows::ManualDispose IL_0002
+FAIL ManualDispose (nint 64): skipped: [NoEscape] an unmatched OpenObjectScope at Rows::ManualDispose IL_0002
+ok   ReplaceEveryRow (nint 32): proved
+ok   ReplaceEveryRow (nint 64): proved
+ok   SaveCopy (nint 32): proved
+ok   SaveCopy (nint 64): proved
+FAIL Reopened (nint 32): [NoEscape] possible use after object scope disposal at Rows::Reopened IL_0022
+FAIL Reopened (nint 64): [NoEscape] possible use after object scope disposal at Rows::Reopened IL_0022
+FAIL Nested (nint 32): skipped: [NoEscape] nested object scopes are unsupported at Rows::Nested IL_0008
+FAIL Nested (nint 64): skipped: [NoEscape] nested object scopes are unsupported at Rows::Nested IL_0008
+FAIL EarlyDispose (nint 32): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
+FAIL EarlyDispose (nint 64): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
+FAIL Combined (nint 32): skipped: try blocks in Rows::Combined(Arena)Void
+FAIL Combined (nint 64): skipped: try blocks in Rows::Combined(Arena)Void
+ok   MeasureRows (nint 32): proved
+ok   MeasureRows (nint 64): proved
+FAIL ForwardedReturn (nint 32): [NoEscape] possible arena escape through the return value at RowHelpers::ForwardedReturn IL_001e
+FAIL ForwardedReturn (nint 64): [NoEscape] possible arena escape through the return value at RowHelpers::ForwardedReturn IL_001e
+FAIL ForwardedStore (nint 32): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::Forward called from RowHelpers::ForwardedStore
+FAIL ForwardedStore (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::Forward called from RowHelpers::ForwardedStore
+FAIL MixedReturn (nint 32): [NoEscape] possible arena escape through the return value at RowHelpers::MixedReturn IL_0020
+FAIL MixedReturn (nint 64): [NoEscape] possible arena escape through the return value at RowHelpers::MixedReturn IL_0020
+ok   SeparateArguments (nint 32): proved
+ok   SeparateArguments (nint 64): proved
+FAIL DifferentAllocators (nint 32): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::CreateAndStore called from RowHelpers::DifferentAllocators
+FAIL DifferentAllocators (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::CreateAndStore called from RowHelpers::DifferentAllocators
+ok   ForwardCopy (nint 32): proved
+ok   ForwardCopy (nint 64): proved
+ok   InstanceRead (nint 32): proved
+ok   InstanceRead (nint 64): proved
+FAIL InstanceWrite (nint 32): [NoEscape] possible arena escape through an instance field at RowHelpers/Sink::Save IL_0002 called from RowHelpers::InstanceWrite
+FAIL InstanceWrite (nint 64): [NoEscape] possible arena escape through an instance field at RowHelpers/Sink::Save IL_0002 called from RowHelpers::InstanceWrite
+FAIL OpenDispatch (nint 32): skipped: [NoEscape] open virtual dispatch to RowHelpers/OpenSink::Write at RowHelpers::OpenDispatch IL_000f
+FAIL OpenDispatch (nint 64): skipped: [NoEscape] open virtual dispatch to RowHelpers/OpenSink::Write at RowHelpers::OpenDispatch IL_000f
+ok   RecursiveRead (nint 32): proved
+ok   RecursiveRead (nint 64): proved
+FAIL RecursiveWrite (nint 32): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::RecursiveWrite
+FAIL RecursiveWrite (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::RecursiveWrite
+FAIL LaterReturn (nint 32): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::LaterReturn
+FAIL LaterReturn (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::LaterReturn
+FAIL ReadExpiredInHelper (nint 32): [NoEscape] possible arena escape through the return value at RowHelpers::ScopedName IL_0019 called from RowHelpers::ReadExpiredInHelper
+FAIL ReadExpiredInHelper (nint 64): [NoEscape] possible arena escape through the return value at RowHelpers::ScopedName IL_0019 called from RowHelpers::ReadExpiredInHelper
+ok   ScopeInHelper (nint 32): proved
+ok   ScopeInHelper (nint 64): proved
+FAIL NestedInHelper (nint 32): skipped: [NoEscape] nested object scopes are unsupported at RowHelpers::ScopedCopy IL_0008 called from RowHelpers::NestedInHelper
+FAIL NestedInHelper (nint 64): skipped: [NoEscape] nested object scopes are unsupported at RowHelpers::ScopedCopy IL_0008 called from RowHelpers::NestedInHelper
+FAIL AdvanceInScope (nint 32): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
+FAIL AdvanceInScope (nint 64): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
+exit 1

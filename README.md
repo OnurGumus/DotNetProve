@@ -57,6 +57,7 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 | Can a sort lose a duplicate and still look sorted? | [C# quicksort](docs/examples.md#c-quicksort) |
 | Can this method change existing state? | [Checking purity in C# and F#](docs/specs.md#checking-purity) |
 | Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
+| Can a row string outlive its ZeroCSharp arena scope? | [Experimental `NoEscape` check](docs/specs.md#checking-arena-lifetimes) |
 | Does a loop clear every element, for any array length? | [Loop invariants in C# and F#](docs/proofs.md#loop-invariants-and-termination) |
 
 ## How it works

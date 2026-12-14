@@ -26,6 +26,10 @@ sealed class SeparateInputsAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoAllocAttribute : Attribute;
 
+/// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class NoEscapeAttribute : Attribute;
+
 /// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
 static class Prove
 {
