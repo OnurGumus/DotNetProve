@@ -46,18 +46,23 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 Try asking *“Can this discount calculation overflow for any nonnegative
 total? Show me a counterexample or prove it safe.”* The
-[dotnet-prove skill](https://github.com/OnurGumus/DotNetProve/tree/main/skills/dotnet-prove) shows the agent how to
+[dotnet-prove skill](skills/dotnet-prove/SKILL.md) shows the agent how to
 write a C# or F# spec, check it and explain what the result covers.
 The agent instructions in this checkout already point to the skill.
 
 To use it across projects on macOS or Linux, run these commands once
 from the root of a trusted DotNetProve checkout. Both links follow updates
-to this checkout. The [CLI or source build](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md) runs the proofs.
+to this checkout. Existing skills and links are left untouched. The [CLI or source build](docs/cli.md)
+runs the proofs. For the latest instructions, see the
+[main branch on GitHub](https://github.com/OnurGumus/DotNetProve/tree/main/skills/dotnet-prove).
 
 ```sh
-mkdir -p ~/.agents/skills ~/.claude/skills
-ln -s "$PWD/skills/dotnet-prove" ~/.agents/skills/
-ln -s "$PWD/skills/dotnet-prove" ~/.claude/skills/
+for dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+  mkdir -p "$dir"
+  if [ ! -e "$dir/dotnet-prove" ] && [ ! -L "$dir/dotnet-prove" ]; then
+    ln -s "$PWD/skills/dotnet-prove" "$dir/dotnet-prove"
+  fi
+done
 ```
 
 Invoke it explicitly with `$dotnet-prove` in Codex or `/dotnet-prove` in
