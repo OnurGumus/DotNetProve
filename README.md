@@ -45,6 +45,37 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 - **[Suggest contracts](docs/specs.md#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
+## Claude Code and Codex
+
+Try asking *“Can this discount calculation overflow for any nonnegative
+total? Show me a counterexample or prove it safe.”* The
+[dotnet-prove skill](skills/dotnet-prove/SKILL.md) shows the agent how to
+write a C# or F# spec, check it and explain what the result covers.
+The agent instructions in this checkout already point to the skill.
+
+To use it across projects on macOS or Linux, run these commands once
+from the root of a trusted DotNetProve checkout. Both links follow updates
+to this checkout. Existing skills and links are left untouched. The [CLI or source build](docs/cli.md)
+runs the proofs. For the latest instructions, see the
+[main branch on GitHub](https://github.com/OnurGumus/DotNetProve/tree/main/skills/dotnet-prove).
+
+```sh
+for dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+  mkdir -p "$dir"
+  if [ ! -e "$dir/dotnet-prove" ] && [ ! -L "$dir/dotnet-prove" ]; then
+    ln -s "$PWD/skills/dotnet-prove" "$dir/dotnet-prove"
+  fi
+done
+```
+
+Invoke it explicitly with `$dotnet-prove` in Codex or `/dotnet-prove` in
+Claude Code. To encourage automatic use in another project, add the
+following guidance to its `AGENTS.md` or `CLAUDE.md`.
+
+> Use the dotnet-prove skill for C# or F# changes involving arithmetic
+> bounds, business invariants or equivalent implementations. Preserve
+> the intended input domain and report any checks that remain unresolved.
+
 ## What else can you prove?
 
 | Question | Example |
