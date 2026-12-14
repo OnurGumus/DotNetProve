@@ -381,7 +381,7 @@ JIT optimizations and one-time type initialization. Unsupported code can still c
 
 In ZeroCSharp, disposing `arena.OpenObjectScope()` reclaims the objects created
 inside the block. An ordinary string reference can still point at that storage.
-Mark the method that opens the scope with the experimental `[NoEscape]` attribute
+Mark the entry point with the experimental `[NoEscape]` attribute
 from [Prove.cs](../annotations/Prove.cs). In F#, use `[<NoEscape>]` from
 [Prove.fs](../annotations/Prove.fs) with a [direct use binding](../tests/no-escape-fsharp/Rows.fs).
 The method can allocate within the supported model. A separate `[NoAlloc]` check forbids allocations.
@@ -421,6 +421,45 @@ static unsafe string KeepCopy(Arena arena, DbDataReader reader)
 The copy belongs to the previous allocator and follows **its** lifetime. That
 allocator must outlive the row and allocate outside the storage being rewound.
 
+### Following helper calls
+
+Mark the entry point once. The checker follows helper bodies automatically,
+including helpers in other assemblies. A helper can give its caller the row
+string while the row is still live.
+
+```csharp
+static string Name(DbDataReader reader) => reader.GetString(0);
+static int Measure(string text) => text.Length;
+
+[NoEscape]
+static unsafe int MeasureRow(Arena arena, DbDataReader reader)
+{
+    using (arena.OpenObjectScope())
+        return Measure(Name(reader));
+}
+```
+
+Here `Name` allocates in the caller's active scope. `Measure` consumes the
+string and returns a number. A helper that stores the string in a static field
+instead would fail at the store. The diagnostic names the helper and its
+callers. With `--report msbuild` and the helper's PDB, it points to the write
+in the helper's source file.
+
+The checker tracks the receiver, each argument and the active allocator separately.
+A helper called inside a row scope can publish a new row object even if it takes
+no arguments. A helper called outside the scope can open its own scope. It must
+copy out any string it creates there before returning it. Opening another scope
+while one is active is unsupported.
+
+For recursive calls, the checker revisits callers as more return lifetimes become
+known. A result covers normal returns only. It does not establish termination.
+A helper with no known normal return or more than 256 lifetime combinations
+leaves the method unverified.
+
+Use the implementation assembly for each dependency. The CLI searches neighboring
+assemblies by default. Pass `--ref path/to/Library.dll` if needed. See the
+[F# examples calling C# helpers](../tests/no-escape-fsharp/Rows.fs).
+
 ### What a lifetime result covers
 
 The checker follows compiled IL through branches and loops until the set of
@@ -436,18 +475,19 @@ compiler's `finally` for a matching disposal. It supports consecutive scopes.
   fails the check. This analysis considers both sides of branches, even when a
   path is infeasible. It rejects all field and array stores of row references,
   including stores into another row object. There is no solver witness.
-- **Skipped** also fails the check. Examples include unrecognized calls, custom
-  constructors, manual disposal, nested scopes, other exception handlers,
+- **Skipped** also fails the check. Examples include missing helper bodies,
+  calls with unresolved virtual dispatch, generic and by-reference helpers,
+  custom constructors, manual disposal, nested scopes, other exception handlers,
   closures and async state machines. Combining attributes still requires each
   check to pass. The ordinary contract checker can skip a method containing
   `try/finally`.
 
 The model assumes valid IL and the ZeroCSharp implementations of the named APIs.
 It trusts `OpenObjectScope`, `Dispose`, `CopyOut(string)`, reader `Read()` outside
-the scope, `GetString(int)`, string length and synchronous `Console.WriteLine(string)`.
-It assumes calls, including virtual overrides, do not retain row references or
-publish internal allocations. It does not inspect those implementations, type
-initializers or native code. Do not apply the result to a custom reader or a
+the scope, `GetString(int)`, string length, two-string concatenation and synchronous
+`Console.WriteLine(string)`. It assumes these specific APIs, including reader
+overrides, do not retain row references or publish internal allocations.
+It does not inspect their implementations, type initializers or native code. Do not apply the result to a custom reader or a
 redirected console that can retain the string. The checker also tracks arrays,
 boxing, `new object()` and `new string(char, int)`. Keep the `unsafe` block and
 review the runtime assumptions.

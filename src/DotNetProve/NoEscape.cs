@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
@@ -9,20 +10,118 @@ sealed partial class Proof
     // unwind, and its entire finally must dispose the matching scope.
     // Expired is distinct from Row even when a loop reopens the same site.
     [Flags]
-    enum Lifetime : byte { Outer = 1, Row = 2, Expired = 4, Scope = 8, ScopeAddress = 16 }
+    enum Lifetime : byte { None = 0, Outer = 1, Row = 2, Expired = 4, Scope = 8, ScopeAddress = 16 }
 
     sealed record ScopeBlock(int Start, int End, int Slot);
     const string OpenScopeCall = "Arena::OpenObjectScope()Arena/ObjectScope";
 
+    // A helper can safely return a reference to its caller's live row. It
+    // cannot publish it, or return a reference to a row it opened itself.
+    // Keep calls with different argument lifetimes or allocators separate.
+    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ScopeCall parent)
+    {
+        public readonly MethodRef Method = method;
+        public readonly Lifetime Ambient = ambient;
+        public readonly Lifetime[] Arguments = arguments;
+        public readonly ScopeCall Parent = parent;
+        public readonly HashSet<ScopeCall> Callers = new();
+        public Lifetime Returns;
+    }
+
+    sealed class ScopeAnalysis
+    {
+        readonly Dictionary<MethodRef, List<ScopeCall>> calls = new();
+        readonly Queue<ScopeCall> pending = new();
+        readonly HashSet<ScopeCall> queued = new();
+        public bool Opened;
+
+        void Schedule(ScopeCall call)
+        {
+            if (queued.Add(call)) pending.Enqueue(call);
+        }
+
+        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall caller)
+        {
+            if (!calls.TryGetValue(method, out var contexts))
+                calls[method] = contexts = new();
+            var call = contexts.Find(c => c.Ambient == ambient && args.AsSpan().SequenceEqual(c.Arguments));
+            if (call == null)
+            {
+                if (contexts.Count >= 256)
+                    throw new Unsupported("[NoEscape] too many lifetime combinations for " + Short(method.Key));
+                contexts.Add(call = new(method, ambient, args, caller));
+                Schedule(call);
+            }
+            if (caller != null) call.Callers.Add(caller);
+            return call.Returns;
+        }
+
+        // No known return initially. Revisit callers whenever a callee
+        // gains a possible result. This also handles mutually recursive calls
+        // without assuming a recursive edge is safe or growing the CLR stack.
+        public void Run(Proof proof)
+        {
+            while (pending.TryDequeue(out var call))
+            {
+                queued.Remove(call);
+                var result = proof.AnalyzeScopeCall(this, call);
+                if ((result & ~call.Returns) == 0) continue;
+                call.Returns |= result;
+                foreach (var caller in call.Callers) Schedule(caller);
+            }
+            if (!Opened) throw new Unsupported("[NoEscape] no recognized using (arena.OpenObjectScope())");
+            foreach (var call in calls.Values.SelectMany(c => c))
+                if (call.Returns == Lifetime.None)
+                    throw new Unsupported("[NoEscape] no normal return from " + Short(call.Method.Key));
+        }
+    }
+
     void CheckObjectScopes(MethodRef method, MethodDefinition md)
     {
+        var analysis = new ScopeAnalysis();
+        var sig = md.DecodeSignature(new TypeText(method.M), null);
+        int count = sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
+        analysis.Invoke(method, Lifetime.Outer, Enumerable.Repeat(Lifetime.Outer, count).ToArray(), null);
+        analysis.Run(this);
+    }
+
+    // Resolve only a unique executable body. A reference assembly or a
+    // same-named type from a different dependency cannot describe its effects.
+    bool ScopeHelper(Callee callee)
+    {
+        if (callee.Def is not { } def || ReferenceAssembly(def.M)) return false;
+        var m = def.M;
+        var md = m.R.GetMethodDefinition(def.H);
+        string owner = m.TypeName(md.GetDeclaringType());
+        if (owner is "Arena" or "Arena/ObjectScope" || md.RelativeVirtualAddress == 0
+            || (md.Attributes & (MethodAttributes.Abstract | MethodAttributes.PinvokeImpl)) != 0
+            || (md.ImplAttributes & (MethodImplAttributes.CodeTypeMask | MethodImplAttributes.InternalCall)) != 0
+            || md.Attributes.HasFlag(MethodAttributes.Static) == callee.HasThis
+            || callee.HasThis && IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType())))
+            return false;
+        if (callee.LocalOwner != m && (world.AmbiguousStorage.Contains(owner) || !m.R.IsAssembly
+            || callee.ReferencedAssembly != m.R.GetString(m.R.GetAssemblyDefinition().Name)))
+            return false;
+        static bool Indirect(string t) => t.EndsWith('&') || t.EndsWith('*') || t is "TypedReference" or "fnptr";
+        return callee.Sig.Header.CallingConvention == SignatureCallingConvention.Default
+            && !Indirect(callee.Sig.ReturnType) && !callee.Sig.ParameterTypes.Any(Indirect)
+            && callee.MethodArgs.Length == 0 && callee.TypeArgs.Length == 0;
+    }
+
+    Lifetime AnalyzeScopeCall(ScopeAnalysis analysis, ScopeCall call)
+    {
+        var method = call.Method;
         var m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        Lifetime returns = Lifetime.None;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: true);
         int pc = 0;
         string Diagnostic(string reason)
         {
             string text = $"[NoEscape] {reason} at {Short(method.Key)} IL_{pc:x4}";
+            for (var parent = call.Parent; parent != null; parent = parent.Parent)
+                text += " called from " + Short(parent.Method.Key);
             Found.Add((text, method, pc));
             return text;
         }
@@ -51,17 +150,16 @@ sealed partial class Proof
                         && m.TypeName(MetadataTokens.EntityHandle(type.Operand)) == "Arena/ObjectScope"))
                 throw Stop("requires a using that disposes the same Arena.ObjectScope");
             var block = new ScopeBlock(pc, pc + region.TryLength, receiver.Local);
-            if (opens.Values.Any(b => b.Start < block.End && block.Start < b.End))
+            if (call.Ambient == Lifetime.Row || opens.Values.Any(b => b.Start < block.End && block.Start < b.End))
                 throw Stop("nested object scopes are unsupported");
             opens.Add(code[start - 2].Pc, block);
         }
-        if (opens.Count == 0) throw Stop("no recognized using (arena.OpenObjectScope())");
 
         var instructions = code.ToDictionary(i => i.Pc);
         int locals = body.LocalSignature.IsNil ? 0 :
             m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null).Length;
         var sig = md.DecodeSignature(new TypeText(m), null);
-        int slots = locals + sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
+        int slots = locals + call.Arguments.Length;
         // Layout at each program point: locals, arguments, evaluation stack.
         // Merge all incoming lifetimes. Changes can only add bits, including
         // on a back edge, so a loop needs no unrolling bound.
@@ -89,13 +187,13 @@ sealed partial class Proof
             pending.Enqueue(target);
         }
 
-        Merge(0, Enumerable.Repeat(Lifetime.Outer, slots).ToList());
+        Merge(0, [.. Enumerable.Repeat(Lifetime.Outer, locals), .. call.Arguments]);
         while (pending.TryDequeue(out pc))
         {
             var i = instructions[pc];
             var values = states[pc].ToList();
             var scope = opens.Values.FirstOrDefault(b => pc >= b.Start && pc < b.End);
-            var allocation = scope == null ? Lifetime.Outer : Lifetime.Row;
+            var allocation = scope == null ? call.Ambient : Lifetime.Row;
             void Next(int target)
             {
                 if (opens.Values.FirstOrDefault(b => target >= b.Start && target < b.End) != scope)
@@ -194,6 +292,7 @@ sealed partial class Proof
                         case OpenScopeCall:
                             if (scope != null || !opens.TryGetValue(pc, out var opened))
                                 throw Stop("an unmatched OpenObjectScope");
+                            analysis.Opened = true;
                             Pop();
                             if (values.Count != slots) throw Stop("nonempty stack at scope entry");
                             values[opened.Slot] = Lifetime.Scope;
@@ -211,7 +310,9 @@ sealed partial class Proof
                             Pop(); Pop();
                             values.Add(allocation);
                             break;
-                        case "System.Data.Common.DbDataReader::Read()Boolean" when scope == null:
+                        case "System.Data.Common.DbDataReader::Read()Boolean" when allocation == Lifetime.Row:
+                            throw Stop("advancing a reader in an active object scope");
+                        case "System.Data.Common.DbDataReader::Read()Boolean":
                         case "System.String::get_Length()Int32":
                             Pop();
                             values.Add(Lifetime.Outer);
@@ -219,7 +320,28 @@ sealed partial class Proof
                         case "System.Console::WriteLine(String)Void":
                             Pop();
                             break;
-                        default: throw Stop("unmodelled call to " + Short(i.Call));
+                        case "System.String::Concat(String,String)String":
+                            Pop(); Pop();
+                            values.Add(allocation);
+                            break;
+                        default:
+                            var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
+                            if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
+                                throw Stop("open virtual dispatch to " + Short(i.Call));
+                            if (!ScopeHelper(callee))
+                                throw Stop("unmodelled call to " + Short(i.Call));
+                            int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
+                            var args = new Lifetime[count];
+                            for (int k = count - 1; k >= 0; k--)
+                            {
+                                args[k] = Pop();
+                                if ((args[k] & (Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
+                                    throw Stop("passing the active scope to a helper");
+                            }
+                            var result = analysis.Invoke(callee.Def, allocation, args, call);
+                            if (result == Lifetime.None) continue; // wait for a normal return
+                            if (callee.Sig.ReturnType != "Void") values.Add(result);
+                            break;
                     }
                     break;
                 case ILOpCode.Leave: case ILOpCode.Leave_s:
@@ -237,11 +359,15 @@ sealed partial class Proof
                     break;
                 case ILOpCode.Ret:
                     if (scope != null) throw Stop("return without disposal");
-                    if (sig.ReturnType != "Void") Publish("the return value");
+                    var returned = sig.ReturnType == "Void" ? Lifetime.Outer : Pop();
+                    if ((returned & Lifetime.Row) != 0 && call.Ambient != Lifetime.Row)
+                        throw Escape("possible arena escape through the return value");
+                    returns |= returned;
                     continue;
                 default: throw Stop("unsupported instruction " + i.Code);
             }
             Next(i.End);
         }
+        return returns;
     }
 }

@@ -4,4 +4,10 @@ ok   keepCopy (nint 32): proved
 ok   keepCopy (nint 64): proved
 FAIL returnRow (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::returnRow IL_0020
 FAIL returnRow (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::returnRow IL_0020
+ok   measureInLibrary (nint 32): proved
+ok   measureInLibrary (nint 64): proved
+FAIL retainInLibrary (nint 32): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::Forward called from RowsFs::retainInLibrary
+FAIL retainInLibrary (nint 64): [NoEscape] possible arena escape through a static field at RowHelpers::Remember IL_0001 called from RowHelpers::Forward called from RowsFs::retainInLibrary
+FAIL aliasInLibrary (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::aliasInLibrary IL_0025
+FAIL aliasInLibrary (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::aliasInLibrary IL_0025
 exit 1

@@ -124,6 +124,25 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         fi
         echo "ok   arena escape source diagnostic"
     fi
+    if [ "$name" = no-escape-fsharp ]; then
+        # The F# entry point calls through two helpers in the C# assembly.
+        # --only must still locate the actual write in that dependency.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Rows.dll" --only retainInLibrary --widths 64 \
+            --report msbuild > "$work/escape-helper.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Eq 'Rows.cs\([0-9]+,[0-9]+\): error PROVE001: retainInLibrary .*static field at RowHelpers::Remember' "$work/escape-helper.txt"; then
+            cat "$work/escape-helper.txt"
+            exit 1
+        fi
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Rows.dll" --only measureInLibrary --widths 64 \
+            --no-neighbours --report text > "$work/escape-missing.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'skipped: [NoEscape] unmodelled call to RowHelpers::Measure' "$work/escape-missing.txt"; then
+            cat "$work/escape-missing.txt"
+            exit 1
+        fi
+        echo "ok   cross-assembly escape diagnostics and missing helpers"
+    fi
     if [ "$name" = array-limits ]; then
         # No fallback to a local type with the same name when the
         # external enum's defining assembly is missing.
