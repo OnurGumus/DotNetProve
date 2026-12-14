@@ -107,12 +107,15 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--infer] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
+                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
+| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
+| `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
+| `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
@@ -125,6 +128,8 @@ dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] 
 | `--z3 path` | Choose a Z3 executable. |
 | `--replay` | Run supported counterexamples in .NET. |
 | `--report msbuild` | Emit source diagnostics for editors and builds. |
+
+Run `dotnet prove Specs.dll --suggest --widths 32,64` for an advisory scan. Include the portable PDB next to the DLL to see source locations. A successful run can have zero suggestions. Use `--only` to limit the methods considered for edits. The caller check still scans the assembly. Discovery considers methods with fewer calls first and prints findings as it goes. `--timeout` limits individual solver queries. `--suggest-budget` bounds the speculative work for one method and leaves normal proof checks unchanged. A method that runs out of time can still receive copy-only hints. Review [range, result and collection suggestions](specs.md#discovering-contracts) with their evidence labels. Treat **Suggested** as unverified and **Incomplete** as unknown.
 
 To try inference on one method, run `dotnet prove Specs.dll --infer --only Divide`.
 The CLI prints suggestions under the original result for each native width. It leaves

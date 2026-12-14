@@ -4,7 +4,7 @@
     <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);SELF_PROOF;CONTRACTS_FULL</DefineConstants>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>disable</Nullable>
+    <Nullable>enable</Nullable>
     <RollForward>Major</RollForward>
     <NoWarn>$(NoWarn);CS0642</NoWarn>
     <PackAsTool>true</PackAsTool>
@@ -27,9 +27,13 @@
     <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
-  <!-- Self-verification only needs the IL checker. Keep both source parsers out of the assembly under proof. -->
-  <PropertyGroup>
-    <ProveEngineOnly Condition="'$(SelfProof)' == 'true'">true</ProveEngineOnly>
+  <!-- Check the same production helpers as the runtime tests. Including the
+       whole engine also introduces unrelated nullable constructor obligations. -->
+  <Import Project="SelfProof.props" Condition="'$(SelfProof)' == 'true'" />
+  <PropertyGroup Condition="'$(SelfProof)' == 'true'">
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <OutputType>Library</OutputType>
+    <ProveEngineOnly>true</ProveEngineOnly>
   </PropertyGroup>
   <PropertyGroup Condition="'$(ProveEngineOnly)' == 'true'">
     <DefineConstants>$(DefineConstants);PROVE_ENGINE_ONLY</DefineConstants>

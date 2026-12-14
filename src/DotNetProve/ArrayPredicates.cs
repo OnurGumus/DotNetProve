@@ -53,7 +53,7 @@ sealed partial class Proof
     // Roslyn caches a non-capturing lambda or a static method group.
     // Every store must use a fixed target. Recognize the entire
     // initializer, including the use, without allowing general static writes.
-    bool CachedLinqDelegate(MethodRef method, int pc, int token, ref BlobReader rest, out Val predicate)
+    bool CachedLinqDelegate(MethodRef method, int pc, int token, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? predicate)
     {
         predicate = null;
         Module m = method.M;
@@ -87,10 +87,10 @@ sealed partial class Proof
         var th = m.R.GetFieldDefinition((FieldDefinitionHandle)h).GetDeclaringType();
         var statics = Statics(m, th);
         if (statics == null || statics.ContainsKey(name)) return false;
-        Val target = null;
+        Val? target = null;
         if (!group)
         {
-            StaticField(m, singleton, out string field);
+            StaticField(m, singleton, out string field, out _);
             if (!statics.TryGetValue(field, out target) || target.Ref is null) return false;
         }
         predicate = new("delegate", 0, null, Del: new(target, fn.Def));
@@ -121,12 +121,12 @@ sealed partial class Proof
             st.Stack.Add(_s.FromCond(_s.NonZero(length)));
             return true;
         }
-        if (predicate.IsNullLiteral)
+        if (predicate!.IsNullLiteral)
         {
             Oblige(st, Cond.False, "calls " + Short(c.Key) + " with a null predicate", f.Method, pc);
             return dies = true;
         }
-        DelegateV d = predicate.Del;
+        DelegateV? d = predicate.Del;
         if (fs && predicate.Clo is { } closure
             && world.ByKey($"{closure.Type}::Invoke({types[0]})Boolean") is { } invoke)
             d = new(predicate, invoke);
@@ -137,7 +137,7 @@ sealed partial class Proof
         Slot elem = SlotOf(types[0]);
         st.Stack.Add(_s.FromCond(Quantify(Smt.Const(0, 32), length, st, f, exists, true, (i, range) =>
         {
-            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
+            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span!.ElemBytes, 64));
             Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
             return Predicate(d, value, range, st, f);
         })));

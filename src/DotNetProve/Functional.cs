@@ -4,8 +4,11 @@ using System.Reflection.Metadata.Ecma335;
 
 // Length and element at an arbitrary index describe the whole immutable
 // list. Keep selects a subsequence for predicates without reindexing it.
-sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond> Keep = null);
-sealed record CaseV(Cond Second, Val First, Val Other);
+sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null);
+sealed record CaseV(Cond Second, Val? First, Val Other)
+{
+    public Val RequireFirst() => First ?? throw new Unsupported("missing first union payload");
+}
 
 sealed partial class Proof
 {
@@ -30,7 +33,7 @@ sealed partial class Proof
         // Keep the three-character prefix used by InputName, but never
         // share SMT names with the in_ symbols of independent parameters.
         name = "fs_" + name[3..];
-        var types = FunctionalTypes(slot.Type);
+        var types = FunctionalTypes(slot.RequireType());
         Val Input(string field, string type)
         {
             field = "$2e$" + field;
@@ -58,7 +61,7 @@ sealed partial class Proof
 
     Val SymbolicList(Slot slot, string name, bool input, bool required)
     {
-        Slot element = FunctionalScalar(FunctionalTypes(slot.Type)[0]);
+        Slot element = FunctionalScalar(FunctionalTypes(slot.RequireType())[0]);
         int bits = element.Type == "Boolean" ? 1 : element.Bits;
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
@@ -68,7 +71,7 @@ sealed partial class Proof
             with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
     }
 
-    static Val Case(Cond second, Val first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
+    static Val Case(Cond second, Val? first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
 
     Val CaseZero(string type) => Primitive(type) == "String" ? NullLiteral : ZeroScalar(FunctionalScalar(type));
 
@@ -81,12 +84,12 @@ sealed partial class Proof
 
     Val JoinCases(Cond c, CaseV a, CaseV b)
         => Case(_s.Or(_s.And(c, a.Second), _s.And(_s.Not(c), b.Second)),
-            a.First == null ? null : _s.Ite(c, a.First, b.First), _s.Ite(c, a.Other, b.Other));
+            a.First == null ? null : _s.Ite(c, a.First, b.RequireFirst()), _s.Ite(c, a.Other, b.Other));
 
-    static Val ListValue(ListV list, ImmutableStack<Val> items = null)
+    static Val ListValue(ListV list, ImmutableStack<Val>? items = null)
         => new Val("list", 0, null) { List = list, Items = items };
 
-    static ListV Indexed(ListV list) => list is { Keep: null } ? list
+    static ListV Indexed(ListV? list) => list is { Keep: null } ? list
         : throw new Unsupported("indexing a filtered or unknown list");
 
     Val JoinLists(Cond c, ListV a, ListV b)
@@ -111,7 +114,7 @@ sealed partial class Proof
         if (a.Case is { } x && b.Case is { } y)
         {
             Cond first = _s.And(_s.Not(x.Second), _s.Not(y.Second));
-            if (x.First != null) first = _s.And(first, Same(x.First, y.First));
+            if (x.First != null) first = _s.And(first, Same(x.First, y.RequireFirst()));
             return _s.Or(first, _s.And(_s.And(x.Second, y.Second), Same(x.Other, y.Other)));
         }
         Cond bothNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
@@ -207,7 +210,7 @@ sealed partial class Proof
                             Guard(v.Second, "reads the value of ValueNone");
                             stack.Add(v.Other); break;
                         case "get_Item": case "get_ErrorValue": stack.Add(_s.Ite(v.Second, v.Other, ZeroAt(typeArgs.Length - 1))); break;
-                        case "get_ResultValue": stack.Add(_s.Ite(v.Second, ZeroAt(0), v.First)); break;
+                        case "get_ResultValue": stack.Add(_s.Ite(v.Second, ZeroAt(0), v.RequireFirst())); break;
                         default: throw new Unsupported("functional union member " + op);
                     }
                     break;
@@ -220,7 +223,7 @@ sealed partial class Proof
             Guard(_s.Compare("bvsge", size, ZeroIndex), "list exceeds Int32 length");
             return size;
         }
-        ListV ReadList(Val value)
+        ListV? ReadList(Val value)
         {
             Guard(_s.Not(Smt.NullOf(value)), "reads a null list");
             return st.Path.K == false ? null : Indexed(value.List);
@@ -255,7 +258,7 @@ sealed partial class Proof
             if (op is not ("get_Head" or "Head" or "TryHead" or "get_Tail" or "Tail" or "get_TailOrNull" or "get_HeadOrDefault"
                 or "Reverse" or "get_Length" or "Length" or "IsEmpty" or "get_IsEmpty" or "get_Item" or "Item"))
                 throw new Unsupported("list member " + op);
-            Val index = op == "get_Item" ? Pop() : null;
+            Val? index = op == "get_Item" ? Pop() : null;
             var xs = ReadList(Pop());
             if (xs == null) return true;
             Cond nonempty = _s.NonZero(xs.Length);
@@ -386,7 +389,7 @@ sealed partial class Proof
     // equality can use the backing storage for LINQ.
     readonly Dictionary<int, Cond> _exactLists = new();
 
-    bool ListTypeTest(Module m, Val value, ref BlobReader rest, out Cond result)
+    bool ListTypeTest(Module m, Val value, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Cond? result)
     {
         result = null;
         var r = rest;
@@ -474,13 +477,13 @@ sealed partial class Proof
             NumericGuard(st, Cond.False, "calls " + key + " with a null predicate", f, pc);
             return true;
         }
-        DelegateV d = loop ? null : PredicateDelegate(linq ? args[1] : args[0]);
+        DelegateV? d = loop ? null : PredicateDelegate(linq ? args[1] : args[0]);
         if (!loop)
         {
             exists = filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
-            RequireReadOnlyPredicate(d.Fn, "a collection predicate that writes memory");
+            RequireReadOnlyPredicate(d!.Fn, "a collection predicate that writes memory");
         }
-        string selector = null;
+        string? selector = null;
         Cond result = Quantify(ZeroIndex, list.Length, st, f, exists, !filter, (i, range) =>
         {
             selector = "each_" + i.Smt;
@@ -492,9 +495,9 @@ sealed partial class Proof
             {
                 var inputs = (Val[])args.Clone();
                 inputs[^1] = ListValue(new(OneIndex, _ => item));
-                holds = PredicateResult(Run(c.Def, inputs, [], active, st.Mem, checks: f.ChecksAt(pc)));
+                holds = PredicateResult(Run(c.RequireDefinition(), inputs, [], active, st.Mem, checks: f.ChecksAt(pc)));
             }
-            else holds = Predicate(d, item, active, st, f);
+            else holds = Predicate(d!, item, active, st, f);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
         }, filter: filter);
         // each_q includes the old selection and the predicate, evaluated

@@ -13,7 +13,7 @@ sealed partial class World
     public static int GenericArgsAt(string type)
     {
 #if SELF_PROOF
-        Contract.Requires(type != null);
+        System.ArgumentNullException.ThrowIfNull(type);
         Contract.Ensures(Contract.Result<int>() == -1 ||
             (Contract.Result<int>() > 0 && Contract.Result<int>() < type.Length &&
              type[Contract.Result<int>()] == '<' &&
@@ -41,7 +41,8 @@ sealed partial class World
     static int ArgumentEnd(string list, int start)
     {
 #if SELF_PROOF
-        Contract.Requires(list != null && start >= 0 && start <= list.Length);
+        System.ArgumentNullException.ThrowIfNull(list);
+        Contract.Requires(start >= 0 && start <= list.Length);
         Contract.Ensures(Contract.Result<int>() >= start && Contract.Result<int>() <= list.Length);
         Contract.Ensures(Contract.Result<int>() == list.Length || list[Contract.Result<int>()] == ',');
         int opens = 0, closes = 0;
@@ -97,7 +98,7 @@ sealed partial class World
     public static string[] SplitArgs(string list)
     {
 #if SELF_PROOF
-        Contract.Requires(list != null);
+        System.ArgumentNullException.ThrowIfNull(list);
         Contract.Ensures(Contract.Result<string[]>() != null);
         Contract.Ensures(Contract.Result<string[]>().Length >= 1 &&
             Contract.Result<string[]>().Length <= list.Length + 1);

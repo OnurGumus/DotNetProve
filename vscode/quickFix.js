@@ -61,7 +61,7 @@ function inferenceEdit(text, method) {
     const name = method.name;
     if (!/^[A-Za-z_]\w*$/.test(name)) return;
     const signature = fs ? /^\s*let\s+(?:(?:private|internal|inline)\s+)*(\w+)\b[^=]*?=(.*)$/
-        : /^\s*(?:(?:private|public|internal|protected|static|inline)\s+)+(?:int|long|bool|uint|ulong)\s+(\w+)\s*\([^()]*\)\s*(.*)$/;
+        : /^\s*(?:(?:private|public|internal|protected|static|inline)\s+)*(?:int|long|bool|uint|ulong|void)\s+(\w+)\s*\([^()]*\)\s*(.*)$/;
     const match = signature.exec(raw);
     if (!match || match[1] !== name) return;
     const hasImport = code.some(s => fs ? s === 'open System.Diagnostics.Contracts'
@@ -77,7 +77,7 @@ function inferenceEdit(text, method) {
         if (!fs && !/^=>\s*[^;{}]+;$/.test(expression)) return;
         const start = raw.slice(0, raw.length - match[2].length).trimEnd();
         const statements = fs ? [start, ...clauses.map(s => body + s), body + expression]
-            : [start, indent + '{', ...clauses.map(s => body + s), body + 'return ' + expression.slice(2).trim(), indent + '}'];
+            : [start, indent + '{', ...clauses.map(s => body + s), body + (/\bvoid\b/.test(start) ? '' : 'return ') + expression.slice(2).trim(), indent + '}'];
         endColumn = raw.length;
         insert = statements.join(eol);
     } else {
@@ -116,12 +116,16 @@ function verified(before, after, issue, edit) {
         if (p.method === issue.proof.method && p.assembly === issue.proof.assembly && !next.proved) return false;
         remaining.delete(identity(p));
     }
+    return preservesIssues(before, after, issue.file, edit);
+}
+
+function preservesIssues(before, after, file, edit) {
     // A previously failing caller may now also violate the new precondition.
     // Translate baseline positions through this single-line range edit.
     // A diagnostic inside replaced text has no reliable correspondence.
     const inserted = edit?.insert.split(/\r?\n/);
     const baseline = before.issues.map(old => {
-        if (!edit || old.file !== issue.file || old.line < edit.line) return old;
+        if (!edit || old.file !== file || old.line < edit.line) return old;
         const line = old.line + inserted.length - 1;
         if (old.line > edit.line) return { ...old, line };
         if (old.column < edit.column) return old;
@@ -222,4 +226,4 @@ function quickFixes(vscode, context, results, settings, log, diagnostics) {
     return { reset, dispose() { reset(); provider.dispose(); } };
 }
 
-module.exports = { overflowEdit, inferenceEdit, verified, quickFixes };
+module.exports = { overflowEdit, inferenceEdit, verified, preservesIssues, quickFixes };

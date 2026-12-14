@@ -9,7 +9,7 @@ sealed partial class Proof
 
     // Restrict generic math to built-in integers. User-defined numeric types
     // may implement IsNegative or IsZero with arbitrary code.
-    static bool ArgumentGuard(Callee callee) => callee is { HasThis: false } && callee.Key switch
+    static bool ArgumentGuard([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Callee? callee) => callee is { HasThis: false } && callee.Key switch
     {
         NullGuard or EmptyGuard => callee.MethodArgs.Length == 0,
         NegativeGuard or ZeroGuard => callee.MethodArgs is ["SByte" or "Byte" or "Int16" or "UInt16"
@@ -54,7 +54,7 @@ sealed partial class Proof
     Cond IsNullOrEmpty(Val s) => s.IsNullLiteral ? Cond.True
         : _s.Or(Smt.NullOf(s), _s.Compare("=", Text(s, "string.IsNullOrEmpty").Length, Smt.Const(0, 32)));
 
-    void CheckArgumentGuard(Callee callee, Val value, string parameter, State st, Frame f, int pc)
+    void CheckArgumentGuard(Callee callee, Val value, string? parameter, State st, Frame f, int pc)
     {
         Cond valid;
         if (callee.Key == NullGuard)

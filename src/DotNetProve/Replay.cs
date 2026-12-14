@@ -7,7 +7,7 @@ using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-sealed record ReplayArgument(string[] Values, int Alias = -1, bool Intern = false);
+sealed record ReplayArgument(string[]? Values, int Alias = -1, bool Intern = false);
 sealed record ReplayRequest(string[] Assemblies, Guid ModuleId, int Token, ReplayArgument[] Arguments);
 
 sealed partial class Proof
@@ -29,7 +29,7 @@ sealed partial class Proof
         if (_requiresRewriter || Relies.Count != 0)
             return "skipped (requires runtime contract rewriting)";
 
-        string expected = problem switch
+        string? expected = problem switch
         {
             "returns false" => "returned false",
             "creates a delegate for an instance method of null" => nameof(ArgumentException),
@@ -154,7 +154,7 @@ static class CounterexampleReplay
 {
     public static string Run(ReplayRequest request, string expected)
     {
-        string exe = Environment.ProcessPath;
+        if (Environment.ProcessPath is not string exe) return "inconclusive (no executable path)";
         var start = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, RedirectStandardInput = true,
@@ -164,7 +164,8 @@ static class CounterexampleReplay
             start.ArgumentList.Add(typeof(CounterexampleReplay).Assembly.Location);
         start.ArgumentList.Add("--replay-worker");
         using var process = Process.Start(start);
-        async Task<string> Exchange()
+        if (process == null) return "inconclusive (worker failed)";
+        async Task<string?> Exchange()
         {
             // A spec or native dependency could write directly to stdout.
             // Drain it, but retain only a bounded worker response.
@@ -181,10 +182,10 @@ static class CounterexampleReplay
         }
         try
         {
-            string result = Exchange().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            string? result = Exchange().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
             if (process.ExitCode != 0 || string.IsNullOrEmpty(result))
                 return "inconclusive (worker failed)";
-            string observed = JsonSerializer.Deserialize<string>(result);
+            string? observed = JsonSerializer.Deserialize<string>(result);
             if (observed is null)
                 return "skipped (unsupported signature)";
             return observed == expected ? $"confirmed ({observed})" : $"mismatch (expected {expected}, observed {observed})";
@@ -208,6 +209,7 @@ static class CounterexampleReplay
         try
         {
             var request = JsonSerializer.Deserialize<ReplayRequest>(Console.In.ReadToEnd());
+            if (request == null) return 1;
             var context = AssemblyLoadContext.Default;
             context.Resolving += (ctx, name) =>
             {
@@ -219,19 +221,19 @@ static class CounterexampleReplay
             var module = context.LoadFromAssemblyPath(request.Assemblies[^1]).ManifestModule;
             if (module.ModuleVersionId != request.ModuleId)
                 return 1;
-            var method = (MethodInfo)module.ResolveMethod(request.Token);
+            if (module.ResolveMethod(request.Token) is not MethodInfo method) return 1;
             output.Write(JsonSerializer.Serialize(Invoke(method, request.Arguments)));
             return 0;
         }
         catch { return 1; }
     }
 
-    static string Invoke(MethodInfo method, ReplayArgument[] inputs)
+    static string? Invoke(MethodInfo method, ReplayArgument[] inputs)
     {
         if (!method.IsStatic || method.ContainsGenericParameters || method.ReturnType.IsByRefLike)
             return null;
         var parameters = method.GetParameters();
-        var args = new object[inputs.Length];
+        var args = new object?[inputs.Length];
         for (int i = 0; i < inputs.Length; i++)
         {
             Type type = parameters[i].ParameterType;
@@ -244,11 +246,12 @@ static class CounterexampleReplay
                 args[i] = null;
             else if (type == typeof(string) || type.IsSZArray)
             {
-                Type element = type == typeof(string) ? typeof(char) : type.GetElementType();
+                Type? element = type == typeof(string) ? typeof(char) : type.GetElementType();
+                if (element == null) return null;
                 Array array = Array.CreateInstance(element, values.Length);
                 for (int j = 0; j < values.Length; j++)
                 {
-                    object value = Scalar(element, values[j]);
+                    object? value = Scalar(element, values[j]);
                     if (value is null) return null;
                     array.SetValue(value, j);
                 }
@@ -282,10 +285,10 @@ static class CounterexampleReplay
         }
     }
 
-    static object Scalar(Type type, string value)
+    static object? Scalar(Type type, string value)
     {
         if (type == typeof(decimal)) return decimal.Parse(value, CultureInfo.InvariantCulture);
-        if (type.IsEnum) return Enum.ToObject(type, Scalar(Enum.GetUnderlyingType(type), value));
+        if (type.IsEnum) return Scalar(Enum.GetUnderlyingType(type), value) is { } v ? Enum.ToObject(type, v) : null;
         ulong bits = ulong.Parse(value, CultureInfo.InvariantCulture);
         if (type == typeof(Half)) return BitConverter.UInt16BitsToHalf((ushort)bits);
         if (type == typeof(float)) return BitConverter.UInt32BitsToSingle((uint)bits);

@@ -7,7 +7,7 @@ const path = require('node:path');
 const { addCounts, proofCounts, inconclusive } = require('./presentation');
 const { indexContracts } = require('./contracts');
 
-function run(args, cwd, signal, log, solverEnv = {}) {
+function run(args, cwd, signal, log, solverEnv = {}, onLine) {
     signal.throwIfAborted();
     return new Promise((resolve, reject) => {
         const child = launch(args, cwd, solverEnv);
@@ -15,7 +15,18 @@ function run(args, cwd, signal, log, solverEnv = {}) {
         signal.addEventListener('abort', cancel, { once: true });
         child.on('error', reject);
         let stdout = '', stderr = '';
-        child.stdout.setEncoding('utf8').on('data', chunk => { stdout += chunk; });
+        let offset = 0;
+        child.stdout.setEncoding('utf8').on('data', chunk => {
+            stdout += chunk;
+            if (!onLine || signal.aborted) return;
+            let end;
+            while ((end = stdout.indexOf('\n', offset)) !== -1) {
+                const line = stdout.slice(offset, end);
+                offset = end + 1;
+                try { onLine(line); }
+                catch (error) { log('Could not preview discovery result. ' + error.message); }
+            }
+        });
         child.stderr.setEncoding('utf8').on('data', chunk => { stderr += chunk; });
         child.on('close', code => {
             signal.removeEventListener('abort', cancel);
@@ -173,7 +184,7 @@ function* bindingLocations(bindings) {
 async function checkSources(options) {
     const { cache, project, snapshots, signal } = options;
     const dir = path.join(cache, createHash('sha256').update(project).digest('hex').slice(0, 16));
-    if (!snapshots?.size) return check(options, dir);
+    if (!snapshots?.size && !options.suggest) return check(options, dir);
 
     // Never let an unsaved DLL satisfy a later incremental build of saved
     // sources. Discard the entire preview, including symbols, on every exit.
@@ -182,6 +193,9 @@ async function checkSources(options) {
     const originals = new Map();
     const copies = new Map();
     try {
+        // Restarting discovery can overlap a canceled build. Even with saved
+        // sources, isolate its manifest and outputs but keep proof identities stable.
+        if (!snapshots?.size) return await check(options, temp, undefined, dir);
         const physicalTemp = await fs.realpath(temp);
         for (const [file, text] of snapshots) {
             signal.throwIfAborted();
@@ -200,12 +214,13 @@ async function checkSources(options) {
         }
         const overlay = path.join(temp, 'sources.json');
         await fs.writeFile(overlay, JSON.stringify(Object.fromEntries(copies)));
-        const result = await check(options, temp, overlay, dir);
+        const result = await check({ ...options, onDiscovery: options.onDiscovery &&
+            (row => options.onDiscovery({ ...row, file: originals.get(row.file) ?? row.file })) }, temp, overlay, dir);
         for (const file of result.inputs) {
             if (copies.has(file)) throw new Error('MSBuild kept a saved source during live checking. See DotNetProve output.');
         }
         result.inputs = new Set([...result.inputs].map(file => originals.get(file) ?? file));
-        for (const method of result.methods) method.file = originals.get(method.file) ?? method.file;
+        for (const method of [...result.methods, ...result.discoveries]) method.file = originals.get(method.file) ?? method.file;
         for (const at of bindingLocations(result.bindings)) at.file = originals.get(at.file) ?? at.file;
         for (const issue of result.issues) {
             for (const at of [issue, ...issue.trace ?? []]) at.file = originals.get(at.file) ?? at.file;
@@ -216,7 +231,7 @@ async function checkSources(options) {
     }
 }
 
-async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, worker },
+async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, suggest = false, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
     dir, overlay, stableDir = dir) {
     const start = performance.now();
     const cwd = path.dirname(project);
@@ -295,18 +310,28 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const methods = [];
     const bindings = [];
     const counts = {};
+    const discoveries = [];
+    const physical = await fs.realpath(cwd);
     const runs = [...assemblies].flatMap(([file, target]) => proofRuns(file, zero.get(file), target.platform));
     for (const { assembly, args, targets, core, width, dotnetDir } of runs) {
         const runtime = targets && 'Zero ' + targets.join(', ');
         log('Checking ' + assembly + (runtime ? ' (' + runtime + (core ? ', ' + width + '-bit, ' + core : '') + ')' : ''));
         const key = createHash('sha256').update(path.resolve(stableDir, path.relative(dir, assembly)))
             .update(runtime ?? '').digest('hex');
+        function discoveryRow(line) {
+            if (!line.startsWith('PROVE_SUGGEST ')) return;
+            const row = JSON.parse(line.slice('PROVE_SUGGEST '.length));
+            if (row.file && row.line >= 1)
+                return { ...row, file: path.resolve(cwd, row.file), line: row.line - 1, run: key };
+        }
         const result = await run([
             path.join(extension, 'tool', 'DotNetProve.dll'), assembly,
             '--report', 'msbuild', '--timeout', String(timeout), ...(fsharpPurity ? ['--fsharp-purity'] : []),
-            ...(inferContracts ? ['--infer'] : []), ...args
+            ...(suggest ? ['--suggest'] : inferContracts ? ['--infer'] : []),
+            ...(suggest && suggestNullChecks ? ['--suggest-null-checks'] : []),
+            ...(suggest && suggestBudget ? ['--suggest-budget', String(suggestBudget)] : []), ...args
         ], cwd, signal, output => {
-            const visible = output.split(/\r?\n/).filter(line => !/^PROVE_(EDITOR|TRACE|REQUIRE) /.test(line));
+            const visible = output.split(/\r?\n/).filter(line => !/^PROVE_(EDITOR|TRACE|REQUIRE|SUGGEST) /.test(line));
             if (visible.length) log(visible.join('\n'));
         }, {
             DOTNETPROVE_EDITOR: '1',
@@ -316,7 +341,14 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
                 DOTNETPROVE_CACHE_FILE: path.join(cacheFolder(cache), key + '.cache'),
                 DOTNETPROVE_CACHE_CONTEXT: fingerprint
             })
-        });
+        }, suggest && onDiscovery && runs.length === 1 ? line => {
+            // Multi-target results need agreement from every build first.
+            const row = discoveryRow(line);
+            if (!row) return;
+            if (physical !== cwd && !inputs.has(row.file))
+                row.file = path.resolve(cwd, path.relative(physical, row.file));
+            if (inputs.has(row.file)) onDiscovery(row);
+        } : undefined);
         const stats = /^Proof cache: reused (\d+) of (\d+) solver requests\.$/m.exec(result.stderr);
         if (stats) {
             reused += Number(stats[1]);
@@ -328,13 +360,18 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
         }
         if (runtime) for (const issue of report) issue.runtime = runtime;
         issues.push(...report);
-        addCounts(counts, proofCounts(result.stdout));
+        if (suggest) {
+            for (const line of result.stdout.split(/\r?\n/)) {
+                const row = discoveryRow(line);
+                if (row) discoveries.push(row);
+            }
+        }
+        if (!suggest || /^(ok |FAIL )/m.test(result.stdout)) addCounts(counts, proofCounts(result.stdout));
     }
     // A compiler can resolve symlinks in a PDB path while the editor and
     // MSBuild retain them (e.g. /var -> /private/var on macOS).
-    const physical = await fs.realpath(cwd);
     if (physical !== cwd) {
-        for (const at of [...methods, ...issues, ...issues.flatMap(issue => issue.trace ?? []), ...bindingLocations(bindings)]) {
+        for (const at of [...discoveries, ...methods, ...issues, ...issues.flatMap(issue => issue.trace ?? []), ...bindingLocations(bindings)]) {
             if (!at.file) continue;
             const logical = path.resolve(cwd, path.relative(physical, at.file));
             if (inputs.has(logical)) at.file = logical;
@@ -344,7 +381,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const timing = { mode, buildMs: Math.round(built - start), proofMs: Math.round(end - built),
         totalMs: Math.round(end - start), reused, requests };
     log(`Build ${timing.buildMs} ms (${mode}), verification ${timing.proofMs} ms, total ${timing.totalMs} ms.`);
-    return { inputs, issues, counts, timing, proofs, methods, bindings };
+    return { inputs, issues, counts, timing, proofs, methods, bindings, discoveries, runCount: runs.length };
 }
 
 module.exports = { checkProject, parseReport, clearProofCache };

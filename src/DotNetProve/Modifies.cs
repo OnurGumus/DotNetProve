@@ -40,7 +40,7 @@ sealed partial class Proof
         // Unsigned comparisons reject negative bounds since Length <= Int32.MaxValue.
         var pass = f.Pass;
         if (pass?.CallSite is not null)
-            Oblige(st, valid, $"invalid Prove.Modifies range for {Short(f.Method.Key)}", pass.CallSiteMethod, pass.CallSitePc);
+            Oblige(st, valid, $"invalid Prove.Modifies range for {Short(f.Method.Key)}", pass.Caller, pass.CallSitePc);
         else
             Oblige(st, valid, "invalid Prove.Modifies range", f.Method, pc);
         st.Path = _s.And(st.Path, valid);
@@ -55,7 +55,7 @@ sealed partial class Proof
     // One arbitrary byte suffices to prove containment in the union,
     // including a write that spans adjacent declared intervals.
     int _frameBytes;
-    void CheckWrite(State st, int region, Val start, Val end, MethodRef method, int pc, ProofCaller caller = null)
+    void CheckWrite(State st, int region, Val start, Val end, MethodRef method, int pc, ProofCaller? caller = null)
     {
         foreach (var frame in _frames)
         {
@@ -142,7 +142,7 @@ sealed partial class Proof
             return HavocReached(mem, args, method);
         }
         var changed = mem;
-        var caller = new State { Path = path };
+        var caller = new State { Path = path, Stack = [] };
         foreach (var segment in frame.Segments.Values)
         {
             // A declared range permits a write without proving one.
@@ -153,7 +153,7 @@ sealed partial class Proof
                 if (Feasible(_s.And(path, nonempty))) throw UnknownEffect();
                 continue;
             }
-            CheckWrite(caller, segment.Region, segment.Start, segment.End, pass.CallSiteMethod, pass.CallSitePc);
+            CheckWrite(caller, segment.Region, segment.Start, segment.End, pass.Caller, pass.CallSitePc);
             if (changed[segment.Region] == mem[segment.Region])
                 changed = changed.SetItem(segment.Region, _s.FreshMem($"havoc{_havocs++}"));
         }

@@ -5,10 +5,10 @@ using System.Text.RegularExpressions;
 
 sealed partial class Proof
 {
-    MethodRef _equivalentTo;
-    Slot _comparisonType;
+    MethodRef? _equivalentTo;
+    Slot? _comparisonType;
     enum Comparison { Equivalent, Deterministic }
-    Dictionary<int, Comparison> _comparisons;
+    Dictionary<int, Comparison>? _comparisons;
 
     static void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, string attribute)
     {
@@ -22,7 +22,7 @@ sealed partial class Proof
             throw new Unsupported($"[{attribute}] needs a static, non-generic method with integer or Boolean parameters and result");
     }
 
-    MethodRef ResolveReference(MethodRef self, string name, MethodSignature<string> signature)
+    MethodRef ResolveReference(MethodRef self, string? name, MethodSignature<string> signature)
     {
         CheckComparisonSignature(self, signature, "EquivalentTo");
         var m = self.M;
@@ -30,7 +30,7 @@ sealed partial class Proof
         if (string.IsNullOrWhiteSpace(name))
             throw new Unsupported("[EquivalentTo] needs a reference method name");
 
-        MethodRef match = null;
+        MethodRef? match = null;
         foreach (var h in owner.GetMethods())
         {
             var candidate = m.R.GetMethodDefinition(h);
@@ -40,7 +40,7 @@ sealed partial class Proof
                 || !other.ParameterTypes.SequenceEqual(signature.ParameterTypes)) continue;
             if (h == self.H) throw new Unsupported("[EquivalentTo] cannot compare a method with itself");
             if (match != null) throw new Unsupported($"ambiguous [EquivalentTo] reference '{name}'");
-            match = world.Resolve(m, h).Def;
+            match = world.Resolve(m, h).RequireDefinition();
         }
         return match ?? throw new Unsupported($"[EquivalentTo] needs a static '{name}' with the same signature in the same type");
     }
@@ -52,7 +52,7 @@ sealed partial class Proof
     {
         if (_entrySites.Count > 0)
             entry = _bodyPaths.Aggregate(Cond.False, _s.Or);
-        var reference = _equivalentTo;
+        var reference = _equivalentTo ?? throw new InvalidOperationException("Missing reference method.");
         var pass = Contracts(reference).Has ? new Pass { Where = Short(reference.Key), Result = FreshResult(resultType) } : null;
         var expected = Run(reference, args, [], entry, mem, pass);
         CompareReturns(actual, expected, resultType, Comparison.Equivalent, DefinedExecution());
@@ -71,7 +71,7 @@ sealed partial class Proof
     void CompareReturns(List<Return> actual, List<Return> expected, string resultType, Comparison kind, Cond defined)
     {
         string difference = kind == Comparison.Deterministic ? "different results for the same arguments"
-            : $"differs from {Short(_equivalentTo.Key)}";
+            : $"differs from {Short(_equivalentTo!.Key)}";
         _comparisonType = ScalarSlot(resultType) with { Type = resultType };
         int bits = _comparisonType.Bits;
         foreach (var left in actual)
@@ -79,8 +79,8 @@ sealed partial class Proof
         {
             var path = _s.And(defined, _s.And(left.Path, right.Path));
             if (path.K == false) continue;
-            var a = _s.Resize(left.Value, bits, false);
-            var b = _s.Resize(right.Value, bits, false);
+            var a = _s.Resize(left.RequireValue(), bits, false);
+            var b = _s.Resize(right.RequireValue(), bits, false);
             var same = _s.Compare("=", a, b);
             if (same.K == true) continue;
             int index = _obligations.Count;
@@ -98,13 +98,13 @@ sealed partial class Proof
     string ComparedValues(int index, string model)
     {
         if (!IsComparison(index)) return "";
-        string Value(string label)
+        string? Value(string label)
         {
             var m = Regex.Match(model, $@"\({label}{index}\s+(#x[0-9a-f]+|#b[01]+|\(_ bv\d+ \d+\))\)");
-            return m.Success && Literal(m.Groups[1].Value) is BigInteger value ? Shown(value, _comparisonType) : null;
+            return m.Success && Literal(m.Groups[1].Value) is BigInteger value ? Shown(value, _comparisonType!) : null;
         }
         if (Value("actual") is not string a || Value("reference") is not string b) return "";
-        return _comparisons[index] == Comparison.Deterministic
+        return _comparisons![index] == Comparison.Deterministic
             ? $" (first call returned {a}, second call returned {b})"
             : $" (returned {a}, reference returned {b})";
     }

@@ -3,14 +3,5 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../../src/DotNetProve/ConstantBits.cs" />
-    <Compile Include="../../src/DotNetProve/OverflowMath.cs" />
-    <Compile Include="../../src/DotNetProve/Reachability.cs" />
-    <Compile Include="../../src/DotNetProve/SolverTimeout.cs" />
-    <Compile Include="../../src/DotNetProve/IntegerConversions.cs" />
-    <Compile Include="../../src/DotNetProve/TypeNames.cs" />
-    <Compile Include="../../src/DotNetProve/IlDecoder.cs" />
-    <Compile Include="../../src/DotNetProve/MemoryRanges.cs" />
-  </ItemGroup>
+  <Import Project="../../src/DotNetProve/SelfProof.props" />
 </Project>

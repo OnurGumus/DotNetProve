@@ -57,7 +57,7 @@ sealed partial class Proof
 
     // Record sites before exploring branches. One input arrangement may
     // bypass an Assume completely while another reaches it and is ruled out.
-    void RegisterSite(string key, int pc)
+    void RegisterSite(string? key, int pc)
     {
         if (key == null) return;
         string name = Short(key);
@@ -158,7 +158,7 @@ sealed partial class Proof
             string amounts = string.Concat(_decimalLoads.Select(bits =>
                 $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
             string trial = Script(indices, 150, "(check-sat)", amounts);
-            var witnesses = Solve(trial, indices, null, out string error);
+            var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
                 foreach (int i in indices.Where(i => witnesses[i].Answer == "sat"))
@@ -169,7 +169,7 @@ sealed partial class Proof
             }
         }
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
-        var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string failure);
+        var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {

@@ -831,3 +831,112 @@ test('contract inference previews verified C# and F# guards and postconditions w
         assert.equal(await fs.readFile(file, 'utf8'), source);
     }
 });
+
+test('discover contracts on plain C# and F# and privately verify an edit before applying', async t => {
+    const { proposals, proposalEdit, verifiedProposal } = require('../discovery');
+    const { dir, check } = await fixture(t);
+    for (const ext of ['cs', 'fs']) {
+        const fsCode = ext === 'fs', app = path.join(dir, ext);
+        await fs.mkdir(app);
+        const project = path.join(app, 'Demo.' + ext + 'proj'), file = path.join(app, 'Demo.' + ext);
+        await fs.writeFile(project, fsCode ? sdk.replace('</Project>', '<ItemGroup><Compile Include="Demo.fs" /></ItemGroup></Project>') : sdk);
+        const text = fsCode ? 'module Demo\nlet divide (n: int) = 100 / n\nlet identity (n: int) = n\n'
+            : 'public sealed class Demo {\n    public int divide(int n) => 100 / n;\n    public static int identity(int n) => n;\n}\n';
+        await fs.writeFile(file, text);
+        const before = await check(project, { suggest: true, suggestBudget: 5000 });
+        assert.deepEqual(before.issues, []);
+        assert.deepEqual(before.counts, {});
+        assert.equal(before.proofs.length, 0);
+        const rows = proposals(before);
+        for (const [name, pattern] of [['divide', /Requires/], ['identity', /Pure/]]) {
+            const item = rows.find(row => row.name === name);
+            assert.equal(item.file, file);
+            const edit = proposalEdit(text, item, item.choices.find(c => pattern.test(c[0])));
+            const after = await check(project, { snapshots: new Map([[file, edit.text]]) });
+            assert.ok(verifiedProposal(before, after, item), JSON.stringify(after.issues));
+            assert.equal(await fs.readFile(file, 'utf8'), text);
+        }
+    }
+});
+
+test('stream quicksort advice, then verify a void edit without accepting any guesses', async t => {
+    const { proposals, proposalEdit, verifiedProposal, reviewEntries } = require('../discovery');
+    const { dir, check } = await fixture(t);
+    const app = path.join(dir, 'quicksort');
+    await fs.mkdir(app);
+    const project = path.join(app, 'Sort.csproj'), file = path.join(app, 'Sort.cs');
+    const source = await fs.readFile(path.join(extension, '../tests/discovery/QuickSort.cs'), 'utf8');
+    await fs.writeFile(project, sdk);
+    await fs.writeFile(file, source);
+    const streamed = [];
+    const before = await check(project, { suggest: true, suggestBudget: 100, onDiscovery: r => streamed.push(r) });
+    assert.deepEqual(streamed, before.discoveries);
+    assert.deepEqual(before.issues, []);
+    assert.deepEqual(before.proofs, []);
+    const swap = proposals(before).find(i => i.name === 'Swap');
+    assert.ok(reviewEntries(swap).every(e => e.readOnly));
+    assert.match(reviewEntries(swap)[0].choice.join(' '), /i < values.Length.*j < values.Length/);
+    const text = 'public class Demo {\n    public static void Put(int[] values, int i) => values[i] = 1;\n}';
+    const snapshots = new Map([[file, text]]);
+    const preview = await check(project, { snapshots, suggest: true, suggestBudget: 5000 });
+    const [put] = proposals(preview);
+    const edit = proposalEdit(text, put, put.choices.find(c => c[0].includes('Requires')));
+    assert.ok(!edit.text.includes('return '));
+    snapshots.set(file, edit.text);
+    const after = await check(project, { snapshots });
+    assert.ok(verifiedProposal(preview, after, put));
+    assert.equal(await fs.readFile(file, 'utf8'), source);
+});
+
+test('discovery offers standalone null checks only on request and respects nullable metadata', async t => {
+    const { proposals } = require('../discovery');
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'Nullable.csproj');
+    await fs.writeFile(project, sdk);
+    await fs.writeFile(path.join(dir, 'Sample.cs'), `#nullable enable
+public static class Sample {
+    public static int Optional(string? value) => value!.Length;
+    public static int Required(string value) => value.Length;
+}`);
+    const checks = async suggestNullChecks => {
+        const result = await check(project, { suggest: true, suggestBudget: 5000, suggestNullChecks });
+        assert.deepEqual(result.issues, []);
+        return proposals(result).filter(p => p.choices.some(c => c[0].includes('value != null'))).map(p => p.name);
+    };
+    assert.deepEqual(await checks(false), []);
+    assert.deepEqual(await checks(true), ['Optional']);
+});
+
+test('range and result proposals reprove, helper bounds remain copy-only', async t => {
+    const { proposals, reviewEntries, proposalEdit, verifiedProposal } = require('../discovery');
+    const { dir, check } = await fixture(t);
+    const app = path.join(dir, 'relations');
+    await fs.mkdir(app);
+    const project = path.join(app, 'Relations.csproj'), file = path.join(app, 'Demo.cs');
+    await fs.writeFile(project, sdk);
+    const source = `#nullable enable
+public static class Demo {
+    public static int Window(string text, int start, int count) => text.Substring(start, count).Length;
+    public static int At(System.Collections.Generic.List<int> items, int index) => items[index];
+    public static int Forward(System.Collections.Generic.List<int> values, int i) => At(values, i);
+}`;
+    await fs.writeFile(file, source);
+    const before = await check(project, { suggest: true, suggestBudget: 5000 });
+    const rows = proposals(before);
+    const forward = rows.find(row => row.name === 'Forward');
+    const hint = reviewEntries(forward).find(entry => entry.readOnly);
+    assert.deepEqual(hint.choice, ['Contract.Requires(i >= 0 && i < values.Count);']);
+    assert.equal(proposalEdit(source, forward, hint.choice), undefined);
+    const window = rows.find(row => row.name === 'Window');
+    const clauses = window.choices.find(c => c[0].startsWith('Contract.Requires'));
+    assert.deepEqual(clauses, ['Contract.Requires(start >= 0 && count >= 0 && count <= text.Length - start);',
+        'Contract.Ensures(Contract.Result<int>() == count);']);
+    const edit = proposalEdit(source, window, clauses);
+    const after = await check(project, { snapshots: new Map([[file, edit.text]]) });
+    assert.ok(verifiedProposal(before, after, window), JSON.stringify(after.issues));
+    const broken = edit.text.replace('return text.Substring(start, count).Length;', 'return 0;');
+    const faulty = await check(project, { snapshots: new Map([[file, broken]]) });
+    assert.equal(verifiedProposal(before, faulty, window), false);
+    assert.ok(faulty.issues.some(issue => /Ensures/.test(issue.message)));
+    assert.equal(await fs.readFile(file, 'utf8'), source);
+});

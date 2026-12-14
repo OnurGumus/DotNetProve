@@ -1,7 +1,7 @@
 // A null Length denotes a list, whose Count lives at offset zero.
 // An array of unknown origin can alias other inputs. Only its immutable
 // length is available, and its Region is -1.
-sealed record StringSequence(int Region, Val Length);
+sealed record StringSequence(int Region, Val? Length);
 
 sealed partial class Proof
 {
@@ -10,7 +10,7 @@ sealed partial class Proof
     // Every slot after the count holds a string id, as in a field. Keeping
     // the same offsets lets ToArray snapshot the current memory function
     // in a separate region. Later stores change only one of the two.
-    Val NewStrings(State st, Val length, string memory)
+    Val NewStrings(State st, Val? length, string memory)
     {
         int region = _regions.Count;
         if (length is not null) StartArray(st, region, length, nativeWidth / 8);
@@ -23,7 +23,7 @@ sealed partial class Proof
     Val StringOffset(Val index) => _s.Binary("bvadd", Smt.Const(4, 64),
         _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(4, 64)));
 
-    Val UnknownStringArray(string name, Cond nil)
+    Val UnknownStringArray(string name, Cond? nil)
     {
         Val length = _s.Fresh(name + "_len", 32);
         BoundArrayLength(length, nativeWidth / 8);
@@ -42,7 +42,7 @@ sealed partial class Proof
             && _madeIds.TryGetValue(source, out var made))
         {
             _quantifiedStringStore = true;
-            SpanV stored = StringOf(made.Id).Span;
+            SpanV stored = StringOf(made.Id).Span ?? throw new Unsupported("missing stored string");
             Cond same = Quantify(Smt.Const(0, 32), source.Length, st, f, false, false,
                 (i, _) => _s.Compare("=", ElementOf(st, stored, i), ElementOf(st, source, i)));
             st.Path = _s.And(st.Path, _s.Or(Smt.NullOf(value), same));
@@ -50,7 +50,7 @@ sealed partial class Proof
         return id;
     }
 
-    void StringElement(State st, Frame f, int pc, Val array, Val index, Val value)
+    void StringElement(State st, Frame f, int pc, Val array, Val index, Val? value)
     {
         if (array.Strings is not { Length: { } length, Region: >= 0 } seq)
             throw new Unsupported("reference element access outside a fresh string array");
@@ -62,7 +62,7 @@ sealed partial class Proof
         Val offset = StringOffset(index);
         if (value is null)
         {
-            var mem = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
+            var mem = f.OldSites?.Contains(pc) == true ? f.LambdaEntry ?? throw new Unsupported("missing entry memory") : st.Mem;
             st.Stack.Add(StringOf(LoadMem(mem, new(seq.Region, offset), 4)));
         }
         else

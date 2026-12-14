@@ -2,7 +2,7 @@ using System.Reflection;
 
 // Capture the caller and IL offset while inlining. The solver can report
 // this obligation after the entire call stack has unwound.
-sealed record ProofCaller(MethodRef Method, int Pc, ProofCaller Parent)
+sealed record ProofCaller(MethodRef Method, int Pc, ProofCaller? Parent)
 {
     public IEnumerable<object> Locations()
     {
@@ -20,7 +20,7 @@ sealed partial class Proof
 {
     // Stop on unconditional body allocations, even of unmodelled types.
     // A precondition can still rule out the allocating path.
-    bool Allocates(State st, string what, Frame f, int pc, Cond unless = null)
+    bool Allocates(State st, string what, Frame f, int pc, Cond? unless = null)
     {
         if (!f.NoAlloc) return false;
         CheckBody(st, unless ?? Cond.False, "allocates: " + what, f, pc);

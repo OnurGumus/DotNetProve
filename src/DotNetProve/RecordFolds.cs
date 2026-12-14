@@ -9,7 +9,7 @@ sealed partial class Proof
 
     // Structs already travel as packed bits. A sealed reference record
     // uses the same field snapshot as a record read from an array.
-    Layout AccumulatorLayout(Slot slot)
+    Layout? AccumulatorLayout(Slot slot)
     {
         if (slot.Kind is not ('s' or 'r') || slot.Type is not string type
             || !world.Types.TryGetValue(type, out var def) || def is not var (m, h)
@@ -95,7 +95,7 @@ sealed partial class Proof
     Val ArbitraryAccumulator(Slot slot)
     {
         if (slot.Kind != 'r') return FoldValue(slot);
-        var layout = LayoutOf(slot.Type);
+        var layout = LayoutOf(slot.RequireType());
         int bits = 8 * layout.Size;
         return new Val("row", 0, null) { Row = new(layout, FoldValue(new Slot(bits, bits, false))) };
     }
@@ -114,7 +114,7 @@ sealed partial class Proof
             Val Get(Val state)
             {
                 Val data = state.Row?.Fields ?? state;
-                if (cache.TryGetValue(data.Smt, out Val known)) return known;
+                if (cache.TryGetValue(data.Smt, out Val? known)) return known;
                 int low = offset * 8;
                 Val packed = _s.Name($"((_ extract {low + field.Bits - 1} {low}) {data})", field.Bits);
                 return cache[data.Smt] = ReadScalar(packed, field);

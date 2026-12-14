@@ -69,6 +69,26 @@ In the original example, place the cursor anywhere on the failing `Contract.Ensu
 
 This fix handles simple single-parameter `int` methods with an existing sign check followed by a strict increase or decrease promise. DotNetProve tests a new upper or lower bound in a private copy. It offers the edit only when the method proves across the project's checked targets and no new issues appear there. Applying a fix leaves the document open for review.
 
+### Discover contracts
+
+Open the Command Palette and run **DotNetProve: Discover Contracts**. This scans C# and F# projects once, including unsaved changes and projects with no proof annotations. It leaves your background checking settings unchanged.
+
+With nullable reference types enabled, `GetItem(int[] items, int index) => items[index]` can yield
+`Contract.Requires(index >= 0 && index < items.Length);`.
+For `int[]?` or an array with unknown nullability, the condition also checks `items != null` before reading `Length`. Standalone null checks are off by default.
+Review the intended input domain. Handling an invalid index in the implementation might suit your callers better.
+Discovery checks direct callers in the same assembly and withholds the condition if one cannot be verified. Review external callers separately.
+
+Discovery checks relationships between parameters and results. For example, a method that returns the length of a substring can yield a range check on the start and count, together with a guarantee that the result equals the count.
+
+**Suggested** entries are unverified and allow **Copy** only. They can flag array and list bounds, preconditions of a helper, division or checked arithmetic, including on void methods. They can also suggest result bounds. Review branches, callers and possible return values before accepting a contract. **Refuted** identifies an execution or caller with a counterexample. **Required for proof** points to a loop or recursive call to review. **Incomplete** means the method reached its discovery budget.
+
+For a single target, review lenses appear as results arrive. Partial results stay copy-only until workspace checks complete. Multi-target projects wait for agreement. **Proved** indicates a checked guarantee. A **Safety condition** needs a domain review even after the solver has checked it.
+
+Select a suggestion in the list or click **Review** above a method. **Copy** puts the proposed lines on the clipboard. **Apply** checks the exact edit in a private build and leaves the document unsaved. A guard and the postconditions that depend on it are reviewed together. Editing the source clears the list. Run the command again to refresh it.
+
+The verifier tries `Pure`, `NoAlloc` and the experimental `NoEscape` independently. A successful proof describes the current implementation within the model. Decide whether future implementations should keep the promise. For example, a method returning a fresh array can qualify for `Pure` while allocating on every call.
+
 ### Infer preconditions and postconditions
 
 Enable `dotnetProve.inferContracts` to check eligible static methods even in projects without annotations. This can increase check time and surface additional failures. Click **Suggested contracts** above a method to inspect its proof and the proposed C# or F# clauses. For example, `static int Divide(int n) => 100 / n;` gets a nonzero precondition and an exact result guarantee.
@@ -279,6 +299,8 @@ Search for `dotnetProve` in VS Code Settings.
 | Setting | Default | Purpose |
 | --- | --- | --- |
 | `dotnetProve.enabled` | `true` | Turn off for manual checks only |
+| `dotnetProve.suggestNullChecks` | false | Include standalone null checks for nullable or unannotated parameters |
+| `dotnetProve.suggestBudget` | 1000 ms | Limit speculative discovery per method, including caller checks |
 | `dotnetProve.inferContracts` | `false` | Suggest verified preconditions and postconditions for eligible C# and F# methods |
 | `dotnetProve.fsharpPurity` | `false` | Check eligible F# functions for side effects without requiring annotations |
 | `dotnetProve.codeLens` | `true` | Show clickable proof results above method declarations |

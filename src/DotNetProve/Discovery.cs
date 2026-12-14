@@ -1,0 +1,211 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Text.Json;
+
+// Each trial is a fresh proof. A speculative attribute must never be visible
+// to another method as a promise made by its callee.
+enum Trial { None, Contracts, Pure, NoAlloc, NoEscape }
+
+sealed partial class Proof
+{
+    public int Discover(Module m, Options options, bool editor, string? zeroDir,
+        Func<MethodDefinitionHandle, int, Solver, Trial, ProofResult> check)
+    {
+        var callers = new Dictionary<string, HashSet<MethodDefinitionHandle>>();
+        var candidates = new List<(MethodRef Method, bool Scope, int Calls, int Size)>();
+        int matched = 0;
+        foreach (var h in m.R.MethodDefinitions)
+        {
+            var md = m.R.GetMethodDefinition(h);
+            if (md.RelativeVirtualAddress == 0) continue;
+            var method = world.Resolve(m, h).RequireDefinition();
+            bool scope = false;
+            var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            int calls = 0;
+            // Include callers outside --only, even those we won't suggest edits for.
+            foreach (var (target, _) in Calls(m, body))
+            {
+                calls++;
+                if (target?.Key is not string key) continue;
+                if (!callers.TryGetValue(key, out var sites)) callers[key] = sites = [];
+                sites.Add(h);
+                scope |= key == OpenScopeCall;
+            }
+            string name = m.R.GetString(md.Name);
+            if (!string.IsNullOrEmpty(options.Only) && options.Only != name) continue;
+            matched++;
+            if (md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
+                || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
+                || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
+                || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
+                || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
+                || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
+                || m.HasAttribute(h, "IteratorStateMachineAttribute") || m.HasAttribute(h, "AsyncStateMachineAttribute"))
+                continue;
+            if (!string.IsNullOrEmpty(zeroDir) && Path.EndsInDirectorySeparator(zeroDir)
+                && m.SourceAt(h, 0) is { } src && src.File.StartsWith(zeroDir,
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) continue;
+            candidates.Add((method, scope, calls, body.Length));
+        }
+
+        int offered = 0, notes = 0;
+        using var solver = new Solver(options.Z3);
+        var safe = new HashSet<(MethodDefinitionHandle, int)>();
+        // Reuse completed caller checks across guards. Never reuse timeouts.
+        string? callerFailure = null;
+        bool Proved(ProofResult r) => r.Result == "proved" && r.Relies.Count == 0 && r.Boundaries.Count == 0 && r.Diagnostics.Count == 0;
+        bool SafeCaller(MethodDefinitionHandle h, int width)
+        {
+            if (!safe.Contains((h, width)))
+            {
+                var caller = world.Resolve(m, h).RequireDefinition();
+                // Without a contract the callee is inlined. Require a complete
+                // proof of the caller, including every use of the original body.
+                if (m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
+                    || caller.Key.Contains("::.cctor(")) return false;
+                var result = check(h, width, solver, Trial.None);
+                if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";
+                if (!Proved(result)) return false;
+                safe.Add((h, width));
+            }
+            return true;
+        }
+        // Start with leaf methods, so a costly caller cannot delay all of its helpers.
+        foreach (var (method, scope, _, _) in candidates.OrderBy(c => c.Calls).ThenBy(c => c.Size))
+        {
+            var h = method.H;
+            var md = m.R.GetMethodDefinition(h);
+            string name = m.R.GetString(md.Name);
+            var source = m.SourceAt(h, 0);
+            var lines = new List<string>();
+            bool Has(string attr) => m.HasAttribute(h, attr + "Attribute");
+            void Attribute(Trial trial)
+            {
+                if (options.Widths.All(w => Proved(check(h, w, solver, trial))))
+                    lines.Add(m.IsFSharp ? $"[<{trial}>]" : $"[{trial}]");
+            }
+            int known = callers.GetValueOrDefault(method.Key)?.Count ?? 0;
+            string? blocked = null;
+            callerFailure = null;
+            var advice = new List<Advice>();
+            bool incomplete = false, verifiedBody = false;
+            string? witness = null;
+            using var budget = new CancellationTokenSource(options.SuggestBudget);
+            solver.Budget = budget.Token;
+            try
+            {
+                if (scope) Attribute(Trial.NoEscape);
+                else
+                {
+                    if (!m.RequiresPurity(h) && !Has("Impure")) Attribute(Trial.Pure);
+                    if (!Has("NoAlloc")) Attribute(Trial.NoAlloc);
+                    if (CanInfer(m, h, discovery: true))
+                    {
+                        string[]? common = null;
+                        bool dependsOnContract = false;
+                        foreach (int width in options.Widths)
+                        {
+                            var r = check(h, width, solver, Trial.Contracts);
+                            incomplete |= r.Result.Contains("calls nest too deep") || r.Result.Contains("a loop still runs")
+                                || r.Result.Contains("z3 says unknown");
+                            if (r.Refuted) witness = $"Unguarded execution (nint {width}): {r.Result.Split('\n')[0]}";
+                            verifiedBody = Proved(r);
+                            dependsOnContract |= r.Relies.Count != 0;
+                            if (r.Suggested == null || r.Boundaries.Count != 0 || r.Diagnostics.Count != 0
+                                || common != null && !common.SequenceEqual(r.Suggested.Lines))
+                            {
+                                common = null;
+                                break;
+                            }
+                            common = r.Suggested.Lines;
+                        }
+                        if (common?.Any(s => s.StartsWith("Contract.Requires(")) == true)
+                        {
+                            // Never strengthen a contract based on an existing
+                            // promise, a delegate call or an unresolved dispatch.
+                            // A sealed override or final interface implementation
+                            // can still be called through a different metadata slot.
+                            bool dispatch = md.Attributes.HasFlag(MethodAttributes.Virtual)
+                                || m.R.GetTypeDefinition(md.GetDeclaringType()).GetMethodImplementations()
+                                    .Any(i => m.R.GetMethodImplementation(i).MethodBody == h);
+                            if (Contracts(method).Has || dispatch || world.FunctionTargetsOf(m).Contains(h)
+                                || known > 0 && (Has("NoOverflow") || Has("NoAlloc") || m.RequiresPurity(h)))
+                                blocked = "existing obligations or indirect dispatch";
+                            else if (callers.TryGetValue(method.Key, out var sites))
+                                foreach (var site in sites)
+                                    if (!options.Widths.All(w => SafeCaller(site, w)))
+                                    {
+                                        blocked = "unverified caller " + world.Resolve(m, site).Key;
+                                        break;
+                                    }
+                        }
+                        if (common != null && blocked == null)
+                        {
+                            // A callee's contract is a hypothesis until its own proof
+                            // succeeds. Expose the projected guard only for review.
+                            if (!dependsOnContract) lines.AddRange(common);
+                            else if (common.FirstOrDefault() is string guardText && guardText.StartsWith("Contract.Requires("))
+                                advice.Add(new("Suggested", guardText));
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) when (budget.IsCancellationRequested)
+            {
+                incomplete = true;
+                advice.Add(new("Incomplete", $"Discovery stopped after the {options.SuggestBudget} ms method budget. Remaining checks are unknown."));
+            }
+            finally { solver.Budget = default; }
+            if (callerFailure != null) advice.Add(new("Refuted", callerFailure));
+            if (!scope && !verifiedBody && callerFailure == null && blocked == null && !lines.Any(s => s.StartsWith("Contract.")))
+            {
+                try
+                {
+                    if (!Contracts(method).Has)
+                    {
+                        var hints = SafetyHints(method, incomplete, options.SuggestNullChecks);
+                        if (witness != null)
+                        {
+                            if (!hints.Concat(advice).Any(a => a.Text.StartsWith("Contract.Requires(")))
+                                hints.RemoveAll(a => a.Text.StartsWith("Contract.Ensures("));
+                            if (hints.Count > 0 || advice.Any(a => a.Level == "Suggested"))
+                                advice.Add(new("Refuted", witness));
+                        }
+                        foreach (var hint in hints)
+                            if (!advice.Contains(hint)) advice.Add(hint);
+                    }
+                }
+                catch (Unsupported) { /* No pattern match on unsupported IL. */ }
+            }
+            if (blocked != null)
+                Console.WriteLine($"Withheld precondition for {method.Key} ({blocked})");
+            if (lines.Count == 0 && advice.Count == 0) continue;
+            bool change = lines.Count > 0 || advice.Any(a => a.Level == "Suggested");
+            if (change) offered++; else notes++;
+            bool guard = lines.Any(s => s.StartsWith("Contract.Requires("));
+            string location = source is { } at ? $"{at.File}({at.Line}) " : "";
+            string title = change ? "Suggestions" : "Review";
+            Console.WriteLine($"{location}{title} for {method.Key} (nint {string.Join(",", options.Widths)})");
+            foreach (string line in lines)
+            {
+                string evidence = line.StartsWith("Contract.Requires(") ? "Safety condition"
+                    : guard && line.StartsWith("Contract.Ensures(") ? "Proved under that condition" : "Proved";
+                Console.WriteLine($"  {evidence}  {line}");
+            }
+            if (guard)
+                Console.WriteLine($"  Review the input domain. Checked {known} direct caller(s) in this assembly. External callers are unknown.");
+            foreach (var item in advice)
+                Console.WriteLine($"  {item.Level}  {item.Text}");
+            if (advice.Any(a => a.Level == "Suggested"))
+                Console.WriteLine("  Unverified hints may exclude valid inputs or overstate results. Review branches and callers before using them.");
+            if (editor)
+                Console.WriteLine("PROVE_SUGGEST " + JsonSerializer.Serialize(new {
+                    assembly = m.Name, method = method.Key, name, file = source?.File, line = source?.Line,
+                    suggestions = lines, callers = known, advice = advice.Select(a => new { level = a.Level, text = a.Text })
+                }));
+        }
+        Console.WriteLine($"Contract discovery examined {candidates.Count} method(s) and suggested changes for {offered}.");
+        if (notes > 0) Console.WriteLine($"Additional review notes for {notes} method(s).");
+        return matched;
+    }
+}

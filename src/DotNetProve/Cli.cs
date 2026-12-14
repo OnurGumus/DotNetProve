@@ -16,6 +16,9 @@
 //   --z3 <path>        the z3 binary (default: $Z3, then the one the tool's
 //                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
+//   --suggest          discover contracts and attributes without changing source
+//   --suggest-null-checks  include standalone null checks in discovery
+//   --suggest-budget <ms>  per-method discovery budget (default 1000)
 //   --infer            suggest verified Requires and Ensures for supported methods
 //   --fsharp-purity    check eligible F# functions for side effects
 //   --widths <32,64>   native int widths to prove for (default: this
@@ -35,11 +38,11 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false);
+sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false);
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report msbuild]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       " + ProofExport.Export.Usage
@@ -48,14 +51,14 @@ static class Cli
 
     static bool s_msbuild;
 
-    public static Options Parse(string[] args)
+    public static Options? Parse(string[] args)
     {
-        string reportEnv = Environment.GetEnvironmentVariable("PROVE_REPORT");
+        string? reportEnv = Environment.GetEnvironmentVariable("PROVE_REPORT");
         if (reportEnv is { Length: > 0 } and not ("msbuild" or "text"))
             return Fail($"PROVE_REPORT is msbuild or text, not {reportEnv}");
         s_msbuild = reportEnv == "msbuild";
-        string only = Environment.GetEnvironmentVariable("PROVE_ONLY");
-        string widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
+        string? only = Environment.GetEnvironmentVariable("PROVE_ONLY");
+        string? widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
         int jobs = Math.Min(4, Environment.ProcessorCount);
         if (args.Length > 0 && args[0] == "--raw")
         {
@@ -64,9 +67,11 @@ static class Cli
             return Make(Z3Path(args[1]), args.Skip(2).ToList(), only, widthText ?? "32,64", jobs);
         }
 
-        string specs = null, corelib = null, z3 = null;
+        string? specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
-        bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false;
+        int? budget = null;
+        bool suggestNullChecks = false;
+        bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -75,6 +80,12 @@ static class Cli
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
             switch (a)
             {
+                case "--suggest": suggest = true; break;
+                case "--suggest-null-checks": suggestNullChecks = true; break;
+                case "--suggest-budget":
+                    if (!int.TryParse(Next(), out int ms) || ms <= 0) return Fail("--suggest-budget needs positive milliseconds");
+                    budget = ms;
+                    break;
                 case "--infer": infer = true; break;
                 case "--replay": replay = true; break;
                 case "--fsharp-purity": fsharpPurity = true; break;
@@ -113,6 +124,8 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (suggestNullChecks && !suggest) return Fail("--suggest-null-checks requires --suggest");
+        if (budget != null && !suggest) return Fail("--suggest-budget requires --suggest");
         if (specs is null)
             return Fail(Usage);
         if (!File.Exists(specs))
@@ -125,7 +138,7 @@ static class Cli
         z3 = z3 is null ? null : Z3Path(z3);  // Make reports a missing one
 
         // A self-contained build has its CoreLib beside it: that one runs.
-        string besideCoreLib = Path.Combine(Path.GetDirectoryName(specs), "System.Private.CoreLib.dll");
+        string besideCoreLib = Path.Combine(Path.GetDirectoryName(specs)!, "System.Private.CoreLib.dll");
         corelib ??= File.Exists(besideCoreLib) ? besideCoreLib : TargetCoreLib(specs);
         if (corelib is null)
             return Fail("this tool runs without a CoreLib file to read (a single-file build?): pass --corelib");
@@ -137,7 +150,7 @@ static class Cli
             list.Add(Path.GetFullPath(r));
         }
         if (neighbours)
-            foreach (string f in Directory.EnumerateFiles(Path.GetDirectoryName(specs), "*.dll").Order())
+            foreach (string f in Directory.EnumerateFiles(Path.GetDirectoryName(specs)!, "*.dll").Order())
                 if (f != specs && Path.GetFileName(f) != "System.Private.CoreLib.dll" && HasIL(f))
                     list.Add(f);
         // One copy of each: a name given twice would make every method in it
@@ -147,17 +160,19 @@ static class Cli
         if (verbose)
             foreach (string f in list)
                 Console.Error.WriteLine("reading " + f);
-        return Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer);
+        var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
+        return options is null ? null : options with { SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
     // directory), or a name on PATH; null if neither.
-    static string Z3Path(string z3)
+    static string? Z3Path(string z3)
         => z3.Contains(Path.DirectorySeparatorChar) || z3.Contains('/') ? (File.Exists(z3) ? z3 : null)
            : File.Exists(z3) ? Path.GetFullPath(z3) : FindOnPath(z3);
 
-    static Options Make(string z3, List<string> assemblies, string only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false, bool infer = false)
+    static Options? Make(string? z3, List<string> assemblies, string? only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false, bool infer = false, bool suggest = false)
     {
+        if (suggest && (infer || replay)) return Fail("--suggest cannot be combined with --infer or --replay");
         if (z3 is null)
             return Fail((s_msbuild ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
                 + (s_bundledProblem is null ? "" : $" ({s_bundledProblem})"));
@@ -170,7 +185,7 @@ static class Cli
         }
         if (widths.Count == 0)
             return Fail("no native int width given");
-        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay, fsharpPurity, jobs, infer);
+        return new(z3, assemblies, only, widths.ToArray(), s_msbuild, replay, fsharpPurity, jobs, infer, suggest);
     }
 
     // The CoreLib of the shared runtime the assembly targets: for
@@ -178,13 +193,13 @@ static class Cli
     // runtime this tool runs on. One built for .NET Standard or .NET
     // Framework, or a version not installed, gets this runtime's, with a
     // note (on stderr, so the report stays the same).
-    static string TargetCoreLib(string assembly)
+    static string? TargetCoreLib(string assembly)
     {
         string own = typeof(object).Assembly.Location;
         // A single-file or self-contained tool has no shared runtime folder
         // to look in (and, single-file, no CoreLib path at all).
-        string shared = own.Length > 0 ? Path.GetDirectoryName(Path.GetDirectoryName(own)) : null;
-        string framework = TargetFramework(assembly);
+        string? shared = own.Length > 0 ? Path.GetDirectoryName(Path.GetDirectoryName(own)) : null;
+        string? framework = TargetFramework(assembly);
         if (shared is null || Path.GetFileName(shared) != "Microsoft.NETCore.App")
         {
             string mine = $".NETCoreApp,Version=v{Environment.Version.Major}.{Environment.Version.Minor}";
@@ -209,8 +224,8 @@ static class Cli
             .Where(x => x.V is not null && x.V.Major == wanted.Major && x.V.Minor >= wanted.Minor
                         && File.Exists(Path.Combine(x.Dir, "System.Private.CoreLib.dll")))
             .ToList();
-        int minor = sameMajor.Count == 0 ? wanted.Minor : sameMajor.Min(x => x.V.Minor);
-        var best = sameMajor.Where(x => x.V.Minor == minor)
+        int minor = sameMajor.Count == 0 ? wanted.Minor : sameMajor.Min(x => x.V!.Minor);
+        var best = sameMajor.Where(x => x.V!.Minor == minor)
             .OrderBy(x => !x.Name.Contains('-'))
             .ThenBy(x => x.Name, Comparer<string>.Create(CompareRuntimeVersions))
             .LastOrDefault();
@@ -250,7 +265,7 @@ static class Cli
 
     // The assembly's [System.Runtime.Versioning.TargetFramework] name, or
     // null (none, or not readable).
-    static string TargetFramework(string path)
+    static string? TargetFramework(string path)
     {
         try
         {
@@ -307,9 +322,9 @@ static class Cli
     // macOS ones macOS 13. One that doesn't run leaves the choice to PATH,
     // and s_bundledProblem says why, for the error when PATH has none.
     // NuGet doesn't always keep a file's execute bit: it is set back here.
-    static string s_bundledProblem;
+    static string? s_bundledProblem;
 
-    static string Bundled()
+    static string? Bundled()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "z3", OperatingSystem.IsWindows() ? "z3.exe" : "z3");
         if (!File.Exists(path))
@@ -323,7 +338,7 @@ static class Cli
                     File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
             }
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, ["-version"])
-                { RedirectStandardOutput = true, RedirectStandardError = true });
+                { RedirectStandardOutput = true, RedirectStandardError = true }) ?? throw new IOException("Could not start bundled Z3.");
             // Both read in the background: one that hangs with its output
             // open mustn't hang us past the wait.
             var error = p.StandardError.ReadToEndAsync();
@@ -351,7 +366,7 @@ static class Cli
         return null;
     }
 
-    static string FindOnPath(string name)
+    static string? FindOnPath(string name)
     {
         foreach (string dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
             foreach (string n in OperatingSystem.IsWindows() ? new[] { name + ".exe", name } : new[] { name })
@@ -360,7 +375,7 @@ static class Cli
         return null;
     }
 
-    static Options Fail(string message)
+    static Options? Fail(string message)
     {
         Console.Error.WriteLine(message);
         return null;

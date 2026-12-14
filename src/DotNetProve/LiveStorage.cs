@@ -24,13 +24,13 @@ sealed partial class Proof
         st.FreshArrays = st.FreshArrays.Add(region, new(bytes, bytes, ImmutableDictionary<int, Cond>.Empty));
     }
 
-    void UseSpan(State st, SpanV span, MethodRef method, int pc, Cond when = null)
+    void UseSpan(State st, SpanV span, MethodRef method, int pc, Cond? when = null)
     {
         if (st.FreshArrays.Count < 2 || !st.FreshArrays.ContainsKey(span.Mem)) return;
         UseArray(st, span.Mem, method, pc, _s.And(when ?? Cond.True, _s.NonZero(span.Length)));
     }
 
-    void UseArray(State st, int region, MethodRef method, int pc, Cond when = null)
+    void UseArray(State st, int region, MethodRef method, int pc, Cond? when = null)
     {
         if (st.FreshArrays.Count < 2 || when?.K == false || !st.FreshArrays.TryGetValue(region, out var used))
             return;
@@ -66,7 +66,7 @@ sealed partial class Proof
     // a sum). Record which arrays its body can touch. Each distinct array
     // then gets its own arbitrary step, sharing the outer state and inputs.
     // A single step cannot see both sides of an iteration-dependent branch.
-    T CollectReads<T>(State st, Func<T> run, out List<ArrayUse> reads)
+    T CollectReads<T>(State st, Func<T> run, out List<ArrayUse>? reads)
     {
         var outer = st.LoopReads;
         st.LoopReads = reads = st.FreshArrays.Count >= 2 ? [] : null;
@@ -74,13 +74,13 @@ sealed partial class Proof
         finally { st.LoopReads = outer; }
     }
 
-    void UseReductionArrays(State st, List<ArrayUse> reads, Func<int, Val> step)
+    void UseReductionArrays(State st, List<ArrayUse>? reads, Func<int, Val> step)
     {
         if (reads is null) return;
         foreach (int region in reads.Select(r => r.Region).Distinct())
         {
             CollectReads(st, () => step(region), out var iteration);
-            foreach (var read in iteration)
+            foreach (var read in iteration ?? throw new Unsupported("missing loop array reads"))
                 if (read.Region == region)
                     UseArray(st, region, read.Method, read.Pc, read.Path);
         }

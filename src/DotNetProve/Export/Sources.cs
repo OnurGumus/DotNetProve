@@ -20,14 +20,14 @@ static class Sources
 
     static string Template(string name)
     {
-        using var reader = new StreamReader(typeof(Sources).Assembly.GetManifestResourceStream(name));
+        using var reader = new StreamReader(typeof(Sources).Assembly.GetManifestResourceStream(name) ?? throw new InvalidDataException($"Missing resource {name}"));
         return reader.ReadToEnd().ReplaceLineEndings("\n").Trim();
     }
 
     // Compare the contents, never discard a file just because it is called Prove.cs.
     static readonly string csHelper = Template("Prove.cs"), fsHelper = Template("Prove.fs");
 
-    public static string Clean(string text, string original, bool fsharp)
+    public static string? Clean(string text, string? original, bool fsharp)
     {
         if (!MightContainProof(text)) return text;
         if (original == null)
@@ -61,7 +61,7 @@ static class Sources
         static bool IsCandidate(Part p) => p.Kind is not ("member" or "effect" or "declaration" or "type" or "container" or "conditional");
         static bool Contains(Part outer, Part inner) => outer.Start <= inner.Start && inner.End <= outer.End;
         bool Same(Part p, Part old) => p.Kind == old.Kind && p.Owner == old.Owner
-            && text[p.Start..p.End] == original[old.Start..old.End];
+            && text[p.Start..p.End] == original![old.Start..old.End];
         // Syntax alone cannot distinguish a new overload from a signature
         // respelled with an alias (int vs System.Int32, for instance).
         bool SameMember(Part p, Part old) => p.Owner == old.Owner ||
@@ -90,7 +90,7 @@ static class Sources
         if (edits.Count == 0) return text;
         foreach (var added in edits)
             if (existing.Any(old => old.Kind == added.Kind && (SameMember(added, old) ||
-                    original[old.Start..old.End] == text[added.Start..added.End])))
+                    original![old.Start..old.End] == text[added.Start..added.End])))
                 Stop(added, "cannot distinguish a modified existing annotation from a new one");
 
         // A new static class consisting entirely of removed specs is itself

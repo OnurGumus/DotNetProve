@@ -79,7 +79,7 @@ sealed partial class Proof
         return new Val("collection", 0, null) { Table = new(version, region) };
     }
 
-    Val InputTable(string type, string name, Cond nil, ref ImmutableDictionary<int, string> mem)
+    Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem)
     {
         var types = World.SplitArgs(type[(type.IndexOf('<') + 1)..^1]);
         CheckTableTypes(types);
@@ -197,7 +197,7 @@ sealed partial class Proof
 
     Cond ContainsEntry(string entry) => _s.Name($"(= ((_ extract 64 64) {entry}) #b1)");
 
-    string ChangeTable(string version, Val k, Cond found, Val value, bool tryAdd = false)
+    string ChangeTable(string version, Val k, Cond found, Val? value, bool tryAdd = false)
     {
         Val count = TableCount(version);
         string updated = Absent;
@@ -223,9 +223,9 @@ sealed partial class Proof
         foreach (Val item in list.Items)
         {
             bool map = types.Length == 2;
-            if (map && item.Smt != "pair") throw new Unsupported("a map entry other than a pair");
-            Val k = TableKey(map ? item.Items.Peek() : item, types[0], st);
-            Val value = map ? TableValue(item.Items.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
+            if (map && (item.Smt != "pair" || item.Items == null)) throw new Unsupported("a map entry other than a pair");
+            Val k = TableKey(map ? item.Items!.Peek() : item, types[0], st);
+            Val value = map ? TableValue(item.Items!.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
             version = ChangeTable(version, k, ContainsEntry($"({version} {k.Smt})"), value);
         }
         st.Stack[^1] = MakeTable(version, false, ref st.Mem);
@@ -273,7 +273,7 @@ sealed partial class Proof
         bool singleton = owner == SetModule && op == "Singleton";
         int argc = callee.Sig.ParameterTypes.Length - (module && !singleton ? 1 : 0);
         if (argc < 0) throw new Unsupported("collection member " + key);
-        Val receiver = module && !singleton ? Pop() : null;
+        Val? receiver = module && !singleton ? Pop() : null;
         var args = new Val[argc];
         for (int i = argc - 1; i >= 0; i--) args[i] = Pop();
         receiver ??= singleton ? MakeTable(TableVersion(zero, Absent), false, ref st.Mem) : Pop();
@@ -317,10 +317,10 @@ sealed partial class Proof
             return true;
         }
 
-        Slot valueSlot = map ? SlotOf(types[1]) : null;
+        Slot? valueSlot = map ? SlotOf(types[1]) : null;
         if (op is "get_Item" or "Find" or "TryFind" or "TryGetValue" || op == "Remove" && argc == 2)
         {
-            if (!map) throw new Unsupported("collection member " + key);
+            if (valueSlot == null) throw new Unsupported("collection member " + key);
             int bits = valueSlot.Type == "Boolean" ? 1 : valueSlot.Bits;
             Val value = valueSlot.Kind == 't' ? StringOf(_s.Name($"((_ extract 31 0) {entry})", 32))
                 : ReadScalar(_s.Name($"((_ extract {bits - 1} 0) {entry})", bits), valueSlot);
@@ -349,7 +349,7 @@ sealed partial class Proof
         bool remove = op == "Remove";
         if (owner == DictionaryType && op == "Add")
             Guard(_s.Not(found), "adds a duplicate dictionary key");
-        Val payload = remove ? null : map ? TableValue(args[1], valueSlot, st) : zero;
+        Val? payload = remove ? null : valueSlot != null ? TableValue(args[1], valueSlot, st) : zero;
         string next = ChangeTable(version, k, found, payload, op == "TryAdd");
         if (mutable)
         {

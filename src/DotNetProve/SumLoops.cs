@@ -9,9 +9,9 @@ sealed partial class Proof
     sealed record ReductionLoop(int Index, int Total, Instruction Source, int Start, int Store, int Exit,
         int[] Temps, int Projection, int Add, bool Assumes);
 
-    Dictionary<int, ReductionLoop> ReductionLoops(Frame f, List<Instruction> code)
+    Dictionary<int, ReductionLoop>? ReductionLoops(Frame f, List<Instruction> code)
     {
-        Dictionary<int, ReductionLoop> loops = null;
+        Dictionary<int, ReductionLoop>? loops = null;
         foreach (var back in code.Where(x => (x.Code is ILOpCode.Blt_s or ILOpCode.Blt) && x.Target < x.Pc))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
