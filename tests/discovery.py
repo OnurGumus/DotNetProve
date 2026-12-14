@@ -1,0 +1,122 @@
+"""Exercise discovery separately from verification, including filtered callers."""
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+
+work = Path(sys.argv[1]).resolve()
+root = Path(__file__).resolve().parents[1]
+out = work / 'discovery'
+subprocess.run(['dotnet', 'build', root / 'tests/discovery-fsharp', '-c', 'Release', '-o', out, '-v:q'], check=True)
+
+def run(assembly, *args, expected=0, directory=out):
+    # Use a generous budget for semantic checks even on loaded CI workers.
+    # Separate tests exercise deadlines and stalled solvers.
+    if '--suggest' in args and '--suggest-budget' not in args:
+        args = (*args, '--suggest-budget', '5000')
+    p = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', directory / (assembly + '.dll'),
+                        '--report', 'msbuild', '--widths', '32,64', *args],
+                       env=dict(os.environ, DOTNETPROVE_EDITOR='1'), text=True, capture_output=True, timeout=120)
+    assert p.returncode == expected, (p.stdout, p.stderr)
+    return p.stdout
+
+for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
+    assert 'PROVE003' in run(project, expected=1)
+    assert run(project, '--suggest', '--report', 'json', expected=2) == ''
+    report = run(project, '--suggest')
+    assert 'PROVE_EDITOR ' not in report and 'error PROVE' not in report
+    data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]
+    assert all(i['line'] > 0 and i['file'] for i in data)
+    items = {i['name'].lower(): i['suggestions'] for i in data}
+    notes = {i['name'].lower(): i['advice'] for i in data}
+    assert len(items['write']) == 1 and 'i >= 0 && i < values.Length' in items['write'][0], (project, items['write'], notes['write'])
+    assert 'Result' not in items['write'][0], (project, items['write'], notes['write'])
+    assert items['keep'] == (['[<NoEscape>]'] if fs else ['[NoEscape]'])
+    assert 'escape' not in items
+    assert items['identity'][:2] == (['[<Pure>]', '[<NoAlloc>]'] if fs else ['[Pure]', '[NoAlloc]'])
+    assert items['divide'][0] == ('Contract.Requires(n <> 0)' if fs else 'Contract.Requires(n != 0);')
+    assert not items.get('length')
+    legacy = run(project, '--suggest', '--suggest-null-checks')
+    enabled = {i['name'].lower(): i for i in (json.loads(s.removeprefix('PROVE_SUGGEST '))
+               for s in legacy.splitlines() if s.startswith('PROVE_SUGGEST '))}
+    assert enabled['length']['suggestions'][0] == ('Contract.Requires(not (isNull value))' if fs else 'Contract.Requires(value != null);')
+    assert items['divide'][1].startswith('Contract.Ensures(')
+    guard = items['at' if fs else 'getitem'][0]
+    assert ('isNull items' if fs else 'items != null') in guard and 'index >= 0 && index < items.Length' in guard
+    def suggested(method):
+        return [a['text'] for a in notes.get(method, []) if a['level'] == 'Suggested']
+    assert items['before'][-1] == ('Contract.Ensures(Contract.Result<bool>() = (first < last))' if fs
+                                   else 'Contract.Ensures(Contract.Result<bool>() == (first < last));')
+    assert any('items.Count' in clause for clause in suggested('fromlist'))
+    assert any(('position' if fs else 'offset') + ' < xs.Count' in clause for clause in suggested('forward'))
+    assert not items['forward']
+    if not fs:
+        for name in ('ViaInterface', 'ViaBase'):
+            assert 'Withheld precondition for Dispatch::' + name in report
+            assert not items.get(name.lower())
+        assert 'store' not in items and items['allocate'] == ['[Pure]']
+        assert not items['unsafedivide'] and 'badcaller' not in items
+        assert notes['unsafedivide'][0]['level'] == 'Refuted' and 'BadCaller' in notes['unsafedivide'][0]['text']
+        def hints(method):
+            assert not items[method]
+            return [a['text'] for a in notes[method] if a['level'] == 'Suggested']
+        assert items['checkedsize'] == ['Contract.Requires(start >= 0 && start <= end);',
+                                        'Contract.Ensures(Contract.Result<int>() == end - start);']
+        assert items['window'] == ['Contract.Requires(start >= 0 && count >= 0 && count <= text.Length - start);',
+                                   'Contract.Ensures(Contract.Result<int>() == count);']
+        assert items['size'][-1] == 'Contract.Ensures(Contract.Result<int>() == items.Length);'
+        assert items['ranked'][-2:] == ['Contract.Ensures(Contract.Result<int>() >= -2);',
+                                       'Contract.Ensures(Contract.Result<int>() <= 2);']
+        assert hints('clamp') == ['Contract.Requires(low <= high);',
+                                  'Contract.Ensures(Contract.Result<int>() >= low && Contract.Result<int>() <= high);']
+        assert items['countof'] == ['[Pure]', '[NoAlloc]']
+        assert suggested('countof') == ['Contract.Ensures(Contract.Result<int>() == items.Count);']
+        assert hints('check') == ['Contract.Requires(min <= max);']
+        assert hints('copy') == [f'Contract.Requires(size >= 0 && size <= {a}.Length);' for a in ('src', 'dst')]
+        assert hints('drop') == ['Contract.Requires(offset >= 0 && count >= 0 && count <= items.Count - offset);']
+        assert hints('reserve') == ['Contract.Requires(capacity >= 0);',
+                                    'Contract.Ensures(Contract.Result<int[]>().Length == capacity);']
+        assert suggested('bucket') == ['Contract.Ensures(Contract.Result<int>() >= 0);',
+                                       'Contract.Ensures(Contract.Result<int>() <= 15);']
+        for name in ('guardedindex', 'withoutprefix', 'maybe', 'guardedwrapper'):
+            assert not suggested(name), (name, suggested(name))
+        assert hints('swap') == ['Contract.Requires(values != null);',
+                                 'Contract.Requires(i >= 0 && i < values.Length);',
+                                 'Contract.Requires(j >= 0 && j < values.Length);']
+        assert 'Contract.Requires(high >= 0 && high < values.Length);' in hints('partition')
+        assert not any(a['level'] == 'Suggested' for a in notes.get('sort', []))
+        assert any(n['level'] == 'Required for proof' for n in notes['sortrange'])
+        assert 'Contract.Requires(other != null);' not in hints('divideandadd')
+        assert any('other != null' in a['text'] for a in enabled['divideandadd']['advice'])
+        for suffix in ('required', 'optional', 'allowed'):
+            nullable = suffix != 'required'
+            guard = items['at' + suffix][0]
+            assert ('items != null' in guard) == nullable and 'index < items.Length' in guard, guard
+            assert enabled['at' + suffix]['suggestions'][0] == guard
+            advice = hints('read' + suffix)
+            assert 'Contract.Requires(index >= 0 && index < items.Length);' in advice
+            assert ('Contract.Requires(items != null);' in advice) == nullable
+            assert advice == [a['text'] for a in enabled['read' + suffix]['advice'] if a['level'] == 'Suggested']
+        run(project, '--suggest-null-checks', expected=2)
+        assert 'Contract.Requires(divisor != 0);' in hints('divideandadd')
+        assert any('(long)x + (long)y' in text for text in hints('add'))
+        short = run(project, '--suggest', '--suggest-budget', '10', '--only', 'Partition')
+        assert 'Incomplete' in short and 'Suggested  Contract.Requires(' in short and '  Proved  ' not in short
+        run(project, '--suggest-budget', '50', expected=2)
+        run(project, '--suggest', '--suggest-budget', '0', expected=2)
+        assert 'unverified caller Examples::BadCaller' in run(project, '--only', 'UnsafeDivide', '--suggest')
+        assert 'Checked 1 direct caller' in run(project, '--only', 'Divide', '--suggest')
+        run(project, '--only', 'Missing', '--suggest', expected=1)
+        run(project, '--suggest', '--replay', expected=2)
+# Compile the real contract block and make sure a wrapper inherits a
+# copy-only guard expressed using its own reordered parameter names.
+full = work / 'discovery-contracts'
+subprocess.run(['dotnet', 'build', root / 'tests/discovery', '-c', 'Release', '-o', full,
+                '-p:DefineConstants=CONTRACTS_FULL', '-v:q'], check=True)
+mapped = run('Discovery', '--only', 'Mapped', '--suggest', directory=full)
+row = next(json.loads(s[14:]) for s in mapped.splitlines() if s.startswith('PROVE_SUGGEST '))
+assert not row['suggestions']
+assert any(a['level'] == 'Suggested' and a['text'] == 'Contract.Requires(lower >= 3 && upper >= lower);'
+           for a in row['advice']), row
+print('ok   contract discovery, effects, arena escapes and direct caller checks')

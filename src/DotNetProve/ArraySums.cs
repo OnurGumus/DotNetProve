@@ -26,24 +26,24 @@ sealed partial class Proof
             throw new Unsupported("Sum on a source other than a numeric array");
         Val length = ReadArrayLength(st, source, f, pc);
         if (st.Path.K == false) return dies = true;
-        if (by && selector.IsNullLiteral)
+        if (selector is { IsNullLiteral: true })
         {
             Oblige(st, Cond.False, "calls System.Linq.Enumerable::Sum with a null selector", f.Method, pc);
             return dies = true;
         }
-        DelegateV d = selector?.Del;
+        DelegateV? d = selector?.Del;
         if (by && (d is null || !d.Fn.Key.EndsWith($"({input}){result}", StringComparison.Ordinal) || !SimpleSelector(d.Fn)))
             throw new Unsupported("Sum requires a read-only numeric selector");
         Slot elem = SlotOf(input);
         Val zero = ZeroScalar(SlotOf(result));
         st.Stack.Add(Sum(st, f, pc, length, zero, (i, path) =>
         {
-            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
+            Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span!.ElemBytes, 64));
             Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
-            if (!by) return value;
+            if (d is null) return value;
             Val projected = zero;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, value), [], path, st.Mem))
-                projected = _s.Ite(ret.Path, ret.Value, projected);
+                projected = _s.Ite(ret.Path, ret.RequireValue(), projected);
             return projected;
         }));
         return true;
@@ -51,7 +51,7 @@ sealed partial class Proof
 
     // Only element-wise expressions. In particular even a captured variable
     // cannot be assigned, and an assumption cannot discard a failing line.
-    bool SimpleSelector(MethodRef fn, Slot accumulator = null, bool transition = false)
+    bool SimpleSelector(MethodRef fn, Slot? accumulator = null, bool transition = false)
     {
         var m = fn.M;
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;

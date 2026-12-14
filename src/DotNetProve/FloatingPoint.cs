@@ -28,7 +28,7 @@ sealed partial class Proof
     string FP(Val v)
     {
         _s.MixedTheory = true;
-        return _floatingTerms.TryGetValue(v.Smt, out string fp) ? fp : $"((_ to_fp {FormatOf(v.Width)}) {v.Smt})";
+        return _floatingTerms.TryGetValue(v.Smt, out string? fp) ? fp : $"((_ to_fp {FormatOf(v.Width)}) {v.Smt})";
     }
 
     // A choice belongs to one operation in one invocation of its lambda.
@@ -147,7 +147,7 @@ sealed partial class Proof
            && MethodName(callee.Key) is "IsNaN" or "IsInfinity" or "IsPositiveInfinity" or "IsNegativeInfinity"
                or "IsFinite" or "IsNormal" or "IsSubnormal" or "IsZero" or "IsNegative" or "IsPositive";
 
-    Val FloatCall(Callee callee, string name, string type, Val a, Val b, State st, Frame f, int pc)
+    Val FloatCall(Callee callee, string name, string type, Val? a, Val? b, State st, Frame f, int pc)
     {
         var unsupported = new Unsupported("a call to " + callee.Key);
         if (type == "System.Half")

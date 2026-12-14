@@ -10,7 +10,7 @@ static class Projects
 
     // Match a literal Include against the paths actually removed from this
     // snapshot. MSBuild expressions and unrelated files named Prove.* stay.
-    static bool Removed(string project, string include, HashSet<string> removed)
+    static bool Removed(string project, string? include, HashSet<string> removed)
     {
         if (string.IsNullOrEmpty(include) || include.Contains('$') || include.StartsWith('/')) return false;
         var parts = project.Split('/').SkipLast(1).ToList();
@@ -26,13 +26,13 @@ static class Projects
         return removed.Contains(string.Join('/', parts));
     }
 
-    public static string Clean(string path, string text, string original, HashSet<string> removed)
+    public static string Clean(string path, string text, string? original, HashSet<string> removed)
     {
         if (!text.Contains("DefineConstants") && removed.Count == 0) return text;
         var doc = XDocument.Parse(text, LoadOptions.SetLineInfo | LoadOptions.PreserveWhitespace);
         var baseline = original == null ? new XDocument() : XDocument.Parse(original);
         var deletes = new HashSet<XElement>();
-        var changes = new List<(int Start, int End, string Value)>();
+        var changes = new List<(int Start, int End, string? Value)>();
         var starts = new List<int> { 0 };
         for (int i = 0; i < text.Length; i++) if (text[i] == '\n') starts.Add(i + 1);
         int Start(IXmlLineInfo item) => starts[item.LineNumber - 1] + item.LinePosition - 2;
@@ -58,12 +58,12 @@ static class Projects
         var protectedDefinitions = existing.Where(e => Full.IsMatch(e.Value)).ToList();
         foreach (var item in doc.Descendants())
         {
-            if (item.Name.LocalName == "Compile" && Removed(path, (string)item.Attribute("Include"), removed))
+            if (item.Name.LocalName == "Compile" && Removed(path, (string?)item.Attribute("Include"), removed))
                 deletes.Add(item);
             if (!Constants(item) || !Full.IsMatch(item.Value)) continue;
             var originalDefinition = protectedDefinitions.Find(e => e.Value == item.Value
-                && (string)e.Attribute("Condition") == (string)item.Attribute("Condition")
-                && (string)e.Parent?.Attribute("Condition") == (string)item.Parent?.Attribute("Condition"));
+                && (string?)e.Attribute("Condition") == (string?)item.Attribute("Condition")
+                && (string?)e.Parent?.Attribute("Condition") == (string?)item.Parent?.Attribute("Condition"));
             if (originalDefinition != null)
             {
                 protectedDefinitions.Remove(originalDefinition);
@@ -71,7 +71,7 @@ static class Projects
             }
             if (item.Nodes().Any(n => n is not XText || n is XCData))
                 throw new InvalidDataException("complex DefineConstants value");
-            int from = Start((IXmlLineInfo)item.FirstNode) + 1;
+            int from = Start(item.FirstNode ?? throw new InvalidDataException("empty DefineConstants value")) + 1;
             int to = text.IndexOf('<', from);
             string constants = text[from..to];
             // Detection uses decoded XML. Never splice raw offsets into
@@ -103,7 +103,7 @@ static class Projects
                 deletes.Add(group);
             }
         }
-        changes.AddRange(deletes.Select(e => (Start(e), End(e), (string)null)));
+        changes.AddRange(deletes.Select(e => (Start(e), End(e), (string?)null)));
         foreach (var (start, end, value) in changes.OrderByDescending(e => e.Start))
             text = value == null ? Sources.Remove(text, start, end) : text[..start] + value + text[end..];
         if (changes.Count != 0) XDocument.Parse(text);

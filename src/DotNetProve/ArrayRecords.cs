@@ -17,7 +17,7 @@ sealed partial class Proof
     {
         CheckElementName(type);
         string elem = Primitive(type);
-        if (world.Enums.TryGetValue(type, out string underlying))
+        if (world.Enums.TryGetValue(type, out string? underlying))
             return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = type };
         if (!world.Types.TryGetValue(type, out var definition) || definition is not var (m, h) || elem != type
             || Enum.TryParse<PrimitiveTypeCode>(elem, out _) || elem is "Decimal" or "Half")
@@ -35,7 +35,7 @@ sealed partial class Proof
             { Type = "array", Elem = type };
     }
 
-    Layout ArrayLayout(string elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
+    Layout? ArrayLayout(string? elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
 
     // Logical rows have no padding and may include a presence byte.
     // A class array stores only pointers. For structs, use the packed
@@ -45,7 +45,7 @@ sealed partial class Proof
     {
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return nativeWidth / 8;
-        var (m, h) = world.Types[array.Elem].Value;
+        var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;
         if ((td.Attributes & System.Reflection.TypeAttributes.LayoutMask) != System.Reflection.TypeAttributes.SequentialLayout
@@ -55,10 +55,10 @@ sealed partial class Proof
         return layout.Size;
     }
 
-    Val ReadArrayItem(ImmutableDictionary<int, string> memory, RefV at, Slot slot)
+    Val ReadArrayItem(ImmutableDictionary<int, string> memory, RefV at, Slot? slot)
     {
         if (ArrayLayout(_regions[at.Mem].ArrayOf) is not { IsValueType: false } layout)
-            return LoadScalar(memory, at, slot);
+            return LoadScalar(memory, at, slot ?? throw new Unsupported("missing element type"));
         Val data = LoadMem(memory, at, layout.Size);
         var marker = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)layout.Size, 64)));
         return new Val("row", 0, null, Null: _s.Not(_s.NonZero(LoadMem(memory, marker, 1))))

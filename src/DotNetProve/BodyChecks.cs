@@ -13,7 +13,7 @@ sealed partial class Proof
     // Keep its original location and path until the entry conditions are known.
     // Keep checks in the ordinary list so quantified predicates can narrow
     // them to the indices actually reached by a short-circuit scan.
-    List<int> _preconditionChecks;
+    List<int>? _preconditionChecks;
     Cond _admittedInputs = Cond.False;
 
     // An initial Assume can itself call a helper. Stop at a statement

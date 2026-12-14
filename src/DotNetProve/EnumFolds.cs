@@ -1,8 +1,8 @@
 sealed partial class Proof
 {
-    bool EnumState(Slot slot) => slot is { Kind: 's', Type: { } type } && world.Enums.ContainsKey(type);
+    bool EnumState(Slot? slot) => slot is { Kind: 's', Type: { } type } && world.Enums.ContainsKey(type);
 
-    IEnumerable<Val> StateValues(Slot slot) => world.EnumNames[slot.Type].Keys
+    IEnumerable<Val> StateValues(Slot slot) => world.EnumNames[slot.RequireType()].Keys
         .Select(k => ReadScalar(Smt.Const(k, slot.Bits), slot));
 
     // A CLR enum may carry any value of its underlying integer type.
@@ -66,7 +66,7 @@ sealed partial class Proof
         Val value = acc;
         foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, item), [], st.Path, st.Mem, checks: f.ChecksAt(pc)))
         {
-            value = _s.Ite(ret.Path, StoreTo(ret.Value, slot), value);
+            value = _s.Ite(ret.Path, StoreTo(ret.RequireValue(), slot), value);
             returned = _s.Or(returned, ret.Path);
         }
         st.Path = returned;

@@ -26,7 +26,7 @@ sealed class ProofServer(string root)
         var tools = new ProofServer(Path.GetFullPath(directory));
         var options = new McpServerOptions
         {
-            ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version.ToString() },
+            ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
             ServerInstructions = "Build trusted projects only. Check each status, not just expectationsMet. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project)]
@@ -41,8 +41,8 @@ sealed class ProofServer(string root)
     public Task<CallToolResult> Temporary(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
-        [Description("csharp or fsharp. Defaults to the target project's language.")] string language = null,
-        [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string framework = null,
+        [Description("csharp or fsharp. Defaults to the target project's language.")] string? language = null,
+        [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         CancellationToken cancellationToken = default)
         => Check(project, null, spec ?? "", language, framework, cancellationToken);
 
@@ -50,8 +50,8 @@ sealed class ProofServer(string root)
     [Description("Build a trusted project in Release and verify its existing specs and contracts, optionally selecting a method and its dependencies. Reads files on disk.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
-        [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string method = null,
-        [Description("Select a target framework for a multi-targeted project.")] string framework = null,
+        [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
+        [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         CancellationToken cancellationToken = default)
         => Check(project, method, null, null, framework, cancellationToken);
 
@@ -77,12 +77,12 @@ sealed class ProofServer(string root)
     {
         // Reference the target's resolved assemblies. A ProjectReference would
         // restore its packages again, outside the target's NuGet settings.
-        var references = Directory.EnumerateFiles(Path.GetDirectoryName(dll), "*.dll")
+        var references = Directory.EnumerateFiles(Path.GetDirectoryName(dll)!, "*.dll")
             .Where(path => (ext != ".fs" || Path.GetFileName(path) != "FSharp.Core.dll") && Cli.HasIL(path))
             .Select(path => new XElement("Reference", new XAttribute("Include",
                 Regex.Replace(path, @"[%$@();'*?]", m => $"%{(int)m.Value[0]:X2}"))));
         string markers = "Prove" + ext, source = "Checks" + ext;
-        using (var input = typeof(ProofServer).Assembly.GetManifestResourceStream(markers))
+        using (var input = typeof(ProofServer).Assembly.GetManifestResourceStream(markers)!)
         using (var output = File.Create(Path.Combine(dir, markers)))
             input.CopyTo(output);
         File.WriteAllText(Path.Combine(dir, source), spec);
@@ -101,7 +101,7 @@ sealed class ProofServer(string root)
         return file;
     }
 
-    static async Task<(string Dll, string Framework)> Build(string file, string framework, string work,
+    static async Task<(string Dll, string Framework)> Build(string file, string? framework, string work,
         string workingDirectory, CancellationToken token)
     {
         string targetFile = Path.Combine(work, Path.GetFileName(file) + ".json");
@@ -122,13 +122,13 @@ sealed class ProofServer(string root)
         if (built.ExitCode != 0)
             throw new IOException("Build failed.\n" + built.Output + built.Errors);
         var properties = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(targetFile)).GetProperty("Properties");
-        string dll = properties.GetProperty("TargetPath").GetString();
+        string? dll = properties.GetProperty("TargetPath").GetString();
         if (!File.Exists(dll))
             throw new IOException("Build produced no TargetPath. For a multi-targeted project specify framework.");
-        return (dll, properties.GetProperty("TargetFramework").GetString());
+        return (dll, properties.GetProperty("TargetFramework").GetString()!);
     }
 
-    async Task<CallToolResult> Check(string project, string method, string spec, string language, string framework, CancellationToken token)
+    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -148,7 +148,7 @@ sealed class ProofServer(string root)
             try
             {
                 string work = dir.FullName;
-                string cwd = Path.GetDirectoryName(target);
+                string cwd = Path.GetDirectoryName(target)!;
                 var (dll, tfm) = await Build(target, framework, work, cwd, deadline.Token);
                 if (spec != null)
                 {
@@ -156,7 +156,7 @@ sealed class ProofServer(string root)
                     (dll, _) = await Build(file, null, work, cwd, deadline.Token);
                 }
 
-                var prove = new ProcessStartInfo(Environment.ProcessPath) { WorkingDirectory = work };
+                var prove = new ProcessStartInfo(Environment.ProcessPath!) { WorkingDirectory = work };
                 if (Path.GetFileNameWithoutExtension(prove.FileName).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
                     prove.ArgumentList.Add(typeof(ProofServer).Assembly.Location);
                 foreach (string arg in new[] { dll, "--report", "json", "--timeout", "15" })
@@ -205,7 +205,7 @@ sealed class ProofServer(string root)
     {
         token.ThrowIfCancellationRequested();
         start.RedirectStandardInput = start.RedirectStandardOutput = start.RedirectStandardError = true;
-        using var process = Process.Start(start);
+        using var process = Process.Start(start)!;
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync(token);
         var errors = process.StandardError.ReadToEndAsync(token);

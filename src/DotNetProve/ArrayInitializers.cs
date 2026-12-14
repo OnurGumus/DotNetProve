@@ -47,7 +47,7 @@ sealed partial class Proof
             or "System.Char" or "System.Int16" or "System.UInt16" or "System.Int32" or "System.UInt32"
             or "System.Int64" or "System.UInt64" or "System.Single" or "System.Double"))
             throw new Unsupported("an array initializer for " + type);
-        var span = array.Span;
+        var span = array.Span ?? throw new Unsupported("missing array storage");
         if (span.Length.K is not ulong count || count > int.MaxValue)
             throw new Unsupported("a variable length array initializer");
         var fd = m.R.GetFieldDefinition(field);

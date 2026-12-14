@@ -10,9 +10,9 @@ sealed partial class Proof
     readonly List<(int From, Cond Path, string Name, Slot Slot, string Label)> _loopValues = new();
     readonly List<(int From, Cond Path, int Cut)> _loopMemory = new();
 
-    sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string Call, int Target)
+    sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string? Call, int Target)
     {
-        public int[] SwitchTargets { get; init; }
+        public int[]? SwitchTargets { get; init; }
         public int Argument => IlDecoder.ArgumentLoad((int)Code, Operand);
         public int Local => IlDecoder.LocalIndex((int)Code, Operand);
         public bool LoadsLocal => IlDecoder.LoadsLocal((int)Code);
@@ -37,7 +37,7 @@ sealed partial class Proof
         public readonly Dictionary<int, int> Skip = new();
     }
 
-    List<Instruction> Instructions(Frame f, bool annotated, bool forwardSwitches = false, bool scanOnly = false)
+    List<Instruction>? Instructions(Frame f, bool annotated, bool forwardSwitches = false, bool scanOnly = false)
     {
         var m = f.Method.M;
         var il = f.Il;
@@ -80,7 +80,7 @@ sealed partial class Proof
             int target = code.IsBranch()
                 ? IlDecoder.BranchTarget(il.Offset, code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand, il.Length)
                 : -1;
-            string call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
+            string? call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));
         }
@@ -90,7 +90,7 @@ sealed partial class Proof
     Dictionary<int, Loop> ReadLoops(Frame f)
     {
         var m = f.Method.M;
-        var ins = Instructions(f, annotated: true);
+        var ins = Instructions(f, annotated: true) ?? throw new Unsupported("unrecognized control flow");
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();
@@ -104,7 +104,7 @@ sealed partial class Proof
                 continue; // another invariant in the same header
             var back = ins.FirstOrDefault(x => x.Pc > mark.Pc && x.Target >= 0 && x.Target <= mark.Pc);
             int before = ins.FindIndex(x => x.End == back?.Target);
-            if (before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
+            if (back == null || before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
                 throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
             var jump = ins[before];
             int test = jump.Target, rangeGuard = -1;
@@ -198,7 +198,7 @@ sealed partial class Proof
                 // so forgetting writable memory doesn't cover the change.
                 if (x.Code == ILOpCode.Initobj
                     && TrySlotOf(Subst(m.TypeName(MetadataTokens.EntityHandle(x.Operand)), f.TypeArgs)) is { Kind: 'S' }
-                    || x.Code == ILOpCode.Call && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
+                    || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
                 if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
@@ -309,7 +309,7 @@ sealed partial class Proof
             or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
             or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
             or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
-            || x.Code == ILOpCode.Call && (x.Call.StartsWith(ContractType + "ForAll(") || x.Call.StartsWith(ContractType + "Exists("))
+            || x.Code == ILOpCode.Call && (x.Call!.StartsWith(ContractType + "ForAll(") || x.Call!.StartsWith(ContractType + "Exists("))
             || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
                 || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
     }
@@ -354,7 +354,7 @@ sealed partial class Proof
         Header(arbitrary, true, null);
         if (writes is not null) _frames.Pop();
 
-        void Header(State head, bool assume, Val previous)
+        void Header(State head, bool assume, Val? previous)
         {
             if (head.Stack.Count != 0) throw new Unsupported("a nonempty loop header stack");
             // Fresh Boolean slots have one bit. Check this implicit invariant
@@ -388,9 +388,9 @@ sealed partial class Proof
             Annotations(head, assume, previous);
         }
 
-        void Annotations(State head, bool assume, Val previous)
+        void Annotations(State head, bool assume, Val? previous)
         {
-            string check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
+            string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
             Walk(head, loop.Measure.Pc, check, end =>
             {
                 if (end.Stack.Count != 1 || end.Stack[0].Width != 64)
@@ -430,7 +430,7 @@ sealed partial class Proof
 
         // Each segment is acyclic. Use the ordinary IL interpreter, including
         // its bounds checks, call contracts, path splitting and returns.
-        void Walk(State seed, int stop, string check, Action<State> finish)
+        void Walk(State seed, int stop, string? check, Action<State> finish)
         {
             int start = seed.Pc;
             var pending = new SortedDictionary<int, List<State>>();
@@ -469,7 +469,7 @@ sealed partial class Proof
                     {
                         // The frame is a snapshot, never enlarged by a later
                         // value of the index or another modified variable.
-                        if (entering) DeclareSegment(writes, st, f, pc);
+                        if (entering) DeclareSegment(writes!, st, f, pc);
                         else st.Stack.Clear();
                         st.Pc = next;
                         Add(st);

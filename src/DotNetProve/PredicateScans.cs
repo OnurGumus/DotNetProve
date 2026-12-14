@@ -8,14 +8,14 @@ sealed partial class Proof
     // exactly as in the surrounding method. Unrecognized loops keep their
     // normal bounded execution.
     sealed record Scan(int Start, int Success, int Failure, int Index, int Found = -1,
-        Instruction Array = null, int Exit = -1)
+        Instruction? Array = null, int Exit = -1)
     {
         public int[] Temps { get; init; } = [];
     }
 
-    Dictionary<int, Scan> PredicateScans(Frame f, List<Instruction> code)
+    Dictionary<int, Scan>? PredicateScans(Frame f, List<Instruction> code)
     {
-        Dictionary<int, Scan> scans = null;
+        Dictionary<int, Scan>? scans = null;
         foreach (var back in code.Where(x => (x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s) && x.Target < x.Pc))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
@@ -24,7 +24,7 @@ sealed partial class Proof
             bool bottom = back.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s;
             if (bottom && loop.Count >= 16)
                 loop = [.. loop.TakeLast(10), back, .. loop.SkipLast(10)];
-            Scan scan = bottom ? ExistsScan() : ForAllScan() ?? ExistsScan();
+            Scan? scan = bottom ? ExistsScan() : ForAllScan() ?? ExistsScan();
             if (scan is null) continue;
             // No side effects or loop-carried state in the predicate. All
             // paths must move forward to one of the two known continuations.
@@ -37,7 +37,7 @@ sealed partial class Proof
                 if (x.StoresLocal)
                 {
                     int t = x.Local;
-                    if (t == scan.Found || scan.Found >= 0 && (t == scan.Index || t == scan.Array.Local)
+                    if (t == scan.Found || scan.Found >= 0 && (t == scan.Index || t == scan.Array!.Local)
                         || !ArrayTemporary(f, code, body, j))
                         allowed = false;
                     temps.Add(t);
@@ -56,7 +56,7 @@ sealed partial class Proof
 
             // Array.forall helper: if i >= len return true; if predicate
             // fails return false; otherwise tail-call with only i changed.
-            Scan ForAllScan()
+            Scan? ForAllScan()
             {
                 int n = f.ArgSlots.Length, update = loop.Count - 2 * n - 2;
                 if (back.Target != 0 || n < 3 || update <= 5
@@ -78,7 +78,7 @@ sealed partial class Proof
 
             // Array.exists: while !found && i < a.Length do
             //     found <- predicate a[i]; i <- i + 1
-            Scan ExistsScan()
+            Scan? ExistsScan()
             {
                 if (loop.Count < 17 || !loop[0].LoadsLocal || !loop[3].LoadsLocal) return null;
                 int found = loop[0].Local, index = loop[3].Local;
@@ -108,7 +108,7 @@ sealed partial class Proof
         if (exists)
         {
             if (st.Locals[scan.Found].K != 0 || st.Locals[scan.Index].K != 0) return false;
-            var a = scan.Array.Argument >= 0 ? st.Args[scan.Array.Argument] : st.Locals[scan.Array.Local];
+            var a = scan.Array!.Argument >= 0 ? st.Args[scan.Array.Argument] : st.Locals[scan.Array!.Local];
             if (WholeArray(a) is null) return false;
             NumericGuard(st, _s.Not(Smt.NullOf(a)), "reads the length of null", f, scan.Array.Pc);
             lo = st.Locals[scan.Index];
@@ -120,7 +120,7 @@ sealed partial class Proof
             lo = st.Args[^1];
             hi = st.Args[^2];
         }
-        List<ArrayUse> reads = st.FreshArrays.Count >= 2 ? [] : null;
+        List<ArrayUse>? reads = st.FreshArrays.Count >= 2 ? [] : null;
         var result = Quantify(lo, hi, st, f, exists, true, (i, range) =>
         {
             var body = st.Fork(scan.Start, range);

@@ -5,7 +5,7 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    public HashSet<MethodRef> RecursivePeers { get; init; }
+    public HashSet<MethodRef>? RecursivePeers { get; init; }
     readonly HashSet<MethodRef> _explicitMeasures = new();
     readonly HashSet<(MethodRef, int)> _tailJumps = new();
 
@@ -41,7 +41,7 @@ sealed partial class Proof
         int i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 'l');
         if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
             || args[i].List is not { Keep: null } list) return;
-        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass, f.Method);
+        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass ?? throw new Unsupported("missing induction context"), f.Method);
     }
 
     // Optimized F# updates its parameters and branches to the start.
@@ -77,9 +77,9 @@ sealed partial class Proof
     // No caller assumption participates, and a failed conjecture never
     // becomes a proof failure or a fact in the caller.
     readonly Dictionary<(MethodRef, string), bool> _lengthProofs = new();
-    Val _inductionLength;
+    Val? _inductionLength;
 
-    bool TryLengthProof(Callee c, Val[] args, string[] types, State st, Frame f, int pc, out Val result)
+    bool TryLengthProof(Callee c, Val[] args, string[] types, State st, Frame f, int pc, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? result)
     {
         result = null;
         if (args.Length != 1 || args[0]?.List is not { Keep: null } list || c.HasThis
@@ -96,7 +96,7 @@ sealed partial class Proof
         {
             if (!_lengthProofs.TryGetValue((fn, type), out bool proved))
             {
-                var proof = new Proof(world, nativeWidth) { _self = fn, _code = fn.M, _solver = _solver };
+                var proof = new Proof(world, nativeWidth) { _execution = (fn, _solver) };
                 try { proved = proof.ProveLength(fn, type, types); }
                 catch (Unsupported) { proved = false; }
                 _lengthProofs[(fn, type)] = proved;
@@ -139,7 +139,7 @@ sealed partial class Proof
         if (!recursive) return false;
         _s.JoinCollections = JoinCollections;
         var xs = SymbolicList(SlotOf(type), "induction", input: false, required: true);
-        _inductionLength = xs.List.Length;
+        _inductionLength = xs.List!.Length;
         var returns = Run(fn, [xs], types, Cond.True, ImmutableDictionary<int, string>.Empty);
         Cond fails = Cond.False;
         foreach (var o in _obligations)
@@ -148,7 +148,7 @@ sealed partial class Proof
         foreach (var r in returns)
         {
             covered = _s.Or(covered, r.Path);
-            fails = _s.Or(fails, _s.And(r.Path, _s.Not(_s.Compare("=", r.Value, _inductionLength))));
+            fails = _s.Or(fails, _s.And(r.Path, _s.Not(_s.Compare("=", r.RequireValue(), _inductionLength))));
         }
         return Answer(_s.Or(fails, _s.Not(covered))) == "unsat";
     }

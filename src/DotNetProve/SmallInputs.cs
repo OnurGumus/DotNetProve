@@ -51,7 +51,7 @@ sealed partial class Proof
         if (trials.Count == 0) return;
         try
         {
-            var candidates = Solve(script.ToString(), Enumerable.Range(0, trials.Count).ToList(), null, out string error);
+            var candidates = Solve(script.ToString(), Enumerable.Range(0, trials.Count).ToList(), null, out string? error);
             if (error != null) return;
             foreach (var (trial, candidate) in candidates)
             {

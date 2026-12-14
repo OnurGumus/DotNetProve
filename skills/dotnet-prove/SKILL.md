@@ -5,7 +5,7 @@ description: >-
   Use for questions about every allowed input, integer overflow, business
   invariants, state transitions, contract inference, determinism,
   equivalence after optimization, purity,
-  allocation guarantees, or diagnosing a failing or skipped dotnet prove check.
+  allocation guarantees, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
 # Verify a .NET property
@@ -76,6 +76,14 @@ dotnet prove bin/Release/net10.0/Specs.dll
   for the checkout. The online [CLI](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md)
   and [spec guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md)
   describe the main branch.
+
+## Discover contracts
+
+For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](../../docs/specs.md#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
+
+Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
+
+Read the [evidence labels](../../docs/specs.md#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
 
 ## Interpret and iterate
 

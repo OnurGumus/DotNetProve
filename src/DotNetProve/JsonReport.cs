@@ -2,11 +2,11 @@
 // In particular, a successful [ProveFails] check is never itself a proof.
 static class JsonReport
 {
-    static object Source(MethodRef method, int pc) =>
+    static object? Source(MethodRef? method, int pc) =>
         method?.M.SourceAt(method.H, Math.Max(pc, 0)) is { } s
             ? new { file = s.File, line = s.Line, column = s.Column } : null;
 
-    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion suggested) => new
+    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         status = d.Result switch

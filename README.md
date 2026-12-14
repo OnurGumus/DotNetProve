@@ -94,6 +94,7 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Can a transfer charge a frozen account? | [F# bank transfers](docs/examples.md#f-bank) |
 | Can a sort lose a duplicate and still look sorted? | [C# quicksort](docs/examples.md#c-quicksort) |
 | Can this method change existing state? | [Checking purity in C# and F#](docs/specs.md#checking-purity) |
+| Which contracts could I add to existing code? | [Discover contracts](docs/specs.md#discovering-contracts) |
 | What inputs make a division safe, and what does it return? | [Inferred preconditions and postconditions](docs/specs.md#inferring-contracts) |
 | Can a change in a static field alter the result for the same arguments? | [`Deterministic` in C# and F#](docs/specs.md#checking-determinism) |
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |

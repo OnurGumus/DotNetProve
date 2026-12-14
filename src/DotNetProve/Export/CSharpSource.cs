@@ -148,7 +148,7 @@ static class CSharpSource
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";
                     if (shadowed.Contains(full.Split('.')[0])) reason = "the proof name is also declared in this file";
-                    Add((SyntaxNode)statement ?? call, name.StartsWith("Contract.", StringComparison.Ordinal)
+                    Add((SyntaxNode?)statement ?? call, name.StartsWith("Contract.", StringComparison.Ordinal)
                         ? "contract" : "proof", reason);
                     break;
             }

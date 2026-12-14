@@ -10,20 +10,41 @@ sealed class Solver(string path) : IDisposable
 {
     readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
     bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
-    Process process;
+    Process? process;
+    // Only speculative discovery sets a deadline. One method can issue
+    // hundreds of queries, even if each respects the normal Z3 timeout.
+    public CancellationToken Budget { get; set; }
 
     // Exact input only, including the timeout, tactics, hints and model terms.
     // Never cache counterexamples, undecided answers or partial results.
     readonly HashSet<string> proved = new();
-    public string CacheKey(string script) => !keep && interactive
+    public string? CacheKey(string script) => !keep && interactive
         ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script))) : null;
-    public bool Proved(string key) => key != null && proved.Contains(key);
-    public void Remember(string key)
+    public bool Proved(string? key) => key != null && proved.Contains(key);
+    public void Remember(string? key)
     {
         if (key != null && interactive && proved.Count < 4096) proved.Add(key);
     }
 
     public (string Output, string Errors, bool Clean) Run(string script)
+    {
+        Budget.ThrowIfCancellationRequested();
+        try { return RunCore(script); }
+        catch (OperationCanceledException) when (Budget.IsCancellationRequested)
+        {
+            // A partial response must never reach the next method.
+            if (process != null)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit();
+                process.Dispose();
+                process = null;
+            }
+            throw;
+        }
+    }
+
+    (string Output, string Errors, bool Clean) RunCore(string script)
     {
         if (!keep && interactive)
         {
@@ -42,16 +63,16 @@ sealed class Solver(string path) : IDisposable
                     // responses before sending a potentially large script.
                     process.StandardInput.WriteLine("(echo \"ready\")");
                     process.StandardInput.Flush();
-                    if (process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult() != "ready")
+                    if (process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5), Budget).GetAwaiter().GetResult() != "ready")
                         throw new IOException("Z3 did not acknowledge interactive mode.");
                     if (!StderrEmpty()) throw new IOException("Could not verify a clean Z3 startup.");
                 }
-                Task<string> exchange = Exchange(script);
+                Task<string> exchange = Exchange(process, script);
                 // No other reader may consume stderr. Look for pending bytes
                 // after the stdout end marker, and during long writes/reads so a
                 // full diagnostic pipe cannot block the worker indefinitely.
                 Task[] tasks = [exchange];
-                while (Task.WaitAny(tasks, 100) < 0)
+                while (Task.WaitAny(tasks, 100, Budget) < 0)
                     if (!StderrEmpty())
                     {
                         process.Kill();
@@ -77,7 +98,7 @@ sealed class Solver(string path) : IDisposable
     // to file mode, where both streams are read through EOF.
     bool StderrEmpty()
     {
-        SafeHandle handle = process.StandardError.BaseStream switch
+        SafeHandle? handle = process!.StandardError.BaseStream switch
         {
             PipeStream pipe => pipe.SafePipeHandle,
             FileStream file => file.SafeFileHandle,
@@ -106,7 +127,9 @@ sealed class Solver(string path) : IDisposable
     [DllImport("kernel32.dll")]
     static extern bool PeekNamedPipe(SafeHandle pipe, nint buffer, uint length, nint read, out uint available, nint left);
 
-    async Task<string> Exchange(string script)
+    // A cancelled writer may still be unwinding when the next process starts.
+    // Pin every read and write to the process that began this exchange.
+    static async Task<string> Exchange(Process process, string script)
     {
         // Drain output during the write. Large models can fill stdout
         // while Z3 is still reading the remaining questions from stdin.
@@ -153,10 +176,16 @@ sealed class Solver(string path) : IDisposable
                 RedirectStandardError = true
             }) ?? throw new IOException($"Could not start solver '{path}'.");
             var errors = p.StandardError.ReadToEndAsync();
-            string output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit();
+            var output = p.StandardOutput.ReadToEndAsync();
+            try { Task.WhenAll(output, errors, p.WaitForExitAsync()).WaitAsync(Budget).GetAwaiter().GetResult(); }
+            catch (OperationCanceledException)
+            {
+                p.Kill(entireProcessTree: true);
+                p.WaitForExit();
+                throw;
+            }
             // get-value after unsat sets Z3's exit code to 1.
-            return (output, errors.Result, p.ExitCode is 0 or 1 && string.IsNullOrWhiteSpace(errors.Result));
+            return (output.Result, errors.Result, p.ExitCode is 0 or 1 && string.IsNullOrWhiteSpace(errors.Result));
         }
         finally
         {

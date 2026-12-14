@@ -8,7 +8,7 @@ namespace ProofExport;
 sealed class Git
 {
     public static readonly UTF8Encoding Utf8 = new(false, true);
-    readonly string root, index, objects;
+    readonly string? root, index, objects;
     public Git(string temp, bool preview)
     {
         root = Directory.GetCurrentDirectory();
@@ -27,7 +27,7 @@ sealed class Git
 
     public string Line(params string[] args) => Run(args).TrimEnd('\r', '\n');
 
-    public string Run(string[] args, string input = null, bool privateIndex = false, string[] author = null)
+    public string Run(string[] args, string? input = null, bool privateIndex = false, string[]? author = null)
     {
         var info = new ProcessStartInfo("git")
         {
@@ -46,7 +46,7 @@ sealed class Git
             info.Environment["GIT_AUTHOR_EMAIL"] = author[1];
             info.Environment["GIT_AUTHOR_DATE"] = author[2];
         }
-        using var git = Process.Start(info);
+        using var git = Process.Start(info) ?? throw new IOException("Could not start git.");
         var error = git.StandardError.ReadToEndAsync();
         using var bytes = new MemoryStream();
         var copy = git.StandardOutput.BaseStream.CopyToAsync(bytes);
@@ -62,7 +62,7 @@ sealed class Git
         return encoding.GetString(bytes.GetBuffer(), 0, (int)bytes.Length);
     }
 
-    public record Change(string Mode, string Old, string New, string Path);
+    public record Change(string Mode, string? Old, string New, string Path);
 
     public IEnumerable<Change> Changes(string fork, string commit)
     {
@@ -74,12 +74,12 @@ sealed class Git
             string path = raw[i++];
             if (fields[4].StartsWith('R')) path = raw[i++];
             if (fields[1] is not ("100644" or "100755")) continue; // leave deletions, links and gitlinks as-is
-            string old = fields[0] is ":100644" or ":100755" ? fields[2] : null;
+            string? old = fields[0] is ":100644" or ":100755" ? fields[2] : null;
             if (old != fields[3]) yield return new(fields[1], old, fields[3], path);
         }
     }
 
-    public string Tree(string commit, Dictionary<Change, string> replacements)
+    public string Tree(string commit, Dictionary<Change, string?> replacements)
     {
         Run(["read-tree", commit], privateIndex: true);
         var entries = new StringBuilder();

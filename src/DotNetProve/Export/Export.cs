@@ -26,7 +26,7 @@ static class Export
                 """);
             return 0;
         }
-        string from = null, branch = null, message = null, project = null;
+        string? from = null, branch = null, message = null, project = null;
         bool dryRun = false, squash = false, verify = true;
         try
         {
@@ -75,8 +75,7 @@ static class Export
                 var blobs = new Dictionary<string, string>();
                 string Read(string oid)
                 {
-                    if (oid == null) return null;
-                    if (!blobs.TryGetValue(oid, out string value)) blobs[oid] = value = git.Run(["cat-file", "blob", oid]);
+                    if (!blobs.TryGetValue(oid, out string? value)) blobs[oid] = value = git.Run(["cat-file", "blob", oid]);
                     return value;
                 }
                 foreach (string line in commits)
@@ -140,7 +139,7 @@ static class Export
     static string CleanTree(Git git, string fork, string commit, Func<string, string> read)
     {
         var changes = git.Changes(fork, commit).ToList();
-        var replacements = new Dictionary<Git.Change, string>();
+        var replacements = new Dictionary<Git.Change, string?>();
         var removed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var change in changes.OrderBy(c => IsProject(c.Path)))
         {
@@ -149,11 +148,11 @@ static class Export
             if (!project && ext is not (".cs" or ".fs")) continue;
             try
             {
-                string before = read(change.Old)?.TrimStart('\uFEFF');
+                string? before = change.Old == null ? null : read(change.Old).TrimStart('\uFEFF');
                 string raw = read(change.New);
                 string text = raw.TrimStart('\uFEFF');
                 if (text.Contains('\0')) throw new InvalidDataException("expected UTF-8 source");
-                string cleaned = project ? Projects.Clean(change.Path, text, before, removed)
+                string? cleaned = project ? Projects.Clean(change.Path, text, before, removed)
                     : Sources.Clean(text, before, ext == ".fs");
                 if (cleaned == text) continue;
                 Console.WriteLine($"    {(cleaned == null ? "omit " : "clean")} {change.Path}");
@@ -171,7 +170,7 @@ static class Export
     static bool IsProject(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".fsproj" or ".csproj" or ".props" or ".targets";
 
-    static void Verify(string directory, string project)
+    static void Verify(string directory, string? project)
     {
         if (project == null)
         {
@@ -194,7 +193,7 @@ static class Export
             info.ArgumentList.Add(path);
             if (command == "test") info.ArgumentList.Add("--no-build");
             Console.WriteLine($"Running dotnet {command} for {project}");
-            using var process = Process.Start(info);
+            using var process = Process.Start(info) ?? throw new IOException("Could not start dotnet.");
             process.WaitForExit();
             if (process.ExitCode != 0) throw new InvalidOperationException($"dotnet {command} failed. No branch created.");
         }

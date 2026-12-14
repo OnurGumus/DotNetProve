@@ -18,12 +18,12 @@ sealed partial class Proof
     // A helper can safely return a reference to its caller's live row. It
     // cannot publish it, or return a reference to a row it opened itself.
     // Keep calls with different argument lifetimes or allocators separate.
-    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ProofCaller parent)
+    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ProofCaller? parent)
     {
         public readonly MethodRef Method = method;
         public readonly Lifetime Ambient = ambient;
         public readonly Lifetime[] Arguments = arguments;
-        public readonly ProofCaller Parent = parent;
+        public readonly ProofCaller? Parent = parent;
         public readonly HashSet<ScopeCall> Callers = new();
         public Lifetime Returns;
     }
@@ -40,7 +40,7 @@ sealed partial class Proof
             if (queued.Add(call)) pending.Enqueue(call);
         }
 
-        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall caller, int pc = 0)
+        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0)
         {
             if (!calls.TryGetValue(method, out var contexts))
                 calls[method] = contexts = new();
@@ -115,7 +115,7 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(method.H);
         Lifetime returns = Lifetime.None;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
-        var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: true);
+        var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: true) ?? throw new Unsupported("unrecognized control flow");
         int pc = 0;
         string Diagnostic(string reason)
         {
@@ -190,6 +190,7 @@ sealed partial class Proof
         Merge(0, [.. Enumerable.Repeat(Lifetime.Outer, locals), .. call.Arguments]);
         while (pending.TryDequeue(out pc))
         {
+            _solver.Budget.ThrowIfCancellationRequested();
             var i = instructions[pc];
             var values = states[pc].ToList();
             var scope = opens.Values.FirstOrDefault(b => pc >= b.Start && pc < b.End);
@@ -334,9 +335,9 @@ sealed partial class Proof
                         default:
                             var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                             if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
-                                throw Stop("open virtual dispatch to " + Short(i.Call));
+                                throw Stop("open virtual dispatch to " + Short(callee.Key));
                             if (!ScopeHelper(callee))
-                                throw Stop("unmodelled call to " + Short(i.Call));
+                                throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                             var args = new Lifetime[count];
                             for (int k = count - 1; k >= 0; k--)
@@ -345,7 +346,7 @@ sealed partial class Proof
                                 if ((args[k] & (Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
                                     throw Stop("passing the active scope to a helper");
                             }
-                            var result = analysis.Invoke(callee.Def, allocation, args, call, pc);
+                            var result = analysis.Invoke(callee.RequireDefinition(), allocation, args, call, pc);
                             if (result == Lifetime.None) continue; // wait for a normal return
                             if (callee.Sig.ReturnType != "Void") values.Add(result);
                             break;

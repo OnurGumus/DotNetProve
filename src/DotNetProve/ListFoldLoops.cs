@@ -7,9 +7,9 @@ sealed partial class Proof
 
     // fsc can inline List.fold. Match the initial tail read as well as the
     // back edge so an unrelated or stale tail cannot determine the length.
-    Dictionary<int, ListFoldLoop> ListFoldLoops(Frame f, List<Instruction> code)
+    Dictionary<int, ListFoldLoop>? ListFoldLoops(Frame f, List<Instruction> code)
     {
-        Dictionary<int, ListFoldLoop> loops = null;
+        Dictionary<int, ListFoldLoop>? loops = null;
         bool Getter(Instruction x, string name)
         {
             if (x.Code != ILOpCode.Call) return false;
