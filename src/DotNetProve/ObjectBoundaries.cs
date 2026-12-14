@@ -11,7 +11,7 @@ sealed partial class Proof
 
     bool RequiredField(Slot slot, Module owner, string type) =>
         slot.Kind is 'o' or 'a' or 'z' && slot.Nullness == 1
-        || slot.Kind == 'o' && slot.Nullness != 2 && owner != null && NeverNullInFSharp(owner, slot.Type) && AllFSharp(type);
+        || slot.Kind == 'o' && slot.Nullness != 2 && owner != null && NeverNullInFSharp(owner, slot.RequireType()) && AllFSharp(type);
 
     public bool ChecksInitialization(MethodRef method)
     {
@@ -42,9 +42,9 @@ sealed partial class Proof
             }
     }
 
-    void CheckInitialized(MethodRef ctor, int region, Return ret, string where, MethodRef callee = null)
+    void CheckInitialized(MethodRef ctor, int region, Return ret, string where, MethodRef? callee = null)
     {
-        var layout = _regions[region].Fields;
+        var layout = _regions[region].RequireLayout();
         foreach (var (name, offset, slot) in layout.Fields)
         {
             if (!RequiredField(slot, ctor.M, layout.Type)) continue;
@@ -136,7 +136,7 @@ sealed partial class Proof
             {
                 inspectedBody = true;
                 var frame = new Frame { Method = method, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };
-                var code = Instructions(frame, annotated: false, scanOnly: true);
+                var code = Instructions(frame, annotated: false, scanOnly: true) ?? throw new Unsupported("unrecognized control flow");
                 foreach (var ins in code)
                 {
                     if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)

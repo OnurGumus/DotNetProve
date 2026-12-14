@@ -44,7 +44,7 @@ sealed partial class Proof
 
     Val LoadScalar(ImmutableDictionary<int, string> memory, RefV at, Slot slot)
     {
-        if (slot.Number == NumberKind.Decimal && _inInvariant == 0 && memory.TryGetValue(at.Mem, out string version))
+        if (slot.Number == NumberKind.Decimal && _inInvariant == 0 && memory.TryGetValue(at.Mem, out string? version))
             while (_storedDecimals.TryGetValue(version, out var store))
             {
                 if (store.Offset.Smt == at.Offset.Smt) return store.Value;
@@ -88,7 +88,7 @@ sealed partial class Proof
         && MethodName(c.Key) is "op_Equality" or "op_Inequality" or "op_LessThan" or "op_LessThanOrEqual"
             or "op_GreaterThan" or "op_GreaterThanOrEqual";
 
-    Val DecimalConstant(string field) => field switch
+    Val? DecimalConstant(string field) => field switch
     {
         "System.Decimal::Zero" => _s.DecimalValue("0"),
         "System.Decimal::One" => _s.DecimalValue($"{Unit}"),
@@ -135,7 +135,7 @@ sealed partial class Proof
         $"(let ((q (div {mag} {divisor})) (r (* 2 (mod {mag} {divisor})))) " +
         $"(ite (or (> r {divisor}) (and (= r {divisor}) (= (mod q 2) 1))) (+ q 1) q))";
 
-    Val RoundDigits(Val a, Val digits, State st, Frame f, int pc)
+    Val RoundDigits(Val a, Val? digits, State st, Frame f, int pc)
     {
         if (digits is { K: null })
             throw new Unsupported("decimal rounding with a variable number of digits");
@@ -180,11 +180,11 @@ sealed partial class Proof
         return _s.DecimalValue($"(* (ite (< {signed} 0) (- 1) 1) {result})");
     }
 
-    Val DecimalCall(Callee callee, string name, Val a, Val b, State st, Frame f, int pc)
+    Val DecimalCall(Callee callee, string name, Val? a, Val? b, State st, Frame f, int pc)
     {
         var unsupported = new Unsupported("a call to " + callee.Key);
         if (name == "op_Implicit")
-            return IntegerDecimal(a, callee.Sig.ParameterTypes[0]);
+            return IntegerDecimal(a ?? throw unsupported, callee.Sig.ParameterTypes[0]);
         if (a?.Number != NumberKind.Decimal)
             throw unsupported;
         if (name == "Round" && (b == null || callee.Sig.ParameterTypes[1] == "Int32"))

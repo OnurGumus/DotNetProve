@@ -186,6 +186,56 @@ The discount stays within the order total for every allowed input. The second sp
 the assumption that the total is nonnegative, so the prover finds a call that violates
 the precondition. Both checks should report `ok` because the second one expects that failure.
 
+## Discovering contracts
+
+Run `dotnet prove Specs.dll --suggest` or **DotNetProve: Discover Contracts** in VS Code. No annotations are required. The CLI leaves the source untouched. In VS Code, click **Review** above the method to copy a suggestion or verify an edit in a private build. Applied changes stay unsaved.
+
+Discovery reads nullability metadata from the assembly. With nullable reference types enabled, `GetItem(int[] items, int index) => items[index]` only needs an index check. For `int[]?`, `[AllowNull] int[]` or an array with unknown nullability, the guard must also protect the read of `Length`.
+
+```csharp
+Contract.Requires(items != null && index >= 0 && index < items.Length);
+```
+
+Discovery skips standalone null checks by default. To include them, run `dotnet prove Specs.dll --suggest --suggest-null-checks` or enable `dotnetProve.suggestNullChecks` in VS Code. Both modes keep null guards that other conditions need. The setting leaves verification and `--infer` unchanged.
+
+Discovery can compare two signed integer inputs of the same width, relate a Boolean result to a comparison, bound an integer result by an input or length, and combine a start and count into a slice condition. For the [Window fixture](../tests/discovery/Examples.cs), which returns `text.Substring(start, count).Length`, it finds
+
+```csharp
+Contract.Requires(start >= 0 && count >= 0 && count <= text.Length - start);
+Contract.Ensures(Contract.Result<int>() == count);
+```
+
+The subtraction keeps the check safe even if adding the two arguments would overflow. An empty window at the end is allowed. The guarantee depends on the input restriction, so review and verify both lines together.
+
+### Reading a discovery result
+
+| Label | Meaning |
+| --- | --- |
+| **Proved** | The implementation meets the guarantee under the stated assumptions and requested widths. |
+| **Safety condition** | The solver checked a candidate input restriction. Review the intended domain and any external callers. A following conditional guarantee depends on the restriction. |
+| **Suggested** | A possible precondition or postcondition needs review. It can miss a branch guard, exclude valid inputs or overstate a result. Copy and review it manually. |
+| **Required for proof** | Review a loop or recursive call for an inductive proof. The message gives guidance without generating an invariant or measure. |
+| **Refuted** | The prover found a counterexample to the named execution or caller. This does not establish that a proposed fix works. |
+| **Incomplete** | The method used its discovery budget. Remaining obligations are unknown. |
+
+For example, the [plain quicksort fixture](../tests/discovery/QuickSort.cs) swaps two array elements. Even if checking the partition loop exceeds the budget, discovery can still suggest these entry checks on `Swap`.
+
+```csharp
+Contract.Requires(values != null);
+Contract.Requires(i >= 0 && i < values.Length);
+Contract.Requires(j >= 0 && j < values.Length);
+```
+
+When full verification is unavailable, discovery tracks direct arguments and simple locals within a block of compiled instructions. It recognizes array and list indexing, some slices and copies, integer division and remainder, checked signed 32-bit arithmetic, and common range checks. It can suggest result properties for counts, masked integers, clamped values and new arrays. A local helper can pass a bound back to its caller, using the caller's parameter names. This fallback follows at most one call into a small straight-line helper. It discards unknown values at control-flow joins.
+
+A condition inferred from a callee's declared contract also stays **Suggested** when discovery has not verified that dependency. Build with `CONTRACTS_FULL` to retain those declarations. Copy-only hints never supply assumptions to another proof. Review branches and callers, then rebuild and verify any accepted edits.
+
+A safety condition changes what callers owe. The solver checks it against the modeled failures and successful returns. For an uncontracted method the prover checks direct callers in the same assembly by inlining the original body. It withholds the solver-checked edit if a caller cannot be proved, a delegate targets the method, or dispatch is open. Callers in other assemblies, reflection and dynamically loaded code are outside this check. Review the intended domain before changing a public API.
+
+A **proved** suggestion describes the implementation under its existing assumptions. A postcondition paired with a guard depends on that guard. Each proposed attribute is checked independently. An allocation can rule out `NoAlloc` while preserving `Pure`. Methods opening an arena object scope are checked for `NoEscape` instead. Solver-checked edits must agree across the requested native widths.
+
+Discovery uses the [inference templates](#inferring-contracts) below and also supports simple instance methods, string parameters and preconditions on void methods. The receiver is excluded from generated expressions. It skips generic methods, generated state machines and unsupported proofs. A missing suggestion says nothing about whether a promise holds. Existing checks can still fail. A failed trial on an unannotated method never becomes a passing proof or a build error.
+
 ## Inferring contracts
 
 Given `static int Divide(int n) => 100 / n;`, run

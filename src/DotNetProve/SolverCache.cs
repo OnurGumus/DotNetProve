@@ -12,9 +12,9 @@ sealed class SolverCache
     readonly HashSet<string> previous = new(), current = new();
     int reused, asked;
 
-    public static SolverCache Open(string solver)
+    public static SolverCache? Open(string solver)
     {
-        string file = Environment.GetEnvironmentVariable("DOTNETPROVE_CACHE_FILE");
+        string? file = Environment.GetEnvironmentVariable("DOTNETPROVE_CACHE_FILE");
         if (string.IsNullOrEmpty(file) || !Path.IsPathFullyQualified(file)
             || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP")))
             return null;

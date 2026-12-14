@@ -24,7 +24,7 @@ sealed class EditorContracts(Module specs)
         if (target.Key.StartsWith(prefix, StringComparison.Ordinal))
         {
             var member = target.Key.AsSpan(prefix.Length);
-            string kind = member.StartsWith("Requires(") ? "Requires" : member.StartsWith("Ensures(") ? "Ensures" : null;
+            string? kind = member.StartsWith("Requires(") ? "Requires" : member.StartsWith("Ensures(") ? "Ensures" : null;
             if (kind == null) return;
             lock (clauses)
             {
@@ -42,7 +42,7 @@ sealed class EditorContracts(Module specs)
         }
     }
 
-    public object Bindings(MethodRef method)
+    public object? Bindings(MethodRef method)
     {
         if (!clauses.TryGetValue(method, out var rows) || !calls.TryGetValue(method, out var sites)) return null;
         var conditions = rows.Select(c => new { kind = c.Kind, pc = c.Pc, at = method.M.SpanAt(method.H, c.Pc) })

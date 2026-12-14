@@ -35,7 +35,7 @@ sealed partial class Proof
             Slot elem = SlotOf(input);
             items = new(length, i =>
             {
-                Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span.ElemBytes, 64));
+                Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span!.ElemBytes, 64));
                 return ReadArrayItem(st.Mem, new(region, offset), elem);
             });
         }
@@ -59,23 +59,23 @@ sealed partial class Proof
             return dies = true;
         }
         string signature = $"({state},{input}){state}";
-        DelegateV d = fs ? OptimizedFolder(fn, state, input) : fn.Del;
+        DelegateV? d = fs ? OptimizedFolder(fn, state, input) : fn.Del;
         if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn, slot))
             throw new Unsupported("fold requires a read-only accumulator function");
         st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
             Val result = acc;
             foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, checks: f.ChecksAt(pc)))
-                result = _s.Ite(ret.Path, FoldState(ret.Value, slot, ret.Mem), result);
+                result = _s.Ite(ret.Path, FoldState(ret.RequireValue(), slot, ret.Mem), result);
             return result;
         }));
         return true;
     }
 
-    DelegateV OptimizedFolder(Val fn, string state, string input)
+    DelegateV? OptimizedFolder(Val fn, string state, string input)
     {
         string signature = $"({state},{input}){state}";
-        DelegateV d = null;
+        DelegateV? d = null;
         if (fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
         {
             // Both F# folds adapt an optimized two-argument closure.

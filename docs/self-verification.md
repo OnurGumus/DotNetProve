@@ -1,7 +1,8 @@
 # Proving parts of DotNetProve
 
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
-build with `SelfProof=true`, which enables contracts and loop annotations. The
+build with `SelfProof=true`, which enables contracts and loop annotations on the
+[production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
 [expected report](../tests/self.expected) covers 38 methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.

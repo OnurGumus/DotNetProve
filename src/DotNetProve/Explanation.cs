@@ -5,22 +5,22 @@ using System.Text.RegularExpressions;
 // A fork shares its history. At a join keep exactly the same selector as
 // Merge's ITEs. Following it backwards in the final model excludes untaken
 // branches, even when both sides wrote the same value.
-sealed class ProofPath(ProofPath previous, PathStep step = null, Cond selector = null, ProofPath alternative = null)
+sealed class ProofPath(ProofPath? previous, PathStep? step = null, Cond? selector = null, ProofPath? alternative = null)
 {
     public static readonly ProofPath Start = new(null);
-    public readonly ProofPath Previous = previous, Alternative = alternative;
-    public readonly Cond Selector = selector;
-    public readonly PathStep Step = step;
+    public readonly ProofPath? Previous = previous, Alternative = alternative;
+    public readonly Cond? Selector = selector;
+    public readonly PathStep? Step = step;
 }
-sealed record PathStep(int Pc, string Kind, Val Value = null, Val Left = null, Val Right = null,
-    int Index = -1, Slot Type = null, Cond Comparison = null);
+sealed record PathStep(int Pc, string Kind, Val? Value = null, Val? Left = null, Val? Right = null,
+    int Index = -1, Slot? Type = null, Cond? Comparison = null);
 sealed record Explanation(string input, List<ExplanationStep> steps);
 sealed record ExplanationStep(string kind, int? line, string detail);
 
 sealed partial class Module
 {
     // Only consulted on failure, after SourceAt has opened the matching PDB.
-    public string LocalName(MethodDefinitionHandle method, int pc, int index)
+    public string? LocalName(MethodDefinitionHandle method, int pc, int index)
     {
         if (_pdb == null) return null;
         try
@@ -45,8 +45,8 @@ sealed partial class Module
 sealed partial class Proof
 {
     public bool Explain;
-    Slot _returnType;
-    public List<Explanation> Explanations { get; private set; }
+    Slot? _returnType;
+    public List<Explanation>? Explanations { get; private set; }
     int _pathNodes;
     const int MaxNodes = 96;
 
@@ -56,7 +56,7 @@ sealed partial class Proof
         state.Trace = ++_pathNodes <= MaxNodes ? new(state.Trace, step) : null;
     }
 
-    ProofPath JoinPaths(Cond selector, ProofPath yes, ProofPath no)
+    ProofPath? JoinPaths(Cond selector, ProofPath? yes, ProofPath? no)
     {
         if (selector.K is bool k) return k ? yes : no;
         return yes == null || no == null || ++_pathNodes > MaxNodes ? null : new(yes, null, selector, no);
@@ -75,7 +75,7 @@ sealed partial class Proof
         var obligation = _obligations[index];
         var names = new HashSet<string>();
         var seen = new HashSet<ProofPath>();
-        void Visit(ProofPath node)
+        void Visit(ProofPath? node)
         {
             if (node == null || !seen.Add(node)) return;
             if (node.Selector != null) names.Add(node.Selector.Smt);
@@ -88,7 +88,7 @@ sealed partial class Proof
             Visit(node.Previous);
             Visit(node.Alternative);
         }
-        void Add(Val v)
+        void Add(Val? v)
         {
             // Inputs are already requested. Other values can include
             // internal representations with no corresponding SMT symbol.
@@ -105,14 +105,16 @@ sealed partial class Proof
         var values = new Dictionary<string, string>();
         foreach (Match m in Regex.Matches(model, @"\(([\w$]+)\s+(true|false|#x[0-9a-f]+|#b[01]+|\(_ bv\d+ \d+\))\)"))
             values[m.Groups[1].Value] = m.Groups[2].Value;
-        BigInteger? Read(Val v, bool signed)
+        BigInteger? Read(Val? v, bool signed)
         {
-            BigInteger? raw = v.K is ulong k ? k : values.TryGetValue(v.Smt, out string lit) ? Literal(lit) : null;
+            if (v == null) return null;
+            BigInteger? raw = v.K is ulong k ? k : values.TryGetValue(v.Smt, out string? lit) ? Literal(lit) : null;
             if (raw == null || raw < 0 || raw >= BigInteger.One << v.Width) return null;
             return signed ? ConstantBits.SignExtend((ulong)raw.Value, v.Width) : raw.Value;
         }
-        bool? Signed(Val v)
+        bool? Signed(Val? v)
         {
+            if (v == null) return null;
             if (v.Smt.StartsWith("result")) return _returnType?.Signed;
             foreach (var input in _inputs)
                 if (input.Name == v.Smt && input.Bits == v.Width) return input.Slot.Signed;
@@ -126,7 +128,7 @@ sealed partial class Proof
             if (node.Selector == null) node = node.Previous;
             else
             {
-                if (!values.TryGetValue(node.Selector.Smt, out string b) || b is not ("true" or "false")) return;
+                if (!values.TryGetValue(node.Selector.Smt, out string? b) || b is not ("true" or "false")) return;
                 node = b == "true" ? node.Previous : node.Alternative;
             }
         }
@@ -149,7 +151,7 @@ sealed partial class Proof
                 if (Read(s.Left, signed) is BigInteger a && Read(s.Right, signed) is BigInteger b)
                     steps.Add(new("Compare", line, $"{a} {op} {b} → false"));
             }
-            else if (s.Left != null)
+            else if (s.Left != null && s.Value != null)
             {
                 // Unchecked add/sub/mul have no signedness in IL. Use a
                 // directly receiving slot when known and label the view.
@@ -184,7 +186,7 @@ sealed partial class Proof
             }
             else if (s.Type is { Kind: 's', Type: null or "Boolean" } slot && Read(s.Value, slot.Signed) is BigInteger value)
             {
-                string name = s.Kind switch {
+                string? name = s.Kind switch {
                     "Local" => _code.LocalName(_self.H, s.Pc, s.Index),
                     "Argument" => InputName(_parameters.Names[s.Index]),
                     _ => "result"

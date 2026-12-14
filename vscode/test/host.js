@@ -173,6 +173,37 @@ async function checkFix(editor, line, condition, requires = line - 1) {
 exports.run = async function () {
     const { workspace, languages, window, Uri } = vscode;
     const root = workspace.workspaceFolders[0].uri.fsPath;
+    if (fs.existsSync(path.join(root, 'Plain.cs'))) {
+        const file = Uri.file(path.join(root, 'Plain.cs'));
+        const editor = await window.showTextDocument(file);
+        const disk = editor.document.getText();
+        const suggestions = async () => (await vscode.commands.executeCommand('vscode.executeCodeLensProvider', file))
+            .filter(lens => lens.command?.command === 'dotnetProve.reviewContracts');
+        assert.deepEqual(await suggestions(), []);
+        await editor.edit(e => e.replace(editor.document.lineAt(2).range, '    public static int Divide(int n) => 100 / n;'));
+        const command = vscode.commands.executeCommand('dotnetProve.discoverContracts');
+        await until(async () => (await suggestions()).length === 3, 'Expected proved and advisory results on plain methods');
+        const rows = await suggestions();
+        assert.match(rows.find(r => r.range.start.line === 1).command.tooltip, /items != null && index >= 0 && index < items.Length/);
+        assert.match(rows.find(r => r.range.start.line === 2).command.tooltip, /n != 0/);
+        const hint = rows.find(r => r.range.start.line === 3);
+        assert.match(hint.command.title, /Unverified/);
+        assert.doesNotMatch(hint.command.tooltip, /other != null/);
+        assert.match(hint.command.tooltip, /d != 0/);
+        let completed = false;
+        command.then(() => { completed = true; });
+        await until(async () => {
+            if (!completed) await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
+            return completed;
+        }, 'Discovery picker did not close');
+        await command;
+        assert.equal(languages.getDiagnostics(file).filter(d => d.source === 'DotNetProve').length, 0);
+        assert.equal(fs.readFileSync(file.fsPath, 'utf8'), disk);
+        await editor.edit(e => e.insert(new vscode.Position(0, 0), '// changed\n'));
+        await until(async () => !(await suggestions()).length, 'An edit must invalidate discovery');
+        fs.writeFileSync(path.join(root, 'passed'), 'Contract discovery checked unsaved code, left the file untouched and cleared stale lenses');
+        return;
+    }
     if (fs.existsSync(path.join(root, 'src', 'Pricing.cs'))) {
         const file = Uri.file(path.join(root, 'src', 'Pricing.cs'));
         await until(() => vscode.extensions.getExtension('novian.dotnetprove')?.isActive, 'Expected idle activation');

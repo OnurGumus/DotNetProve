@@ -15,7 +15,19 @@ fs.mkdirSync(hidden, { recursive: true });
 fs.writeFileSync(path.join(hidden, 'Duplicate.csproj'), '<Project>CONTRACTS_FULL</Project>');
 const flags = ['--user-data-dir', path.join(temp, 'profile'), '--extensions-dir', path.join(temp, 'extensions')];
 const ionide = process.argv[3];
-if (ionide) {
+const discovery = process.env.DISCOVERY_TEST === '1';
+if (discovery) {
+    fs.writeFileSync(path.join(workspace, 'Plain.csproj'), `<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+</Project>`);
+    fs.writeFileSync(path.join(workspace, 'Plain.cs'), `public sealed class Plain {
+    public int GetItem(int[] items, int index) => items[index];
+    public static int Identity(int n) => n;
+    public static int Read(Plain other, int d) => other.Number / d;
+    public int Number;
+}
+`);
+} else if (ionide) {
     fs.writeFileSync(path.join(workspace, 'Counter.fsproj'), `<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
   <ItemGroup><Compile Include="Counter.fs" /></ItemGroup>
@@ -68,7 +80,7 @@ try {
         '--extensionTestsPath=' + path.join(__dirname, 'host.js'),
         '--extensionDevelopmentPath=' + path.join(__dirname, 'harness'),
         ...process.argv.slice(3).map(folder => '--extensionDevelopmentPath=' + path.resolve(folder)), workspace]);
-    if (!nested) console.log(fs.readFileSync(path.join(workspace, 'hover-times'), 'utf8'));
+    if (!nested && !discovery) console.log(fs.readFileSync(path.join(workspace, 'hover-times'), 'utf8'));
     console.log(fs.readFileSync(path.join(workspace, 'passed'), 'utf8'));
 } catch (error) {
     if (fs.existsSync(path.join(workspace, 'failed'))) console.error(fs.readFileSync(path.join(workspace, 'failed'), 'utf8'));

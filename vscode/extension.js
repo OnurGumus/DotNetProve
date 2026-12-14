@@ -5,6 +5,7 @@ const path = require('node:path');
 const { checkProject, clearProofCache } = require('./check');
 const { quickFixes } = require('./quickFix');
 const { proofLenses } = require('./codeLens');
+const { registerDiscovery } = require('./discovery');
 const { proofApi } = require('./proofApi');
 const { contractHovers } = require('./contracts');
 const { BuildWorker } = require('./dotnet');
@@ -287,7 +288,9 @@ function activate(context) {
                 active.controller.abort();
                 await active.work.catch(() => {});
             }
+            clearDiscovery();
             await clearProofCache(context.storageUri.fsPath);
+            await clearProofCache(path.join(context.storageUri.fsPath, 'discovery'));
             log('Cleared the workspace proof cache.');
             window.setStatusBarMessage('DotNetProve cleared the proof cache.', 3000);
         } finally {
@@ -327,6 +330,7 @@ function activate(context) {
     }
 
     const watcher = workspace.createFileSystemWatcher(include);
+    const clearDiscovery = registerDiscovery(vscode, context, roots, source, settings, log, watcher);
     context.subscriptions.push(logChannel, diagnostics, examples, status, watcher, fixes, lenses, contractHovers(vscode, results),
         window.onDidChangeVisibleTextEditors(decorate),
         watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed),

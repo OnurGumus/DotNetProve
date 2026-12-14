@@ -54,7 +54,7 @@ sealed partial class Module
 
     // Property and event annotations live on the metadata row, not on the
     // accessor methods. Only the Code Contracts attribute has this meaning.
-    HashSet<MethodDefinitionHandle> _pure;
+    HashSet<MethodDefinitionHandle>? _pure;
     public bool RequiresPurity(MethodDefinitionHandle method)
     {
         if (PureByConvention(method)) return true;
@@ -101,13 +101,13 @@ sealed partial class Proof
     // An empty write frame protects all memory present on entry, including
     // objects reached later through fields. Locals and new objects are free
     // to change. A constructor also initializes its own receiver.
-    WriteFrame _purity;
+    WriteFrame? _purity;
 
     // A static counter may have any entry value. A store ends the path
     // with a purity violation, so every read on a surviving path sees the
     // same value. Keep the usual restrictions for references and addresses.
     readonly Dictionary<(Module, int), Val> _staticInputs = new();
-    Val ReadMutableStatic(Module m, int token)
+    Val? ReadMutableStatic(Module m, int token)
     {
         // Reconstructing an existing object's readonly fields runs its
         // constructor in the past. A mutable static could have changed since.
@@ -134,7 +134,7 @@ sealed partial class Proof
         : _equivalentTo != null ? "[EquivalentTo] purity"
         : _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
 
-    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc, ProofCaller caller = null)
+    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc, ProofCaller? caller = null)
     {
         if (_quiet > 0)
             throw new Unsupported($"a possible side effect in a contract expression under {PurityPromise}");

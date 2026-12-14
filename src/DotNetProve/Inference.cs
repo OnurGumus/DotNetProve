@@ -9,29 +9,32 @@ sealed record ContractSuggestion(string[] Lines);
 sealed partial class Proof
 {
     // Keep the candidate language small. These are source expressions
-    // evaluated at entry, so exclude receivers, byrefs and alias partitions.
-    public static bool CanInfer(Module m, MethodDefinitionHandle h)
+    // evaluated at entry. Discovery omits the receiver from source expressions.
+    public static bool CanInfer(Module m, MethodDefinitionHandle h, bool discovery = false)
     {
         var md = m.R.GetMethodDefinition(h);
-        if (md.RelativeVirtualAddress == 0 || !md.Attributes.HasFlag(MethodAttributes.Static)
+        if (md.RelativeVirtualAddress == 0 || (!discovery && !md.Attributes.HasFlag(MethodAttributes.Static))
             || md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
             || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
             || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.R.GetString(md.Name).IndexOfAny(['<', '@']) >= 0
             || m.TypeName(md.GetDeclaringType()) == "Prove") return false;
         var sig = md.DecodeSignature(new TypeText(m), null);
-        return sig.ReturnType is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" && sig.ParameterTypes.Length <= 4
-            && sig.ParameterTypes.All(p => p is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" or "Int32[]" or "Int64[]" or "Byte[]")
+        return (sig.ReturnType is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" || discovery && sig.ReturnType == "Void")
+            && sig.ParameterTypes.Length <= 4
+            && sig.ParameterTypes.All(p => p is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" or "Int32[]" or "Int64[]" or "Byte[]"
+                || discovery && p == "String")
             && sig.ParameterTypes.Count(p => p.EndsWith("[]", StringComparison.Ordinal)) <= 1;
     }
 
-    sealed class InferenceData(List<string> names, Val[] args, MethodSignature<string> signature, Val contractResult)
+    sealed class InferenceData(List<string> names, Val[] args, MethodSignature<string> signature, Val? contractResult, bool discovery)
     {
+        public readonly bool Discovery = discovery;
         public readonly List<string> Names = names;
         public readonly Val[] Args = args;
         public readonly string Type = signature.ReturnType;
         public readonly MethodSignature<string> Signature = signature;
-        public readonly Val ContractResult = contractResult;
-        public List<Return> Returns;
+        public readonly Val? ContractResult = contractResult;
+        public List<Return>? Returns;
         public bool HasEnsures;
         public readonly HashSet<(string Op, Val A, Val B)> Arithmetic = new();
         public readonly HashSet<long> Constants = [0, 1, -1];
@@ -42,7 +45,7 @@ sealed partial class Proof
                 Arithmetic.Add((op, a, b));
         }
     }
-    InferenceData _inference;
+    InferenceData? _inference;
 
     // The metadata name omits source escapes. Keep this independent of the
     // compiler packages so the editor and CLI render identical suggestions.
@@ -53,7 +56,7 @@ sealed partial class Proof
         public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw
         true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while
         __arglist __makeref __reftype __refvalue
-        """).Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        """).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
     static readonly HashSet<string> FsKeywords = new(("""
         abstract and as assert base begin class default delegate do done downcast downto elif else end exception
@@ -62,7 +65,7 @@ sealed partial class Proof
         then to true try type upcast use val void when while with yield atomic break checked component const
         constraint constructor continue eager event external functor include method mixin object parallel
         process protected pure sealed tailcall trait virtual volatile _
-        """).Split((char[])null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        """).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
     static string SourceName(string name, bool fs) => fs
         ? FsKeywords.Contains(name) ? "``" + name + "``" : name
@@ -70,10 +73,10 @@ sealed partial class Proof
 
     // A template only proposes a formula. The actual obligations, including
     // exceptions, checked operations and existing contracts, decide its validity.
-    sealed record Candidate(string Text, string Term, int Priority = 0);
+    sealed record Candidate(string Text, string Term, int Priority = 0, bool NullOnly = false, string? OperandName = null);
     sealed record Operand(string Text, Val Value);
 
-    public ContractSuggestion SuggestContracts(bool proved)
+    public ContractSuggestion? SuggestContracts(bool proved, bool includeNullChecks)
     {
         var data = _inference;
         if (data?.Returns is not { Count: > 0 and <= 24 } || Bound != null || AliasCases != 1
@@ -82,11 +85,11 @@ sealed partial class Proof
             || data.Names.Contains("Contract") || _code.IsFSharp && data.Names.Any(n => n is "int64" or "not" or "isNull" or "System")
             || data.Names.Distinct().Count() != data.Names.Count || Relies.Contains(_self))
             return null;
-        try { return Infer(data, proved); }
+        try { return Infer(data, data.Returns, proved, includeNullChecks); }
         catch (Unsupported) { return null; } // Optional queries never change the original verdict.
     }
 
-    ContractSuggestion Infer(InferenceData data, bool proved)
+    ContractSuggestion? Infer(InferenceData data, List<Return> returns, bool proved, bool includeNullChecks)
     {
         bool fs = _code.IsFSharp;
         string eq = fs ? "=" : "==", ne = fs ? "<>" : "!=";
@@ -110,11 +113,11 @@ sealed partial class Proof
         var guards = new List<Candidate>();
         var posts = new List<Candidate>();
         void Guard(string text, string term) => guards.Add(new(text, term));
-        void Post(string text, Func<string, string> prop, int priority = 0)
+        void Post(string text, Func<string, string> prop, int priority = 0, string? operandName = null)
         {
-            if (data.HasEnsures || data.Type is "UInt32" or "UInt64") return;
+            if (data.HasEnsures || data.Type is "UInt32" or "UInt64" or "Void") return;
             // Ask for a violating path, never just one satisfying return.
-            posts.Add(new(text, Or(data.Returns.Select(r => $"(and {r.Path.Smt} (not {prop(r.Value.Smt)}))")), priority));
+            posts.Add(new(text, Or(returns.Select(r => $"(and {r.Path.Smt} (not {prop(r.RequireValue().Smt)}))")), priority, OperandName: operandName));
         }
         void BoundGuard(Operand x, BigInteger k, bool lower)
         {
@@ -127,13 +130,36 @@ sealed partial class Proof
         }
         foreach (var a in terms.Where(t => t.Value.Span != null))
         {
-            string len = a.Value.Span.Length.Smt, present = $"(not {Smt.NullOf(a.Value).Smt})";
+            string len = a.Value.Span!.Length.Smt, present = $"(not {Smt.NullOf(a.Value).Smt})";
             string nonNull = fs ? $"not (isNull {a.Text})" : $"{a.Text} != null";
             string prefix = a.Value.Null == null ? "" : nonNull + " && ";
-            if (prefix.Length > 0) Guard(nonNull, present);
+            if (prefix.Length > 0) guards.Add(new(nonNull, present, NullOnly: true));
             foreach (var i in ints.Where(t => t.Value.Width == 32))
                 Guard($"{prefix}{i.Text} >= 0 && {i.Text} < {a.Text}.Length",
                     $"(and {present} (bvult {i.Value.Smt} {len}))");
+            if (data.Discovery)
+            {
+                // Length is safe to read only on paths where the input exists.
+                // Include that obligation even for an unconditional postcondition.
+                if (data.Type == "Int32")
+                {
+                    Post($"{result} {eq} {a.Text}.Length", r => $"(and {present} (= {r} {len}))");
+                    Post($"{result} < {a.Text}.Length", r => $"(and {present} (bvslt {r} {len}))", 1, a.Text);
+                    Post($"{result} <= {a.Text}.Length", r => $"(and {present} (bvsle {r} {len}))", 1, a.Text);
+                }
+                foreach (var i in ints.Where(t => t.Value.Width == 32))
+                {
+                    Guard($"{prefix}{i.Text} >= 0 && {i.Text} <= {a.Text}.Length",
+                        $"(and {present} (bvule {i.Value.Smt} {len}))");
+                    foreach (var count in ints.Where(t => t != i && t.Value.Width == 32))
+                    {
+                        // Subtract only after checking the start. The subtraction
+                        // cannot wrap even for a malicious start/count pair.
+                        string range = $"{prefix}{i.Text} >= 0 && {count.Text} >= 0 && {count.Text} <= {a.Text}.Length - {i.Text}";
+                        Guard(range, $"(and {present} (bvule {i.Value.Smt} {len}) (bvule {count.Value.Smt} (bvsub {len} {i.Value.Smt})))");
+                    }
+                }
+            }
             foreach (long k in data.Constants.Where(n => n >= 0 && n < int.MaxValue))
                 Guard($"{prefix}{a.Text}.Length > {k}", $"(and {present} (bvsgt {len} {Bv(k, 32)}))");
         }
@@ -151,7 +177,26 @@ sealed partial class Proof
             }
         }
 
-        Operand Source(Val value) => value.K is ulong k
+        if (data.Discovery)
+        {
+            for (int i = 0; i < ints.Length; i++)
+            for (int j = i + 1; j < ints.Length; j++)
+            {
+                var a = ints[i];
+                var b = ints[j];
+                if (a.Value.Width != b.Value.Width) continue;
+                foreach (var (symbol, cmp) in new[] { (eq, "="), ("<", "bvslt"), (">", "bvsgt"), ("<=", "bvsle"), (">=", "bvsge"), (ne, "distinct") })
+                {
+                    string text = $"{a.Text} {symbol} {b.Text}";
+                    string predicate = $"({cmp} {a.Value.Smt} {b.Value.Smt})";
+                    if (!proved) Guard(text, predicate);
+                    if (data.Type == "Boolean")
+                        Post($"{result} {eq} ({text})", r => $"(= (not (= {r} {Bv(0, 32)})) {predicate})");
+                }
+            }
+        }
+
+        Operand? Source(Val value) => value.K is ulong k
             ? new(Number(ConstantBits.SignExtend(k, value.Width), value.Width), value)
             : ints.FirstOrDefault(x => x.Value.Smt == value.Smt && x.Value.Width == value.Width);
         foreach (var (op, a, b) in data.Arithmetic)
@@ -182,10 +227,10 @@ sealed partial class Proof
                     string wide = $"{Cast(left.Text)} {symbol} {Cast(right.Text)}";
                     Guard($"{wide} >= {Number(Min(w), 64)} && {wide} <= {Number(Max(w), 64)}", valid);
                 }
-                else if (a.K != null || b.K != null)
+                else if ((a.K ?? b.K) is ulong constant)
                 {
                     var x = a.K == null ? left : right;
-                    BigInteger k = ConstantBits.SignExtend((a.K ?? b.K).Value, w);
+                    BigInteger k = ConstantBits.SignExtend(constant, w);
                     if (op == "bvmul" && k != 0)
                     {
                         BoundGuard(x, (k > 0 ? Min(w) : Max(w)) / k, true);
@@ -222,8 +267,13 @@ sealed partial class Proof
             foreach (var x in ints.Where(x => x.Value.Width == width))
             {
                 Post($"{result} {eq} {x.Text}", r => $"(= {r} {x.Value.Smt})");
-                Post($"{result} >= {x.Text}", r => $"(bvsge {r} {x.Value.Smt})", 1);
-                Post($"{result} <= {x.Text}", r => $"(bvsle {r} {x.Value.Smt})", 1);
+                if (data.Discovery)
+                {
+                    Post($"{result} > {x.Text}", r => $"(bvsgt {r} {x.Value.Smt})", 1, x.Text);
+                    Post($"{result} < {x.Text}", r => $"(bvslt {r} {x.Value.Smt})", 1, x.Text);
+                }
+                Post($"{result} >= {x.Text}", r => $"(bvsge {r} {x.Value.Smt})", 1, x.Text);
+                Post($"{result} <= {x.Text}", r => $"(bvsle {r} {x.Value.Smt})", 1, x.Text);
             }
             foreach (var k in data.Constants.Where(k => k >= Min(width) && k <= Max(width)).Order())
             {
@@ -238,8 +288,8 @@ sealed partial class Proof
         // failed proof must still fail, even if a stronger contract would work.
         // The postcondition pass introduces a fresh Result for each return.
         // Bind it to the actual value before identifying successful inputs.
-        string returned = Or(data.Returns.Select(r => data.ContractResult is { } value
-            ? $"(and {r.Path.Smt} (= {value.Smt} {r.Value.Smt}))" : r.Path.Smt));
+        string returned = Or(returns.Select(r => data.ContractResult is { } value
+            ? $"(and {r.Path.Smt} (= {value.Smt} {r.RequireValue().Smt}))" : r.Path.Smt));
         string defined = DefinedExecution().Smt;
         string good = $"(and {returned} {defined})";
         string defs = _s.Defs.ToString();
@@ -254,7 +304,7 @@ sealed partial class Proof
                 script.Append($"(push)\n(assert {term})\n(echo \"#{i}\")\n(check-sat)\n(pop)\n");
             }
             if (indices.Count == 0) return [];
-            var answers = Solve(script.ToString(), indices, null, out string failure);
+            var answers = Solve(script.ToString(), indices, null, out string? failure);
             if (failure != null) throw new Unsupported(failure);
             return indices.Select(i => answers[i].Answer).ToArray();
         }
@@ -267,13 +317,16 @@ sealed partial class Proof
             var choices = guards.DistinctBy(g => g.Text).ToList();
             var needed = AskFacts(choices.Select(g => $"(and {good} (not {g.Term}))"));
             selected = choices.Where((_, i) => needed[i] == "unsat").ToList();
-            if (selected.Count is 0 or > 32) return null;
+            // Never drop a necessary premise from a mixed guard or publish
+            // its postconditions alone. Skip null-only trials before checking
+            // postconditions and callers, including after minimization.
+            if (selected.Count is 0 or > 32 || !includeNullChecks && selected.All(g => g.NullOnly)) return null;
             for (int i = selected.Count - 1; i >= 0; i--)
             {
                 string weaker = And(selected.Where((_, j) => j != i).Select(g => g.Term));
                 if (AskFacts([$"(and {weaker} (not {defined}))"])[0] == "unsat") selected.RemoveAt(i);
             }
-            if (selected.Count is 0 or > 4) return null;
+            if (selected.Count is 0 or > 4 || !includeNullChecks && selected.All(g => g.NullOnly)) return null;
         }
         string pre = And(selected.Select(g => g.Term));
         var candidates = posts.DistinctBy(c => c.Text).ToList();
@@ -286,14 +339,16 @@ sealed partial class Proof
         var lines = new List<string>();
         if (selected.Count > 0)
             lines.Add("Contract.Requires(" + string.Join(" && ", selected.Select(g => g.Text)) + suffix);
-        void Ensure(Candidate c)
+        void Ensure(Candidate? c)
         {
             if (c != null) lines.Add("Contract.Ensures(" + c.Text + suffix);
         }
         if (validPosts.FirstOrDefault(c => c.Priority == 0) is { } exactPost) Ensure(exactPost);
         else
         {
-            foreach (var relation in validPosts.Where(c => c.Priority == 1).Take(2)) Ensure(relation);
+            // Prefer a strict bound over its weaker counterpart on the same operand.
+            foreach (var relation in validPosts.Where(c => c.Priority == 1).DistinctBy(c => c.OperandName).Take(2))
+                Ensure(relation);
             Ensure(validPosts.LastOrDefault(c => c.Priority == 2));
             Ensure(validPosts.FirstOrDefault(c => c.Priority == 3));
         }

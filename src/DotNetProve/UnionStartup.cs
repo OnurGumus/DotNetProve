@@ -6,17 +6,17 @@ sealed partial class Proof
     // An F# union triggers its file's startup code by touching the same
     // init@ field twice at the very end of its static constructor.
     sealed record UnionTrigger(MethodRef File, int Store, int Load, int Return);
-    readonly Dictionary<(Module, TypeDefinitionHandle), UnionTrigger> _unionFiles = new();
+    readonly Dictionary<(Module, TypeDefinitionHandle), UnionTrigger?> _unionFiles = new();
     readonly Dictionary<(Module, TypeDefinitionHandle), string> _startupErrors = new();
 
     Unsupported StaticInitializationError(Module m, TypeDefinitionHandle type)
     {
         string reason = "the static constructor of " + m.TypeName(type);
-        if (_startupErrors.TryGetValue((m, type), out string detail)) reason += " (" + detail + ")";
+        if (_startupErrors.TryGetValue((m, type), out string? detail)) reason += " (" + detail + ")";
         return new Unsupported(reason);
     }
 
-    UnionTrigger UnionFile(Module m, TypeDefinitionHandle union)
+    UnionTrigger? UnionFile(Module m, TypeDefinitionHandle union)
     {
         if (!m.IsFSharp) return null;
         if (_unionFiles.TryGetValue((m, union), out var known)) return known;

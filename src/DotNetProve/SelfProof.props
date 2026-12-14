@@ -1,0 +1,12 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)ConstantBits.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IlDecoder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IntegerConversions.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)MemoryRanges.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)OverflowMath.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Reachability.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SolverTimeout.cs" />
+  </ItemGroup>
+</Project>
