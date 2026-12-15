@@ -1,5 +1,8 @@
+using System.Globalization;
 using System.Numerics;
+using System.Reflection;
 using System.Reflection.Metadata;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 // A fork shares its history. At a join keep exactly the same selector as
@@ -14,8 +17,13 @@ sealed class ProofPath(ProofPath? previous, PathStep? step = null, Cond? selecto
 }
 sealed record PathStep(int Pc, string Kind, Val? Value = null, Val? Left = null, Val? Right = null,
     int Index = -1, Slot? Type = null, Cond? Comparison = null);
-sealed record Explanation(string input, List<ExplanationStep> steps);
-sealed record ExplanationStep(string kind, int? line, string detail);
+// Keep scalar values as strings. A JavaScript client cannot round-trip every Int64.
+sealed record ExplanationArgument(string name, string type, string value);
+sealed record Explanation(string input, List<ExplanationStep> steps, List<ExplanationArgument>? arguments, bool testableSpec);
+sealed record ExplanationBinding(string name, string value);
+sealed record ExplanationStep(string kind, int? line, string detail, int? column, int? endLine, int? endColumn,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    ExplanationBinding? binding = null);
 
 sealed partial class Module
 {
@@ -99,10 +107,37 @@ sealed partial class Proof
         return names.Count == 0 ? inputs : inputs + " " + string.Join(" ", names);
     }
 
+    // Only offer a complete argument list, in signature order. Never infer missing
+    // values from a rendered counterexample (which can contain truncated arrays).
+    List<ExplanationArgument>? ScalarArguments(Dictionary<string, string> values)
+    {
+        var method = _code.R.GetMethodDefinition(_self.H);
+        if (!method.Attributes.HasFlag(MethodAttributes.Static) || _deterministic) return null;
+        var types = method.DecodeSignature(new TypeText(_code), null).ParameterTypes;
+        var names = ParameterNames(_code, method);
+        if (names.Count != types.Length || _parameters.Names?.Length != types.Length) return null;
+        var args = new List<ExplanationArgument>();
+        for (int i = 0; i < types.Length; i++)
+        {
+            string type = types[i];
+            if (type is not ("Int32" or "UInt32" or "Int64" or "UInt64" or "Boolean")
+                || !values.TryGetValue(_parameters.Names[i], out string? literal)
+                || Literal(literal) is not BigInteger raw) return null;
+            var slot = _parameters.Slots[i];
+            if (raw < 0 || raw >= BigInteger.One << slot.Bits || type == "Boolean" && raw > 1) return null;
+            string value = type == "Boolean" ? (raw.IsZero ? "false" : "true")
+                : (slot.Signed ? ConstantBits.SignExtend((ulong)raw, slot.Bits) : raw).ToString(CultureInfo.InvariantCulture);
+            args.Add(new(names[i], type, value));
+        }
+        return args;
+    }
+
     void ExplainFailure(Obligation o, string model, string shown)
     {
         if (o.AtMethod != _self || Explanations?.Count >= 4 || _code.SourceAt(_self.H, 0) is not { } start) return;
-        int? Line(int pc) => pc >= 0 && _code.SourceAt(_self.H, pc) is { } at && at.File == start.File ? at.Line : null;
+        // The editor has the matching source snapshot, including unsaved changes.
+        // Never read source files named by the assembly's debug information here.
+        SourceSpan? Point(int pc) => pc >= 0 && _code.SpanAt(_self.H, pc) is { } at && at.file == start.File ? at : null;
         var values = new Dictionary<string, string>();
         foreach (Match m in Regex.Matches(model, @"\(([\w$]+)\s+(true|false|#x[0-9a-f]+|#b[01]+|\(_ bv\d+ \d+\))\)"))
             values[m.Groups[1].Value] = m.Groups[2].Value;
@@ -136,11 +171,14 @@ sealed partial class Proof
         var steps = new List<ExplanationStep>();
         while (path.TryPop(out var s))
         {
-            int? line = Line(s.Pc);
-            if (s.Kind == "Requires") steps.Add(new("Requires", line, "assumed"));
+            var point = Point(s.Pc);
+            int? line = point?.line;
+            ExplanationStep Step(string kind, string detail) =>
+                new(kind, line, detail, point?.column, point?.endLine, point?.endColumn);
+            if (s.Kind == "Requires") steps.Add(Step("Requires", "assumed"));
             else if (s.Kind == "Branch")
             {
-                if (Line(s.Index) is int dest && dest != line) steps.Add(new("Branch", line, $"→ line {dest}"));
+                if (Point(s.Index)?.line is int dest && dest != line) steps.Add(Step("Branch", $"→ line {dest}"));
             }
             else if (s.Comparison != null)
             {
@@ -150,7 +188,7 @@ sealed partial class Proof
                 bool signed = s.Kind == "=" ? Signed(s.Left) ?? Signed(s.Right) ?? true : !s.Kind.StartsWith("bvu");
                 string op = s.Kind switch { "bvsgt" or "bvugt" => ">", "bvslt" or "bvult" => "<", _ => "==" };
                 if (Read(s.Left, signed) is BigInteger a && Read(s.Right, signed) is BigInteger b)
-                    steps.Add(new("Compare", line, $"{a} {op} {b} → false"));
+                    steps.Add(Step("Compare", $"{a} {op} {b} → false"));
             }
             else if (s.Left != null && s.Value != null)
             {
@@ -172,17 +210,17 @@ sealed partial class Proof
                 BigInteger exact = op switch { "+" => a + b, "-" => a - b, "*" => a * b, "/" => a / b, _ => a % b };
                 string type = (signed ? "Int" : "UInt") + s.Value.Width;
                 string view = known == null && (a.Sign < 0 || b.Sign < 0 || exact != result) ? $" (as {type})" : "";
-                steps.Add(new("Evaluate", line, $"{a} {op} {b} = {exact}{view}"));
+                steps.Add(Step("Evaluate", $"{a} {op} {b} = {exact}{view}"));
                 if (exact != result)
                 {
                     if (s.Type != null)
                     {
                         // A checked failure has no runtime return value.
                         if (s.Pc != o.AtPc || o.What != "overflows (checked arithmetic)") return;
-                        steps.Add(new("Overflow", line, $"{exact} is outside the {type} range"));
+                        steps.Add(Step("Overflow", $"{exact} is outside the {type} range"));
                         break;
                     }
-                    steps.Add(new("Overflow", line, $"{type} wraps to {result}"));
+                    steps.Add(Step("Overflow", $"{type} wraps to {result}"));
                 }
             }
             else if (s.Type is { Kind: 's', Type: null or "Boolean" } slot && Read(s.Value, slot.Signed) is BigInteger value)
@@ -192,13 +230,22 @@ sealed partial class Proof
                     "Argument" => InputName(_parameters.Names[s.Index]),
                     _ => "result"
                 };
-                var text = slot.Type == "Boolean" ? (value.IsZero ? "false" : "true") : value.ToString();
-                if (!string.IsNullOrEmpty(name)) steps.Add(new(s.Kind, line, $"{name} = {text}"));
+                var text = slot.Type == "Boolean" ? (value.IsZero ? "false" : "true") : value.ToString(CultureInfo.InvariantCulture);
+                if (!string.IsNullOrEmpty(name))
+                    steps.Add(Step(s.Kind, $"{name} = {text}") with { binding = new(name, text) });
             }
         }
         var kind = o.What.StartsWith("breaks its Ensures") ? "Ensures"
             : o.What.StartsWith("fails a Contract.Assert") ? "Assert" : "Failure";
-        steps.Add(new(kind, Line(o.AtPc), kind == "Failure" ? o.What : "false"));
-        (Explanations ??= []).Add(new(shown, steps));
+        var failure = Point(o.AtPc);
+        steps.Add(new(kind, failure?.line, kind == "Failure" ? o.What : "false",
+            failure?.column, failure?.endLine, failure?.endColumn));
+        var arguments = ScalarArguments(values);
+        bool testableSpec = o.What == "returns false" && arguments is { Count: > 0 }
+            && !_requiresRewriter && Relies.Count == 0 && _rules == null
+            && _code.HasAttribute(_self.H, "ProveAttribute") && IsPublic(_self)
+            && (_code.R.GetTypeDefinition(_code.R.GetMethodDefinition(_self.H).GetDeclaringType()).Attributes
+                & TypeAttributes.VisibilityMask) == TypeAttributes.Public;
+        (Explanations ??= []).Add(new(shown, steps, arguments, testableSpec));
     }
 }

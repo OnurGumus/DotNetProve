@@ -4,6 +4,7 @@ const vscode = require('vscode');
 const path = require('node:path');
 const { checkProject, clearProofCache } = require('./check');
 const { quickFixes } = require('./quickFix');
+const { unquoteActions } = require('./unquote');
 const { proofLenses } = require('./codeLens');
 const { registerDiscovery } = require('./discovery');
 const { proofApi } = require('./proofApi');
@@ -343,7 +344,7 @@ function activate(context) {
 
     const watcher = workspace.createFileSystemWatcher(include);
     const clearDiscovery = registerDiscovery(vscode, context, roots, source, settings, log, watcher);
-    context.subscriptions.push(logChannel, diagnostics, examples, status, watcher, fixes, lenses, contractHovers(vscode, results),
+    context.subscriptions.push(logChannel, diagnostics, examples, status, watcher, fixes, lenses, ...unquoteActions(vscode, results), contractHovers(vscode, results),
         window.onDidChangeVisibleTextEditors(decorate),
         watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed),
         workspace.onDidSaveTextDocument(doc => {

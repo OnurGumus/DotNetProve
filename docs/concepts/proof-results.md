@@ -26,6 +26,13 @@ Contradictory assumptions can rule out all inputs. Look for
 
 ## Follow the counterexample
 
+In VS Code, click **Failed** above a declaration. Start with the input and
+read the selected branch before the failed comparison. For example, a
+transfer can fit the daily limit until the fee is included. See how to
+[trace the fee and save the failing input](../how-to/check-withdrawals.md#read-the-failing-path-in-vs-code).
+The symbolic path uses solver values and debug information. It runs no
+application code. A generated test executes one case when you run it.
+
 For a numeric input, work through the failing expression using the same
 integer widths as the program. You can [replay a supported failure](../cli.md#replay-counterexamples)
 when you trust the code. Replay executes the assembly.

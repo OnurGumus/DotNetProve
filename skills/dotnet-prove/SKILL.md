@@ -160,8 +160,12 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
 ## Interpret and iterate
 
 - **Counterexample** — Record the input and failing obligation. Check the
-  requirement, assumptions, integer widths and rounding. Fix the implementation
-  when requested and rerun the same claim. For verification-only requests,
+  requirement, assumptions, integer widths and rounding. Read each JSON
+  `explanations` path with its own input and matching source. The steps are
+  symbolic. For managed F# Boolean specs, VS Code can [draft an Unquote test](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#generate-an-unquote-regression-test)
+  for a concrete false return. Use symbolic paths on native Zero targets.
+  Fix the implementation when requested and rerun the same claim.
+  For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
 - **[Symbolic IDs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#symbolic-identities)** — Use `uint64` or an F# type abbreviation for arbitrary unsigned 64-bit IDs. For separation of duties check both the inequality and preservation of the original requester. Match user labels to their numeric IDs within each history. Incomplete identity coverage leaves the rule unresolved.

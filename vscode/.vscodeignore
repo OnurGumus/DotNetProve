@@ -7,6 +7,8 @@
 !extension.js
 !proofApi.js
 !codeLens.js
+!counterexamples.js
+!unquote.js
 !discovery.js
 !contractActions.js
 !contracts.js

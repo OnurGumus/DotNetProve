@@ -298,6 +298,20 @@ its `version` and the absolute `model` path. A full success becomes
 unresolved checks retain their statuses under the same assumptions.
 A witness marked `underInvariant` may describe an unreachable loop state.
 
+For supported counterexamples, `checks[].explanations` describes a symbolic
+path without executing the assembly. Each entry pairs the displayed `input`
+with its own `steps`. A step can include a scalar `binding` and a one-based
+source range (`line`, `column`, `endLine`, `endColumn`) with an exclusive end.
+The range comes from the matching portable PDB and may cover several operations.
+Use the matching source revision when displaying it.
+
+When available, `arguments` lists Boolean and 32-bit or 64-bit integer inputs
+in parameter order. Values are strings to preserve 64-bit precision.
+`testableSpec` identifies a public Boolean spec with a false result and
+complete scalar arguments that passes the prover's checks for drafting a test.
+The [VS Code action](../vscode/README.md#generate-an-unquote-regression-test)
+also checks the F# declaration and target. A draft still needs to be run.
+
 For a recognized [concurrent check](concurrency.md), `checks[].concurrency`
 reports the `marker`, `workers` and `memoryModel`. Each concrete concurrent
 counterexample also has a `problems[].schedule` object. Its `inputs` maps

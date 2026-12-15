@@ -88,6 +88,8 @@ let next (n: int) =
     assert.equal(preview.issues[0].file, file);
     assert.equal(preview.methods[0].file, file);
     assert.equal(preview.methods[0].target, 'Zero c64');
+    const [group] = require('../codeLens').methodGroups(edit, true, preview.methods);
+    assert.match(group.details, /Expression +L5 +Contract\.Result<int>\(\) > n\n +Values +0 > 0/);
     assert.ok(preview.methods[0].explanations[0].steps.some(s => s.detail === 'result = 0'));
     assert.equal(preview.issues[0].line, 4);
     assert.match(preview.issues[0].message, /nint 32.*breaks its Ensures.*n = 0 /);
@@ -179,3 +181,40 @@ let keep (arena: Arena) =
         assert.equal(await fs.readFile(file, 'utf8'), source);
     });
 }
+
+test('Zero C# shows the compiler expression and model for the wasm target', async t => {
+    const code = `using System.Diagnostics.Contracts;
+public static class Example {
+    public static int Next(int n) {
+        Contract.Requires(n == 7);
+        Contract.Ensures(Contract.Result<int>() > n);
+        return n;
+    }
+}`;
+    const { check } = await fixture(t, 'cs', 'Library', '<ZeroTarget>wasm</ZeroTarget>', code);
+    const { methods } = await check();
+    const [group] = require('../codeLens').methodGroups(code, false, methods);
+    assert.match(group.details, /Zero wasm · nint 32/);
+    assert.match(group.details, /Expression +L5 +Contract\.Result<int>\(\) > n\n +Values +7 > 7/);
+    assert.match(group.details, /7 > 7 → false/);
+});
+
+test('Zero F# offers Unquote only for the managed build of a shared spec', async t => {
+    const code = `module Example
+type ProveAttribute() = inherit System.Attribute()
+[<Prove>]
+let positive (n: int) =
+    n > 0`;
+    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>c64;dotnet</ZeroTargets>', code);
+    const { methods } = await check();
+    const { testCall } = require('../unquote');
+    const specs = methods.filter(m => m.name === 'positive');
+    assert.deepEqual(specs.map(m => m.target).sort(), ['Zero c64', 'Zero dotnet']);
+    for (const m of specs) {
+        assert.match(m.result, /returns false/);
+        const [e] = m.explanations;
+        assert.equal(e.arguments[0].value, '0');
+        assert.equal(testCall(code.split('\n')[3], m, e),
+            m.target === 'Zero dotnet' ? 'global.Example.positive 0' : undefined);
+    }
+});
