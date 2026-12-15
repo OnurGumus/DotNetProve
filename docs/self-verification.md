@@ -3,7 +3,7 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 38 methods at both native widths.
+[expected report](../tests/self.expected) covers 40 methods at both native widths.
 A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
@@ -52,7 +52,7 @@ The original postconditions still held, so the failure came from the
 
 ## Integer overflow
 
-Eight helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
+Nine helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
 
 - [OverflowMath](../src/DotNetProve/OverflowMath.cs) checks which signed and
   unsigned interpretations to test given the available type information.
@@ -65,6 +65,8 @@ Eight helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
   different ways inputs can share storage. Any witness establishes reachability.
   Impossibility requires every case to be impossible. The runtime test checks all
   nine pairs of answers, including unknowns.
+- [SleepCandidates](../src/DotNetProve/ScheduleReduction.cs) checks the subtraction
+  used to select workers before the chosen one.
 - [SolverTimeout](../src/DotNetProve/SolverTimeout.cs) caps long Z3 timeouts
   before converting seconds to milliseconds. The previous multiplication
   could wrap above 2,147,483 seconds.
@@ -80,12 +82,12 @@ self-verification trials on the linked revisions.
 
 ## Purity
 
-The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 32 methods
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 34 methods
 with result contracts and on the reference implementations and three helpers used by contracts (`EncodedSize`,
 `EncodedBits` and `StartsName`). The normal Release build omits the attributes.
 
-`ConstantBits`, `IntegerConversions` and `MemoryRanges` promise purity for the whole
-class. The decoder and type parser mark individual methods. For example, `ReadLocal`
+`ConstantBits`, `IntegerConversions`, `MemoryRanges` and `ScheduleReduction` promise
+purity for the whole class. The decoder and type parser mark individual methods. For example, `ReadLocal`
 advances its caller's reader, while `SplitArgs` writes only to fresh storage.
 
 In temporary builds, incrementing a static counter in `Mask`, `FixedOperandSize` or
@@ -103,6 +105,36 @@ The runtime checks use `BigInteger` as a separate reference, including every pai
 of words through eight bits and boundary values through 64 bits. In temporary
 copies the prover caught a mask branch that missed width 64, a logical shift in
 sign extension, missing division guards and a shift without the count clamp.
+
+## Schedule reduction
+
+[ScheduleReduction](../src/DotNetProve/ScheduleReduction.cs) checks two decisions
+that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
+repeating equivalent worker orderings.
+
+- `Independent` checks one-byte Boolean and four-byte integer accesses at any
+  pair of 64-bit offsets. Two reads commute. When at least one access writes,
+  the operations must use different regions or disjoint bytes. The contract
+  checks individual byte addresses while the implementation compares distances.
+- `SleepCandidates` checks each bit of the runnable and sleeping masks for up to
+  four workers. Only runnable workers that were already asleep or precede the
+  selected worker are candidates. The scheduler then tests independence before
+  deferring any candidate.
+
+The previous calculation added the byte count to each offset. For a four-byte
+write starting at `ulong.MaxValue - 3`, the exclusive end wrapped to zero.
+The calculation classified a read at `ulong.MaxValue - 1` as independent,
+even though it reads the third byte. Both native widths exposed the error.
+A separate check of the original calculation passed for offsets through
+`int.MaxValue`, which covers current field layouts. The counterexample
+therefore concerns the general address calculation. We found no missed
+schedule from a supported field access.
+
+Runtime checks compare actual byte sets at boundary offsets and enumerate all
+256 eligible combinations of runnable mask, sleeping mask and chosen worker.
+These local proofs assume correctly resolved fields and worker states.
+[Schedule enumeration](../tests/concurrency-enumeration.py) separately compares
+selected two-, three- and four-worker outcomes with explicit event orderings.
 
 ## Type names
 
@@ -137,7 +169,16 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-These assertions check the implementation. Callers using only the method's
+An additional run with `--widths 16` proved 39 helpers and refuted `SplitArgs`.
+For a 32,767-character input the verification array alone would need 32,768
+two-byte references, or 65,536 bytes. Removing that array in a diagnostic
+build also exposed a list growth failure under the loop invariant. A concrete
+input of 32,767 commas produces 32,768 empty parts in the production parser,
+as confirmed on the host runtime. Its result array would exceed the 16-bit
+payload limit. The 32- and 64-bit proofs keep the full input domain.
+The host runs the parser even when analyzing a 16-bit assembly.
+
+The slice and snapshot assertions check the implementation. Callers using only the method's
 postconditions learn the array's nullness and length bounds. The scanner checks
 comma decisions inside its loop, while its contract with `SplitArgs` covers
 the index bounds and the comma or end condition.

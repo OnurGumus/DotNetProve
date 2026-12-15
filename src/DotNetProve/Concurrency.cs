@@ -223,7 +223,7 @@ sealed partial class Proof
                 int sleeping = 0;
                 if (reduce)
                 {
-                    int candidates = runnable & (s.Sleeping | (bit - 1));
+                    int candidates = ScheduleReduction.SleepCandidates(runnable, s.Sleeping, i);
                     for (int j = 0; j < s.Workers.Length; j++)
                         if ((candidates & (1 << j)) != 0 && Independent(s.Workers[i].Active!, s.Workers[j].Active!))
                             sleeping |= 1 << j;

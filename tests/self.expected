@@ -56,6 +56,10 @@ ok   FitsRegion (nint 32): proved
 ok   FitsRegion (nint 64): proved
 ok   DecimalOverlap (nint 32): proved
 ok   DecimalOverlap (nint 64): proved
+ok   Independent (nint 32): proved
+ok   Independent (nint 64): proved
+ok   SleepCandidates (nint 32): proved
+ok   SleepCandidates (nint 64): proved
 ok   Views (nint 32): proved
 ok   Views (nint 64): proved
 ok   ArithmeticBits (nint 32): proved (deterministic)

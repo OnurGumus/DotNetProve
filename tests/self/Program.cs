@@ -72,6 +72,23 @@ foreach (var b in Enum.GetValues<Reachability>())
 }
 Console.WriteLine("ok   self reachability");
 
+// Check every runnable/sleeping pair with an eligible selected worker.
+for (int runnable = 1; runnable < 16; runnable++)
+for (int sleeping = 0; sleeping < 16; sleeping++)
+for (int chosen = 0; chosen < 4; chosen++)
+{
+    if ((runnable & (1 << chosen)) == 0 || (sleeping & (1 << chosen)) != 0) continue;
+    int expected = 0;
+    for (int worker = 0; worker < 4; worker++)
+    {
+        int bit = 1 << worker;
+        if ((runnable & bit) != 0 && (worker < chosen || (sleeping & bit) != 0))
+            expected |= bit;
+    }
+    if (ScheduleReduction.SleepCandidates(runnable, sleeping, chosen) != expected)
+        throw new Exception($"Wrong sleep candidates for {runnable}, {sleeping}, worker {chosen}");
+}
+Console.WriteLine("ok   self sleep candidates");
 
 // Compare GenericArgsAt with a linear scan, including adjacent brackets,
 // compiler-generated names and malformed inputs. SplitArgs is checked
@@ -113,6 +130,11 @@ static void CheckNames(string prefix, int remaining)
 }
 
 CheckNames("", 6);
+// A maximum-length string on the 16-bit model can have one more part
+// than fits in that model's address space. Keep the final empty part.
+CheckName(new string(',', short.MaxValue - 1));
+CheckName(new string(',', short.MaxValue));
+CheckName(new string('x', short.MaxValue));
 CheckName("System.Collections.Generic.List`1/Enumerator<Int32>");
 CheckName("Outer/<>c__DisplayClass0_0<T>");
 string[] arguments = ["", "A", "Box<T>", "Int32[,]", "Pair<T[,],U[,,]>", "Pair<A,Pair<B,C>>", "Outer/<>c<X,Y>", "Ω<😀>"];

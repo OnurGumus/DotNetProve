@@ -35,8 +35,8 @@ sealed partial class Proof
 
     bool Independent(Activation a, Activation b) =>
         Location(a) is { } x && Location(b) is { } y &&
-        (!x.Write && !y.Write || x.Region != y.Region ||
-         x.Offset + (ulong)x.Bytes <= y.Offset || y.Offset + (ulong)y.Bytes <= x.Offset);
+        ScheduleReduction.Independent(x.Region == y.Region, x.Write || y.Write,
+            x.Offset, x.Bytes, y.Offset, y.Bytes);
 
     // Exact state merging at event boundaries. A history is evidence of
     // reachability, not part of the continuation. Keep the first witness.

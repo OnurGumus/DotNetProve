@@ -80,6 +80,11 @@ compare the widths with the runtime's opcode table and exercise malformed inputs
 strides, region bounds and decimal store overlap. The array-limits suite
 compares the results on 32-bit and 64-bit targets without running allocations.
 
+[ScheduleReduction](src/DotNetProve/ScheduleReduction.cs) checks when two field
+accesses commute and which workers may be deferred. The runtime checks compare
+byte sets and enumerate eligible worker masks. The full suite also compares
+the reduced search with explicit worker orderings.
+
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
 mutation checks and issues found during the trials.
 

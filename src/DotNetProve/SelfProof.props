@@ -4,6 +4,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)IlDecoder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntegerConversions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MemoryRanges.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ScheduleReduction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)OverflowMath.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Reachability.cs" />
