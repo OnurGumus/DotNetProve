@@ -555,7 +555,7 @@ If the solver cannot establish whether any input is allowed, the proof is
   as non-null. With nullable checking enabled, `int[]` also requires a non-null
   array. Use `int[] | null` when null is allowed. Without nullable annotations,
   arrays and `[<AllowNullLiteral>]` classes may be null. See also
-  [null elements in arrays](proofs.md#invoice-lines-as-records).
+  [array element nullability](proofs.md#invoice-lines-as-records).
 - **`Prove` is in the global namespace** in `annotations/Prove.fs`. The prover finds `Prove.Assume` by
   that name, so the type can't sit inside a module or namespace.
 - **`Prove.Assume` is `[<MethodImpl(MethodImplOptions.NoInlining)>]`.** fsc inlines an empty method,
@@ -1203,6 +1203,22 @@ and a spec needs no `Prove.Assume(x is not null)`:
   Before passing `this` to a contracted method, the constructor must establish
   the non-null fields that method may rely on. The prover also checks individual
   stores for null.
+
+For [arrays of records and sealed classes](support.md#arrays-and-spans),
+the array and its elements have separate annotations.
+
+| C# | F# | What may be null |
+| --- | --- | --- |
+| `Line[]` | `Line[]` | Neither the array nor its elements |
+| `Line?[]` | <code>(Line &#124; null)[]</code> | Individual elements |
+| `Line[]?` | <code>Line[] &#124; null</code> | The array itself |
+| `Line?[]?` | <code>(Line &#124; null)[] &#124; null</code> | Both |
+
+The prover assumes the element contract on entry and checks the actual
+contents at calls and on normal return. This includes the original array
+passed in, even if a write went through another reference. You can fill
+a new array one slot at a time. Passing it as `Line[]` with any slot still
+null fails the check. See the [invoice example](proofs.md#invoice-lines-as-records).
 
 When you select a proof with `--only`, the prover includes the constructors it
 relies on in the same assembly. Code outside the proof can still violate an

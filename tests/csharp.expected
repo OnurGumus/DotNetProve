@@ -210,6 +210,25 @@ ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at Bus
 ok   ReadQuantity (nint 64): proved
 ok   NullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::ReadQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::NullRowArgument IL_0008
 ok   CheckedRowArgument (nint 64): proved (with the contracts of BusinessArrays::ReadQuantity)
+ok   OptionalArray (nint 64): proved
+ok   NullableLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::NullableLine IL_0007 when lines = 4064 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   UnfilledLines (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::FirstQuantity at BusinessArrays::UnfilledLines IL_0006
+       calls get_Quantity of null at BusinessArrays::FirstQuantity IL_0003
+ok   PartialLines (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::FirstQuantity at BusinessArrays::PartialLines IL_0010
+ok   FilledLines (nint 64): proved
+ok   OptionalNullableLines (nint 64): fails, as it must: returns false at BusinessArrays::OptionalNullableLines when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LineCount (nint 64): proved
+ok   UnfilledContract (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::LineCount at BusinessArrays::UnfilledContract IL_0006
+ok   CheckedLines (nint 64): proved (with the contracts of BusinessArrays::LineCount)
+ok   SharedRows (nint 64): proved
+ok   AliasedNullWrite (nint 64): fails, as it must: leaves a null element in array argument 1 at BusinessArrays::AliasedNullWrite when lines = 1 items [00 00 00 00 00 00 00 00 01] (when other is lines)
+ok   ReadAfterNullWrite (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::ReadAfterNullWrite IL_0011 when lines = 1073741792 items [00 00 00 00 00 00 00 00 01 00 00 00 00 00 00 00 ...]
+ok   ReplaceLine (nint 64): proved
+ok   RepairedLine (nint 64): proved
+ok   CopyPopulatedSlot (nint 64): proved
+ok   CopyEmptySlot (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::LineCount at BusinessArrays::CopyEmptySlot IL_001f
+ok   MissingReturnedLine (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::MissingReturnedLine
+ok   ObliviousLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::ObliviousLine IL_000a when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   RowPresenceByte (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved

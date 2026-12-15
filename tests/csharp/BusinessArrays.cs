@@ -11,29 +11,33 @@ public static class BusinessArrays
     }
     public readonly record struct Entry(int Amount, int Fee);
 
+#nullable enable
     [Prove]
     static bool ValidInvoice(Line[] lines, int i)
     {
-        Prove.Assume(lines != null && i >= 0 && i < lines.Length);
-        Prove.Assume(lines.All(x => x is not null && x.Quantity > 0 && x.UnitPrice >= 0));
+        Prove.Assume(i >= 0 && i < lines.Length);
+        Prove.Assume(lines.All(x => x.Quantity > 0 && x.UnitPrice >= 0));
         return lines[i].Quantity > 0 && lines[i].UnitPrice >= 0;
     }
 
     [Prove]
-    static bool HasInvalidLine(Line[] lines, int i)
+    static bool HasInvalidLine(Line?[] lines, int i)
     {
-        Prove.Assume(lines != null && i >= 0 && i < lines.Length);
-        Prove.Assume(lines[i] is null || lines[i].Quantity <= 0);
+        Prove.Assume(i >= 0 && i < lines.Length);
+        var line = lines[i];
+        Prove.Assume(line is null || line.Quantity <= 0);
         return lines.Any(x => x is null || x.Quantity <= 0);
     }
 
     [Prove]
     static bool PaymentBalance(int balance, Payment[] payments)
     {
-        Prove.Assume(payments != null && balance >= 0);
+        Prove.Assume(balance >= 0);
         return payments.Aggregate(balance, (left, p) =>
-            p != null && p.Approved && p.Amount > 0 && p.Amount <= left ? left - p.Amount : left) >= 0;
+            p.Approved && p.Amount > 0 && p.Amount <= left ? left - p.Amount : left) >= 0;
     }
+
+#nullable restore
 
     [Prove]
     static bool BusinessInvoiceTotal()
@@ -153,7 +157,120 @@ public static class BusinessArrays
 
     [Prove]
     static bool CheckedRowArgument(Line[] lines) =>
-        lines.Length == 0 || lines[0] is null || ReadQuantity(lines[0]) >= 0;
+        lines.Length == 0 || ReadQuantity(lines[0]) >= 0;
+
+    [Prove]
+    static bool OptionalArray(Line[]? lines) =>
+        lines == null || lines.Length == 0 || lines[0] is not null;
+
+    [ProveFails("of null")]
+    static int NullableLine(Line?[] lines) =>
+        lines.Length == 0 ? 0 : lines[0]!.Quantity;
+
+    static int FirstQuantity(Line[] lines) => lines[0].Quantity;
+
+    [ProveFails("passes an array with a null element|of null")]
+    static int UnfilledLines() => FirstQuantity(new Line[1]);
+
+    [ProveFails("passes an array with a null element")]
+    static int PartialLines()
+    {
+        var lines = new Line[2];
+        lines[0] = new Line(2, 3);
+        return FirstQuantity(lines);
+    }
+
+    [Prove]
+    static bool FilledLines()
+    {
+        var lines = new Line[1];
+        var alias = lines;
+        alias[0] = new Line(2, 3);
+        return FirstQuantity(lines) == 2;
+    }
+
+    [ProveFails("returns false")]
+    static bool OptionalNullableLines(Line?[]? lines) =>
+        lines == null || lines.Length == 0 || lines[0] != null;
+
+    static int LineCount(Line[] lines)
+    {
+        Contract.Ensures(Contract.Result<int>() == lines.Length);
+        return lines.Length;
+    }
+
+    [ProveFails("passes an array with a null element")]
+    static int UnfilledContract() => LineCount(new Line[1]);
+
+    [Prove]
+    static bool CheckedLines(Line?[] lines)
+    {
+        Prove.Assume(lines.All(x => x != null));
+        return LineCount(lines!) == lines.Length && LineCount(new Line[0]) == 0;
+    }
+
+    [Prove]
+    static bool SharedRows(Line?[] other, Line[] lines) =>
+        other != lines || other.Length == 0 || other[0] is not null;
+
+    [ProveFails("leaves a null element")]
+    static void AliasedNullWrite(Line[] lines, Line?[] other)
+    {
+        if (other.Length > 0) other[0] = null;
+    }
+
+    [ProveFails("of null")]
+    static int ReadAfterNullWrite(Line[] lines)
+    {
+        Prove.Assume(lines.Length > 0);
+        Line?[] alias = lines;
+        alias[0] = null;
+        return lines[0].Quantity;
+    }
+
+    [Prove]
+    static bool ReplaceLine(Line[] lines, int i, int j)
+    {
+        Prove.Assume(i >= 0 && i < lines.Length && j >= 0 && j < lines.Length);
+        lines[i] = new Line(1, 1);
+        return lines[j] is not null;
+    }
+
+    [Prove]
+    static bool RepairedLine(Line[] lines)
+    {
+        if (lines.Length == 0) return true;
+        var saved = lines[0];
+        Line?[] alias = lines;
+        alias[0] = null;
+        alias[0] = saved;
+        return FirstQuantity(lines) == saved.Quantity;
+    }
+
+    [Prove]
+    static bool CopyPopulatedSlot(Line[] lines)
+    {
+        Prove.Assume(lines.Length > 0);
+        var copy = new Line[1];
+        System.Array.Copy(lines, copy, 1);
+        return FirstQuantity(copy) == lines[0].Quantity;
+    }
+
+    [ProveFails("passes an array with a null element")]
+    static int CopyEmptySlot()
+    {
+        var lines = new[] { new Line(2, 3) };
+        System.Array.Copy(new Line[1], lines, 1);
+        return LineCount(lines);
+    }
+
+    [ProveFails("returns an array with a null element")]
+    static Line[] MissingReturnedLine() => new Line[1];
+
+#nullable disable
+    [ProveFails("of null")]
+    static int ObliviousLine(Line[] lines) =>
+        lines == null || lines.Length == 0 ? 0 : lines[0].Quantity;
 #nullable restore
 
     [Prove]
