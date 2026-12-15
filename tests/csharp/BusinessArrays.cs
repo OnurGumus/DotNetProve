@@ -288,6 +288,42 @@ public static class BusinessArrays
     [ProveFails("returns an array with a null element")]
     static Line[] MissingReturnedLine() => new Line[1];
 
+    static int CountRows<T>(T[] rows) where T : class => rows.Length;
+    static int CountOptionalRows<T>(T?[] rows) where T : class => rows.Length;
+    static int CountAnyRows<T>(T[] rows) => rows.Length;
+    static int CountMaybeRows<T>(T[] rows) where T : class? => rows.Length;
+    static T[] NewRows<T>() where T : class => new T[1];
+    static void ClearRow<T>(T[] rows) where T : class => System.Array.Copy(new T[1], rows, 1);
+
+    [ProveFails("passes an array with a null element")]
+    static int EmptyGenericArgument() => CountRows(new Line[1]);
+
+    [ProveFails("returns an array with a null element")]
+    static int EmptyGenericReturn() => NewRows<Line>().Length;
+
+    [ProveFails("leaves a null element")]
+    static void ClearGenericArgument() => ClearRow(new[] { new Line(1, 2) });
+
+    [Prove]
+    static bool GenericNullableSlots() =>
+        CountOptionalRows<Line>(new Line?[1]) == 1 && CountAnyRows<Line?>(new Line?[1]) == 1
+        && CountMaybeRows<Line?>(new Line?[1]) == 1;
+
+    [Prove]
+    static bool HelperInPredicate()
+    {
+        var rows = new[] { new Line(2, 3) };
+        return Contract.ForAll(0, rows.Length, i => FirstQuantity(rows) == rows[i].Quantity);
+    }
+
+    [ProveFails("passes an array with a null element")]
+    static bool EmptySlotInPredicate()
+    {
+        var rows = new Line[2];
+        rows[0] = new Line(2, 3);
+        return Contract.ForAll(0, 1, i => FirstQuantity(rows) == rows[i].Quantity);
+    }
+
 #nullable disable
     [ProveFails("of null")]
     static int ObliviousLine(Line[] lines) =>

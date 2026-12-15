@@ -230,6 +230,12 @@ ok   CopyEmptySlot (nint 64): fails, as it must: passes an array with a null ele
 ok   FillSelectedArray (nint 64): proved
 ok   MissingSelectedLine (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::MissingSelectedLine when first = false
 ok   MissingReturnedLine (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::MissingReturnedLine
+ok   EmptyGenericArgument (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::CountRows at BusinessArrays::EmptyGenericArgument IL_0006
+ok   EmptyGenericReturn (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::NewRows
+ok   ClearGenericArgument (nint 64): fails, as it must: leaves a null element in array argument 1 at BusinessArrays::ClearRow
+ok   GenericNullableSlots (nint 64): proved
+ok   HelperInPredicate (nint 64): proved
+ok   EmptySlotInPredicate (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::FirstQuantity at BusinessArrays/<>c__DisplayClass55_0::<EmptySlotInPredicate>b__0 IL_0006
 ok   ObliviousLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::ObliviousLine IL_000a when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   RowPresenceByte (nint 64): proved
 ok   RoundTrip (nint 64): proved

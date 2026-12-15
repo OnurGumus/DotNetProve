@@ -815,6 +815,25 @@ sealed partial class Module
             if (AttributeByte(attrs, "NullableAttribute", element ? 1 : 0) is byte b)
                 return b;
         }
+        return NullableContext(md);
+    }
+
+    // A T[] signature can still be instantiated with nullable elements
+    // when T itself is unconstrained or constrained to class?.
+    public bool NonNullTypeParameter(MethodDefinitionHandle h, int index)
+    {
+        var md = R.GetMethodDefinition(h);
+        foreach (var handle in md.GetGenericParameters())
+        {
+            var parameter = R.GetGenericParameter(handle);
+            if (parameter.Index == index)
+                return (AttributeByte(parameter.GetCustomAttributes(), "NullableAttribute") ?? NullableContext(md)) == 1;
+        }
+        return false;
+    }
+
+    byte NullableContext(MethodDefinition md)
+    {
         if (AttributeByte(md.GetCustomAttributes(), "NullableContextAttribute") is byte m)
             return m;
         for (var th = md.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
@@ -2065,7 +2084,7 @@ sealed partial class Proof
         var blockRegion = new Dictionary<int, (int Region, Val Size, Val? OwnerLen, Cond? OwnerNull)>();
         bool Shared(int i) => block[i] >= 0 && block.Count(b => b == block[i]) > 1;
         int First(int i) => Array.IndexOf(block, block[i]);
-        bool RequiresRows(int i) => NonNullRows(self, i + (instance ? 0 : 1), sig.ParameterTypes[i - (instance ? 1 : 0)]);
+        bool RequiresRows(int i) => NonNullRows(self, i + (instance ? 0 : 1), sig.ParameterTypes[i - (instance ? 1 : 0)], []);
         // What the cases don't model yet: a span over an object's field, and
         // a struct (a struct method's `this`) inside another input.
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
@@ -2605,7 +2624,7 @@ sealed partial class Proof
         _calls.Pop();
         if (ownFrame) _frames.Pop();
         if (pass is not { BlockOnly: true } && _rows.Count != 0)
-            CheckRowReturns(method, args, mem, rets);
+            CheckRowReturns(method, args, typeArgs, mem, rets);
         return rets;
 
         void RunOne(State st, int pc, int n)
@@ -7283,8 +7302,9 @@ sealed partial class Proof
                 if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal))
                     continue;
                 // A value made in the body (a contracted call's result, its
-                // memory after) is one per index, not one for all: only a
-                // nested quantifier's own variable may be declared here.
+                // memory after) is one per index, not one for all. A nested
+                // quantifier index or an arbitrary slot used only to check
+                // an array obligation never supplies a predicate result.
                 // Facts of strings (a bound, a literal's text, what equal
                 // texts share) are true of any index: kept, unless they
                 // depend on it.
@@ -7293,7 +7313,7 @@ sealed partial class Proof
                     || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|same_text\d+|text_diff\d+)\b");
                 if (stringFact && Mentions(line))
                     throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
-                if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
+                if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (?:fa|rowIndex)\d+ \(_ BitVec 32\)\)$"))
                     throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + "): a call with a contract in its lambda?");
                 continue;
             }
@@ -8644,7 +8664,7 @@ sealed partial class Proof
             // Check even inlined helpers: a partial array violates the
             // signature even if this particular call never reads the hole.
             for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
-                if (NonNullRows(callee.Def, p + 1, callee.Sig.ParameterTypes[p]))
+                if (NonNullRows(callee.Def, p + 1, callee.Sig.ParameterTypes[p], methodArgs))
                 {
                     Val array = cargs[p + (callee.HasThis ? 1 : 0)];
                     Oblige(st, RowsPresent(st.Mem, array), $"passes an array with a null element to {Short(callee.Def.Key)}", method, pc);

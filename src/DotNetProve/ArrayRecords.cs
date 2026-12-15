@@ -37,9 +37,16 @@ sealed partial class Proof
 
     Layout? ArrayLayout(string? elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
 
-    bool NonNullRows(MethodRef method, int seq, string declared) =>
-        declared.EndsWith("[]", StringComparison.Ordinal) && ArrayLayout(declared[..^2]) is { IsValueType: false }
-        && method.M.Nullness(method.H, seq, element: true) == 1;
+    bool NonNullRows(MethodRef method, int seq, string declared, string[] typeArgs)
+    {
+        if (!declared.EndsWith("[]", StringComparison.Ordinal)) return false;
+        string element = declared[..^2];
+        if (ArrayLayout(Subst(element, typeArgs)) is not { IsValueType: false }
+            || method.M.Nullness(method.H, seq, element: true) != 1)
+            return false;
+        return !element.StartsWith("!!", StringComparison.Ordinal)
+            || int.TryParse(element.AsSpan(2), out int index) && method.M.NonNullTypeParameter(method.H, index);
+    }
 
     // Set only the presence byte of each input row. Keep it in memory
     // so stores, copies and joins through any alias still see real bytes.
@@ -92,7 +99,7 @@ sealed partial class Proof
         return _s.Or(_s.Not(_s.Compare("bvult", i, length)), present);
     }
 
-    void CheckRowReturns(MethodRef method, Val[] args, ImmutableDictionary<int, string> entry, List<Return> returns)
+    void CheckRowReturns(MethodRef method, Val[] args, string[] typeArgs, ImmutableDictionary<int, string> entry, List<Return> returns)
     {
         var md = method.M.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(method.M), null);
@@ -103,13 +110,13 @@ sealed partial class Proof
             if (_quiet > 0) { _quietDoubts++; return; }
             _obligations.Add(new(ret.Path, ok, what, Short(method.Key), method, -1, Trace: ret.Trace));
         }
-        if (NonNullRows(method, 0, sig.ReturnType))
+        if (NonNullRows(method, 0, sig.ReturnType, typeArgs))
             foreach (var ret in returns)
                 Check(ret, ret.RequireValue(), "returns an array with a null element");
         // Check the caller's original array even if the parameter was
         // reassigned or another argument was used to write to it.
         for (int p = 0; p < sig.ParameterTypes.Length; p++)
-            if (NonNullRows(method, p + 1, sig.ParameterTypes[p]))
+            if (NonNullRows(method, p + 1, sig.ParameterTypes[p], typeArgs))
             {
                 Val array = args[args.Length - sig.ParameterTypes.Length + p];
                 if (WholeArray(array) is not int region) continue;
