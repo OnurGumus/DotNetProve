@@ -48,6 +48,23 @@ sealed record Shim(string Target, string Path)
         return report.ToArray();
     }
 
+    // C# stores constant arrays in local RVA fields. The containing class
+    // and its nested storage structs can repeat across modules. External
+    // type references still have to pass the assembly checks below.
+    static bool LocalStorage(Module m, TypeDefinitionHandle handle)
+    {
+        var type = m.R.GetTypeDefinition(handle);
+        if (type.IsNested)
+        {
+            if (!m.R.GetString(type.Name).StartsWith("__StaticArrayInitTypeSize=", StringComparison.Ordinal))
+                return false;
+            type = m.R.GetTypeDefinition(type.GetDeclaringType());
+        }
+        return (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NotPublic
+            && type.Namespace.IsNil && m.R.StringComparer.Equals(type.Name, "<PrivateImplementationDetails>")
+            && m.Has(type.GetCustomAttributes(), "System.Runtime.CompilerServices.CompilerGeneratedAttribute", exact: true);
+    }
+
     static void Validate(List<Module> modules, Module target, Module model)
     {
         static string? Base(Module m, TypeDefinition type) =>
@@ -64,7 +81,7 @@ sealed record Shim(string Target, string Path)
             foreach (var h in caller.R.TypeDefinitions)
             {
                 string name = caller.TypeName(h);
-                if (types.ContainsKey(name))
+                if (types.TryGetValue(name, out var other) && !(LocalStorage(caller, h) && LocalStorage(model, other)))
                     throw new ArgumentException($"--shim for {identity.Name} introduces an ambiguous type {name}");
             }
             foreach (var h in caller.R.TypeReferences)

@@ -100,7 +100,7 @@ sealed partial class Proof
             || callee.HasThis && IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType())))
             return false;
         if (callee.LocalOwner != m && (world.AmbiguousStorage.Contains(owner) || !m.R.IsAssembly
-            || callee.ReferencedAssembly != m.R.GetString(m.R.GetAssemblyDefinition().Name)))
+            || callee.ReferencedAssembly != (m.ShimTarget?.Name ?? m.R.GetString(m.R.GetAssemblyDefinition().Name))))
             return false;
         static bool Indirect(string t) => t.EndsWith('&') || t.EndsWith('*') || t is "TypedReference" or "fnptr";
         return callee.Sig.Header.CallingConvention == SignatureCallingConvention.Default
