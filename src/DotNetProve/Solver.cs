@@ -18,12 +18,12 @@ sealed class Solver(string path) : IDisposable
     // Exact input only, including the timeout, tactics, hints and model terms.
     // Never cache counterexamples, undecided answers or partial results.
     readonly HashSet<string> proved = new();
-    public string? CacheKey(string script) => !keep && interactive
+    public string? CacheKey(string script) => SolverProtocol.InMemory(keep, interactive)
         ? Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(script))) : null;
     public bool Proved(string? key) => key != null && proved.Contains(key);
     public void Remember(string? key)
     {
-        if (key != null && interactive && proved.Count < 4096) proved.Add(key);
+        if (SolverProtocol.CanRemember(key != null, interactive, proved.Count)) proved.Add(key!);
     }
 
     public (string Output, string Errors, bool Clean) Run(string script)
@@ -46,7 +46,7 @@ sealed class Solver(string path) : IDisposable
 
     (string Output, string Errors, bool Clean) RunCore(string script)
     {
-        if (!keep && interactive)
+        if (SolverProtocol.InMemory(keep, interactive))
         {
             try
             {
@@ -165,7 +165,8 @@ sealed class Solver(string path) : IDisposable
     static bool IsError(string line)
     {
         line = line.Trim();
-        return line == "unsupported" || line.StartsWith("(error", StringComparison.Ordinal) && !MissingModel.IsMatch(line);
+        bool error = line.StartsWith("(error", StringComparison.Ordinal);
+        return SolverProtocol.ProtocolError(line == "unsupported", error, error && MissingModel.IsMatch(line));
     }
 
     // The solver echoes our IDs in order, including non-contiguous IDs
@@ -189,16 +190,16 @@ sealed class Solver(string path) : IDisposable
             i++;
             string model = "";
             bool requested = models?.Contains(index) == true;
-            if (requested && i < lines.Length && SolverRules.MayLackModel(kind) && MissingModel.IsMatch(lines[i]))
+            if (SolverProtocol.MissingModelAllowed(requested, i < lines.Length, kind) && MissingModel.IsMatch(lines[i]))
                 i++;
-            else if (i < lines.Length && SolverRules.ModelAllowed(requested, kind) && lines[i].StartsWith("((", StringComparison.Ordinal))
+            else if (SolverProtocol.ReadModel(requested, kind, i < lines.Length) && lines[i].StartsWith("((", StringComparison.Ordinal))
             {
                 // get-value emits one parenthesized list, possibly over many lines.
                 int start = i, depth = 0;
                 do
                 {
                     string line = lines[i];
-                    if (IsError(line) || SolverRules.ParseAnswer(line) != SolverAnswer.Invalid) break;
+                    if (!SolverProtocol.ModelLine(line, IsError(line))) break;
                     for (int pos = 0; pos < line.Length; pos++)
                     {
                         depth = SolverRules.ModelDepth(depth, line[pos], pos == line.Length - 1);
@@ -209,7 +210,7 @@ sealed class Solver(string path) : IDisposable
                 if (depth != 0) break;
                 if (kind == SolverAnswer.Sat) model = string.Join(" ", lines, start, i - start) + " ";
             }
-            if (requested && kind == SolverAnswer.Sat && model.Length == 0) break;
+            if (SolverProtocol.MissingWitness(requested, kind, model.Length)) break;
             answers.Add(index, (answer, model));
             if (SolverRules.CacheMatch(expected, kind)) matching++;
         }

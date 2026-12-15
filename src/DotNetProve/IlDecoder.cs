@@ -119,11 +119,10 @@ static class IlDecoder
     // of unrelated instructions for their own decoders.
     public static int ReadLocal(int op, ref BlobReader il)
     {
-        int slot = LocalIndex(op, 0);
-        if (slot < 0) return -1;
-        return FixedOperandSize(op) switch
+        return DecodeRules.LocalOperandSize(op) switch
         {
-            0 => slot,
+            -1 => -1,
+            0 => LocalIndex(op, 0),
             1 => il.ReadByte(),
             2 => il.ReadUInt16(),
             _ => throw new BadImageFormatException("invalid local operand size")
@@ -171,6 +170,22 @@ static class IlDecoder
         return delta < -end || delta >= length - end ? -1 : end + delta;
     }
 
+    // The reader already consumed the opcode. Read the count before
+    // taking the base offset, and reject truncation before any allocation.
+    public static int ReadSwitch(ref BlobReader il, out int end)
+    {
+        uint count = il.ReadUInt32();
+        end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+        if (end < 0) throw new BadImageFormatException("invalid switch table");
+        return (int)count;
+    }
+
+    public static void SkipSwitch(ref BlobReader il)
+    {
+        ReadSwitch(ref il, out int end);
+        il.Offset = end;
+    }
+
     // Read just the counts here. Type resolution belongs to the later
     // signature decoder. The generic arity precedes the parameter count.
     public static void ValidateBody(MetadataReader metadata, MethodDefinition method, MethodBodyBlock body)
@@ -178,10 +193,10 @@ static class IlDecoder
         var sig = metadata.GetBlobReader(method.Signature);
         var header = sig.ReadSignatureHeader();
         bool instance = (method.Attributes & System.Reflection.MethodAttributes.Static) == 0;
-        if (header.Kind != SignatureKind.Method || header.IsInstance != instance)
+        if (!DecodeRules.SignatureMatches(header.Kind == SignatureKind.Method, header.IsInstance, instance))
             throw new BadImageFormatException("invalid method signature header");
         if (header.IsGeneric) sig.ReadCompressedInteger();
-        int arguments = sig.ReadCompressedInteger() + (instance ? 1 : 0);
+        int arguments = DecodeRules.ArgumentSlots(sig.ReadCompressedInteger(), instance);
         int locals = 0;
         if (!body.LocalSignature.IsNil)
         {
@@ -215,17 +230,15 @@ static class IlDecoder
             var code = (ILOpCode)op;
             if (!Enum.IsDefined(code))
                 throw new BadImageFormatException($"unknown opcode at IL_{start:x4}");
-            int width = il.Offset - start;
-            int size;
+            int end;
             if (code == ILOpCode.Switch)
             {
                 if (il.RemainingBytes < 4)
                     throw new BadImageFormatException($"truncated switch count at IL_{start:x4}");
-                size = SwitchSize(il.ReadUInt32());
+                end = DecodeRules.SwitchInstructionEnd(start, il.ReadUInt32(), il.Length);
             }
             else
-                size = FixedOperandSize(op);
-            int end = InstructionEnd(start, width, size, il.Length);
+                end = DecodeRules.FixedEnd(start, op, il.Length);
             if (end < 0)
                 throw new BadImageFormatException($"invalid or truncated operand at IL_{start:x4}");
             if (code == ILOpCode.Switch)
@@ -235,22 +248,22 @@ static class IlDecoder
             }
             else if (code.IsBranch())
             {
-                int delta = size == 1 ? il.ReadSByte() : il.ReadInt32();
+                int delta = InstructionSemantics.ShortBranch(op) ? il.ReadSByte() : il.ReadInt32();
                 targets.Add(BranchTarget(end, delta, il.Length));
             }
             else if (slots is { } counts)
             {
-                int operand = size switch { 1 => il.ReadByte(), 2 => il.ReadUInt16(), _ => 0 };
-                int argument = ArgumentIndex(op, operand);
-                if (argument >= counts.Arguments)
+                int operand = (end - il.Offset) switch { 1 => il.ReadByte(), 2 => il.ReadUInt16(), _ => 0 };
+                int argument = DecodeRules.InvalidArgument(op, operand, counts.Arguments);
+                if (argument >= 0)
                     throw new BadImageFormatException($"invalid argument {argument} at IL_{start:x4}");
-                int local = LocalIndex(op, operand);
-                if (local >= counts.Locals)
+                int local = DecodeRules.InvalidLocal(op, operand, counts.Locals);
+                if (local >= 0)
                     throw new BadImageFormatException($"invalid local {local} at IL_{start:x4}");
             }
             il.Offset = end;
             prefixed = IlRules.Prefix(op);
-            if (end == il.Length && !prefixed && IlRules.FallsThrough(op))
+            if (DecodeRules.FallsOffEnd(end, il.Length, op))
                 throw new BadImageFormatException($"instruction falls past end of method at IL_{start:x4}");
         }
         if (il.Length == 0 || prefixed)

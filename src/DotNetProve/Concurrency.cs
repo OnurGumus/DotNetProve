@@ -67,8 +67,8 @@ sealed partial class Proof
     void PrepareConcurrent(MethodSignature<string> sig)
     {
         var owner = _code.R.GetMethodDefinition(_self.H).GetDeclaringType();
-        if (sig.Header.IsInstance || sig.GenericParameterCount != 0 ||
-            sig.ReturnType != "Boolean" || _code.R.GetTypeDefinition(owner).GetGenericParameters().Count != 0)
+        if (!WorkerRules.SpecSignature(sig.Header.IsInstance, sig.GenericParameterCount,
+                _code.R.GetTypeDefinition(owner).GetGenericParameters().Count, sig.ReturnType == "Boolean"))
             throw new Unsupported("[ConcurrentProve] needs a static non-generic Boolean spec");
         if (sig.ParameterTypes.Any(t => t is not ("Boolean" or "Int32")))
             throw new Unsupported("[ConcurrentProve] spec inputs must be bool or int");
@@ -106,9 +106,9 @@ sealed partial class Proof
                 bool task = TaskResult(signature.ReturnType) != null && method != _self;
                 if (!task && m.HasAttribute(method.H, "AsyncStateMachineAttribute"))
                     throw new Unsupported("[ConcurrentProve] async workers must return a supported Task");
-                if (signature.GenericParameterCount != 0 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0 ||
-                    !task && signature.ReturnType is not ("Boolean" or "Int32" or "Void" or FSharpUnit) ||
-                    (md.ImplAttributes & MethodImplAttributes.Synchronized) != 0 ||
+                if (!WorkerRules.InlineWorker(signature.GenericParameterCount,
+                        m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count, task,
+                        signature.ReturnType, (md.ImplAttributes & MethodImplAttributes.Synchronized) != 0) ||
                     m.HasAttribute(method.H, "IntrinsicAttribute") ||
                     StateMachine(method) || Contracts(method).Has)
                     throw new Unsupported("[ConcurrentProve] needs ordinary inline IL in " + Short(method.Key));
@@ -172,10 +172,10 @@ sealed partial class Proof
             for (int i = before; i < _obligations.Count; i++)
                 _concurrent[i] = s.History ?? [];
         }
-        if (paths == 0 && _obligations.Count == 0 && _entrySites.Count == 0)
+        if (!WorkerRules.Complete(paths, _obligations.Count, _entrySites.Count))
             throw new Unsupported("[ConcurrentProve] no completed schedule");
-        if (_staticInputs.Count != 0 || Relies.Count != 0 || Bound != null || _s.Quantifiers.Count != 0 ||
-            _loopValues.Count != 0 || _loopMemory.Count != 0)
+        if (!WorkerRules.ConcreteExecution(_staticInputs.Count, Relies.Count, Bound != null,
+                _s.Quantifiers.Count, _loopValues.Count, _loopMemory.Count))
             throw new Unsupported("[ConcurrentProve] cannot use mutable static inputs, summaries, bounds or quantifiers");
 
         static Unsupported ExplorationLimit() =>
@@ -200,7 +200,7 @@ sealed partial class Proof
                 {
                     if (local < 0) local = i;
                 }
-                else runnable |= 1 << i;
+                else runnable = WorkerRules.IncludeWorker(runnable, i);
             }
             if (blocked >= 2 && Deadlock(s, waiting, LockName)) return;
             if (local >= 0)
@@ -218,15 +218,14 @@ sealed partial class Proof
             // each commutes with the chosen event. Conflicts wake them up.
             for (int i = s.Workers.Length - 1; i >= 0; i--)
             {
-                int bit = 1 << i;
-                if ((eligible & bit) == 0) continue;
+                int candidates = WorkerRules.SuccessorCandidates(runnable, s.Sleeping, i, reduce);
+                if (candidates < 0) continue;
                 int sleeping = 0;
-                if (reduce)
+                if (candidates != 0)
                 {
-                    int candidates = ScheduleReduction.SleepCandidates(runnable, s.Sleeping, i);
                     for (int j = 0; j < s.Workers.Length; j++)
-                        if ((candidates & (1 << j)) != 0 && Independent(s.Workers[i].Active!, s.Workers[j].Active!))
-                            sleeping |= 1 << j;
+                        if (WorkerRules.ContainsWorker(candidates, j) && Independent(s.Workers[i].Active!, s.Workers[j].Active!))
+                            sleeping = WorkerRules.IncludeWorker(sleeping, j);
                 }
                 RunWorker(s with { Sleeping = sleeping }, i);
             }
@@ -420,8 +419,8 @@ sealed partial class Proof
                     Next();
                     return;
                 }
-                if (callee.Def is not { } fn || callee.TypeArgs.Length != 0 || callee.MethodArgs.Length != 0 ||
-                    callee.Key.StartsWith("Prove::", StringComparison.Ordinal) || x.Code == ILOpCode.Callvirt && Overridable(fn))
+                if (callee.Def is not { } fn || !WorkerRules.WorkerCall(callee.TypeArgs.Length, callee.MethodArgs.Length,
+                        callee.Key.StartsWith("Prove::", StringComparison.Ordinal), x.Code == ILOpCode.Callvirt && Overridable(fn)))
                     throw new Unsupported("[ConcurrentProve] unsupported worker call to " + Short(callee.Key));
                 int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                 var args = st.Stack.GetRange(st.Stack.Count - count, count).ToArray();

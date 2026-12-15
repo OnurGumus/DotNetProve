@@ -47,7 +47,9 @@ sealed partial class World
     {
 #if SELF_PROOF
         System.ArgumentNullException.ThrowIfNull(list);
+#endif
         Contract.Requires(start >= 0 && start <= list.Length);
+#if SELF_PROOF
         Contract.Ensures(Contract.Result<int>() >= start && Contract.Result<int>() <= list.Length);
         Contract.Ensures(Contract.Result<int>() == list.Length || list[Contract.Result<int>()] == ',');
         int opens = 0, closes = 0;

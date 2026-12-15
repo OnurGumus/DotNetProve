@@ -4,6 +4,9 @@ using System.Diagnostics.Contracts;
 [Pure]
 static class StorageLimits
 {
+    const uint ArrayHeader32 = 12;
+    public const ulong MaxStringLength = 0x3FFFFFDF; // .NET's longest string, in chars.
+
     // The physical width of a reference is independent of its symbolic ID.
     public static int StorageBytes(int valueBytes, bool reference, int nativeWidth)
     {
@@ -16,7 +19,7 @@ static class StorageLimits
     {
         Contract.Requires(width == 16 || width == 32 || width == 64);
         Contract.Ensures(Contract.Result<ulong>() == (zeroCore || width != 32 ? 0UL : 3UL * 4));
-        return width == 32 && !zeroCore ? 12UL : 0;
+        return width == 32 && !zeroCore ? ArrayHeader32 : 0;
     }
 
     public static ulong PayloadBytes(ulong limit, ulong header)
@@ -57,5 +60,36 @@ static class StorageLimits
         Contract.Ensures(Contract.Result<ulong>() + Math.Min(2 * Contract.Result<ulong>(), max) <= room);
         Contract.Ensures(Contract.Result<ulong>() + 1 + Math.Min(2 * (Contract.Result<ulong>() + 1), max) > room);
         return Math.Max(room / 3, room >= max ? room - max : 0);
+    }
+
+    public static ulong MaxPayload(int width, bool zeroCore)
+    {
+        Contract.Requires(width == 16 || width == 32 || width == 64);
+        Contract.Ensures(Contract.Result<ulong>() == (width == 16 ? 65535UL : width == 64 ? ulong.MaxValue : zeroCore ? uint.MaxValue : 4294967283UL));
+        return PayloadBytes(ConstantBits.Mask(width), HeaderBytes(width, zeroCore));
+    }
+
+    // A growing list has two arrays live at once on the 32-bit CLR.
+    public static uint BufferRoom(int stride)
+    {
+        Contract.Requires(stride > 0);
+        Contract.Ensures(Contract.Result<uint>() == 4294967271U / (uint)stride);
+        return (uint.MaxValue - 2 * ArrayHeader32) / (uint)stride;
+    }
+
+    public static ulong GrowthCount(int stride, ulong maximum)
+    {
+        Contract.Requires(stride > 0);
+        Contract.Requires(maximum <= int.MaxValue);
+        Contract.Ensures(Contract.Result<ulong>() + Math.Min(2 * Contract.Result<ulong>(), maximum) <= 4294967271U / (uint)stride);
+        Contract.Ensures(Contract.Result<ulong>() + 1 + Math.Min(2 * (Contract.Result<ulong>() + 1), maximum) > 4294967271U / (uint)stride);
+        return GrowthLimit(BufferRoom(stride), maximum);
+    }
+
+    public static ulong ConcatLimit(int width)
+    {
+        Contract.Requires(width == 16 || width == 32 || width == 64);
+        Contract.Ensures(Contract.Result<ulong>() == (width == 16 ? 32767UL : 1073741791UL));
+        return StringLimit(width, MaxStringLength);
     }
 }

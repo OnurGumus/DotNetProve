@@ -15,12 +15,12 @@ sealed class SolverCache
     public static SolverCache? Open(string solver)
     {
         string? file = Environment.GetEnvironmentVariable("DOTNETPROVE_CACHE_FILE");
-        if (string.IsNullOrEmpty(file) || !Path.IsPathFullyQualified(file)
-            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP")))
+        if (!SolverProtocol.CanPersist(!string.IsNullOrEmpty(file), Path.IsPathFullyQualified(file ?? ""),
+                !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"))))
             return null;
         try
         {
-            return new SolverCache(file, solver);
+            return new SolverCache(file!, solver);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

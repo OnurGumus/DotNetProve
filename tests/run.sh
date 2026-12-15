@@ -6,6 +6,7 @@
 #
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
 #         tests/run.sh --self       (only the prover's own contracts)
+#         tests/run.sh --usage      (full suite with runtime caller checks)
 # Needs:  the .NET 10 SDK (or newer) Python 3 and z3 on PATH, or in $Z3.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -13,7 +14,28 @@ mode=${1:-}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-dotnet build "$root/src/DotNetProve" -c Release -o "$work/tool" -v quiet -nologo > "$work/build.log" 2>&1 \
+toolBuild=(-c Release -o "$work/tool" -v quiet -nologo)
+if [ "$mode" = "--usage" ]; then
+    export DOTNETPROVE_USAGE_DIR="$work/callers"
+    mkdir "$DOTNETPROVE_USAGE_DIR"
+    toolBuild+=(--artifacts-path "$work/usage-build" -p:CheckUsage=true)
+    usageResults() {
+        local code=$?
+        if compgen -G "$DOTNETPROVE_USAGE_DIR/*.fail" > /dev/null; then
+            cat "$DOTNETPROVE_USAGE_DIR"/*.fail >&2
+            code=1
+        elif ! compgen -G "$DOTNETPROVE_USAGE_DIR/*.hits" > /dev/null; then
+            echo "No production preconditions reached" >&2
+            code=1
+        else
+            echo "Reached $(cat "$DOTNETPROVE_USAGE_DIR"/*.hits | sort -u | awk 'END { print NR }') distinct production preconditions"
+        fi
+        rm -rf "$work"
+        exit "$code"
+    }
+    trap usageResults EXIT
+fi
+dotnet build "$root/src/DotNetProve" "${toolBuild[@]}" > "$work/build.log" 2>&1 \
     || { cat "$work/build.log"; exit 2; }
 
 status=0
@@ -119,6 +141,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             done
         done
         echo "ok   isolated loop condition temporaries"
+        python3 "$root/tests/usage/compare.py" "$work"
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = no-escape ]; then

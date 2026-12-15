@@ -1,0 +1,77 @@
+using System;
+using System.Reflection;
+
+// Each spec is closed and independent of the host pointer width. Keep
+// constants behind calls so the C# compiler emits the IL being tested.
+static class Oracle
+{
+    static int Int(int x) => x;
+    static long Long(long x) => x;
+    static double Real(double x) => x;
+    static double NaN() => double.NaN;
+
+    [Prove] public static bool ShiftSign() => (Int(1) << Int(31)) == int.MinValue;
+    [Prove] public static bool ShiftLosesSign() => (Int(1) << Int(31)) >= 0;
+    [Prove] public static bool SignedShift() => (Long(long.MinValue) >> Int(63)) == -1;
+    [Prove] public static bool LogicalShift() => (Long(long.MinValue) >>> Int(63)) == -1;
+    [Prove] public static bool Quotient() => Long(-7) / Long(3) == -2;
+    [Prove] public static bool Remainder() => Int(-7) % Int(3) == 1;
+    [Prove] public static bool SignedOrder() => Int(int.MinValue) < Int(1);
+    [Prove] public static bool UnsignedOrder() => (uint)Int(-1) < (uint)Int(1);
+    [Prove] public static bool NaNLess() => NaN() < Real(0);
+    [Prove] public static bool NaNUnordered() => !(NaN() >= Real(0));
+    [Prove] public static bool NaNToZero() => (int)NaN() == 0;
+    [Prove] public static bool Saturate() => (int)Real(double.PositiveInfinity) == int.MinValue;
+    [Prove] public static bool NegativeZero() => double.IsNegative(Real(-0.0));
+    [Prove] public static bool AbsoluteZero() => double.IsNegative(Math.Abs(Real(-0.0)));
+
+    static unsafe int RoundTrip(int value)
+    {
+        int* start = &value;
+        int* end = start + Int(1);
+        return *(end - Int(1));
+    }
+    [Prove] public static bool SameLocation() => RoundTrip(17) == 17;
+    [Prove] public static bool ChangedLocation() => RoundTrip(17) == 0;
+
+    static int Select(int key) => key switch { 0 => 17, 1 => 0, 2 => -7, 3 => 71, 4 => 2, _ => 42 };
+    [Prove] public static bool SwitchLast() => Select(4) == 2;
+    [Prove] public static bool SwitchDefault() => Select(-1) == 17;
+
+    static unsafe int WriteBack(int value)
+    {
+        int* start = &value;
+        *(start + Int(0)) = 29;
+        return value;
+    }
+    [Prove] public static bool Updated() => WriteBack(5) == 29;
+    [Prove] public static bool Stale() => WriteBack(5) == 5;
+
+    public static void Main()
+    {
+        foreach (var method in typeof(Oracle).GetMethods(BindingFlags.Public | BindingFlags.Static))
+            if (method.IsDefined(typeof(ProveAttribute)))
+                Console.WriteLine($"{method.Name} {method.Invoke(null, null)}");
+    }
+}
+
+// Unsupported uses are separate from the host-executed oracle. The prover
+// must never invent an absolute address or let a stack pointer escape.
+static class AddressBoundary
+{
+    static bool Consume(nuint address) => true;
+
+    [Prove]
+    public static unsafe bool AddressValue()
+    {
+        int value = 0;
+        return (nuint)(&value) == 0;
+    }
+
+    [Prove]
+    public static unsafe bool AddressArgument()
+    {
+        int value = 0;
+        return Consume((nuint)(&value));
+    }
+}

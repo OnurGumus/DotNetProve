@@ -166,3 +166,4 @@ MemoryChecks.Run();
 ConversionChecks.Run();
 RuleChecks.Run();
 SemanticsChecks.Run();
+CompositionChecks.Run();

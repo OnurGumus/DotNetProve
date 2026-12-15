@@ -120,10 +120,7 @@ sealed partial class Proof
     void CheckInputGrowth(State st, Val count, int stride, MethodRef method, int pc)
     {
         if (nativeWidth != 32 || UsesZeroCore()) return;
-        ulong room = (uint.MaxValue - 2 * ArrayHeader) / (ulong)stride;
-        // n + min(2n, MaxLength) fits iff 3n or n + MaxLength fits.
-        // The initial capacity of four for n = 0 always fits.
-        ulong limit = StorageLimits.GrowthLimit(room, MaxArrayLength);
+        ulong limit = StorageLimits.GrowthCount(stride, MaxArrayLength);
         if (limit >= MaxArrayLength) return;
         Oblige(st, _s.Compare("bvule", count, Smt.Const(limit, 32)),
             "may need list growth buffers larger than the target address space", method, pc);

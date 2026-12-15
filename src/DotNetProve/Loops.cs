@@ -50,11 +50,11 @@ sealed partial class Proof
             if (code == ILOpCode.Switch && (scanOnly || forwardSwitches))
             {
                 uint count = il.RemainingBytes >= 4 ? il.ReadUInt32() : uint.MaxValue;
-                if (count > il.RemainingBytes / 4)
+                int end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+                if (end < 0)
                     throw new Unsupported($"a truncated switch at IL_{at:x4}");
                 // A capture scan needs every instruction but no edges.
                 // A fold needs all targets and can only jump forward.
-                int end = il.Offset + 4 * (int)count;
                 if (scanOnly)
                 {
                     il.Offset = end;
@@ -78,7 +78,7 @@ sealed partial class Proof
                 8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
             int target = code.IsBranch()
-                ? IlDecoder.BranchTarget(il.Offset, IlRules.BranchDelta(operand, code.GetBranchOperandSize() == 1), il.Length)
+                ? DecodeRules.DirectTarget(il.Offset, operand, InstructionSemantics.ShortBranch(op), il.Length)
                 : -1;
             string? call = annotated && InstructionEffects.CallSite((int)code)
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;

@@ -156,7 +156,7 @@ sealed partial class Proof
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
         int budget = SolverTimeout.Milliseconds(seconds);
         bool quantified = _s.Quantifiers.Count != 0;
-        int firstPass = SolverTimeout.FirstPass(budget, 1000, quantified);
+        int firstPass = SolverProtocol.ProbeBudget(budget, quantified);
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
@@ -177,11 +177,11 @@ sealed partial class Proof
         // Decimal arrays admit many encodings of the same amount. First try
         // small amounts with two decimal places. A witness in that subset
         // establishes reachability. Every other answer needs the full domain.
-        if (!quantified && _decimalLoads.Count > 0 && (budget == 0 || budget > 250))
+        if (SolverProtocol.TryDecimalWitness(quantified, _decimalLoads.Count, budget))
         {
             string amounts = string.Concat(_decimalLoads.Select(bits =>
                 $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
-            string trial = Script(indices, 150, "(check-sat)", amounts);
+            string trial = Script(indices, SolverProtocol.TrialMilliseconds, "(check-sat)", amounts);
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
@@ -189,7 +189,7 @@ sealed partial class Proof
                     foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
                 indices.RemoveAll(i => witnesses[i].Answer == "sat");
                 if (indices.Count == 0) return;
-                if (budget != 0) firstPass -= 150;
+                firstPass = SolverProtocol.AfterTrial(budget);
             }
         }
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
@@ -197,14 +197,14 @@ sealed partial class Proof
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            if (quantified && SolverRules.RetryUnknown(SolverRules.ParseAnswer(answers[i].Answer), budget, firstPass))
+            if (quantified && SolverProtocol.RetryIsolated(answers[i].Answer, budget, firstPass))
             {
                 var retry = Solve(Script([i], budget - firstPass, "(check-sat)"), [i], null, out failure);
                 if (failure != null) throw new Unsupported(failure);
                 answers[i] = retry[i];
             }
             foreach (var probe in batch[i].Value)
-                coverage.Include(probe, SolverRules.Witness(SolverRules.ParseAnswer(answers[i].Answer)));
+                coverage.Include(probe, SolverProtocol.Coverage(answers[i].Answer));
         }
     }
 

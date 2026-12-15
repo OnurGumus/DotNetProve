@@ -45,9 +45,21 @@ The Docs workflow checks pull requests and publishes successful pushes to
 Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal
 Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 200 production
+The [coverage check](tests/self-coverage.py) requires at least 300 production
 methods with a proved result at both widths. When adding a reference function
 under `SELF_PROOF`, add its qualified name to the reference set in that check.
+
+Run `tests/run.sh --usage` to exercise preconditions in the CLI during
+the full suite. This builds a temporary CLI with
+[caller checks](tests/usage/CallerChecks.cs) in a separate artifacts directory.
+A violation fails the run and prints the condition and call stack, including
+when the caller caught the exception. The count is the number of distinct
+precondition sites reached. Multiple callers of one site count once.
+
+The [closed examples](tests/usage/oracle/Program.cs) run on the host CLR and
+through the prover in every self-check. Keep the examples independent of the
+host pointer width. A false example must be refuted for returning false.
+Keep unsupported cases separate and check the specific reason for each skip.
 
 [ConstantBits](src/DotNetProve/ConstantBits.cs) covers masking, sign extension,
 the signed division and remainder guard, and arithmetic right shifts. The contracts

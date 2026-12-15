@@ -1387,6 +1387,9 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Span = null, RefV? Ref = null, HeldV? Held = null, Cond? Null = null, ObjV? Obj = null, DelegateV? Del = null, Closure? Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    // A native pointer derived from a scalar stack slot may be offset
+    // and dereferenced, but cannot be used as the numeric address.
+    public bool StackPointer { get; init; }
     public Val? Awaited { get; init; }
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
@@ -1543,7 +1546,7 @@ sealed class Smt
 
     // Constants are folded in a ulong, so only up to 64 bits; a wider one
     // (checked arithmetic works at twice the width) is left to Z3.
-    public static Val Const(ulong k, int w) { k &= ConstantBits.Mask(w); return new($"(_ bv{k} {w})", w, w <= 64 ? k : null); }
+    public static Val Const(ulong k, int w) { k = ConstantEvaluator.Normalize(k, w); return new($"(_ bv{k} {w})", w, w <= 64 ? k : null); }
 
     // Leave the bit-vector-only tactic for queries without FP or Int terms.
     public string Term(string sort, string expr)
@@ -1647,6 +1650,8 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.StackPointer || b.StackPointer)
+            throw new Unsupported("merging native stack addresses");
         if (a.Strings != null || b.Strings != null)
             throw new Unsupported("different string lists or arrays meet");
         if (a.Row != null || b.Row != null)
@@ -1801,13 +1806,9 @@ sealed class Smt
                 "bvxor" => x ^ y,
                 "bvudiv" when y != 0 => x / y,
                 "bvurem" when y != 0 => x % y,
-                "bvsdiv" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
-                    (ulong)(ConstantBits.SignExtend(x, w) / ConstantBits.SignExtend(y, w)),
-                "bvsrem" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
-                    (ulong)(ConstantBits.SignExtend(x, w) % ConstantBits.SignExtend(y, w)),
-                "bvshl" => ConstantBits.ShiftLeft(x, y, w),
-                "bvlshr" => ConstantBits.LogicalShiftRight(x, y, w),
-                "bvashr" => (ulong)ConstantBits.ArithmeticShiftRight(x, y, w),
+                "bvsdiv" or "bvsrem" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
+                    ConstantEvaluator.SignedDivision(ConstantBits.SignExtend(x, w), ConstantBits.SignExtend(y, w), op == "bvsrem"),
+                "bvshl" or "bvlshr" or "bvashr" => ConstantEvaluator.Shift(x, y, w, op),
                 _ => null,
             };
             if (r is ulong k)
@@ -1829,15 +1830,8 @@ sealed class Smt
         if (a.K is ulong x && b.K is ulong y)
             return op switch
             {
-                "=" => x == y,
-                "bvugt" => x > y,
-                "bvult" => x < y,
-                "bvuge" => x >= y,
-                "bvule" => x <= y,
-                "bvsgt" => ConstantBits.SignedOrder(x, y, w) > 0,
-                "bvslt" => ConstantBits.SignedOrder(x, y, w) < 0,
-                "bvsge" => ConstantBits.SignedOrder(x, y, w) >= 0,
-                "bvsle" => ConstantBits.SignedOrder(x, y, w) <= 0,
+                "=" or "bvugt" or "bvult" or "bvuge" or "bvule" => ConstantEvaluator.UnsignedComparison(op, x, y),
+                "bvsgt" or "bvslt" or "bvsge" or "bvsle" => ConstantEvaluator.SignedComparison(op, x, y, w),
                 _ => throw new UnreachableException(),
             } ? Cond.True : Cond.False;
         return Name($"({op} {a.Smt} {b.Smt})");
@@ -2886,9 +2880,9 @@ sealed partial class Proof
 
     // Reserve at least the 32-bit CLR object header, method table pointer
     // and length. This checks representability, not available heap space.
+    ulong MaxPayload() => StorageLimits.MaxPayload(nativeWidth, nativeWidth == 32 && UsesZeroCore());
     ulong NativeLimit => ConstantBits.Mask(nativeWidth);
     ulong ArrayHeader => StorageLimits.HeaderBytes(nativeWidth, nativeWidth == 32 && UsesZeroCore());
-    ulong MaxPayload() => StorageLimits.PayloadBytes(NativeLimit, ArrayHeader);
 
     // A signed conversion after ldlen can turn a managed length above
     // 32767 into a negative Int32. Summaries that consume ldlen must
@@ -4530,12 +4524,12 @@ sealed partial class Proof
         // to each instance. Real lengths always take the first branch.
         if (_indices.Count != 0)
         {
-            Val max = Smt.Const(MaxStringLength, 32);
+            Val max = Smt.Const(StorageLimits.MaxStringLength, 32);
             len = _s.Ite(_s.Compare("bvule", len, max), len, max);
         }
         else
         {
-            _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{MaxStringLength} 32)))\n");
+            _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{StorageLimits.MaxStringLength} 32)))\n");
             if (nativeWidth < 64)
                 _s.Defs.Append($"(assert (bvult (bvmul ((_ zero_extend 32) (str_len {id.Smt})) (_ bv2 64)) (_ bv{1UL << nativeWidth} 64)))\n");
         }
@@ -4638,8 +4632,7 @@ sealed partial class Proof
                 found.Add(FieldName(m, il.ReadInt32()));
             else if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
@@ -4699,8 +4692,7 @@ sealed partial class Proof
             }
             else if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += OperandSize(code);
@@ -4750,8 +4742,7 @@ sealed partial class Proof
             }
             else if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
@@ -4793,8 +4784,7 @@ sealed partial class Proof
             }
             else if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();  // before Offset is read: see AddressTaken
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
@@ -5714,8 +5704,7 @@ sealed partial class Proof
                     }
                     case ILOpCode.Switch:
                     {
-                        int targets = (int)il.ReadUInt32();
-                        il.Offset += 4 * targets;
+                        IlDecoder.SkipSwitch(ref il);
                         lets = PopN(1) || stack.Contains(true);
                         continue;
                     }
@@ -5852,8 +5841,7 @@ sealed partial class Proof
                 }
                 if (code == ILOpCode.Switch)
                 {
-                    int targets = (int)il.ReadUInt32();  // before Offset is read
-                    il.Offset += 4 * targets;
+                    IlDecoder.SkipSwitch(ref il);
                     continue;
                 }
                 il.Offset += OperandSize(code);
@@ -5995,8 +5983,7 @@ sealed partial class Proof
             }
             if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();  // before Offset is read
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
                 continue;
             }
             il.Offset += OperandSize(code);
@@ -6253,8 +6240,7 @@ sealed partial class Proof
                 }
                 else if (code == ILOpCode.Switch)
                 {
-                    int n = (int)il.ReadUInt32();
-                    int baseAt = il.Offset + 4 * n;
+                    int n = IlDecoder.ReadSwitch(ref il, out int baseAt);
                     targets = Enumerable.Range(0, n).Select(_ => IlDecoder.BranchTarget(baseAt, il.ReadInt32(), il.Length)).ToArray();
                 }
                 else if (code.IsBranch())
@@ -6332,8 +6318,7 @@ sealed partial class Proof
                 }
                 else if (code == ILOpCode.Switch)
                 {
-                    int count = (int)il.ReadUInt32();
-                    int baseAt = il.Offset + 4 * count;
+                    int count = IlDecoder.ReadSwitch(ref il, out int baseAt);
                     for (int k = 0; k < count; k++)
                         BackIntoBlock(at, IlDecoder.BranchTarget(baseAt, il.ReadInt32(), il.Length));
                 }
@@ -6488,8 +6473,7 @@ sealed partial class Proof
             }
             if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
                 continue;
             }
             il.Offset += OperandSize(code);
@@ -6625,8 +6609,7 @@ sealed partial class Proof
                     }
                     case ILOpCode.Switch:
                     {
-                        int targets = (int)il.ReadUInt32();
-                        il.Offset += 4 * targets;
+                        IlDecoder.SkipSwitch(ref il);
                         continue;
                     }
                 }
@@ -6879,8 +6862,7 @@ sealed partial class Proof
                     }
                     case ILOpCode.Switch:
                     {
-                        int targets = (int)il.ReadUInt32();
-                        il.Offset += 4 * targets;
+                        IlDecoder.SkipSwitch(ref il);
                         continue;
                     }
                 }
@@ -7071,8 +7053,7 @@ sealed partial class Proof
             var operand = il;
             if (code == ILOpCode.Switch)
             {
-                int n = il.ReadInt32();
-                il.Offset += 4 * n;
+                IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += OperandSize(code);
@@ -7537,9 +7518,7 @@ sealed partial class Proof
                 case ILOpCode.Ldloca: found.Add((false, il.ReadUInt16())); continue;
                 case ILOpCode.Switch:
                 {
-                    // Count first: `Offset += 4 * ReadUInt32()` would read Offset before the read moves it.
-                    int targets = (int)il.ReadUInt32();
-                    il.Offset += 4 * targets;
+                    IlDecoder.SkipSwitch(ref il);
                     continue;
                 }
             }
@@ -8280,8 +8259,7 @@ sealed partial class Proof
                 return false;
             if (code == ILOpCode.Switch)
             {
-                int targets = (int)il.ReadUInt32();
-                il.Offset += 4 * targets;
+                IlDecoder.SkipSwitch(ref il);
                 continue;
             }
             il.Offset += OperandSize(code);
@@ -8337,12 +8315,13 @@ sealed partial class Proof
     {
         // Exact result in twice the width, then: does it fit?
         int w = a.Width;
-        Val wa = _s.Resize(a, 2 * w, signed), wb = _s.Resize(b, 2 * w, signed);
+        int wide = ExecutionRules.ExactArithmeticWidth(w);
+        Val wa = _s.Resize(a, wide, signed), wb = _s.Resize(b, wide, signed);
         if (f.Root && signed) _inference?.Observe("bv" + kind, a, b);
         Val exact = _s.Binary("bv" + kind, wa, wb);
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
-        Oblige(st, _s.Compare("=", _s.Resize(res, 2 * w, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
+        Oblige(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
         return f.NoOverflow ? res with { View = ViewOf(signed) } : res;
     }
 
@@ -8358,12 +8337,20 @@ sealed partial class Proof
             op = 0xFE00 | r.ReadByte();
         var code = (ILOpCode)op;
         var stack = st.Stack;
-        Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        Val Pop(bool allowStackPointer = false)
+        {
+            Val v = stack[^1];
+            if (v.StackPointer && !allowStackPointer)
+                throw new Unsupported("a native stack address used as a value");
+            stack.RemoveAt(stack.Count - 1);
+            return v;
+        }
         void Push(Val v)
         {
-            if (_inference is { Constants.Count: < 10 } data && (f.Root || data.Discovery && f.Pass is { CallSite: not null, After: false })
-                && v is { K: ulong k, Width: 32 or 64, Number: NumberKind.Bits })
-                _inference.Constants.Add(ConstantBits.SignExtend(k, v.Width));
+            if (_inference is { } data && v is { K: ulong k, Number: NumberKind.Bits }
+                && ExecutionRules.ObserveConstant(data.Constants.Count, f.Root, data.Discovery,
+                    f.Pass is { CallSite: not null, After: false }, v.Width))
+                data.Constants.Add(ConstantBits.SignExtend(k, v.Width));
             stack.Add(v);
         }
         void Next() { st.Pc = r.Offset; add(st); }
@@ -8379,7 +8366,8 @@ sealed partial class Proof
             var c = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
             return c.HasThis ? c.Sig.ParameterTypes.Length : -1;
         }
-        if (needs >= 0 && needs < stack.Count && stack[^(needs + 1)] is { Obj: not null, Ref: null } one)
+        int receiverIndex = ExecutionRules.ReceiverIndex(stack.Count, needs);
+        if (receiverIndex >= 0 && stack[receiverIndex] is { Obj: not null, Ref: null } one)
         {
             Split(st, one, add, method, pc);
             return;
@@ -8388,13 +8376,15 @@ sealed partial class Proof
         // contract, a member handled by name: each takes a span): split.
         // (A span's member takes its span by address: the local's.)
         Val Held(Val v) => v.Held is { } hv ? (hv.IsArg ? st.Args[hv.Index] : st.Locals[hv.Index]) : v;
-        if (InstructionEffects.CallSite((int)code) && stack.Any(v => IsArrayRef(Held(v))))
+        if (InstructionEffects.CallSite((int)code) && stack.Any(v => v.StackPointer || IsArrayRef(Held(v))))
         {
             var peek = r;
             var c = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
-            int count = Math.Min(IlRules.CallPops(c.Sig.ParameterTypes.Length, c.HasThis, op), stack.Count);
+            int count = ExecutionRules.CallWindow(c.Sig.ParameterTypes.Length, c.HasThis, op, stack.Count);
             for (int i = 1; i <= count; i++)
-                if (IsArrayRef(Held(stack[^i])))
+                if (stack[^i].StackPointer)
+                    throw new Unsupported("passing a native stack address to a call");
+                else if (IsArrayRef(Held(stack[^i])))
                 {
                     Split(st, Held(stack[^i]), add, method, pc);
                     return;
@@ -8427,13 +8417,16 @@ sealed partial class Proof
 
         Val Arith(string op, bool checkDiv, bool signed)
         {
-            Val b = Pop(), a = Pop();
+            Val b = Pop(allowStackPointer: true), a = Pop(allowStackPointer: true);
             if (a.Ref is not null || b.Ref is not null)
             {
                 if (a.Ref is not null && _regions[a.Ref.Mem].Logical || b.Ref is not null && _regions[b.Ref.Mem].Logical)
                     throw new Unsupported("arithmetic on a ref into an object's or struct's fields, laid out here as no target does");
                 var action = SymbolicRules.PointerArithmetic(op, a.Ref != null, b.Ref != null,
                     a.Width, b.Width, a.Ref?.Mem == b.Ref?.Mem);
+                bool stackPointer = a.StackPointer || b.StackPointer;
+                if (stackPointer && action == PointerOp.Distance)
+                    throw new Unsupported("subtracting native stack addresses");
                 if (action == PointerOp.Distance)
                     return _s.Resize(_s.Binary("bvsub", a.Ref!.Offset, b.Ref!.Offset), nativeWidth, true);
                 if (action == PointerOp.Unsupported)
@@ -8441,7 +8434,7 @@ sealed partial class Proof
                 var pointer = (action == PointerOp.AddRight ? b.Ref : a.Ref)!;
                 var delta = action == PointerOp.AddRight ? a : b;
                 var offset = Wrap(_s.Binary(op, pointer.Offset, _s.Resize(delta, 64, true)));
-                return new("ref", 0, null, Ref: new(pointer.Mem, offset));
+                return new("ref", 0, null, Ref: new(pointer.Mem, offset)) { StackPointer = stackPointer };
             }
             (a, b) = Same(a, b);
             if (a.Number == NumberKind.Float) return FloatArithmetic(op, a, b);
@@ -8456,11 +8449,11 @@ sealed partial class Proof
                 }
             }
             if (f.Root && _inference != null) _inference.Observe(op, a, b);
-            if (f.NoOverflow && op is "bvadd" or "bvsub" or "bvmul")
+            if (f.NoOverflow && ExecutionRules.CanWrap(op))
                 return UncheckedArithmetic(st, f, pc, op, a, b, ReceivingView(f, r));
             var value = _s.Binary(op, a, b);
             if (f.NoOverflow && checkDiv) value = value with { View = ViewOf(signed) };
-            if (st.Trace != null && op is "bvadd" or "bvsub" or "bvmul" or "bvsdiv" or "bvudiv" or "bvsrem" or "bvurem")
+            if (st.Trace != null && ExecutionRules.TraceArithmetic(op))
                 Record(st, new(pc, op, value, a, b));
             return value;
         }
@@ -8480,7 +8473,8 @@ sealed partial class Proof
             // (cgt.un, bne.un).
             // StoreTo keeps null arrays as empty memory marked "null".
             // A real empty span is a value, even when made from null.
-            bool NullRef(Val v) => v.IsNullLiteral || v.Smt == "null" && v.Span is { } sp && sp.Mem == EmptyRegion() && v.Null?.K == true;
+            bool NullRef(Val v) => ExecutionRules.NullReference(v.IsNullLiteral, v.Smt == "null",
+                v.Smt == "null" && v.Span is { } sp && sp.Mem == EmptyRegion(), v.Null?.K == true);
             if (NullRef(a) || NullRef(b))
             {
                 Cond isNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
@@ -8493,7 +8487,9 @@ sealed partial class Proof
             }
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
-            if (a.Strings != null || b.Strings != null || a.List != null || b.List != null || a.Case != null || b.Case != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
+            bool Collection(Val v) => ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
+                v.Case != null, v.Table != null, v.Some != null, v.Items != null);
+            if (Collection(a) || Collection(b))
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
@@ -8565,12 +8561,13 @@ sealed partial class Proof
             // Arrays and spans are compared by reference only with null
             // (above); a reference that is one of two (Mixed) or one against
             // a number has no SMT to compare.
-            if (a.Span is not null || b.Span is not null || a.Ref is not null || b.Ref is not null || a.Smt == "mixed" || b.Smt == "mixed")
+            if (!ExecutionRules.ScalarComparison(a.Span != null, b.Span != null, a.Ref != null, b.Ref != null,
+                a.Smt == "mixed", b.Smt == "mixed"))
                 throw new Unsupported("comparing an array, span or a reference that is one of two by " + op);
             (a, b) = Same(a, b);
             if (a.Number == NumberKind.Float) return FloatCompare(op, a, b);
             var comparison = _s.Compare(op, a, b);
-            if (st.Trace != null && comparison.K == null && op is "bvsgt" or "bvslt" or "bvugt" or "bvult" or "=")
+            if (st.Trace != null && ExecutionRules.TraceComparison(comparison.K != null, op))
                 Record(st, new(pc, op, Left: a, Right: b, Comparison: comparison));
             return comparison;
         }
@@ -8612,7 +8609,7 @@ sealed partial class Proof
 
         RefV PopRef()
         {
-            Val v = Pop();
+            Val v = Pop(allowStackPointer: true);
             return v.Ref ?? throw new Unsupported("a load or store through something not a ref");
         }
 
@@ -8653,7 +8650,7 @@ sealed partial class Proof
             for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
                 if (NonNullRows(callee.Def, p + 1, callee.Sig.ParameterTypes[p], methodArgs))
                 {
-                    Val array = cargs[p + (callee.HasThis ? 1 : 0)];
+                    Val array = cargs[ExecutionRules.ParameterIndex(p, callee.HasThis, cargs.Length)];
                     Oblige(st, RowsPresent(st.Mem, array), $"passes an array with a null element to {Short(callee.Def.Key)}", method, pc);
                 }
             if (Contracts(callee.Def).Has)
@@ -8693,7 +8690,7 @@ sealed partial class Proof
                 for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
-                    Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
+                    Val arg = cargs[ExecutionRules.ParameterIndex(p, callee.HasThis, cargs.Length)];
                     if (arg.Row != null || arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
@@ -8789,7 +8786,7 @@ sealed partial class Proof
                 }
                 Cond path = before.Aggregate(Cond.False, (c, b) => _s.Or(c, b.Path));
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
-                if (Recursive(callee.Def) && _measure != null && _quiet == 0 && pass.MeasuredWhen.K != true)
+                if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
                 pass.After = true;
                 // The block again, for its Ensures: what fails inside it is
@@ -9205,7 +9202,7 @@ sealed partial class Proof
             {
                 // The compiler follows conv.r.un with the requested precision.
                 var peek = r;
-                Push(ToFloat(Pop(), peek.RemainingBytes > 0 && (ILOpCode)peek.ReadByte() == ILOpCode.Conv_r4 ? 32 : 64, unsigned: true));
+                Push(ToFloat(Pop(), ExecutionRules.UnsignedFloatWidth(peek.RemainingBytes > 0 ? peek.ReadByte() : -1), unsigned: true));
                 Next(); return;
             }
             case >= ILOpCode.Conv_i1 and <= ILOpCode.Conv_i8:
@@ -9217,6 +9214,17 @@ sealed partial class Proof
                 bool signed = IntegerConversions.SignedTarget((int)code);
                 int stackWidth = IntegerConversions.StackBits((int)code, nativeWidth);
                 Val v = Pop();
+                // C# emits ldarga/ldloca followed by conv.u for &value.
+                // A reference has no numeric bits for Narrow to extend.
+                if (v.Ref is { } address)
+                {
+                    bool local = Array.IndexOf(f.ArgRegion, address.Mem) >= 0 ||
+                        Array.IndexOf(f.LocalRegion, address.Mem) >= 0;
+                    if (!ExecutionRules.KeepStackAddress(op, local, _regions[address.Mem].Logical, address.Offset.K == 0))
+                        throw new Unsupported("converting a reference to an integer");
+                    Push(v with { StackPointer = true });
+                    Next(); return;
+                }
                 Val converted = v.Number == NumberKind.Float
                     ? FloatToInteger(v, bits, signed, stackWidth, st, f, pc, false)
                     : _s.Narrow(v, bits, signed, stackWidth);
@@ -9267,7 +9275,7 @@ sealed partial class Proof
             case >= ILOpCode.Brfalse_s and <= ILOpCode.Blt_un_s:
             case >= ILOpCode.Brfalse and <= ILOpCode.Blt_un:
             {
-                Cond condition = code is ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s
+                Cond condition = ExecutionRules.TruthBranch(op)
                     ? _s.NonZero(Pop()) : Cmp(InstructionSemantics.BranchOperator(op));
                 if (InstructionSemantics.NegatesTest(op)) condition = _s.Not(condition);
                 Branch(condition, Target(InstructionSemantics.ShortBranch(op)));
@@ -9276,10 +9284,9 @@ sealed partial class Proof
             case ILOpCode.Switch:
             {
                 Val v = Pop();
-                uint count = r.ReadUInt32();
+                int count = IlDecoder.ReadSwitch(ref r, out int fall);
                 var targets = new int[count];
                 for (int i = 0; i < count; i++) targets[i] = r.ReadInt32();
-                int fall = r.Offset;
                 Cond rest = st.Path;
                 for (int i = 0; i < count; i++)
                 {
@@ -10556,7 +10563,7 @@ sealed partial class Proof
         // OutOfMemoryException past .NET's longest string: reported, as a
         // too long array is, then the path goes on below it.
         // (On a 16-bit target, the most a string's bytes can be is less.)
-        ulong most = StorageLimits.StringLimit(nativeWidth, MaxStringLength);
+        ulong most = StorageLimits.ConcatLimit(nativeWidth);
         Cond fits = _s.Compare("bvule", chars, Smt.Const(most, 64));
         StringThrows(st, fits, "makes a string longer than .NET allows", f.Method, pc);
         _regions.Add(new("a string made", total));
@@ -10578,9 +10585,6 @@ sealed partial class Proof
         Val empty = StringIdOf(LiteralString(""))!;
         return StringOf(_s.Ite(_s.Compare("=", sp.Length, Smt.Const(0, 32)), empty, id)) with { Null = null };
     }
-
-    // .NET's longest string, in chars.
-    const ulong MaxStringLength = 0x3FFFFFDF;
 
     // A span's own members, as .NET defines them: modelled, not read from
     // zerocore's Span<T>.
@@ -10849,7 +10853,7 @@ sealed partial class Proof
             // A sat whose question reaches no quantifier's Boolean is the real
             // question's: kept. Only the others are asked again.
             bool Reaches(Obligation o) => global || dependencies(o.Path.Smt).Count > 0 || dependencies(o.Prop.Smt).Count > 0;
-            var again = answers.Where(a => SolverRules.RetryQuantified(SolverRules.ParseAnswer(a.Value.Answer),
+            var again = answers.Where(a => SolverProtocol.RetryUniversal(a.Value.Answer,
                 a.Value.Answer == "sat" && Reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
@@ -10859,13 +10863,13 @@ sealed partial class Proof
                 string quantified = real + (hints ?? _s.QuantifierHints());
                 // Quantifier instantiations from earlier questions can stall a
                 // later one. Reserve the rest of its budget for a clean solver.
-                int first = SolverTimeout.FirstPass(seconds, 5, again.Count > 1);
+                int first = SolverProtocol.QuantifiedSeconds(seconds, again.Count);
                 var second = Ask(quantified, again, "(check-sat)", first, inputs, out var failure);
                 if (failure is not null) return failure;
                 if (first < seconds)
                     foreach (int i in again)
                     {
-                        if (!SolverRules.RetryUnknown(SolverRules.ParseAnswer(second[i].Answer), seconds, first)) continue;
+                        if (!SolverProtocol.RetryIsolated(second[i].Answer, seconds, first)) continue;
                         var isolated = Ask(quantified, [i], "(check-sat)", seconds - first, inputs, out failure);
                         if (failure is not null) return failure;
                         second[i] = isolated[i];
@@ -10878,7 +10882,7 @@ sealed partial class Proof
             }
         }
         string? smallInputs = Environment.GetEnvironmentVariable("DOTNETPROVE_SMALL_INPUTS");
-        if (smallInputs == "1" || smallInputs == null && (_comparisons != null || _concurrent != null))
+        if (EvidenceRules.PreferSmall(smallInputs != null, smallInputs == "1", _comparisons != null, _concurrent != null))
             PreferSmallInputs(inputs, answers);
         var problems = new List<string>();
         bool sat = false;
@@ -10930,13 +10934,14 @@ sealed partial class Proof
                     : Describe(model, index, out underInvariant);
                 string shown = string.Join(", ", witness);
                 problems.Add($"{o.What}{ComparedValues(index, model)} at {o.Where}" + (shown.Length > 0 ? $" when {shown}" : ""));
-                if (CanExplain(index) && !underInvariant && !Found.Any(x => x.Text == problems[^1]))
+                if (EvidenceRules.Explain(CanExplain(index), underInvariant, Found.Any(x => x.Text == problems[^1])))
                     ExplainFailure(o, model, shown);
             }
             else
                 problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
             var requirement = answer == "sat" ? o.Requirement : null;
-            if (!Found.Any(x => x.Text == problems[^1] && (!options.Msbuild || x.Caller == o.Caller && x.Requirement == requirement)))
+            if (!Found.Any(x => EvidenceRules.Duplicate(x.Text == problems[^1], options.Msbuild,
+                x.Caller == o.Caller, x.Requirement == requirement)))
             {
                 Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule));
                 if (options.Replay && answer == "sat")
@@ -11058,7 +11063,7 @@ sealed partial class Proof
         var (output, errors, clean) = _solver.Run(script);
         var expected = SolverRules.ParseAnswer(cacheAnswer ?? "");
         var answers = Solver.ReadBatch(output, asked, expected, models, out int matching, out var error);
-        var result = SolverRules.FinishBatch(asked.Count, answers.Count, matching, clean && error == null);
+        var result = SolverProtocol.Batch(asked.Count, answers.Count, matching, clean, error != null);
         if (result == BatchResult.Reject)
             failure = $"z3 failed: {answers.Count} of {asked.Count} answered\n{error}\n{errors}".TrimEnd();
         else if (result == BatchResult.Cache)

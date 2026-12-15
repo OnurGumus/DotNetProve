@@ -28,9 +28,10 @@ sealed partial class Proof
             if (InstructionEffects.MayUseComparer((int)code)) return false;
             if (code == ILOpCode.Switch)
             {
-                int count = il.ReadInt32();
-                if (count < 0 || count > il.RemainingBytes / 4) return false;
-                il.Offset += count * 4;
+                uint count = il.ReadUInt32();
+                int end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+                if (end < 0) return false;
+                il.Offset = end;
                 continue;
             }
             il.Offset += OperandSize(code);
@@ -42,7 +43,8 @@ sealed partial class Proof
     // command in a path always carries its payload, including unnamed enums.
     readonly record struct MachineCommand(ulong Case, ulong? Value = null)
     {
-        public bool Matches(MachineCommand actual) => Case == actual.Case && (Value == null || Value == actual.Value);
+        public bool Matches(MachineCommand actual) => MachineRules.MatchesCommand(Case, actual.Case,
+            Value == null, actual.Value != null, Value.GetValueOrDefault(), actual.Value.GetValueOrDefault());
 
         public string Test(MachineDomain commands)
         {
@@ -86,7 +88,7 @@ sealed partial class Proof
         public RecordShape? Record { get; init; }
         public bool IsIdentity => Slot.Type == "UInt64";
         public bool IsUnion => Regions != null;
-        public int Bits => Record is { } r ? r.Layout.Size * 8 : IsUnion ? 32 : Slot.Bits;
+        public int Bits => MachineRules.DomainBits(Record?.Layout.Size ?? -1, IsUnion, Slot.Bits);
         public bool StandardEquality { get; init; } = true;
 
         public ulong Named(string name)
@@ -99,7 +101,7 @@ sealed partial class Proof
         public Val Input(Smt smt, string symbol)
         {
             var value = smt.Fresh(symbol, Bits);
-            if (IsUnion || Slot.Type == "Boolean")
+            if (MachineRules.NeedsMembership(IsUnion, Slot.Type == "Boolean"))
             {
                 var valid = Contains(smt, value);
                 smt.Defs.Append($"(assert {valid.Smt})\n");
@@ -121,7 +123,7 @@ sealed partial class Proof
     {
         var slot = SlotOf(type);
         if (EnumType(type))
-            return new(slot, world.EnumNames[type].ToDictionary(p => p.Key & ConstantBits.Mask(slot.Bits), p => p.Value));
+            return new(slot, world.EnumNames[type].ToDictionary(p => ConstantEvaluator.Normalize(p.Key, slot.Bits), p => p.Value));
 
         if (world.Types[type] is not { } definition || StructUnion(type))
             throw new Unsupported($"[StateMachine] needs a reference union for {type}");

@@ -24,6 +24,7 @@
     <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(RuntimeIdentifier)/</Z3Dir>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../tests/usage/CallerChecks.cs" Condition="'$(CheckUsage)' == 'true'" />
     <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

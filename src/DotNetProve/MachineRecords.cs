@@ -7,7 +7,7 @@ sealed partial class Proof
     // union fields. An allocation address is never part of the record key.
     sealed record MachineField(string Name, int Offset, MachineDomain Domain)
     {
-        public ulong Read(BigInteger value) => (ulong)((value >> (8 * Offset)) & ConstantBits.Mask(Domain.Bits));
+        public ulong Read(BigInteger value) => (ulong)((value >> MachineRules.FieldStart(Offset)) & ConstantBits.Mask(Domain.Bits));
     }
     sealed record RecordShape(Layout Layout, MachineField[] Fields);
 
@@ -22,7 +22,7 @@ sealed partial class Proof
         var td = m.R.GetTypeDefinition(h);
         var properties = td.GetProperties().Select(m.R.GetPropertyDefinition)
             .Where(p => p.GetAccessors().Setter.IsNil).Select(p => m.R.GetString(p.Name)).ToHashSet();
-        if (layout.IsValueType || !IsSealed(type) || layout.Fields.Count == 0 || InvariantOf(type) != null)
+        if (!MachineRules.ImmutableRecord(layout.IsValueType, IsSealed(type), layout.Fields.Count, InvariantOf(type) != null))
             throw new Unsupported($"[StateMachine] needs an immutable reference record without a type invariant for {type}");
         var identityFields = td.GetFields().Select(m.R.GetFieldDefinition)
             .Where(f => f.DecodeSignature(new TypeText(m), null) == "UInt64")
@@ -77,9 +77,9 @@ sealed partial class Proof
         foreach (var field in record.Fields)
         {
             var domain = field.Domain;
-            if (!domain.IsUnion && domain.Slot.Type != "Boolean") continue;
-            int start = 8 * field.Offset;
-            var value = _s.Name($"((_ extract {start + domain.Bits - 1} {start}) {bits.Smt})", domain.Bits);
+            if (!MachineRules.NeedsMembership(domain.IsUnion, domain.Slot.Type == "Boolean")) continue;
+            int start = MachineRules.FieldStart(field.Offset);
+            var value = _s.Name($"((_ extract {MachineRules.FieldHigh(field.Offset, domain.Bits)} {start}) {bits.Smt})", domain.Bits);
             _obligations.Add(new(_s.And(ret.Path, valid), domain.Contains(_s, value),
                 $"invalid state field {field.Name}", Short(method.Key), method, -1));
         }
@@ -91,8 +91,8 @@ sealed partial class Proof
         var m = apply.M;
         var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(apply.H).GetDeclaringType());
         var matches = owner.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, machine.Start))
-            .Select(h => world.Resolve(m, h)).Where(fn => !fn.HasThis && fn.Sig.GenericParameterCount == 0 &&
-                fn.Sig.ParameterTypes.Length == 0 && fn.Sig.ReturnType == record.Layout.Type).ToArray();
+            .Select(h => world.Resolve(m, h)).Where(fn => MachineRules.Initializer(fn.HasThis,
+                fn.Sig.GenericParameterCount, fn.Sig.ParameterTypes.Length, fn.Sig.ReturnType == record.Layout.Type)).ToArray();
         if (matches is not [var init] || Contracts(init.RequireDefinition()).Has)
             throw new Unsupported($"[StateMachine] needs a pure '{machine.Start}()' returning {TypeShort(record.Layout.Type)} in the same module");
         var method = init.RequireDefinition();
@@ -115,12 +115,12 @@ sealed partial class Proof
     {
         string prefix = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" + _s.Defs;
         var answers = Solve(prefix + "(echo \"#0\")\n(check-sat)\n(get-value (machineInitial))\n", [0], null, out var failure, [0]);
-        if (failure != null || answers[0].Answer != "sat")
+        if (failure != null || !MachineRules.InitialAnswer(answers[0].Answer, excludingFirst: false))
             throw new Unsupported(failure ?? "could not resolve the initial state record");
         var value = StateValue(answers[0].Model, "machineInitial");
         string exclude = $"(assert (not (= machineInitial {machine.Key(value)})))\n";
         answers = Solve(prefix + exclude + "(echo \"#0\")\n(check-sat)\n", [0], "unsat", out failure);
-        if (failure != null || answers[0].Answer != "unsat")
+        if (failure != null || !MachineRules.InitialAnswer(answers[0].Answer, excludingFirst: true))
             throw new Unsupported(failure ?? "could not establish a unique initial state record");
         return value;
     }

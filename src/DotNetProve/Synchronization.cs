@@ -41,8 +41,8 @@ sealed partial class Proof
 
     static void CheckSynchronizationCall(Callee call)
     {
-        if (call.HasThis || call.MethodArgs.Length != 0 || call.TypeArgs.Length != 0 ||
-            call.ReferencedAssembly is not ("System.Threading" or "System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard")
+        if (!WorkerRules.SynchronizationSignature(call.HasThis, call.MethodArgs.Length, call.TypeArgs.Length) ||
+            !WorkerRules.SynchronizationAssembly(call.ReferencedAssembly ?? "", threading: true)
             || !DefinedBy(call, "System.Private.CoreLib"))
             throw new Unsupported("[ConcurrentProve] unrecognized synchronization call " + call.Key);
     }
@@ -51,7 +51,7 @@ sealed partial class Proof
     // without a CoreLib input and keeps lock(new object()) independent.
     Val NewMonitorObject(Callee call, State st)
     {
-        if (call.ReferencedAssembly is not ("System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard")
+        if (!WorkerRules.SynchronizationAssembly(call.ReferencedAssembly ?? "", threading: false)
             || !DefinedBy(call, "System.Private.CoreLib"))
             throw new Unsupported("[ConcurrentProve] unrecognized object constructor");
         int region = _regions.Count;
@@ -65,19 +65,11 @@ sealed partial class Proof
     // modification and write all happen at the call, in one scheduler step.
     Access AtomicUpdate(Callee call, Frame f, State st, string id)
     {
-        string operation = call.Key[InterlockedType.Length..] switch
-        {
-            "Increment(Int32&)Int32" => "Increment",
-            "Decrement(Int32&)Int32" => "Decrement",
-            "Add(Int32&,Int32)Int32" => "Add",
-            "Exchange(Int32&,Int32)Int32" => "Exchange",
-            "CompareExchange(Int32&,Int32,Int32)Int32" => "CompareExchange",
-            "And(Int32&,Int32)Int32" => "And",
-            "Or(Int32&,Int32)Int32" => "Or",
-            _ => throw new Unsupported("[ConcurrentProve] unsupported Interlocked overload " + call.Key)
-        };
-        int count = call.Sig.ParameterTypes.Length, index = st.Stack.Count - count;
-        if (st.Stack[index] is not { Smt: "atomic field", Ref: { } at } || at.Offset.K is not ulong offset)
+        string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
+        if (operation.Length == 0)
+            throw new Unsupported("[ConcurrentProve] unsupported Interlocked overload " + call.Key);
+        int count = call.Sig.ParameterTypes.Length, index = WorkerRules.ArgumentStart(st.Stack.Count, count);
+        if (index < 0 || st.Stack[index] is not { Smt: "atomic field", Ref: { } at } || at.Offset.K is not ulong offset)
             throw new Unsupported("[ConcurrentProve] Interlocked requires an int instance field");
         var field = _regions[at.Mem].RequireLayout().Fields.Single(x => (ulong)x.Offset == offset);
         Val old = Load(st, at, field.Slot, f, st.Pc);
@@ -94,7 +86,7 @@ sealed partial class Proof
         };
         Store(st, at, next, 4, f, st.Pc, field.Slot);
         st.Stack.RemoveRange(index, count);
-        Val result = operation is "Increment" or "Decrement" or "Add" ? next : old;
+        Val result = WorkerRules.ReturnsUpdated(operation) ? next : old;
         st.Stack.Add(result);
         return new($"{id} Interlocked.{operation}({FieldShown(field.Name)}) returns", result);
     }
@@ -148,9 +140,9 @@ sealed partial class Proof
         for (int start = 0; start < s.Workers.Length; start++)
         {
             int seen = 0, i = start;
-            while (waiting[i] >= 0 && (seen & (1 << i)) == 0)
+            while (waiting[i] >= 0 && !WorkerRules.ContainsWorker(seen, i))
             {
-                seen |= 1 << i;
+                seen = WorkerRules.IncludeWorker(seen, i);
                 i = s.Locks[waiting[i]].Worker;
             }
             if (waiting[i] < 0) continue;
@@ -182,7 +174,9 @@ sealed partial class Proof
         if (call.Key is not (EnterLock or EnterTaken or TryEnterLock or TryEnterTaken or ExitLock or IsEntered))
             throw new Unsupported("[ConcurrentProve] unsupported Monitor overload " + call.Key);
         int count = call.Sig.ParameterTypes.Length;
-        var gate = st.Stack[^count];
+        int start = WorkerRules.ArgumentStart(st.Stack.Count, count);
+        if (start < 0) throw new Unsupported("[ConcurrentProve] missing Monitor argument");
+        var gate = st.Stack[start];
         Val? flag = null;
         if (call.Key is EnterTaken or TryEnterTaken)
         {
@@ -195,7 +189,7 @@ sealed partial class Proof
                 return false;
             }
         }
-        st.Stack.RemoveRange(st.Stack.Count - count, count);
+        st.Stack.RemoveRange(start, count);
         if (Smt.NullOf(gate).K == true)
         {
             Oblige(st, Cond.False, $"{id} uses a null monitor", frame.Method, st.Pc);
@@ -225,9 +219,10 @@ sealed partial class Proof
             access = new($"{id} checks ownership of {name} =", st.Stack[^1], true);
             return true;
         }
-        bool acquired = ScheduleReduction.CanAcquire(owner?.Worker ?? -1, index);
+        int depth = WorkerRules.AcquireDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
+        bool acquired = depth > 0;
         if (acquired)
-            locks = locks.SetItem(key, new(index, (owner?.Depth ?? 0) + 1));
+            locks = locks.SetItem(key, new(index, depth));
         else if (call.Key is EnterLock or EnterTaken)
             throw new Unsupported("[ConcurrentProve] blocked monitor was scheduled");
         Val success = Smt.Const(acquired ? 1UL : 0, 32);
@@ -254,8 +249,8 @@ sealed partial class Proof
             pending = pending.Push(x.Target);
             foreach (var region in worker.Code.Handlers.OrderByDescending(r => r.TryLength))
             {
-                if (region.Kind == ExceptionRegionKind.Finally &&
-                    ScheduleReduction.ExitsRegion(x.Pc, x.Target, region.TryOffset, region.TryLength))
+                if (WorkerRules.RunFinally(region.Kind == ExceptionRegionKind.Finally,
+                    x.Pc, x.Target, region.TryOffset, region.TryLength))
                     pending = pending.Push(region.HandlerOffset);
             }
         }

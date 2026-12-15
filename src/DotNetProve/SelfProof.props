@@ -22,5 +22,13 @@
     <Compile Include="$(MSBuildThisFileDirectory)TableRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)CandidateRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)PrimitiveRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)DecodeRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ExecutionRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WorkerRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)MachineRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SolverProtocol.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)EvidenceRules.cs" />
   </ItemGroup>
 </Project>

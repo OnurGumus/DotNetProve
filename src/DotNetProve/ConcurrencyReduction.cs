@@ -27,7 +27,8 @@ sealed partial class Proof
         {
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
             int count = call.Sig.ParameterTypes.Length;
-            if (count > 0 && count <= stack.Count && stack[^count] is { Smt: "atomic field", Ref: { Offset.K: ulong offset } at })
+            int index = WorkerRules.ArgumentStart(stack.Count, count);
+            if (index >= 0 && stack[index] is { Smt: "atomic field", Ref: { Offset.K: ulong offset } at })
                 return new(at.Mem, offset, 4, true);
         }
         return null;

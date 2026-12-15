@@ -82,7 +82,7 @@ sealed partial class Proof
     {
         var fn = world.Resolve(method.M, method.H);
         var args = fn.Sig.ParameterTypes;
-        if (fn.HasThis || args.Length != 2 || args[0] != fn.Sig.ReturnType ||
+        if (!MachineRules.CandidateTransition(fn.HasThis, args.Length, args.Length == 2 && args[0] == fn.Sig.ReturnType) ||
             !(MachineType(args[0]) || RecordState(args[0])) || !MachineType(args[1])) return [];
 
         // Publish no graph facts until every requested width finishes.
@@ -206,7 +206,8 @@ sealed partial class Proof
                 // Show bypasses for alternative payloads entering this state
                 // even when a different payload won the shortest-path tie.
                 if (target == seed.Key || !paths.TryGetValue(target, out var path)) continue;
-                if (!path.Any(input.Matches) && !(input.Value != null && changes.Any(e => e.Target == target))) continue;
+                if (!MachineRules.RelevantPath(path.Any(input.Matches), input.Value != null,
+                    input.Value != null && changes.Any(e => e.Target == target))) continue;
                 if (!without.TryGetValue(target, out var bypass))
                     facts.Add(new("Invariant", $"Reaching {name} requires {label}.",
                         Spec($"{name}Requires{suffix}", $"value {ne} {state}.{name} || seen", observed: label)));

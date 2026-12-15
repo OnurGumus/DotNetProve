@@ -8,8 +8,8 @@ sealed partial class Proof
     // Never use a restricted query to prove an obligation or populate the cache.
     void PreferSmallInputs(string inputs, Dictionary<int, (string Answer, string Model)> answers)
     {
-        if (_s.Nested || _s.Quantifiers.Count != 0 || _s.MixedTheory || _inputs.Count is 0 or > 4
-            || _inputs.Any(i => i.Slot.Type != null || i.Slot.Number != NumberKind.Bits || i.Bits > 64)
+        if (!EvidenceRules.SmallInputs(_s.Nested, _s.Quantifiers.Count, _s.MixedTheory, _inputs.Count)
+            || _inputs.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null, i.Slot.Number == NumberKind.Bits, i.Bits))
             || inputs != string.Join(" ", _inputs.Select(i => i.Name))) return;
 
         BigInteger? Size(string model)

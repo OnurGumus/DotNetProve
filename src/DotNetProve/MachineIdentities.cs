@@ -41,8 +41,8 @@ sealed partial class Proof
             var ids = new List<(ulong Value, string Term)>();
             foreach (var field in shape.Fields)
             {
-                int low = 8 * field.Offset, bits = field.Domain.Bits;
-                string read = $"((_ extract {low + bits - 1} {low}) {term})";
+                int low = MachineRules.FieldStart(field.Offset), bits = field.Domain.Bits;
+                string read = $"((_ extract {MachineRules.FieldHigh(field.Offset, bits)} {low}) {term})";
                 ulong actual = field.Read(value);
                 if (!field.Domain.IsIdentity)
                 {

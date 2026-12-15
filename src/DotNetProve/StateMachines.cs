@@ -34,15 +34,15 @@ sealed partial class Proof
         var md = _code.R.GetMethodDefinition(_self.H);
         var owner = _code.R.GetTypeDefinition(md.GetDeclaringType());
         var parameters = sig.ParameterTypes;
-        if (sig.Header.IsInstance || sig.GenericParameterCount != 0 || owner.GetGenericParameters().Count != 0 ||
-            sig.ReturnType != "Boolean" || parameters.Length is < 1 or > 3)
+        if (!MachineRules.Spec(sig.Header.IsInstance, sig.GenericParameterCount, owner.GetGenericParameters().Count,
+                sig.ReturnType == "Boolean", parameters.Length))
             throw new Unsupported("[StateMachine] needs a static, non-generic Boolean spec");
         foreach (string other in new[] { "Prove", "DecisionTable", "EquivalentTo", "Deterministic", "NoEscape", "NoAlloc", "NoOverflow" })
             if (_code.HasAttribute(_self.H, other + "Attribute"))
                 throw new Unsupported($"check [{other}] separately from [StateMachine]");
 
         var fields = world.Resolve(_code, attr.Constructor).Sig.ParameterTypes;
-        if (fields.Length is not (2 or 3) || fields.Any(t => t != "String"))
+        if (!MachineRules.AttributeShape(fields.Length, fields.All(t => t == "String")))
             throw new Unsupported("[StateMachine] needs transition and initial state names and an optional command name");
         var blob = _code.R.GetBlobReader(attr.Value);
         if (blob.ReadUInt16() != 1) throw new Unsupported("invalid [StateMachine] attribute");
@@ -55,8 +55,9 @@ sealed partial class Proof
 
         string state = parameters[0];
         bool edge = parameters.Length == 3;
-        if (!(MachineType(state) || RecordState(state)) || (observed != null ? !parameters.SequenceEqual([state, "Boolean"]) :
-            parameters.Length != 1 && !(edge && parameters[2] == state)))
+        if (!(MachineType(state) || RecordState(state)) ||
+            !MachineRules.Predicate(parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
+                edge && parameters[2] == state))
             throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
 
         Callee? step = null;
@@ -66,8 +67,9 @@ sealed partial class Proof
             if (!_code.R.StringComparer.Equals(candidate.Name, transition)) continue;
             var fn = world.Resolve(_code, h);
             var args = fn.Sig.ParameterTypes;
-            if (fn.HasThis || fn.Sig.GenericParameterCount != 0 || fn.Sig.ReturnType != state ||
-                args.Length != 2 || args[0] != state || !MachineType(args[1]) || edge && args[1] != parameters[1]) continue;
+            if (!MachineRules.Transition(fn.HasThis, fn.Sig.GenericParameterCount, args.Length, fn.Sig.ReturnType == state,
+                args.Length == 2 && args[0] == state, !edge || args.Length == 2 && args[1] == parameters[1])
+                || !MachineType(args[1])) continue;
             if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
             step = fn;
         }
@@ -182,7 +184,7 @@ sealed partial class Proof
         {
             var cover = new List<(string Source, string Targets)>();
             string status = ExploreMachine(machine, options, graph, original, cover, seconds);
-            if (status != "proved" || machine.Identities == null ||
+            if (!MachineRules.CheckPartition(status, machine.Identities != null) ||
                 CheckIdentityCover(machine, safe, cover, seconds)) return status;
             if (round == maxRefinements)
                 throw new Unsupported("symbolic identity coverage needs more than four refinements");
@@ -234,7 +236,8 @@ sealed partial class Proof
                 }
                 if (answer != "sat") throw new Unsupported("z3 could not establish state machine reachability");
                 var command = machine.Command.ReadCommand(model);
-                var next = new Node(StateValue(model, "machineAfter"), item.Node.Seen || machine.Observed?.Matches(command) == true);
+                var next = new Node(StateValue(model, "machineAfter"), MachineRules.SeenAfter(item.Node.Seen,
+                    machine.Observed != null, machine.Observed?.Matches(command) == true));
                 string key = Target(next);
                 if (reached.TryGetValue(key, out var knownNode))
                 {
@@ -249,7 +252,7 @@ sealed partial class Proof
                 queue.Enqueue((next, [.. item.History, command]));
             }
         }
-        if (machine.Identities != null && graph == null)
+        if (MachineRules.FinalCover(machine.Identities != null, graph != null))
         {
             string sources = string.Join(" ", reached.Values.Select(n => At(n, "machineState", "machineSeen")));
             cover.Add(($"(or {sources})", $"(or {string.Join(" ", reached.Keys)})"));
@@ -278,14 +281,15 @@ sealed partial class Proof
 
     string MachineWitness(Machine machine, string model, int index)
     {
-        if (index < machine.InitialChecks) return "history = []";
+        WitnessPart kind = MachineRules.WitnessKind(index, machine.InitialChecks, machine.StepChecks, machine.Edge);
+        if (kind == WitnessPart.Initial) return "history = []";
         var names = new IdentityNames();
         var commands = machine.History;
-        if (index < machine.StepChecks || machine.Edge)
+        if (kind is WitnessPart.Transition or WitnessPart.Edge)
             commands = [.. commands, machine.Command.ReadCommand(model)];
         string history = HistoryText(machine.Command, commands, names);
         string state = StateName(machine.State, machine.Current.State, names);
-        if (machine.Edge && index >= machine.StepChecks)
+        if (kind == WitnessPart.Edge)
             state += " -> " + StateName(machine.State, StateValue(model, "machineAfter"), names);
         string flag = machine.Observed is MachineCommand observed
             ? $", {CommandName(machine.Command, observed)} seen = {(machine.Current.Seen ? "true" : "false")}" : "";

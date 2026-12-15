@@ -54,6 +54,20 @@ It leaves a field unconstrained if an `init` accessor can set it or code can rei
 as another type. It also withholds these facts if a constructor cannot be modelled or might expose
 `this` before it finishes.
 
+## Stack addresses
+
+For the address of a scalar local or argument in the current frame, native
+conversion (`conv.u` or `conv.i`) can preserve the memory region and byte
+offset. The interpreter can follow pointer addition and subtraction by an
+integer and check indirect reads and writes against the slot's bounds.
+For example, the [stack address checks](../tests/usage/oracle/Program.cs)
+advance an `int*` by one element, move it back and read the original value.
+
+The model has no absolute numeric address for that slot. It skips using
+the pointer as a number, passing it to a method, returning it, or subtracting
+two such pointers. This support does not extend to `stackalloc` or physical
+field offsets in a logical struct layout.
+
 ## Arrays and spans
 
 Arrays of numbers can be held in fields of classes and structs (C# and F#). A field read gives

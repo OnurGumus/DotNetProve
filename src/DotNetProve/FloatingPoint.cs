@@ -15,11 +15,12 @@ sealed partial class Proof
     // contract result to the returned bits must work even for NaN and -0.
     static Val FloatBits(ulong bits, int width) => Smt.Const(bits, width) with { Number = NumberKind.Float };
 
-    static string FormatOf(int width) => width is 16 or 32 or 64
-        ? NumericModel.FloatFormat(width) : throw new Unsupported("floating-point width " + width);
+    static string FormatOf(int width)
+    {
+        string format = FloatRules.Format(width);
+        return format.Length != 0 ? format : throw new Unsupported("floating-point width " + width);
+    }
 
-    // Reuse an operation's FP term for the next operation. There is no
-    // need to convert back from memory bits until the value is stored.
     readonly Dictionary<string, string> _floatingTerms = new();
 
     string FP(Val v)
@@ -62,22 +63,20 @@ sealed partial class Proof
     Val ToFloat(Val v, int width, bool unsigned = false)
     {
         if (v.Number == NumberKind.Float && v.Width == width) return v;
-        if (v.Number == NumberKind.Float)
-            return FloatResult($"((_ to_fp {FormatOf(width)}) RNE {FP(v)})", width);
-        // Conversion from an integer cannot yield NaN.
-        string op = unsigned ? "to_fp_unsigned" : "to_fp";
-        return FloatResult($"((_ {op} {FormatOf(width)}) RNE {v})", width, canBeNaN: false);
+        bool floating = v.Number == NumberKind.Float;
+        string op = FloatRules.ConversionOpcode(floating, unsigned);
+        return FloatResult($"((_ {op} {FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
     }
 
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
     {
         // Small unchecked casts changed between .NET 10 and 11.
-        if (!check && bits < 32)
+        if (!FloatRules.CanConvertToInteger(bits, check))
             throw new Unsupported("unchecked floating-point conversion to a small integer");
         if (!check && (!world.Types.TryGetValue("System.Double", out var def) || def is not var (m, _)
             || m.R.GetAssemblyDefinition().Version.Major < 9))
             throw new Unsupported("unchecked floating-point conversion before .NET 9");
-        if (v.Width == 16) v = ToFloat(v, 32);
+        if (v.Width == 16) v = ToFloat(v, FloatRules.ArithmeticWidth(v.Width));
         string format = FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
         ulong maximum = IntegerConversions.Maximum(bits, signed);
@@ -90,7 +89,7 @@ sealed partial class Proof
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
-            Val min = Smt.Const(IntegerConversions.Minimum(bits, signed), bits), max = Smt.Const(maximum, bits);
+            Val min = Smt.Const(FloatRules.SaturationMinimum(bits, signed), bits), max = Smt.Const(maximum, bits);
             result = _s.Ite(ok, result, _s.Ite(_s.Name($"(fp.isNaN {x})"), Smt.Const(0, bits),
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }
@@ -102,8 +101,9 @@ sealed partial class Proof
     Val FloatArithmetic(string op, Val a, Val b)
     {
         // System.Half performs arithmetic in Single, then rounds back.
-        if (a.Width == 16)
-            return ToFloat(FloatArithmetic(op, ToFloat(a, 32), ToFloat(b, 32)), 16);
+        int width = FloatRules.ArithmeticWidth(a.Width);
+        if (width != a.Width)
+            return ToFloat(FloatArithmetic(op, ToFloat(a, width), ToFloat(b, width)), a.Width);
         string x = FP(a), y = FP(b);
         if (op == "bvsrem")
         {
@@ -130,12 +130,11 @@ sealed partial class Proof
     // These predicates read the operand's bits. Their framework bodies
     // may use intrinsics for which WritesMemory has no IL to inspect.
     static bool FloatPredicate(Callee callee)
-        => callee.Sig.ReturnType == "Boolean" && callee.Sig.ParameterTypes is ["Single" or "Double" or "System.Half"]
+        => callee.Sig.ParameterTypes is [var arg] && FloatRules.PredicateSignature(callee.Sig.ReturnType == "Boolean", arg)
            && (callee.Key.StartsWith("System.Single::", StringComparison.Ordinal)
                || callee.Key.StartsWith("System.Double::", StringComparison.Ordinal)
                || callee.Key.StartsWith("System.Half::", StringComparison.Ordinal))
-           && MethodName(callee.Key) is "IsNaN" or "IsInfinity" or "IsPositiveInfinity" or "IsNegativeInfinity"
-               or "IsFinite" or "IsNormal" or "IsSubnormal" or "IsZero" or "IsNegative" or "IsPositive";
+           && FloatRules.PredicateName(MethodName(callee.Key));
 
     Val FloatCall(Callee callee, string name, string type, Val? a, Val? b, State st, Frame f, int pc)
     {
@@ -154,7 +153,7 @@ sealed partial class Proof
                 };
                 return FloatBits(BitConverter.HalfToUInt16Bits(value), 16);
             }
-            if (name is "op_Explicit" or "op_Implicit" or "op_CheckedExplicit")
+            if (FloatRules.ConversionOperator(name))
             {
                 Slot to = SlotOf(callee.Sig.ReturnType), from = SlotOf(callee.Sig.ParameterTypes[0]);
                 if (from.Bits > 64 || to.Bits > 64) throw unsupported;
@@ -163,7 +162,8 @@ sealed partial class Proof
                 return FloatToInteger(a, to.Bits, to.Signed, to.StackWidth, st, f, pc, name == "op_CheckedExplicit");
             }
         }
-        if (a?.Number != NumberKind.Float || b != null && (b.Number != NumberKind.Float || a.Width != b.Width))
+        if (a == null || !FloatRules.ValidOperands(a.Number == NumberKind.Float, a.Width, b != null,
+            b?.Number == NumberKind.Float, b?.Width ?? 0))
             throw unsupported;
         string x = FP(a);
         Cond Test(string expr) => _s.Name(expr);
@@ -178,25 +178,19 @@ sealed partial class Proof
                 string y = FP(b);
                 return _s.Ite(Test($"(or (fp.isNaN {x}) (fp.{cmp} {x} {y}) (and (fp.eq {x} {y}) (fp.is{tieSign} {x})))"), a, b);
             }
+            string arithmetic = FloatRules.ArithmeticOperator(name);
+            if (arithmetic.Length != 0) return FloatArithmetic(arithmetic, a, b);
+            string order = FloatRules.OrderOperator(name);
+            if (order.Length != 0) return _s.FromCond(FloatCompare(order, a, b));
             Cond Eq() => FloatCompare("=", a, b);
             return name switch
             {
-                "op_Addition" => FloatArithmetic("bvadd", a, b),
-                "op_Subtraction" => FloatArithmetic("bvsub", a, b),
-                "op_Multiply" => FloatArithmetic("bvmul", a, b),
-                "op_Division" => FloatArithmetic("bvsdiv", a, b),
-                "op_Modulus" => FloatArithmetic("bvsrem", a, b),
                 "op_Equality" => _s.FromCond(Eq()),
                 "op_Inequality" => _s.FromCond(_s.Not(Eq())),
-                "op_LessThan" => _s.FromCond(FloatCompare("bvslt", a, b)),
-                "op_GreaterThan" => _s.FromCond(FloatCompare("bvsgt", a, b)),
-                "op_LessThanOrEqual" => _s.FromCond(FloatCompare("bvsle", a, b)),
-                "op_GreaterThanOrEqual" => _s.FromCond(FloatCompare("bvsge", a, b)),
                 "Equals" => Is($"(or (fp.eq {x} {FP(b)}) (and (fp.isNaN {x}) (fp.isNaN {FP(b)})))"),
                 _ => throw unsupported
             };
         }
-        ulong sign = NumericModel.SignMask(a.Width);
         return name switch
         {
             "IsNaN" => Is($"(fp.isNaN {x})"),
@@ -209,7 +203,7 @@ sealed partial class Proof
             "IsZero" => Is($"(fp.isZero {x})"),
             "IsNegative" => Is($"(bvslt {a.Smt} (_ bv0 {a.Width}))"),
             "IsPositive" => Is($"(bvsge {a.Smt} (_ bv0 {a.Width}))"),
-            "Abs" => _s.Binary("bvand", a, Smt.Const(sign - 1, a.Width)) with { Number = NumberKind.Float },
+            "Abs" => _s.Binary("bvand", a, Smt.Const(FloatRules.MagnitudeMask(a.Width), a.Width)) with { Number = NumberKind.Float },
             "Sqrt" when a.Width != 16 => FloatResult($"(fp.sqrt RNE {x})", a.Width),
             "op_Increment" => FloatArithmetic("bvadd", a, ToFloat(Smt.Const(1, 32), a.Width)),
             "op_Decrement" => FloatArithmetic("bvsub", a, ToFloat(Smt.Const(1, 32), a.Width)),

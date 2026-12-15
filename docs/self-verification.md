@@ -3,7 +3,7 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 200 production methods and
+[expected report](../tests/self.expected) covers 300 production methods and
 five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
 counts each full signature once and requires a proved verdict at 32 and 64
 bits. A skipped, bounded, missing or duplicate result fails the check. The [runtime checks](../tests/self/Program.cs)
@@ -29,6 +29,40 @@ result was refuted at `n = 0` at both widths. The prover located the failing
 call inside the wrapper. Returning zero for `n < 2` proved the outer method
 for every input. Adding `Requires(n >= 2)` instead also proved it, but
 transferred the obligation to its callers. The wrapper had no separate verdict.
+
+## Testing both callers and the prover
+
+The current snapshot names callee contracts in 64 of the 300 production
+proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
+must show that the selected worker is runnable and awake before calling
+`SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
+must exclude a switch before asking for a fixed operand size.
+
+`tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
+running CLI, including calls from methods outside the self-proof assembly.
+The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
+expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
+forces a retry outside the solver's small decimal sample, then reopens the
+cache. With that test the suite reached all 198 explicit precondition sites.
+This gives evidence for executed inputs. It cannot establish that every
+call satisfies the contract.
+
+The [runtime comparisons](../tests/self/CompositionChecks.cs) cover all pairs
+of signed bytes, all worker and sleep masks for four workers, shift boundaries
+and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
+20 closed C# claims on .NET and compares each result with the 32-bit and
+64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
+the symbolic location of a stack slot. The interpreter now keeps that
+location for [supported accesses](support.md#stack-addresses). Two separate
+checks require a skip for numeric address use and for passing the pointer
+to another method. Neither skip contributes to the proof count.
+
+In a temporary build, 25 deliberately faulty implementations were refuted
+at both widths. Three failed a callee's precondition. They let a sleeping
+worker run, passed a switch to the fixed-size decoder, or swapped the
+time budget and elapsed time in a solver retry. Other faults included
+ignoring a solver protocol error and interpreting an unknown answer as
+proof that a state was unreachable.
 
 ## Interpreter and metadata checks
 
@@ -250,7 +284,7 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-An additional run with `--widths 16` proved 204 helpers and refuted `SplitArgs`.
+An additional run with `--widths 16` proved 304 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
 two-byte references, or 65,536 bytes. Removing that array in a diagnostic
 build also exposed a list growth failure under the loop invariant. A concrete
