@@ -18,6 +18,7 @@ sealed partial class Proof
 
     string Replay(Options options, string problem, string model, bool underInvariant)
     {
+        if (_concurrent != null) return "skipped (concurrent schedule)";
         if (underInvariant)
             return "skipped (loop state may be unreachable)";
         if (nativeWidth != IntPtr.Size * 8)

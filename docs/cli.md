@@ -83,7 +83,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
-invariants and `Prove` calls, proof methods marked `Prove` or `ProveFails`, and marks
+invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
 such as `NoAlloc`, `NoOverflow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
@@ -269,6 +269,15 @@ its `version` and the absolute `model` path. A full success becomes
 `conditional` and can exit 0. Bounded results, counterexamples and
 unresolved checks retain their statuses under the same assumptions.
 A witness marked `underInvariant` may describe an unreachable loop state.
+
+For a recognized [concurrent check](concurrency.md), `checks[].concurrency`
+reports the `marker`, `workers` and `memoryModel`. Each concrete concurrent
+counterexample also has a `problems[].schedule` object. Its `inputs` maps
+spec parameters to integers and Booleans. Its `steps` lists events in order.
+The `message` names the failure and includes wait sites and lock owners
+for a deadlock. A check can have concurrency metadata and still be skipped.
+See the [MCP example](mcp.md#check-a-race-and-its-fix) for both outcomes.
+
 Only `proved` establishes the full claim under the stated assumptions and
 supported model. `expectationsMet` follows the CLI exit code, so it can be
 true for an expected refutation or skip. No matching checks gives an empty

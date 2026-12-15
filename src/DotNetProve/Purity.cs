@@ -25,7 +25,7 @@ sealed partial class Module
         foreach (var h in R.MethodDefinitions)
         {
             var md = R.GetMethodDefinition(h);
-            if (md.RelativeVirtualAddress == 0 || RequiresPurity(h) ||
+            if (md.RelativeVirtualAddress == 0 || HasAttribute(h, "ConcurrentProveAttribute") || RequiresPurity(h) ||
                 optedOutAccessors.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
                 Has(md.GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
             // F# emits closure classes, state machines and lifted functions

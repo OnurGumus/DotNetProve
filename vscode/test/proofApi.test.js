@@ -29,6 +29,8 @@ test('reference is versioned and topics are closed', () => {
     assert.match(api.getReference('annotations'), /NoAlloc/);
     assert.match(api.getReference('annotations'), /NoEscape/);
     assert.match(api.getReference('annotations'), /Pure/);
+    assert.match(api.getReference('annotations'), /ConcurrentProve/);
+    assert.match(api.getReference('annotations'), /Prove\.ConcurrentAsync/);
     assert.match(api.getReference('loops'), /Decreases/);
     assert.match(api.getReference('loops'), /mutual recursion/);
     assert.match(api.getReference('limits'), /Bounded/);

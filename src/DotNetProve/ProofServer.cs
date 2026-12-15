@@ -27,7 +27,11 @@ sealed class ProofServer(string root)
         var options = new McpServerOptions
         {
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
-            ServerInstructions = "Build trusted projects only. Check each status, not just expectationsMet. " +
+            ServerInstructions = "Build trusted projects only. For races and deadlocks use prove_project or prove_temporary " +
+                "with a synchronous Boolean [ConcurrentProve] spec. Call Prove.Concurrent or Prove.ConcurrentAsync once with 2-4 delegates " +
+                "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
+                "and ordered steps, plus the message for deadlock owners. Proofs assume sequential consistency. " +
+                "Check each status and width, even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project)]
         };
@@ -37,23 +41,27 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a throwaway C# or F# spec against a trusted project's public API. Builds Release from disk, returns proof results and counterexamples, then deletes the temporary project. Does not replay code.")]
+    [Description("Check a throwaway C# or F# spec against a trusted project's public API. Use [ConcurrentProve] on a synchronous Boolean spec with Prove.Concurrent or Prove.ConcurrentAsync (Task.Yield, completed tasks). " +
+        "Builds Release from disk, returns proof results and counterexamples, then deletes the temporary project. Does not replay code.")]
     public Task<CallToolResult> Temporary(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
         [Description("csharp or fsharp. Defaults to the target project's language.")] string? language = null,
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
+        [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, null, spec ?? "", language, framework, cancellationToken);
+        => Check(project, null, spec ?? "", language, framework, widths, cancellationToken);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted project in Release and verify its existing specs and contracts, optionally selecting a method and its dependencies. Reads files on disk.")]
+    [Description("Build a trusted project in Release and verify existing specs and contracts, optionally selecting a method and its dependencies. " +
+        "For [ConcurrentProve] races and deadlocks with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Reads files on disk.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
+        [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, null, null, framework, cancellationToken);
+        => Check(project, method, null, null, framework, widths, cancellationToken);
 
     string ResolveProject(string project)
     {
@@ -128,7 +136,7 @@ sealed class ProofServer(string root)
         return (dll, properties.GetProperty("TargetFramework").GetString()!);
     }
 
-    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework, CancellationToken token)
+    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework, int[]? widths, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -139,6 +147,8 @@ sealed class ProofServer(string root)
                 throw new ArgumentException("Expected a .NET target framework such as net10.0.");
             if (method != null) ArgumentException.ThrowIfNullOrWhiteSpace(method);
             if (spec != null) ArgumentException.ThrowIfNullOrWhiteSpace(spec);
+            if (widths != null && (widths.Length == 0 || widths.Any(w => w is not (16 or 32 or 64))))
+                throw new ArgumentException("Choose native integer widths from 16, 32 and 64.");
             string ext = language switch
             {
                 "csharp" => ".cs", "fsharp" => ".fs", null => Path.GetExtension(target)[..3],
@@ -165,6 +175,11 @@ sealed class ProofServer(string root)
                 {
                     prove.ArgumentList.Add("--only");
                     prove.ArgumentList.Add(method);
+                }
+                if (widths != null)
+                {
+                    prove.ArgumentList.Add("--widths");
+                    prove.ArgumentList.Add(string.Join(",", widths.Distinct()));
                 }
                 foreach (string key in new[] { "PROVE_ONLY", "PROVE_KEEP", "PROVE_REPORT", "PROVE_WIDTHS",
                     "DOTNETPROVE_CACHE_FILE", "DOTNETPROVE_SMALL_INPUTS" })

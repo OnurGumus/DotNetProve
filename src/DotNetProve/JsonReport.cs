@@ -20,11 +20,16 @@ static class JsonReport
             _ => "error"
         },
         expectedFailure = d.MustFail, expectationMet = ok, message,
+        concurrency = d.Concurrency is { } c ? new
+        {
+            marker = c.Marker, workers = c.Workers, memoryModel = "sequential consistency"
+        } : null,
         source = Source(d.Ref, 0), elapsedMs = d.Ms,
         dependencies = d.Relies.Union(d.Boundaries).Select(r => r.Key).Order(),
         problems = d.Found.Select(f => new
         {
             message = f.Text, answer = f.Answer, counterexample = f.Inputs,
+            schedule = f.Schedule is { } s ? new { inputs = s.Inputs, steps = s.Steps } : null,
             underInvariant = f.UnderInvariant, source = Source(f.At, f.Pc) ?? Source(d.Ref, 0)
         }),
         diagnostics = d.Diagnostics.Select(issue => new

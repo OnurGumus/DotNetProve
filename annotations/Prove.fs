@@ -5,11 +5,22 @@
 namespace global
 
 open System
+open System.Threading.Tasks
 open System.Runtime.CompilerServices
+
+/// <summary>Excludes a method or property with intentional effects from <c>--fsharp-purity</c>.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Property)>]
+type ImpureAttribute() = inherit Attribute()
 
 /// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
+
+/// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
+/// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one
+/// Prove.Concurrent or Prove.ConcurrentAsync call. Assumes sequential consistency.</remarks>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ConcurrentProveAttribute() = inherit Attribute()
 
 /// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
@@ -45,9 +56,59 @@ type EquivalentToAttribute(reference: string) =
 [<AttributeUsage(AttributeTargets.Method)>]
 type NoEscapeAttribute() = inherit Attribute()
 
-/// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
+/// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
+    // Proof markers only. Never run the workers as a sequential fallback.
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>) : struct ('T * 'U) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>, third: Func<'V>) : struct ('T * 'U * 'V) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action, third: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>, third: Func<'V>, fourth: Func<'W>) : struct ('T * 'U * 'V * 'W) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action, third: Action, fourth: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    // The proof joins the tasks and returns their results in argument order.
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>) : struct ('T * 'U) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>, third: Func<Task<'V>>) : struct ('T * 'U * 'V) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>, third: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>, third: Func<Task<'V>>, fourth: Func<Task<'W>>) : struct ('T * 'U * 'V * 'W) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>, third: Func<Task>, fourth: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
     /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
     /// <remarks>
     /// The prover takes this condition as true when checking the current method.
@@ -90,7 +151,3 @@ type Prove =
 /// <summary>Requires the supplied dictionary or set to use the default key comparer.</summary>
 [<AttributeUsage(AttributeTargets.Parameter)>]
 type DefaultComparerAttribute() = inherit Attribute()
-
-/// <summary>Excludes a method or property with intentional effects from <c>--fsharp-purity</c>.</summary>
-[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Property)>]
-type ImpureAttribute() = inherit Attribute()

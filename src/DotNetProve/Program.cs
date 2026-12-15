@@ -312,7 +312,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     }
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
-            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList());
+            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency);
 }
 int discovered = options.Suggest
     ? probe.Discover(specs, options with { Widths = widths }, editor, zeroDotnetDir,
@@ -351,6 +351,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
+        && !specs.HasAttribute(h, "ConcurrentProveAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute")
         && !boundaries.Contains(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
@@ -453,6 +454,13 @@ for (int di = 0; di < done.Count; di++)
             && (d.Reason is null || d.Result.Split("\n       ").All(p => d.Reason.Split('|').Any(p.Contains)))
         : d.Result.StartsWith("proved");
     string result = d.Result;
+    if (result.StartsWith("proved") && d.Concurrency is { } concurrency)
+    {
+        var reader = d.Ref.M.R;
+        bool inputs = reader.GetMethodDefinition(d.Ref.H).GetParameters().Any(p => reader.GetParameter(p).SequenceNumber > 0);
+        string domain = inputs ? "all allowed inputs, " : "";
+        result += $" ({domain}all interleavings, {concurrency.Workers} workers, sequential consistency)";
+    }
     if (result.StartsWith("proved") && d.Ref.M.Attribute(d.Ref.H, "EquivalentToAttribute", out string? reference))
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
@@ -554,7 +562,7 @@ if (options.Json)
 if (ran == 0 && options.Suggest && (discovered > 0 || string.IsNullOrEmpty(only))) return 0;
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [Pure], [NoEscape], [NoAlloc], [NoOverflow], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -565,11 +573,11 @@ if (ran == 0)
 return failures == 0 ? 0 : 1;
 
 sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement,
-    string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false);
+    string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false, ConcurrentSchedule? Schedule = null);
 
 sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
-    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found);
+    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency);
 
 sealed class Unsupported(string message) : Exception(message);
 
@@ -1322,6 +1330,8 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Span = null, RefV? Ref = null, HeldV? Held = null, Cond? Null = null, ObjV? Obj = null, DelegateV? Del = null, Closure? Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public Val? Awaited { get; init; }
+    public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
@@ -1489,27 +1499,27 @@ sealed class Smt
 
     public Val DecimalValue(string expr) => new(Term("Int", expr), 128, null, Number: NumberKind.Decimal);
 
-    public Val Name(string expr, int w)
-    {
-        string n = "t" + _next++;
-        Defs.Append($"(define-fun {n} () (_ BitVec {w}) {expr})\n");
-        return new(n, w, null);
-    }
+    // Concurrent schedules often rebuild exactly the same symbolic
+    // memory or expression. Share only definitions, never fresh inputs.
+    Dictionary<(string Sort, string Args, string Body), string>? _definitions;
+    public void ShareDefinitions() => _definitions = new();
 
-    public Cond Name(string expr)
+    string Define(string prefix, string sort, string args, string body)
     {
-        string n = "c" + _next++;
-        Defs.Append($"(define-fun {n} () Bool {expr})\n");
-        return new(n, null);
-    }
-
-    // A version of a region's memory: a function of the offset `a`.
-    public string MemFn(string body)
-    {
-        string n = "m" + _next++;
-        Defs.Append($"(define-fun {n} ((a (_ BitVec 64))) (_ BitVec 8) {body})\n");
+        var key = (sort, args, body);
+        if (_definitions != null && _definitions.TryGetValue(key, out var known)) return known;
+        string n = prefix + _next++;
+        Defs.Append($"(define-fun {n} {args} {sort} {body})\n");
+        _definitions?.Add(key, n);
         return n;
     }
+
+    public Val Name(string expr, int w) => new(Define("t", $"(_ BitVec {w})", "()", expr), w, null);
+
+    public Cond Name(string expr) => new(Define("c", "Bool", "()", expr), null);
+
+    // A version of a region's memory: a function of the offset `a`.
+    public string MemFn(string body) => Define("m", "(_ BitVec 8)", "((a (_ BitVec 64)))", body);
 
     public string FreshMem(string name)
     {
@@ -1892,6 +1902,30 @@ sealed partial class Proof
     Module _code => _self.M;
     Solver _solver => _execution?.Solver ?? throw new InvalidOperationException("No active solver.");
 
+    static List<string> ParameterNames(Module m, MethodDefinition md) =>
+        md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
+            .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
+
+    Val ScalarInput(string name, Slot slot)
+    {
+        Val v;
+        if (slot.Type == "Boolean")
+        {
+            // A bool is 0 or 1, at the stack's 32 bits.
+            v = _s.Fresh(name, 32);
+            _inputs.Add((name, slot, 32));
+            _s.Defs.Append($"(assert (bvule {v.Smt} (_ bv1 32)))\n");
+        }
+        else
+        {
+            v = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+            _inputs.Add((name, slot, slot.Bits));
+            if (slot.Type is not null)
+                InputIds(v.Smt, slot.Type, 0);
+        }
+        return v;
+    }
+
     public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None)
     {
         var md = m.R.GetMethodDefinition(h);
@@ -1903,6 +1937,11 @@ sealed partial class Proof
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        if (m.HasAttribute(h, "ConcurrentProveAttribute"))
+        {
+            PrepareConcurrent(sig);
+            return;
+        }
         if (Explain && Primitive(sig.ReturnType) is "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr" or "Boolean")
             _returnType = SlotOf(sig.ReturnType);
         if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body: " + self.Key);
@@ -2239,21 +2278,7 @@ sealed partial class Proof
             }
             if (slot.Kind != 's')
                 throw new Unsupported("a spec argument of type " + sig.ParameterTypes[i - (instance ? 1 : 0)]);
-            Val v;
-            if (slot.Type == "Boolean")
-            {
-                // A bool is 0 or 1, at the stack's 32 bits.
-                v = _s.Fresh(name, 32);
-                _inputs.Add((name, slot, 32));
-                _s.Defs.Append($"(assert (bvule {v.Smt} (_ bv1 32)))\n");
-            }
-            else
-            {
-                v = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
-                _inputs.Add((name, slot, slot.Bits));
-                if (slot.Type is not null)
-                    InputIds(v.Smt, slot.Type, 0);
-            }
+            Val v = ScalarInput(name, slot);
             if (byRef)
             {
                 int region = _regions.Count;
@@ -2391,14 +2416,11 @@ sealed partial class Proof
             CheckDeterminism(args, mem, entry, rets, sig.ReturnType, contracted);
     }
 
-    // Runs a method on these arguments, under this path and memory; returns
-    // each way it returns.
-    List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
-        ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false)
+    Frame CreateFrame(MethodRef method, string[] typeArgs, ImmutableDictionary<int, string> mem,
+        Pass? pass = null, ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false,
+        bool concurrentWorker = false, bool asyncMoveNext = false, bool closureParameter = false)
     {
-        if (_calls.Count > MaxDepth)
-            throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0)
@@ -2410,7 +2432,7 @@ sealed partial class Proof
             && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
             throw StaticInitializationError(m, md.GetDeclaringType());
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
-        if (body.ExceptionRegions.Length > 0)
+        if (!asyncMoveNext && body.ExceptionRegions.Length > 0 && (!concurrentWorker || body.ExceptionRegions.Any(r => r.Kind != ExceptionRegionKind.Finally)))
             throw new Unsupported("try blocks in " + method.Key);
         var f = new Frame { Method = method, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass, Root = root, Checks = checks, Caller = caller };
         if (pass is { After: false })
@@ -2437,19 +2459,36 @@ sealed partial class Proof
             if (resultType is "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr")
                 f.ReturnView = ViewOf(ScalarSlot(resultType).Signed);
         }
-        f.ArgSlots = sig.ParameterTypes.Select(t => ParameterSlot(Subst(t, typeArgs), method == _self && args.FirstOrDefault()?.Clo != null)).ToArray();
+        f.ArgSlots = sig.ParameterTypes.Select(t => ParameterSlot(Subst(t, typeArgs), closureParameter)).ToArray();
         // An instance method's argument 0 is `this`: a ref to the object, or
         // to the struct.
         if ((md.Attributes & MethodAttributes.Static) == 0)
             f.ArgSlots = [new Slot(0, 0, false, 'r') { Type = m.TypeName(md.GetDeclaringType()) }, .. f.ArgSlots];
 
+        f.ArgRegion = Enumerable.Repeat(-1, f.ArgSlots.Length).ToArray();
+        f.LocalRegion = Enumerable.Repeat(-1, f.LocalSlots.Length).ToArray();
+        return f;
+    }
+
+    Val[] InitialLocals(Frame f) => f.LocalSlots.Select(l => l.StackWidth < 0 ? new Val("unsupported: " + l.Why, -1, null) : Zero(l)).ToArray();
+
+    // Runs a method on these arguments, under this path and memory; returns
+    // each way it returns.
+    List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
+        ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false)
+    {
+        if (_calls.Count > MaxDepth)
+            throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
+        Module m = method.M;
+        var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
+            closureParameter: method == _self && args.FirstOrDefault()?.Clo != null);
+
         if (pass is { After: false } && Recursive(method))
             ListMeasure(f, args, entry);
 
         // Arguments and locals whose address is taken live in memory of their own.
-        f.ArgRegion = Enumerable.Repeat(-1, f.ArgSlots.Length).ToArray();
-        f.LocalRegion = Enumerable.Repeat(-1, f.LocalSlots.Length).ToArray();
-        var locals = f.LocalSlots.Select(l => l.StackWidth < 0 ? new Val("unsupported: " + l.Why, -1, null) : Zero(l)).ToArray();
+        var locals = InitialLocals(f);
         foreach (var (isArg, index) in AddressTaken(f.Il))
         {
             Slot slot = isArg ? f.ArgSlots[index] : f.LocalSlots[index];
@@ -6880,6 +6919,8 @@ sealed partial class Proof
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_concurrent != null && !(f.Root && f.Method == _self && st.Pc < f.PreconditionsEnd && st.Stack.Count == 0))
+            throw new Unsupported("[ConcurrentProve] cannot restrict schedules with Assume");
         if (_indices.Count > 0)
             throw new Unsupported("an assumption inside a quantified predicate");
         if (_inference != null && f.Pass is not { After: true } && (!f.Root || st.Pc >= f.PreconditionsEnd || st.Stack.Count != 0))
@@ -9269,6 +9310,11 @@ sealed partial class Proof
                     Push(closure);
                     Next(); return;
                 }
+                if (_concurrent != null && key == "System.Object::.ctor()Void")
+                {
+                    Push(NewMonitorObject(callee, st));
+                    Next(); return;
+                }
                 // A list of numbers or strings: empty.
                 if (key.StartsWith("System.Collections.Generic.List`1::.ctor(", StringComparison.Ordinal) && callee.TypeArgs.Length == 1
                     && BuilderElement(Subst(callee.TypeArgs[0], f.TypeArgs)) is string listElement && callee.Sig.ParameterTypes is [] or ["Int32"])
@@ -10034,6 +10080,10 @@ sealed partial class Proof
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))
             return ContractMember(Short(key)[ContractType.Length..], ArgCount(key), st, f, pc);
+        if (key.StartsWith("Prove::ConcurrentAsync(", StringComparison.Ordinal))
+            throw new Unsupported("call Prove.ConcurrentAsync directly in a [ConcurrentProve] spec");
+        if (key.StartsWith("Prove::Concurrent(", StringComparison.Ordinal))
+            throw new Unsupported("call Prove.Concurrent directly in a [ConcurrentProve] spec");
         if (key == "Prove::Assume(Boolean)Void")
         {
             AssumeIn(st, _s.NonZero(Pop()), f, "");
@@ -10756,7 +10806,7 @@ sealed partial class Proof
             }
         }
         string? smallInputs = Environment.GetEnvironmentVariable("DOTNETPROVE_SMALL_INPUTS");
-        if (smallInputs == "1" || smallInputs == null && _comparisons != null)
+        if (smallInputs == "1" || smallInputs == null && (_comparisons != null || _concurrent != null))
             PreferSmallInputs(inputs, answers);
         var problems = new List<string>();
         bool sat = false;
@@ -10767,6 +10817,7 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         bool inconclusiveComparison = false;
         bool showedCallPair = false;
+        HashSet<(string What, string Where)>? schedulesShown = _concurrent == null ? null : [];
         foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
         {
             var o = _obligations[index];
@@ -10774,6 +10825,7 @@ sealed partial class Proof
                 continue;
             bool underInvariant = false;
             List<string>? witness = null;
+            ConcurrentSchedule? schedule = null;
             if (answer == "sat")
             {
                 // A bound or invariant can admit states no concrete array
@@ -10799,8 +10851,11 @@ sealed partial class Proof
                     if (showedCallPair) continue;
                     showedCallPair = true;
                 }
+                // Keep a single witness per failure, even if many schedules reach it.
+                if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
                 sat = true;
-                witness = Describe(model, index, out underInvariant);
+                witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
+                    : Describe(model, index, out underInvariant);
                 string shown = string.Join(", ", witness);
                 problems.Add($"{o.What}{ComparedValues(index, model)} at {o.Where}" + (shown.Length > 0 ? $" when {shown}" : ""));
                 if (CanExplain(index) && !underInvariant && !Found.Any(x => x.Text == problems[^1]))
@@ -10811,7 +10866,7 @@ sealed partial class Proof
             var requirement = answer == "sat" ? o.Requirement : null;
             if (!Found.Any(x => x.Text == problems[^1] && (!options.Msbuild || x.Caller == o.Caller && x.Requirement == requirement)))
             {
-                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant));
+                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule));
                 if (options.Replay && answer == "sat")
                     Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
             }

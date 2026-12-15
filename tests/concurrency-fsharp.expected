@@ -1,0 +1,20 @@
+FAIL cannotOversell (nint 64): returns false at Races::cannotOversell when schedule = [A reads stock = 1, A reads stock = 1, B reads stock = 1, A writes stock = 0, A returns true, B reads stock = 0, B writes stock = -1, B returns true]
+FAIL lostUpdate (nint 64): returns false at Races::lostUpdate when schedule = [A reads stock = 1, B reads stock = 1, A writes stock = 2, B writes stock = 2]
+FAIL singleClaim (nint 64): returns false at Races::singleClaim when schedule = [A reads claimed = false, B reads claimed = false, A writes claimed = true, A returns true, B writes claimed = true, B returns true]
+ok   separateObjects (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   atomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   claimOnce (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   locked (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL oppositeOrder (nint 64): deadlock: A waits for lock #1 held by B, B waits for lock #2 held by A at Races/Counter::Nested IL_000f (A) and Races/Counter::Nested IL_000f (B) when schedule = [A enters lock #2, B enters lock #1]
+FAIL cannotOverdraw (nint 64): returns false at Races::cannotOverdraw when balance = 1, amountA = 1, amountB = 1, schedule = [A reads current = 1, A reads current = 1, B reads current = 1, A writes current = 0, A returns true, B reads current = 0, B writes current = -1, B returns true]
+ok   cannotOverdrawLocked (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+FAIL orderCanChange (nint 64): deadlock: A waits for lock #1 held by B, B waits for lock #2 held by A at Races/Counter::Nested IL_000f (A) and Races/Counter::Nested IL_000f (B) when reverse order = true, schedule = [A enters lock #2, B enters lock #1]
+ok   sharedAtomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   threeClaims (nint 64): proved (all interleavings, 3 workers, sequential consistency)
+ok   fourResults (nint 64): proved (all allowed inputs, all interleavings, 4 workers, sequential consistency)
+ok   fourAtomic (nint 64): proved (all interleavings, 4 workers, sequential consistency)
+FAIL threeCycle (nint 64): deadlock: A waits for lock #2 held by B, B waits for lock #1 held by C, C waits for lock #3 held by A at Races/Counter::Nested IL_000f (A) and Races/Counter::Nested IL_000f (B) and Races/Counter::Nested IL_000f (C) when schedule = [A enters lock #3, B enters lock #2, C enters lock #1]
+FAIL asyncLostUpdate (nint 64): returns false at Races::asyncLostUpdate when schedule = [A reads count = 0, A awaits Task.Yield, A resumes, B reads count = 0, B awaits Task.Yield, B resumes, A writes count = 1, B writes count = 1]
+ok   asyncAtomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   asyncSymbolic (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+exit 1
