@@ -39,6 +39,10 @@ In an unchecked build, you'll see **Fails when n = 2147483647** beside `Contract
 [Tighten the precondition](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove#find-and-fix-the-overflow) and pause typing.
 DotNetProve checks unsaved edits automatically. Click the proof result above the method to see the details.
 
+Follow a [failed transfer through the source expressions](docs/how-to/check-withdrawals.md#read-the-failing-path-in-vs-code)
+and turn the counterexample into a managed F# regression test. The walkthrough
+includes instructions for features on the main branch.
+
 See the [extension guide](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) for verified Quick Fixes, contract hovers and settings.
 
 ## Command line

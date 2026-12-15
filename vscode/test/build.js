@@ -446,6 +446,9 @@ test('unsaved C# edits respect preconditions, preserve overflow witnesses and cl
     assert.match((await check(project, { snapshots })).issues[0].message, /n = 57 /);
     snapshots.set(file, simple);
     const overflow = await check(project, { snapshots });
+    const [group] = require('../codeLens').methodGroups(simple, false, overflow.methods);
+    assert.match(group.details, /Expression +L9 +n \+ 1\n +Values +2147483647 \+ 1/);
+    assert.match(group.details, /Values +\(-2147483648\) > 2147483647/);
     assert.match(overflow.issues[0].message, /n = 2147483647 /);
     assert.deepEqual(overflow.methods[0].explanations[0].steps.map(s => s.detail), [
         'assumed', '2147483647 + 1 = 2147483648', 'Int32 wraps to -2147483648', 'result = -2147483648',
@@ -1002,4 +1005,46 @@ module Other =
             assert.equal(await fs.readFile(file, 'utf8'), disk);
         }
     }
+});
+
+test('F# Boolean counterexample retains parameter order, source and exact scalar values', async t => {
+    const { dir, check } = await fixture(t);
+    const { methodGroups } = require('../codeLens');
+    const { testCall, sourceModule } = require('../unquote');
+    const project = path.join(dir, 'Demo.fsproj');
+    await fs.writeFile(project, `<Project Sdk="Microsoft.NET.Sdk">
+        <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+        <ItemGroup><Compile Include="Prove.fs" /><Compile Include="Demo.fs" /></ItemGroup>
+    </Project>`);
+    await fs.copyFile(path.join(extension, '../annotations/Prove.fs'), path.join(dir, 'Prove.fs'));
+    const code = `module Demo
+[<Prove>]
+let within (limit: int64) (amount: int64) (fee: int64) (active: bool) =
+    Prove.Assume(limit = 9007199254740993L && amount = limit && fee = 1L && active)
+    amount + fee = limit
+
+[<Prove>]
+let private hidden (n: int) = n <> 0
+
+[<Prove>]
+let nonempty (xs: int[]) = xs.Length > 0`;
+    const file = path.join(dir, 'Demo.fs');
+    await fs.writeFile(file, code);
+    const { methods } = await check(project);
+    const method = methods.find(m => m.name === 'within');
+    const [e] = method.explanations;
+    assert.equal(testCall(code.split('\n')[2], method, e, sourceModule(code.split('\n'), 2)),
+        'global.Demo.within 9007199254740993L 9007199254740993L 1L true');
+    const [group] = methodGroups(code, true, [method]);
+    assert.match(group.details, /Expression +L5 +amount \+ fee = limit\n +Values +9007199254740993 \+ 1 = 9007199254740993/);
+    assert.match(group.details, /9007199254740994 = 9007199254740993 → false/);
+    for (const name of ['hidden', 'nonempty']) {
+        const other = methods.find(m => m.name === name);
+        assert.match(other.result, /returns false/);
+        assert.ok(!other.explanations?.some(e => e.testableSpec));
+    }
+    const fixed = await check(project, { snapshots: new Map([[file, code.replace('amount + fee = limit', 'amount + fee = limit + fee')]]) });
+    const good = fixed.methods.find(m => m.name === 'within');
+    assert.equal(good.result, 'proved');
+    assert.ok(!good.explanations);
 });

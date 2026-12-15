@@ -1,5 +1,10 @@
 # Release notes
 
+## Unreleased
+
+- See source expressions with counterexample values in C# and F# proof details, including Zero targets.
+- Generate an optional xUnit and Unquote regression test from a failing managed F# Boolean spec.
+
 ## 0.1.23
 
 - Use the bundled `dotnet-prove` chat skill and MCP server in trusted workspaces on supported VS Code versions. Check existing projects, try temporary C# and F# specs and discover workflow rules.

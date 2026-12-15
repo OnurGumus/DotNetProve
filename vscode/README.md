@@ -216,20 +216,63 @@ For the counter above, click **✗ Failed** to see why the postcondition fails.
 Counterexample · symbolic path
   Input             n = 2147483647
   Requires   L7     n >= 0  ✓ assumed
+  Expression L9     n + 1
+  Values            2147483647 + 1
   Evaluate   L9     2147483647 + 1 = 2147483648
   Overflow   L9     Int32 wraps to -2147483648
   Return     L9     result = -2147483648
+  Expression L8     Contract.Result<int>() > n
+  Values            (-2147483648) > 2147483647
   Compare    L8     -2147483648 > 2147483647 → false
   Ensures    L8     Contract.Result<int>() > n  ✗ false
 ```
 
-The path uses the solver's counterexample without running your application. It shows selected branches, integer operations and named locals when available in the compiled method. Optimizations can remove steps or local names. Long paths, quantified contracts and failures under loop invariants may show only the original proof report. Each target keeps its own results.
+The path uses the solver's counterexample without running your application.
+**Expression** shows the source at a compiler sequence point. **Values**
+substitutes known inputs, locals and the return value into simple expressions.
+The path can omit **Values** when a name may have changed, for example
+after an F# pattern match or a C# call with a `ref` argument. Read the
+**Compare** and **Evaluate** steps for the operands.
+The following steps show the actual operations on the selected path. Several
+operations can share a source location, and optimizations can remove a local
+or move its calculation to a later line. Long paths, quantified contracts and
+failures under loop invariants may show only the original proof report.
+Each target keeps its own results, including Zero C# and Zero F# targets.
 
 **Bounded** shows the maximum span length checked. **Skipped** means the prover could not analyze the method. **Undecided** means the solver returned an unknown result or the method relies on an unproved contract. An **Expected outcome** is a passing negative test such as `[ProveFails]`.
 
 For ordinary .NET projects, the proof uses the native integer width of each target framework’s evaluated `PlatformTarget`. For example, x86 uses 32 bits and x64 uses 64 bits. AnyCPU uses the host process width.
 
 When several targets share a declaration, failures take priority. Click the lens for each project's target, native integer width, time and full result. Methods without a recognizable declaration or a source location may have no lens. Enable VS Code's **Editor: Code Lens** to see lenses. Turn off `dotnetProve.codeLens` to hide just DotNetProve's.
+
+### Generate an Unquote regression test
+
+For a failing public F# Boolean spec marked `[<Prove>]`, put the cursor on the
+`let` declaration or the first line of its body. Press **Ctrl+.** (**Cmd+.**
+on macOS) and choose **Generate Unquote regression test** for the input and
+target you want. The action opens an unsaved F# file. It leaves your projects
+and dependencies unchanged.
+
+For example, if a transfer consumes the entire allowance before fees, a
+generated test might assert `test <@ global.Transfers.dailyLimit 1 0 1 1 @>`.
+It calls the original spec with the counterexample. Add the file to a managed
+F# xUnit test project that references the spec assembly and
+[Unquote](https://www.nuget.org/packages/Unquote). Run `dotnet test` on trusted
+code before and after the fix. Check the proof again to cover the other inputs.
+The [withdrawal walkthrough](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-withdrawals.md#keep-the-counterexample-as-a-regression-test)
+shows the project setup and expected results.
+
+If the action is missing, check these conditions.
+
+- The spec returned `false` with a complete input. A contract violation,
+  skipped check or failure under a loop invariant does not qualify.
+- Use a public module function with a single-line `let` declaration and
+  named arguments. Declare the module explicitly and keep its source and
+  compiled names identical. Simple curried parameters and a single tuple work.
+  Supported types are `bool`, `int`, `uint32`, `int64` and `uint64`.
+- The proof must be independent of runtime contract rewriting and other
+  methods' contract summaries. Choose **Zero dotnet** for a Zero project.
+  Native Zero targets can display symbolic paths without F# quotations.
 
 ## Inspect a contract at a call
 

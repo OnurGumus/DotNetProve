@@ -13,6 +13,10 @@ check to your project.
 | A loop misses the last element | [Prove a loop for every length](prove-a-loop.md) · C# | A fact about the processed prefix and a measure of progress |
 | A sort silently loses a duplicate | [Preserve duplicates in a sort](preserve-duplicates.md) · C# | Separate promises about order and element counts |
 
+To turn a failing proof into a test, follow the withdrawal guide through
+[the symbolic path](check-withdrawals.md#read-the-failing-path-in-vs-code)
+and [the generated F# regression test](check-withdrawals.md#keep-the-counterexample-as-a-regression-test).
+
 ## Set up a proof project
 
 [Install the CLI](../cli.md#install-as-a-net-tool) and use annotations from

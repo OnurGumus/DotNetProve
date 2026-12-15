@@ -1,5 +1,6 @@
 'use strict';
 
+const { explain } = require('./counterexamples');
 const { codeLines } = require('./folding');
 const { proofKind, describeIssue } = require('./presentation');
 
@@ -84,29 +85,6 @@ function summary(group, showInputs) {
     return title;
 }
 
-// The solver supplies values and source lines. Read snippets only from the
-// same document snapshot as the lens, including for an unsaved preview.
-function explain({ input, steps }, lines) {
-    const rows = ['Counterexample · symbolic path'];
-    const row = (kind, line, text) => rows.push('  ' + kind.padEnd(11) +
-        (line ? 'L' + line : '').padEnd(7) + text);
-    if (input) row('Input', null, input.replace(/(-?\d+) \(0x[0-9a-f]+\)/gi, '$1'));
-    for (const { kind, line, detail } of steps) {
-        const source = lines[line - 1]?.trim() ?? '';
-        const contract = /^(?:(?:global(?:::|\.))?System\.Diagnostics\.Contracts\.)?Contract\.(Requires|Ensures|Assert)\s*\((.*)\);?$/.exec(source);
-        let text = detail;
-        if (contract && contract[1] === kind && !contract[2].includes(';')) {
-            text = contract[2] + (kind === 'Requires' ? '  ✓ assumed' : '  ✗ false');
-        } else if (kind === 'Branch' && source) {
-            text = source + '  ' + detail;
-        } else if (kind === 'Failure' || kind === 'Ensures' || kind === 'Assert') {
-            text = '✗ ' + detail;
-        }
-        row(kind, line, text);
-    }
-    return rows.join('\n');
-}
-
 function methodGroups(text, fsharp, methods, showInputs = true) {
     const lines = codeLines(text, fsharp);
     let source;
@@ -129,7 +107,8 @@ function methodGroups(text, fsharp, methods, showInputs = true) {
         const tooltip = group.map(m => heading(m) + '\n' + report(m)).join('\n\n');
         const hasPath = group.some(m => m.explanations?.length);
         const details = !hasPath ? tooltip : group.map(m => {
-            const paths = (m.explanations ?? []).map(e => explain(e, source ??= text.split(/\r?\n/)));
+            const paths = (m.explanations ?? []).map(e =>
+                explain(e, source ??= text.split(/\r?\n/), fsharp, lines, line, m.name));
             return [heading(m), ...paths, report(m)].join('\n\n');
         }).join('\n\n');
         return { line, title: summary(group, showInputs), details,

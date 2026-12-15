@@ -4,20 +4,11 @@ const fs = require('node:fs/promises');
 const { describeIssue, proofKind } = require('./presentation');
 
 const { labels } = require('./codeLens');
+const { span } = require('./counterexamples');
 
 // A portable PDB gives the statement, sometimes spanning several lines.
 // Narrow it to one unambiguous call only. Never bind by a workspace-wide
 // name search, or guess which of two calls in a single expression failed.
-function span(lines, at) {
-    const { line, column, endLine, endColumn } = at;
-    if (!lines || line < 1 || endLine < line || endLine - line > 40 || endLine > lines.length ||
-        column < 1 || column > lines[line - 1].length + 1 || endColumn < 1 || endColumn > lines[endLine - 1].length + 1) return;
-    const parts = lines.slice(line - 1, endLine);
-    parts[parts.length - 1] = parts.at(-1).slice(0, endColumn - 1);
-    parts[0] = parts[0].slice(column - 1);
-    return parts.join('\n');
-}
-
 function locate(text, at, name, single) {
     if (!text || !/^[\p{L}_][\p{L}\p{N}_']*$/u.test(name)) return;
     const fsharp = /\.fs$/i.test(at.file);
