@@ -230,8 +230,9 @@ Counterexample · symbolic path
 The path uses the solver's counterexample without running your application.
 **Expression** shows the source at a compiler sequence point. **Values**
 substitutes known inputs, locals and the return value into simple expressions.
-If an F# pattern could give a name a different meaning, the path omits
-**Values**. Read the **Compare** and **Evaluate** steps for the operands.
+The path can omit **Values** when a name may have changed, for example
+after an F# pattern match or a C# call with a `ref` argument. Read the
+**Compare** and **Evaluate** steps for the operands.
 The following steps show the actual operations on the selected path. Several
 operations can share a source location, and optimizations can remove a local
 or move its calculation to a later line. Long paths, quantified contracts and

@@ -43,9 +43,18 @@ function ambiguousNames(code, start, end, args, fsharp, methodName) {
         if (declared.has(name)) omit.add(name);
         declared.add(name);
     }
-    for (let i = start; i < Math.min(code.length, end); i++) {
-        const line = code[i];
-        if (fsharp) {
+    const body = code.slice(start, end);
+    // Reference aliases and address-taking can change a value without a
+    // visible store to its name. A deconstruction can write several names.
+    const text = body.join(' ');
+    if (/(?<!&)&(?!&)|\b(?:ref|out)\b/.test(text)) return null;
+    if (!fsharp) {
+        if (/\)\s*=(?!=|>)/.test(text)) return null;
+        for (const [, name] of text.matchAll(/\b(\w+)\s*=(?!=|>)/g)) bind(name);
+        for (const [, name] of text.matchAll(/\b(\w+)\s*(?:\+\+|--|(?:[+*/%&|^-]|<<|>>>?)=)/g)) omit.add(name);
+        for (const [, name] of text.matchAll(/(?:\+\+|--)\s*(\w+)/g)) omit.add(name);
+    } else {
+        for (const [i, line] of body.entries()) {
             // Without a scope tree, a pattern can rebind any input or local.
             // Keep the expressions and IL steps, but omit the Values rows.
             if (/\b(?:match|function|fun|for|use|and|as|with)\b|->/.test(line)) return null;
@@ -53,14 +62,10 @@ function ambiguousNames(code, start, end, args, fsharp, methodName) {
                 const rest = line.slice(match.index + 3);
                 const simple = /^\s+(?:mutable\s+)?(\w+)\s*(?::\s*\w+\s*)?=/.exec(rest);
                 if (simple) bind(simple[1]);
-                else if (i !== start || match.index !== 0 || !methodName ||
+                else if (i !== 0 || match.index !== 0 || !methodName ||
                     /^\s+(?:(?:private|internal|rec|inline)\s+)*([\w']+)/.exec(rest)?.[1] !== methodName) return null;
             }
             for (const [, name] of line.matchAll(/\b(\w+)\s*<-/g)) omit.add(name);
-        } else {
-            for (const [, name] of line.matchAll(/\b(\w+)\s*=(?!=|>)/g)) bind(name);
-            for (const [, name] of line.matchAll(/\b(\w+)\s*(?:\+\+|--|[+*/%&|^-]=)/g)) omit.add(name);
-            for (const [, name] of line.matchAll(/(?:\+\+|--|\bref\s+|\bout\s+)(\w+)/g)) omit.add(name);
         }
     }
     return omit;

@@ -131,4 +131,22 @@ test('Unquote requires the compiled owner to match the declared F# module', () =
     assert.equal(testCall(header, method, example, sourceModule([header], 0)), undefined);
     assert.equal(sourceModule(['namespace Store', 'module Demo =', header], 2), 'Store.Demo');
     assert.equal(sourceModule(['module Store.Demo', header], 1), 'Store.Demo');
+    const siblings = ['namespace Store', 'module First =', 'let x = 1', 'module Demo =', header];
+    const scoped = { ...method, proof: { ...method.proof, method: 'Store.Demo::fits(Int32,Int32)Boolean' } };
+    assert.equal(testCall(header, scoped, example, sourceModule(siblings, 4)), 'global.Store.Demo.fits 1 2');
+    assert.equal(testCall(header, method, example, sourceModule(siblings, 4)), undefined);
+});
+
+test('C# aliases, multiline writes and deconstruction never reuse stale inputs', () => {
+    for (const write of ['Change(ref\nlimit);', 'Set(out\nlimit);', 'var ptr = &limit; *ptr = 2;', 'limit\n= 2;',
+        '(limit, fee)\n= (fee, limit + 1);', '++\nlimit;', 'limit\n<<= 1;']) {
+        const lines = [...write.split('\n'), 'return limit < fee;'];
+        const text = explain({ arguments: args, steps: [
+            { kind: 'Compare', detail: '2 < 2 → false', line: lines.length, column: 1,
+                endLine: lines.length, endColumn: lines.at(-1).length + 1 }
+        ] }, lines, false);
+        assert.match(text, /Expression +L\d +limit < fee/);
+        assert.doesNotMatch(text, /Values +1 </);
+        assert.match(text, /Compare +L\d +2 < 2 → false/);
+    }
 });

@@ -27,9 +27,11 @@ function sourceModule(code, start) {
             const ns = /^namespace\s+([\w.]+)$/.exec(code[i]);
             return ns && owner ? ns[1] + '.' + owner : undefined;
         }
-        if (!/^module\b/.test(code[i])) continue;
+        // A namespace can contain earlier sibling modules. Use the nearest
+        // declaration and let the compiled signature confirm its full name.
+        if (owner || !/^module\b/.test(code[i])) continue;
         const match = /^module\s+([\w.]+)\s*(=)?$/.exec(code[i]);
-        if (!match || owner) return;
+        if (!match) return;
         if (!match[2]) return match[1];
         owner = match[1];
     }
