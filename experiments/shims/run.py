@@ -1,4 +1,4 @@
-"""Compare the same source files with EF Core and a proof-only model."""
+"""Compare the same application IL with EF Core and a proof-only model."""
 import json
 import os
 from pathlib import Path
@@ -22,15 +22,18 @@ for project in (tool, here / "Specs", here / "Model"):
     subprocess.run(["dotnet", "build", project, "-c", "Release", "-v:q", "-p:NuGetAudit=false"], check=True)
 
 
-def check(label, assembly, expected):
+def check(label, expected, *options):
     result = subprocess.run(
-        ["dotnet", tool / out / "DotNetProve.dll", assembly,
+        ["dotnet", tool / out / "DotNetProve.dll", specs, *options,
          "--widths", "32,64", "--report", "json"],
         capture_output=True, text=True, timeout=180)
     # Both runs exit 1, first for unsupported code, then for a real counterexample.
     if result.returncode != 1 or not result.stdout:
         raise RuntimeError(result.stderr + result.stdout)
     report = json.loads(result.stdout)
+    if options and report["shims"] != [{"assembly": "Microsoft.EntityFrameworkCore",
+                                        "version": "10.0.12.0", "model": str(model)}]:
+        raise RuntimeError(result.stdout)
     checks = report["checks"]
     wanted = {(method, width): status for method, status in expected.items() for width in (32, 64)}
     actual = {(c["method"], c["width"]): c["status"] for c in checks}
@@ -48,7 +51,7 @@ def check(label, assembly, expected):
             raise RuntimeError("Missing unauthorized save witness")
 
 
-expected = {"SavePolicy": "proved", "ResultOnly": "proved", "LateAuthorization": "refuted"}
-check("EF Core", specs, dict.fromkeys(expected, "skipped"))
-check("Assuming Model.dll + SaveProbe", model, expected)
+expected = {"SavePolicy": "conditional", "ResultOnly": "conditional", "LateAuthorization": "refuted"}
+check("EF Core", dict.fromkeys(expected, "skipped"))
+check("Model", expected, "--shim", f"Microsoft.EntityFrameworkCore={model}")
 subprocess.run(["dotnet", specs], check=True)

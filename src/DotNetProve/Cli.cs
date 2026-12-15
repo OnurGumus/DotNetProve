@@ -9,6 +9,7 @@
 // installed patch of it), else of the runtime the tool runs on.
 //
 //   --ref <a.dll>      another assembly to read (more than once)
+//   --shim Name=file   substitute a proof model for a dependency (repeatable)
 //   --corelib <p.dll>  this CoreLib (zerocore's System.Runtime.dll in zero
 //                      mode) instead of the runtime's
 //   --no-neighbours    only the specs, --ref and the CoreLib
@@ -38,11 +39,14 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
-sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, bool Json = false);
+sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, bool Json = false)
+{
+    public IReadOnlyList<Shim> Shims { get; init; } = [];
+}
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -70,6 +74,7 @@ static class Cli
 
         string? specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
+        var shims = new List<Shim>();
         int? budget = null;
         bool suggestNullChecks = false;
         bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
@@ -90,6 +95,7 @@ static class Cli
                 case "--infer": infer = true; break;
                 case "--replay": replay = true; break;
                 case "--fsharp-purity": fsharpPurity = true; break;
+                case "--shim": shims.Add(Shim.Parse(Next())); break;
                 case "--ref": refs.Add(Next()); break;
                 case "--corelib": corelib = Next(); break;
                 case "--no-neighbours": neighbours = false; break;
@@ -125,6 +131,8 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (shims.Count > 0 && (replay || suggest || infer))
+            return Fail("--shim cannot be combined with --replay, --infer or --suggest");
         if (suggestNullChecks && !suggest) return Fail("--suggest-null-checks requires --suggest");
         if (budget != null && !suggest) return Fail("--suggest-budget requires --suggest");
         if (specs is null)
@@ -157,12 +165,25 @@ static class Cli
         // One copy of each: a name given twice would make every method in it
         // ambiguous, and so not followed.
         list = list.Distinct(StringComparer.Ordinal).Where(f => f != specs).ToList();
+        var models = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var shim in shims)
+        {
+            if (shim.Path == specs || shim.Path == Path.GetFullPath(corelib))
+                return Fail("--shim cannot use the specs or core library as a model");
+            if (!models.Add(shim.Path))
+                return Fail("each --shim needs its own model assembly");
+            list.Remove(shim.Path); // A model beside the specs is not also a dependency.
+        }
         list.Add(specs);
         if (verbose)
+        {
             foreach (string f in list)
                 Console.Error.WriteLine("reading " + f);
+            foreach (var shim in shims)
+                Console.Error.WriteLine($"modeling {shim.Target} with {shim.Path}");
+        }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks };
+        return options is null ? null : options with { Shims = shims, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current

@@ -2,8 +2,6 @@ using System.Data.Common;
 
 sealed class ProveAttribute : System.Attribute { }
 
-sealed class UpdateCommand : DbCommand { }
-
 static class Checks
 {
     static bool Policy(DbCommand update, DbTransaction tx, int rows) =>
@@ -12,23 +10,25 @@ static class Checks
                    : tx.Commits == 0 && tx.Rollbacks == 1);
 
     [Prove]
-    static bool Exact(int rows)
+    static bool Exact(DbCommand update, DbTransaction tx, int rows)
     {
-        var update = new UpdateCommand { Rows = rows };
-        var tx = new DbTransaction();
+        if (update == null || tx == null) return true;
+        update.Calls = tx.Commits = tx.Rollbacks = 0;
+        update.Rows = rows;
         Orders.Update(update, tx);
         return Policy(update, tx, rows);
     }
 
     [Prove]
-    static bool TooEager(int rows)
+    static bool TooEager(DbCommand update, DbTransaction tx, int rows)
     {
-        var update = new UpdateCommand { Rows = rows };
-        var tx = new DbTransaction();
+        if (update == null || tx == null) return true;
+        update.Calls = tx.Commits = tx.Rollbacks = 0;
+        update.Rows = rows;
         Orders.UpdateTooEagerly(update, tx);
         return Policy(update, tx, rows);
     }
 
     [Prove]
-    static bool MissingOrder() => TooEager(0);
+    static bool MissingOrder(DbCommand update, DbTransaction tx) => TooEager(update, tx, 0);
 }

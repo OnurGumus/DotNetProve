@@ -167,14 +167,29 @@ if (Cli.Parse(args) is not { } options)
     return 2;
 
 string z3 = options.Z3;
-var modules = options.Assemblies.Select(p => new Module(p)).ToList();
+List<Module> modules;
+ShimInfo[] shims;
 World world;
-try { world = new World(modules) { Cache = SolverCache.Open(z3) }; }
+try
+{
+    modules = options.Assemblies.Select(p => new Module(p)).ToList();
+    shims = Shim.Bind(modules, options.Shims);
+    world = new World(modules) { Cache = SolverCache.Open(z3) };
+}
+catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine("Invalid shim configuration: " + e.Message);
+    return 2;
+}
 catch (BadImageFormatException e)
 {
     Console.Error.WriteLine("Invalid IL: " + e.Message);
     return 2;
 }
+string assumptions = shims.Length == 0 ? "" : " (assuming " + string.Join(", ",
+    shims.Select(s => $"{s.assembly} {s.version} = {s.model}")) + ")";
+if (shims.Length != 0 && options.Msbuild)
+    Console.WriteLine("prove: warning PROVE010: Conditional on proof shims" + assumptions);
 Module specs = world.Specs;
 if (options.FSharpPurity && specs.IsFSharp) specs.EnableFSharpPurity();
 string? only = options.Only;
@@ -456,6 +471,7 @@ for (int di = 0; di < done.Count; di++)
         result = !ok ? "should fail but " + result
                : result.StartsWith("skipped: ", StringComparison.Ordinal) ? "skipped, as it must: " + result["skipped: ".Length..]
                : "fails, as it must: " + result;
+    result += assumptions;
     if (!ok)
         failures++;
     var suggested = d.Suggested;
@@ -463,7 +479,7 @@ for (int di = 0; di < done.Count; di++)
         suggested = null;
     if (options.Json)
     {
-        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested));
+        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, shims.Length != 0));
         continue;
     }
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
@@ -482,7 +498,7 @@ for (int di = 0; di < done.Count; di++)
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
             bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines,
-            proved = ok && !d.MustFail && d.Result == "proved", ok
+            proved = shims.Length == 0 && ok && !d.MustFail && d.Result == "proved", ok
         }));
     }
     foreach (string replay in d.Replays)
@@ -536,7 +552,9 @@ if (options.Json)
     bool met = ran != 0 && failures == 0;
     string? error = ran != 0 ? null : only is { Length: > 0 } ? "No spec named " + only
         : "No checks found (is CONTRACTS_FULL defined?)";
-    Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = met, error, checks = jsonChecks }));
+    Console.WriteLine(shims.Length == 0
+        ? JsonSerializer.Serialize(new { expectationsMet = met, error, checks = jsonChecks })
+        : JsonSerializer.Serialize(new { expectationsMet = met, error, checks = jsonChecks, shims }));
     return met ? 0 : 1;
 }
 // A misspelled or renamed spec must not pass by checking nothing, nor a
@@ -1100,6 +1118,10 @@ sealed partial class World
                         AmbiguousStorage.Add(name);
                     continue;
                 }
+                // Only the explicit model for this exact assembly reference
+                // can stand in for its definition during storage checks.
+                if (def.M.ShimTarget is { } shim && reference.GetAssemblyName().FullName == shim.FullName)
+                    continue;
                 var target = def.M.R;
                 if (target.IsAssembly)
                 {

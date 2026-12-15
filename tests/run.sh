@@ -408,6 +408,7 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"
     bash "$root/tests/discovery-budget.sh" "$work"
+    python3 "$root/tests/shims.py" "$work/tool/DotNetProve.dll"
     python3 "$root/tests/mcp.py" "$work/tool/DotNetProve.dll"
     bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"
 fi
