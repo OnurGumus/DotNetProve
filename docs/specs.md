@@ -341,6 +341,8 @@ If the solver cannot establish whether any input is allowed, the proof is
   ([`tests/fsharp/Records.fs`](../tests/fsharp/Records.fs)):
 
   ```fsharp
+  open System.Diagnostics.Contracts
+
   type Range =
       private { lo: int; hi: int }
       [<ContractInvariantMethod>]
@@ -621,6 +623,8 @@ static int Total(int price, int quantity)
 ```
 
 ```fsharp
+open System.Diagnostics.Contracts
+
 [<NoOverflow>]
 let total (price: int) (quantity: int) =
     Contract.Requires(price >= 0 && price <= 1_000_000)

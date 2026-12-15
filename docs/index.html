@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DotNetProve · Proofs for C# and F#</title>
+  <meta name="description" content="Prove a property of C# or F# code for every allowed input, or see an input that breaks it. Get started in VS Code or on the command line.">
+  <link rel="icon" href="images/icon.png">
+  <link rel="stylesheet" href="content/home.css">
+</head>
+<body>
+  <header>
+    <nav class="wrap" aria-label="Main">
+      <a class="brand" href="index.html"><img src="images/icon.png" width="36" height="36" alt="">DotNetProve</a>
+      <a href="get-started/index.html">Get started</a>
+      <a href="tutorial/index.html">Tutorial</a>
+      <a href="concepts/index.html">Concepts</a>
+      <a href="how-to/index.html">Task guides</a>
+      <a href="reference/index.html">Reference</a>
+      <a href="https://github.com/OnurGumus/DotNetProve">GitHub ↗</a>
+    </nav>
+  </header>
+  <main data-pagefind-body>
+    <section class="hero wrap">
+      <div>
+        <h1>Prove what your C# and F# code does</h1>
+        <p>Write a rule. DotNetProve checks it for every allowed input or shows you an input that breaks it.</p>
+        <div class="actions">
+          <a class="primary" href="get-started/index.html">Get started →</a>
+          <a href="tutorial/index.html">Try the tutorial</a>
+        </div>
+      </div>
+      <figure>
+        <div class="editor">
+          <div class="bar">
+            <span>Counter.cs</span>
+            <button type="button" aria-pressed="true" data-view="before">Original</button>
+            <button type="button" aria-pressed="false" data-view="after">Fixed</button>
+          </div>
+          <div aria-live="polite">
+            <div id="before">
+<pre><code><b>public static int</b> Next(<b>int</b> n)
+{
+    <i>Contract</i>.Requires(n &gt;= 0);
+    <i>Contract</i>.Ensures(<span class="result"><i>Contract</i>.Result&lt;<b>int</b>&gt;() &gt; n);</span>
+    <b>return</b> n + 1;
+}</code></pre>
+              <p class="failure">✕ &nbsp;Fails when n = 2147483647</p>
+            </div>
+            <div id="after" hidden>
+<pre><code><b>public static long</b> Next(<b>int</b> n)
+{
+    <i>Contract</i>.Requires(n &gt;= 0);
+    <i>Contract</i>.Ensures(<span class="result"><i>Contract</i>.Result&lt;<b>long</b>&gt;() &gt; n);</span>
+    <b>return</b> (<b>long</b>)n + 1;
+}</code></pre>
+              <p class="success">✓ &nbsp;Proved for every nonnegative int</p>
+            </div>
+          </div>
+        </div>
+        <figcaption>Can adding one make a number smaller? <a href="tutorial/find-the-overflow.html">Follow the proof</a>.</figcaption>
+      </figure>
+    </section>
+    <section class="band">
+      <div class="wrap">
+        <h2>What do you want to check?</h2>
+        <div class="examples">
+          <article>
+            <h3><a href="how-to/specs.html#c-example">Can a discount exceed the total?</a></h3>
+            <p>Define the valid orders and check the discount for every total and customer tier.</p>
+          </article>
+          <article>
+            <h3><a href="concepts/proofs.html#order-state-machines">Can an unpaid order ship?</a></h3>
+            <p>Track whether a payment occurred before shipment across a sequence of commands.</p>
+          </article>
+          <article>
+            <h3><a href="how-to/concurrency.html">Can two callers reserve the last item?</a></h3>
+            <p>Inspect the sequence of reads and writes that lets both callers succeed.</p>
+          </article>
+        </div>
+        <a href="how-to/index.html">Browse all task guides →</a>
+      </div>
+    </section>
+    <section class="wrap tools">
+      <h2>Use DotNetProve in your project</h2>
+      <dl>
+        <dt><a href="get-started/vscode.html">VS Code</a></dt>
+        <dd>See failing inputs beside a contract and review suggested fixes as you type.</dd>
+        <dt><a href="reference/cli.html">Command line</a></dt>
+        <dd>Check a compiled assembly, replay a counterexample or read a JSON report.</dd>
+        <dt><a href="reference/mcp.html">Claude Code and Codex</a></dt>
+        <dd>Connect an agent to a trusted project and ask it to check a business rule.</dd>
+      </dl>
+    </section>
+  </main>
+  <footer><div class="wrap">DotNetProve · <a href="reference/support.html">Supported code and limits</a> · <a href="https://github.com/OnurGumus/DotNetProve/blob/main/LICENSE">MIT license</a></div></footer>
+  <script>
+    const views = document.querySelectorAll('[data-view]');
+    for (const button of views) {
+      button.addEventListener('click', () => {
+        for (const view of views) {
+          view.setAttribute('aria-pressed', String(view === button));
+          document.getElementById(view.dataset.view).hidden = view !== button;
+        }
+      });
+    }
+  </script>
+</body>
+</html>
