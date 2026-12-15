@@ -69,7 +69,6 @@ type Outcome =
 // Moves amount from one account to another, and a fee to the bank's own
 // account. All three distinct; all or nothing.
 let transfer (from: Account) (to': Account) (bank: Account) (amount: int64) (fee: int64) =
-    Contract.Requires(not (isNull (box from)) && not (isNull (box to')) && not (isNull (box bank)))
     Contract.Requires(not (obj.ReferenceEquals(from, to')) && not (obj.ReferenceEquals(from, bank)) && not (obj.ReferenceEquals(to', bank)))
     Contract.Requires(fee >= 0L && fee <= 100_00L)
     // Done: amount and fee leave from, amount reaches to', the fee the
@@ -98,7 +97,6 @@ type Command =
 
 // One command on one account; refused ones change nothing.
 let apply (acc: Account) (cmd: Command) =
-    Contract.Requires(not (isNull (box acc)) && not (isNull (box cmd)))
     Contract.Ensures(not (Contract.OldValue(acc.Frozen)) || acc.Balance = Contract.OldValue(acc.Balance))
     Contract.Ensures(acc.Balance >= 0L)
     Contract.Ensures(Contract.Result<bool>() || acc.Balance = Contract.OldValue(acc.Balance) && acc.Frozen = Contract.OldValue(acc.Frozen))
@@ -112,7 +110,6 @@ let apply (acc: Account) (cmd: Command) =
 // its balance (the call can reach nothing else).
 [<Prove>]
 let otherAccountsUntouched (a: Account) (b: Account) (c: Account) (bank: Account) (x: int64) =
-    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (isNull (box c)) && not (isNull (box bank)))
     Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, c)) && not (obj.ReferenceEquals(b, c)))
     Prove.Assume(not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)) && not (obj.ReferenceEquals(c, bank)))
     let c0 = c.Balance
@@ -122,7 +119,6 @@ let otherAccountsUntouched (a: Account) (b: Account) (c: Account) (bank: Account
 // A frozen account pays nothing, whatever amount and fee are asked.
 [<Prove>]
 let frozenStays (a: Account) (b: Account) (bank: Account) (x: int64) (fee: int64) =
-    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (isNull (box bank)))
     Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)))
     Prove.Assume(fee >= 0L && fee <= 100_00L)
     a.Freeze()
@@ -134,7 +130,6 @@ let frozenStays (a: Account) (b: Account) (bank: Account) (x: int64) (fee: int64
 // through, as the fee counts against a's balance and daily limit too.
 [<ProveFails("returns false")>]
 let enoughMeansDone (a: Account) (b: Account) (bank: Account) (x: int64) =
-    Prove.Assume(not (isNull (box a)) && not (isNull (box b)) && not (isNull (box bank)))
     Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)))
     Prove.Assume(a.CanWithdraw x && b.CanDeposit x && bank.CanDeposit 100L)
     (transfer a b bank x 100L).IsDone

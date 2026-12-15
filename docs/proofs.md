@@ -5,6 +5,9 @@ combines recursion, bounds on array writes and a proof that no elements are lost
 
 [Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Record accumulators](#record-accumulators) · [Order state machines](#order-state-machines) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
 
+The C# and F# examples assume [nullable checking](specs.md#nullable-annotations)
+is enabled with `<Nullable>enable</Nullable>` in the project file.
+
 ## Recursion
 
 A call to a method with a contract takes its `Ensures` and doesn't run its body, and that holds when
@@ -89,7 +92,7 @@ unrolled:
 ```csharp
 public static bool Sorted(int[] a, int from)
 {
-    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Contract.Requires(from >= 0 && from <= a.Length);
     Prove.Decreases((long)a.Length - from);
     Contract.Ensures(Contract.Result<bool>()
         == Contract.ForAll(from, a.Length, i => i == a.Length - 1 || a[i] <= a[i + 1]));
@@ -109,7 +112,7 @@ as it was on entry to this call. For example, clearing a suffix can leave the pr
 ```csharp
 public static void ClearFramed(int[] a, int from)
 {
-    Contract.Requires(a != null && from >= 0 && from <= a.Length);
+    Contract.Requires(from >= 0 && from <= a.Length);
     Prove.Decreases((long)a.Length - from);
     Contract.Ensures(Contract.ForAll(0, from, i => a[i] == Contract.OldValue(a[i])));
     Contract.Ensures(Contract.ForAll(from, a.Length, i => a[i] == 0));
@@ -152,7 +155,7 @@ order passes a per-line credit check exactly when no line exceeds the limit.
 [Prove]
 static bool WithinLimit(int[] amounts, int limit, int i)
 {
-    Prove.Assume(amounts != null && i >= 0 && i < amounts.Length);
+    Prove.Assume(i >= 0 && i < amounts.Length);
     return !amounts.All(x => x <= limit) || amounts[i] <= limit;
 }
 ```
@@ -164,8 +167,10 @@ let withinLimit (amounts: int[]) (limit: int) (i: int) =
     not (Array.forall (fun x -> x <= limit) amounts) || amounts.[i] <= limit
 ```
 
-Here `i` is any valid line index. The prover checks that a successful validation
-guarantees the limit for that line. The [C#](../tests/csharp/ArrayPredicates.cs) and
+With [nullable checking enabled](specs.md#nullable-annotations), `int[]` already
+requires a non-null array in both languages. The assumption selects a valid
+index. The proof shows that if every amount passes the check, the amount
+at any such index is within the limit. The [C#](../tests/csharp/ArrayPredicates.cs) and
 [F#](../tests/fsharp/ArrayPredicates.fs) tests also use decimal amounts.
 
 On an empty array, `All` and `Array.forall` return true, while `Any` and
@@ -201,7 +206,7 @@ public sealed record Line(int Quantity, int UnitPrice);
 [Prove]
 static bool ValidInvoice(Line[] lines, int i)
 {
-    Prove.Assume(lines != null && i >= 0 && i < lines.Length);
+    Prove.Assume(i >= 0 && i < lines.Length);
     Prove.Assume(lines.All(x => x is not null && x.Quantity > 0 && x.UnitPrice >= 0));
     return lines[i].Quantity > 0 && lines[i].UnitPrice >= 0;
 }
@@ -213,14 +218,15 @@ type Line = { Quantity: int; UnitPrice: int }
 [<Prove>]
 let validInvoice (lines: Line[]) (i: int) =
     Prove.Assume(i >= 0 && i < lines.Length)
-    Prove.Assume(Array.forall (fun x -> not (isNull (box x)) && x.Quantity > 0 && x.UnitPrice >= 0) lines)
+    Prove.Assume(lines |> Array.forall (fun x ->
+        not (isNull (x : Line | null)) && x.Quantity > 0 && x.UnitPrice >= 0))
     lines.[i].Quantity > 0 && lines.[i].UnitPrice >= 0
 ```
 
-A non-null array can still have null elements. For example, both
-`new Line[3]` and `Array.zeroCreate<Line> 3` start with three null entries.
-Checking for null first makes the field reads safe. A struct element
-has a value in every slot.
+Why check each line? Both `new Line[3]` and `Array.zeroCreate<Line> 3`
+create a non-null array with three null slots, even with nullable checking
+enabled. The predicate rejects a missing line before reading its fields.
+An array of structs has a value in every slot.
 
 The [C#](../tests/csharp/BusinessArrays.cs) and
 [F#](../tests/fsharp/BusinessArrays.fs) tests also total paid decimal
@@ -237,7 +243,7 @@ examples prove that the total is nonnegative and cannot overflow for
 [Prove]
 static bool TotalCents(int[] cents)
 {
-    Prove.Assume(cents != null && cents.All(x => x >= 0));
+    Prove.Assume(cents.All(x => x >= 0));
     return cents.Sum(x => (long)x) >= 0;
 }
 ```
@@ -281,7 +287,7 @@ nonnegative opening balance and place no bound on the array length.
 [Prove]
 static bool PaymentsNeverOverdraw(int balance, int[] payments)
 {
-    Prove.Assume(balance >= 0 && payments != null);
+    Prove.Assume(balance >= 0);
     return payments.Aggregate(balance, (remaining, payment) =>
         payment > 0 && payment <= remaining ? remaining - payment : remaining) >= 0;
 }
@@ -343,7 +349,7 @@ reach the folder.
 [Prove]
 static bool ListPayments(int balance, List<int> payments)
 {
-    Prove.Assume(balance >= 0 && payments != null && payments.GetType() == typeof(List<int>));
+    Prove.Assume(balance >= 0 && payments.GetType() == typeof(List<int>));
     return payments.Aggregate(balance, (left, p) => p > 0 && p <= left ? left - p : left) >= 0;
 }
 ```
@@ -367,9 +373,8 @@ stops the filter, even when the caller ignores the resulting list.
 
 A subclass of `List<T>` can change what LINQ enumerates while leaving
 `Count` and the indexer unchanged. For a list parameter, guard the call
-with `xs.GetType() == typeof(List<int>)` after checking for null, using
-the actual element type. This limits the proof to ordinary lists. A list
-created with `new List<T>()` already has the exact type. F# immutable lists
+with `xs.GetType() == typeof(List<int>)`, using the actual element type.
+This limits the proof to ordinary lists. A list created with `new List<T>()` already has the exact type. F# immutable lists
 need no such guard. A folder that changes the list is unsupported.
 
 See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
@@ -386,7 +391,7 @@ public readonly record struct Summary(int Balance, int Accepted, int Rejected);
 [Prove]
 static bool SettleList(int initial, List<int> payments)
 {
-    Prove.Assume(initial >= 0 && payments != null && payments.GetType() == typeof(List<int>));
+    Prove.Assume(initial >= 0 && payments.GetType() == typeof(List<int>));
     var result = payments.Aggregate(new Summary(initial, 0, 0), (s, p) =>
         p > 0 && p <= s.Balance
             ? new Summary(s.Balance - p, checked(s.Accepted + 1), s.Rejected)
@@ -785,7 +790,6 @@ sequence of commands revive a cancelled order?
 [Prove]
 static bool CancelledStaysCancelled(Command[] commands)
 {
-    Prove.Assume(commands != null);
     return commands.Aggregate(Status.Cancelled, Apply) == Status.Cancelled;
 }
 ```
@@ -840,7 +844,6 @@ array length. The prover uses induction to check it.
 ```csharp
 public static void ClearLoop(int[] a)
 {
-    Contract.Requires(a != null);
     Contract.Ensures(Contract.ForAll(0, a.Length, k => a[k] == 0));
     for (int i = 0; i < a.Length; i++)
     {
@@ -968,7 +971,7 @@ the caller what happens inside.
 ```csharp
 public static void ClearSegment(int[] a, int lo, int hi)
 {
-    Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
+    Contract.Requires(0 <= lo && lo <= hi && hi <= a.Length);
     Prove.Modifies(a, lo, hi);
     Contract.Ensures(Contract.ForAll(lo, hi, k => a[k] == 0));
     for (int i = lo; i < hi; i++)
@@ -988,7 +991,7 @@ is unchanged for every nonempty array.
 ```fsharp
 [<Prove>]
 let loopOnly (a: int[]) =
-    Prove.Assume(not (isNull (a : _ array | null)) && a.Length > 0)
+    Prove.Assume(a.Length > 0)
     let old = a.[0]
     for i = a.Length - 1 downto 1 do
         Prove.Invariant(1 <= i && i < a.Length)

@@ -74,10 +74,13 @@ DotNetProve also checks methods with contracts in the assembly. `Contract.Requir
 states what callers must supply. `Contract.Ensures` states what the method promises in return.
 The prover checks each caller against the preconditions and each method against its own promises.
 
-Import `System.Diagnostics.Contracts` and add the following line inside a `PropertyGroup`
-in your project file. Without `CONTRACTS_FULL`, the compiler omits the contract calls.
+The examples assume [nullable checking](#nullable-annotations) is enabled
+in both C# and F#. Import `System.Diagnostics.Contracts` and check that
+your proof project's `PropertyGroup` includes these settings. Without
+`CONTRACTS_FULL`, the compiler omits the contract calls.
 
 ```xml
+<Nullable>enable</Nullable>
 <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 ```
 
@@ -112,7 +115,7 @@ public static class Pricing
 {
     public static int Discount(Order o)
     {
-        Contract.Requires(o is not null && o.Total >= 0);
+        Contract.Requires(o.Total >= 0);
         Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total);
         return o.Tier switch { Tier.Gold => o.Total / 5, Tier.Silver => o.Total / 10, _ => 0 };
     }
@@ -128,6 +131,9 @@ public static class Pricing
     static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
 }
 ```
+
+The parameter type `Order` already requires a non-null order. For a nullable
+`Order?`, use `o is not null` before reading `o.Total`.
 
 `o != null` on a record is a null test when the record is sealed (or internal, a closed hierarchy),
 has no static constructor, and its equality is the generated one along its whole base chain; with an
@@ -440,13 +446,17 @@ eligible request is approved, add a separate check for that direction.
 | **Refuted** | The prover found a counterexample to the named execution or caller. This does not establish that a proposed fix works. |
 | **Incomplete** | The method used its discovery budget. Remaining obligations are unknown. |
 
-For example, the [plain quicksort fixture](../tests/discovery/QuickSort.cs) swaps two array elements. Even if checking the partition loop exceeds the budget, discovery can still suggest these entry checks on `Swap`.
+For example, the [plain quicksort fixture](../tests/discovery/QuickSort.cs) swaps two array elements.
+Even if checking the partition loop exceeds the budget, discovery can still
+suggest these entry checks on `Swap` with nullable checking enabled.
 
 ```csharp
-Contract.Requires(values != null);
 Contract.Requires(i >= 0 && i < values.Length);
 Contract.Requires(j >= 0 && j < values.Length);
 ```
+
+The fixture itself omits nullable annotations, so its suggestions also
+include `Contract.Requires(values != null);`.
 
 When full verification is unavailable, discovery tracks direct arguments and simple locals within a block of compiled instructions. It recognizes array and list indexing, some slices and copies, integer division and remainder, checked signed 32-bit arithmetic, and common range checks. It can suggest result properties for counts, masked integers, clamped values and new arrays. A local helper can pass a bound back to its caller, using the caller's parameter names. This fallback follows at most one call into a small straight-line helper. It discards unknown values at control-flow joins.
 
@@ -541,9 +551,11 @@ If the solver cannot establish whether any input is allowed, the proof is
 
 ## F# compiler and type rules
 
-- **No null checks on F# types.** F# code can't make a record, union or F# class null (but with
-  `Unchecked.defaultof`), so the prover takes arguments of those types as non-null. Arrays and
-  `[<AllowNullLiteral>]` classes may still be null.
+- **Nullability.** The prover treats ordinary F# record, union and class parameters
+  as non-null. With nullable checking enabled, `int[]` also requires a non-null
+  array. Use `int[] | null` when null is allowed. Without nullable annotations,
+  arrays and `[<AllowNullLiteral>]` classes may be null. See also
+  [null elements in arrays](proofs.md#invoice-lines-as-records).
 - **`Prove` is in the global namespace** in `annotations/Prove.fs`. The prover finds `Prove.Assume` by
   that name, so the type can't sit inside a module or namespace.
 - **`Prove.Assume` is `[<MethodImpl(MethodImplOptions.NoInlining)>]`.** fsc inlines an empty method,
@@ -1088,7 +1100,7 @@ public sealed class Account
     [Prove]                               // any account anyone passes in
     static bool NeverNegative(Account acc, int amount)
     {
-        Prove.Assume(acc != null && amount > 0);
+        Prove.Assume(amount > 0);
         acc.TryWithdraw(amount);
         return acc.Balance >= 0 && acc.Balance <= acc.Limit;
     }

@@ -1,8 +1,35 @@
 # Install and run DotNetProve
 
-Use the .NET 10 SDK or newer. Run the commands below from the repository root.
+## Install as a .NET tool
+
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+or newer, install [DotNetProve from NuGet](https://www.nuget.org/packages/DotNetProve).
+
+```sh
+dotnet tool install -g DotNetProve
+dotnet prove --help
+```
+
+Use `dotnet tool update -g DotNetProve` to update an existing installation.
+Run `dotnet prove path/to/MySpecs.dll` on the assembly containing your specs.
+[Try a first proof](get-started/index.md#try-a-first-proof) in a new C# or F# project.
+
+Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
+wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
+Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.
+On other platforms the tool looks for `z3` on PATH.
+
+The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
+includes the prover and Z3 and enables `CONTRACTS_FULL` in a separate build.
 
 ## Run from source
+
+To try changes on `main`, clone the repository and switch to its root directory.
+
+```sh
+git clone https://github.com/OnurGumus/DotNetProve.git
+cd DotNetProve
+```
 
 With `z3` on your PATH, you can run the prover directly against a compiled assembly.
 
@@ -14,13 +41,11 @@ dotnet run -c Release --project src/DotNetProve -- examples/quicksort/bin/Releas
 To install Z3, use `pip install z3-solver`, `brew install z3` or `apt install z3`.
 You can also pass `--z3 path/to/z3` or set the `Z3` environment variable.
 
-For background checks and squiggles on save, install the [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove).
-Its platform-specific VSIX includes the prover and Z3 and enables `CONTRACTS_FULL` in a separate build.
+In other examples, replace `dotnet prove` with
+`dotnet run -c Release --project src/DotNetProve --` from the repository root.
+Keep the assembly path and options after the final `--`.
 
-## Install as a .NET tool
-
-Install the published CLI with `dotnet tool install -g DotNetProve`.
-After installation, run `dotnet prove path/to/bin/Release/net10.0/MySpecs.dll`.
+### Build the tool packages locally
 
 To build the packages locally, you'll need Bash, Python 3 with pip, curl and unzip.
 
@@ -29,11 +54,6 @@ scripts/fetch-z3.sh                     # z3 for every platform, into z3/<rid>/
 dotnet pack src/DotNetProve -c Release -o packages
 dotnet tool install -g --add-source packages DotNetProve
 ```
-
-Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
-wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
-Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.
-On other platforms the tool looks for `z3` on PATH.
 
 ## Export a review branch
 

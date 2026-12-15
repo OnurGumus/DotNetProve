@@ -4,7 +4,6 @@ public static class QuickSort
 {
     public static void SortAll(byte[] a)
     {
-        Contract.Requires(a != null);
         Prove.EnsuresPermutation(a);
         Contract.Ensures(Contract.ForAll(0, a.Length, i => i == 0 || a[i - 1] <= a[i]));
         Sort(a, 0, a.Length, byte.MinValue, byte.MaxValue);
@@ -15,7 +14,7 @@ public static class QuickSort
     // to the right. Each recursive call has one fewer element.
     static int Partition(byte[] a, int lo, int hi, int lower, int upper)
     {
-        Contract.Requires(a != null && 0 <= lo && lo < hi && hi <= a.Length);
+        Contract.Requires(0 <= lo && lo < hi && hi <= a.Length);
         Contract.Requires(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
         Prove.Modifies(a, lo, hi);
         Prove.Decreases((long)hi - lo);
@@ -40,7 +39,7 @@ public static class QuickSort
     // on its own side of the pivot. All ranges are half-open.
     static void Sort(byte[] a, int lo, int hi, int lower, int upper)
     {
-        Contract.Requires(a != null && 0 <= lo && lo <= hi && hi <= a.Length);
+        Contract.Requires(0 <= lo && lo <= hi && hi <= a.Length);
         Contract.Requires(Contract.ForAll(lo, hi, i => lower <= a[i] && a[i] <= upper));
         Prove.Modifies(a, lo, hi);
         Prove.Decreases((long)hi - lo);

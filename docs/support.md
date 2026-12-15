@@ -190,7 +190,7 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 - [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral or enum
   elements and a read-only folder. For `Aggregate`, `All` and `Any`, use a list
   constructed locally or establish its exact type with a runtime check such as
-  `xs != null && xs.GetType() == typeof(List<int>)`. A subclass can change
+  `xs.GetType() == typeof(List<int>)` on a non-null list. A subclass can change
   the enumeration, so unguarded calls on list parameters are skipped.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the

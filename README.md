@@ -43,6 +43,15 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 ## Command line
 
+Install the [.NET tool](docs/cli.md#install-as-a-net-tool) from NuGet with the .NET 10 SDK or newer.
+
+```sh
+dotnet tool install -g DotNetProve
+dotnet prove --help
+```
+
+[Try a first proof](docs/get-started/index.md#try-a-first-proof) in a new C# or F# project.
+
 - **[Run from source](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
 - **[Model a dependency](docs/cli.md#proof-shims)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.

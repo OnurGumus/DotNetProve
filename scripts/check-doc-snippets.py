@@ -37,6 +37,8 @@ def check(language, fence, filename, method):
         project, = base.glob('*.*proj')
         constants, = snippets('index', 'xml')
         xml = project.read_text(encoding='utf-8')
+        if '<Nullable>' not in xml:
+            constants = '<Nullable>enable</Nullable>\n' + constants
         project.write_text(xml.replace('</PropertyGroup>', constants + '</PropertyGroup>', 1),
                            encoding='utf-8')
         for code, expected in cases:
