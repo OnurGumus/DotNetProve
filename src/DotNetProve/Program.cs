@@ -749,9 +749,9 @@ sealed partial class Module
         return false;
     }
 
-    // The first byte of the named attribute's constructor argument, which is
-    // a byte or a byte[] (NullableAttribute, NullableContextAttribute).
-    byte? FirstByte(CustomAttributeHandleCollection attributes, string attributeName)
+    // A scalar NullableAttribute applies throughout the type. A vector
+    // describes it in preorder: the array first, then its element.
+    byte? AttributeByte(CustomAttributeHandleCollection attributes, string attributeName, int index = 0)
     {
         foreach (var ca in attributes)
         {
@@ -769,14 +769,17 @@ sealed partial class Module
             // byte[]: prolog, a count, the bytes.
             if (blob.Length == 5)
                 return blob.ReadByte();
+            if (blob.RemainingBytes < 4) return 0;
             uint count = blob.ReadUInt32();
-            return count is > 0 and not uint.MaxValue ? blob.ReadByte() : null;
+            if (count <= index || count > blob.RemainingBytes - 2) return 0;
+            blob.Offset += index;
+            return blob.ReadByte();
         }
         return null;
     }
 
     // C#'s (and F# 9's) nullable annotation of a method's return (seq 0) or
-    // parameter (seq 1..), at its top level: 1 not null, 2 maybe null, 0 or
+    // parameter (seq 1..), or its array elements: 1 not null, 2 maybe null, 0 or
     // null when it says nothing (nullable-oblivious code). Read from the
     // parameter's NullableAttribute, else the NullableContextAttribute of
     // the method, its type or the types around that.
@@ -784,14 +787,14 @@ sealed partial class Module
     // make it maybe null. In an assembly built with nullablePublicOnly, a
     // member not visible outside it has no annotations of its own, so it says
     // nothing (the type's context would be wrong for it).
-    public byte Nullness(MethodDefinitionHandle h, int seq)
+    public byte Nullness(MethodDefinitionHandle h, int seq, bool element = false)
     {
         var md = R.GetMethodDefinition(h);
         if (!Annotated((int)(md.Attributes & MethodAttributes.MemberAccessMask), md.GetDeclaringType()))
             return 0;
         // C# keeps [AllowNull] / [MaybeNull] written on a property on the
         // property's row: the setter's value, the getter's result.
-        if ((md.Attributes & MethodAttributes.SpecialName) != 0 && PropertyOf(h) is { } prop)
+        if (!element && (md.Attributes & MethodAttributes.SpecialName) != 0 && PropertyOf(h) is { } prop)
         {
             var pa = prop.GetCustomAttributes();
             bool setter = prop.GetAccessors().Setter == h;  // also IFoo.set_X
@@ -806,15 +809,35 @@ sealed partial class Module
             if (p.SequenceNumber != seq)
                 continue;
             var attrs = p.GetCustomAttributes();
-            if (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute") || Has(attrs, "MaybeNullWhenAttribute") || Has(attrs, "NotNullIfNotNullAttribute"))
+            if (!element && (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute")
+                || Has(attrs, "MaybeNullWhenAttribute") || Has(attrs, "NotNullIfNotNullAttribute")))
                 return 2;
-            if (FirstByte(attrs, "NullableAttribute") is byte b)
+            if (AttributeByte(attrs, "NullableAttribute", element ? 1 : 0) is byte b)
                 return b;
         }
-        if (FirstByte(md.GetCustomAttributes(), "NullableContextAttribute") is byte m)
+        return NullableContext(md);
+    }
+
+    // A T[] signature can still be instantiated with nullable elements
+    // when T itself is unconstrained or constrained to class?.
+    public bool NonNullTypeParameter(MethodDefinitionHandle h, int index)
+    {
+        var md = R.GetMethodDefinition(h);
+        foreach (var handle in md.GetGenericParameters())
+        {
+            var parameter = R.GetGenericParameter(handle);
+            if (parameter.Index == index)
+                return (AttributeByte(parameter.GetCustomAttributes(), "NullableAttribute") ?? NullableContext(md)) == 1;
+        }
+        return false;
+    }
+
+    byte NullableContext(MethodDefinition md)
+    {
+        if (AttributeByte(md.GetCustomAttributes(), "NullableContextAttribute") is byte m)
             return m;
         for (var th = md.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
-            if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
+            if (AttributeByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
                 return t;
         return 0;
     }
@@ -849,10 +872,10 @@ sealed partial class Module
         var attrs = fd.GetCustomAttributes();
         if (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute"))
             return 2;
-        if (FirstByte(attrs, "NullableAttribute") is byte b)
+        if (AttributeByte(attrs, "NullableAttribute") is byte b)
             return b;
         for (var th = fd.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
-            if (FirstByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
+            if (AttributeByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
                 return t;
         return 0;
     }
@@ -864,7 +887,7 @@ sealed partial class Module
     // NullablePublicOnly(true) (InternalsVisibleTo) internal ones too.
     bool Annotated(int access, TypeDefinitionHandle declaring)
     {
-        if (FirstByte(R.GetModuleDefinition().GetCustomAttributes(), "NullablePublicOnlyAttribute") is not byte internals)
+        if (AttributeByte(R.GetModuleDefinition().GetCustomAttributes(), "NullablePublicOnlyAttribute") is not byte internals)
             return true;
         // 6 public, 4 family, 5 family-or-assembly; 3 assembly (internal).
         if (access is not (6 or 4 or 5) && !(internals == 1 && access == 3))
@@ -2061,6 +2084,7 @@ sealed partial class Proof
         var blockRegion = new Dictionary<int, (int Region, Val Size, Val? OwnerLen, Cond? OwnerNull)>();
         bool Shared(int i) => block[i] >= 0 && block.Count(b => b == block[i]) > 1;
         int First(int i) => Array.IndexOf(block, block[i]);
+        bool RequiresRows(int i) => NonNullRows(self, i + (instance ? 0 : 1), sig.ParameterTypes[i - (instance ? 1 : 0)], []);
         // What the cases don't model yet: a span over an object's field, and
         // a struct (a struct method's `this`) inside another input.
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
@@ -2158,12 +2182,16 @@ sealed partial class Proof
                     _regions.Add(ownerIndex >= 0
                         ? new(first, size, Logical: decimals || rows, PreExisting: true, ArrayOf: ArrayElem(slots[ownerIndex].Elem), ArrayLen: ownerLen, ElemBytes: slots[ownerIndex].ElemBytes)
                         : new(first, size, Logical: decimals));
-                    mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(first + "_mem"));
+                    // One non-null element contract constrains the common input.
+                    string input = _s.FreshMem(first + "_mem");
+                    if (rows && Enumerable.Range(0, args.Length).Any(k => block[k] == b && RequiresRows(k)))
+                        input = NonNullRowMemory(input, slots[ownerIndex].ElemBytes);
+                    mem = mem.SetItem(_regions.Count - 1, input);
                     blockRegion[b] = shared = (_regions.Count - 1, size, ownerLen, ownerNull);
                     if (ownerIndex >= 0)
                     {
                         _inputArrays.Add(shared.Region);
-                        _spanInputs.Add((inNames[ownerIndex], slots[ownerIndex].ElemBytes, first + "_mem", null));
+                        _spanInputs.Add((inNames[ownerIndex], slots[ownerIndex].ElemBytes, input, null));
                     }
                 }
                 if (slot.Type == "array")
@@ -2201,8 +2229,11 @@ sealed partial class Proof
                 _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || ArrayLayout(slot.Elem) != null, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
                 if (slot.Type == "array")
                     _inputArrays.Add(_regions.Count - 1);
-                mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
-                _spanInputs.Add((name, slot.ElemBytes, name + "_mem", null));
+                string input = _s.FreshMem(name + "_mem");
+                if (slot.Type == "array" && RequiresRows(i))
+                    input = NonNullRowMemory(input, slot.ElemBytes);
+                mem = mem.SetItem(_regions.Count - 1, input);
+                _spanInputs.Add((name, slot.ElemBytes, input, null));
                 args[i] = new(slot.Type == "array" ? "array" : "span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
                     Null: slot.Type == "array" && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "array") ? NullInput(name) : null);  // F# passes null arrays too
                 continue;
@@ -2592,6 +2623,8 @@ sealed partial class Proof
         }
         _calls.Pop();
         if (ownFrame) _frames.Pop();
+        if (pass is not { BlockOnly: true } && _rows.Count != 0)
+            CheckRowReturns(method, args, typeArgs, mem, rets);
         return rets;
 
         void RunOne(State st, int pc, int n)
@@ -7269,8 +7302,9 @@ sealed partial class Proof
                 if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal))
                     continue;
                 // A value made in the body (a contracted call's result, its
-                // memory after) is one per index, not one for all: only a
-                // nested quantifier's own variable may be declared here.
+                // memory after) is one per index, not one for all. A nested
+                // quantifier index or an arbitrary slot used only to check
+                // an array obligation never supplies a predicate result.
                 // Facts of strings (a bound, a literal's text, what equal
                 // texts share) are true of any index: kept, unless they
                 // depend on it.
@@ -7279,7 +7313,7 @@ sealed partial class Proof
                     || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|same_text\d+|text_diff\d+)\b");
                 if (stringFact && Mentions(line))
                     throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
-                if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const fa\d+ \(_ BitVec 32\)\)$"))
+                if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (?:fa|rowIndex)\d+ \(_ BitVec 32\)\)$"))
                     throw new Unsupported("a Contract.ForAll whose body makes a value of its own (" + line[..Math.Min(40, line.Length)] + "): a call with a contract in its lambda?");
                 continue;
             }
@@ -7598,13 +7632,16 @@ sealed partial class Proof
         return _s.And(_s.Compare("bvule", n, size), _s.Compare("bvule", at.Offset, _s.Binary("bvsub", size, n)));
     }
 
+    string MemoryVersion(ImmutableDictionary<int, string> mem, int region) =>
+        mem.TryGetValue(region, out string? version) ? version : Initial(region);
+
     Val LoadMem(ImmutableDictionary<int, string> mem, RefV at, int bytes)
     {
         // An alias can change the contents without calling a method
         // on the owner. An invariant may still use the array's length.
         if (_inInvariant > 0 && _regions[at.Mem].ArrayOf is not null)
             throw new Unsupported("reading array contents in an object invariant");
-        string fn = mem.TryGetValue(at.Mem, out string? m) ? m : Initial(at.Mem);
+        string fn = MemoryVersion(mem, at.Mem);
         var parts = Enumerable.Range(0, bytes).Reverse()
             .Select(i => $"({fn} {_s.Binary("bvadd", at.Offset, Smt.Const((ulong)i, 64)).Smt})").ToList();
         return _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", 8 * bytes);
@@ -7627,7 +7664,7 @@ sealed partial class Proof
     ImmutableDictionary<int, string> StoreMem(ImmutableDictionary<int, string> mem, int region, Val offset, Val v, int bytes)
     {
         CheckRowWrite(region);
-        string prev = mem.TryGetValue(region, out string? m) ? m : Initial(region);
+        string prev = MemoryVersion(mem, region);
         string body = $"({prev} a)";
         Val? count = _countedByte is null ? null : ByteCount(region, prev);
         Val bits = v.Number == NumberKind.Decimal ? PackDecimal(v) : _s.Resize(v, Math.Max(v.Width, 8 * bytes), false);
@@ -8624,6 +8661,14 @@ sealed partial class Proof
         {
             List<Return> crets;
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
+            // Check even inlined helpers: a partial array violates the
+            // signature even if this particular call never reads the hole.
+            for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
+                if (NonNullRows(callee.Def, p + 1, callee.Sig.ParameterTypes[p], methodArgs))
+                {
+                    Val array = cargs[p + (callee.HasThis ? 1 : 0)];
+                    Oblige(st, RowsPresent(st.Mem, array), $"passes an array with a null element to {Short(callee.Def.Key)}", method, pc);
+                }
             if (Contracts(callee.Def).Has)
             {
                 // Its contract, not its body (that is proved on its own): the
