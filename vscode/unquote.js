@@ -18,17 +18,34 @@ function literal({ type, value }) {
     return n < 0n ? '(' + text + ')' : text;
 }
 
+// A module can have a different CLR name (for example, ModuleSuffix).
+// Accept a simple, explicit module declaration only when both names agree.
+function sourceModule(code, start) {
+    let owner;
+    for (let i = start - 1; i >= 0; i--) {
+        if (/^namespace\b/.test(code[i])) {
+            const ns = /^namespace\s+([\w.]+)$/.exec(code[i]);
+            return ns && owner ? ns[1] + '.' + owner : undefined;
+        }
+        if (!/^module\b/.test(code[i])) continue;
+        const match = /^module\s+([\w.]+)\s*(=)?$/.exec(code[i]);
+        if (!match || owner) return;
+        if (!match[2]) return match[1];
+        owner = match[1];
+    }
+    return owner;
+}
+
 // Use the original Boolean spec as the assertion. Reconstructing a policy
 // from the implementation or asserting the buggy return value would be wrong.
-function testCall(header, method, explanation) {
+function testCall(header, method, explanation, owner) {
     const args = explanation.arguments;
     if (!explanation.testableSpec || !args?.length || method.proof.ok !== false ||
         proofKind(method.proof.ok, method.result) !== 'failed' ||
         !method.target || (method.target.startsWith('Zero ') && method.target !== 'Zero dotnet')) return;
     const fn = /^let\s+(?:rec\s+)?([A-Za-z_]\w*)\s*(.*?)\s*(?::\s*bool\s*)?=/.exec(header);
     if (!fn || fn[1] !== method.name) return;
-    const owner = method.proof.method.split('::')[0];
-    if (!/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(owner) ||
+    if (!owner || !/^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*$/.test(owner) ||
         method.proof.method !== owner + '::' + method.name + '(' + args.map(a => a.type).join(',') + ')Boolean') return;
 
     // CLI signatures flatten F# argument groups. Accept only simple bindings
@@ -57,8 +74,9 @@ function candidates(doc, results, line) {
             code ??= codeLines(doc.getText(), true);
             const start = declaration(code, method, true);
             if (start === undefined || (line !== start && line !== method.line)) continue;
+            const owner = sourceModule(code, start);
             for (const explanation of method.explanations) {
-                const call = testCall(code[start], method, explanation);
+                const call = testCall(code[start], method, explanation, owner);
                 if (call) choices.push({ project, method, call });
             }
         }
@@ -101,4 +119,4 @@ function unquoteActions(vscode, results) {
     ];
 }
 
-module.exports = { unquoteActions, testCall };
+module.exports = { unquoteActions, testCall, sourceModule };

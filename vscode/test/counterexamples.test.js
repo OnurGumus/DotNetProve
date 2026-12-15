@@ -2,7 +2,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { explain } = require('../counterexamples');
-const { testCall, unquoteActions } = require('../unquote');
+const { testCall, unquoteActions, sourceModule } = require('../unquote');
 
 const args = [
     { name: 'limit', type: 'Int32', value: '1' },
@@ -50,9 +50,9 @@ test('Unquote calls preserve F# argument grouping, signed literals and 64-bit pr
         { type: 'UInt32', name: 'z', value: '0' },
         { type: 'Boolean', name: 'ok', value: 'true' }
     ] };
-    assert.equal(testCall('let fits (x, y, z, ok) =', row, e),
+    assert.equal(testCall('let fits (x, y, z, ok) =', row, e, 'Store.Demo'),
         'global.Store.Demo.fits ((-9223372036854775808L), 18446744073709551615UL, 0u, true)');
-    assert.equal(testCall(header, method, example), 'global.Demo.fits 1 2');
+    assert.equal(testCall(header, method, example, 'Demo'), 'global.Demo.fits 1 2');
 });
 
 test('unsupported signatures, native targets, partial and untrusted data cannot produce tests', () => {
@@ -61,12 +61,12 @@ test('unsupported signatures, native targets, partial and untrusted data cannot 
         { result: 'skipped: unsupported' }, { result: 'returns false: z3 says unknown' },
         { proof: { ...method.proof, ok: true } },
         { proof: { ok: false, method: 'Other()::fits(Int32,Int32)Boolean' } }
-    ]) assert.equal(testCall(header, { ...method, ...change }, example), undefined);
+    ]) assert.equal(testCall(header, { ...method, ...change }, example, 'Demo'), undefined);
     for (const change of [{ testableSpec: false }, { arguments: args.slice(1) },
         { arguments: [...args].reverse() }, { arguments: null },
         ...['1; run()', '2147483648', '1.2', '0x2'].map(value => ({ arguments: [args[0], { ...args[1], value }] }))
-    ]) assert.equal(testCall(header, method, { ...example, ...change }), undefined);
-    assert.equal(testCall('let fits (limit, fee) extra =', method, example), undefined);
+    ]) assert.equal(testCall(header, method, { ...example, ...change }, 'Demo'), undefined);
+    assert.equal(testCall('let fits (limit, fee) extra =', method, example, 'Demo'), undefined);
 });
 
 test('F# quick fix opens an untitled test and ignores stale versions or replaced proofs', async () => {
@@ -110,4 +110,25 @@ test('a hidden F# binding or C# write cannot reuse an obsolete argument value', 
         assert.match(text, /Values +limit > 2/);
         assert.doesNotMatch(text, /Values +1 > 2/);
     }
+});
+
+test('optimized F# patterns cannot substitute an argument through a shadowing binding', () => {
+    for (const binding of ['let (limit, _) = (limit + 2, 0)', 'let limit, _ = (limit + 2, 0)',
+        'match limit + 2 with | limit ->', 'let (|Identity|) x = x']) {
+        const lines = [header, binding, 'limit < fee'];
+        const text = explain({ arguments: args, steps: [
+            { kind: 'Compare', detail: '3 < 2 → false', line: 3, column: 1, endLine: 3, endColumn: 12 }
+        ] }, lines, true, lines, 0, 'fits');
+        assert.match(text, /Expression +L3 +limit < fee\n +Compare +L3 +3 < 2 → false/);
+        assert.doesNotMatch(text, /Values/);
+    }
+});
+
+test('Unquote requires the compiled owner to match the declared F# module', () => {
+    const code = ['[<CompilationRepresentation(CompilationRepresentationFlags.ModuleSuffix)>]', 'module Demo', header];
+    const suffixed = { ...method, proof: { ...method.proof, method: 'DemoModule::fits(Int32,Int32)Boolean' } };
+    assert.equal(testCall(header, suffixed, example, sourceModule(code, 2)), undefined);
+    assert.equal(testCall(header, method, example, sourceModule([header], 0)), undefined);
+    assert.equal(sourceModule(['namespace Store', 'module Demo =', header], 2), 'Store.Demo');
+    assert.equal(sourceModule(['module Store.Demo', header], 1), 'Store.Demo');
 });

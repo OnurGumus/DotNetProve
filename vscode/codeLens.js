@@ -108,7 +108,7 @@ function methodGroups(text, fsharp, methods, showInputs = true) {
         const hasPath = group.some(m => m.explanations?.length);
         const details = !hasPath ? tooltip : group.map(m => {
             const paths = (m.explanations ?? []).map(e =>
-                explain(e, source ??= text.split(/\r?\n/), fsharp, lines, line));
+                explain(e, source ??= text.split(/\r?\n/), fsharp, lines, line, m.name));
             return [heading(m), ...paths, report(m)].join('\n\n');
         }).join('\n\n');
         return { line, title: summary(group, showInputs), details,

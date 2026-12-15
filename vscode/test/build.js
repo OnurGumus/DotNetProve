@@ -1010,7 +1010,7 @@ module Other =
 test('F# Boolean counterexample retains parameter order, source and exact scalar values', async t => {
     const { dir, check } = await fixture(t);
     const { methodGroups } = require('../codeLens');
-    const { testCall } = require('../unquote');
+    const { testCall, sourceModule } = require('../unquote');
     const project = path.join(dir, 'Demo.fsproj');
     await fs.writeFile(project, `<Project Sdk="Microsoft.NET.Sdk">
         <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
@@ -1033,7 +1033,7 @@ let nonempty (xs: int[]) = xs.Length > 0`;
     const { methods } = await check(project);
     const method = methods.find(m => m.name === 'within');
     const [e] = method.explanations;
-    assert.equal(testCall(code.split('\n')[2], method, e),
+    assert.equal(testCall(code.split('\n')[2], method, e, sourceModule(code.split('\n'), 2)),
         'global.Demo.within 9007199254740993L 9007199254740993L 1L true');
     const [group] = methodGroups(code, true, [method]);
     assert.match(group.details, /Expression +L5 +amount \+ fee = limit\n +Values +9007199254740993 \+ 1 = 9007199254740993/);

@@ -207,14 +207,14 @@ let positive (n: int) =
     n > 0`;
     const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>c64;dotnet</ZeroTargets>', code);
     const { methods } = await check();
-    const { testCall } = require('../unquote');
+    const { testCall, sourceModule } = require('../unquote');
     const specs = methods.filter(m => m.name === 'positive');
     assert.deepEqual(specs.map(m => m.target).sort(), ['Zero c64', 'Zero dotnet']);
     for (const m of specs) {
         assert.match(m.result, /returns false/);
         const [e] = m.explanations;
         assert.equal(e.arguments[0].value, '0');
-        assert.equal(testCall(code.split('\n')[3], m, e),
+        assert.equal(testCall(code.split('\n')[3], m, e, sourceModule(code.split('\n'), 3)),
             m.target === 'Zero dotnet' ? 'global.Example.positive 0' : undefined);
     }
 });

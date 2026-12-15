@@ -36,7 +36,7 @@ function expressionOf(text, fsharp) {
 
 // Optimizations can erase a second binding or a write. A name alone then
 // cannot tell us which value belongs in the expression. Keep the IL steps.
-function ambiguousNames(code, start, end, args, fsharp) {
+function ambiguousNames(code, start, end, args, fsharp, methodName) {
     const declared = new Set(args.map(a => a.name));
     const omit = new Set();
     function bind(name) {
@@ -46,7 +46,16 @@ function ambiguousNames(code, start, end, args, fsharp) {
     for (let i = start; i < Math.min(code.length, end); i++) {
         const line = code[i];
         if (fsharp) {
-            for (const [, name] of line.matchAll(/\blet\s+(?:(?:mutable|rec|inline)\s+)*(\w+)/g)) bind(name);
+            // Without a scope tree, a pattern can rebind any input or local.
+            // Keep the expressions and IL steps, but omit the Values rows.
+            if (/\b(?:match|function|fun|for|use|and|as|with)\b|->/.test(line)) return null;
+            for (const match of line.matchAll(/\blet\b/g)) {
+                const rest = line.slice(match.index + 3);
+                const simple = /^\s+(?:mutable\s+)?(\w+)\s*(?::\s*\w+\s*)?=/.exec(rest);
+                if (simple) bind(simple[1]);
+                else if (i !== start || match.index !== 0 || !methodName ||
+                    /^\s+(?:(?:private|internal|rec|inline)\s+)*([\w']+)/.exec(rest)?.[1] !== methodName) return null;
+            }
             for (const [, name] of line.matchAll(/\b(\w+)\s*<-/g)) omit.add(name);
         } else {
             for (const [, name] of line.matchAll(/\b(\w+)\s*=(?!=|>)/g)) bind(name);
@@ -59,15 +68,15 @@ function ambiguousNames(code, start, end, args, fsharp) {
 
 // A sequence point identifies a source region, not necessarily a single
 // operation. Show it once above the actual steps selected by the model.
-function explain({ input, steps, arguments: args }, lines, fsharp, code = lines, start = 0) {
+function explain({ input, steps, arguments: args }, lines, fsharp, code = lines, start = 0, methodName) {
     const rows = ['Counterexample · symbolic path'];
     const row = (kind, line, text) => rows.push('  ' + kind.padEnd(11) +
         (line ? 'L' + line : '').padEnd(7) + text);
     if (input) row('Input', null, input.replace(/(-?\d+) \(0x[0-9a-f]+\)/gi, '$1'));
     const end = Math.max(...steps.map(s => s.endLine ?? 0));
-    const omit = ambiguousNames(code, start, end, args ?? [], fsharp);
+    const omit = ambiguousNames(code, start, end, args ?? [], fsharp, methodName);
     const values = new Map();
-    for (const a of args ?? []) if (!omit.has(a.name)) values.set(a.name, operand(a.value));
+    for (const a of args ?? []) if (omit && !omit.has(a.name)) values.set(a.name, operand(a.value));
     let previous, result;
     for (const step of steps) {
         const { kind, line, detail } = step;
@@ -81,7 +90,7 @@ function explain({ input, steps, arguments: args }, lines, fsharp, code = lines,
             (kind === 'Return' && /^return\s/.test(source)))) {
             const expression = expressionOf(source, fsharp);
             row('Expression', line, expression);
-            const applied = substitute(expression, values, result, fsharp);
+            const applied = omit && substitute(expression, values, result, fsharp);
             if (applied && applied !== expression) row('Values', null, applied);
         }
         let text = detail;
@@ -96,7 +105,7 @@ function explain({ input, steps, arguments: args }, lines, fsharp, code = lines,
         }
         row(kind, line, text);
         previous = key;
-        if (step.binding) {
+        if (omit && step.binding) {
             const { name, value } = step.binding;
             if (kind === 'Return') result = operand(value);
             else if (!omit.has(name)) values.set(name, operand(value));
