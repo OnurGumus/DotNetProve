@@ -40,7 +40,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     code=0
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
-    [ "$name" = self ] && options+=(--widths 32,64)
+    [ "$name" = self ] && options=(--report json --widths 32,64)
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
@@ -54,6 +54,10 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     # Neighbour discovery intentionally skips reference assemblies.
     [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
     dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" "${options[@]}" > "$out.out" 2>&1 || code=$?
+    if [ "$name" = self ] && [ "$code" = 0 ]; then
+        mv "$out.out" "$out.json"
+        python3 "$root/tests/self-coverage.py" "$out.json" > "$out.out"
+    fi
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"

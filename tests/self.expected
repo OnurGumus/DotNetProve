@@ -14,6 +14,14 @@ ok   CanFoldSignedDivision (nint 32): proved (equivalent to ReferenceCanFold) (d
 ok   CanFoldSignedDivision (nint 64): proved (equivalent to ReferenceCanFold) (deterministic) (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
 ok   ArithmeticShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   ShiftLeft (nint 32): proved (with the contracts of ConstantBits::Mask)
+ok   ShiftLeft (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   LogicalShiftRight (nint 32): proved (with the contracts of ConstantBits::Mask)
+ok   LogicalShiftRight (nint 64): proved (with the contracts of ConstantBits::Mask)
+ok   SignedOrder (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   SignedOrder (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
+ok   FoldZero (nint 32): proved
+ok   FoldZero (nint 64): proved
 ok   EncodedSize (nint 32): proved
 ok   EncodedSize (nint 64): proved
 ok   FixedOperandSize (nint 32): proved
@@ -60,16 +68,32 @@ ok   Independent (nint 32): proved
 ok   Independent (nint 64): proved
 ok   SleepCandidates (nint 32): proved
 ok   SleepCandidates (nint 64): proved
+ok   ValidWorkers (nint 32): proved
+ok   ValidWorkers (nint 64): proved
+ok   Eligible (nint 32): proved
+ok   Eligible (nint 64): proved
+ok   CanAcquire (nint 32): proved
+ok   CanAcquire (nint 64): proved
+ok   ReleaseDepth (nint 32): proved
+ok   ReleaseDepth (nint 64): proved
+ok   ExitsRegion (nint 32): proved
+ok   ExitsRegion (nint 64): proved
 ok   Views (nint 32): proved
 ok   Views (nint 64): proved
 ok   ArithmeticBits (nint 32): proved (deterministic)
 ok   ArithmeticBits (nint 64): proved (deterministic)
 ok   ComparisonBits (nint 32): proved (deterministic)
 ok   ComparisonBits (nint 64): proved (deterministic)
+ok   StackView (nint 32): proved
+ok   StackView (nint 64): proved
+ok   ArithmeticViews (nint 32): proved (with the contracts of OverflowMath::Views)
+ok   ArithmeticViews (nint 64): proved (with the contracts of OverflowMath::Views)
+ok   StoreView (nint 32): proved
+ok   StoreView (nint 64): proved
 ok   StartsName (nint 32): proved
 ok   StartsName (nint 64): proved
-ok   GenericArgsAt (nint 32): proved
-ok   GenericArgsAt (nint 64): proved
+ok   GenericArgsAt (nint 32): proved (with the contracts of World::StartsName)
+ok   GenericArgsAt (nint 64): proved (with the contracts of World::StartsName)
 ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
 ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
@@ -78,4 +102,110 @@ ok   Union (nint 32): proved
 ok   Union (nint 64): proved
 ok   Milliseconds (nint 32): proved (deterministic)
 ok   Milliseconds (nint 64): proved (deterministic)
+ok   FirstPass (nint 32): proved
+ok   FirstPass (nint 64): proved
+ok   ParseAnswer (nint 32): proved
+ok   ParseAnswer (nint 64): proved
+ok   CleanExit (nint 32): proved
+ok   CleanExit (nint 64): proved
+ok   MayLackModel (nint 32): proved
+ok   MayLackModel (nint 64): proved
+ok   FinishBatch (nint 32): proved
+ok   FinishBatch (nint 64): proved
+ok   CacheMatch (nint 32): proved
+ok   CacheMatch (nint 64): proved
+ok   RetryQuantified (nint 32): proved
+ok   RetryQuantified (nint 64): proved
+ok   Witness (nint 32): proved
+ok   Witness (nint 64): proved
+ok   ModelAllowed (nint 32): proved
+ok   ModelAllowed (nint 64): proved
+ok   ModelDepth (nint 32): proved
+ok   ModelDepth (nint 64): proved
+ok   CacheSize (nint 32): proved
+ok   CacheSize (nint 64): proved
+ok   RetryUnknown (nint 32): proved
+ok   RetryUnknown (nint 64): proved
+ok   LocalInstances (nint 32): proved
+ok   LocalInstances (nint 64): proved
+ok   MergeBound (nint 32): proved
+ok   MergeBound (nint 64): proved
+ok   ChecksAt (nint 32): proved
+ok   ChecksAt (nint 64): proved
+ok   Obligation (nint 32): proved
+ok   Obligation (nint 64): proved
+ok   BlocksCaller (nint 32): proved
+ok   BlocksCaller (nint 64): proved
+ok   CanInfer (nint 32): proved
+ok   CanInfer (nint 64): proved
+ok   ExpectedFailure (nint 32): proved
+ok   ExpectedFailure (nint 64): proved
+ok   Matched (nint 32): proved
+ok   Matched (nint 64): proved
+ok   AbstractComparison (nint 32): proved
+ok   AbstractComparison (nint 64): proved
+ok   ConcreteMachine (nint 32): proved
+ok   ConcreteMachine (nint 64): proved
+ok   LoopContext (nint 32): proved
+ok   LoopContext (nint 64): proved
+ok   Redundant (nint 32): proved
+ok   Redundant (nint 64): proved
+ok   ErrorDiagnostic (nint 32): proved
+ok   ErrorDiagnostic (nint 64): proved
+ok   WorkerCount (nint 32): proved
+ok   WorkerCount (nint 64): proved
+ok   StorageBytes (nint 32): proved
+ok   StorageBytes (nint 64): proved
+ok   HeaderBytes (nint 32): proved
+ok   HeaderBytes (nint 64): proved
+ok   PayloadBytes (nint 32): proved
+ok   PayloadBytes (nint 64): proved
+ok   ElementLimit (nint 32): proved
+ok   ElementLimit (nint 64): proved
+ok   StringLimit (nint 32): proved
+ok   StringLimit (nint 64): proved
+ok   GrowthLimit (nint 32): proved
+ok   GrowthLimit (nint 64): proved
+ok   Prefix (nint 32): proved
+ok   Prefix (nint 64): proved
+ok   FallsThrough (nint 32): proved
+ok   FallsThrough (nint 64): proved
+ok   DirectBranch (nint 32): proved
+ok   DirectBranch (nint 64): proved
+ok   BranchDelta (nint 32): proved
+ok   BranchDelta (nint 64): proved
+ok   SmallConstant (nint 32): proved
+ok   SmallConstant (nint 64): proved
+ok   CallPops (nint 32): proved
+ok   CallPops (nint 64): proved
+ok   CallPushes (nint 32): proved
+ok   CallPushes (nint 64): proved
+ok   ReceiverDepth (nint 32): proved
+ok   ReceiverDepth (nint 64): proved
+ok   LoadBits (nint 32): proved
+ok   LoadBits (nint 64): proved
+ok   LoadStackBits (nint 32): proved (with the contracts of IlRules::LoadBits)
+ok   LoadStackBits (nint 64): proved (with the contracts of IlRules::LoadBits)
+ok   SignedLoad (nint 32): proved
+ok   SignedLoad (nint 64): proved
+ok   TypedLoad (nint 32): proved
+ok   TypedLoad (nint 64): proved
+ok   StoreBytes (nint 32): proved
+ok   StoreBytes (nint 64): proved
+ok   WorkerInstruction (nint 32): proved
+ok   WorkerInstruction (nint 64): proved
+ok   AnnotationInstruction (nint 32): proved
+ok   AnnotationInstruction (nint 64): proved
+ok   OldValueInstruction (nint 32): proved
+ok   OldValueInstruction (nint 64): proved
+ok   PlainLoad (nint 32): proved
+ok   PlainLoad (nint 64): proved
+ok   ConsumesReceiver (nint 32): proved
+ok   ConsumesReceiver (nint 64): proved
+ok   CheckedArithmetic (nint 32): proved
+ok   CheckedArithmetic (nint 64): proved
+ok   InductionInstruction (nint 32): proved
+ok   InductionInstruction (nint 64): proved
+ok   PredicateInstruction (nint 32): proved
+ok   PredicateInstruction (nint 64): proved
 exit 0

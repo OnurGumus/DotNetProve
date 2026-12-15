@@ -249,11 +249,8 @@ static class IlDecoder
                     throw new BadImageFormatException($"invalid local {local} at IL_{start:x4}");
             }
             il.Offset = end;
-            prefixed = code is ILOpCode.Unaligned or ILOpCode.Volatile or ILOpCode.Tail
-                or ILOpCode.Constrained or ILOpCode.Readonly;
-            if (end == il.Length && !prefixed && code is not
-                (ILOpCode.Ret or ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Jmp or ILOpCode.Leave or ILOpCode.Leave_s
-                or ILOpCode.Throw or ILOpCode.Rethrow or ILOpCode.Endfinally or ILOpCode.Endfilter))
+            prefixed = IlRules.Prefix(op);
+            if (end == il.Length && !prefixed && IlRules.FallsThrough(op))
                 throw new BadImageFormatException($"instruction falls past end of method at IL_{start:x4}");
         }
         if (il.Length == 0 || prefixed)

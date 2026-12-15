@@ -9,7 +9,6 @@ sealed record ConcurrentSchedule(Dictionary<string, object> Inputs, string[] Ste
 
 sealed partial class Proof
 {
-    const int MaxWorkers = 4;
     public ConcurrentSetup? Concurrency { get; private set; }
     static string WorkerId(int index) => "ABCD"[index].ToString();
 
@@ -17,7 +16,7 @@ sealed partial class Proof
     {
         var parameters = marker.Sig.ParameterTypes;
         int n = parameters.Length;
-        if (marker.HasThis || n is < 2 or > MaxWorkers)
+        if (!ScheduleReduction.ValidWorkers(n, marker.HasThis))
             throw new Unsupported("[ConcurrentProve] needs two to four worker delegates");
         if (!async && marker.MethodArgs.Any(t => TaskResult(t) != null))
             throw new Unsupported("[ConcurrentProve] use Prove.ConcurrentAsync for task workers");
@@ -186,7 +185,7 @@ sealed partial class Proof
         {
             // A wait cycle is permanent even if unrelated workers can still
             // advance. Only actual blocking enters participate in this graph.
-            Span<int> waiting = stackalloc int[MaxWorkers];
+            Span<int> waiting = stackalloc int[ScheduleReduction.MaxWorkers];
             waiting.Fill(-1);
             int runnable = 0, local = -1, blocked = 0;
             for (int i = 0; i < s.Workers.Length; i++)
@@ -211,7 +210,8 @@ sealed partial class Proof
             }
             if (runnable == 0)
                 throw new Unsupported("[ConcurrentProve] no runnable worker or monitor cycle");
-            if ((runnable & ~s.Sleeping) == 0 || reduce && !visited.Add(s)) return;
+            int eligible = ScheduleReduction.Eligible(runnable, s.Sleeping);
+            if (eligible == 0 || reduce && !visited.Add(s)) return;
 
             // Push in reverse so DFS explores A, B, C, D. A successor may
             // defer earlier siblings and already sleeping events only while
@@ -219,7 +219,7 @@ sealed partial class Proof
             for (int i = s.Workers.Length - 1; i >= 0; i--)
             {
                 int bit = 1 << i;
-                if ((runnable & ~s.Sleeping & bit) == 0) continue;
+                if ((eligible & bit) == 0) continue;
                 int sleeping = 0;
                 if (reduce)
                 {
@@ -557,14 +557,7 @@ sealed partial class Proof
     bool KnownReceiver(Val value) => value.Clo != null ||
         value.Smt != "atomic field" && value.Ref is { Offset.K: 0 } at && _regions[at.Mem] is { IsObject: true, Exact: true } && Smt.NullOf(value).K == false;
 
-    // Whitelist local operations. A new memory operation in Step must never
-    // become an indivisible worker step by accident.
-    static bool WorkerInstruction(ILOpCode code) => code.IsBranch() || code is
-        ILOpCode.Nop or ILOpCode.Tail or ILOpCode.Ldnull or ILOpCode.Ldfld or ILOpCode.Dup or ILOpCode.Pop or
-        >= ILOpCode.Ldarg_0 and <= ILOpCode.Stloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s or
-        ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Stloc or ILOpCode.Stloc_s or
-        >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4 or >= ILOpCode.Add and <= ILOpCode.Not or
-        >= ILOpCode.Add_ovf and <= ILOpCode.Sub_ovf_un or >= ILOpCode.Ceq and <= ILOpCode.Clt_un;
+    static bool WorkerInstruction(ILOpCode code) => code.IsBranch() || IlRules.WorkerInstruction((int)code);
 
     // Worker results form a compiler-generated ValueTuple. Keep the original
     // symbolic values through deconstruction, including F#'s address loads.

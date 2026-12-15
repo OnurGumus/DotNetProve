@@ -3,13 +3,44 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 40 methods at both native widths.
-A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
+[expected report](../tests/self.expected) covers 100 production methods and
+five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
+counts each full signature once and requires a proved verdict at 32 and 64
+bits. A skipped, bounded, missing or duplicate result fails the check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
 These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
+
+## Which results can support a proof?
+
+[SolverRules](../src/DotNetProve/SolverRules.cs) checks when a response can
+settle an obligation, witness reachability or enter the cache. A batch needs
+one answer per requested ID in order and a clean solver run. A proof cache hit
+requires unanimous `unsat`. Reachability requires unanimous `sat` for reuse.
+An `unknown` answer can trigger a retry but cannot settle either question.
+
+[Protocol tests](../tests/solver.sh) exercise the reader and cache together.
+A test solver could previously make a false method pass by printing `unsat`
+followed by an indented error, a conflicting answer or an unexpected ID.
+The same happened on an unexplained exit code of 1. The tests submit each
+bad response twice and check that the second request reaches the solver.
+Z3 can legitimately return 1 for a request for a model after `unsat`. The
+reader checks the diagnostic and the question it follows.
+
+[ProofRules](../src/DotNetProve/ProofRules.cs) checks when to retain an
+obligation, how body checks propagate and when a dependency invalidates a
+caller. A result bounded by length cannot justify an unrestricted call.
+A negative `Prove.UpTo` bound used to exclude every array, even proving
+a method that always returned false. The [boundary cases](../tests/broken/LengthBounds.cs)
+now require a skip for a negative bound and a counterexample at length zero.
+
+In temporary builds we changed 18 decisions across the solver, proof rules,
+arithmetic, storage, IL and scheduler. Each changed method was refuted at
+both widths. For example, allowing a worker to treat a field write as a local
+operation failed at opcode `0x7d` (`stfld`). Replacing the left shift count
+guard with a strict greater-than test failed at a width and count of 64.
 
 ## Contract inference
 
@@ -82,9 +113,9 @@ self-verification trials on the linked revisions.
 
 ## Purity
 
-The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 34 methods
-with result contracts and on the reference implementations and three helpers used by contracts (`EncodedSize`,
-`EncodedBits` and `StartsName`). The normal Release build omits the attributes.
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on the
+production helpers and reference implementations. The normal Release build
+omits the attributes.
 
 `ConstantBits`, `IntegerConversions`, `MemoryRanges` and `ScheduleReduction` promise
 purity for the whole class. The decoder and type parser mark individual methods. For example, `ReadLocal`
@@ -98,8 +129,9 @@ both widths.
 
 [ConstantBits](../src/DotNetProve/ConstantBits.cs) specifies the low-bit mask, sign
 extension, the guard against division or remainder by zero and signed overflow,
-and arithmetic right shift including counts at least as large as the word.
-The mask accepts any nonnegative width. The other helpers cover widths 1 through 64.
+signed ordering, zero-operand identities and shifts in both directions,
+including counts at least as large as the word.
+The mask accepts any nonnegative width. The other width-dependent helpers cover widths 1 through 64.
 
 The runtime checks use `BigInteger` as a separate reference, including every pair
 of words through eight bits and boundary values through 64 bits. In temporary
@@ -107,6 +139,11 @@ copies the prover caught a mask branch that missed width 64, a logical shift in
 sign extension, missing division guards and a shift without the count clamp.
 
 ## Schedule reduction
+
+The scheduler checks eligibility against the sleep set and limits workers to
+two through four. Monitor checks cover reentrant acquisition, release depth
+and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
+enumerate owners and workers, including attempts to release an unowned lock.
 
 [ScheduleReduction](../src/DotNetProve/ScheduleReduction.cs) checks two decisions
 that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
@@ -169,7 +206,7 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-An additional run with `--widths 16` proved 39 helpers and refuted `SplitArgs`.
+An additional run with `--widths 16` proved 104 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
 two-byte references, or 65,536 bytes. Removing that array in a diagnostic
 build also exposed a list growth failure under the loop invariant. A concrete
@@ -189,6 +226,12 @@ on all 299,593 strings of length zero through six over `a/.,<>[]`. They also che
 compiler-generated names and Unicode.
 
 ## IL decoding
+
+[IlRules](../src/DotNetProve/IlRules.cs) compares named instructions with
+numeric encodings for branch behavior, call stack effects, receiver depth,
+load and store widths and the instruction sets allowed in summaries. Runtime
+checks also use the .NET opcode names to determine integer load widths,
+signedness and promotion independently of those encodings.
 
 [IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine result contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
@@ -226,6 +269,11 @@ calculations. Signature parsing, reader movement and the consumers' control
 flow remain outside the contracts.
 
 ## Memory layout and bounds
+
+[StorageLimits](../src/DotNetProve/StorageLimits.cs) checks reference sizes,
+headers, array and string limits and simultaneous list buffers. Given room
+for a fixed number of elements, the growth limit must fit both buffers
+and the next count must exceed the available space.
 
 [MemoryRanges](../src/DotNetProve/MemoryRanges.cs) covers four concrete calculations.
 

@@ -39,7 +39,7 @@ sealed class SolverCache
         context = Digest(string.Join("\n", version, Convert.ToHexString(SHA256.HashData(binary)),
             Environment.Version, Environment.GetEnvironmentVariable("DOTNETPROVE_CACHE_CONTEXT")));
         var info = new FileInfo(file);
-        if (!info.Exists || info.Length > (MaxEntries + 2) * 65L) return;
+        if (!info.Exists || !SolverRules.CacheSize(info.Length, MaxEntries)) return;
         string text = File.ReadAllText(file);
         if (text.Length < 130 || text[64] != '\n' || text[..64] != Digest(text[65..])) return;
         var lines = text[65..].Split('\n');

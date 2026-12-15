@@ -114,7 +114,7 @@ sealed partial class Proof
     BigInteger InitialRecord(Machine machine, int seconds)
     {
         string prefix = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" + _s.Defs;
-        var answers = Solve(prefix + "(echo \"#0\")\n(check-sat)\n(get-value (machineInitial))\n", [0], null, out var failure);
+        var answers = Solve(prefix + "(echo \"#0\")\n(check-sat)\n(get-value (machineInitial))\n", [0], null, out var failure, [0]);
         if (failure != null || answers[0].Answer != "sat")
             throw new Unsupported(failure ?? "could not resolve the initial state record");
         var value = StateValue(answers[0].Model, "machineInitial");

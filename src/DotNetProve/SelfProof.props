@@ -9,5 +9,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Reachability.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SolverTimeout.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SolverRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ProofRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)StorageLimits.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)IlRules.cs" />
   </ItemGroup>
 </Project>

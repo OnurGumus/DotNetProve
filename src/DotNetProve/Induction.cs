@@ -132,9 +132,7 @@ sealed partial class Proof
             {
                 if (x.Target <= x.Pc) return false;
             }
-            else if (!(x.Argument == 0 || x.LoadsLocal || x.StoresLocal || x.Code is ILOpCode.Ret
-                or ILOpCode.Nop or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Add_ovf
-                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4)) return false;
+            else if (!(x.Argument == 0 || x.LoadsLocal || x.StoresLocal || IlRules.InductionInstruction((int)x.Code))) return false;
         }
         if (!recursive) return false;
         _s.JoinCollections = JoinCollections;

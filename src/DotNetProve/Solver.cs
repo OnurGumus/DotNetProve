@@ -159,8 +159,63 @@ sealed class Solver(string path) : IDisposable
     }
 
     // A get-value following unsat has no model by design.
-    public static bool IsError(string line) => line == "unsupported"
-        || line.StartsWith("(error", StringComparison.Ordinal) && !line.Contains("model is not available");
+    static readonly System.Text.RegularExpressions.Regex MissingModel =
+        new(@"^\(error ""line [0-9]+ column [0-9]+: model is not available""\)$", System.Text.RegularExpressions.RegexOptions.Multiline);
+
+    static bool IsError(string line)
+    {
+        line = line.Trim();
+        return line == "unsupported" || line.StartsWith("(error", StringComparison.Ordinal) && !MissingModel.IsMatch(line);
+    }
+
+    // The solver echoes our IDs in order, including non-contiguous IDs
+    // during retries. Never search past an unexpected answer for a usable one.
+    public static Dictionary<int, (string Answer, string Model)> ReadBatch(string output, List<int> asked,
+        SolverAnswer expected, HashSet<int>? models, out int matching, out string? error)
+    {
+        var answers = new Dictionary<int, (string, string)>();
+        matching = 0;
+        error = null;
+        var lines = output.Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        int i = 0;
+        foreach (int index in asked)
+        {
+            if (i == lines.Length || lines[i] != $"#{index}" || answers.ContainsKey(index)) break;
+            i++;
+            if (i == lines.Length) break;
+            string answer = lines[i];
+            var kind = SolverRules.ParseAnswer(answer);
+            if (kind == SolverAnswer.Invalid) break;
+            i++;
+            string model = "";
+            bool requested = models?.Contains(index) == true;
+            if (requested && i < lines.Length && SolverRules.MayLackModel(kind) && MissingModel.IsMatch(lines[i]))
+                i++;
+            else if (i < lines.Length && SolverRules.ModelAllowed(requested, kind) && lines[i].StartsWith("((", StringComparison.Ordinal))
+            {
+                // get-value emits one parenthesized list, possibly over many lines.
+                int start = i, depth = 0;
+                do
+                {
+                    string line = lines[i];
+                    if (IsError(line) || SolverRules.ParseAnswer(line) != SolverAnswer.Invalid) break;
+                    for (int pos = 0; pos < line.Length; pos++)
+                    {
+                        depth = SolverRules.ModelDepth(depth, line[pos], pos == line.Length - 1);
+                        if (depth < 0) break;
+                    }
+                    i++;
+                } while (depth > 0 && i < lines.Length);
+                if (depth != 0) break;
+                if (kind == SolverAnswer.Sat) model = string.Join(" ", lines, start, i - start) + " ";
+            }
+            if (requested && kind == SolverAnswer.Sat && model.Length == 0) break;
+            answers.Add(index, (answer, model));
+            if (SolverRules.CacheMatch(expected, kind)) matching++;
+        }
+        if (i < lines.Length) error = "unexpected solver output: " + lines[i];
+        return answers;
+    }
 
     // Preserve file-based solvers, wrappers and PROVE_KEEP traces.
     (string Output, string Errors, bool Clean) RunFile(string script)
@@ -185,7 +240,9 @@ sealed class Solver(string path) : IDisposable
                 throw;
             }
             // get-value after unsat sets Z3's exit code to 1.
-            return (output.Result, errors.Result, p.ExitCode is 0 or 1 && string.IsNullOrWhiteSpace(errors.Result));
+            bool clean = SolverRules.CleanExit(p.ExitCode, !string.IsNullOrWhiteSpace(errors.Result),
+                p.ExitCode == 1 && MissingModel.IsMatch(output.Result.Replace("\r\n", "\n")));
+            return (output.Result, errors.Result, clean);
         }
         finally
         {

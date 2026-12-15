@@ -150,8 +150,8 @@ sealed partial class Proof
         _frames.Pop();
         // An overapproximation may invent an edge. Never use such an edge
         // as part of a concrete history.
-        if (_staticInputs.Count != 0 || Relies.Count != 0 || Bound != null || _s.Quantifiers.Count != 0 ||
-            _loopValues.Count != 0 || _loopMemory.Count != 0)
+        if (!ProofRules.ConcreteMachine(_staticInputs.Count, Relies.Count, Bound != null,
+            _s.Quantifiers.Count, _loopValues.Count, _loopMemory.Count))
             throw new Unsupported("[StateMachine] needs inline code without mutable static inputs, summaries, bounds or quantifiers");
     }
 
@@ -223,7 +223,7 @@ sealed partial class Proof
                     : string.Join(" ", reached.Keys);
                 string script = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" +
                     _s.Defs + $"(assert {here})\n(assert (not (or {known})))\n(echo \"#0\")\n(check-sat)\n(get-value ({machine.ModelInputs}))\n";
-                var answers = Solve(script, [0], "unsat", out string? failure);
+                var answers = Solve(script, [0], "unsat", out string? failure, [0]);
                 if (failure != null) throw new Unsupported(failure);
                 var (answer, model) = answers[0];
                 if (answer == "unsat")

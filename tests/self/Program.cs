@@ -38,11 +38,16 @@ for (int w = 0; w <= 128; w++)
         foreach (ulong y in values)
         {
             BigInteger b = Signed(y, modulus);
+            Check(Math.Sign(ConstantBits.SignedOrder(x, y, w)) == a.CompareTo(b), "SignedOrder", w, x, y);
             bool fits = b != 0 && a / b >= -modulus / 2 && a / b < modulus / 2;
             Check(ConstantBits.CanFoldSignedDivision(x, y, w) == fits, "CanFoldSignedDivision", w, x, y);
         }
         foreach (ulong count in new ulong[] { 0, 1, (ulong)w - 1, (ulong)w, 63, 64, 65, ulong.MaxValue })
         {
+            int distance = (int)Math.Min(count, 64UL);
+            BigInteger low = x % modulus;
+            Check(ConstantBits.ShiftLeft(x, count, w) == ((low << distance) % modulus), "ShiftLeft", w, x, count);
+            Check(ConstantBits.LogicalShiftRight(x, count, w) == low >> distance, "LogicalShiftRight", w, x, count);
             BigInteger expected = a >> (int)Math.Min(count, 64UL);
             Check(ConstantBits.ArithmeticShiftRight(x, count, w) == expected, "ArithmeticShiftRight", w, x, count);
         }
@@ -77,7 +82,10 @@ for (int runnable = 1; runnable < 16; runnable++)
 for (int sleeping = 0; sleeping < 16; sleeping++)
 for (int chosen = 0; chosen < 4; chosen++)
 {
-    if ((runnable & (1 << chosen)) == 0 || (sleeping & (1 << chosen)) != 0) continue;
+    bool eligible = (runnable & (1 << chosen)) != 0 && (sleeping & (1 << chosen)) == 0;
+    if (((ScheduleReduction.Eligible(runnable, sleeping) & (1 << chosen)) != 0) != eligible)
+        throw new Exception($"Wrong eligibility for {runnable}, {sleeping}, worker {chosen}");
+    if (!eligible) continue;
     int expected = 0;
     for (int worker = 0; worker < 4; worker++)
     {
@@ -156,3 +164,4 @@ if (args.Length == 1)
 }
 MemoryChecks.Run();
 ConversionChecks.Run();
+RuleChecks.Run();

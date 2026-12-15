@@ -5,6 +5,8 @@ using System.Diagnostics.Contracts;
 [Pure]
 static class ScheduleReduction
 {
+    public const int MaxWorkers = 4;
+
     public static bool Independent(bool sameRegion, bool eitherWrites,
         ulong a, int aBytes, ulong b, int bBytes)
     {
@@ -40,5 +42,46 @@ static class ScheduleReduction
         Contract.Ensures((Contract.Result<int>() & 8) == (runnable & sleeping & 8));
 
         return runnable & (sleeping | ((1 << chosen) - 1));
+    }
+
+    public static bool ValidWorkers(int count, bool instance)
+    {
+        Contract.Ensures(Contract.Result<bool>() == (!instance && (count == 2 || count == 3 || count == 4)));
+        return !instance && count is >= 2 and <= MaxWorkers;
+    }
+
+    // Every runnable worker is either eligible or sleeping, never both.
+    public static int Eligible(int runnable, int sleeping)
+    {
+        Contract.Ensures((Contract.Result<int>() & sleeping) == 0);
+        Contract.Ensures((Contract.Result<int>() | (runnable & sleeping)) == runnable);
+        return runnable & ~sleeping;
+    }
+
+    public static bool CanAcquire(int owner, int worker)
+    {
+        Contract.Requires(owner >= -1 && owner < 4 && worker >= 0 && worker < 4);
+        Contract.Ensures(!Contract.Result<bool>() == (owner >= 0 && owner != worker));
+        return owner == -1 || owner == worker;
+    }
+
+    // A failed release never frees a lock. Zero removes the final owner.
+    public static int ReleaseDepth(int owner, int worker, int depth)
+    {
+        Contract.Requires(depth >= 0 && (depth == 0) == (owner == -1));
+        Contract.Requires(worker >= 0 && worker < 4);
+        Contract.Ensures((Contract.Result<int>() == -1) == (depth == 0 || worker != owner));
+        Contract.Ensures(Contract.Result<int>() == -1 || Contract.Result<int>() >= 0 && Contract.Result<int>() + 1 == depth);
+        return owner == worker ? depth - 1 : -1;
+    }
+
+    // A leave runs exactly the finally handlers for the regions it exits.
+    public static bool ExitsRegion(int source, int target, int offset, int length)
+    {
+        Contract.Requires(offset >= 0 && length >= 0);
+        Contract.Ensures(Contract.Result<bool>() ==
+            (source >= offset && source < (long)offset + length &&
+             (target < offset || target >= (long)offset + length)));
+        return source >= offset && source - offset < length && (target < offset || target - offset >= length);
     }
 }

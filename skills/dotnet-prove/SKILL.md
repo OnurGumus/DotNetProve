@@ -51,6 +51,8 @@ for annotation setup and a worked proof. For contracts and `Pure`, append
 the checks. Avoid changing production build behavior just to run a proof.
 
 For loops and recursion, distinguish an explicit input bound from induction.
+For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
+checks empty inputs. Report the bound with the result.
 For an unbounded claim, look for an invariant preserved by each step and a
 decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
 

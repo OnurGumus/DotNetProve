@@ -138,7 +138,7 @@ sealed partial class Proof
         if (taken && LockTaken(worker) != 0)
             return null;
         var gate = local.Stack[taken ? ^2 : ^1];
-        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && held.Worker != index ? at.Mem : null;
+        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && !ScheduleReduction.CanAcquire(held.Worker, index) ? at.Mem : null;
     }
 
     // Each waiter has at most one outgoing edge. Follow owners until
@@ -209,12 +209,13 @@ sealed partial class Proof
         bool mine = owner?.Worker == index;
         if (call.Key == ExitLock)
         {
-            if (owner == null || !mine)
+            int remaining = ScheduleReduction.ReleaseDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
+            if (remaining < 0)
             {
                 Oblige(st, Cond.False, $"{id} exits {name} without owning it", frame.Method, st.Pc);
                 return false;
             }
-            locks = owner.Depth == 1 ? locks.Remove(key) : locks.SetItem(key, owner with { Depth = owner.Depth - 1 });
+            locks = remaining == 0 ? locks.Remove(key) : locks.SetItem(key, new(index, remaining));
             access = new($"{id} exits {name}");
             return true;
         }
@@ -224,7 +225,7 @@ sealed partial class Proof
             access = new($"{id} checks ownership of {name} =", st.Stack[^1], true);
             return true;
         }
-        bool acquired = owner == null || mine;
+        bool acquired = ScheduleReduction.CanAcquire(owner?.Worker ?? -1, index);
         if (acquired)
             locks = locks.SetItem(key, new(index, (owner?.Depth ?? 0) + 1));
         else if (call.Key is EnterLock or EnterTaken)
@@ -253,8 +254,9 @@ sealed partial class Proof
             pending = pending.Push(x.Target);
             foreach (var region in worker.Code.Handlers.OrderByDescending(r => r.TryLength))
             {
-                bool Inside(int pc) => pc >= region.TryOffset && pc < region.TryOffset + region.TryLength;
-                if (region.Kind == ExceptionRegionKind.Finally && Inside(x.Pc) && !Inside(x.Target)) pending = pending.Push(region.HandlerOffset);
+                if (region.Kind == ExceptionRegionKind.Finally &&
+                    ScheduleReduction.ExitsRegion(x.Pc, x.Target, region.TryOffset, region.TryLength))
+                    pending = pending.Push(region.HandlerOffset);
             }
         }
         if (pending.IsEmpty) throw new Unsupported("[ConcurrentProve] unexpected endfinally");

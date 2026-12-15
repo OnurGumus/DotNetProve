@@ -80,7 +80,7 @@ sealed partial class Proof
             $"(and {pair.Source} (not (and {safe.Smt} {pair.Targets})))"));
         string script = $"; symbolic identity coverage\n(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" +
             _s.Defs + $"(assert (or {escapes}))\n(echo \"#0\")\n(check-sat)\n(get-value (machineState))\n";
-        var answers = Solve(script, [0], "unsat", out var failure);
+        var answers = Solve(script, [0], "unsat", out var failure, [0]);
         if (failure != null) throw new Unsupported(failure);
         var (answer, model) = answers[0];
         if (answer == "unsat") return true;

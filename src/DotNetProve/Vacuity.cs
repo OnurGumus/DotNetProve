@@ -7,7 +7,7 @@ enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
 readonly record struct Probe(ProbeKind Kind, int Pc);
 sealed record ProofDiagnostic(string Code, int Pc, string Message)
 {
-    public bool IsError => Code is "PROVE004" or "PROVE007" or "PROVE008" or "PROVE009";
+    public bool IsError => ProofRules.ErrorDiagnostic(Code);
 }
 
 sealed class ProofCoverage
@@ -55,7 +55,7 @@ sealed class ProofCoverage
             if (answer != Reachability.Impossible) continue;
             if (probe.Kind == ProbeKind.Assertion)
                 diagnostics.Add(new("PROVE006", probe.Pc, "unreachable assertion: no allowed input reaches this assertion"));
-            if (probe.Kind == ProbeKind.Reject && _answers[new(ProbeKind.Accept, probe.Pc)] == Reachability.Possible)
+            if (probe.Kind == ProbeKind.Reject && ProofRules.Redundant(answer, _answers[new(ProbeKind.Accept, probe.Pc)]))
                 diagnostics.Add(new("PROVE005", probe.Pc, "redundant precondition: already implied by earlier conditions"));
         }
         return diagnostics;
@@ -156,7 +156,7 @@ sealed partial class Proof
         int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
         int budget = SolverTimeout.Milliseconds(seconds);
         bool quantified = _s.Quantifiers.Count != 0;
-        int firstPass = quantified ? Math.Min(budget, 1000) : budget;
+        int firstPass = SolverTimeout.FirstPass(budget, 1000, quantified);
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
@@ -197,19 +197,14 @@ sealed partial class Proof
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            if (quantified && answers[i].Answer == "unknown" && budget > firstPass)
+            if (quantified && SolverRules.RetryUnknown(SolverRules.ParseAnswer(answers[i].Answer), budget, firstPass))
             {
                 var retry = Solve(Script([i], budget - firstPass, "(check-sat)"), [i], null, out failure);
                 if (failure != null) throw new Unsupported(failure);
                 answers[i] = retry[i];
             }
             foreach (var probe in batch[i].Value)
-                coverage.Include(probe, answers[i].Answer switch
-                {
-                    "sat" => Reachability.Possible,
-                    "unsat" => Reachability.Impossible,
-                    _ => Reachability.Unknown
-                });
+                coverage.Include(probe, SolverRules.Witness(SolverRules.ParseAnswer(answers[i].Answer)));
         }
     }
 

@@ -78,7 +78,7 @@ sealed partial class Proof
                 8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
             int target = code.IsBranch()
-                ? IlDecoder.BranchTarget(il.Offset, code.GetBranchOperandSize() == 1 ? (sbyte)operand : operand, il.Length)
+                ? IlDecoder.BranchTarget(il.Offset, IlRules.BranchDelta(operand, code.GetBranchOperandSize() == 1), il.Length)
                 : -1;
             string? call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
@@ -302,13 +302,7 @@ sealed partial class Proof
             RequireFrameworkMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
             return true;
         }
-        return x.Code.IsBranch() || x.Code is
-            ILOpCode.Nop or ILOpCode.Dup or ILOpCode.Ldnull or ILOpCode.Ldlen or ILOpCode.Ldfld or ILOpCode.Ldftn
-            or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldloc_3 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
-            or ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
-            or >= ILOpCode.Add and <= ILOpCode.Conv_u8 or ILOpCode.Conv_u or ILOpCode.Conv_i
-            or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
-            or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_i or ILOpCode.Ldelem
+        return x.Code.IsBranch() || IlRules.AnnotationInstruction((int)x.Code)
             || x.Code == ILOpCode.Call && (x.Call!.StartsWith(ContractType + "ForAll(") || x.Call!.StartsWith(ContractType + "Exists("))
             || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
                 || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
@@ -316,7 +310,7 @@ sealed partial class Proof
 
     void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
     {
-        if (initial.Stack.Count != 0 || _quiet != 0 || _constructing > 0 || _indices.Count > 0 || !_cctorOf.IsNil)
+        if (!ProofRules.LoopContext(initial.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil))
             throw new Unsupported("an annotated loop in a restricted execution context");
         // Check initiation before forgetting anything. A fresh value for
         // every assigned slot and arbitrary writable memory cover all

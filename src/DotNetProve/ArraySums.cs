@@ -77,9 +77,7 @@ sealed partial class Proof
                 && (x.Code == ILOpCode.Newobj || !c.HasThis);
         }
         if (x.Code.IsBranch()) return x.Target > x.Pc;
-        return x.Code is ILOpCode.Add_ovf or ILOpCode.Add_ovf_un
-            or ILOpCode.Mul_ovf or ILOpCode.Mul_ovf_un
-            or ILOpCode.Sub_ovf or ILOpCode.Sub_ovf_un
+        return IlRules.CheckedArithmetic((int)x.Code)
             || x.Code != ILOpCode.Ldftn && PureAnnotation(m, x);
     }
 
