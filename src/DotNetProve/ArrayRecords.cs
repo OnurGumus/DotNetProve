@@ -37,6 +37,95 @@ sealed partial class Proof
 
     Layout? ArrayLayout(string? elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
 
+    bool NonNullRows(MethodRef method, int seq, string declared, string[] typeArgs)
+    {
+        if (!declared.EndsWith("[]", StringComparison.Ordinal)) return false;
+        string element = declared[..^2];
+        if (ArrayLayout(Subst(element, typeArgs)) is not { IsValueType: false }
+            || method.M.Nullness(method.H, seq, element: true) != 1)
+            return false;
+        return !element.StartsWith("!!", StringComparison.Ordinal)
+            || int.TryParse(element.AsSpan(2), out int index) && method.M.NonNullTypeParameter(method.H, index);
+    }
+
+    // Set only the presence byte of each input row. Keep it in memory
+    // so stores, copies and joins through any alias still see real bytes.
+    // Fresh arrays start in ZeroMem just as they do without annotations.
+    readonly Dictionary<string, string> _presentRows = new();
+    string NonNullRowMemory(string raw, int stride)
+    {
+        string fn = _s.MemFn($"(ite (= (bvurem a (_ bv{stride} 64)) (_ bv{stride - 1} 64)) #x01 ({raw} a))");
+        _presentRows.Add(fn, raw);
+        return fn;
+    }
+
+    // A counterexample can choose any slot, even one the callee never
+    // reads. The index belongs only to this obligation, never to the path.
+    int _rowChecks;
+    Cond RowsPresent(ImmutableDictionary<int, string> mem, Val array)
+    {
+        if (Smt.NullOf(array).K == true) return Cond.True;
+        if (WholeArray(array) is int region)
+            return _s.Or(Smt.NullOf(array), RegionRowsPresent(mem, region));
+
+        // A conditional return can still hold several possible arrays.
+        // Only the selected array owes the contract. Keep unknown ids
+        // outside the set of choices that can discharge it.
+        if (array.Obj?.Beyond is string why) throw new Unsupported(why);
+        if (ArrayRefOf(array) is not (Val id, int[] regions, "array"))
+            throw new Unsupported("checking elements of an unresolved record array");
+        Cond valid = Smt.NullOf(array);
+        foreach (int candidate in regions)
+        {
+            Cond selected = _s.Compare("=", id, IdOf(candidate));
+            valid = _s.Or(valid, _s.And(selected, RegionRowsPresent(mem, candidate)));
+        }
+        return valid;
+    }
+
+    Cond RegionRowsPresent(ImmutableDictionary<int, string> mem, int region)
+    {
+        var storage = _regions[region];
+        if (ArrayLayout(storage.ArrayOf) is not { IsValueType: false } || storage.ArrayLen is not Val length)
+            throw new Unsupported("checking elements of a different array type");
+        if (_presentRows.ContainsKey(MemoryVersion(mem, region))) return Cond.True;
+        if (length.K == 0) return Cond.True;
+        Val i = _s.Fresh($"rowIndex{_rowChecks++}", 32);
+        _s.ArrayIndices.Add(i.Smt);
+        _s.NoteAccess(i.Smt);
+        Val offset = ScaledBytes(i, storage.ElemBytes);
+        Val marker = _s.Binary("bvadd", offset, Smt.Const((ulong)storage.ElemBytes - 1, 64));
+        Cond present = _s.NonZero(LoadMem(mem, new(region, marker), 1));
+        return _s.Or(_s.Not(_s.Compare("bvult", i, length)), present);
+    }
+
+    void CheckRowReturns(MethodRef method, Val[] args, string[] typeArgs, ImmutableDictionary<int, string> entry, List<Return> returns)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        var sig = md.DecodeSignature(new TypeText(method.M), null);
+        void Check(Return ret, Val array, string what)
+        {
+            Cond ok = RowsPresent(ret.Mem, array);
+            if (ok.K == true) return;
+            if (_quiet > 0) { _quietDoubts++; return; }
+            _obligations.Add(new(ret.Path, ok, what, Short(method.Key), method, -1, Trace: ret.Trace));
+        }
+        if (NonNullRows(method, 0, sig.ReturnType, typeArgs))
+            foreach (var ret in returns)
+                Check(ret, ret.RequireValue(), "returns an array with a null element");
+        // Check the caller's original array even if the parameter was
+        // reassigned or another argument was used to write to it.
+        for (int p = 0; p < sig.ParameterTypes.Length; p++)
+            if (NonNullRows(method, p + 1, sig.ParameterTypes[p], typeArgs))
+            {
+                Val array = args[args.Length - sig.ParameterTypes.Length + p];
+                if (WholeArray(array) is not int region) continue;
+                foreach (var ret in returns)
+                    if (MemoryVersion(entry, region) != MemoryVersion(ret.Mem, region))
+                        Check(ret, array, $"leaves a null element in array argument {p + 1}");
+            }
+    }
+
     // Logical rows have no padding and may include a presence byte.
     // A class array stores only pointers. For structs, use the packed
     // size only for ordinary sequential fields of a single scalar width.
@@ -59,6 +148,10 @@ sealed partial class Proof
     {
         if (ArrayLayout(_regions[at.Mem].ArrayOf) is not { IsValueType: false } layout)
             return LoadScalar(memory, at, slot ?? throw new Unsupported("missing element type"));
+        // Before any writes the fields alone can use the raw bytes,
+        // avoiding a symbolic remainder per byte in quantifiers and folds.
+        if (_presentRows.TryGetValue(MemoryVersion(memory, at.Mem), out string? raw))
+            return new Val("row", 0, null) { Row = new(layout, LoadMem(memory.SetItem(at.Mem, raw), at, layout.Size)) };
         Val data = LoadMem(memory, at, layout.Size);
         var marker = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)layout.Size, 64)));
         return new Val("row", 0, null, Null: _s.Not(_s.NonZero(LoadMem(memory, marker, 1))))
@@ -84,7 +177,11 @@ sealed partial class Proof
         Val present = _s.Ite(Smt.NullOf(item), Smt.Const(0, 8), Smt.Const(1, 8));
         // StoreMem writes the low byte first. The high byte of this
         // concatenation lands at offset layout.Size, after the fields.
+        bool preserves = Smt.NullOf(item).K == false && _presentRows.ContainsKey(MemoryVersion(st.Mem, at.Mem));
         Store(st, at, _s.Name($"(concat {present} {data})", bytes * 8), bytes, f, pc);
+        // A whole non-null row replaces another. Only this new memory
+        // version inherits the fact, never the region or a later null write.
+        if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];
     }
 
     // A stored object can also be reached through another reference.

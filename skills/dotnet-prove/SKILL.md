@@ -50,6 +50,11 @@ for annotation setup and a worked proof. For contracts and `Pure`, append
 `CONTRACTS_FULL` to the proof build's `DefineConstants` so the compiler emits
 the checks. Avoid changing production build behavior just to run a proof.
 
+For arrays of records with [nullable checking](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#nullable-annotations)
+enabled, use `Line[]` for inputs with every slot filled. Use `Line?[]` in C#
+or `(Line | null)[]` in F# when missing lines are allowed. Check callers and
+writes through aliases. A new reference array starts with null slots.
+
 For loops and recursion, distinguish an explicit input bound from induction.
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.

@@ -196,10 +196,13 @@ array elements in object invariants still applies, since aliases can change them
 
 ### Invoice lines as records
 
-An invoice validator rejects missing lines, nonpositive quantities and
-negative unit prices. After validation, can a pricing routine safely read
-any line? These specs use an arbitrary index, so the result holds for every
-line in an invoice of any length.
+> DotNetProve 0.1.6 and earlier require explicit checks for null elements.
+> To try this example with those versions installed, [run the prover from source](cli.md#run-from-source).
+
+With nullable checking enabled, a `Line[]` parameter promises that every
+line is present. The predicate can focus on the pricing rules. Using an
+arbitrary index proves that any line you select has a positive quantity
+and a nonnegative unit price.
 
 ```csharp
 public sealed record Line(int Quantity, int UnitPrice);
@@ -208,7 +211,7 @@ public sealed record Line(int Quantity, int UnitPrice);
 static bool ValidInvoice(Line[] lines, int i)
 {
     Prove.Assume(i >= 0 && i < lines.Length);
-    Prove.Assume(lines.All(x => x is not null && x.Quantity > 0 && x.UnitPrice >= 0));
+    Prove.Assume(lines.All(x => x.Quantity > 0 && x.UnitPrice >= 0));
     return lines[i].Quantity > 0 && lines[i].UnitPrice >= 0;
 }
 ```
@@ -219,15 +222,18 @@ type Line = { Quantity: int; UnitPrice: int }
 [<Prove>]
 let validInvoice (lines: Line[]) (i: int) =
     Prove.Assume(i >= 0 && i < lines.Length)
-    Prove.Assume(lines |> Array.forall (fun x ->
-        not (isNull (x : Line | null)) && x.Quantity > 0 && x.UnitPrice >= 0))
+    Prove.Assume(lines |> Array.forall (fun x -> x.Quantity > 0 && x.UnitPrice >= 0))
     lines.[i].Quantity > 0 && lines.[i].UnitPrice >= 0
 ```
 
-Why check each line? Both `new Line[3]` and `Array.zeroCreate<Line> 3`
-create a non-null array with three null slots, even with nullable checking
-enabled. The predicate rejects a missing line before reading its fields.
-An array of structs has a value in every slot.
+The caller must fill every slot before passing the array as `Line[]`.
+Both `new Line[3]` and `Array.zeroCreate<Line> 3` start with three null
+slots. DotNetProve reports a missing line even if the called method reads
+only the first slot.
+
+If missing lines are valid inputs, use `Line?[]` in C# or `(Line | null)[]`
+in F# and check for null before reading a field. See
+[nullable annotations](specs.md#nullable-annotations).
 
 The [C#](../tests/csharp/BusinessArrays.cs) and
 [F#](../tests/fsharp/BusinessArrays.fs) tests also total paid decimal

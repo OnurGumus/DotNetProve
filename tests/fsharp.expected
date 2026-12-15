@@ -237,6 +237,11 @@ ok   emptyBatch (nint 64): fails, as it must: reads an array out of range at Bus
 ok   readQuantity (nint 64): proved
 ok   nullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::readQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::nullRowArgument IL_000e
 ok   checkedRowArgument (nint 64): proved (with the contracts of BusinessArrays::readQuantity)
+ok   optionalArray (nint 64): proved
+ok   nullableLine (nint 64): fails, as it must: returns false at BusinessArrays::nullableLine when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   unfilledLines (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::firstQuantity at BusinessArrays::unfilledLines IL_0006
+       uses a field of null at BusinessArrays::firstQuantity IL_0007
+ok   filledLines (nint 64): proved
 ok   onlyPaidShips (nint 64): proved
 ok   cancelledStaysCancelled (nint 64): proved
 ok   cannotShipWithoutPayment (nint 64): proved

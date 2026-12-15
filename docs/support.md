@@ -140,8 +140,10 @@ because another reference can change them without calling a method on the owner.
   array field, the prover leaves the value unconstrained. This can produce false failures.
 - One-dimensional arrays can contain flat structs or sealed classes derived directly
   from `object`, including C# and F# records. Use scalar fields such as integers,
-  enums, booleans or decimals. Reference elements can be null, including in a
-  freshly allocated array. The prover supports field reads and simple getters.
+  enums, booleans or decimals. The prover supports field reads and simple getters.
+  [Nullable annotations](specs.md#nullable-annotations) apply separately to
+  the array and its elements. Fresh reference arrays start with null slots.
+  Without element annotations, an input slot may also be null.
 - You can replace an array slot and copy struct values. Reference elements are
   represented by their field values and a null flag. The prover skips identity
   comparisons, writes that could change a stored object's fields through an alias,
