@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import shutil
 import sys
 import tempfile
 
@@ -48,6 +49,9 @@ def exercise(server, root, scratch):
     assert all("widths" in tools[t]["inputSchema"]["properties"]
                for t in ("prove_project", "prove_temporary", "discover_rules"))
     assert "method" in tools["discover_rules"]["inputSchema"]["required"]
+    assert "problems[].schedule" in info["instructions"]
+    for name in ("prove_project", "prove_temporary"):
+        assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
     assert "server root" in call("prove_project", fail=True, project="../outside.csproj")
     if os.name != "nt":
@@ -71,6 +75,7 @@ static class Checks {
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["Matches"]["status"] == "proved", report
     bad = checks["Larger"]
+    assert bad["concurrency"] is None and bad["problems"][0]["schedule"] is None, bad
     assert bad["status"] == "refuted" and bad["source"]["line"] == 3, bad
     assert "2147483647" in bad["problems"][0]["counterexample"][0], bad
     assert checks["Empty"]["status"] == "error" and checks["Empty"]["diagnostics"][0]["code"] == "PROVE004", report
@@ -115,6 +120,52 @@ static class Specs {
             assert text in c["message"], c
             if status == "refuted":
                 assert c["problems"][0]["counterexample"], c
+        return report["checks"]
+
+    races = "cases/tests/concurrency/Specs.csproj"
+    tasks = dict(marker="Prove.ConcurrentAsync", workers=2, memoryModel="sequential consistency")
+    for c in verify(races, "AsyncLostUpdate", "refuted", "returns false"):
+        assert c["concurrency"] == tasks, c
+        problem, = c["problems"]
+        steps = ["A reads Count = 0", "A awaits Task.Yield", "A resumes",
+                 "B reads Count = 0", "B awaits Task.Yield", "B resumes",
+                 "A writes Count = 1", "B writes Count = 1"]
+        assert problem["schedule"] == dict(inputs={}, steps=steps), problem
+        assert problem["counterexample"] == ["schedule = [" + ", ".join(steps) + "]"], problem
+    for c in verify(races, "AsyncAtomic", "proved", "all interleavings"):
+        assert c["concurrency"] == tasks and not c["problems"], c
+    for c in verify(races, "AsyncUnknownWait", "skipped", "Task::Delay"):
+        assert c["concurrency"] == tasks and not c["problems"], c
+    for c in verify(races, "DeadlockIfReversed", "refuted", "deadlock"):
+        assert c["concurrency"] == dict(tasks, marker="Prove.Concurrent"), c
+        problem, = c["problems"]
+        assert "held by A" in problem["message"] and "held by B" in problem["message"], problem
+        assert problem["schedule"] == dict(inputs=dict(key=42, reverse=True),
+            steps=["A enters lock #1 (Left)", "B enters lock #2 (Right)"]), problem
+    for c in verify(races, "AsyncFour", "proved", "4 workers"):
+        assert c["concurrency"] == dict(tasks, workers=4), c
+
+    # Exercise the embedded F# markers against an existing public type in another assembly.
+    report = call("prove_temporary", project="cases/tests/concurrency-fsharp/Specs.fsproj", spec="""module Checks
+open System
+open System.Threading.Tasks
+
+[<ConcurrentProve>]
+let lost () =
+    let c = Races.AsyncCounter()
+    let struct (_, _) = Prove.ConcurrentAsync(Func<Task<unit>>(c.Increment), Func<Task<unit>>(c.Increment))
+    c.Count = 2
+
+[<ConcurrentProve>]
+let fixedCount () =
+    let c = Races.AsyncCounter()
+    let struct (a, b) = Prove.ConcurrentAsync(Func<Task<int>>(c.Atomic), Func<Task<int>>(c.Atomic))
+    c.Count = 2 && a <> b
+""")
+    checks = {c["method"]: c for c in report["checks"]}
+    assert checks["lost"]["status"] == "refuted" and checks["fixedCount"]["status"] == "proved", report
+    assert all(c["concurrency"] == tasks for c in checks.values()), report
+    assert "A resumes" in checks["lost"]["problems"][0]["schedule"]["steps"], report
 
     decisions = "cases/tests/decisions/Specs.csproj"
     expenses = "cases/tests/histories-identities/Specs.fsproj"
@@ -146,7 +197,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / "TemporaryChecks.csproj").write_text(library.format('<Compile Remove="consumer/**/*.cs;cases/**/*.cs" />'))
     repo = Path(__file__).resolve().parents[1]
     for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
-                 "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs"):
+                 "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs",
+                 "tests/concurrency/Specs.csproj", "tests/concurrency/Async.cs", "tests/concurrency/Symbolic.cs",
+                 "tests/concurrency/Synchronization.cs", "tests/concurrency-fsharp/Specs.fsproj", "tests/concurrency-fsharp/Races.fs"):
         target = root / "cases" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo / path, target)
@@ -195,4 +248,4 @@ public static class Checks {
             server.stdin.close()
             server.wait(timeout=15)
         assert server.returncode == 0
-print("ok   MCP temporary and project proofs, decision tables, workflow histories, discovery and cleanup")
+print("ok   MCP temporary and project proofs, decision tables, workflow histories, concurrent schedules, discovery and cleanup")

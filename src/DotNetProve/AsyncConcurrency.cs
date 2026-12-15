@@ -1,0 +1,317 @@
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+sealed partial class Proof
+{
+    const string AsyncFieldAddress = "async field ";
+    const string TaskType = "System.Threading.Tasks.Task";
+    const string CompilerServices = "System.Runtime.CompilerServices.";
+    const string Builder = CompilerServices + "AsyncTaskMethodBuilder";
+    const string YieldType = CompilerServices + "YieldAwaitable";
+    const string YieldAwaiter = YieldType + "/YieldAwaiter";
+    const string TaskAwaiter = CompilerServices + "TaskAwaiter";
+    const string TaskData = "Microsoft.FSharp.Control.TaskStateMachineData`1<";
+
+    static string? TaskResult(string type) => type switch
+    {
+        TaskType => "Void",
+        TaskType + "`1<Int32>" => "Int32",
+        TaskType + "`1<Boolean>" => "Boolean",
+        TaskType + "`1<" + FSharpUnit + ">" => FSharpUnit,
+        _ => null
+    };
+
+    static bool TaskRuntime(Callee call) =>
+        call.ReferencedAssembly is "System.Runtime" or "System.Threading.Tasks" or "System.Private.CoreLib" or "mscorlib" or "netstandard"
+        && DefinedBy(call, "System.Private.CoreLib");
+
+    static bool BuilderCall(Callee call, string name) =>
+        (Short(call.Key) == Builder + "::" + name || Short(call.Key) == Builder + "`1::" + name) && TaskRuntime(call);
+
+    // Hoisted variables belong to one invocation. MoveNext starts with fresh
+    // IL locals on each resumption but retains these fields and shared memory.
+    sealed record AsyncBody(string Type, int Arguments, Dictionary<string, int> Captures);
+    sealed record AsyncState(ImmutableDictionary<string, Val> Fields, bool Pending = false,
+        bool Resuming = false, Val? Completed = null);
+    static readonly Val MachineThis = new("async machine", 0, null);
+    static readonly Val MachineData = new("async data", 0, null);
+    static readonly Val MachineBuilder = new("async builder", 0, null);
+    static readonly Val YieldToken = new("yield", 0, null);
+    static readonly Val YieldReady = new("yield awaiter", 0, null);
+    static Val CompletedTask(Val value) => new("completed task", 0, null) { Awaited = value };
+
+    // Only replace the compiler's boilerplate kickoff. A method that merely
+    // forwards a task still executes its own IL in the ordinary worker.
+    AsyncBody? AsyncEntry(ref Frame frame, ref List<Instruction> instructions)
+    {
+        var method = frame.Method;
+        var m = method.M;
+        Callee Resolve(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+        var starts = instructions.Where(x => x.Call != null && BuilderCall(Resolve(x), "Start")).ToArray();
+        if (starts.Length == 0 && !m.HasAttribute(method.H, "AsyncStateMachineAttribute")) return null;
+        Unsupported Invalid() => new("[ConcurrentProve] unsupported async kickoff in " + Short(method.Key));
+        if (starts.Length != 1 || Resolve(starts[0]).MethodArgs is not [var type] ||
+            !world.Types.TryGetValue(type, out var definition) || definition is not var (module, handle) || module != m)
+            throw Invalid();
+        var td = m.R.GetTypeDefinition(handle);
+        if (!td.GetInterfaceImplementations().Any(h =>
+                m.TypeName(m.R.GetInterfaceImplementation(h).Interface) == CompilerServices + "IAsyncStateMachine") ||
+            !m.IsFSharp && !m.HasAttribute(method.H, "AsyncStateMachineAttribute"))
+            throw Invalid();
+
+        var captures = new Dictionary<string, int>();
+        bool created = false, returned = false, initialized = false;
+        for (int i = 0; i < instructions.Count; i++)
+        {
+            var x = instructions[i];
+            if (x.Code == ILOpCode.Stfld && i > 0)
+            {
+                string field = FieldName(m, x.Operand);
+                var prev = instructions[i - 1];
+                if (FieldOwner(field) == type && prev.Argument >= 0)
+                {
+                    if (prev.Argument >= frame.ArgSlots.Length || !captures.TryAdd(field, prev.Argument)) throw Invalid();
+                }
+                else if (field == type + "::<>1__state" && prev.Code == ILOpCode.Ldc_i4_m1)
+                    initialized = true;
+                else if (field != type + "::<>t__builder" &&
+                    !(m.IsFSharp && field.StartsWith(TaskData, StringComparison.Ordinal) && field.EndsWith("::MethodBuilder")))
+                    throw Invalid();
+            }
+            else if (x.Call != null)
+            {
+                var call = Resolve(x);
+                if (BuilderCall(call, "Create")) created = true;
+                else if (BuilderCall(call, "get_Task")) returned = true;
+                else if (x != starts[0] && !(x.Code == ILOpCode.Newobj && call.Key == type + "::.ctor()Void"))
+                    throw Invalid();
+            }
+            else if (x.Code == ILOpCode.Initobj && m.IsFSharp && m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == type)
+                initialized = true;
+            else if (!(x.Argument >= 0 || x.Local >= 0 || x.Code is ILOpCode.Ldflda or ILOpCode.Nop or ILOpCode.Ldc_i4_m1 or ILOpCode.Ret))
+                throw Invalid();
+        }
+        if (!created || !returned || !initialized) throw Invalid();
+
+        var moves = td.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, "MoveNext")).ToArray();
+        if (moves.Length != 1) throw Invalid();
+        var move = world.Resolve(m, moves[0]).RequireDefinition();
+        var regions = m.Pe.GetMethodBody(m.R.GetMethodDefinition(move.H).RelativeVirtualAddress).ExceptionRegions;
+        // The outer compiler catch delivers errors through SetException.
+        // Runtime errors are proof failures. User handlers require a separate model.
+        if (regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1 ||
+            regions.Any(r => r.Kind is not (ExceptionRegionKind.Catch or ExceptionRegionKind.Finally)))
+            throw new Unsupported("[ConcurrentProve] unsupported async exception handlers");
+        var layout = new AsyncBody(type, frame.ArgSlots.Length, captures);
+        frame = CreateFrame(move, [], ImmutableDictionary<int, string>.Empty, concurrentWorker: true, asyncMoveNext: true);
+        instructions = Instructions(frame, annotated: true, forwardSwitches: true)
+            ?? throw new Unsupported("[ConcurrentProve] unsupported async dispatch");
+        if (!instructions.Any(x => x.Call != null && BuilderCall(Resolve(x), "SetException"))) throw Invalid();
+        return layout;
+    }
+
+    static AsyncState StartMachine(AsyncBody body, Val[] args)
+    {
+        var fields = body.Captures.ToImmutableDictionary(p => p.Key, p => args[p.Value]);
+        fields = fields.Add(body.Type + "::<>1__state", Smt.Const(uint.MaxValue, 32))
+            .Add(body.Type + "::ResumptionPoint", Smt.Const(0, 32));
+        return new(fields);
+    }
+
+    static bool PrivateAsyncField(Activation worker)
+    {
+        if (worker.Code.Async is not { } body || worker.Next.Code is not (ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Ldflda))
+            return false;
+        string owner = FieldOwner(FieldName(worker.Code.Frame.Method.M, worker.Next.Operand));
+        return owner == body.Type || owner.StartsWith(TaskData, StringComparison.Ordinal);
+    }
+
+    static Val TakeAsync(State st)
+    {
+        if (st.Stack.Count == 0) throw new Unsupported("missing async operand");
+        var v = st.Stack[^1];
+        st.Stack.RemoveAt(st.Stack.Count - 1);
+        return v;
+    }
+
+    // Private compiler storage is never a scheduling event. All accesses
+    // through a captured receiver still go through the shared-field model.
+    bool AsyncStorage(ref Activation worker, State st)
+    {
+        var machine = worker.Machine!;
+        var x = worker.Next;
+        var m = worker.Code.Frame.Method.M;
+        if (PrivateAsyncField(worker))
+        {
+            var value = x.Code == ILOpCode.Stfld ? TakeAsync(st) : null;
+            var receiver = TakeAsync(st);
+            string field = FieldName(m, x.Operand);
+            bool data = field.StartsWith(TaskData, StringComparison.Ordinal);
+            if (receiver != (data ? MachineData : MachineThis))
+                throw new Unsupported("unknown async field receiver");
+            string name = field[(field.LastIndexOf("::", StringComparison.Ordinal) + 2)..];
+            if (value != null)
+                worker = worker with { Machine = machine with { Fields = machine.Fields.SetItem(field, value) } };
+            else if (x.Code == ILOpCode.Ldflda && name is "<>t__builder" or "MethodBuilder")
+                st.Stack.Add(MachineBuilder);
+            else if (x.Code == ILOpCode.Ldflda && name == "Data" && m.IsFSharp)
+                st.Stack.Add(MachineData);
+            else if (x.Code == ILOpCode.Ldflda)
+                st.Stack.Add(new(AsyncFieldAddress + field, 0, null));
+            else if (machine.Fields.TryGetValue(field, out var stored))
+                st.Stack.Add(stored);
+            else if (data && name == "Result" && TaskResult(worker.Code.Result) == FSharpUnit)
+                st.Stack.Add(NullLiteral);
+            else throw new Unsupported("uninitialized async field " + field);
+            return true;
+        }
+        if (x.StoresLocal && (st.Stack[^1].Width == 0 || st.Stack[^1].Awaited != null))
+        {
+            st.Locals[x.Local] = TakeAsync(st);
+            return true;
+        }
+        if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
+            worker.Code.Instructions[x.End].Call is not (EnterTaken or TryEnterTaken))
+        {
+            st.Stack.Add(new("async local", 0, null, Held: new(false, x.Local)));
+            return true;
+        }
+        if (x.Code == ILOpCode.Initobj)
+        {
+            var address = TakeAsync(st);
+            string type = m.TypeName(MetadataTokens.EntityHandle(x.Operand));
+            if (type != YieldAwaiter && type != TaskAwaiter && !type.StartsWith(TaskAwaiter + "`1<", StringComparison.Ordinal))
+                throw new Unsupported("initializing " + type + " in async worker");
+            var cleared = type == YieldAwaiter ? YieldReady : NullLiteral;
+            if (address is { Smt: "async local", Held: { } local })
+                st.Locals[local.Index] = cleared;
+            else if (address.Smt.StartsWith(AsyncFieldAddress, StringComparison.Ordinal))
+                worker = worker with { Machine = machine with { Fields = machine.Fields.SetItem(address.Smt[AsyncFieldAddress.Length..], cleared) } };
+            else throw new Unsupported("unknown async awaiter address");
+            return true;
+        }
+        return false;
+    }
+
+    static Val ReadAwaiter(Val v, State st, AsyncState machine)
+    {
+        if (v is { Smt: "async local", Held: { } local }) return st.Locals[local.Index];
+        if (v.Smt.StartsWith(AsyncFieldAddress, StringComparison.Ordinal) && machine.Fields.TryGetValue(v.Smt[AsyncFieldAddress.Length..], out var value))
+            return value;
+        return v;
+    }
+
+    // Running a child inline preserves its parent's shared events only
+    // when the compiler awaits that child immediately. In particular,
+    // observing IsCompleted manually must not see an invented completion.
+    bool DirectAwait(Activation worker, Instruction get)
+    {
+        if (worker.Machine == null || get.Call == null ||
+            Short(get.Call) is not (TaskType + "::GetAwaiter" or TaskType + "`1::GetAwaiter")) return false;
+        var code = worker.Code.Instructions;
+        var save = code[get.End];
+        if (!save.StoresLocal) return false;
+        bool AwaiterAddress(Instruction x) =>
+            x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && x.Local == save.Local;
+        var addr = code[save.End];
+        if (!AwaiterAddress(addr)) return false;
+        var test = code[addr.End];
+        if (test.Call == null || Short(test.Call) is not (TaskAwaiter + "::get_IsCompleted" or TaskAwaiter + "`1::get_IsCompleted"))
+            return false;
+        var branch = code[test.End];
+        if (branch.Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s)) return false;
+
+        // Both arms must use the local just tested. Debug builds can load
+        // the machine first to store a generic GetResult in a hoisted field.
+        var result = code[branch.Target];
+        if (result.Argument == 0) result = code[result.End];
+        if (!AwaiterAddress(result) || code[result.End].Call is not { } read ||
+            Short(read) is not (TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult"))
+            return false;
+
+        // A manual IsCompleted probe can branch over an unrelated await.
+        // Match the compiler's spill and builder call, with no intervening
+        // calls, branches or replacement of the awaiter.
+        var m = worker.Code.Frame.Method.M;
+        bool spilled = false;
+        for (int pc = branch.End; pc < branch.Target;)
+        {
+            var x = code[pc];
+            pc = x.End;
+            if (AwaiterAddress(x))
+            {
+                var machine = code[pc];
+                if (!spilled || machine.Argument != 0 && machine.Code is not (ILOpCode.Ldloca or ILOpCode.Ldloca_s))
+                    return false;
+                var suspend = code[machine.End];
+                return suspend.Pc < branch.Target && suspend.Call != null &&
+                    BuilderCall(world.Resolve(m, MetadataTokens.EntityHandle(suspend.Operand)), "AwaitUnsafeOnCompleted");
+            }
+            if (x.LoadsLocal && x.Local == save.Local)
+                spilled = code[pc].Code == ILOpCode.Stfld;
+            else if (x.StoresLocal && x.Local != save.Local || x.Argument == 0 ||
+                     x.Code is ILOpCode.Dup or ILOpCode.Nop or >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4)
+                continue;
+            else if (x.Code is not (ILOpCode.Stfld or ILOpCode.Ldflda) ||
+                     FieldOwner(FieldName(m, x.Operand)) != worker.Code.Async!.Type)
+                return false;
+        }
+        return false;
+    }
+
+    static bool AsyncCall(Callee call, ref Activation worker, State st)
+    {
+        if (!TaskRuntime(call)) return false;
+        var method = Short(call.Key);
+        switch (method)
+        {
+            case TaskType + "::Yield":
+                st.Stack.Add(YieldToken);
+                return true;
+            case TaskType + "::get_CompletedTask":
+                st.Stack.Add(CompletedTask(NullLiteral));
+                return true;
+            case TaskType + "::FromResult" when call.MethodArgs is ["Int32" or "Boolean" or FSharpUnit]:
+                st.Stack.Add(CompletedTask(TakeAsync(st)));
+                return true;
+        }
+        if (worker.Machine is not { } machine) return false;
+        if (BuilderCall(call, "AwaitUnsafeOnCompleted"))
+        {
+            if (ReadAwaiter(TakeAsync(st), st, machine) != MachineThis || ReadAwaiter(TakeAsync(st), st, machine) != YieldReady ||
+                TakeAsync(st) != MachineBuilder || machine.Pending || machine.Completed != null)
+                throw new Unsupported("[ConcurrentProve] unsupported task suspension");
+            worker = worker with { Machine = machine with { Pending = true } };
+            return true;
+        }
+        if (BuilderCall(call, "SetResult"))
+        {
+            var result = call.Sig.ParameterTypes.Length == 0 ? NullLiteral : TakeAsync(st);
+            if (TakeAsync(st) != MachineBuilder || machine.Pending || machine.Completed != null)
+                throw new Unsupported("invalid async completion");
+            worker = worker with { Machine = machine with { Completed = CompletedTask(result) } };
+            return true;
+        }
+        switch (method)
+        {
+            case YieldType + "::GetAwaiter":
+                if (ReadAwaiter(TakeAsync(st), st, machine) != YieldToken) throw new Unsupported("unknown yield source");
+                st.Stack.Add(YieldReady);
+                return true;
+            case TaskType + "::GetAwaiter": case TaskType + "`1::GetAwaiter":
+                if (st.Stack[^1].Awaited == null) throw new Unsupported("[ConcurrentProve] unknown task source");
+                return true;
+            case YieldAwaiter + "::get_IsCompleted": case TaskAwaiter + "::get_IsCompleted": case TaskAwaiter + "`1::get_IsCompleted":
+            case YieldAwaiter + "::GetResult": case TaskAwaiter + "::GetResult": case TaskAwaiter + "`1::GetResult":
+                var awaiter = ReadAwaiter(TakeAsync(st), st, machine);
+                if (awaiter != YieldReady && awaiter.Awaited == null) throw new Unsupported("unknown awaiter");
+                if (method.EndsWith("::get_IsCompleted", StringComparison.Ordinal))
+                    st.Stack.Add(Smt.Const(awaiter == YieldReady ? 0UL : 1UL, 32));
+                else if (call.Sig.ReturnType != "Void")
+                    st.Stack.Add(awaiter.Awaited ?? throw new Unsupported("missing task result"));
+                return true;
+        }
+        return false;
+    }
+}

@@ -6,8 +6,9 @@ description: >-
   invariants, non-numeric business rules, decision tables, workflow discovery,
   state transitions, command histories, F# records and unions, symbolic user IDs,
   separation of duties, retry safety, MCP, contract inference, determinism,
+  race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
   equivalence after optimization, purity,
-  allocation guarantees, contract discovery, or diagnosing a failing or skipped dotnet prove check.
+  allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
 # Verify a .NET property
@@ -30,6 +31,8 @@ within bounds but rarely implements the requested pricing rule.
 | Does a business rule always hold? | A static boolean spec marked `[Prove]` or `[<Prove>]` calling the actual implementation. Use `Prove.Assume` for justified input constraints. |
 | Does a workflow rule hold for every finite command history? | Use [StateMachine](../../docs/proofs.md#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. For [immutable F# record states](../../docs/proofs.md#record-states), name a pure initializer such as `nameof initial`. Keep each persistent fact in a Boolean, `uint64`, enum or fieldless F# reference union field. Single enum and fieldless union states also work. F# [command cases](../../docs/proofs.md#commands-with-payloads) can carry a Boolean, `uint64`, enum or fieldless reference union. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
 | Does every input match exactly one rule? | Use a [decision table](../../docs/specs.md#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
+| Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](../../docs/concurrency.md#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
+| Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](../../docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](../../docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](../../docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
@@ -38,7 +41,9 @@ within bounds but rarely implements the requested pricing rule.
 | Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-arena-lifetimes). |
 
 Check the matching annotation file before using a specialized attribute.
-Use an explicit spec if the project lacks the marker or the prover lacks the check.
+When a marker is missing, use an explicit spec if it expresses the same claim.
+For concurrency, use a matching build and annotations. An ordinary `[Prove]`
+spec that calls the workers in sequence cannot establish schedule safety.
 
 Read the [C# example](references/csharp.md) or [F# example](references/fsharp.md)
 for annotation setup and a worked proof. For contracts and `Pure`, append
@@ -48,6 +53,46 @@ the checks. Avoid changing production build behavior just to run a proof.
 For loops and recursion, distinguish an explicit input bound from induction.
 For an unbounded claim, look for an invariant preserved by each step and a
 decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
+
+## Proof shims
+
+When a dependency blocks a proof and a model is justified, use the
+[CLI shim option](../../docs/cli.md#proof-shims) with the real application
+and original dependency available. Keep the model separate. Identify any
+omitted effects and test a faulty example. Report the `shims` list and
+`conditional` status explicitly. Counterexamples also depend on the model.
+A successful model run leaves the real library behavior unverified.
+
+## Check a race or deadlock
+
+1. Identify what callers share and which outcome would be wrong. Check
+   return values as well as final fields. Two callers can both report
+   success even when the final stock looks valid. Pick the worker count
+   that exposes contention, such as three callers for two free slots.
+2. Use a synchronous static Boolean `[ConcurrentProve]` or `[<ConcurrentProve>]`
+   spec. Construct the shared receiver once. Pass two to four delegates
+   to one `Prove.Concurrent` or `Prove.ConcurrentAsync` call. Use real worker
+   methods. Put justified assumptions on `int` and `bool` inputs at entry.
+   Check [supported synchronization](../../docs/concurrency.md#supported-synchronization)
+   and [async coverage](../../docs/concurrency.md#async-coverage). A delay,
+   external I/O or overlapping child tasks cannot be modeled by silently
+   replacing them with `Task.Yield()`.
+3. Follow the [MCP race walkthrough](../../docs/mcp.md#check-a-race-and-its-fix).
+   Call `prove_project` with the **spec name** or `prove_temporary` with a
+   complete source file against a public API. With the CLI, select the spec via `--only` and use
+   `--report json` for the same fields.
+4. Check each method, width and status. Report `checks[].concurrency`,
+   the starting state and the property. For a refutation read the `inputs`
+   and `steps` in `problems[].schedule` together. Identify which
+   reads, yields, resumptions and writes explain the result. For a deadlock
+   read `problems[].message` for each wait site and lock owner in the cycle,
+   even if another worker can progress. Older reports may only have the
+   text in `counterexample`. Automatic replay skips concurrent schedules.
+5. When asked to fix the code, rerun with the same shared objects, worker
+   count, domain and postcondition. A proof covers those interleavings
+   under sequential consistency. Weak memory and extra callers remain
+   outside the claim. Unsupported operations and [exploration limits](../../docs/concurrency.md#what-the-proof-covers)
+   leave it unresolved.
 
 ## Build and check
 

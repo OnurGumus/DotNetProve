@@ -72,6 +72,13 @@ static class Specs
     }
     [StateMachine("Apply", "Pending")]
     static bool Order(System.DayOfWeek state) => state != System.DayOfWeek.Sunday;
+
+    [ConcurrentProve]
+    static bool TwoWorkers()
+    {
+        Prove.Concurrent(() => { }, () => { });
+        return true;
+    }
     [NoAlloc, ProveFails("returns false")]
     static bool Negative() => false;
 }
@@ -206,6 +213,11 @@ let branched flag =
 
 [<StateMachine("Apply", "Pending")>]
 let order (state: System.DayOfWeek) = state <> System.DayOfWeek.Sunday
+
+[<ConcurrentProve>]
+let twoWorkers () =
+    Prove.Concurrent(System.Action(ignore), System.Action(ignore))
+    true
 FS
 record "Add increment"
 export_branch --branch clean

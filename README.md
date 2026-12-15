@@ -42,6 +42,7 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 ## Command line
 
 - **[Run from source](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
+- **[Model a dependency](docs/cli.md#proof-shims)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 - **[Suggest contracts](docs/specs.md#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
@@ -61,6 +62,12 @@ For a workflow, try *“Can the original requester approve their own expense
 after someone else reopens it? Show the commands and who sent them.”*
 The [business rules guide](docs/business-rules.md) walks through discovery,
 verification and [choosing between MCP and the CLI](docs/business-rules.md#using-an-agent).
+
+For concurrent code, try *“Can two calls lose an increment across an await?
+Show the schedule, then check the same guarantee with an atomic update.”*
+The [concurrency guide](docs/concurrency.md) covers shared state, locks
+and async workers. The [MCP walkthrough](docs/mcp.md#check-a-race-and-its-fix)
+shows what the agent receives for a race, a fix and an unsupported wait.
 
 To use it across projects on macOS or Linux, run these commands once
 from the root of a trusted DotNetProve checkout. Both links follow updates
@@ -82,7 +89,7 @@ Claude Code. To encourage automatic use in another project, add the
 following guidance to its `AGENTS.md` or `CLAUDE.md`.
 
 > Use the dotnet-prove skill for C# or F# changes involving arithmetic
-> bounds, business invariants or equivalent implementations. Preserve
+> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
 > the intended input domain and report any checks that remain unresolved.
 
 ## What else can you prove?
@@ -90,6 +97,11 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Question | Example |
 | --- | --- |
 | Do callers satisfy a library’s argument checks? | [Standard .NET guards](docs/specs.md#argument-guards) |
+| Can two withdrawals overdraw any starting balance? | [Symbolic inputs and schedules](docs/concurrency.md#symbolic-inputs) |
+| Can an update get lost across an await? | [Async workers in C# and F#](docs/concurrency.md#async-workers) |
+| Can a third caller overbook a connection pool? | [Three and four workers](docs/concurrency.md#three-and-four-workers) |
+| Can several callers deadlock? | [Monitor lock ordering and atomic updates](docs/concurrency.md#detecting-deadlocks) |
+| Can two callers reserve the last item? | [Experimental concurrency checks](docs/concurrency.md) |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |

@@ -74,6 +74,7 @@ module FSharpSource =
     let private isInvariant = function "ContractInvariantMethod" | "ContractInvariantMethodAttribute" -> true | _ -> false
     let private isTable = function "DecisionTable" | "DecisionTableAttribute" -> true | _ -> false
     let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute"
+                                | "ConcurrentProve" | "ConcurrentProveAttribute"
                                 | "StateMachine" | "StateMachineAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last

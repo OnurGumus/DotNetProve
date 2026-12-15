@@ -1,8 +1,9 @@
 // The marks dotnet-prove looks for, by name: copy this file into the project
-// that holds your specs (or define the same names yourself). They do nothing
-// at run time.
+// that holds your specs (or define the same names yourself). Only the concurrency
+// markers throw at run time.
 
 using System;
+using System.Threading.Tasks;
 
 /// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
 [AttributeUsage(AttributeTargets.Method)]
@@ -26,6 +27,12 @@ sealed class StateMachineAttribute : Attribute
     public StateMachineAttribute(string transition, string initial) { }
     public StateMachineAttribute(string transition, string initial, string observed) { }
 }
+
+/// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
+/// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one
+/// Prove.Concurrent or Prove.ConcurrentAsync call. Assumes sequential consistency.</remarks>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class ConcurrentProveAttribute : Attribute;
 
 #nullable enable annotations
 /// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
@@ -66,11 +73,49 @@ sealed class EquivalentToAttribute(string reference) : Attribute
 [AttributeUsage(AttributeTargets.Method)]
 sealed class NoEscapeAttribute : Attribute;
 
-/// <summary>Marks assumptions and proof obligations for DotNetProve. These methods perform no runtime checks.</summary>
+/// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 static class Prove
 {
     /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
     public static void Rule(string name, bool matches) { }
+
+    // Proof markers only. Never run the workers as a sequential fallback.
+    public static (T, U) Concurrent<T, U>(Func<T> first, Func<U> second) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    public static void Concurrent(Action first, Action second) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    public static (T, U, V) Concurrent<T, U, V>(Func<T> first, Func<U> second, Func<V> third) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    public static void Concurrent(Action first, Action second, Action third) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    public static (T, U, V, W) Concurrent<T, U, V, W>(Func<T> first, Func<U> second, Func<V> third, Func<W> fourth) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    public static void Concurrent(Action first, Action second, Action third, Action fourth) =>
+        throw new NotSupportedException("Prove.Concurrent is a proof marker");
+
+    // The proof joins the tasks and returns their results in argument order.
+    public static (T, U) ConcurrentAsync<T, U>(Func<Task<T>> first, Func<Task<U>> second) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
+
+    public static void ConcurrentAsync(Func<Task> first, Func<Task> second) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
+
+    public static (T, U, V) ConcurrentAsync<T, U, V>(Func<Task<T>> first, Func<Task<U>> second, Func<Task<V>> third) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
+
+    public static void ConcurrentAsync(Func<Task> first, Func<Task> second, Func<Task> third) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
+
+    public static (T, U, V, W) ConcurrentAsync<T, U, V, W>(Func<Task<T>> first, Func<Task<U>> second, Func<Task<V>> third, Func<Task<W>> fourth) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
+
+    public static void ConcurrentAsync(Func<Task> first, Func<Task> second, Func<Task> third, Func<Task> fourth) =>
+        throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
 
     /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
     /// <remarks>

@@ -28,7 +28,12 @@ sealed class ProofServer(string root)
         {
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
             ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
-                "then prove_project on the named spec to verify policy. Check each status and width, even when expectationsMet is true. " +
+                "then prove_project on the named spec to verify policy. " +
+                "For races and deadlocks use prove_project or prove_temporary " +
+                "with a synchronous Boolean [ConcurrentProve] spec. Call Prove.Concurrent or Prove.ConcurrentAsync once with 2-4 delegates " +
+                "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
+                "and ordered steps, plus the message for deadlock owners. Proofs assume sequential consistency. " +
+                "Check each status and width, even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project),
                 McpServerTool.Create(tools.Discover)]
@@ -40,7 +45,7 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "prove_temporary")]
     [Description("Check a temporary C# or F# spec against a trusted public API. Supports DecisionTable with Prove.Rule. " +
-        "For StateMachine define the step and spec together in the same type or module. Builds Release, returns counterexamples and removes temporary files. No replay.")]
+        "For StateMachine define the step and spec together in the same type or module. Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. Builds Release, returns counterexamples and removes temporary files. No replay.")]
     public Task<CallToolResult> Temporary(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
@@ -52,7 +57,7 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "prove_project")]
     [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts, including DecisionTable coverage and policy, " +
-        "StateMachine rules over all finite command histories and symbolic user IDs. Returns counterexamples and dependencies.")]
+        "StateMachine rules over all finite command histories and symbolic user IDs. For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,

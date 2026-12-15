@@ -1,6 +1,6 @@
 # Write a spec
 
-[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.

@@ -83,7 +83,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
-invariants and `Prove` calls, proof methods marked `Prove` or `ProveFails`, and marks
+invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
 such as `NoAlloc`, `NoOverflow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
@@ -106,7 +106,7 @@ the code you share.
 ## Options
 
 ```text
-dotnet prove <specs.dll> [--ref a.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
+dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
                          [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 ```
@@ -125,6 +125,7 @@ dotnet prove mcp [--root <trusted-directory>]
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
 | `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |
+| `--shim Name=model.dll` | Substitute a [proof model](#proof-shims) for one dependency. Repeat for multiple dependencies. |
 | `--corelib p.dll` | Use a specific core library. |
 | `--no-neighbours` | Skip automatic discovery of assemblies beside the input DLL. |
 | `-v` | List the assemblies read. |
@@ -207,20 +208,84 @@ Longer inputs have only a prefix in the model. Replay skips those, unsupported s
 methods that need runtime contract rewriting. It also skips states introduced by loop induction,
 since the input alone may never reach the state allowed by the invariant.
 
+## Proof shims
+
+Use `--shim` when the application calls a library that the prover cannot
+follow. A shim is a separate .NET assembly containing your model of that
+library. The prover reads the original application IL and substitutes the
+model during analysis. It leaves the application's files untouched.
+
+For example, the [EF Core experiment](../experiments/shims/README.md)
+checks whether an unauthorized caller can request a save. Build the
+application and specs against the real package and build the model separately.
+With Z3 on PATH or `Z3` set, run these commands from the repository root.
+
+```sh
+dotnet build experiments/shims/Specs -c Release
+dotnet build experiments/shims/Model -c Release
+dotnet run -c Release --project src/DotNetProve -- \
+  experiments/shims/Specs/bin/Release/net10.0/Specs.dll \
+  --shim Microsoft.EntityFrameworkCore=experiments/shims/Model/bin/Release/net10.0/Model.dll \
+  --only SavePolicy --report json
+```
+
+The result is `conditional`. Change the filter to `LateAuthorization` to
+see an unauthorized save request. Both results depend on an override that
+records calls and returns a symbolic integer. They leave real database
+effects and exceptions unverified.
+
+### Writing a model
+
+- Use the dependency's case-sensitive assembly name on the left and a
+  compiled implementation DLL on the right. Keep the model outside the
+  application output. Supply the original DLL beside the specs or with
+  `--ref`, including when using `--no-neighbours`. The original assembly
+  identity must match the references, including version and public key token.
+  The model may have its own name and version.
+- Model every referenced type and directly referenced method of the target
+  in the assemblies supplied, even with `--only`. Use matching namespaces,
+  type names, base types, signatures and dispatch. Give methods ordinary
+  bodies in the [supported subset](support.md). A shim replaces an entire
+  dependency. There is no fallback to individual methods of the real DLL.
+- Use non-generic classes. The specs can inspect model fields such as
+  call counters. Keep those fields out of the application. Model all
+  outcomes relevant to the claim, for example with symbolic parameters.
+  Check a deliberately faulty version to make sure the model exposes it.
+- Invalid bindings exit with code 2. The specs, CoreLib, framework facades,
+  `System.*` assemblies and FSharp.Core cannot be replaced. Shims cannot
+  be combined with replay, inference or discovery. The CLI does not run
+  models to reproduce counterexamples.
+- Every check in a shim run carries the same assumptions, including callers
+  and checks that may not use a model. Text output lists them. MSBuild also
+  emits warning `PROVE010`. Run without shims to check the original dependencies.
+
 ## JSON reports
 
-`--report json` emits the same object that the [MCP tools](mcp.md) return
-in `structuredContent`. Each entry in `checks` identifies the assembly,
-signature, native width, dependencies and source location when available.
-Its `status` is `proved`, `bounded`, `refuted`, `skipped`, `unknown`,
-`dependency_unproved` or `error`. Only `proved` establishes the full claim
-under the proof's assumptions. Read `diagnostics` for warnings and
-`problems[].counterexample` for inputs or histories. A witness
-marked `underInvariant` may describe an unreachable loop state.
+Use `--report json` for the same report the MCP tools return in
+`structuredContent`. Each entry in `checks` includes the signature, native
+width, dependencies, source position when available and a `status` of
+`proved`, `conditional`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
+`error`. Read `diagnostics` for warnings, including unreachable assertions.
+Inspect `problems` for counterexample values, histories and source locations.
+With `--shim`, the top-level `shims` array lists each original `assembly`,
+its `version` and the absolute `model` path. A full success becomes
+`conditional` and can exit 0. Bounded results, counterexamples and
+unresolved checks retain their statuses under the same assumptions.
+A witness marked `underInvariant` may describe an unreachable loop state.
 
-`expectationsMet` follows the CLI exit code. It can be true for an expected
-refutation or skip. A missing spec yields an empty `checks` list, an `error`
-and exit 1. Invalid arguments are reported on stderr with exit 2.
+For a recognized [concurrent check](concurrency.md), `checks[].concurrency`
+reports the `marker`, `workers` and `memoryModel`. Each concrete concurrent
+counterexample also has a `problems[].schedule` object. Its `inputs` maps
+spec parameters to integers and Booleans. Its `steps` lists events in order.
+The `message` names the failure and includes wait sites and lock owners
+for a deadlock. A check can have concurrency metadata and still be skipped.
+See the [MCP example](mcp.md#check-a-race-and-its-fix) for both outcomes.
+
+Only `proved` establishes the full claim under the stated assumptions and
+supported model. `expectationsMet` follows the CLI exit code, so it can be
+true for an expected refutation or skip. No matching checks gives an empty
+`checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
+errors still go to stderr with exit 2.
 
 With `--suggest`, read `discovery.widths`, `discovery.examined` and
 `discovery.methods`. Each method with findings lists suggestions, the number

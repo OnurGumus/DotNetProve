@@ -14,12 +14,12 @@ static class JsonReport
         method?.M.SourceAt(method.H, Math.Max(pc, 0)) is { } s
             ? new { file = s.File, line = s.Line, column = s.Column } : null;
 
-    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested) => new
+    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         status = d.Result switch
         {
-            "proved" => "proved",
+            "proved" => conditional ? "conditional" : "proved",
             var s when s.StartsWith("proved for ") => "bounded",
             var s when s.StartsWith("skipped: ") => "skipped",
             var s when s.StartsWith("relies on ") => "dependency_unproved",
@@ -28,11 +28,16 @@ static class JsonReport
             _ => "error"
         },
         expectedFailure = d.MustFail, expectationMet = ok, message,
+        concurrency = d.Concurrency is { } c ? new
+        {
+            marker = c.Marker, workers = c.Workers, memoryModel = "sequential consistency"
+        } : null,
         source = Source(d.Ref, 0), elapsedMs = d.Ms,
         dependencies = d.Relies.Union(d.Boundaries).Select(r => r.Key).Order(),
         problems = d.Found.Select(f => new
         {
             message = f.Text, answer = f.Answer, counterexample = f.Inputs,
+            schedule = f.Schedule is { } s ? new { inputs = s.Inputs, steps = s.Steps } : null,
             underInvariant = f.UnderInvariant, source = Source(f.At, f.Pc) ?? Source(d.Ref, 0)
         }),
         diagnostics = d.Diagnostics.Select(issue => new
