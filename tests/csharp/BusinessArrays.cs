@@ -264,6 +264,27 @@ public static class BusinessArrays
         return LineCount(lines);
     }
 
+    [Prove]
+    static Line[] FillSelectedArray(bool first)
+    {
+        var a = new Line[1];
+        var b = new Line[1];
+        var selected = first ? a : b;
+        if (first) a[0] = new Line(1, 2);
+        else b[0] = new Line(3, 4);
+        return selected;
+    }
+
+    [ProveFails("returns an array with a null element")]
+    static Line[] MissingSelectedLine(bool first)
+    {
+        var a = new Line[1];
+        var b = new Line[1];
+        var selected = first ? a : b;
+        a[0] = new Line(1, 2);
+        return selected;
+    }
+
     [ProveFails("returns an array with a null element")]
     static Line[] MissingReturnedLine() => new Line[1];
 

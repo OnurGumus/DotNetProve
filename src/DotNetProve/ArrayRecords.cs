@@ -58,17 +58,38 @@ sealed partial class Proof
     Cond RowsPresent(ImmutableDictionary<int, string> mem, Val array)
     {
         if (Smt.NullOf(array).K == true) return Cond.True;
-        int region = WholeArray(array) ?? throw new Unsupported("checking elements of an unresolved record array");
+        if (WholeArray(array) is int region)
+            return _s.Or(Smt.NullOf(array), RegionRowsPresent(mem, region));
+
+        // A conditional return can still hold several possible arrays.
+        // Only the selected array owes the contract. Keep unknown ids
+        // outside the set of choices that can discharge it.
+        if (array.Obj?.Beyond is string why) throw new Unsupported(why);
+        if (ArrayRefOf(array) is not (Val id, int[] regions, "array"))
+            throw new Unsupported("checking elements of an unresolved record array");
+        Cond valid = Smt.NullOf(array);
+        foreach (int candidate in regions)
+        {
+            Cond selected = _s.Compare("=", id, IdOf(candidate));
+            valid = _s.Or(valid, _s.And(selected, RegionRowsPresent(mem, candidate)));
+        }
+        return valid;
+    }
+
+    Cond RegionRowsPresent(ImmutableDictionary<int, string> mem, int region)
+    {
+        var storage = _regions[region];
+        if (ArrayLayout(storage.ArrayOf) is not { IsValueType: false } || storage.ArrayLen is not Val length)
+            throw new Unsupported("checking elements of a different array type");
         if (_presentRows.ContainsKey(MemoryVersion(mem, region))) return Cond.True;
-        var span = array.Span!;
-        if (span.Length.K == 0) return Cond.True;
+        if (length.K == 0) return Cond.True;
         Val i = _s.Fresh($"rowIndex{_rowChecks++}", 32);
         _s.ArrayIndices.Add(i.Smt);
         _s.NoteAccess(i.Smt);
-        Val offset = ScaledBytes(i, span.ElemBytes);
-        Val marker = _s.Binary("bvadd", offset, Smt.Const((ulong)span.ElemBytes - 1, 64));
+        Val offset = ScaledBytes(i, storage.ElemBytes);
+        Val marker = _s.Binary("bvadd", offset, Smt.Const((ulong)storage.ElemBytes - 1, 64));
         Cond present = _s.NonZero(LoadMem(mem, new(region, marker), 1));
-        return _s.Or(Smt.NullOf(array), _s.Or(_s.Not(_s.Compare("bvult", i, span.Length)), present));
+        return _s.Or(_s.Not(_s.Compare("bvult", i, length)), present);
     }
 
     void CheckRowReturns(MethodRef method, Val[] args, ImmutableDictionary<int, string> entry, List<Return> returns)

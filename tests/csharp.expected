@@ -227,6 +227,8 @@ ok   ReplaceLine (nint 64): proved
 ok   RepairedLine (nint 64): proved
 ok   CopyPopulatedSlot (nint 64): proved
 ok   CopyEmptySlot (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::LineCount at BusinessArrays::CopyEmptySlot IL_001f
+ok   FillSelectedArray (nint 64): proved
+ok   MissingSelectedLine (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::MissingSelectedLine when first = false
 ok   MissingReturnedLine (nint 64): fails, as it must: returns an array with a null element at BusinessArrays::MissingReturnedLine
 ok   ObliviousLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::ObliviousLine IL_000a when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   RowPresenceByte (nint 64): proved
