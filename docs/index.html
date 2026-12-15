@@ -66,15 +66,15 @@
         <h2>What do you want to check?</h2>
         <div class="examples">
           <article>
-            <h3><a href="how-to/specs.html#c-example">Can a discount exceed the total?</a></h3>
-            <p>Define the valid orders and check the discount for every total and customer tier.</p>
+            <h3><a href="how-to/check-rounding.html">Does the discount round down?</a></h3>
+            <p>Catch a calculation that drops cents even when the discount stays within the order total.</p>
           </article>
           <article>
-            <h3><a href="concepts/proofs.html#order-state-machines">Can an unpaid order ship?</a></h3>
-            <p>Track whether a payment occurred before shipment across a sequence of commands.</p>
+            <h3><a href="how-to/check-order-history.html">Can an unpaid order ship?</a></h3>
+            <p>Trace a retry that marks an order as paid even when nobody sent a payment.</p>
           </article>
           <article>
-            <h3><a href="how-to/concurrency.html">Can two callers reserve the last item?</a></h3>
+            <h3><a href="how-to/check-reservations.html">Can two callers reserve the last item?</a></h3>
             <p>Inspect the sequence of reads and writes that lets both callers succeed.</p>
           </article>
         </div>

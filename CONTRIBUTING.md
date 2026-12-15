@@ -26,7 +26,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory output
 
 Open [the local site](http://127.0.0.1:8000/). The first script builds the
 checkout's prover and checks the [tutorial](docs/tutorial/index.md) in both
-languages. The second builds the guides and the F# annotation reference with
+languages and the [task guides](docs/how-to/index.md) before and after each fix.
+The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
 Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
@@ -36,6 +37,12 @@ guide with a level-one heading and add its path to `SECTIONS` in
 Markdown links so the guides also work on GitHub. Keep the existing top-level
 guides in place. The build stages them alongside the new pages and the VS Code
 README in `.livedocs/content/`, then regenerates `output/`.
+
+For a task guide with a runnable fix, put the complete starting file in
+one C# or F# block and a single replacement in a `diff` block. Register
+the guide's `--only` methods in [the snippet checker](scripts/check-doc-snippets.py).
+Give each method a fragment of the expected failure or `None` if it should
+already prove. Every listed method must prove after the replacement.
 
 The Docs workflow checks pull requests and publishes successful pushes to
 `main` when GitHub Pages uses **GitHub Actions** as its source.

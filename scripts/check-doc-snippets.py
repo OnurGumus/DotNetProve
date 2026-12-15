@@ -1,19 +1,57 @@
 #!/usr/bin/env python3
-"""Build the counter tutorial and verify each result with this checkout's prover."""
+"""Build the tutorial and task guides and verify results with this checkout's prover."""
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 TUTORIAL = ROOT / 'docs/tutorial'
+GUIDES = ROOT / 'docs/how-to'
 PROVER = ROOT / 'src/DotNetProve/bin/Release/net10.0/DotNetProve.dll'
 
 
-def snippets(page, lang):
-    body = (TUTORIAL / f'{page}.md').read_text(encoding='utf-8')
+def snippets(page, lang, directory=TUTORIAL):
+    body = (directory / f'{page}.md').read_text(encoding='utf-8')
     return re.findall(rf'^```{lang}\n(.*?)^```$', body, re.M | re.S)
+
+
+def create_project(base, language, name, settings):
+    subprocess.run(['dotnet', 'new', 'classlib', '-lang', language, '-n', name,
+                    '-f', 'net10.0', '-o', '.', '--no-restore'], cwd=base, check=True)
+    project, = base.glob('*.*proj')
+    xml = project.read_text(encoding='utf-8')
+    if '<Nullable>' not in settings:
+        settings = '<Nullable>enable</Nullable>\n' + settings
+    xml = xml.replace('<Nullable>enable</Nullable>', '')
+    xml = xml.replace('</PropertyGroup>', settings + '</PropertyGroup>', 1)
+    if name == 'Specs':
+        annotation = 'Prove.fs' if language == 'F#' else 'Prove.cs'
+        shutil.copy(ROOT / 'annotations' / annotation, base)
+        if language == 'F#':
+            entry = '<Compile Include="Library.fs"'
+            xml = xml.replace(entry, '<Compile Include="Prove.fs" />\n    ' + entry)
+    project.write_text(xml, encoding='utf-8')
+
+
+def build(base, filename, code):
+    (base / filename).write_text(code, encoding='utf-8')
+    subprocess.run(['dotnet', 'build', '-c', 'Release', '-v:q'], cwd=base, check=True)
+
+
+def verify(base, name, method, expected, evidence='', *, only=False):
+    args = ['dotnet', PROVER, f'bin/Release/net10.0/{name}.dll', '--report', 'json']
+    if only:
+        args.extend(['--only', method])
+    run = subprocess.run(args, cwd=base, stdout=subprocess.PIPE, text=True)
+    checks = json.loads(run.stdout)['checks']
+    if (len(checks) != 1 or checks[0]['method'] != method
+            or checks[0]['status'] != expected or run.returncode != int(expected == 'refuted')
+            or evidence not in str(checks[0]['problems'])):
+        raise SystemExit(f'{method}: expected {expected} {evidence}, got {run.stdout}')
+    print(f"{method} (nint {checks[0]['width']}) {expected}", flush=True)
 
 
 def check(language, fence, filename, method):
@@ -32,30 +70,52 @@ def check(language, fence, filename, method):
     ]
     with TemporaryDirectory() as folder:
         base = Path(folder)
-        subprocess.run(['dotnet', 'new', 'classlib', '-lang', language, '-n', 'Counter',
-                        '-f', 'net10.0', '-o', '.', '--no-restore'], cwd=base, check=True)
-        project, = base.glob('*.*proj')
         constants, = snippets('index', 'xml')
-        xml = project.read_text(encoding='utf-8')
-        if '<Nullable>' not in xml:
-            constants = '<Nullable>enable</Nullable>\n' + constants
-        project.write_text(xml.replace('</PropertyGroup>', constants + '</PropertyGroup>', 1),
-                           encoding='utf-8')
+        create_project(base, language, 'Counter', constants)
         for code, expected in cases:
-            (base / filename).write_text(code, encoding='utf-8')
-            subprocess.run(['dotnet', 'build', '-c', 'Release', '-v:q'], cwd=base, check=True)
-            run = subprocess.run(['dotnet', PROVER, 'bin/Release/net10.0/Counter.dll',
-                                  '--report', 'json'], cwd=base, stdout=subprocess.PIPE, text=True)
-            checks = json.loads(run.stdout)['checks']
-            if (len(checks) != 1 or checks[0]['method'] != method
-                    or checks[0]['status'] != expected
-                    or run.returncode != int(expected == 'refuted')
-                    or (code == broken and '2147483647' not in str(checks[0]['problems']))):
-                raise SystemExit(f'{language}: expected {method} {expected}, got {run.stdout}')
-            print(f"{language}: {method} (nint {checks[0]['width']}) {expected}", flush=True)
+            build(base, filename, code)
+            verify(base, 'Counter', method, expected, '2147483647' if code == broken else '')
+
+
+def check_guides(language, fence, filename, guides):
+    with TemporaryDirectory() as folder:
+        base = Path(folder)
+        settings, = snippets('index', 'xml', GUIDES)
+        create_project(base, language, 'Specs', settings)
+        for page, failures in guides.items():
+            broken, = snippets(page, fence, GUIDES)
+            patch, = snippets(page, 'diff', GUIDES)
+            old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
+                        for sign in '-+']
+            if not old or not new or broken.count(old) != 1:
+                raise SystemExit(f'{page}: expected one matching replacement')
+            commands = '\n'.join(snippets(page, 'sh', GUIDES))
+            methods = set(re.findall(r'--only (\w+)', commands))
+            if methods != failures.keys():
+                raise SystemExit(f'{page}: unexpected --only filters {methods}')
+            for code in (broken, broken.replace(old, new)):
+                build(base, filename, code)
+                for method, reason in failures.items():
+                    if code == broken and reason:
+                        verify(base, 'Specs', method, 'refuted', reason, only=True)
+                    else:
+                        verify(base, 'Specs', method, 'proved', only=True)
 
 
 if __name__ == '__main__':
     subprocess.run(['dotnet', 'build', 'src/DotNetProve', '-c', 'Release', '-v:q'], cwd=ROOT, check=True)
     check('C#', 'csharp', 'Class1.cs', 'Next')
     check('F#', 'fsharp', 'Library.fs', 'next')
+    check_guides('C#', 'csharp', 'Class1.cs', {
+        'check-rounding': {'DiscountRoundsDown': 'returns false'},
+        'check-reservations': {'OneConfirmation': 'schedule = ['},
+        'prove-a-loop': {'Clear': 'breaks its Ensures'},
+        'preserve-duplicates': {'OrderPair': 'breaks Prove.EnsuresPermutation'},
+    })
+    check_guides('F#', 'fsharp', 'Library.fs', {
+        'check-withdrawals': {'dailyLimit': 'returns false'},
+        'check-order-history': {
+            'onlyPaidCanShip': None,
+            'shipmentRequiresPayment': 'history = [Cancel, Retry, Ship]',
+        },
+    })

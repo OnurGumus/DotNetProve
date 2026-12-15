@@ -8,6 +8,9 @@ checks them too.
 
 ## Order histories
 
+To write both a transition check and a history check from scratch,
+[trace an order retry](how-to/check-order-history.md).
+
 An order starts in `Pending`. Can a customer ship it without ever sending
 `Pay`? The [C#](../tests/histories/Orders.cs) and [F#](../tests/histories-fsharp/Orders.fs)
 specs check the actual transition function over all finite command histories.
@@ -48,6 +51,9 @@ and the exploration limit.
 
 ## F# bank
 
+To isolate how fees affect the remaining allowance, start with
+[a single withdrawal](how-to/check-withdrawals.md).
+
 ```sh
 dotnet build examples/bank -c Release
 dotnet prove examples/bank/bin/Release/net10.0/Bank.dll
@@ -69,6 +75,8 @@ the balance exactly matches `x`, leaving nothing for the fee. The check reports 
 because [`[<ProveFails>]`](specs.md) tells the prover to expect a counterexample.
 
 ## C# quicksort
+
+To see how a sorted result can lose a value, [check a two-element swap](how-to/preserve-duplicates.md).
 
 [QuickSort.cs](../examples/quicksort/QuickSort.cs) sorts a non-null `byte[]` of any length in place.
 Its public method checks two properties.
