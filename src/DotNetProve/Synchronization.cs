@@ -42,7 +42,7 @@ sealed partial class Proof
     static void CheckSynchronizationCall(Callee call)
     {
         if (!WorkerRules.SynchronizationSignature(call.HasThis, call.MethodArgs.Length, call.TypeArgs.Length) ||
-            !WorkerRules.SynchronizationAssembly(call.ReferencedAssembly ?? "", threading: true)
+            !PrimitiveRules.FrameworkAssembly(call.ReferencedAssembly ?? "", threading: true)
             || !DefinedBy(call, "System.Private.CoreLib"))
             throw new Unsupported("[ConcurrentProve] unrecognized synchronization call " + call.Key);
     }
@@ -51,7 +51,7 @@ sealed partial class Proof
     // without a CoreLib input and keeps lock(new object()) independent.
     Val NewMonitorObject(Callee call, State st)
     {
-        if (!WorkerRules.SynchronizationAssembly(call.ReferencedAssembly ?? "", threading: false)
+        if (!PrimitiveRules.FrameworkAssembly(call.ReferencedAssembly ?? "", threading: false)
             || !DefinedBy(call, "System.Private.CoreLib"))
             throw new Unsupported("[ConcurrentProve] unrecognized object constructor");
         int region = _regions.Count;
@@ -68,7 +68,7 @@ sealed partial class Proof
         string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
         if (operation.Length == 0)
             throw new Unsupported("[ConcurrentProve] unsupported Interlocked overload " + call.Key);
-        int count = call.Sig.ParameterTypes.Length, index = WorkerRules.ArgumentStart(st.Stack.Count, count);
+        int count = call.Sig.ParameterTypes.Length, index = ScheduleSteps.AtomicIndex(operation, st.Stack.Count, count);
         if (index < 0 || st.Stack[index] is not { Smt: "atomic field", Ref: { } at } || at.Offset.K is not ulong offset)
             throw new Unsupported("[ConcurrentProve] Interlocked requires an int instance field");
         var field = _regions[at.Mem].RequireLayout().Fields.Single(x => (ulong)x.Offset == offset);
@@ -130,7 +130,7 @@ sealed partial class Proof
         if (taken && LockTaken(worker) != 0)
             return null;
         var gate = local.Stack[taken ? ^2 : ^1];
-        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && !ScheduleReduction.CanAcquire(held.Worker, index) ? at.Mem : null;
+        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && ScheduleSteps.WaitsForOwner(held.Worker, index) ? at.Mem : null;
     }
 
     // Each waiter has at most one outgoing edge. Follow owners until
@@ -140,7 +140,7 @@ sealed partial class Proof
         for (int start = 0; start < s.Workers.Length; start++)
         {
             int seen = 0, i = start;
-            while (waiting[i] >= 0 && !WorkerRules.ContainsWorker(seen, i))
+            while (ScheduleSteps.FollowWait(waiting[i], seen, i))
             {
                 seen = WorkerRules.IncludeWorker(seen, i);
                 i = s.Locks[waiting[i]].Worker;
@@ -203,7 +203,7 @@ sealed partial class Proof
         bool mine = owner?.Worker == index;
         if (call.Key == ExitLock)
         {
-            int remaining = ScheduleReduction.ReleaseDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
+            int remaining = ScheduleSteps.MonitorDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0, enter: false);
             if (remaining < 0)
             {
                 Oblige(st, Cond.False, $"{id} exits {name} without owning it", frame.Method, st.Pc);
@@ -219,7 +219,7 @@ sealed partial class Proof
             access = new($"{id} checks ownership of {name} =", st.Stack[^1], true);
             return true;
         }
-        int depth = WorkerRules.AcquireDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
+        int depth = ScheduleSteps.MonitorDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0, enter: true);
         bool acquired = depth > 0;
         if (acquired)
             locks = locks.SetItem(key, new(index, depth));

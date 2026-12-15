@@ -198,7 +198,7 @@ sealed partial class Proof
                 }
                 else if (!SharedAccess(worker))
                 {
-                    if (local < 0) local = i;
+                    local = ScheduleSteps.FirstLocal(local, i);
                 }
                 else runnable = WorkerRules.IncludeWorker(runnable, i);
             }
@@ -210,8 +210,7 @@ sealed partial class Proof
             }
             if (runnable == 0)
                 throw new Unsupported("[ConcurrentProve] no runnable worker or monitor cycle");
-            int eligible = ScheduleReduction.Eligible(runnable, s.Sleeping);
-            if (eligible == 0 || reduce && !visited.Add(s)) return;
+            if (ScheduleSteps.Pruned(runnable, s.Sleeping) || reduce && !visited.Add(s)) return;
 
             // Push in reverse so DFS explores A, B, C, D. A successor may
             // defer earlier siblings and already sleeping events only while
@@ -224,8 +223,8 @@ sealed partial class Proof
                 if (candidates != 0)
                 {
                     for (int j = 0; j < s.Workers.Length; j++)
-                        if (WorkerRules.ContainsWorker(candidates, j) && Independent(s.Workers[i].Active!, s.Workers[j].Active!))
-                            sleeping = WorkerRules.IncludeWorker(sleeping, j);
+                        if (WorkerRules.ContainsWorker(candidates, j))
+                            sleeping = ScheduleSteps.NextSleep(sleeping, j, Independent(s.Workers[i].Active!, s.Workers[j].Active!));
                 }
                 RunWorker(s with { Sleeping = sleeping }, i);
             }
@@ -251,9 +250,9 @@ sealed partial class Proof
             {
                 RequireDefined(next, start);
                 if (next.Path.K == false) return;
-                if (x.Pc < root.Code.Frame.PreconditionsEnd && next.Pc >= root.Code.Frame.PreconditionsEnd)
+                if (ScheduleSteps.CrossesEntry(x.Pc, next.Pc, root.Code.Frame.PreconditionsEnd))
                     Admit(root.Code.Frame, next.Path);
-                if (s.History == null && (x.Code.IsBranch() || x.Code == ILOpCode.Switch))
+                if (ScheduleSteps.ForkSetup(s.History != null, x.Code.IsBranch(), (int)x.Code))
                     ForkCaptures(next);
                 pending.Push(s with { Spec = s.Spec with { Local = next }, Shared = next });
             }
@@ -306,7 +305,7 @@ sealed partial class Proof
                 {
                     if (reduce && !visited.Add(updated)) return;
                     var spec = updated.Spec.Resume(shared);
-                    if (types[0] is not ("Void" or TaskType))
+                    if (ScheduleSteps.CopyResults(types[0], TaskType))
                     {
                         var results = workers.Select(w => w.Result ??
                             throw new Unsupported("[ConcurrentProve] missing worker result")).ToImmutableArray();
@@ -496,7 +495,7 @@ sealed partial class Proof
                 boolean = slot.Type == "Boolean";
                 if (write) stored = st.Stack[^1];
             }
-            else if (invoke == null && !WorkerInstruction(x.Code) && !(worker.Machine != null && x.Code == ILOpCode.Switch))
+            else if (invoke == null && !ScheduleSteps.LocalInstruction((int)x.Code, x.Code.IsBranch(), worker.Machine != null))
                 throw new Unsupported($"[ConcurrentProve] unsupported worker IL {x.Code} in {Short(method.Key)}");
 
             int start = _obligations.Count;
@@ -555,8 +554,6 @@ sealed partial class Proof
 
     bool KnownReceiver(Val value) => value.Clo != null ||
         value.Smt != "atomic field" && value.Ref is { Offset.K: 0 } at && _regions[at.Mem] is { IsObject: true, Exact: true } && Smt.NullOf(value).K == false;
-
-    static bool WorkerInstruction(ILOpCode code) => code.IsBranch() || IlRules.WorkerInstruction((int)code);
 
     // Worker results form a compiler-generated ValueTuple. Keep the original
     // symbolic values through deconstruction, including F#'s address loads.

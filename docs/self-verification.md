@@ -3,7 +3,7 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 300 production methods and
+[expected report](../tests/self.expected) covers 400 production methods and
 five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
 counts each full signature once and requires a proved verdict at 32 and 64
 bits. A skipped, bounded, missing or duplicate result fails the check. The [runtime checks](../tests/self/Program.cs)
@@ -32,32 +32,62 @@ transferred the obligation to its callers. The wrapper had no separate verdict.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 64 of the 300 production
+The current snapshot names callee contracts in 103 of the 400 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
 must exclude a switch before asking for a fixed operand size.
+
+Two new callers exposed a gap in the storage contracts.
+[`ReferenceBytes`](../src/DotNetProve/StorageLayout.cs) and
+[`Size`](../src/DotNetProve/ScalarLayout.cs) need an exact byte count.
+With 32-bit multiplication, both 4 and 536,870,916 satisfy
+`bytes * 8 == 32` after wrapping. Both implementations returned the right
+size, but their postconditions allowed either answer. Using `8L` in
+[`StorageLimits`](../src/DotNetProve/StorageLimits.cs) and
+[`PrimitiveRules`](../src/DotNetProve/PrimitiveRules.cs) proved both callers.
+Restoring only the old postconditions refuted both callers at both widths.
 
 `tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
 running CLI, including calls from methods outside the self-proof assembly.
 The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
 expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
-cache. With that test the suite reached all 198 explicit precondition sites.
+cache. The [solver tests](../tests/solver.sh) force an isolated retry with
+the remaining time budget. Together the tests reached all 255 explicit
+precondition sites.
 This gives evidence for executed inputs. It cannot establish that every
 call satisfies the contract.
 
 The [runtime comparisons](../tests/self/CompositionChecks.cs) cover all pairs
 of signed bytes, all worker and sleep masks for four workers, shift boundaries
 and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
-20 closed C# claims on .NET and compares each result with the 32-bit and
+30 closed C# claims on .NET and compares each result with the 32-bit and
 64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
 the symbolic location of a stack slot. The interpreter now keeps that
 location for [supported accesses](support.md#stack-addresses). Two separate
 checks require a skip for numeric address use and for passing the pointer
 to another method. Neither skip contributes to the proof count.
 
-In a temporary build, 25 deliberately faulty implementations were refuted
+[Caller tests](../tests/self/CallerTests.cs) check storage limits against
+`BigInteger` and round-trip every UTF-16 code unit. In the self-proof build,
+[`DivideWords`](../src/DotNetProve/WordOperations.cs) and
+[`ArrayLimit`](../src/DotNetProve/StorageLayout.cs) also assert the exact
+arithmetic on local operands. Those assertions check the implementations.
+Only the postconditions are available to callers.
+
+The [width tests](../tests/usage/oracle/WidthChecks.cs) exercise discovery
+in both width orders. Discovery used to stop when it could no longer suggest
+a common edit, or let the last width decide whether the body was safe. It
+now checks each width even after rejecting the edit. The tests require the
+zero divisor at the failing width and no guard on the already safe method.
+
+In a temporary copy of the 400-method build, all 30 injected faults were
+refuted at both widths. Seven broke callee preconditions, including a
+swapped divisor, an invalid worker index and a shortened sign-extension
+width.
+
+In an earlier build, 25 deliberately faulty implementations were refuted
 at both widths. Three failed a callee's precondition. They let a sleeping
 worker run, passed a switch to the fixed-size decoder, or swapped the
 time budget and elapsed time in a solver retry. Other faults included
@@ -284,7 +314,7 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-An additional run with `--widths 16` proved 304 helpers and refuted `SplitArgs`.
+An additional run with `--widths 16` proved 404 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
 two-byte references, or 65,536 bytes. Removing that array in a diagnostic
 build also exposed a list growth failure under the loop invariant. A concrete

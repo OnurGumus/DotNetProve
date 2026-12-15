@@ -167,3 +167,4 @@ ConversionChecks.Run();
 RuleChecks.Run();
 SemanticsChecks.Run();
 CompositionChecks.Run();
+CallerTests.Run();

@@ -85,8 +85,7 @@ sealed partial class Proof
         !c.HasThis && c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
         && c.ReferencedAssembly is "System.Runtime" or "netstandard" or "System.Private.CoreLib"
         && c.Sig.ParameterTypes is ["System.Decimal", "System.Decimal"] && c.Sig.ReturnType == "Boolean"
-        && MethodName(c.Key) is "op_Equality" or "op_Inequality" or "op_LessThan" or "op_LessThanOrEqual"
-            or "op_GreaterThan" or "op_GreaterThanOrEqual";
+        && ScalarLayout.DecimalOperator(MethodName(c.Key));
 
     Val? DecimalConstant(string field) => field switch
     {
@@ -100,8 +99,8 @@ sealed partial class Proof
 
     // F# emits Convert.ToDecimal for the same conversion for which
     // C# emits Decimal.op_Implicit. Limit it to integral overloads.
-    static bool ConvertsIntegerToDecimal(Callee c) => !c.HasThis && c.Sig.ReturnType == "System.Decimal"
-        && c.Sig.ParameterTypes is [var type] && PrimitiveRules.DecimalInteger(type, allowChar: false)
+    static bool ConvertsIntegerToDecimal(Callee c) => c.Sig.ParameterTypes is [var type]
+        && ScalarLayout.AcceptsDecimalArgument(c.HasThis, c.Sig.ReturnType == "System.Decimal", type)
         && Short(c.Key) == "System.Convert::ToDecimal";
 
     Val IntegerDecimal(Val v, string type)

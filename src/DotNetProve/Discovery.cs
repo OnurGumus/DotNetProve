@@ -66,7 +66,7 @@ sealed partial class Proof
         var safe = new HashSet<(MethodDefinitionHandle, int)>();
         // Reuse completed caller checks across guards. Never reuse timeouts.
         string? callerFailure = null;
-        bool Proved(ProofResult r) => r.Result == "proved" && r.Relies.Count == 0 && r.Boundaries.Count == 0 && r.Diagnostics.Count == 0;
+        bool Proved(ProofResult r) => SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
         bool SafeCaller(MethodDefinitionHandle h, int width)
         {
             if (!safe.Contains((h, width)))
@@ -74,8 +74,8 @@ sealed partial class Proof
                 var caller = world.Resolve(m, h).RequireDefinition();
                 // Without a contract the callee is inlined. Require a complete
                 // proof of the caller, including every use of the original body.
-                if (m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
-                    || caller.Key.Contains("::.cctor(")) return false;
+                if (SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
+                        caller.Key.Contains("::.cctor("))) return false;
                 var result = check(h, width, solver, Trial.None);
                 if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";
                 if (!Proved(result)) return false;
@@ -101,7 +101,8 @@ sealed partial class Proof
             string? blocked = null;
             callerFailure = null;
             var advice = new List<Advice>();
-            bool incomplete = false, verifiedBody = false;
+            bool incomplete = false;
+            int verifiedWidths = 0;
             string? witness = null;
             using var budget = new CancellationTokenSource(options.SuggestBudget);
             solver.Budget = budget.Token;
@@ -116,22 +117,26 @@ sealed partial class Proof
                     if (CanInfer(m, h, discovery: true))
                     {
                         string[]? common = null;
-                        bool dependsOnContract = false;
+                        bool agrees = true, dependsOnContract = false;
                         foreach (int width in options.Widths)
                         {
                             var r = check(h, width, solver, Trial.Contracts);
                             incomplete |= r.Result.Contains("calls nest too deep") || r.Result.Contains("a loop still runs")
                                 || r.Result.Contains("z3 says unknown");
                             if (r.Refuted) witness = $"Unguarded execution (nint {width}): {r.Result.Split('\n')[0]}";
-                            verifiedBody = Proved(r);
+                            if (Proved(r)) verifiedWidths++;
                             dependsOnContract |= r.Relies.Count != 0;
-                            if (r.Suggested == null || r.Boundaries.Count != 0 || r.Diagnostics.Count != 0
-                                || common != null && !common.SequenceEqual(r.Suggested.Lines))
+                            // A disagreement rules out a common edit. Keep checking the
+                            // remaining widths for body failures and counterexamples.
+                            if (!agrees) continue;
+                            if (!SuggestionRules.SameSuggestion(r.Suggested != null, r.Boundaries.Count, r.Diagnostics.Count,
+                                    common != null && r.Suggested != null && !common.SequenceEqual(r.Suggested.Lines)))
                             {
                                 common = null;
-                                break;
+                                agrees = false;
+                                continue;
                             }
-                            common = r.Suggested.Lines;
+                            common = r.Suggested!.Lines;
                         }
                         if (common?.Any(s => s.StartsWith("Contract.Requires(")) == true)
                         {
@@ -142,8 +147,8 @@ sealed partial class Proof
                             bool dispatch = md.Attributes.HasFlag(MethodAttributes.Virtual)
                                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetMethodImplementations()
                                     .Any(i => m.R.GetMethodImplementation(i).MethodBody == h);
-                            if (Contracts(method).Has || dispatch || world.FunctionTargetsOf(m).Contains(h)
-                                || known > 0 && (Has("NoOverflow") || Has("NoAlloc") || m.RequiresPurity(h)))
+                            if (SuggestionRules.WithholdGuard(Contracts(method).Has, dispatch, world.FunctionTargetsOf(m).Contains(h),
+                                    known, known > 0 && (Has("NoOverflow") || Has("NoAlloc") || m.RequiresPurity(h))))
                                 blocked = "existing obligations or indirect dispatch";
                             else if (callers.TryGetValue(method.Key, out var sites))
                                 foreach (var site in sites)
@@ -171,7 +176,8 @@ sealed partial class Proof
             }
             finally { solver.Budget = default; }
             if (callerFailure != null) advice.Add(new("Refuted", callerFailure));
-            if (!scope && !verifiedBody && callerFailure == null && blocked == null && !lines.Any(s => s.StartsWith("Contract.")))
+            if (SuggestionRules.NeedsHints(scope, verifiedWidths, options.Widths.Length, callerFailure != null, blocked != null,
+                    lines.Any(s => s.StartsWith("Contract."))))
             {
                 try
                 {
@@ -200,13 +206,13 @@ sealed partial class Proof
             };
             if (report != null)
             {
-                if (blocked != null || lines.Count != 0 || advice.Count != 0) report.methods.Add(Entry());
+                if (SuggestionRules.ReportMethod(blocked != null, lines.Count, advice.Count)) report.methods.Add(Entry());
                 continue;
             }
             if (blocked != null)
                 Console.WriteLine($"Withheld precondition for {method.Key} ({blocked})");
             if (lines.Count == 0 && advice.Count == 0) continue;
-            bool change = lines.Count > 0 || advice.Any(a => a.Level == "Suggested");
+            bool change = SuggestionRules.Change(lines.Count, advice.Any(a => a.Level == "Suggested"));
             if (change) offered++; else notes++;
             bool guard = lines.Any(s => s.StartsWith("Contract.Requires("));
             string location = source is { } at ? $"{at.File}({at.Line}) " : "";

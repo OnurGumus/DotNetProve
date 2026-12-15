@@ -49,7 +49,7 @@ sealed partial class Proof
     Val RecordInput(RecordShape record)
     {
         var layout = record.Layout;
-        var bits = _s.Fresh("machineState", layout.Size * 8);
+        var bits = _s.Fresh("machineState", StorageLayout.Bits(layout.Size));
         int region = _regions.Count;
         _regions.Add(new("state", Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true,
             Fields: layout, Exact: true, PreExisting: true));
@@ -62,7 +62,7 @@ sealed partial class Proof
     {
         Val obj = ret.RequireValue();
         Val id = ObjectId(obj) ?? throw new Unsupported("unknown state record reference");
-        Val bits = Smt.Const(0, record.Layout.Size * 8);
+        Val bits = Smt.Const(0, StorageLayout.Bits(record.Layout.Size));
         Cond valid = Cond.False;
         foreach (int region in ObjectRegions(obj))
         {

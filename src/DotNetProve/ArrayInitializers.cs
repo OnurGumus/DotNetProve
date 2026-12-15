@@ -58,7 +58,7 @@ sealed partial class Proof
         int size = DataFieldSize(m, fd);
         if (size <= 0)
             throw new Unsupported("invalid array initializer storage type");
-        if (MemoryRanges.ByteOffset((uint)count, span.ElemBytes) != (ulong)size)
+        if (!StorageLayout.CopyFits(count, span.ElemBytes, size))
             throw new Unsupported("an array initializer with a different storage size");
         CheckArrayDataFields(m);
         int rva = fd.GetRelativeVirtualAddress();
@@ -87,7 +87,7 @@ sealed partial class Proof
             body.Append($"(ite (bvult a (_ bv{mid} 64)) ");
             Bytes(start, mid - start);
             body.Append(' ');
-            Bytes(mid, start + length - mid);
+            Bytes(mid, StorageLayout.RightHalf(start, length));
             body.Append(')');
         }
         body.Append($"(ite (bvult a (_ bv{size} 64)) ");

@@ -1798,16 +1798,12 @@ sealed class Smt
         {
             ulong? r = op switch
             {
-                "bvadd" => x + y,
-                "bvsub" => x - y,
-                "bvmul" => x * y,
-                "bvand" => x & y,
-                "bvor" => x | y,
-                "bvxor" => x ^ y,
-                "bvudiv" when y != 0 => x / y,
-                "bvurem" when y != 0 => x % y,
+                "bvadd" or "bvsub" => WordOperations.AddOrSubtract(x, y, op == "bvsub"),
+                "bvmul" => WordOperations.Product(x, y),
+                "bvand" or "bvor" or "bvxor" => WordOperations.Bitwise(x, y, op),
+                "bvudiv" or "bvurem" when y != 0 => WordOperations.UnsignedDivision(x, y, op == "bvurem"),
                 "bvsdiv" or "bvsrem" when ConstantBits.CanFoldSignedDivision(x, y, w) =>
-                    ConstantEvaluator.SignedDivision(ConstantBits.SignExtend(x, w), ConstantBits.SignExtend(y, w), op == "bvsrem"),
+                    WordOperations.DivideWords(x, y, w, op == "bvsrem"),
                 "bvshl" or "bvlshr" or "bvashr" => ConstantEvaluator.Shift(x, y, w, op),
                 _ => null,
             };
@@ -1828,12 +1824,10 @@ sealed class Smt
     {
         int w = a.Width;
         if (a.K is ulong x && b.K is ulong y)
-            return op switch
-            {
-                "=" or "bvugt" or "bvult" or "bvuge" or "bvule" => ConstantEvaluator.UnsignedComparison(op, x, y),
-                "bvsgt" or "bvslt" or "bvsge" or "bvsle" => ConstantEvaluator.SignedComparison(op, x, y, w),
-                _ => throw new UnreachableException(),
-            } ? Cond.True : Cond.False;
+        {
+            if (WordOperations.ComparisonKind(op) == 0) throw new UnreachableException();
+            return WordOperations.Compare(op, x, y, w) ? Cond.True : Cond.False;
+        }
         return Name($"({op} {a.Smt} {b.Smt})");
     }
 }
@@ -2539,7 +2533,7 @@ sealed partial class Proof
         {
             string resultType = Primitive(Subst(sig.ReturnType, typeArgs));
             if (resultType is "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr")
-                f.ReturnView = ViewOf(ScalarSlot(resultType).Signed);
+                f.ReturnView = ScalarLayout.ViewOf(ScalarSlot(resultType).Signed);
         }
         f.ArgSlots = sig.ParameterTypes.Select(t => ParameterSlot(Subst(t, typeArgs), closureParameter)).ToArray();
         // An instance method's argument 0 is `this`: a ref to the object, or
@@ -2868,7 +2862,7 @@ sealed partial class Proof
     }
 
     ulong MaxElements(ulong countLimit, int stride) =>
-        StorageLimits.ElementLimit(nativeWidth, countLimit, MaxPayload(), stride);
+        StorageLayout.ArrayLimit(nativeWidth, nativeWidth == 32 && UsesZeroCore(), countLimit, stride);
 
     // All input arrays are single-dimensional vectors. Spans can also
     // point at native memory, so only arrays have the CLR count bound.
@@ -2925,12 +2919,12 @@ sealed partial class Proof
         if (strings)
         {
             CheckElementName(elemType);
-            CheckPayload(st, len, nativeWidth / 8, method, pc);
+            CheckPayload(st, len, StorageLayout.ReferenceBytes(nativeWidth), method, pc);
             return NewStrings(st, len, ZeroMem());
         }
         Slot array = ArraySlot(elemType);
         int stride = array.ElemBytes;
-        if (nativeWidth < 64 && len.K != 0)
+        if (StorageLayout.TrackAllocation(nativeWidth, len.K == 0))
         {
             int physical = ArrayStorageBytes(array) ??
                 throw new Unsupported("the physical size of a struct array element " + elemType);
@@ -2939,7 +2933,7 @@ sealed partial class Proof
         }
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
             Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
-            SharedEmpty: shareEmpty && len.K is null or 0));
+            SharedEmpty: StorageLayout.SharedEmpty(shareEmpty, len.K.HasValue, len.K.GetValueOrDefault())));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, stride));
     }
@@ -2999,7 +2993,7 @@ sealed partial class Proof
                 "makes a list of negative capacity", f, pc);
             NumericGuard(st, _s.Compare("bvule", capacity, Smt.Const(MaxArrayLength, capacity.Width)),
                 "makes a list with capacity above Array.MaxLength", f, pc);
-            CheckPayload(st, capacity, elem == "String" ? nativeWidth / 8 : SlotOf(elem).Bits / 8, f.Method, pc);
+            CheckPayload(st, capacity, elem == "String" ? StorageLayout.ReferenceBytes(nativeWidth) : SlotOf(elem).Bits / 8, f.Method, pc);
         }
         if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
@@ -3273,7 +3267,7 @@ sealed partial class Proof
     {
         CheckElementName(elemType);
         Slot e = SlotOf(elemType);
-        if (e.Kind != 's' || IsStruct(e) || e.Bits / 8 != sp.ElemBytes)
+        if (!StorageLayout.ArrayCopyElement(e.Kind == 's', e.Kind == 's' && IsStruct(e), e.Bits, sp.ElemBytes))
             throw new Unsupported("an array of something not a number");
         Val len = sp.Length;
         string src = st.Mem.TryGetValue(sp.Mem, out string? m) ? m : Initial(sp.Mem);
@@ -4465,23 +4459,23 @@ sealed partial class Proof
     }
 
     // A string literal: its UTF-16 code units in memory of their own.
-    Val StringConstant(Module m, int token) => LiteralString(m.R.GetUserString(MetadataTokens.UserStringHandle(token & 0xFFFFFF)));
+    Val StringConstant(Module m, int token) => LiteralString(m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(token))));
 
     readonly Dictionary<string, Val> _strings = new();
     Val LiteralString(string text)
     {
         if (_strings.TryGetValue(text, out Val? v))
             return v;
-        _regions.Add(new($"\"{(text.Length > 20 ? text[..20] + "..." : text)}\"", Smt.Const((ulong)text.Length * 2, 64)));
+        _regions.Add(new($"\"{(text.Length > 20 ? text[..20] + "..." : text)}\"", Smt.Const(TextMemory.Bytes(text.Length), 64)));
         int region = _regions.Count - 1;
         _texts[region] = text;
         _stringMem.Add(region);
         string body = "#x00";
         for (int i = text.Length - 1; i >= 0; i--)
         {
-            body = $"(ite (= a (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8) {body})";
+            body = $"(ite (= a (_ bv{TextMemory.Offset(i, false)} 64)) (_ bv{TextMemory.Octet(text[i], false)} 8) {body})";
             if (text[i] > 0xFF)
-                body = $"(ite (= a (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8) {body})";
+                body = $"(ite (= a (_ bv{TextMemory.Offset(i, true)} 64)) (_ bv{TextMemory.Octet(text[i], true)} 8) {body})";
         }
         _constantMem[region] = _s.MemFn(body);
         v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), Smt.Const((ulong)text.Length, 32), 2));
@@ -4571,8 +4565,8 @@ sealed partial class Proof
         var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) (_ bv{text.Length} 32))");
         // (Its first 256 chars: a long literal's rest is any, which only
         // weakens what is known.)
-        for (int i = 0; i < Math.Min(text.Length, 256); i++)
-            facts.Append($" (= (str_byte {id.Smt} (_ bv{2 * i} 64)) (_ bv{text[i] & 0xFF} 8)) (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) (_ bv{text[i] >> 8} 8))");
+        for (int i = 0; i < TextMemory.Prefix(text.Length, 256); i++)
+            facts.Append($" (= (str_byte {id.Smt} (_ bv{TextMemory.Offset(i, false)} 64)) (_ bv{TextMemory.Octet(text[i], false)} 8)) (= (str_byte {id.Smt} (_ bv{TextMemory.Offset(i, true)} 64)) (_ bv{TextMemory.Octet(text[i], true)} 8))");
         _s.Defs.Append($"(assert (and {facts}))\n");
         return Or0(_literalIds[text] = id);
     }
@@ -4598,8 +4592,8 @@ sealed partial class Proof
             StringFns();
             Val id = _s.Fresh("strmade" + _madeIds.Count, 32);
             var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) {sp.Length.Smt})");
-            if (sp.Length.K is ulong n && n <= 64)
-                for (ulong k = 0; k < 2 * n; k++)
+            if (sp.Length.K is ulong n)
+                for (ulong k = 0, end = TextMemory.StoredBytes(n); k < end; k++)
                     facts.Append($" (= (str_byte {id.Smt} (_ bv{k} 64)) {LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1).Smt})");
             _madeIds[sp] = made = (id, facts.ToString());
         }
@@ -6235,7 +6229,7 @@ sealed partial class Proof
                              && !callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                              // new X(...) as a statement (the object dropped) is
                              // one too: its constructor may write elsewhere.
-                             && ControlFlow.CallStatement(code == ILOpCode.Newobj, callee.Sig.ReturnType == "Void", NextIsPop(il)))
+                             && BlockRules.Statement(op, callee.Sig.ReturnType == "Void", NextIsPop(il)))
                         problem ??= $"a contract block with a statement that calls {Short(callee.Key)} (IL_{start:x4})";
                 }
                 else if (code == ILOpCode.Switch)
@@ -6312,9 +6306,9 @@ sealed partial class Proof
                 if (local >= 0)
                 {
                     // Ignore the closure's own local stored right after construction.
-                    bool store = IlDecoder.StoresLocal(op);
-                    if (!store || !wasAfterClosure)
-                        (store ? stores : reads).Add((at, local));
+                    int access = BlockRules.LocalAccess(op, wasAfterClosure);
+                    if (access != 0)
+                        (access > 0 ? stores : reads).Add((at, local));
                 }
                 else if (code == ILOpCode.Switch)
                 {
@@ -6326,7 +6320,7 @@ sealed partial class Proof
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     int target = IlDecoder.BranchTarget(il.Offset, delta, il.Length);
-                    if (at < blockEnd || target != 0 || code is not (ILOpCode.Br or ILOpCode.Br_s) || !TailJump(method, at))
+                    if (!BlockRules.TailCandidate(op, at, target, blockEnd) || !TailJump(method, at))
                         BackIntoBlock(at, target);
                 }
                 else
@@ -6343,9 +6337,9 @@ sealed partial class Proof
             var bounds = new List<(int From, int To, string Contract)>();
             int at0 = 0;
             foreach (var x in ins)
-                if (x.Contract != null && ControlFlow.EndsClause(x.Contract))
+                if (BlockRules.Ends(x.Contract))
                 {
-                    bounds.Add((at0, x.End, x.Contract));
+                    bounds.Add((at0, x.End, x.Contract!));
                     at0 = x.End;
                 }
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
@@ -6366,7 +6360,7 @@ sealed partial class Proof
         // cut when a pass skips one of them: the guard of an Ensures lost,
         // its check skipped.
         {
-            var ends = ins.Where(x => x.Contract != null && ControlFlow.EndsClause(x.Contract))
+            var ends = ins.Where(x => BlockRules.Ends(x.Contract))
                 .Select(x => x.End).ToList();
             int PartOf(int offset) => ends.Count(e => e <= offset);
             foreach (var x in ins)
@@ -6376,7 +6370,7 @@ sealed partial class Proof
             // A throw, or a value computed and dropped, beside an Ensures
             // would be skipped on entry, where it speaks (a division by a
             // zero D), and run after the body, where it doesn't.
-            var kinds = ins.Where(x => x.Contract != null && ControlFlow.EndsClause(x.Contract))
+            var kinds = ins.Where(x => BlockRules.Ends(x.Contract))
                 .Select(x => x.Contract).ToList();
             foreach (int at in throws)
                 if (PartOf(at) < kinds.Count && kinds[PartOf(at)] == "Ensures")
@@ -6391,7 +6385,7 @@ sealed partial class Proof
             // Requires, Assume and Assert speak of the memory before the body,
             // and so does the if-throw before EndContractBlock (the old way
             // of writing a Requires).
-            if (c != null && ControlFlow.EntryClause(c))
+            if (BlockRules.Entry(c))
                 after.Add((from, ins[k].End, -1));
             if (c is "Ensures")
             {
@@ -6426,11 +6420,11 @@ sealed partial class Proof
                 {
                     if (o.From > at)
                         before.Add((at, o.From, false));
-                    at = Math.Max(at, o.CallEnd);
+                    at = BlockRules.Resume(at, o.CallEnd);
                 }
                 before.Add((at, ins[k].End, true));
             }
-            if (c != null && ControlFlow.EndsClause(c))
+            if (BlockRules.Ends(c))
                 from = ins[k].End;
         }
         return _contractParts[method] = (before, after, problem);
@@ -7607,8 +7601,8 @@ sealed partial class Proof
 
     Val ScaledBytes(Val count, int stride)
     {
-        if (count.K is ulong n && n <= uint.MaxValue && stride is 1 or 2 or 4 or 8 or 16)
-            return Smt.Const(MemoryRanges.ByteOffset((uint)n, stride), 64);
+        if (count.K is ulong n && WordOperations.FitsOffset(n, stride))
+            return Smt.Const(WordOperations.ScaledBytes(n, stride), 64);
         return _s.Binary("bvmul", _s.Resize(count, 64, false), Smt.Const((ulong)stride, 64));
     }
 
@@ -7634,7 +7628,7 @@ sealed partial class Proof
         string fn = MemoryVersion(mem, at.Mem);
         var parts = Enumerable.Range(0, bytes).Reverse()
             .Select(i => $"({fn} {_s.Binary("bvadd", at.Offset, Smt.Const((ulong)i, 64)).Smt})").ToList();
-        return _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", 8 * bytes);
+        return _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", StorageLayout.Bits(bytes));
     }
 
     // Multiplicity of one arbitrary byte, invisible to the program. Equality
@@ -7660,7 +7654,7 @@ sealed partial class Proof
         Val bits = v.Number == NumberKind.Decimal ? PackDecimal(v) : _s.Resize(v, NumericModel.StoreWidth(v.Width, bytes), false);
         for (int i = 0; i < bytes; i++)
         {
-            Val b = _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8);
+            Val b = _s.Name($"((_ extract {StorageLayout.ByteHigh(i)} {StorageLayout.Bits(i)}) {bits.Smt})", 8);
             string at = _s.Binary("bvadd", offset, Smt.Const((ulong)i, 64)).Smt;
             body = $"(ite (= a {at}) {b.Smt} {body})";
             if (count is not null && _countedByte is { } counted)
@@ -8194,7 +8188,7 @@ sealed partial class Proof
         if (world.Types.TryGetValue(type, out var td) && td is var (tm, th) && !IsValueType(tm, tm.R.GetTypeDefinition(th)))
             return new Slot(0, 0, false, 'r') { Type = type };
         Layout l = LayoutOf(type);
-        return l.IsValueType ? new Slot(8 * l.Size, 8 * l.Size, false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
+        return l.IsValueType ? new Slot(StorageLayout.Bits(l.Size), StorageLayout.Bits(l.Size), false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
     }
 
     // "System.Int32" (a type token) and "Int32" (a signature) alike.
@@ -8210,8 +8204,7 @@ sealed partial class Proof
     int PrimitiveSize(string type)
     {
         string p = Primitive(type);
-        int size = PrimitiveRules.StorageBytes(PrimitiveRules.FixedBytes(p), type == "System.Decimal",
-            p is "IntPtr" or "UIntPtr" || p.EndsWith('*'), nativeWidth);
+        int size = ScalarLayout.Size(p, type == "System.Decimal", p.EndsWith('*'), nativeWidth);
         // Struct layout here has no padding, so its size isn't the CLR's.
         return size != 0 ? size : throw new Unsupported("the size of " + p);
     }
@@ -8224,15 +8217,17 @@ sealed partial class Proof
             return new(width, width, false, Number: NumberKind.Float);
         }
         if (type == "Decimal") return new(128, 128, false, Number: NumberKind.Decimal);
-        bool native = type is "IntPtr" or "UIntPtr" || type.EndsWith('*');
-        int bits = native ? nativeWidth : 8 * PrimitiveRules.FixedBytes(type);
+        bool native = ScalarLayout.Native(type, type.EndsWith('*'));
+        int bits = ScalarLayout.IntegerBits(type, native, nativeWidth);
         if (bits == 0) throw new Unsupported("a value of type " + type);
-        return new(PrimitiveRules.IntegerStackWidth(bits, native), bits, PrimitiveRules.Signed(type));
+        return new(ScalarLayout.StackBits(bits, native), bits, PrimitiveRules.Signed(type));
     }
 
     // A ref's byte offset after arithmetic: addresses are native-width, so on
     // a 32-bit target it wraps at 2^32, as the pointer would.
-    Val Wrap(Val offset) => nativeWidth >= 64 ? offset : _s.Resize(_s.Resize(offset, nativeWidth, false), 64, false);
+    Val Wrap(Val offset) => nativeWidth >= 64 ? offset :
+        offset.K is ulong k ? Smt.Const(WordOperations.WrapOffset(k, nativeWidth), 64) :
+        _s.Resize(_s.Resize(offset, nativeWidth, false), 64, false);
 
     string Where(MethodRef m, int pc) => $"{Short(m.Key)} IL_{pc:x4}";
 
@@ -8322,7 +8317,7 @@ sealed partial class Proof
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
         Oblige(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
-        return f.NoOverflow ? res with { View = ViewOf(signed) } : res;
+        return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
     void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets)
@@ -8359,7 +8354,7 @@ sealed partial class Proof
         // (its field, its type, the override it calls): with one that is one
         // of several, the path splits first, one per object, and each runs it.
         int needs = code == ILOpCode.Callvirt ? CallvirtThis() : IlRules.ReceiverDepth(op);
-        Slot IntegerLoad() => new(IlRules.LoadStackBits(op, nativeWidth), IlRules.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
+        Slot IntegerLoad() => new(ScalarLayout.LoadWidth(op, nativeWidth), IlRules.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
         int CallvirtThis()
         {
             var peek = r;
@@ -8452,7 +8447,7 @@ sealed partial class Proof
             if (f.NoOverflow && ExecutionRules.CanWrap(op))
                 return UncheckedArithmetic(st, f, pc, op, a, b, ReceivingView(f, r));
             var value = _s.Binary(op, a, b);
-            if (f.NoOverflow && checkDiv) value = value with { View = ViewOf(signed) };
+            if (f.NoOverflow && checkDiv) value = value with { View = ScalarLayout.ViewOf(signed) };
             if (st.Trace != null && ExecutionRules.TraceArithmetic(op))
                 Record(st, new(pc, op, value, a, b));
             return value;
@@ -9275,8 +9270,8 @@ sealed partial class Proof
             case >= ILOpCode.Brfalse_s and <= ILOpCode.Blt_un_s:
             case >= ILOpCode.Brfalse and <= ILOpCode.Blt_un:
             {
-                Cond condition = ExecutionRules.TruthBranch(op)
-                    ? _s.NonZero(Pop()) : Cmp(InstructionSemantics.BranchOperator(op));
+                string test = BlockRules.BranchTest(op);
+                Cond condition = test.Length == 0 ? _s.NonZero(Pop()) : Cmp(test);
                 if (InstructionSemantics.NegatesTest(op)) condition = _s.Not(condition);
                 Branch(condition, Target(InstructionSemantics.ShortBranch(op)));
                 return;
@@ -9649,7 +9644,7 @@ sealed partial class Proof
                     }
                     else if (!l.IsValueType)
                         throw new Unsupported($"a field of something not an object ({l.Type})");
-                    if (code != ILOpCode.Ldfld || o.Width != 8 * l.Size)
+                    if (code != ILOpCode.Ldfld || o.Width != StorageLayout.Bits(l.Size))
                         throw new Unsupported($"a field of something not an object ({l.Type})");
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
@@ -9972,7 +9967,7 @@ sealed partial class Proof
             throw new Unsupported("a local of type " + v.Smt["unsupported: ".Length..]);
         if (v.Width == 0)
             throw new Unsupported("a string or object as a value");
-        if (v.Number != slot.Number || v.Number != NumberKind.Bits && v.Width != slot.StackWidth)
+        if (!ScalarLayout.CompatibleStore(v.Number == slot.Number, v.Number == NumberKind.Bits, v.Width, slot.StackWidth))
             throw new Unsupported("storing incompatible numeric types");
         Val r = _s.Resize(v, slot.StackWidth, slot.Signed);
         return slot.Bits < slot.StackWidth ? _s.Narrow(r, slot.Bits, slot.Signed, slot.StackWidth) : r;
@@ -10020,8 +10015,7 @@ sealed partial class Proof
             return false;
         string name = MethodName(key);
         var parameters = callee.Sig.ParameterTypes;
-        if (key is "System.Math::Abs(Int32)Int32" or "System.Math::Abs(Int64)Int64"
-            && callee.ReferencedAssembly is "System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard")
+        if (ScalarLayout.AbsoluteInteger(key, callee.ReferencedAssembly ?? ""))
         {
             RequireFrameworkMember(callee);
             var x = PopNumber(st);
@@ -10034,7 +10028,7 @@ sealed partial class Proof
         }
         if (type is "System.Math" or "System.MathF")
         {
-            if (parameters.Length == 0 || parameters[0] is not ("Single" or "Double" or "System.Decimal"))
+            if (parameters.Length == 0 || !ScalarLayout.SystemMath(type, parameters[0]))
                 return false;
             type = parameters[0] == "System.Decimal" ? parameters[0] : "System." + parameters[0];
         }
@@ -10472,7 +10466,7 @@ sealed partial class Proof
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
     {
-        if (x.Mem == y.Mem && x.Start.Smt == y.Start.Smt && x.Length.Smt == y.Length.Smt)
+        if (StorageLayout.SameSpan(x.Mem == y.Mem, x.Start.Smt == y.Start.Smt, x.Length.Smt == y.Length.Smt))
             return Cond.True;
         Cond sameLen = _s.Compare("=", x.Length, y.Length);
         if ((x.Length.K ?? y.Length.K) is ulong n && n <= 64)
@@ -10656,7 +10650,7 @@ sealed partial class Proof
             {
                 Val bits = args[0].Number == NumberKind.Decimal ? PackDecimal(args[0])
                     : _s.Resize(args[0], NumericModel.StoreWidth(args[0].Width, elem), false);
-                var bytes = Enumerable.Range(0, elem).Select(i => _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8).Smt).ToList();
+                var bytes = Enumerable.Range(0, elem).Select(i => _s.Name($"((_ extract {StorageLayout.ByteHigh(i)} {StorageLayout.Bits(i)}) {bits.Smt})", 8).Smt).ToList();
                 WriteSpan(st, span, f.Method, pc, rel => ByteOfElement(bytes, rel));
                 return true;
             }
@@ -10800,7 +10794,7 @@ sealed partial class Proof
         if (_obligations.Count == 0)
             return "proved";
         // An answer of "unknown" (out of time) fails like a counterexample.
-        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
+        int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
         string inputs = _machine != null ? _machine.ModelInputs : string.Join(" ", _inputs.Select(i => i.Name)
             .Concat(_loopValues.Select(i => i.Name))
@@ -10870,7 +10864,7 @@ sealed partial class Proof
                     foreach (int i in again)
                     {
                         if (!SolverProtocol.RetryIsolated(second[i].Answer, seconds, first)) continue;
-                        var isolated = Ask(quantified, [i], "(check-sat)", seconds - first, inputs, out failure);
+                        var isolated = Ask(quantified, [i], "(check-sat)", QueryRules.Remaining(seconds, first), inputs, out failure);
                         if (failure is not null) return failure;
                         second[i] = isolated[i];
                     }
@@ -11208,7 +11202,7 @@ sealed partial class Proof
                 var b = System.Text.RegularExpressions.Regex.Match(model, $@"\(\({name}_mem (?:\(_ bv{k} 64\)|#x{k:x16})\) #x([0-9a-f]+)\)"); // z3 writes the index either way
                 v = (v << 8) | (b.Success ? Convert.ToByte(b.Groups[1].Value, 16) : 0);
             }
-            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, 8 * layout.Size, false) { Type = layout.Type })}");
+            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, StorageLayout.Bits(layout.Size), false) { Type = layout.Type })}");
         }
         // An input of several types: the one it is, and its fields.
         foreach (var (name, id) in _choiceInputs)
@@ -11229,7 +11223,7 @@ sealed partial class Proof
                 parts.Add($"{InputName(name)} = {_regions[region].Name}");
                 continue;
             }
-            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
+            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
         }
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
@@ -11237,7 +11231,7 @@ sealed partial class Proof
         {
             described.Add(obj);
             Layout l = _regions[obj].RequireLayout();
-            parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, 8 * l.Size, false) { Type = l.Type })}");
+            parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
         }
         foreach (var (name, elem, spanMem, spanStart) in _spanInputs)
         {
@@ -11255,7 +11249,7 @@ sealed partial class Proof
                 continue;
             }
             var bytes = new List<string>();
-            long total = (long)n * elem;
+            long total = TextMemory.DisplayBytes(n, elem);
             for (int k = 0; k < Math.Min(total, 16); k++)
             {
                 var b = spanStart is null
@@ -11292,11 +11286,11 @@ sealed partial class Proof
             if (Value($"(str_len {name})") is not { } lenLit || Literal(lenLit) is not BigInteger n)
                 continue;
             var text = new StringBuilder();
-            for (int k = 0; k < Math.Min((int)n, 16); k++)
+            for (int k = 0; k < TextMemory.Prefix((int)n, 16); k++)
             {
                 BigInteger lo = Byte(2 * k) is { } l && Literal(l) is BigInteger x ? x : 0;
                 BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
-                text.Append((char)(int)(lo | (hi << 8)));
+                text.Append(TextMemory.Decode((byte)lo, (byte)hi));
             }
             parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} char{(n == 1 ? "" : "s")})");
         }

@@ -213,7 +213,7 @@ sealed partial class Proof
         var save = code[get.End];
         if (!save.StoresLocal) return false;
         bool AwaiterAddress(Instruction x) =>
-            x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && x.Local == save.Local;
+            ScheduleSteps.AwaiterAddress((int)x.Code, x.Local, save.Local);
         var addr = code[save.End];
         if (!AwaiterAddress(addr)) return false;
         var test = code[addr.End];
@@ -242,7 +242,7 @@ sealed partial class Proof
             if (AwaiterAddress(x))
             {
                 var machine = code[pc];
-                if (!spilled || machine.Argument != 0 && machine.Code is not (ILOpCode.Ldloca or ILOpCode.Ldloca_s))
+                if (!ScheduleSteps.SpillTarget(spilled, machine.Argument, (int)machine.Code))
                     return false;
                 var suspend = code[machine.End];
                 return suspend.Pc < branch.Target && suspend.Call != null &&
@@ -279,7 +279,7 @@ sealed partial class Proof
         if (BuilderCall(call, "AwaitUnsafeOnCompleted"))
         {
             if (ReadAwaiter(TakeAsync(st), st, machine) != MachineThis || ReadAwaiter(TakeAsync(st), st, machine) != YieldReady ||
-                TakeAsync(st) != MachineBuilder || machine.Pending || machine.Completed != null)
+                !ScheduleSteps.BuilderReady(TakeAsync(st) == MachineBuilder, machine.Pending, machine.Completed != null))
                 throw new Unsupported("[ConcurrentProve] unsupported task suspension");
             worker = worker with { Machine = machine with { Pending = true } };
             return true;
@@ -287,7 +287,7 @@ sealed partial class Proof
         if (BuilderCall(call, "SetResult"))
         {
             var result = call.Sig.ParameterTypes.Length == 0 ? NullLiteral : TakeAsync(st);
-            if (TakeAsync(st) != MachineBuilder || machine.Pending || machine.Completed != null)
+            if (!ScheduleSteps.BuilderReady(TakeAsync(st) == MachineBuilder, machine.Pending, machine.Completed != null))
                 throw new Unsupported("invalid async completion");
             worker = worker with { Machine = machine with { Completed = CompletedTask(result) } };
             return true;

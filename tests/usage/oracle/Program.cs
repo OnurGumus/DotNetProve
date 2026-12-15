@@ -25,6 +25,17 @@ static class Oracle
     [Prove] public static bool NegativeZero() => double.IsNegative(Real(-0.0));
     [Prove] public static bool AbsoluteZero() => double.IsNegative(Math.Abs(Real(-0.0)));
 
+    [Prove] public static bool LargeQuotient() => (uint)Int(-1) / (uint)Int(3) == 1431655765U;
+    [Prove] public static bool LargeRemainder() => (ulong)Long(-1) % (ulong)Long(7) == 0;
+    [Prove] public static bool WrappedProduct() => unchecked(Int(int.MaxValue) * Int(2)) == -2;
+    [Prove] public static bool WrappedDifference() => unchecked(Long(long.MinValue) - Long(1)) < 0;
+    [Prove] public static bool SignedByte() => unchecked((sbyte)Int(255)) == -1;
+    [Prove] public static bool UnsignedShort() => unchecked((ushort)Int(-1)) < 32768;
+    [Prove] public static bool HighByte() => "a\u20ac"[Int(1)] == 0x20ac;
+    [Prove] public static bool LowByteOnly() => "a\u20ac"[Int(1)] == 0xac;
+    [Prove] public static bool MinimumZero() => double.IsNegative(Math.Min(Real(0.0), Real(-0.0)));
+    [Prove] public static bool MaximumZero() => double.IsNegative(Math.Max(Real(-0.0), Real(0.0)));
+
     static unsafe int RoundTrip(int value)
     {
         int* start = &value;

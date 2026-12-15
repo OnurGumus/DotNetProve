@@ -12,8 +12,8 @@ static class EvidenceRules
 
     public static bool SimpleWord(bool typed, bool integer, int bits)
     {
-        Contract.Ensures(Contract.Result<bool>() == (!(typed || !integer || bits > 64)));
-        return !typed && integer && bits <= 64;
+        Contract.Ensures(Contract.Result<bool>() == (!(typed || !integer || bits <= 0 || bits > 64)));
+        return !typed && integer && bits is >= 1 and <= 64;
     }
 
     public static bool PreferSmall(bool specified, bool enabled, bool comparison, bool concurrent)

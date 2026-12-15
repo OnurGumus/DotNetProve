@@ -29,7 +29,7 @@ sealed partial class Proof
     // false test. Recognize the whole shape before cutting any back edge.
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
-        public int Cut => RangeGuard >= 0 ? Header : Test;
+        public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
         public readonly Dictionary<int, Loop> Children = new();
         public readonly Dictionary<int, int> Invariants = new();
         public readonly Dictionary<int, int> Frames = new();
@@ -113,14 +113,12 @@ sealed partial class Proof
                 // F# inclusive ranges skip an empty range up front. After
                 // each increment the compiler compares with bound +/- 1,
                 // including wraparound. Run that actual IL in the body.
-                if (!m.IsFSharp || before < 2 || jump.Target != back.End
-                    || jump.Code is not (ILOpCode.Blt or ILOpCode.Blt_s or ILOpCode.Bgt or ILOpCode.Bgt_s)
-                    || back.Code is not (ILOpCode.Bne_un or ILOpCode.Bne_un_s)
+                if (!m.IsFSharp || before < 2 || !BlockRules.RangeEntry((int)jump.Code, (int)back.Code, jump.Target, back.End)
                     || !ins[before - 2].LoadsLocal || !ins[before - 1].LoadsLocal)
                     throw new Unsupported("unrecognized entry test for an annotated loop");
                 rangeGuard = ins[before - 2].Pc;
             }
-            else if (test <= mark.Pc || test > back.Pc)
+            else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc))
                 throw new Unsupported("Prove.Invariant needs a separate loop condition");
             var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < test)
                 ?? throw new Unsupported("a loop invariant without Prove.Decreases");
@@ -147,7 +145,7 @@ sealed partial class Proof
             int part = loop.Header;
             foreach (var x in ins)
             {
-                bool inside = x.Pc >= loop.Header && x.Pc < loop.Exit;
+                bool inside = BlockRules.Inside(x.Pc, loop.Header, loop.Exit);
                 if (!inside)
                 {
                     if (ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))
@@ -177,7 +175,7 @@ sealed partial class Proof
                 // cannot bypass part of the enclosing condition.
                 if (ControlFlow.BypassesTest(x.Pc, x.Target, loop.Test, loop.Exit))
                     throw new Unsupported("an additional back edge or jump into the loop test");
-                var child = loop.Children.Values.FirstOrDefault(c => c.Header <= x.Pc && x.Pc < c.Exit);
+                var child = loop.Children.Values.FirstOrDefault(c => BlockRules.Inside(x.Pc, c.Header, c.Exit));
                 if (child is not null)
                 {
                     if (x.Pc == child.Header) loop.Modified.UnionWith(child.Modified);
@@ -238,7 +236,7 @@ sealed partial class Proof
     {
         var caches = new List<(Loop Loop, int Index)>();
         var temporaryUses = new HashSet<int>();
-        for (int i = 0; i + 12 < code.Count; i++)
+        for (int i = 0; BlockRules.Window(i, code.Count, 13); i++)
         {
             var load = code[i];
             if (!load.LoadsLocal
@@ -253,7 +251,7 @@ sealed partial class Proof
                 || code[i + 11].Operand != code[i + 1].Operand
                 || !code[i + 12].LoadsLocal || code[i + 12].Local != code[i + 10].Local)
                 continue;
-            var loop = loops.FirstOrDefault(l => load.Pc >= l.Header && code[i + 12].End <= l.Measure.Pc);
+            var loop = loops.FirstOrDefault(l => BlockRules.CacheWindow(load.Pc, code[i + 12].End, l.Header, l.Measure.Pc));
             if (loop is null) continue;
             var field = FieldName(m, code[i + 1].Operand);
             if (!ClosureModelled(FieldOwner(field)) || !field.Contains("::<>9__")
@@ -277,16 +275,15 @@ sealed partial class Proof
     // The interpreter still executes both instructions and tracks the local.
     static bool TestTemporary(Frame f, List<Instruction> code, Loop loop, Instruction store)
     {
-        if (!store.StoresLocal || (uint)store.Local >= (uint)f.LocalSlots.Length
+        if (!store.StoresLocal || !BlockRules.LocalSlot(store.Local, f.LocalSlots.Length)
             || f.LocalSlots[store.Local].Type != "Boolean")
             return false;
         int i = code.IndexOf(store);
-        if (i + 2 >= code.Count) return false;
+        if (!BlockRules.Window(i, code.Count, 3)) return false;
         var load = code[i + 1];
         var branch = code[i + 2];
         return load.LoadsLocal && load.Local == store.Local
-            && branch.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s
-            && branch.Target == loop.Header && branch.End == loop.Exit
+            && BlockRules.TestEdge((int)branch.Code, branch.Target, branch.End, loop.Header, loop.Exit)
             && !code.Any(x => ControlFlow.ObservesTestLocal(x.Pc, x.Target, x.Local == store.Local, store.Pc, load.Pc, branch.Pc));
     }
 

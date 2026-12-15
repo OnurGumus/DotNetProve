@@ -13,7 +13,7 @@ sealed partial class Proof
     Val NewStrings(State st, Val? length, string memory)
     {
         int region = _regions.Count;
-        if (length is not null) StartArray(st, region, length, nativeWidth / 8);
+        if (length is not null) StartArray(st, region, length, StorageLayout.ReferenceBytes(nativeWidth));
         Val size = length is null ? Smt.Const(4 + 4 * MaxArrayLength, 64) : StringOffset(length);
         _regions.Add(new(length is null ? "new List<string>" : "new string[]", size, Logical: true));
         st.Mem = st.Mem.SetItem(region, memory);
@@ -26,7 +26,7 @@ sealed partial class Proof
     Val UnknownStringArray(string name, Cond? nil)
     {
         Val length = _s.Fresh(name + "_len", 32);
-        BoundArrayLength(length, nativeWidth / 8);
+        BoundArrayLength(length, StorageLayout.ReferenceBytes(nativeWidth));
         return new Val("strings", 0, null, Null: nil) { Strings = new(-1, length) };
     }
 

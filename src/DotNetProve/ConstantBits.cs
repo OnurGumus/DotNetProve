@@ -46,6 +46,7 @@ static class ConstantBits
     public static long SignExtend(ulong k, int w)
     {
         Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(Contract.Result<long>() == (long)(k << (64 - w)) >> (64 - w));
         Contract.Ensures(((ulong)Contract.Result<long>() & Mask(w)) == (k & Mask(w)));
         Contract.Ensures(((ulong)Contract.Result<long>() & ~Mask(w)) ==
             ((k & (1UL << (w - 1))) == 0 ? 0UL : ~Mask(w)));

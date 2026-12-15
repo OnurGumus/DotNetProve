@@ -162,7 +162,7 @@ sealed partial class Proof
     // exists. Only an unsat answer closes a node, including self-loops.
     string CheckMachine(Machine machine, Options options, TransitionGraph? graph = null)
     {
-        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
+        int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         if (machine.State.Record != null)
         {
             // Check the empty-history constructor before conditioning any

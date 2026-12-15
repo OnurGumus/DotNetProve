@@ -11,7 +11,7 @@ static class StorageLimits
     public static int StorageBytes(int valueBytes, bool reference, int nativeWidth)
     {
         Contract.Requires(nativeWidth == 16 || nativeWidth == 32 || nativeWidth == 64);
-        Contract.Ensures(reference ? Contract.Result<int>() * 8 == nativeWidth : Contract.Result<int>() == valueBytes);
+        Contract.Ensures(reference ? Contract.Result<int>() * 8L == nativeWidth : Contract.Result<int>() == valueBytes);
         return reference ? nativeWidth / 8 : valueBytes;
     }
 

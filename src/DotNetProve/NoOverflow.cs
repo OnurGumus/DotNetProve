@@ -2,8 +2,6 @@ using System.Reflection.Metadata;
 
 sealed partial class Proof
 {
-    static IntegerView ViewOf(bool signed) => signed ? IntegerView.Signed : IntegerView.Unsigned;
-
     // Small integer loads are promoted to int32 on the evaluation stack.
     static Val TypedInteger(Val value, Slot slot) =>
         slot is { Kind: 's', Number: NumberKind.Bits } && value.Width > 0
@@ -45,7 +43,7 @@ sealed partial class Proof
             if (trace != null)
             {
                 st.Trace = trace;
-                Record(st, new(pc, op, result with { View = ViewOf(signed) }, a, b));
+                Record(st, new(pc, op, result with { View = ScalarLayout.ViewOf(signed) }, a, b));
             }
             CheckBody(st, fits, $"overflows (unchecked {operation}, {IntegerName(width, signed)})", f, pc);
         }

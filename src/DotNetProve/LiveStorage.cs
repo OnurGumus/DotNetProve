@@ -12,7 +12,7 @@ sealed partial class Proof
     // survived that allocation. A stale local alone tells us nothing.
     void StartArray(State st, int region, Val length, int stride)
     {
-        if (nativeWidth == 64 || length.K == 0) return;
+        if (!StorageLayout.TrackAllocation(nativeWidth, length.K == 0)) return;
         Val bytes = ScaledBytes(length, stride);
         if (ArrayHeader != 0)
         {
@@ -26,7 +26,7 @@ sealed partial class Proof
 
     void UseSpan(State st, SpanV span, MethodRef method, int pc, Cond? when = null)
     {
-        if (st.FreshArrays.Count < 2 || !st.FreshArrays.ContainsKey(span.Mem)) return;
+        if (!StorageLayout.TrackUse(st.FreshArrays.Count, when?.K == false, st.FreshArrays.ContainsKey(span.Mem))) return;
         UseArray(st, span.Mem, method, pc, _s.And(when ?? Cond.True, _s.NonZero(span.Length)));
     }
 
@@ -39,7 +39,7 @@ sealed partial class Proof
         {
             // Pure loop bodies run on forks. Their reads belong to the
             // continuation once the loop's reachability guard is known.
-            if (st.FreshArrays.Any(p => p.Key > region && p.Value.Older.GetValueOrDefault(region)?.K != true))
+            if (st.FreshArrays.Any(p => StorageLayout.LaterAllocation(p.Key, region, p.Value.Older.GetValueOrDefault(region)?.K == true)))
                 reads.Add(new(region, method, pc, _s.And(st.Path, when)));
             return;
         }
@@ -119,7 +119,7 @@ sealed partial class Proof
     // for callers whose list actually had spare capacity.
     void CheckInputGrowth(State st, Val count, int stride, MethodRef method, int pc)
     {
-        if (nativeWidth != 32 || UsesZeroCore()) return;
+        if (!StorageLayout.GrowthCheck(nativeWidth, nativeWidth == 32 && UsesZeroCore())) return;
         ulong limit = StorageLimits.GrowthCount(stride, MaxArrayLength);
         if (limit >= MaxArrayLength) return;
         Oblige(st, _s.Compare("bvule", count, Smt.Const(limit, 32)),

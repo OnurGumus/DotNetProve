@@ -36,7 +36,7 @@ sealed partial class Proof
 
     bool Independent(Activation a, Activation b) =>
         Location(a) is { } x && Location(b) is { } y &&
-        ScheduleReduction.Independent(x.Region == y.Region, x.Write || y.Write,
+        ScheduleSteps.Commute(x.Region, y.Region, x.Write, y.Write,
             x.Offset, x.Bytes, y.Offset, y.Bytes);
 
     // Exact state merging at event boundaries. A history is evidence of

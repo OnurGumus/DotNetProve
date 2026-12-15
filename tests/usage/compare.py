@@ -11,7 +11,7 @@ assembly = work / "oracle" / "Oracle.dll"
 subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", assembly.parent, "-v:q"], check=True)
 actual = subprocess.check_output(["dotnet", assembly], text=True)
 claims = dict(line.split() for line in actual.splitlines())
-if len(claims) != 20 or set(claims.values()) != {"True", "False"}:
+if len(claims) != 30 or sorted(claims.values()) != ["False"] * 15 + ["True"] * 15:
     sys.exit(f"Missing .NET oracle results: {actual}")
 
 # False claims intentionally fail. Unsupported uses are negative tests of
@@ -65,7 +65,28 @@ if "DOTNETPROVE_USAGE_DIR" in os.environ:
             sys.exit("Missing invoice cache")
     hits = {line.split()[1] for path in Path(os.environ["DOTNETPROVE_USAGE_DIR"]).glob("*.hits")
             for line in path.read_text().splitlines()}
-    missing = {"AfterTrial", "CacheSize"} - hits
+    missing = {"AfterTrial", "CacheSize", "UnsignedDivision"} - hits
     if missing:
         sys.exit(f"Missing caller checks: {sorted(missing)}")
     print("ok   decimal witness retry with a cold and warm cache at both widths")
+
+# An empty or conflicting proposal must not stop discovery from checking the
+# remaining widths. A completely safe body needs no speculative division guard.
+for widths in ("32,64", "64,32"):
+    report = json.loads(subprocess.check_output([
+        "dotnet", work / "tool" / "DotNetProve.dll", assembly, "--only", "DivideByInput",
+        "--suggest", "--suggest-budget", "5000", "--widths", widths, "--report", "json"
+    ], text=True))
+    rows = report["discovery"]["methods"]
+    by_type = {row["method"].split("::")[0]: row for row in rows}
+    if report["error"] or len(rows) != 3 or by_type.keys() != {"Guarded", "FailsOn32", "FailsOn64"}:
+        sys.exit(f"Incomplete width-dependent discovery at {widths}: {report}")
+    if by_type["Guarded"]["advice"] or any("Requires" in s for s in by_type["Guarded"]["suggestions"]):
+        sys.exit(f"Spurious guard at {widths}: {by_type['Guarded']}")
+    for width in (32, 64):
+        row = by_type[f"FailsOn{width}"]
+        failures = [note["text"] for note in row["advice"] if note["level"] == "Refuted"]
+        if (row["suggestions"] or len(failures) != 1 or "divisor = 0" not in failures[0]
+                or f"(nint {width}): divides by zero" not in failures[0]):
+            sys.exit(f"Lost width-specific counterexample at {widths}: {row}")
+print("ok   width-dependent discovery in both orders")

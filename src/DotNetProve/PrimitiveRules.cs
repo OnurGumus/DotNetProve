@@ -64,7 +64,7 @@ static class PrimitiveRules
     {
         Contract.Requires(fixedBytes == 0 || fixedBytes == 1 || fixedBytes == 2 || fixedBytes == 4 || fixedBytes == 8);
         Contract.Requires(nativeWidth == 16 || nativeWidth == 32 || nativeWidth == 64);
-        Contract.Ensures(8 * Contract.Result<int>() ==
+        Contract.Ensures(8L * Contract.Result<int>() ==
             (fixedBytes > 0 ? fixedBytes * 8 : systemDecimal ? 128 : native ? nativeWidth : 0));
         if (fixedBytes != 0) return fixedBytes;
         if (systemDecimal) return 16;
@@ -77,5 +77,14 @@ static class PrimitiveRules
         Contract.Requires(bits == 8 || bits == 16 || bits == 32 || bits == 64);
         Contract.Ensures(Contract.Result<int>() == (native ? bits : bits == 64 ? 64 : 32));
         return !native && bits < 32 ? 32 : bits;
+    }
+
+    public static bool FrameworkAssembly(string name, bool threading)
+    {
+        Contract.Requires(name != null);
+        Contract.Ensures(Contract.Result<bool>() == (name == "mscorlib" || name == "netstandard" || name == "System.Private.CoreLib"
+            || name == "System.Runtime" || name == "System.Threading" && threading));
+        return name is "System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard"
+            || threading && name == "System.Threading";
     }
 }

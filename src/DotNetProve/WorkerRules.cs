@@ -107,15 +107,6 @@ static class WorkerRules
         return !instance && methods == 0 && types == 0;
     }
 
-    public static bool SynchronizationAssembly(string name, bool threading)
-    {
-        Contract.Requires(name != null);
-        Contract.Ensures(Contract.Result<bool>() == (name == "mscorlib" || name == "netstandard" || name == "System.Private.CoreLib"
-            || name == "System.Runtime" || name == "System.Threading" && threading));
-        return name is "System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard"
-            || threading && name == "System.Threading";
-    }
-
     public static string AtomicOperation(string name)
     {
         Contract.Requires(name != null);

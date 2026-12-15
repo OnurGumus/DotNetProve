@@ -19,7 +19,7 @@ sealed partial class Proof
             {
                 var m = Regex.Match(model, @"\(" + Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
                 if (!m.Success || Literal(m.Groups[1].Value) is not BigInteger value) return null;
-                size += slot.Signed ? BigInteger.Abs(ConstantBits.SignExtend((ulong)value, bits)) : value;
+                size += slot.Signed ? QueryRules.Magnitude((ulong)value, bits) : value;
             }
             return size;
         }
@@ -40,7 +40,7 @@ sealed partial class Proof
                 {
                     string upper = $"(bvule {name} (_ bv{bound} {bits}))";
                     string range = !slot.Signed || bound == 0 ? upper
-                        : $"(or {upper} (bvuge {name} {Smt.Const(unchecked((ulong)-bound), bits).Smt}))";
+                        : $"(or {upper} (bvuge {name} {Smt.Const(QueryRules.NegativeBound(bound, bits), bits).Smt}))";
                     script.Append($"(assert {range})\n");
                 }
                 script.Append($"(echo \"#{trials.Count}\")\n(check-sat)\n(get-value ({ModelTerms(inputs, index)}))\n(pop)\n");
@@ -57,7 +57,7 @@ sealed partial class Proof
             foreach (var (trial, candidate) in candidates)
             {
                 int index = trials[trial];
-                if (candidate.Answer == "sat" && Size(candidate.Model) < Size(answers[index].Model))
+                if (QueryRules.CanRefine(candidate.Answer, Size(candidate.Model) < Size(answers[index].Model)))
                     answers[index] = candidate;
             }
         }
