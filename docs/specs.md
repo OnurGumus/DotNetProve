@@ -381,9 +381,23 @@ dotnet build tests/histories-fsharp -c Release
 dotnet prove tests/histories-fsharp/bin/Release/net10.0/Specs.dll --suggest --only apply --suggest-initial Pending --suggest-specs
 ```
 
-The output includes this check for a payment command before shipment.
+The generated spec checks that payment precedes shipment. Here it appears
+alongside the original transition so you can compile the example on its own.
 
 ```fsharp
+module Orders
+
+type Status = Pending = 0 | Paid = 1 | Shipped = 2 | Cancelled = 3 | Refunded = 4
+type Command = Pay = 0 | Ship = 1 | Cancel = 2 | Refund = 3 | Retry = 4
+
+let apply state command =
+    match state, command with
+    | Status.Pending, Command.Pay -> Status.Paid
+    | Status.Pending, Command.Cancel -> Status.Cancelled
+    | Status.Paid, Command.Ship -> Status.Shipped
+    | Status.Paid, Command.Refund -> Status.Refunded
+    | _ -> state
+
 [<StateMachine(nameof apply, nameof Status.Pending, nameof Command.Pay)>]
 let applyShippedRequiresPay (value: Status) (seen: bool) =
     value <> Status.Shipped || seen
@@ -549,6 +563,8 @@ If the solver cannot establish whether any input is allowed, the proof is
   ([`tests/fsharp/Records.fs`](../tests/fsharp/Records.fs)):
 
   ```fsharp
+  open System.Diagnostics.Contracts
+
   type Range =
       private { lo: int; hi: int }
       [<ContractInvariantMethod>]
@@ -829,6 +845,8 @@ static int Total(int price, int quantity)
 ```
 
 ```fsharp
+open System.Diagnostics.Contracts
+
 [<NoOverflow>]
 let total (price: int) (quantity: int) =
     Contract.Requires(price >= 0 && price <= 1_000_000)

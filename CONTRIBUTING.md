@@ -12,6 +12,34 @@ tests/run.sh --update   # after an intended change to the reports
 
 Counterexamples depend on the Z3 version. CI pins `z3-solver==5.5.0.0`.
 
+## Documentation
+
+Use the .NET 10 SDK or newer, Python 3.9+, Node.js 22 with npm and Z3.
+Run these commands from the repository root.
+
+```sh
+dotnet tool restore
+python3 scripts/check-doc-snippets.py
+python3 scripts/build-docs.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory output
+```
+
+Open [the local site](http://127.0.0.1:8000/). The first script builds the
+checkout's prover and checks the [tutorial](docs/tutorial/index.md) in both
+languages. The second builds the guides and the F# annotation reference with
+FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
+
+Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
+`docs/tutorial`, `docs/concepts`, `docs/how-to` or `docs/reference`. Start each
+guide with a level-one heading and add its path to `SECTIONS` in
+[`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
+Markdown links so the guides also work on GitHub. Keep the existing top-level
+guides in place. The build stages them alongside the new pages and the VS Code
+README in `.livedocs/content/`, then regenerates `output/`.
+
+The Docs workflow checks pull requests and publishes successful pushes to
+`main` when GitHub Pages uses **GitHub Actions** as its source.
+
 ## Checking the prover's own contracts
 
 Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal

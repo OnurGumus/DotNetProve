@@ -6,3 +6,10 @@ out/
 .idea/
 *.orig
 z3/
+
+# Generated documentation
+/output/
+/.livedocs/content/
+/.livedocs/cache/
+/.livedocs/releases/
+/.livedocs/history/

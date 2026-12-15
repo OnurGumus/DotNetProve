@@ -1,0 +1,25 @@
+{
+  "siteName": "DotNetProve",
+  "repoUrl": "https://github.com/OnurGumus/DotNetProve",
+  "logoPath": "images/icon.png",
+  "stylesheet": "content/site.css",
+  "themes": ["light", "dark"],
+  "navigation": [
+    { "label": "Get started", "href": "get-started/index.html" },
+    { "label": "Tutorial", "href": "tutorial/index.html" },
+    { "label": "Concepts", "href": "concepts/index.html" },
+    { "label": "Task guides", "href": "how-to/index.html" },
+    { "label": "Reference", "href": "reference/index.html" },
+    { "label": "GitHub", "href": "https://github.com/OnurGumus/DotNetProve" }
+  ],
+  "projects": [".livedocs/Annotations.fsproj"],
+  "docsSets": [
+    {
+      "id": "dotnetprove",
+      "title": "DotNetProve",
+      "source": ".livedocs/content",
+      "default": true,
+      "projects": [".livedocs/Annotations.fsproj"]
+    }
+  ]
+}

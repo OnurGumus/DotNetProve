@@ -790,7 +790,7 @@ static bool CancelledStaysCancelled(Command[] commands)
 }
 ```
 
-```fsharp
+```fsharp no-check reason="Uses the transition and enums in tests/fsharp/OrderStates.fs"
 [<Prove>]
 let cancelledStaysCancelled (commands: Command[]) =
     Array.fold apply Status.Cancelled commands = Status.Cancelled
@@ -805,7 +805,7 @@ To check the payment rule **without restricting the input**, carry a flag
 alongside the status. Start with `PaymentSeen` false and set it on every
 `Pay` command. Here is the F# version.
 
-```fsharp
+```fsharp no-check reason="Uses the transition and enums in tests/fsharp/OrderStates.fs"
 type History = { State: Status; PaymentSeen: bool }
 
 [<Prove>]

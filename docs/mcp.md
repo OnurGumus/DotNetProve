@@ -64,7 +64,7 @@ assumes a public `Counter.Next(int n)` that returns `n + 1` in an unchecked C# p
 The result is `refuted` with `n = 2147483647`. After a change, send the same spec
 again. Each call rebuilds from disk. In F#, use a complete module.
 
-```fsharp
+```fsharp no-check reason="Temporary spec compiled against the target MCP project"
 module Checks
 
 [<Prove>]
@@ -128,7 +128,7 @@ For a public API without a spec, call `prove_temporary`. For example, set
 `project` to `tests/concurrency-fsharp/Specs.fsproj` and pass this complete
 F# file as `spec`. The server supplies the annotations.
 
-```fsharp
+```fsharp no-check reason="Temporary spec compiled against the target MCP project"
 module Checks
 open System
 open System.Threading.Tasks

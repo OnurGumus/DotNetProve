@@ -1,0 +1,93 @@
+@font-face {
+  font-family: Inter;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('../fonts/inter-latin-wght-normal.woff2') format('woff2');
+}
+:root {
+  color-scheme: light dark;
+  --paper: #f6f7fb;
+  --surface: #fff;
+  --ink: #181332;
+  --text: #485169;
+  --line: #dfe2ec;
+  --link: #5234ac;
+  --green: #42f59b;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #100e20;
+    --surface: #1b1830;
+    --ink: #f8f7ff;
+    --text: #c0bdd5;
+    --line: #39344f;
+    --link: #c4b5ff;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--text); background: var(--paper); font: 1.0625rem/1.6 Inter, system-ui, sans-serif; }
+.wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+a { color: var(--link); text-underline-offset: .22em; font-weight: 600; }
+a:hover { text-decoration-thickness: 2px; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+header, .band, footer { background: var(--surface); border-block: 1px solid var(--line); }
+nav, .brand, .actions, .bar { display: flex; align-items: center; }
+nav { gap: 24px; min-height: 72px; font-size: .93rem; }
+nav a { color: inherit; text-decoration: none; }
+nav a:hover, h3 a:hover { text-decoration: underline; }
+.brand { margin-right: auto; gap: 10px; color: var(--ink); font-weight: 760; font-size: 1.18rem; }
+.brand img { border-radius: 8px; }
+.hero { display: grid; grid-template-columns: 1fr 1.04fr; align-items: center; gap: 56px; padding-block: 84px; }
+h1, h2, h3 { color: var(--ink); text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.5rem, 4.6vw, 3.8rem); font-weight: 820; letter-spacing: -.047em; line-height: 1.06; }
+.hero p { margin: 1.35rem 0 1.9rem; font-size: 1.19rem; }
+.actions { gap: 12px; flex-wrap: wrap; }
+.actions a { padding: .72rem 1.25rem; text-decoration: none; color: var(--ink); border: 1px solid var(--ink); border-radius: 8px; font-size: 1rem; }
+.actions .primary { background: var(--ink); color: var(--surface); }
+.actions a:hover { box-shadow: 0 3px 0 var(--link); }
+figure { margin: 0; min-width: 0; }
+.editor { border-radius: 14px; background: #181332; color: #f5f4ff; box-shadow: 0 18px 42px #16103221; overflow: hidden; }
+.bar { padding: 12px 18px; background: #272142; gap: 4px; }
+.bar span { font: .85rem var(--mono); margin-right: auto; }
+.bar button { padding: 6px 11px; font: 600 .82rem Inter, system-ui, sans-serif; cursor: pointer; color: #d0cce6; background: transparent; border: 0; border-radius: 5px; }
+.bar button:hover { color: white; }
+.bar button[aria-pressed=true] { color: #181332; background: var(--green); }
+pre { padding: 22px; margin: 0; overflow-x: auto; }
+code { font: .88rem/1.8 var(--mono); }
+code b { color: #c2acff; font-weight: normal; }
+code i { color: #71e8db; font-style: normal; }
+.editor p { margin: 0; padding: 14px 22px; border-top: 1px solid #3a335b; font: .88rem/1.5 var(--mono); }
+.failure { color: #ffb1ac; }
+.success { color: var(--green); }
+figcaption { margin-top: 1.2rem; font-size: .9rem; text-align: center; }
+.band, .tools { padding-block: 56px; }
+h2 { font-size: clamp(1.65rem, 3vw, 2.1rem); line-height: 1.2; letter-spacing: -.035em; }
+.examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 42px; margin-block: 32px; }
+h3 { line-height: 1.35; font-size: 1.25rem; }
+h3 a { text-decoration: none; font-weight: 690; }
+article p { margin: .7rem 0 0; }
+dl { display: grid; grid-template-columns: 1fr 3fr; gap: 16px 30px; margin: 28px 0 0; }
+dd { margin: 0; }
+footer { padding: 24px 0; font-size: .9rem; }
+@media (max-width: 940px) {
+  .hero { grid-template-columns: 1fr; gap: 38px; padding-block: 48px; }
+  .wrap { max-width: 640px; }
+  nav { flex-wrap: wrap; gap: 10px 18px; padding-block: 16px; }
+  .brand { width: 100%; }
+  .examples, dl { grid-template-columns: 1fr; gap: 22px; }
+  dt { margin-bottom: -18px; }
+  .band, .tools { padding-block: 38px; }
+}
+@media (max-width: 530px) {
+  nav { font-size: .85rem; gap: 10px 14px; }
+  .actions a { padding-inline: .85rem; font-size: .9rem; }
+  .editor p, pre, .bar { padding-inline: 12px; }
+  code, .editor p { font-size: .78rem; }
+}
+@media (max-width: 430px) {
+  .hero { padding-block: 34px; gap: 28px; }
+  .hero p { margin-block: 1rem 1.35rem; }
+  .editor p { margin: 0; }
+  .result { display: block; padding-left: 3em; }
+}

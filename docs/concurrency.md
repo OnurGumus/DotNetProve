@@ -117,7 +117,7 @@ In F#, use `Action` for workers returning unit or `Func` for workers
 returning values. The [F# examples](../tests/concurrency-fsharp/Races.fs)
 include four atomic increments on the same counter.
 
-```fsharp
+```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
 let fourAtomic () =
     let c = Counter()
@@ -193,7 +193,7 @@ version also checks that the callers receive distinct values. The
 [F# tests](../tests/concurrency-fsharp/Races.fs) exercise the same race
 and fix using `task { ... }` and `System.Func`.
 
-```fsharp
+```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
 let asyncAtomic () =
     let c = AsyncCounter()
@@ -267,7 +267,7 @@ domain and postcondition, the checker reports
 The [F# tests](../tests/concurrency-fsharp/Races.fs) check both variants too.
 Here is the locked version.
 
-```fsharp
+```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
 let cannotOverdrawLocked (balance: int) (amountA: int) (amountB: int) =
     Prove.Assume(balance >= 0)
@@ -419,7 +419,7 @@ let cannotOversell () =
 A passing control gives each caller its own inventory. That changes which
 objects are shared and leaves the original shared-inventory bug unresolved.
 
-```fsharp
+```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
 let separateObjects () =
     let a = Inventory()
