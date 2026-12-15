@@ -89,7 +89,7 @@ sealed partial class Proof
             }
             else if (x.Code == ILOpCode.Initobj && m.IsFSharp && m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == type)
                 initialized = true;
-            else if (!(x.Argument >= 0 || x.Local >= 0 || x.Code is ILOpCode.Ldflda or ILOpCode.Nop or ILOpCode.Ldc_i4_m1 or ILOpCode.Ret))
+            else if (!InstructionEffects.AsyncSetup((int)x.Code, x.Argument, x.Local))
                 throw Invalid();
         }
         if (!created || !returned || !initialized) throw Invalid();
@@ -121,7 +121,7 @@ sealed partial class Proof
 
     static bool PrivateAsyncField(Activation worker)
     {
-        if (worker.Code.Async is not { } body || worker.Next.Code is not (ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Ldflda))
+        if (worker.Code.Async is not { } body || !InstructionEffects.InstanceField((int)worker.Next.Code))
             return false;
         string owner = FieldOwner(FieldName(worker.Code.Frame.Method.M, worker.Next.Operand));
         return owner == body.Type || owner.StartsWith(TaskData, StringComparison.Ordinal);
@@ -250,10 +250,9 @@ sealed partial class Proof
             }
             if (x.LoadsLocal && x.Local == save.Local)
                 spilled = code[pc].Code == ILOpCode.Stfld;
-            else if (x.StoresLocal && x.Local != save.Local || x.Argument == 0 ||
-                     x.Code is ILOpCode.Dup or ILOpCode.Nop or >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4)
+            else if (InstructionEffects.AwaitSpill((int)x.Code, x.StoresLocal, x.Local, save.Local, x.Argument))
                 continue;
-            else if (x.Code is not (ILOpCode.Stfld or ILOpCode.Ldflda) ||
+            else if (!InstructionEffects.FieldMutation((int)x.Code) ||
                      FieldOwner(FieldName(m, x.Operand)) != worker.Code.Async!.Type)
                 return false;
         }

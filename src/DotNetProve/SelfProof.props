@@ -13,5 +13,14 @@
     <Compile Include="$(MSBuildThisFileDirectory)ProofRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StorageLimits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IlRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)InstructionSemantics.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)SymbolicRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)InstructionEffects.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ControlFlow.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)InitializerRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)TableRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)CandidateRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)PrimitiveRules.cs" />
   </ItemGroup>
 </Project>

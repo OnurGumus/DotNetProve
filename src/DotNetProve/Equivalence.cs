@@ -12,13 +12,11 @@ sealed partial class Proof
 
     static void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, string attribute)
     {
-        static bool Scalar(string type) => type is "Boolean" or "Byte" or "SByte" or "Char"
-            or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr";
         var m = self.M;
         var method = m.R.GetMethodDefinition(self.H);
         var owner = m.R.GetTypeDefinition(method.GetDeclaringType());
-        if (signature.Header.IsInstance || signature.GenericParameterCount != 0 || owner.GetGenericParameters().Count != 0
-            || !Scalar(signature.ReturnType) || !signature.ParameterTypes.All(Scalar))
+        if (!CandidateRules.Comparison(signature.Header.IsInstance, signature.GenericParameterCount, owner.GetGenericParameters().Count)
+            || !PrimitiveRules.Integral(signature.ReturnType) || !signature.ParameterTypes.All(PrimitiveRules.Integral))
             throw new Unsupported($"[{attribute}] needs a static, non-generic method with integer or Boolean parameters and result");
     }
 

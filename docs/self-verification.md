@@ -3,7 +3,7 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 100 production methods and
+[expected report](../tests/self.expected) covers 200 production methods and
 five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
 counts each full signature once and requires a proved verdict at 32 and 64
 bits. A skipped, bounded, missing or duplicate result fails the check. The [runtime checks](../tests/self/Program.cs)
@@ -12,6 +12,50 @@ compile the same production helpers without the annotations.
 These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
+
+## How far do contracts reach?
+
+A proof must establish the preconditions of the calls it reaches. It can
+then use the callee's postconditions. For example,
+[`Capacity`](../src/DotNetProve/TableRules.cs) must establish a nonnegative
+width for both `EntryBits` and `ConstantBits.Mask`. The report names both
+dependencies. Proving `Capacity` does not automatically start a proof of
+`ConstrainTableCounts` in [Collections.cs](../src/DotNetProve/Collections.cs).
+The latter belongs to the full engine and is outside the self-proof build.
+
+We tested this boundary with a temporary unannotated wrapper that returned
+`InitializerRules.Split(0, n)`. An outer method promising a nonnegative
+result was refuted at `n = 0` at both widths. The prover located the failing
+call inside the wrapper. Returning zero for `n < 2` proved the outer method
+for every input. Adding `Requires(n >= 2)` instead also proved it, but
+transferred the obligation to its callers. The wrapper had no separate verdict.
+
+## Interpreter and metadata checks
+
+- [InstructionSemantics](../src/DotNetProve/InstructionSemantics.cs) and
+  [InstructionEffects](../src/DotNetProve/InstructionEffects.cs) compare
+  opcode names against CLI encodings, including short and long branches.
+- [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
+  in contracts and loops. The backwards scan for an `OldValue` operand
+  accumulates stack depth in 64 bits.
+- [SymbolicRules](../src/DotNetProve/SymbolicRules.cs) checks Boolean folding,
+  narrowing, reference comparisons and pointer arithmetic.
+  [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
+  operations, quiet NaNs, decimal scales and memory writes.
+- [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
+  section bounds and progress of the balanced byte lookup.
+  [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
+  whether operations have enough arguments to read a value or out location.
+- [PrimitiveRules](../src/DotNetProve/PrimitiveRules.cs) checks storage and
+  stack widths. [CandidateRules](../src/DotNetProve/CandidateRules.cs) checks
+  inference, discovery and comparison eligibility.
+
+[Runtime checks](../tests/self/SemanticsChecks.cs) compare branch encodings
+against Reflection.Emit, exercise three-valued Boolean logic and check every
+binary16 bit pattern. In a temporary copy we introduced 20 faults across the
+new helpers. All 20 were refuted at both widths. Dropping the out argument
+check admitted a one-argument `TryGetValue`. Removing signed remainder from
+the division guard failed for opcode `0x5d`.
 
 ## Which results can support a proof?
 
@@ -206,7 +250,7 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-An additional run with `--widths 16` proved 104 helpers and refuted `SplitArgs`.
+An additional run with `--widths 16` proved 204 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
 two-byte references, or 65,536 bytes. Removing that array in a diagnostic
 build also exposed a list growth failure under the loop invariant. A concrete

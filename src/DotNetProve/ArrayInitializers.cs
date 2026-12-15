@@ -53,8 +53,7 @@ sealed partial class Proof
         var fd = m.R.GetFieldDefinition(field);
         // The table can still contain a row when the runtime considers the
         // field invalid. Check the field itself before consulting that row.
-        const FieldAttributes data = FieldAttributes.Assembly | FieldAttributes.Static | FieldAttributes.HasFieldRVA;
-        if (fd.Attributes != (data | FieldAttributes.InitOnly) && !(m.IsFSharp && fd.Attributes == data))
+        if (!InitializerRules.DataField((int)fd.Attributes, m.IsFSharp))
             throw new Unsupported("invalid array initializer field");
         int size = DataFieldSize(m, fd);
         if (size <= 0)
@@ -68,8 +67,7 @@ sealed partial class Proof
             throw new Unsupported("an array initializer outside the image");
         var section = m.Pe.PEHeaders.SectionHeaders[index];
         var block = m.Pe.GetSectionData(rva);
-        if (size > block.Length || section.SizeOfRawData < 0
-            || !MemoryRanges.FitsRegion((ulong)((long)rva - section.VirtualAddress), (ulong)size, (ulong)section.SizeOfRawData))
+        if (!InitializerRules.FitsSection(rva, section.VirtualAddress, section.SizeOfRawData, block.Length, size))
             throw new Unsupported("truncated array initializer data");
         var bytes = block.GetContent(0, size);
         if (type == "System.Boolean" && bytes.Any(b => b > 1))
@@ -85,11 +83,11 @@ sealed partial class Proof
                 body.Append($"(_ bv{bytes[start]} 8)");
                 return;
             }
-            int mid = length / 2;
-            body.Append($"(ite (bvult a (_ bv{start + mid} 64)) ");
-            Bytes(start, mid);
+            int mid = InitializerRules.Split(start, length);
+            body.Append($"(ite (bvult a (_ bv{mid} 64)) ");
+            Bytes(start, mid - start);
             body.Append(' ');
-            Bytes(start + mid, length - mid);
+            Bytes(mid, start + length - mid);
             body.Append(')');
         }
         body.Append($"(ite (bvult a (_ bv{size} 64)) ");
@@ -127,28 +125,21 @@ sealed partial class Proof
         if (sig.ReadSignatureHeader().RawValue != (byte)SignatureKind.Field) return 0;
         byte code = sig.ReadByte();
         if (code != (byte)SignatureTypeKind.ValueType)
-            return sig.RemainingBytes == 0 ? (SignatureTypeCode)code switch
-            {
-                SignatureTypeCode.Int16 => 2,
-                SignatureTypeCode.Int32 => 4,
-                SignatureTypeCode.Int64 => 8,
-                _ => 0
-            } : 0;
+            return InitializerRules.IntegerBytes(code, sig.RemainingBytes);
         var type = sig.ReadTypeHandle();
         if (type.Kind != HandleKind.TypeDefinition || sig.RemainingBytes != 0) return 0;
         var td = m.R.GetTypeDefinition((TypeDefinitionHandle)type);
         // Both compilers emit a plain nested type alongside the field.
         // Attributes such as InlineArray and IsByRefLike change whether
         // the runtime can use the type for static storage.
-        const TypeAttributes storage = TypeAttributes.NestedAssembly | TypeAttributes.ExplicitLayout | TypeAttributes.Sealed;
-        if ((td.Attributes & ~TypeAttributes.BeforeFieldInit) != storage
+        if (!InitializerRules.BlobLayout((int)td.Attributes)
             || td.GetDeclaringType() != field.GetDeclaringType() || td.GetCustomAttributes().Count != 0
             || td.GetInterfaceImplementations().Count != 0 || td.GetMethodImplementations().Count != 0
             || td.GetFields().Count != 0 || td.GetMethods().Count != 0 || td.GetGenericParameters().Count != 0
             || !FrameworkType(m, td.BaseType, "System.ValueType")) return 0;
         // The CLR checks packing even for a fieldless explicit-layout type.
         var layout = td.GetLayout();
-        return layout.PackingSize is 0 or 1 or 2 or 4 or 8 or 16 or 32 or 64 or 128 ? layout.Size : 0;
+        return InitializerRules.PackedSize(layout.PackingSize, layout.Size);
     }
 
     // F# emits internal fields without initonly. Exclude writes, including
@@ -162,8 +153,7 @@ sealed partial class Proof
             var fd = m.R.GetFieldDefinition(h);
             if ((fd.Attributes & FieldAttributes.HasFieldRVA) == 0) continue;
             var owner = m.R.GetTypeDefinition(fd.GetDeclaringType());
-            if (owner.GetGenericParameters().Count != 0
-                || (fd.Attributes & (FieldAttributes.Static | FieldAttributes.Literal)) != FieldAttributes.Static
+            if (!InitializerRules.StaticStorage((int)fd.Attributes, owner.GetGenericParameters().Count)
                 || (fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd)
                 || world.StoredStatics.Contains(FieldName(m, MetadataTokens.GetToken(h)))
                 || owner.GetMethods().Any(mh => m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor"))

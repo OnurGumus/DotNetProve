@@ -137,9 +137,10 @@ sealed partial class Proof
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;
-        if ((td.Attributes & System.Reflection.TypeAttributes.LayoutMask) != System.Reflection.TypeAttributes.SequentialLayout
-            || td.GetLayout().Size != 0 || m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute")
-            || bits is not (8 or 16 or 32 or 64) || layout.Fields.Any(f => f.Slot.Bits != bits))
+        bool sequential = (td.Attributes & System.Reflection.TypeAttributes.LayoutMask) == System.Reflection.TypeAttributes.SequentialLayout;
+        if (!NumericModel.PackedArray(sequential, td.GetLayout().Size,
+                m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute"),
+                bits, layout.Fields.Any(f => f.Slot.Bits != bits)))
             return null;
         return layout.Size;
     }
@@ -230,7 +231,7 @@ sealed partial class Proof
         // A branch can skip a temporary only if it skips all of its
         // uses. The surrounding recognizer requires forward jumps.
         int lastUse = body.Last(x => x.Local == t).Pc;
-        bool Bypasses(int target) => target > body[j].Pc && target <= lastUse;
+        bool Bypasses(int target) => ControlFlow.SkipsEvaluation(target, body[j].Pc, lastUse);
         if (body.Take(j).Any(x => Bypasses(x.Target) || x.SwitchTargets?.Any(Bypasses) == true))
             return false;
         if (f.LocalRegion[t] < 0) return true;

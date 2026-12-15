@@ -86,8 +86,7 @@ sealed partial class Proof
         if (type.StartsWith(nullable, StringComparison.Ordinal) && type.EndsWith('>'))
             type = type[nullable.Length..^1];
         CheckElementName(type); // A user-defined struct can have a primitive's short name.
-        return type is "Boolean" or "Char" or "Byte" or "SByte" or "Int16" or "UInt16" or "Int32" or "UInt32"
-            or "Int64" or "UInt64" or "Single" or "Double" or "IntPtr" or "UIntPtr"
+        return PrimitiveRules.Scalar(type)
             || world.Enums.ContainsKey(type) && world.Types.GetValueOrDefault(type) is not null;
     }
 

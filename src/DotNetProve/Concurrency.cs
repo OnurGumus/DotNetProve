@@ -335,7 +335,7 @@ sealed partial class Proof
                 Next();
                 return;
             }
-            if (x.Code is ILOpCode.Leave or ILOpCode.Leave_s or ILOpCode.Endfinally)
+            if (InstructionEffects.FinallyTransfer((int)x.Code))
             {
                 Save(ContinueFinally(worker, st), st);
                 return;

@@ -16,7 +16,7 @@ sealed partial class Proof
     Dictionary<int, Scan>? PredicateScans(Frame f, List<Instruction> code)
     {
         Dictionary<int, Scan>? scans = null;
-        foreach (var back in code.Where(x => (x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Brtrue or ILOpCode.Brtrue_s) && x.Target < x.Pc))
+        foreach (var back in code.Where(x => ControlFlow.ScanBackEdge((int)x.Code, x.Pc, x.Target)))
         {
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
             // The compiler can put the test before or after the body.
@@ -37,7 +37,7 @@ sealed partial class Proof
                 if (x.StoresLocal)
                 {
                     int t = x.Local;
-                    if (t == scan.Found || scan.Found >= 0 && (t == scan.Index || t == scan.Array!.Local)
+                    if (ControlFlow.OverwritesScan(t, scan.Found, scan.Index, scan.Array?.Local ?? -1)
                         || !ArrayTemporary(f, code, body, j))
                         allowed = false;
                     temps.Add(t);
@@ -47,7 +47,7 @@ sealed partial class Proof
                         ? !DecimalComparison(world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)))
                         : x.Code is ILOpCode.Newobj or ILOpCode.Ldftn
                             || !PureAnnotation(f.Method.M, x)
-                            || x.Code.IsBranch() && (x.Target <= x.Pc || x.Target > scan.Success && x.Target != scan.Failure)))
+                            || x.Code.IsBranch() && ControlFlow.InvalidContinuation(x.Pc, x.Target, scan.Success, scan.Failure)))
                     allowed = false;
             }
             if (!allowed) continue;

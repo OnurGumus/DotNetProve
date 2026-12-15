@@ -64,8 +64,8 @@ sealed partial class Proof
                 for (int k = 0; k < count; k++)
                 {
                     int delta = il.ReadInt32();
-                    if (delta < 0 || delta >= il.Length - end) return null;
-                    targets[k] = end + delta;
+                    targets[k] = ControlFlow.ForwardTarget(end, delta, il.Length);
+                    if (targets[k] < 0) return null;
                 }
                 ins.Add(new(at, end, code, (int)count, null, -1) { SwitchTargets = targets });
                 continue;
@@ -80,7 +80,7 @@ sealed partial class Proof
             int target = code.IsBranch()
                 ? IlDecoder.BranchTarget(il.Offset, IlRules.BranchDelta(operand, code.GetBranchOperandSize() == 1), il.Length)
                 : -1;
-            string? call = annotated && code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj
+            string? call = annotated && InstructionEffects.CallSite((int)code)
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));
         }
@@ -102,7 +102,7 @@ sealed partial class Proof
                 enclosing.Pop();
             if (enclosing.TryPeek(out var parent) && mark.Pc < parent.Measure.Pc)
                 continue; // another invariant in the same header
-            var back = ins.FirstOrDefault(x => x.Pc > mark.Pc && x.Target >= 0 && x.Target <= mark.Pc);
+            var back = ins.FirstOrDefault(x => ControlFlow.LoopBackEdge(x.Pc, x.Target, mark.Pc));
             int before = ins.FindIndex(x => x.End == back?.Target);
             if (back == null || before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
                 throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
@@ -126,7 +126,7 @@ sealed partial class Proof
                 ?? throw new Unsupported("a loop invariant without Prove.Decreases");
             var loop = new Loop(jump.End, measure, test, back.End, rangeGuard);
             int entry = rangeGuard >= 0 ? rangeGuard : jump.Pc;
-            if (parent is not null && (entry < parent.Measure.End || loop.Exit > parent.Test || loop.Exit >= parent.Exit))
+            if (parent is not null && ControlFlow.OverlapsParent(entry, loop.Exit, parent.Measure.End, parent.Test, parent.Exit))
                 throw new Unsupported("overlapping loop invariants");
             var siblings = parent?.Children ?? roots;
             if (siblings.Values.Any(other => entry < other.Exit) || !siblings.TryAdd(loop.Cut, loop))
@@ -150,7 +150,7 @@ sealed partial class Proof
                 bool inside = x.Pc >= loop.Header && x.Pc < loop.Exit;
                 if (!inside)
                 {
-                    if (x.Target >= loop.Header && x.Target < loop.Exit && x.Target != loop.Test)
+                    if (ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))
                         throw new Unsupported("a branch into an annotated loop");
                     continue;
                 }
@@ -158,8 +158,7 @@ sealed partial class Proof
                 {
                     if (x.Call is LoopInvariant or LoopMeasure or Modifies)
                     {
-                        if (ins.Any(y => y.Pc >= part && y.Pc < x.Pc && y.Target >= 0
-                            && (y.Target <= y.Pc || y.Target > x.Pc)))
+                        if (ins.Any(y => ControlFlow.CrossesAnnotation(y.Pc, y.Target, part, x.Pc)))
                             throw new Unsupported("a branch across loop annotations");
                         if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
                         if (x.Call == Modifies)
@@ -176,7 +175,7 @@ sealed partial class Proof
                 }
                 // A child may leave through a break or a forward jump. It
                 // cannot bypass part of the enclosing condition.
-                if (x.Pc < loop.Test && x.Target > loop.Test && x.Target < loop.Exit)
+                if (ControlFlow.BypassesTest(x.Pc, x.Target, loop.Test, loop.Exit))
                     throw new Unsupported("an additional back edge or jump into the loop test");
                 var child = loop.Children.Values.FirstOrDefault(c => c.Header <= x.Pc && x.Pc < c.Exit);
                 if (child is not null)
@@ -190,8 +189,7 @@ sealed partial class Proof
                 // at run time. A guard like i++ < n would change their reads.
                 if (x.Pc >= loop.Test && !PureAnnotation(m, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
-                if (x.Target >= 0 && x.Target <= x.Pc &&
-                    !(x.End == loop.Exit && x.Target == loop.Header))
+                if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit))
                     throw new Unsupported("an additional back edge or jump into the loop test");
                 // Span locals live outside ordinary memory. initobj and
                 // an in-place constructor can replace one without stloc,
@@ -289,8 +287,7 @@ sealed partial class Proof
         return load.LoadsLocal && load.Local == store.Local
             && branch.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s
             && branch.Target == loop.Header && branch.End == loop.Exit
-            && !code.Any(x => x.Target == load.Pc || x.Target == branch.Pc
-                || (x.Local == store.Local && x.Pc != store.Pc && x.Pc != load.Pc));
+            && !code.Any(x => ControlFlow.ObservesTestLocal(x.Pc, x.Target, x.Local == store.Local, store.Pc, load.Pc, branch.Pc));
     }
 
     bool PureAnnotation(Module m, Instruction x)

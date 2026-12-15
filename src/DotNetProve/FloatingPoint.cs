@@ -15,11 +15,8 @@ sealed partial class Proof
     // contract result to the returned bits must work even for NaN and -0.
     static Val FloatBits(ulong bits, int width) => Smt.Const(bits, width) with { Number = NumberKind.Float };
 
-    static string FormatOf(int width) => width switch
-    {
-        16 => "5 11", 32 => "8 24", 64 => "11 53",
-        _ => throw new Unsupported("floating-point width " + width)
-    };
+    static string FormatOf(int width) => width is 16 or 32 or 64
+        ? NumericModel.FloatFormat(width) : throw new Unsupported("floating-point width " + width);
 
     // Reuse an operation's FP term for the next operation. There is no
     // need to convert back from memory bits until the value is stored.
@@ -53,7 +50,7 @@ sealed partial class Proof
         string bits = $"(fp.to_ieee_bv {fp})";
         if (canBeNaN)
         {
-            ulong quiet = width switch { 16 => 0x7e00, 32 => 0x7fc00000, _ => 0x7ff8000000000000 };
+            ulong quiet = NumericModel.QuietNaNMask(width);
             Val nan = _s.Binary("bvor", NaNBits(width), Smt.Const(quiet, width));
             bits = $"(ite (fp.isNaN {fp}) {nan} {bits})";
         }
@@ -100,7 +97,7 @@ sealed partial class Proof
         return _s.Resize(result, stackWidth, signed);
     }
 
-    Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(1UL << (a.Width - 1), a.Width)) with { Number = NumberKind.Float };
+    Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)) with { Number = NumberKind.Float };
 
     Val FloatArithmetic(string op, Val a, Val b)
     {
@@ -116,25 +113,18 @@ sealed partial class Proof
             string mag = $"(ite (fp.isNegative {rem}) (fp.add RNE {rem} (fp.abs {y})) {rem})";
             return FloatResult($"(ite (fp.isNegative {x}) (fp.neg {mag}) {mag})", a.Width);
         }
-        string kind = op switch
-        {
-            "bvadd" => "add", "bvsub" => "sub", "bvmul" => "mul", "bvsdiv" => "div",
-            _ => throw new Unsupported("floating-point " + op)
-        };
+        string kind = NumericModel.FloatOperation(op);
+        if (kind.Length == 0) throw new Unsupported("floating-point " + op);
         return FloatResult($"(fp.{kind} RNE {x} {y})", a.Width);
     }
 
     Cond FloatCompare(string op, Val a, Val b)
     {
         // The .un instructions are also true for unordered operands.
-        string kind = op switch
-        {
-            "=" => "eq", "bvslt" or "bvuge" => "lt", "bvsgt" or "bvule" => "gt",
-            "bvsle" or "bvugt" => "leq", "bvsge" or "bvult" => "geq",
-            _ => throw new Unsupported("floating-point comparison " + op)
-        };
+        string kind = NumericModel.FloatRelation(op);
+        if (kind.Length == 0) throw new Unsupported("floating-point comparison " + op);
         Cond c = _s.Name($"(fp.{kind} {FP(a)} {FP(b)})");
-        return op.StartsWith("bvu", StringComparison.Ordinal) ? _s.Not(c) : c;
+        return NumericModel.Unordered(op) ? _s.Not(c) : c;
     }
 
     // These predicates read the operand's bits. Their framework bodies
@@ -206,7 +196,7 @@ sealed partial class Proof
                 _ => throw unsupported
             };
         }
-        ulong sign = 1UL << (a.Width - 1);
+        ulong sign = NumericModel.SignMask(a.Width);
         return name switch
         {
             "IsNaN" => Is($"(fp.isNaN {x})"),

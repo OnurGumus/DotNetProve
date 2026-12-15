@@ -165,3 +165,4 @@ if (args.Length == 1)
 MemoryChecks.Run();
 ConversionChecks.Run();
 RuleChecks.Run();
+SemanticsChecks.Run();

@@ -13,16 +13,14 @@ sealed partial class Proof
     public static bool CanInfer(Module m, MethodDefinitionHandle h, bool discovery = false)
     {
         var md = m.R.GetMethodDefinition(h);
-        if (md.RelativeVirtualAddress == 0 || (!discovery && !md.Attributes.HasFlag(MethodAttributes.Static))
-            || md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
-            || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
+        if (!CandidateRules.Target(md.RelativeVirtualAddress, (int)md.Attributes, discovery,
+                md.GetGenericParameters().Count, m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count)
             || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.R.GetString(md.Name).IndexOfAny(['<', '@']) >= 0
             || m.TypeName(md.GetDeclaringType()) == "Prove") return false;
         var sig = md.DecodeSignature(new TypeText(m), null);
-        return (sig.ReturnType is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" || discovery && sig.ReturnType == "Void")
+        return CandidateRules.ResultType(sig.ReturnType, discovery)
             && sig.ParameterTypes.Length <= 4
-            && sig.ParameterTypes.All(p => p is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" or "Int32[]" or "Int64[]" or "Byte[]"
-                || discovery && p == "String")
+            && sig.ParameterTypes.All(p => CandidateRules.InputType(p, discovery))
             && sig.ParameterTypes.Count(p => p.EndsWith("[]", StringComparison.Ordinal)) <= 1;
     }
 
@@ -40,8 +38,7 @@ sealed partial class Proof
         public readonly HashSet<long> Constants = [0, 1, -1];
         public void Observe(string op, Val a, Val b)
         {
-            if (Arithmetic.Count < 12 && a.Width is 32 or 64 && b.Width == a.Width &&
-                op is "bvadd" or "bvsub" or "bvmul" or "bvsdiv" or "bvsrem")
+            if (CandidateRules.ObserveArithmetic(Arithmetic.Count, a.Width, b.Width, op))
                 Arithmetic.Add((op, a, b));
         }
     }

@@ -22,7 +22,7 @@ for check in report["checks"]:
 if seen[32] != seen[64]:
     sys.exit(f"Missing width for {seen[32] ^ seen[64]}")
 production = {s for s in seen[32] if s.split("(")[0] not in references}
-if len(production) < 100:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 100")
+if len(production) < 200:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 200")
 print(f"ok   {len(production)} production methods and {len(seen[32] - production)} references proved at 32 and 64 bits",
       file=sys.stderr)

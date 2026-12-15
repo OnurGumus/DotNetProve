@@ -33,7 +33,7 @@ sealed partial class Proof
     // pattern, including unconstrained field memory, denotes a valid value.
     static string ShowPackedDecimal(BigInteger v)
     {
-        int power = Math.Min(28, (int)((v >> 96) & 31));
+        int power = NumericModel.PackedPower((uint)((v >> 96) & uint.MaxValue));
         return ShowDecimal((v >> 127 == 0 ? 1 : -1) * (v & MaxCoefficient) * BigInteger.Pow(10, power));
     }
 
@@ -101,12 +101,12 @@ sealed partial class Proof
     // F# emits Convert.ToDecimal for the same conversion for which
     // C# emits Decimal.op_Implicit. Limit it to integral overloads.
     static bool ConvertsIntegerToDecimal(Callee c) => !c.HasThis && c.Sig.ReturnType == "System.Decimal"
-        && c.Sig.ParameterTypes is ["Byte" or "SByte" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"]
+        && c.Sig.ParameterTypes is [var type] && PrimitiveRules.DecimalInteger(type, allowChar: false)
         && Short(c.Key) == "System.Convert::ToDecimal";
 
     Val IntegerDecimal(Val v, string type)
     {
-        if (type is not ("Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"))
+        if (!PrimitiveRules.DecimalInteger(type, allowChar: true))
             throw new Unsupported("decimal conversion from " + type);
         string integer = $"(bv2int {v})";
         if (ScalarSlot(type).Signed)
@@ -139,19 +139,20 @@ sealed partial class Proof
     {
         if (digits is { K: null })
             throw new Unsupported("decimal rounding with a variable number of digits");
-        if (digits?.K > 28)
+        int power = NumericModel.DecimalPower(digits?.K ?? 0);
+        if (power < 0)
         {
             NumericGuard(st, Cond.False, "decimal rounding digits outside 0..28", f, pc);
             return a;
         }
-        BigInteger p = BigInteger.Pow(10, 28 - (int)(digits?.K ?? 0));
+        BigInteger p = BigInteger.Pow(10, power);
         string rounded = RoundEven($"(abs {a})", p.ToString());
         return _s.DecimalValue($"(* (ite (< {a} 0) (- {p}) {p}) {rounded})");
     }
 
     Val DecimalInteger(Val a, string target, State st, Frame f, int pc)
     {
-        if (target is not ("Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64"))
+        if (!PrimitiveRules.DecimalInteger(target, allowChar: true))
             throw new Unsupported("decimal conversion to " + target);
         Slot slot = ScalarSlot(target);
         BigInteger limit = BigInteger.One + IntegerConversions.Maximum(slot.Bits, slot.Signed);
@@ -208,7 +209,7 @@ sealed partial class Proof
                 "IsZero" => Bool($"(= {a} 0)"),
                 _ => throw unsupported
             };
-        if (name is "op_Division" or "Divide" or "op_Modulus" or "Remainder")
+        if (NumericModel.DecimalDivisor(name))
             NumericGuard(st, _s.Name($"(distinct {b} 0)"), "divides by zero", f, pc);
         // Common exact cases avoid asking the solver to rediscover the
         // decimal input constraints through all 29 rounding scales.

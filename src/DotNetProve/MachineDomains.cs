@@ -25,8 +25,7 @@ sealed partial class Proof
             var code = (ILOpCode)op;
             if (code == ILOpCode.Ldarg_2 && (!allowPayload || !UnusedMachineComparer(fn.M, il, false)))
                 return false;
-            if (code is ILOpCode.Ldarg or ILOpCode.Ldarg_s or ILOpCode.Ldarga or
-                ILOpCode.Ldarga_s or ILOpCode.Jmp or ILOpCode.Calli) return false;
+            if (InstructionEffects.MayUseComparer((int)code)) return false;
             if (code == ILOpCode.Switch)
             {
                 int count = il.ReadInt32();

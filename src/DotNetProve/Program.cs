@@ -1591,10 +1591,22 @@ sealed class Smt
     }
 
     public Cond And(Cond a, Cond b)
-        => a.K == false || b.K == false ? Cond.False : a.K == true ? b : b.K == true ? a : Name($"(and {a.Smt} {b.Smt})");
+        => SymbolicRules.FoldAnd(a.K == false, b.K == false, a.K == true, b.K == true) switch
+        {
+            BooleanFold.Constant => Cond.False,
+            BooleanFold.Left => a,
+            BooleanFold.Right => b,
+            _ => Name($"(and {a.Smt} {b.Smt})")
+        };
 
     public Cond Or(Cond a, Cond b)
-        => a.K == true || b.K == true ? Cond.True : a.K == false ? b : b.K == false ? a : Name($"(or {a.Smt} {b.Smt})");
+        => SymbolicRules.FoldOr(a.K == false, b.K == false, a.K == true, b.K == true) switch
+        {
+            BooleanFold.Constant => Cond.True,
+            BooleanFold.Left => a,
+            BooleanFold.Right => b,
+            _ => Name($"(or {a.Smt} {b.Smt})")
+        };
 
     public Cond Not(Cond a) => a.K is bool k ? (k ? Cond.False : Cond.True) : Name($"(not {a.Smt})");
 
@@ -1677,7 +1689,7 @@ sealed class Smt
             Val id = Ite(c, ia2, ib2);
             return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new(ra == rb ? [ra] : [Math.Min(ra, rb), Math.Max(ra, rb)], null, ka));
         }
-        if (a.Obj is not null || b.Obj is not null || a.Ref is not null && b.Ref is not null && a.Ref.Mem != b.Ref.Mem)
+        if (SymbolicRules.JoinObjectIds(a.Obj != null, b.Obj != null, a.Ref != null, b.Ref != null, a.Ref?.Mem == b.Ref?.Mem))
         {
             Val? ia = ObjectId?.Invoke(a), ib = ObjectId?.Invoke(b);
             if (ia is not null && ib is not null)
@@ -1694,8 +1706,8 @@ sealed class Smt
         // string and null: the string of either's id.
         // (A literal and null: the literal's span, null as c says, below;
         // its id, when asked, is 0 there.)
-        if (JoinStrings && (a.Span?.Id is not null || b.Span?.Id is not null || a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 })
-            && (a.Span is null || b.Span is null || a.Span.Mem != b.Span.Mem)
+        if (SymbolicRules.JoinStringIds(JoinStrings, a.Span?.Id != null || b.Span?.Id != null,
+                a.Span?.ElemBytes ?? 0, b.Span?.ElemBytes ?? 0, a.Span != null && a.Span.Mem == b.Span?.Mem)
             && StringId?.Invoke(a) is { } sa && StringId(b) is { } sb)
             return StringOf(Ite(c, sa, sb));
         // null and an array or object: the other one, null when c says so.
@@ -1714,8 +1726,8 @@ sealed class Smt
                 : throw new Unsupported("a reference that is one of two meets a value that isn't");
         if (a.Number != b.Number)
             throw new Unsupported("different numeric types meet");
-        if (a.Smt == b.Smt && a.Span is null && a.Ref is null && a.Held is null && b.Held is null)
-            return a.View == b.View ? a : a with { View = a.View | b.View };
+        if (SymbolicRules.ReuseScalar(a.Smt == b.Smt, a.Span != null, a.Ref != null, a.Held != null, b.Held != null))
+            return a.View == b.View ? a : a with { View = SymbolicRules.JoinViews(a.View, b.View) };
         if (a.Span is not null || b.Span is not null)
         {
             // Spans or strings of different memory (two literals, a message
@@ -1741,7 +1753,7 @@ sealed class Smt
         if (a.Width != b.Width)
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
-        return a.Number == NumberKind.Decimal ? DecimalValue(expr) : Name(expr, a.Width) with { Number = a.Number, View = a.View | b.View };
+        return a.Number == NumberKind.Decimal ? DecimalValue(expr) : Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
     }
 
     public Cond NonZero(Val v)
@@ -1756,7 +1768,7 @@ sealed class Smt
     {
         if (v.Width == w)
             return v;
-        if (v.K is ulong k && v.Width is >= 1 and <= 64 && w is >= 1 and <= 64)
+        if (v.K is ulong k && SymbolicRules.CanResizeWord(v.Width, w))
             return Const(ConstantBits.ResizeWord(k, v.Width, w, signed), w);
         if (w < v.Width)
             return Name($"((_ extract {w - 1} 0) {v.Smt})", w);
@@ -1766,11 +1778,12 @@ sealed class Smt
     // Keep only `bits` of v (sign- or zero-extended back): conv.i1, conv.u2 ...
     public Val Narrow(Val v, int bits, bool signed, int stackWidth)
     {
-        if (bits >= v.Width && v.Width == stackWidth)
-            return v;
-        if (bits >= v.Width)
-            return Resize(v, stackWidth, signed);
-        return Resize(Resize(v, bits, false), stackWidth, signed);
+        return SymbolicRules.NarrowPlan(v.Width, bits, stackWidth) switch
+        {
+            Narrowing.Identity => v,
+            Narrowing.Resize => Resize(v, stackWidth, signed),
+            _ => Resize(Resize(v, bits, false), stackWidth, signed)
+        };
     }
 
     public Val Binary(string op, Val a, Val b)
@@ -3076,7 +3089,7 @@ sealed partial class Proof
         if (f.NoAlloc && name is "Add" or "Insert")
             Allocates(st, "calls " + Short(key), f, pc);
         RefV ItemAt(Val i) => new(k, _s.Binary("bvadd", Smt.Const(4, 64), _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)e, 64))));
-        Val Elem(Val v) => strings ? SequenceStringId(v, st, f) : _s.Resize(v, Math.Max(v.Width, 8 * e), false);
+        Val Elem(Val v) => strings ? SequenceStringId(v, st, f) : _s.Resize(v, NumericModel.StoreWidth(v.Width, e), false);
         void Check(Cond ok, string what)
         {
             Oblige(st, ok, what, method, pc);
@@ -4621,7 +4634,7 @@ sealed partial class Proof
             if (op == 0xFE)
                 op = 0xFE00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code is ILOpCode.Stfld or ILOpCode.Ldflda)
+            if (InstructionEffects.FieldMutation((int)code))
                 found.Add(FieldName(m, il.ReadInt32()));
             else if (code == ILOpCode.Switch)
             {
@@ -4650,7 +4663,7 @@ sealed partial class Proof
             if (op == 0xFE)
                 op = 0xFE00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Ldftn or ILOpCode.Newobj)
+            if (InstructionEffects.ReferencesMethod((int)code))
             {
                 var t = MetadataTokens.EntityHandle(il.ReadInt32());
                 string name = CalleeName(m, t);
@@ -4659,7 +4672,7 @@ sealed partial class Proof
                         || name.StartsWith("System.Runtime.InteropServices.MemoryMarshal::", StringComparison.Ordinal)))
                     found.AddRange(m.R.GetMethodSpecification((MethodSpecificationHandle)t).DecodeSignature(new TypeText(m), null));
             }
-            else if (code is ILOpCode.Ldarga_s or ILOpCode.Ldarga or ILOpCode.Ldloca_s or ILOpCode.Ldloca)
+            else if (InstructionEffects.SlotAddress((int)code))
             {
                 bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
                 int index = OperandSize(code) == 1 ? il.ReadByte() : il.ReadUInt16();
@@ -4678,7 +4691,7 @@ sealed partial class Proof
                 if ((uint)index < (uint)slots.Length)
                     pointers.Add(slots[index]);
             }
-            else if (code is ILOpCode.Ldflda or ILOpCode.Ldsflda or ILOpCode.Ldelema)
+            else if (InstructionEffects.InteriorAddress((int)code))
             {
                 int token = il.ReadInt32();
                 if (ConvertsAddress(il))
@@ -4795,7 +4808,7 @@ sealed partial class Proof
         if (il.RemainingBytes == 0)
             return false;
         var code = (ILOpCode)il.ReadByte();
-        if (code is >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_ref || code == ILOpCode.Ldobj)
+        if (InstructionEffects.ReadsThroughPointer((int)code))
             return true;
         if (code != ILOpCode.Call || il.RemainingBytes < 4)
             return false;
@@ -5819,7 +5832,7 @@ sealed partial class Proof
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
-                if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+                if (InstructionEffects.MethodPointer((int)code))
                 {
                     var t = MetadataTokens.EntityHandle(il.ReadInt32());
                     if (t.Kind == HandleKind.MethodDefinition)
@@ -5968,7 +5981,7 @@ sealed partial class Proof
                 catch (Unsupported) { }
                 continue;
             }
-            if (code is ILOpCode.Ldftn or ILOpCode.Ldvirtftn)
+            if (InstructionEffects.MethodPointer((int)code))
             {
                 // A function made of a union's NewX takes anything.
                 var fnToken = MetadataTokens.EntityHandle(il.ReadInt32());
@@ -6206,7 +6219,7 @@ sealed partial class Proof
                 string? contract = null;
                 var emit = EmitCodes[unchecked((short)op)];
                 int pops = Count(emit.StackBehaviourPop.ToString(), "Pop"), pushes = Count(emit.StackBehaviourPush.ToString(), "Push");
-                if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
+                if (InstructionEffects.CallSite((int)code))
                 {
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                     pops = IlRules.CallPops(callee.Sig.ParameterTypes.Length, callee.HasThis, op);
@@ -6235,8 +6248,7 @@ sealed partial class Proof
                              && !callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                              // new X(...) as a statement (the object dropped) is
                              // one too: its constructor may write elsewhere.
-                             && (code == ILOpCode.Newobj ? NextIsPop(il)
-                                 : callee.Sig.ReturnType == "Void" || NextIsPop(il)))
+                             && ControlFlow.CallStatement(code == ILOpCode.Newobj, callee.Sig.ReturnType == "Void", NextIsPop(il)))
                         problem ??= $"a contract block with a statement that calls {Short(callee.Key)} (IL_{start:x4})";
                 }
                 else if (code == ILOpCode.Switch)
@@ -6276,14 +6288,11 @@ sealed partial class Proof
                     closureField = false;
                 else if (code == ILOpCode.Stfld && closureField)
                     problem ??= $"a contract block that sets a captured variable (IL_{start:x4}): for a value from before the body, use Contract.OldValue";
-                else if (code is ILOpCode.Stfld or ILOpCode.Stsfld or ILOpCode.Stobj or ILOpCode.Initobj or ILOpCode.Cpobj
-                    or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Starg or ILOpCode.Starg_s
-                    or >= ILOpCode.Stind_ref and <= ILOpCode.Stind_r8 or ILOpCode.Stind_i
-                    or >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_ref or ILOpCode.Stelem)
+                else if (InstructionEffects.ContractWrite(op))
                     problem ??= $"a contract block with a statement that writes memory ({code} at IL_{start:x4})";
                 // A throw, or a value dropped (`_ = 1 / D;`), beside an Ensures
                 // is checked below.
-                if (code is ILOpCode.Throw or ILOpCode.Rethrow or ILOpCode.Pop)
+                if (InstructionEffects.DroppedOrThrown((int)code))
                     throws.Add(start);
                 ins.Add((start, il.Offset, pops, pushes, contract, targets));
             }
@@ -6342,14 +6351,14 @@ sealed partial class Proof
             // on entry, its Requires assumed, not checked.
             void BackIntoBlock(int at, int target)
             {
-                if (at >= blockEnd && target < blockEnd)
+                if (ControlFlow.ReturnsToContract(at, target, blockEnd))
                     problem ??= $"a branch from the body back into the contract block (IL_{at:x4} to IL_{target:x4})";
             }
             // The parts: each statement, from the end of the one before.
             var bounds = new List<(int From, int To, string Contract)>();
             int at0 = 0;
             foreach (var x in ins)
-                if (x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
+                if (x.Contract != null && ControlFlow.EndsClause(x.Contract))
                 {
                     bounds.Add((at0, x.End, x.Contract));
                     at0 = x.End;
@@ -6357,7 +6366,7 @@ sealed partial class Proof
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {
                 var part = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
-                if (reads.Any(rd => rd.Local == l && (rd.At < part.From || rd.At >= part.To)))
+                if (reads.Any(rd => ControlFlow.EscapesClause(l, rd.Local, rd.At, part.From, part.To)))
                     problem ??= $"a contract block that sets local {l} for code outside its statement (IL_{at:x4})";
                 // An Ensures part runs after the body only: a local set in it
                 // (`int before = a.Balance;` just before the Ensures, in IL
@@ -6372,17 +6381,17 @@ sealed partial class Proof
         // cut when a pass skips one of them: the guard of an Ensures lost,
         // its check skipped.
         {
-            var ends = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
+            var ends = ins.Where(x => x.Contract != null && ControlFlow.EndsClause(x.Contract))
                 .Select(x => x.End).ToList();
             int PartOf(int offset) => ends.Count(e => e <= offset);
             foreach (var x in ins)
                 foreach (int t in x.Targets)
-                    if (t < setup || PartOf(t) != PartOf(x.Start))
+                    if (ControlFlow.CrossesClause(t, setup, PartOf(x.Start), PartOf(t)))
                         problem ??= $"a contract block with a branch from one statement into another (IL_{x.Start:x4} to IL_{t:x4})";
             // A throw, or a value computed and dropped, beside an Ensures
             // would be skipped on entry, where it speaks (a division by a
             // zero D), and run after the body, where it doesn't.
-            var kinds = ins.Where(x => x.Contract is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
+            var kinds = ins.Where(x => x.Contract != null && ControlFlow.EndsClause(x.Contract))
                 .Select(x => x.Contract).ToList();
             foreach (int at in throws)
                 if (PartOf(at) < kinds.Count && kinds[PartOf(at)] == "Ensures")
@@ -6397,7 +6406,7 @@ sealed partial class Proof
             // Requires, Assume and Assert speak of the memory before the body,
             // and so does the if-throw before EndContractBlock (the old way
             // of writing a Requires).
-            if (c is "Requires" or "Assume" or "Assert" or "EndContractBlock" or "Decreases")
+            if (c != null && ControlFlow.EntryClause(c))
                 after.Add((from, ins[k].End, -1));
             if (c is "Ensures")
             {
@@ -6408,17 +6417,18 @@ sealed partial class Proof
                 {
                     if (ins[j].Contract != "OldValue")
                         continue;
-                    int need = 1, s = j - 1;
+                    long need = 1;
+                    int s = j - 1;
                     for (; s >= 0 && ins[s].Start >= from; s--)
                     {
-                        need += ins[s].Pops - ins[s].Pushes;
+                        need = ControlFlow.PreviousDepth(need, ins[s].Pops, ins[s].Pushes);
                         if (need <= 0)
                             break;
                     }
                     int opFrom = s >= 0 ? ins[s].Start : 0, opTo = ins[j].Start;
                     // A branch into or inside it makes the reading back wrong.
-                    if (need != 0 || ins.Any(x => (x.Start >= opFrom && x.Start < opTo && x.Targets.Length > 0)
-                                                  || x.Targets.Any(t => t > opFrom && t <= opTo)))
+                    if (need != 0 || ins.Any(x => ControlFlow.BranchInOperand(x.Start, x.Targets.Length, opFrom, opTo)
+                                                  || x.Targets.Any(t => ControlFlow.SkipsEvaluation(t, opFrom, opTo))))
                         problem ??= "a Contract.OldValue of an expression with branches";
                     operands.Add((opFrom, opTo, ins[j].End));
                 }
@@ -6435,7 +6445,7 @@ sealed partial class Proof
                 }
                 before.Add((at, ins[k].End, true));
             }
-            if (c is "Requires" or "Ensures" or "EndContractBlock" or "Assert" or "Assume" or "Decreases")
+            if (c != null && ControlFlow.EndsClause(c))
                 from = ins[k].End;
         }
         return _contractParts[method] = (before, after, problem);
@@ -6466,7 +6476,7 @@ sealed partial class Proof
             if (op == 0xFE)
                 op = 0xFE00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
+            if (InstructionEffects.CallSite((int)code))
             {
                 var token = MetadataTokens.EntityHandle(il.ReadInt32());
                 Callee? target;
@@ -7066,16 +7076,16 @@ sealed partial class Proof
             }
             else
                 il.Offset += OperandSize(code);
-            if (code is ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+            if (InstructionEffects.ChangesArgument((int)code))
                 changedArg = true;
             if (code == ILOpCode.Call && CalleeName(m, MetadataTokens.EntityHandle(operand.ReadInt32())) == ContractType + "OldValue")
             {
-                int need = 1;
+                long need = 1;
                 for (int j = expr.Count - 1; j >= 0 && need > 0; j--)
                 {
                     var (at, instruction) = expr[j];
                     var (pops, pushes) = StackEffect(instruction);
-                    need += pops - pushes;
+                    need = ControlFlow.PreviousDepth(need, pops, pushes);
                     sites.Add(at);
                 }
                 if (need != 0)
@@ -7668,7 +7678,7 @@ sealed partial class Proof
         string prev = MemoryVersion(mem, region);
         string body = $"({prev} a)";
         Val? count = _countedByte is null ? null : ByteCount(region, prev);
-        Val bits = v.Number == NumberKind.Decimal ? PackDecimal(v) : _s.Resize(v, Math.Max(v.Width, 8 * bytes), false);
+        Val bits = v.Number == NumberKind.Decimal ? PackDecimal(v) : _s.Resize(v, NumericModel.StoreWidth(v.Width, bytes), false);
         for (int i = 0; i < bytes; i++)
         {
             Val b = _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8);
@@ -8198,8 +8208,7 @@ sealed partial class Proof
             return new Slot(0, 0, false, 'r') { Type = "System.Object" };
         if (p == "Boolean")
             return ScalarSlot(p) with { Type = "Boolean" };
-        if (p is "Boolean" or "Byte" or "SByte" or "Char" or "UInt16" or "Int16" or "Int32" or "UInt32" or "Int64"
-            or "UInt64" or "IntPtr" or "UIntPtr" or "Single" or "Double" || type is "System.Half" or "System.Decimal" || p.EndsWith('*'))
+        if (PrimitiveRules.Scalar(p) || type is "System.Half" or "System.Decimal" || p.EndsWith('*'))
             return ScalarSlot(p);
         // A class: a ref to its object (not laid out here: a class may hold
         // a reference to its own type). A struct: its bytes as one number.
@@ -8219,38 +8228,28 @@ sealed partial class Proof
         return PrimitiveSize(type);
     }
 
-    int PrimitiveSize(string type) => Primitive(type) switch
+    int PrimitiveSize(string type)
     {
-        "Boolean" or "Byte" or "SByte" => 1,
-        "Char" or "Int16" or "UInt16" or "Half" => 2,
-        "Int32" or "UInt32" or "Single" => 4,
-        "Int64" or "UInt64" or "Double" => 8,
-        "Decimal" when type == "System.Decimal" => 16,
-        "IntPtr" or "UIntPtr" => nativeWidth / 8,
-        var t when t.EndsWith('*') => nativeWidth / 8,
-        // Not a struct: its layout here has no padding, so its size isn't
-        // the CLR's (an (int, bool) is 8 bytes there, 5 here).
-        var t => throw new Unsupported("the size of " + t),
-    };
+        string p = Primitive(type);
+        int size = PrimitiveRules.StorageBytes(PrimitiveRules.FixedBytes(p), type == "System.Decimal",
+            p is "IntPtr" or "UIntPtr" || p.EndsWith('*'), nativeWidth);
+        // Struct layout here has no padding, so its size isn't the CLR's.
+        return size != 0 ? size : throw new Unsupported("the size of " + p);
+    }
 
-    Slot ScalarSlot(string type) => type switch
+    Slot ScalarSlot(string type)
     {
-        "Half" or "Single" or "Double" => new(8 * SizeOf(type), 8 * SizeOf(type), false, Number: NumberKind.Float),
-        "Decimal" => new(128, 128, false, Number: NumberKind.Decimal),
-        "Boolean" => new(32, 8, false),   // 1 byte in memory, 32 bits on the stack
-        "Byte" => new(32, 8, false),
-        "SByte" => new(32, 8, true),
-        "Char" or "UInt16" => new(32, 16, false),
-        "Int16" => new(32, 16, true),
-        "Int32" => new(32, 32, true),
-        "UInt32" => new(32, 32, false),
-        "Int64" => new(64, 64, true),
-        "UInt64" => new(64, 64, false),
-        "IntPtr" => new(nativeWidth, nativeWidth, true),
-        "UIntPtr" => new(nativeWidth, nativeWidth, false),
-        _ when type.EndsWith('*') => new(nativeWidth, nativeWidth, false),
-        _ => throw new Unsupported("a value of type " + type),
-    };
+        if (type is "Half" or "Single" or "Double")
+        {
+            int width = 8 * SizeOf(type);
+            return new(width, width, false, Number: NumberKind.Float);
+        }
+        if (type == "Decimal") return new(128, 128, false, Number: NumberKind.Decimal);
+        bool native = type is "IntPtr" or "UIntPtr" || type.EndsWith('*');
+        int bits = native ? nativeWidth : 8 * PrimitiveRules.FixedBytes(type);
+        if (bits == 0) throw new Unsupported("a value of type " + type);
+        return new(PrimitiveRules.IntegerStackWidth(bits, native), bits, PrimitiveRules.Signed(type));
+    }
 
     // A ref's byte offset after arithmetic: addresses are native-width, so on
     // a 32-bit target it wraps at 2^32, as the pointer would.
@@ -8389,7 +8388,7 @@ sealed partial class Proof
         // contract, a member handled by name: each takes a span): split.
         // (A span's member takes its span by address: the local's.)
         Val Held(Val v) => v.Held is { } hv ? (hv.IsArg ? st.Args[hv.Index] : st.Locals[hv.Index]) : v;
-        if (code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj && stack.Any(v => IsArrayRef(Held(v))))
+        if (InstructionEffects.CallSite((int)code) && stack.Any(v => IsArrayRef(Held(v))))
         {
             var peek = r;
             var c = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
@@ -8433,15 +8432,16 @@ sealed partial class Proof
             {
                 if (a.Ref is not null && _regions[a.Ref.Mem].Logical || b.Ref is not null && _regions[b.Ref.Mem].Logical)
                     throw new Unsupported("arithmetic on a ref into an object's or struct's fields, laid out here as no target does");
-                if (op == "bvadd" && a.Ref is not null && b.Width > 0)
-                    return new("ref", 0, null, Ref: new(a.Ref.Mem, Wrap(_s.Binary("bvadd", a.Ref.Offset, _s.Resize(b, 64, true)))));
-                if (op == "bvadd" && b.Ref is not null && a.Width > 0)
-                    return new("ref", 0, null, Ref: new(b.Ref.Mem, Wrap(_s.Binary("bvadd", b.Ref.Offset, _s.Resize(a, 64, true)))));
-                if (op == "bvsub" && a.Ref is not null && b.Width > 0)
-                    return new("ref", 0, null, Ref: new(a.Ref.Mem, Wrap(_s.Binary("bvsub", a.Ref.Offset, _s.Resize(b, 64, true)))));
-                if (op == "bvsub" && a.Ref is not null && b.Ref is not null && a.Ref.Mem == b.Ref.Mem)
-                    return _s.Resize(_s.Binary("bvsub", a.Ref.Offset, b.Ref.Offset), nativeWidth, true);
-                throw new Unsupported("arithmetic on refs of " + op);
+                var action = SymbolicRules.PointerArithmetic(op, a.Ref != null, b.Ref != null,
+                    a.Width, b.Width, a.Ref?.Mem == b.Ref?.Mem);
+                if (action == PointerOp.Distance)
+                    return _s.Resize(_s.Binary("bvsub", a.Ref!.Offset, b.Ref!.Offset), nativeWidth, true);
+                if (action == PointerOp.Unsupported)
+                    throw new Unsupported("arithmetic on refs of " + op);
+                var pointer = (action == PointerOp.AddRight ? b.Ref : a.Ref)!;
+                var delta = action == PointerOp.AddRight ? a : b;
+                var offset = Wrap(_s.Binary(op, pointer.Offset, _s.Resize(delta, 64, true)));
+                return new("ref", 0, null, Ref: new(pointer.Mem, offset));
             }
             (a, b) = Same(a, b);
             if (a.Number == NumberKind.Float) return FloatArithmetic(op, a, b);
@@ -8450,7 +8450,7 @@ sealed partial class Proof
                 Oblige(st, _s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "divides by zero", method, pc);
                 if (signed)
                 {
-                    Cond overflow = _s.And(_s.Compare("=", a, Smt.Const(1UL << (a.Width - 1), a.Width)),
+                    Cond overflow = _s.And(_s.Compare("=", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)),
                         _s.Compare("=", b, Smt.Const(ulong.MaxValue, b.Width)));
                     Oblige(st, _s.Not(overflow), "divides MinValue by -1", method, pc);
                 }
@@ -8506,9 +8506,8 @@ sealed partial class Proof
             if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
                 throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             // (Two arrays: by id too.)
-            if (a.Obj is not null && a.Ref is null || b.Obj is not null && b.Ref is null
-                || WholeArray(a) is not null && (WholeArray(b) is not null || b.Ref is not null)
-                || WholeArray(b) is not null && a.Ref is not null)
+            if (SymbolicRules.CompareById(a.Obj != null, b.Obj != null, a.Ref != null, b.Ref != null,
+                WholeArray(a) != null, WholeArray(b) != null))
             {
                 // A reference that is one of several objects: by id. Of two
                 // types no object can be both (classes neither derived from
@@ -8545,11 +8544,11 @@ sealed partial class Proof
                 // but other refs can be the same one (a span's end and the
                 // next one's start).
                 bool Object(RefV r) => r.Mem == empty || _regions[r.Mem].IsObject && r.Offset.K == 0;
-                if (a.Ref.Mem != b.Ref.Mem && !(Object(a.Ref) && Object(b.Ref)))
+                if (!SymbolicRules.ComparableLocations(a.Ref.Mem, b.Ref.Mem, Object(a.Ref), Object(b.Ref)))
                     throw new Unsupported("comparing refs into different memory (they can be the same address)");
                 // Which of two fields comes first is the target's layout's
                 // to say (a class's fields may be reordered), not this one's.
-                if (op != "=" && a.Ref.Mem == b.Ref.Mem && _regions[a.Ref.Mem].Logical && !(na.K == true || nb.K == true))
+                if (SymbolicRules.LogicalOrdering(op == "=", a.Ref.Mem == b.Ref.Mem, _regions[a.Ref.Mem].Logical, na.K == true, nb.K == true))
                     throw new Unsupported("ordering refs into an object's or struct's fields");
                 if (na.K == false && nb.K == false)
                     return a.Ref.Mem == b.Ref.Mem ? _s.Compare(op, a.Ref.Offset, b.Ref.Offset)
@@ -9174,19 +9173,14 @@ sealed partial class Proof
                 Push(Smt.Const((ulong)SizeOf(Subst(n, f.TypeArgs)), 32));
                 Next(); return;
             }
-            case ILOpCode.Add: Push(Arith("bvadd", false, false)); Next(); return;
-            case ILOpCode.Sub: Push(Arith("bvsub", false, false)); Next(); return;
-            case ILOpCode.Mul: Push(Arith("bvmul", false, false)); Next(); return;
-            case ILOpCode.Div: Push(Arith("bvsdiv", true, true)); Next(); return;
-            case ILOpCode.Div_un: Push(Arith("bvudiv", true, false)); Next(); return;
-            case ILOpCode.Rem: Push(Arith("bvsrem", true, true)); Next(); return;
-            case ILOpCode.Rem_un: Push(Arith("bvurem", true, false)); Next(); return;
-            case ILOpCode.And: Push(Arith("bvand", false, false)); Next(); return;
-            case ILOpCode.Or: Push(Arith("bvor", false, false)); Next(); return;
-            case ILOpCode.Xor: Push(Arith("bvxor", false, false)); Next(); return;
-            case ILOpCode.Shl: Push(Shift("bvshl")); Next(); return;
-            case ILOpCode.Shr: Push(Shift("bvashr")); Next(); return;
-            case ILOpCode.Shr_un: Push(Shift("bvlshr")); Next(); return;
+            case >= ILOpCode.Add and <= ILOpCode.Xor:
+            {
+                int checks = InstructionSemantics.DivisionChecks(op);
+                Push(Arith(InstructionSemantics.BinaryOperator(op), checks != 0, checks == 2));
+                Next(); return;
+            }
+            case ILOpCode.Shl: case ILOpCode.Shr: case ILOpCode.Shr_un:
+                Push(Shift(InstructionSemantics.ShiftOperator(op))); Next(); return;
             case ILOpCode.Neg:
             {
                 Val a = Pop();
@@ -9201,8 +9195,8 @@ sealed partial class Proof
             {
                 Val b = Pop(), a = Pop();
                 (a, b) = Same(a, b);
-                bool signed = code is ILOpCode.Add_ovf or ILOpCode.Sub_ovf or ILOpCode.Mul_ovf;
-                string kind = code.ToString().StartsWith("Add") ? "add" : code.ToString().StartsWith("Sub") ? "sub" : "mul";
+                bool signed = InstructionSemantics.CheckedSigned(op);
+                string kind = InstructionSemantics.CheckedOperator(op);
                 Push(CheckedArithmetic(kind, a, b, signed, st, f, pc)); Next(); return;
             }
             case ILOpCode.Conv_r4: Push(ToFloat(Pop(), 32)); Next(); return;
@@ -9226,7 +9220,7 @@ sealed partial class Proof
                 Val converted = v.Number == NumberKind.Float
                     ? FloatToInteger(v, bits, signed, stackWidth, st, f, pc, false)
                     : _s.Narrow(v, bits, signed, stackWidth);
-                if (f.NoOverflow && v.Number != NumberKind.Float && bits < v.Width)
+                if (SymbolicRules.CheckTruncation(f.NoOverflow, v.Number == NumberKind.Float, bits, v.Width))
                     CheckNarrowing(st, f, pc, v, bits, signed);
                 Push(f.NoOverflow ? converted with { View = OverflowMath.StackView(bits, stackWidth, signed) } : converted);
                 Next(); return;
@@ -9256,13 +9250,10 @@ sealed partial class Proof
                 Push(f.NoOverflow ? converted with { View = OverflowMath.StackView(bits, stackWidth, toSigned) } : converted);
                 Next(); return;
             }
-            case ILOpCode.Ceq: Push(_s.FromCond(Cmp("="))); Next(); return;
-            case ILOpCode.Cgt: Push(_s.FromCond(Cmp("bvsgt"))); Next(); return;
-            case ILOpCode.Cgt_un: Push(_s.FromCond(Cmp("bvugt"))); Next(); return;
-            case ILOpCode.Clt: Push(_s.FromCond(Cmp("bvslt"))); Next(); return;
-            case ILOpCode.Clt_un: Push(_s.FromCond(Cmp("bvult"))); Next(); return;
+            case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
+                Push(_s.FromCond(Cmp(InstructionSemantics.ComparisonOperator(op)))); Next(); return;
             case ILOpCode.Br_s: case ILOpCode.Br:
-                int jumpPc = Target(code == ILOpCode.Br_s);
+                int jumpPc = Target(InstructionSemantics.ShortBranch(op));
                 if (jumpPc == 0 && f.Pass is { BlockOnly: false } && _tailJumps.Contains((method, pc)))
                 {
                     if (stack.Count != 0) throw new Unsupported("a tail jump with a nonempty stack");
@@ -9273,20 +9264,15 @@ sealed partial class Proof
                 st.Pc = jumpPc;
                 add(st);
                 return;
-            case ILOpCode.Brtrue_s: case ILOpCode.Brtrue:
-            { Val v = Pop(); Branch(_s.NonZero(v), Target(code == ILOpCode.Brtrue_s)); return; }
-            case ILOpCode.Brfalse_s: case ILOpCode.Brfalse:
-            { Val v = Pop(); Branch(_s.Not(_s.NonZero(v)), Target(code == ILOpCode.Brfalse_s)); return; }
-            case ILOpCode.Beq_s: case ILOpCode.Beq: { var c = Cmp("="); Branch(c, Target(code == ILOpCode.Beq_s)); return; }
-            case ILOpCode.Bne_un_s: case ILOpCode.Bne_un: { var c = _s.Not(Cmp("=")); Branch(c, Target(code == ILOpCode.Bne_un_s)); return; }
-            case ILOpCode.Bge_s: case ILOpCode.Bge: { var c = Cmp("bvsge"); Branch(c, Target(code == ILOpCode.Bge_s)); return; }
-            case ILOpCode.Bge_un_s: case ILOpCode.Bge_un: { var c = Cmp("bvuge"); Branch(c, Target(code == ILOpCode.Bge_un_s)); return; }
-            case ILOpCode.Bgt_s: case ILOpCode.Bgt: { var c = Cmp("bvsgt"); Branch(c, Target(code == ILOpCode.Bgt_s)); return; }
-            case ILOpCode.Bgt_un_s: case ILOpCode.Bgt_un: { var c = Cmp("bvugt"); Branch(c, Target(code == ILOpCode.Bgt_un_s)); return; }
-            case ILOpCode.Ble_s: case ILOpCode.Ble: { var c = Cmp("bvsle"); Branch(c, Target(code == ILOpCode.Ble_s)); return; }
-            case ILOpCode.Ble_un_s: case ILOpCode.Ble_un: { var c = Cmp("bvule"); Branch(c, Target(code == ILOpCode.Ble_un_s)); return; }
-            case ILOpCode.Blt_s: case ILOpCode.Blt: { var c = Cmp("bvslt"); Branch(c, Target(code == ILOpCode.Blt_s)); return; }
-            case ILOpCode.Blt_un_s: case ILOpCode.Blt_un: { var c = Cmp("bvult"); Branch(c, Target(code == ILOpCode.Blt_un_s)); return; }
+            case >= ILOpCode.Brfalse_s and <= ILOpCode.Blt_un_s:
+            case >= ILOpCode.Brfalse and <= ILOpCode.Blt_un:
+            {
+                Cond condition = code is ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s
+                    ? _s.NonZero(Pop()) : Cmp(InstructionSemantics.BranchOperator(op));
+                if (InstructionSemantics.NegatesTest(op)) condition = _s.Not(condition);
+                Branch(condition, Target(InstructionSemantics.ShortBranch(op)));
+                return;
+            }
             case ILOpCode.Switch:
             {
                 Val v = Pop();
@@ -10032,7 +10018,7 @@ sealed partial class Proof
         {
             RequireFrameworkMember(callee);
             var x = PopNumber(st);
-            var min = Smt.Const(1UL << (x.Width - 1), x.Width);
+            var min = Smt.Const(NumericModel.SignMask(x.Width), x.Width);
             NumericGuard(st, _s.Not(_s.Compare("=", x, min)), "overflows (Math.Abs of MinValue)", f, pc);
             var zero = Smt.Const(0, x.Width);
             var abs = _s.Ite(_s.Compare("bvslt", x, zero), _s.Binary("bvsub", zero, x), x);
@@ -10665,7 +10651,7 @@ sealed partial class Proof
             case "Fill" when args.Length == 1:
             {
                 Val bits = args[0].Number == NumberKind.Decimal ? PackDecimal(args[0])
-                    : _s.Resize(args[0], Math.Max(args[0].Width, 8 * elem), false);
+                    : _s.Resize(args[0], NumericModel.StoreWidth(args[0].Width, elem), false);
                 var bytes = Enumerable.Range(0, elem).Select(i => _s.Name($"((_ extract {8 * i + 7} {8 * i}) {bits.Smt})", 8).Smt).ToList();
                 WriteSpan(st, span, f.Method, pc, rel => ByteOfElement(bytes, rel));
                 return true;

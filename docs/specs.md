@@ -72,7 +72,12 @@ The numeric guards support signed and unsigned 8-, 16-, 32-, 64-bit and native i
 
 DotNetProve also checks methods with contracts in the assembly. `Contract.Requires`
 states what callers must supply. `Contract.Ensures` states what the method promises in return.
-The prover checks each caller against the preconditions and each method against its own promises.
+At each call reached during a proof, the caller must establish the callee's
+preconditions and can use its postconditions. If the callee requires
+`n >= 2`, the caller can use an existing fact, handle `n < 2` before calling,
+or declare the same requirement. That last choice passes the obligation
+to the next caller. Proving the callee alone does not check every caller
+in the codebase.
 
 The examples assume [nullable checking](#nullable-annotations) is enabled
 in both C# and F#. Import `System.Diagnostics.Contracts` and check that

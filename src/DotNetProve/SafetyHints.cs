@@ -220,8 +220,7 @@ sealed partial class Proof
                         stack.Push(default);
                         break;
                     case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4:
-                        int k = op.Code == ILOpCode.Ldc_i4 ? op.Operand : op.Code == ILOpCode.Ldc_i4_s ?
-                            (sbyte)op.Operand : op.Code - ILOpCode.Ldc_i4_0;
+                        int k = InstructionEffects.IntegerLiteral((int)op.Code, op.Operand);
                         stack.Push(new(Literal: k, Min: k, Max: k));
                         break;
                     case ILOpCode.Ldstr: case ILOpCode.Ldnull:
