@@ -1,0 +1,10 @@
+ok   shipmentRequiresPayment (nint 64): proved (all finite histories)
+ok   onlyPaidCanShip (nint 64): proved (all finite histories)
+ok   cancelledStaysCancelled (nint 64): proved (all finite histories)
+FAIL unpaidShipment (nint 64): state invariant fails at Orders::unpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+tests/histories-fsharp/Orders.fs(33,5): error PROVE001: unpaidShipment (nint 64): state invariant fails at Orders::unpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+FAIL cannotReopen (nint 64): transition rule fails at Orders::cannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+tests/histories-fsharp/Orders.fs(37,5): error PROVE001: cannotReopen (nint 64): transition rule fails at Orders::cannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+FAIL alreadyPaid (nint 64): state invariant fails at Orders::alreadyPaid when history = [], state = Pending
+tests/histories-fsharp/Orders.fs(40,35): error PROVE001: alreadyPaid (nint 64): state invariant fails at Orders::alreadyPaid when history = [], state = Pending
+exit 1

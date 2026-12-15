@@ -13,7 +13,7 @@ sealed partial class Proof
     sealed record DiscoveryScope(string[] Files, int First, int Last);
 
     public int Discover(Module m, Options options, bool editor, string? zeroDir,
-        Func<MethodDefinitionHandle, int, Solver, Trial, ProofResult> check)
+        Func<MethodDefinitionHandle, int, Solver, Trial, ProofResult> check, DiscoveryReport? report = null)
     {
         var callers = new Dictionary<string, HashSet<MethodDefinitionHandle>>();
         var candidates = new List<(MethodRef Method, bool Scope, int Calls, int Size)>();
@@ -49,6 +49,7 @@ sealed partial class Proof
                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
                 || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
+                || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute")
                 || m.HasAttribute(h, "ConcurrentProveAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
@@ -111,6 +112,7 @@ sealed partial class Proof
                 {
                     if (!m.RequiresPurity(h) && !Has("Impure")) Attribute(Trial.Pure);
                     if (!Has("NoAlloc")) Attribute(Trial.NoAlloc);
+                    advice.AddRange(DiscoverWorkflow(method, solver, options));
                     if (CanInfer(m, h, discovery: true))
                     {
                         string[]? common = null;
@@ -189,6 +191,18 @@ sealed partial class Proof
                 }
                 catch (Unsupported) { /* No pattern match on unsupported IL. */ }
             }
+            object Entry() => new
+            {
+                assembly = m.Name, method = method.Key, name, file = source?.File, line = source?.Line,
+                suggestions = lines, callers = known, withheld = blocked,
+                advice = advice.Select(a => new { level = a.Level, text = a.Text,
+                    spec = editor || options.SuggestSpecs ? a.Spec : null })
+            };
+            if (report != null)
+            {
+                if (blocked != null || lines.Count != 0 || advice.Count != 0) report.methods.Add(Entry());
+                continue;
+            }
             if (blocked != null)
                 Console.WriteLine($"Withheld precondition for {method.Key} ({blocked})");
             if (lines.Count == 0 && advice.Count == 0) continue;
@@ -208,13 +222,21 @@ sealed partial class Proof
                 Console.WriteLine($"  Review the input domain. Checked {known} direct caller(s) in this assembly. External callers are unknown.");
             foreach (var item in advice)
                 Console.WriteLine($"  {item.Level}  {item.Text}");
+            if (options.SuggestSpecs && advice.Any(a => a.Spec != null))
+            {
+                Console.WriteLine("  Review these specs in the same type or module and recheck them after compiling.");
+                foreach (var item in advice.Where(a => a.Spec != null))
+                    Console.WriteLine(item.Spec);
+            }
             if (advice.Any(a => a.Level == "Suggested"))
                 Console.WriteLine("  Unverified hints may exclude valid inputs or overstate results. Review branches and callers before using them.");
             if (editor)
-                Console.WriteLine("PROVE_SUGGEST " + JsonSerializer.Serialize(new {
-                    assembly = m.Name, method = method.Key, name, file = source?.File, line = source?.Line,
-                    suggestions = lines, callers = known, advice = advice.Select(a => new { level = a.Level, text = a.Text })
-                }));
+                Console.WriteLine("PROVE_SUGGEST " + JsonSerializer.Serialize(Entry()));
+        }
+        if (report != null)
+        {
+            report.examined = candidates.Count;
+            return matched;
         }
         Console.WriteLine($"Contract discovery examined {candidates.Count} method(s) and suggested changes for {offered}.");
         if (notes > 0) Console.WriteLine($"Additional review notes for {notes} method(s).");

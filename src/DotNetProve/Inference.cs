@@ -257,6 +257,19 @@ sealed partial class Proof
         {
             foreach (bool truth in new[] { true, false })
                 Post($"{result} {eq} {(truth ? "true" : "false")}", r => $"(= {r} {Bv(truth ? 1 : 0, 32)})");
+            // Necessary conditions for a positive decision. A method that
+            // always denies must not appear to enforce every policy.
+            if (data.Discovery && data.Signature.ParameterTypes.All(t => t == "Boolean"))
+            {
+                string denied = fs ? $"not ({result})" : "!" + result;
+                foreach (var x in terms)
+                foreach (bool required in new[] { true, false })
+                {
+                    string condition = required ? x.Text : (fs ? "not " : "!") + x.Text;
+                    Post($"{denied} || {condition}",
+                        r => $"(or (= {r} {Bv(0, 32)}) (= {x.Value.Smt} {Bv(required ? 1 : 0, 32)}))", 4);
+                }
+            }
             foreach (var x in ints)
                 foreach (var (symbol, cmp) in new[] { (">", "bvsgt"), (">=", "bvsge"), ("<", "bvslt"), ("<=", "bvsle"), (eq, "=") })
                     Post($"{result} {eq} ({x.Text} {symbol} {Number(0, x.Value.Width)})",
@@ -351,6 +364,12 @@ sealed partial class Proof
                 Ensure(relation);
             Ensure(validPosts.LastOrDefault(c => c.Priority == 2));
             Ensure(validPosts.FirstOrDefault(c => c.Priority == 3));
+            if (validPosts.Any(c => c.Priority == 4))
+            {
+                string allowed = Or(returns.Select(r => $"(and {r.Path.Smt} (not (= {r.RequireValue().Smt} {Bv(0, 32)})))"));
+                if (AskFacts([$"(and {pre} {good} {allowed})"])[0] == "sat")
+                    foreach (var condition in validPosts.Where(c => c.Priority == 4)) Ensure(condition);
+            }
         }
         return lines.Count == 0 ? null : new(lines.ToArray());
     }

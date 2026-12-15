@@ -72,7 +72,17 @@ module FSharpSource =
         | _ -> false
 
     let private isInvariant = function "ContractInvariantMethod" | "ContractInvariantMethodAttribute" -> true | _ -> false
-    let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute" | "ConcurrentProve" | "ConcurrentProveAttribute" -> true | _ -> false
+    let private isTable = function "DecisionTable" | "DecisionTableAttribute" -> true | _ -> false
+    let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute"
+                                | "ConcurrentProve" | "ConcurrentProveAttribute"
+                                | "StateMachine" | "StateMachineAttribute" -> true | a -> isTable a
+    let rec private endsInRule = function
+        | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
+        | SynExpr.Paren(expr = inner) -> endsInRule inner
+        | SynExpr.IfThenElse(thenExpr = yes; elseExpr = Some no) -> endsInRule yes && endsInRule no
+        | SynExpr.LetOrUse binding -> endsInRule binding.Body
+        | SynExpr.App(funcExpr = fn) -> functionName fn = "Prove.Rule"
+        | _ -> false
     let private attrNames (attrs: SynAttributes) = attrs |> List.collect _.Attributes |> List.map (fun a -> name a.TypeName)
 
     let Scan (text: string) =
@@ -161,6 +171,7 @@ module FSharpSource =
                 let names = attrNames attrs
                 let invariant = List.exists isInvariant names
                 if invariant || List.exists isSpec names then
+                    let table = List.exists isTable names && endsInRule body
                     let boolean =
                         match ret with
                         | Some (SynBindingReturnInfo(typeName = ty)) -> booleanType ty
@@ -168,7 +179,7 @@ module FSharpSource =
                     let risk =
                         match pat, path with
                         | _ when bindingName b = "new" -> "proof attribute on a constructor"
-                        | _ when not invariant && ((flags |> Option.exists _.IsInstance) || not boolean) ->
+                        | _ when not invariant && ((flags |> Option.exists _.IsInstance) || (not boolean && not table)) ->
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
@@ -188,7 +199,7 @@ module FSharpSource =
                 match short with
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
-                | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
+                | "Prove.Rule" | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
                 | "Prove.Modifies" | "Prove.EnsuresPermutation" ->
                     // A single 'do Contract.Requires(...)' owns the entire do
                     // binding. In a sequence only remove the call itself.

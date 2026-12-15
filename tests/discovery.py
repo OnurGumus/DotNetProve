@@ -23,7 +23,9 @@ def run(assembly, *args, expected=0, directory=out):
 
 for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     assert 'PROVE003' in run(project, expected=1)
-    assert run(project, '--suggest', '--report', 'json', expected=2) == ''
+    structured = json.loads(run(project, '--suggest', '--report', 'json'))
+    assert structured['expectationsMet'] and not structured['checks']
+    assert structured['discovery']['widths'] == [32, 64] and structured['discovery']['methods']
     report = run(project, '--suggest')
     assert 'PROVE_EDITOR ' not in report and 'error PROVE' not in report
     data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]
@@ -37,6 +39,12 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     assert items['identity'][:2] == (['[<Pure>]', '[<NoAlloc>]'] if fs else ['[Pure]', '[NoAlloc]'])
     assert items['divide'][0] == ('Contract.Requires(n <> 0)' if fs else 'Contract.Requires(n != 0);')
     assert not items.get('length')
+    denied = 'not (Contract.Result<bool>())' if fs else '!Contract.Result<bool>()'
+    suffix = ')' if fs else ');'
+    assert items['canapprove'][-2:] == [f'Contract.Ensures({denied} || {condition}{suffix}'
+                                       for condition in ['reviewer', 'not ownRequest' if fs else '!ownRequest']]
+    assert 'false' in items['denyall'][-1]
+    assert not any(' || ' in s for key in ['denyall', 'either'] for s in items[key])
     legacy = run(project, '--suggest', '--suggest-null-checks')
     enabled = {i['name'].lower(): i for i in (json.loads(s.removeprefix('PROVE_SUGGEST '))
                for s in legacy.splitlines() if s.startswith('PROVE_SUGGEST '))}

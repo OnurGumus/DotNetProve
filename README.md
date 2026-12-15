@@ -52,13 +52,18 @@ See the [extension guide](https://marketplace.visualstudio.com/items?itemName=no
 
 The [MCP server](docs/mcp.md) lets agents check a temporary C# or F# spec
 against your project and discard it afterwards. It can also run existing
-proofs and return counterexamples with source locations.
+proofs and return counterexamples with source locations. Use [`discover_rules`](docs/mcp.md#discover-and-verify-a-workflow) to find workflow invariants and draft specs.
 
 Try asking *“Can this discount calculation overflow for any nonnegative
 total? Show me a counterexample or prove it safe.”* The
 [dotnet-prove skill](skills/dotnet-prove/SKILL.md) shows the agent how to
 write a C# or F# spec, check it and explain what the result covers.
 The agent instructions in this checkout already point to the skill.
+
+For a workflow, try *“Can the original requester approve their own expense
+after someone else reopens it? Show the commands and who sent them.”*
+The [business rules guide](docs/business-rules.md) walks through discovery,
+verification and [choosing between MCP and the CLI](docs/business-rules.md#using-an-agent).
 
 For concurrent code, try *“Can two calls lose an increment across an await?
 Show the schedule, then check the same guarantee with an atomic update.”*
@@ -102,6 +107,11 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |
+| Can two approval rules match the same request? Can a request fall through? | [Decision tables](docs/specs.md#checking-decision-tables) |
+| What rules does an existing workflow enforce? | [Discover business invariants](docs/specs.md#discovering-business-invariants) with `--suggest` |
+| Can a retry ask to store the same completion twice? | [FCQRS document experiment](experiments/fcqrs/README.md) with an explicit check for writes |
+| Can the original requester approve a reopened expense? | [Symbolic identities](docs/proofs.md#symbolic-identities) across [expense histories](tests/histories-identities/Orders.fs) |
+| Can a clerk approve an invoice without a manager? | [F# commands with payloads](docs/proofs.md#commands-with-payloads) and [approval checks](tests/histories-payload/Orders.fs) |
 | Can an order ever ship without payment? | [C# and F# order state machines](docs/proofs.md#order-state-machines) |
 | Does every invoice line have a valid quantity and price? | [Arrays of C# and F# records](docs/proofs.md#invoice-lines-as-records) |
 | Can adding invoice lines overflow? | [Invoice totals in C# and F#](docs/proofs.md#invoice-totals) |

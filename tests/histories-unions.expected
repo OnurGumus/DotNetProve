@@ -1,0 +1,25 @@
+ok   shipmentRequiresPayment (nint 64): proved (all finite histories)
+ok   onlyPaidCanShip (nint 64): proved (all finite histories)
+ok   cancelledStaysCancelled (nint 64): proved (all finite histories)
+FAIL unpaidShipment (nint 64): state invariant fails at UnionOrders::unpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+tests/histories-unions/Orders.fs(33,5): error PROVE001: unpaidShipment (nint 64): state invariant fails at UnionOrders::unpaidShipment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+FAIL cannotReopen (nint 64): transition rule fails at UnionOrders::cannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+tests/histories-unions/Orders.fs(37,5): error PROVE001: cannotReopen (nint 64): transition rule fails at UnionOrders::cannotReopen when history = [Cancel, Retry], state = Cancelled -> Paid
+FAIL alreadyPaid (nint 64): state invariant fails at UnionOrders::alreadyPaid when history = [], state = Pending
+tests/histories-unions/Orders.fs(40,35): error PROVE001: alreadyPaid (nint 64): state invariant fails at UnionOrders::alreadyPaid when history = [], state = Pending
+ok   locked (nint 64): proved (all finite histories)
+ok   paidEntry (nint 64): proved (all finite histories)
+FAIL validDoor (nint 64): transition returned an invalid union case at UnionOrders::invalid when history = [Push], state = Open
+tests/histories-unions/Orders.fs(60,5): error PROVE001: validDoor (nint 64): transition returned an invalid union case at UnionOrders::invalid when history = [Push], state = Open
+FAIL checkPayload (nint 64): state invariant fails at UnionOrders::checkPayload when history = [Unlock(true)], state = Open
+tests/histories-unions/Orders.fs(74,33): error PROVE001: checkPayload (nint 64): state invariant fails at UnionOrders::checkPayload when history = [Unlock(true)], state = Open
+ok   pushed (nint 64): proved (all finite histories)
+ok   closeWasRequested (nint 64): proved (all finite histories)
+FAIL badStart (nint 64): skipped: unknown [StateMachine] union case 'UnionOrders/Door.Missing'
+tests/histories-unions/Orders.fs(90,29): error PROVE001: badStart (nint 64): skipped: unknown [StateMachine] union case 'UnionOrders/Door.Missing'
+FAIL badCommand (nint 64): skipped: unknown [StateMachine] union case 'UnionOrders/Button.Missing'
+tests/histories-unions/Orders.fs(93,44): error PROVE001: badCommand (nint 64): skipped: unknown [StateMachine] union case 'UnionOrders/Button.Missing'
+FAIL checkStruct (nint 64): skipped: [StateMachine] needs a reference union for UnionOrders/Toggle
+tests/histories-unions/Orders.fs(102,32): error PROVE001: checkStruct (nint 64): skipped: [StateMachine] needs a reference union for UnionOrders/Toggle
+ok   greenAfterTick (nint 64): proved (all finite histories)
+exit 1

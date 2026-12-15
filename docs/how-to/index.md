@@ -9,6 +9,7 @@
 
 ## Check a workflow or a race
 
+- [Discover and verify business rules](../business-rules.md), including who can approve a reopened expense.
 - [Check whether an order can ship without payment](../proofs.md#order-state-machines).
 - [Verify withdrawals and transfers](../examples.md#f-bank) against a daily limit.
 - [Check concurrent reservations](../concurrency.md), [lost updates across awaits](../concurrency.md#async-workers) or [deadlocks](../concurrency.md#detecting-deadlocks).

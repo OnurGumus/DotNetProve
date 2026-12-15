@@ -186,6 +186,77 @@ The discount stays within the order total for every allowed input. The second sp
 the assumption that the total is nonnegative, so the prover finds a call that violates
 the precondition. Both checks should report `ok` because the second one expects that failure.
 
+## Checking decision tables
+
+Suppose only reviewers can approve requests, and nobody can approve their own.
+Declare each row independently so the prover can find overlapping conditions.
+Use the matching [C#](../annotations/Prove.cs) or [F#](../annotations/Prove.fs)
+annotations and the usual [build and check commands](#run-the-check).
+
+```csharp
+static class Decisions
+{
+    static bool CanApprove(bool reviewer, bool ownRequest) => ownRequest ? false : reviewer;
+
+    [DecisionTable]
+    static bool Approval(bool reviewer, bool ownRequest)
+    {
+        Prove.Rule("not a reviewer", !reviewer);
+        Prove.Rule("own request", reviewer && ownRequest);
+        Prove.Rule("approve", reviewer && !ownRequest);
+        return CanApprove(reviewer, ownRequest) == (reviewer && !ownRequest);
+    }
+}
+```
+
+```fsharp
+module Decisions
+
+type Role = Employee | Manager | Admin
+
+let canApprove role ownRequest =
+    match role with
+    | Employee -> false
+    | Manager | Admin -> not ownRequest
+
+[<DecisionTable>]
+let approval role ownRequest =
+    let reviewer = match role with Employee -> false | _ -> true
+    Prove.Rule("not a reviewer", not reviewer)
+    Prove.Rule("own request", reviewer && ownRequest)
+    Prove.Rule("approve", reviewer && not ownRequest)
+    canApprove role ownRequest = (reviewer && not ownRequest)
+```
+
+The table checks that exactly one row matches each allowed input. A Boolean
+result also has to be true for every such input. Use a `void` method or a
+`unit` result to check just the table. A complete table can still encode
+the wrong policy, so compare the implementation against an independent rule.
+
+| Change | What the prover reports |
+| --- | --- |
+| Remove the own-request row | No rule matches a reviewer handling their own request. |
+| Allow every reviewer in the approve row | Both the own-request and approve rows match that input. |
+| Always allow admins in the F# implementation | The Boolean check fails for `Admin` with `ownRequest = true`. |
+
+After the universal checks pass, the prover looks for an allowed input for
+each row across all input alias cases. An impossible row fails with `PROVE008`.
+An inconclusive reachability query skips the check with `PROVE009`. If a
+gap or overlap fails first, fix it and rerun to check reachability.
+
+Use a pure, static, non-generic spec. Put any justified `Prove.Assume` calls
+at the start. Each `Prove.Rule` call in the compiled method defines one row
+with a distinct, nonempty string literal as its name. A surrounding branch
+adds its guard to the predicate. Use independent calls to expose overlaps
+that an `else` would mask. Unnamed CLR enum values are possible inputs.
+In F#, parenthesize equality predicates such as `Prove.Rule("same", (a = b))`.
+
+Call `Prove.Rule` directly in the spec, outside loops. Helpers may compute
+predicates inline. The prover skips tables that depend on a callee contract
+or loop summary because the summary may admit a match that cannot occur
+in the implementation. See the [C#](../tests/decisions/Specs.cs) and
+[F#](../tests/decisions-fsharp/Specs.fs) checks for working and faulty examples.
+
 ## Discovering contracts
 
 Run `dotnet prove Specs.dll --suggest` or **DotNetProve: Discover Contracts** in VS Code. No annotations are required. The CLI leaves the source untouched. In VS Code, click **Review** above the method to copy a suggestion or verify an edit in a private build. Applied changes stay unsaved.
@@ -206,6 +277,157 @@ Contract.Ensures(Contract.Result<int>() == count);
 ```
 
 The subtraction keeps the check safe even if adding the two arguments would overflow. An empty window at the end is allowed. The guarantee depends on the input restriction, so review and verify both lines together.
+
+### Discovering business invariants
+
+Use `--suggest` on a compiled workflow to find rules that the implementation
+already enforces. The prover recognizes static, non-generic methods of the
+form `State × Command → State`. Each type can be a CLR enum or an
+[F# reference discriminated union](../tests/histories-unions/Orders.fs)
+with fieldless state cases. States can also be [immutable F# records](proofs.md#record-states).
+Command cases can carry one Boolean, `uint64`, CLR
+enum or fieldless F# reference union. The method needs no proof annotations.
+Choose the actual starting state with `--suggest-initial` when possible.
+Discovery otherwise reports its assumption and starts at the named zero
+enum value or the first declared union case. If the enum has no named
+zero, supply `--suggest-initial`. For records, discovery calls the pure
+initializer named `initial` by default. Use `--suggest-initial pendingBob`
+to select a different function. The report shows the resulting field values.
+
+Try the [C# order workflow](../tests/histories/Orders.cs) from the repository root.
+
+```sh
+dotnet build tests/histories -c Release
+dotnet prove tests/histories/bin/Release/net10.0/Specs.dll --suggest --only Apply --suggest-initial Pending
+dotnet prove tests/histories/bin/Release/net10.0/Specs.dll --suggest --only Broken --suggest-initial Pending
+```
+
+The `Apply` report includes these findings.
+
+```text
+Invariant  Shipped can only be entered from Paid.
+Invariant  Cancelled is terminal.
+Invariant  Reaching Shipped requires Pay.
+Invariant  Pay is idempotent on reachable states.
+```
+
+For `Broken`, the final step into `Shipped` still starts in `Paid`. But a
+retry can move an unpaid order there. Discovery shows a concrete alternative.
+
+```text
+Witness  Shipped is reachable without Pay via [Cancel, Retry, Ship].
+```
+
+Discovery explores every state-changing edge from reachable states, including
+edges taken by unnamed commands. For enum and union states it reports
+unreachable named states, reachable
+terminal states and unique predecessors for entries into a state. It tries
+removing each named command from a shortest path. If the destination becomes
+unreachable, that command is necessary. Otherwise it can show a path that
+avoids it. An idempotent command leaves the same state after one or two
+successive applications. Commands that never change a reachable state are
+omitted from the idempotence list. A command being present does not establish
+that its requested operation succeeded.
+
+For [record states](proofs.md#record-states), discovery explores complete
+records before looking for relationships between their fields. It checks
+which commands are necessary to reach a named field value, when a Boolean
+flag is fixed, and when two fields of the same enum, union or `uint64` type
+must differ. Review these findings against the policy. Some describe placeholder
+values in a particular starting record.
+
+```sh
+dotnet build tests/histories-records -c Release
+dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --suggest --only apply --suggest-specs
+dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --suggest --only broken
+```
+
+The first workflow yields `When Status = Approved, Requester <> Approver.`
+The faulty version shows how to reach an approved request with the same
+person in both fields. Starting with `--suggest-initial pendingBob` also
+illustrates why the initial state matters. A pending request can reach
+approval without another submission.
+
+For [symbolic identities](proofs.md#symbolic-identities), discovery can find
+separation of duties across all unsigned 64-bit IDs. A failing example gives
+each ID a short label and shows the numeric values. The example below allows
+extra time for the solver to check the groups of records that share the
+same equality relationships.
+
+```sh
+dotnet build tests/histories-identities -c Release
+dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --suggest --only apply --suggest-specs --suggest-budget 15000
+dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --suggest --only broken --suggest-initial start --suggest-budget 30000
+```
+
+For [commands with payloads](proofs.md#commands-with-payloads), discovery
+checks both the case and individual named payloads. A requirement for
+`Approve` permits any role. A requirement for `Approve(Manager)` is stronger.
+Idempotence repeats the same payload. Unnamed enum values can appear as
+witnesses and invalidate a proposed rule.
+
+```sh
+dotnet build tests/histories-payload -c Release
+dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only apply --suggest --suggest-specs
+dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only broken --suggest
+```
+
+Use `--suggest-specs` to print [StateMachine](proofs.md#order-state-machines)
+specs for selected findings. The [F# example](../tests/histories-fsharp/Orders.fs)
+uses the following command.
+
+```sh
+dotnet build tests/histories-fsharp -c Release
+dotnet prove tests/histories-fsharp/bin/Release/net10.0/Specs.dll --suggest --only apply --suggest-initial Pending --suggest-specs
+```
+
+The generated spec checks that payment precedes shipment. Here it appears
+alongside the original transition so you can compile the example on its own.
+
+```fsharp
+module Orders
+
+type Status = Pending = 0 | Paid = 1 | Shipped = 2 | Cancelled = 3 | Refunded = 4
+type Command = Pay = 0 | Ship = 1 | Cancel = 2 | Refund = 3 | Retry = 4
+
+let apply state command =
+    match state, command with
+    | Status.Pending, Command.Pay -> Status.Paid
+    | Status.Pending, Command.Cancel -> Status.Cancelled
+    | Status.Paid, Command.Ship -> Status.Shipped
+    | Status.Paid, Command.Refund -> Status.Refunded
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Pending, nameof Command.Pay)>]
+let applyShippedRequiresPay (value: Status) (seen: bool) =
+    value <> Status.Shipped || seen
+```
+
+Confirm the initial state and rule with the policy owner. Copy accepted specs
+into the same class or module with the matching annotations, adjust names or
+qualification as needed, rebuild and run without discovery. The printed source
+is a draft. Unions with `NoEquality` or `CustomEquality` can still yield
+workflow facts. Discovery omits drafts that rely on standard equality for
+these types. Write a pattern match to check the case directly.
+
+The checker withholds workflow claims if it cannot finish exploring
+the graph at any requested width. Only common findings survive a multi-width
+run. The [state machine limits](proofs.md#how-history-checks-work) and the
+per-method discovery budget apply.
+
+Discovery also checks which Boolean inputs are required for a Boolean method
+to return true when all its parameters are Boolean. For example, the C#
+[approval method](../tests/discovery/Examples.cs) returns
+`reviewer && !ownRequest`. Discovery checks that approval is possible and
+finds both postconditions.
+
+```csharp
+Contract.Ensures(!Contract.Result<bool>() || reviewer);
+Contract.Ensures(!Contract.Result<bool>() || !ownRequest);
+```
+
+These conditions describe necessary permissions. To guarantee that an
+eligible request is approved, add a separate check for that direction.
 
 ### Reading a discovery result
 

@@ -107,7 +107,8 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+dotnet prove mcp [--root <trusted-directory>]
 ```
 
 | Option | Effect |
@@ -116,6 +117,8 @@ dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll]
 | `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
 | `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
+| `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
+| `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
 | `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
@@ -263,7 +266,7 @@ Use `--report json` for the same report the MCP tools return in
 width, dependencies, source position when available and a `status` of
 `proved`, `conditional`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
 `error`. Read `diagnostics` for warnings, including unreachable assertions.
-Inspect `problems` for counterexample values and source locations.
+Inspect `problems` for counterexample values, histories and source locations.
 With `--shim`, the top-level `shims` array lists each original `assembly`,
 its `version` and the absolute `model` path. A full success becomes
 `conditional` and can exit 0. Bounded results, counterexamples and
@@ -282,8 +285,14 @@ Only `proved` establishes the full claim under the stated assumptions and
 supported model. `expectationsMet` follows the CLI exit code, so it can be
 true for an expected refutation or skip. No matching checks gives an empty
 `checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
-errors still go to stderr with exit 2. Contract discovery (`--suggest`) uses
-its own text output and cannot be combined with `--report json`.
+errors still go to stderr with exit 2.
+
+With `--suggest`, read `discovery.widths`, `discovery.examined` and
+`discovery.methods`. Each method with findings lists suggestions, the number
+of direct callers, any reason a precondition was withheld and labeled
+[advice](specs.md#reading-a-discovery-result). Add `--suggest-specs` to
+include available draft specs. A discovery run can succeed with zero proof
+checks or no findings. Neither establishes a policy.
 
 ## Build diagnostics
 
@@ -307,6 +316,8 @@ The [vacuous proof checks](specs.md#checking-for-vacuous-proofs) run automatical
 | `PROVE005` | Warning | Earlier conditions already imply this one. |
 | `PROVE006` | Warning | No allowed input reaches this assertion. |
 | `PROVE007` | Error | The solver could not decide whether an input is allowed. The proof is skipped. |
+| `PROVE008` | Error | No allowed input matches this [decision rule](specs.md#checking-decision-tables). |
+| `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
 
 Warnings alone leave the exit code at 0.
 

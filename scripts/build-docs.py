@@ -20,7 +20,7 @@ SECTIONS = {
     'get-started': ['get-started/index', '../vscode/README'],
     'tutorial': ['tutorial/index', 'tutorial/find-the-overflow', 'tutorial/fix-the-counter'],
     'concepts': ['concepts/index', 'concepts/proof-results', 'proofs', 'self-verification'],
-    'how-to': ['how-to/index', 'specs', 'concurrency', 'examples'],
+    'how-to': ['how-to/index', 'specs', 'business-rules', 'concurrency', 'examples'],
     'reference': ['reference/index', 'cli', 'mcp', 'support'],
 }
 

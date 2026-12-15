@@ -9,6 +9,25 @@ using System.Threading.Tasks;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
+/// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class DecisionTableAttribute : Attribute;
+
+/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <remarks>
+/// Use an enum member, a fieldless F# union case, or the name of a pure
+/// zero-argument function returning an immutable F# record. Command cases may
+/// carry one bool, uint64, enum or fieldless union. Record fields and command
+/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// A third name tracks whether that command has occurred in the history.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class StateMachineAttribute : Attribute
+{
+    public StateMachineAttribute(string transition, string initial) { }
+    public StateMachineAttribute(string transition, string initial, string observed) { }
+}
+
 /// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
 /// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one
 /// Prove.Concurrent or Prove.ConcurrentAsync call. Assumes sequential consistency.</remarks>
@@ -57,6 +76,9 @@ sealed class NoEscapeAttribute : Attribute;
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 static class Prove
 {
+    /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
+    public static void Rule(string name, bool matches) { }
+
     // Proof markers only. Never run the workers as a sequential fallback.
     public static (T, U) Concurrent<T, U>(Func<T> first, Func<U> second) =>
         throw new NotSupportedException("Prove.Concurrent is a proof marker");

@@ -1,0 +1,294 @@
+using System.Numerics;
+using System.Collections.Immutable;
+using System.Reflection.Metadata;
+using System.Text.RegularExpressions;
+
+sealed partial class Proof
+{
+    // Equal nodes have the same possible futures. The command that reaches a
+    // node is kept only for the counterexample, never as a constraint on its
+    // next command.
+    readonly record struct Node(BigInteger State, bool Seen);
+    sealed record Machine(MachineDomain State, MachineDomain Command, string Start, MachineCommand? Observed, bool Edge)
+    {
+        public BigInteger Initial;
+        public IdentityPartition? Identities { get; } =
+            State.Record is { } shape && shape.Fields.Any(f => f.Domain.IsIdentity) ? new(shape) : null;
+        public string Covers(BigInteger value, string term) => Identities?.Class(value, term) ?? $"(= {term} {Key(value)})";
+        public int InitialChecks;
+        public string Key(BigInteger value) => $"(_ bv{value} {State.Bits})";
+        public bool Uses(string type) => State.Slot.Type == type || Command.Slot.Type == type ||
+            State.Record?.Fields.Any(f => f.Domain.Slot.Type == type) == true ||
+            Command.Payloads.Values.Any(p => p.Domain.Slot.Type == type);
+        public string ModelInputs => "machineCommand machineAfter" + string.Concat(Command.Payloads.Values.Select(p => " " + p.Symbol));
+        public Node Current;
+        public MachineCommand[] History = [];
+        public int StepChecks;
+    }
+    Machine? _machine;
+
+    bool EnumType(string t) => world.Enums.ContainsKey(t) && world.Types.GetValueOrDefault(t) != null;
+
+    void PrepareMachine(CustomAttribute attr, MethodSignature<string> sig)
+    {
+        var md = _code.R.GetMethodDefinition(_self.H);
+        var owner = _code.R.GetTypeDefinition(md.GetDeclaringType());
+        var parameters = sig.ParameterTypes;
+        if (sig.Header.IsInstance || sig.GenericParameterCount != 0 || owner.GetGenericParameters().Count != 0 ||
+            sig.ReturnType != "Boolean" || parameters.Length is < 1 or > 3)
+            throw new Unsupported("[StateMachine] needs a static, non-generic Boolean spec");
+        foreach (string other in new[] { "Prove", "DecisionTable", "EquivalentTo", "Deterministic", "NoEscape", "NoAlloc", "NoOverflow" })
+            if (_code.HasAttribute(_self.H, other + "Attribute"))
+                throw new Unsupported($"check [{other}] separately from [StateMachine]");
+
+        var fields = world.Resolve(_code, attr.Constructor).Sig.ParameterTypes;
+        if (fields.Length is not (2 or 3) || fields.Any(t => t != "String"))
+            throw new Unsupported("[StateMachine] needs transition and initial state names and an optional command name");
+        var blob = _code.R.GetBlobReader(attr.Value);
+        if (blob.ReadUInt16() != 1) throw new Unsupported("invalid [StateMachine] attribute");
+        string Name() => blob.ReadSerializedString() is { Length: > 0 } name ? name :
+            throw new Unsupported("[StateMachine] needs nonempty names");
+        string transition = Name(), initial = Name();
+        string? observed = fields.Length == 3 ? Name() : null;
+        if (blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
+            throw new Unsupported("unexpected [StateMachine] arguments");
+
+        string state = parameters[0];
+        bool edge = parameters.Length == 3;
+        if (!(MachineType(state) || RecordState(state)) || (observed != null ? !parameters.SequenceEqual([state, "Boolean"]) :
+            parameters.Length != 1 && !(edge && parameters[2] == state)))
+            throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
+
+        Callee? step = null;
+        foreach (var h in owner.GetMethods())
+        {
+            var candidate = _code.R.GetMethodDefinition(h);
+            if (!_code.R.StringComparer.Equals(candidate.Name, transition)) continue;
+            var fn = world.Resolve(_code, h);
+            var args = fn.Sig.ParameterTypes;
+            if (fn.HasThis || fn.Sig.GenericParameterCount != 0 || fn.Sig.ReturnType != state ||
+                args.Length != 2 || args[0] != state || !MachineType(args[1]) || edge && args[1] != parameters[1]) continue;
+            if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
+            step = fn;
+        }
+        if (step == null)
+            throw new Unsupported($"[StateMachine] needs a static '{transition}(State, Command)' returning State in the same type");
+        var apply = step.RequireDefinition();
+        string command = step.Sig.ParameterTypes[1];
+        var states = StateDomain(state);
+        var commands = DomainOf(command, command: true);
+        MachineCommand Watch(string label)
+        {
+            if (commands.Payloads.Count == 0) return new(commands.Named(label));
+            var matches = commands.Selectors().Where(c => CommandName(commands, c) == label).Take(2).ToArray();
+            return matches is [var match] ? match :
+                throw new Unsupported($"unknown or ambiguous [StateMachine] command '{label}' for {command}");
+        }
+        _machine = new(states, commands, initial, observed == null ? null : Watch(observed), edge);
+        BuildTransition(apply, _machine, checkSpec: true);
+    }
+
+    // Discovery and explicit proofs must use the same symbolic step, including
+    // the checks for purity, totality and unsupported summaries.
+    void BuildTransition(MethodRef apply, Machine machine, bool checkSpec)
+    {
+        var (states, commands, _, _, edge) = machine;
+        if (Contracts(apply).Has || checkSpec && Contracts(_self).Has)
+            throw new Unsupported("[StateMachine] needs a transition and spec without contract blocks");
+
+        var memory = ImmutableDictionary<int, string>.Empty;
+        _frames.Push(_purity = new WriteFrame(memory) { Pure = true });
+        if (states.Record is { } record) BuildInitial(machine, apply, record);
+        else machine.Initial = states.Named(machine.Start);
+        Val before = states.Record is { } shape ? RecordInput(shape) : states.Input(_s, "machineState");
+        Val cmd = commands.Input(_s, "machineCommand");
+        var seen = _s.FreshBool("machineSeen");
+        var returns = Run(apply, [before, cmd], [], Cond.True, memory);
+        // A single expression for the next state, including across multiple
+        // return instructions. Prove that the fallback cannot be used.
+        Val after = Smt.Const(0, states.Bits);
+        Cond returned = Cond.False;
+        foreach (var ret in returns)
+        {
+            Val result = ret.RequireValue();
+            if (states.Record is { } layout) result = RecordResult(layout, ret, apply);
+            else if (states.IsUnion)
+            {
+                result = ObjectId(result) ?? throw new Unsupported("unrecognized union transition result");
+                _obligations.Add(new(ret.Path, states.Contains(_s, result), "transition returned an invalid union case", Short(apply.Key), apply, -1));
+            }
+            else result = _s.Resize(result, states.Bits, false);
+            after = _s.Ite(ret.Path, result, after);
+            returned = _s.Or(returned, ret.Path);
+        }
+        _s.Defs.Append($"(define-fun machineAfter () (_ BitVec {states.Bits}) {after.Smt})\n");
+        string newSeen = machine.Observed is MachineCommand which
+            ? $"(or machineSeen {which.Test(commands)})" : "machineSeen";
+        _s.Defs.Append($"(define-fun machineNewSeen () Bool {newSeen})\n");
+        _obligations.Add(new(DefinedExecution(), returned, "transition did not return", Short(apply.Key), apply, -1));
+        machine.StepChecks = _obligations.Count;
+
+        if (checkSpec)
+        {
+            Cond holds = Cond.False;
+            void Predicate(Val[] inputs, Cond path, ImmutableDictionary<int, string> mem)
+            {
+                foreach (var ret in Run(_self, inputs, [], path, mem))
+                    holds = _s.Or(holds, _s.And(ret.Path, _s.NonZero(ret.RequireValue())));
+            }
+            if (edge && states.Record != null)
+            {
+                // An edge can observe both reference identity and newly
+                // constructed fields. Preserve the actual returned object.
+                foreach (var ret in returns)
+                    Predicate([before, cmd, ret.RequireValue()], ret.Path, ret.Mem);
+            }
+            else if (edge) Predicate([before, cmd, states.Argument(_s, after)], returned, memory);
+            else Predicate(machine.Observed != null ? [before, _s.FromCond(seen)] : [before], Cond.True, memory);
+            _obligations.Add(new(DefinedExecution(), holds, edge ? "transition rule fails" : "state invariant fails", Short(_self.Key), _self, -1));
+        }
+        _frames.Pop();
+        // An overapproximation may invent an edge. Never use such an edge
+        // as part of a concrete history.
+        if (_staticInputs.Count != 0 || Relies.Count != 0 || Bound != null || _s.Quantifiers.Count != 0 ||
+            _loopValues.Count != 0 || _loopMemory.Count != 0)
+            throw new Unsupported("[StateMachine] needs inline code without mutable static inputs, summaries, bounds or quantifiers");
+    }
+
+    // Check each reachable node against every allowed command. Ask for
+    // one command leading outside the discovered set until no such edge
+    // exists. Only an unsat answer closes a node, including self-loops.
+    string CheckMachine(Machine machine, Options options, TransitionGraph? graph = null)
+    {
+        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
+        if (machine.State.Record != null)
+        {
+            // Check the empty-history constructor before conditioning any
+            // transition on a reachable node, including its memory reads.
+            var step = _obligations.Skip(machine.InitialChecks).ToArray();
+            _obligations.RemoveRange(machine.InitialChecks, step.Length);
+            string status = CheckObligations(options);
+            if (status != "proved") return status;
+            _obligations.Clear();
+            _obligations.AddRange(step);
+            machine.StepChecks -= machine.InitialChecks;
+            machine.InitialChecks = 0;
+            machine.Initial = InitialRecord(machine, seconds);
+        }
+        var original = _obligations.ToArray();
+        var safe = machine.Identities == null ? Cond.True : DefinedExecution();
+        const int maxRefinements = 4;
+        for (int round = 0; ; round++)
+        {
+            var cover = new List<(string Source, string Targets)>();
+            string status = ExploreMachine(machine, options, graph, original, cover, seconds);
+            if (status != "proved" || machine.Identities == null ||
+                CheckIdentityCover(machine, safe, cover, seconds)) return status;
+            if (round == maxRefinements)
+                throw new Unsupported("symbolic identity coverage needs more than four refinements");
+            graph?.Clear();
+        }
+    }
+
+    string ExploreMachine(Machine machine, Options options, TransitionGraph? graph, Obligation[] original,
+        List<(string Source, string Targets)> cover, int seconds)
+    {
+        const int maxNodes = 256;
+        var start = new Node(machine.Initial, false);
+        var queue = new Queue<(Node Node, MachineCommand[] History)>();
+        queue.Enqueue((start, []));
+        string At(Node node, string state, string seen, bool exact = false)
+        {
+            string match = exact ? $"(= {state} {machine.Key(node.State)})" : machine.Covers(node.State, state);
+            return $"(and {match} {(node.Seen ? seen : $"(not {seen})")})";
+        }
+        string Target(Node n) => At(n, "machineAfter", "machineNewSeen");
+        var reached = new Dictionary<string, Node> { [Target(start)] = start };
+        while (queue.TryDequeue(out var item))
+        {
+            (machine.Current, machine.History) = item;
+            string here = At(item.Node, "machineState", "machineSeen", exact: true);
+            for (int i = 0; i < original.Length; i++)
+                _obligations[i] = original[i] with { Path = new($"(and {here} {original[i].Path.Smt})", null) };
+            string result = CheckObligations(options);
+            if (result != "proved") return result;
+
+            // Ordinary checks only need a spanning tree. Discovery needs
+            // every state-changing edge, including alternative ways to reach
+            // a known state. Self-loops cannot add or bypass a prerequisite.
+            var outgoing = graph?.Begin(item.Node.State, item.History);
+            while (true)
+            {
+                string known = outgoing != null ? string.Join(" ", outgoing)
+                    : string.Join(" ", reached.Keys);
+                string script = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" +
+                    _s.Defs + $"(assert {here})\n(assert (not (or {known})))\n(echo \"#0\")\n(check-sat)\n(get-value ({machine.ModelInputs}))\n";
+                var answers = Solve(script, [0], "unsat", out string? failure);
+                if (failure != null) throw new Unsupported(failure);
+                var (answer, model) = answers[0];
+                if (answer == "unsat")
+                {
+                    if (machine.Identities != null && graph != null)
+                        cover.Add((At(item.Node, "machineState", "machineSeen"), $"(or {known})"));
+                    break;
+                }
+                if (answer != "sat") throw new Unsupported("z3 could not establish state machine reachability");
+                var command = machine.Command.ReadCommand(model);
+                var next = new Node(StateValue(model, "machineAfter"), item.Node.Seen || machine.Observed?.Matches(command) == true);
+                string key = Target(next);
+                if (reached.TryGetValue(key, out var knownNode))
+                {
+                    if (graph == null) throw new Unsupported("inconsistent state machine successor");
+                    graph.Record(item.Node.State, command, knownNode.State, outgoing!);
+                    continue;
+                }
+                graph?.Record(item.Node.State, command, next.State, outgoing!);
+                reached.Add(key, next);
+                if (reached.Count > maxNodes)
+                    throw new Unsupported($"state machine exceeds {maxNodes} reachable states including history flags");
+                queue.Enqueue((next, [.. item.History, command]));
+            }
+        }
+        if (machine.Identities != null && graph == null)
+        {
+            string sources = string.Join(" ", reached.Values.Select(n => At(n, "machineState", "machineSeen")));
+            cover.Add(($"(or {sources})", $"(or {string.Join(" ", reached.Keys)})"));
+        }
+        return "proved";
+    }
+
+    static ulong MachineValue(string model, string name)
+    {
+        var value = StateValue(model, name);
+        if (value > ulong.MaxValue) throw new Unsupported("invalid command value " + name);
+        return (ulong)value;
+    }
+
+    static BigInteger StateValue(string model, string name)
+    {
+        var match = Regex.Match(model, $@"\({name}\s+(#x[0-9a-fA-F]+|#b[01]+|\(_ bv\d+ \d+\))\)");
+        if (!match.Success || Literal(match.Groups[1].Value) is not { } value || value.Sign < 0)
+            throw new Unsupported("missing state machine value " + name);
+        return value;
+    }
+
+    string MachineName(MachineDomain domain, ulong value, IdentityNames? names = null) =>
+        domain.IsIdentity && names != null ? names.Name(value) :
+        domain.Members.GetValueOrDefault(value) ?? Shown(value, domain.Slot);
+
+    string MachineWitness(Machine machine, string model, int index)
+    {
+        if (index < machine.InitialChecks) return "history = []";
+        var names = new IdentityNames();
+        var commands = machine.History;
+        if (index < machine.StepChecks || machine.Edge)
+            commands = [.. commands, machine.Command.ReadCommand(model)];
+        string history = HistoryText(machine.Command, commands, names);
+        string state = StateName(machine.State, machine.Current.State, names);
+        if (machine.Edge && index >= machine.StepChecks)
+            state += " -> " + StateName(machine.State, StateValue(model, "machineAfter"), names);
+        string flag = machine.Observed is MachineCommand observed
+            ? $", {CommandName(machine.Command, observed)} seen = {(machine.Current.Seen ? "true" : "false")}" : "";
+        return $"history = {history}, state = {state}{flag}{names.Legend}";
+    }
+}

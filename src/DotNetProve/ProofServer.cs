@@ -27,13 +27,16 @@ sealed class ProofServer(string root)
         var options = new McpServerOptions
         {
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
-            ServerInstructions = "Build trusted projects only. For races and deadlocks use prove_project or prove_temporary " +
+            ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
+                "then prove_project on the named spec to verify policy. " +
+                "For races and deadlocks use prove_project or prove_temporary " +
                 "with a synchronous Boolean [ConcurrentProve] spec. Call Prove.Concurrent or Prove.ConcurrentAsync once with 2-4 delegates " +
                 "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
                 "and ordered steps, plus the message for deadlock owners. Proofs assume sequential consistency. " +
                 "Check each status and width, even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
-            ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project)]
+            ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project),
+                McpServerTool.Create(tools.Discover)]
         };
         await using var server = McpServer.Create(new StdioServerTransport(options), options);
         await server.RunAsync();
@@ -41,8 +44,8 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a throwaway C# or F# spec against a trusted project's public API. Use [ConcurrentProve] on a synchronous Boolean spec with Prove.Concurrent or Prove.ConcurrentAsync (Task.Yield, completed tasks). " +
-        "Builds Release from disk, returns proof results and counterexamples, then deletes the temporary project. Does not replay code.")]
+    [Description("Check a temporary C# or F# spec against a trusted public API. Supports DecisionTable with Prove.Rule. " +
+        "For StateMachine define the step and spec together in the same type or module. Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. Builds Release, returns counterexamples and removes temporary files. No replay.")]
     public Task<CallToolResult> Temporary(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
@@ -50,18 +53,34 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, null, spec ?? "", language, framework, widths, cancellationToken);
+        => Check(project, null, spec ?? "", language, framework, widths, null, cancellationToken);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted project in Release and verify existing specs and contracts, optionally selecting a method and its dependencies. " +
-        "For [ConcurrentProve] races and deadlocks with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Reads files on disk.")]
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts, including DecisionTable coverage and policy, " +
+        "StateMachine rules over all finite command histories and symbolic user IDs. For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, null, null, framework, widths, cancellationToken);
+        => Check(project, method, null, null, framework, widths, null, cancellationToken);
+
+    [McpServerTool(Name = "discover_rules")]
+    [Description("Discover business invariants, witnesses and draft specs for an unannotated C# or F# workflow step (State, Command) -> State, " +
+        "or conditions for a decision method. Supports F# records, union commands and uint64 identities. Review discovery.methods[].advice and the initial state. " +
+        "Empty or incomplete discovery is inconclusive. Compile and verify accepted specs with prove_project. Does not edit source.")]
+    public Task<CallToolResult> Discover(
+        [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
+        [Description("Exact transition or decision method name, e.g. Apply or apply.")] string method,
+        [Description("Initial enum member, fieldless union case or pure record initializer method. Confirm the reported start if omitted.")] string? initial = null,
+        [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
+        [Description("Per-method discovery budget in milliseconds.")] int budgetMs = 15000,
+        CancellationToken cancellationToken = default)
+        => Check(project, method ?? "", null, null, framework, widths, new(initial, budgetMs), cancellationToken);
+
+    sealed record Discovery(string? Initial, int BudgetMs);
 
     string ResolveProject(string project)
     {
@@ -136,7 +155,8 @@ sealed class ProofServer(string root)
         return (dll, properties.GetProperty("TargetFramework").GetString()!);
     }
 
-    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework, int[]? widths, CancellationToken token)
+    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework,
+        int[]? widths, Discovery? discovery, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -149,6 +169,8 @@ sealed class ProofServer(string root)
             if (spec != null) ArgumentException.ThrowIfNullOrWhiteSpace(spec);
             if (widths != null && (widths.Length == 0 || widths.Any(w => w is not (16 or 32 or 64))))
                 throw new ArgumentException("Choose native integer widths from 16, 32 and 64.");
+            if (discovery?.Initial != null) ArgumentException.ThrowIfNullOrWhiteSpace(discovery.Initial);
+            if (discovery?.BudgetMs <= 0) throw new ArgumentException("budgetMs must be positive.");
             string ext = language switch
             {
                 "csharp" => ".cs", "fsharp" => ".fs", null => Path.GetExtension(target)[..3],
@@ -180,6 +202,18 @@ sealed class ProofServer(string root)
                 {
                     prove.ArgumentList.Add("--widths");
                     prove.ArgumentList.Add(string.Join(",", widths.Distinct()));
+                }
+                if (discovery != null)
+                {
+                    prove.ArgumentList.Add("--suggest");
+                    prove.ArgumentList.Add("--suggest-specs");
+                    prove.ArgumentList.Add("--suggest-budget");
+                    prove.ArgumentList.Add(discovery.BudgetMs.ToString());
+                    if (discovery.Initial != null)
+                    {
+                        prove.ArgumentList.Add("--suggest-initial");
+                        prove.ArgumentList.Add(discovery.Initial);
+                    }
                 }
                 foreach (string key in new[] { "PROVE_ONLY", "PROVE_KEEP", "PROVE_REPORT", "PROVE_WIDTHS",
                     "DOTNETPROVE_CACHE_FILE", "DOTNETPROVE_SMALL_INPUTS" })

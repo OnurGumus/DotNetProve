@@ -16,6 +16,23 @@ type ImpureAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
+/// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type DecisionTableAttribute() = inherit Attribute()
+
+/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <remarks>
+/// Use an enum member, a fieldless F# union case, or the name of a pure
+/// zero-argument function returning an immutable F# record. Command cases may
+/// carry one bool, uint64, enum or fieldless union. Record fields and command
+/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// A third name tracks whether that command has occurred in the history.
+/// </remarks>
+[<AttributeUsage(AttributeTargets.Method)>]
+type StateMachineAttribute(transition: string, initial: string, observed: string | null) =
+    inherit Attribute()
+    new(transition, initial) = StateMachineAttribute(transition, initial, null)
+
 /// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
 /// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one
 /// Prove.Concurrent or Prove.ConcurrentAsync call. Assumes sequential consistency.</remarks>
@@ -59,6 +76,10 @@ type NoEscapeAttribute() = inherit Attribute()
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
+    /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rule(name: string, matches: bool) = ()
+
     // Proof markers only. Never run the workers as a sequential fallback.
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Concurrent(first: Func<'T>, second: Func<'U>) : struct ('T * 'U) =

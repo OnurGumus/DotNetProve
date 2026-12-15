@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 sealed partial class Proof
 {
     // Advice is never fed into the solver, a callee summary or an edit.
-    sealed record Advice(string Level, string Text);
+    sealed record Advice(string Level, string Text, string? Spec = null);
 
     // A direct input, literal or a fact about the value if it is returned.
     // Unknown instructions and control-flow joins discard provenance.

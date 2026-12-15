@@ -1,7 +1,50 @@
 # Worked examples
 
-Both projects are checked by [the test suite](../tests/run.sh). Run the commands from the
-repository root with [the CLI installed](cli.md#install-as-a-net-tool).
+[Order histories](#order-histories) · [F# bank](#f-bank) · [C# quicksort](#c-quicksort)
+
+Run these examples from the repository root with [the CLI installed](cli.md#install-as-a-net-tool)
+or [run the prover from source](cli.md#run-from-source). The [test suite](https://github.com/OnurGumus/DotNetProve/blob/main/tests/run.sh)
+checks them too.
+
+## Order histories
+
+An order starts in `Pending`. Can a customer ship it without ever sending
+`Pay`? The [C#](../tests/histories/Orders.cs) and [F#](../tests/histories-fsharp/Orders.fs)
+specs check the actual transition function over all finite command histories.
+Run any version from the repository root.
+
+```sh
+dotnet build tests/histories -c Release
+dotnet prove tests/histories/bin/Release/net10.0/Specs.dll --only ShipmentRequiresPayment
+```
+
+```sh
+dotnet build tests/histories-fsharp -c Release
+dotnet prove tests/histories-fsharp/bin/Release/net10.0/Specs.dll --only shipmentRequiresPayment
+```
+
+The [F# discriminated union version](../tests/histories-unions/Orders.fs)
+uses named cases for both status and command. You can also discover rules
+from the unannotated transition.
+
+```sh
+dotnet build tests/histories-unions -c Release
+dotnet prove tests/histories-unions/bin/Release/net10.0/Specs.dll --only shipmentRequiresPayment
+dotnet prove tests/histories-unions/bin/Release/net10.0/Specs.dll --only apply --suggest --suggest-initial Pending --suggest-specs
+```
+
+All three payment checks should report `proved (all finite histories)`. To reproduce
+a failure, replace the name after `--only` with `UnpaidShipment` in C# or
+`unpaidShipment` in F#. A faulty retry restores a cancelled order to `Paid`.
+The checker finds a history that exploits this mistake.
+
+```text
+history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+```
+
+The failure examples intentionally exit with code 1. The [state machine
+guide](proofs.md#order-state-machines) explains the rules, the history flag
+and the exploration limit.
 
 ## F# bank
 
