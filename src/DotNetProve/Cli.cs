@@ -52,6 +52,7 @@ static class Cli
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
+        + "\n       dotnet prove skill"
         + "\n       " + ProofExport.Export.Usage
 #endif
         ;

@@ -55,6 +55,7 @@ host=$(node -p 'process.platform + "-" + process.arch')
 if [[ "$1" != --oidc ]]; then
     npm test
     node package.js "$host"
+    python3 ../tests/mcp.py "$PWD/tool/DotNetProve.dll"
     Z3="$PWD/tool/z3/z3" bash ../tests/run.sh
     node --test test/build.js test/zero.js
 fi

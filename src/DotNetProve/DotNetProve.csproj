@@ -10,13 +10,13 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>dotnet-prove</ToolCommandName>
     <PackageId>DotNetProve</PackageId>
-    <Version>0.1.5</Version>
+    <Version>0.1.6</Version>
     <Authors>Onur Gumus</Authors>
     <Description>Proves properties and Code Contracts-style Requires/Ensures of C# and F# assemblies for every input, with the Z3 theorem prover.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/OnurGumus/DotNetProve</RepositoryUrl>
-    <PackageTags>z3;smt;verification;contracts;fsharp;csharp</PackageTags>
+    <PackageTags>z3;smt;verification;contracts;fsharp;csharp;mcp;agent-skills</PackageTags>
     <!-- One package per platform, each with its z3 (scripts/fetch-z3.sh puts
          them in z3/<rid>/), and "any" for the rest, which uses z3 from PATH. -->
     <ToolPackageRuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
@@ -42,6 +42,8 @@
     <Compile Remove="Export/**/*.cs;ProofServer.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(ProveEngineOnly)' != 'true'">
+    <None Include="../../skills/dotnet-prove/**/*.md" Link="skills/dotnet-prove/%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../ProofExport.FSharp/ProofExport.FSharp.fsproj" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.1.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />

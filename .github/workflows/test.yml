@@ -77,6 +77,11 @@ jobs:
           if (Get-Command z3 -ErrorAction SilentlyContinue) { "z3 is on PATH: this job must not use it"; exit 1 }
           Get-ChildItem tool | Select-Object -ExpandProperty Name
           $env:PATH = (Join-Path $PWD tool) + [IO.Path]::PathSeparator + $env:PATH
+          $skill = dotnet-prove skill
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($file in 'SKILL.md', 'references/csharp.md', 'references/fsharp.md') {
+            if (!(Test-Path (Join-Path $skill $file))) { throw "Missing skill file $file" }
+          }
           foreach ($spec in 'ClampInRange', 'DiscountNeverExceedsTotal') {
             dotnet-prove specs/Specs.dll --only $spec
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

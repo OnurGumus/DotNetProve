@@ -156,6 +156,18 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["skill"])
+{
+    var directory = Path.Combine(AppContext.BaseDirectory, "skills", "dotnet-prove");
+    if (!File.Exists(Path.Combine(directory, "SKILL.md")))
+    {
+        Console.Error.WriteLine($"Missing agent skill in {directory}");
+        return 2;
+    }
+    Console.WriteLine(directory);
+    return 0;
+}
+
 if (args is ["mcp", ..])
     return ProofServer.RunAsync(args[1..]).GetAwaiter().GetResult();
 

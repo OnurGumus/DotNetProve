@@ -4,6 +4,17 @@ Can adding one to a nonnegative integer ever make it smaller? DotNetProve finds 
 
 DotNetProve uses the [Z3 theorem prover](https://github.com/Z3Prover/z3) to check C# and F# Code Contracts across all inputs allowed by your preconditions. When it finds a counterexample, **hover over the squiggle** to see the input. Open **Problems** to jump to the failing line.
 
+## Use with an agent
+
+In a trusted local workspace, open **MCP: List Servers** and select the DotNetProve
+server for your folder. Start it to make `prove_project`, `prove_temporary` and
+`discover_rules` available. Builds can execute project targets. Only check projects
+and temporary specs you trust.
+
+Try `/dotnet-prove Can two calls lose an update across an await? Show the failing schedule.`
+The extension includes the chat skill, [MCP server](https://github.com/OnurGumus/DotNetProve/blob/v0.1.6/docs/mcp.md)
+and solver. These integrations require VS Code with MCP provider and chat skill support.
+
 ## Get started
 
 1. Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or newer. Make sure VS Code can find `dotnet` on PATH.

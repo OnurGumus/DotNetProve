@@ -59,6 +59,16 @@ dotnet prove --help
 
 ## Claude Code and Codex
 
+The .NET tool includes the MCP server and the shared agent skill. Run
+`dotnet prove skill` to locate the bundled `dotnet-prove` folder. Copy it to
+`~/.agents/skills/` for Codex or `~/.claude/skills/` for Claude Code.
+You can also download `dotnet-prove-skill.zip` from the
+[release page](https://github.com/OnurGumus/DotNetProve/releases/latest).
+
+From a trusted repository, register the server with Codex using
+`codex mcp add dotnet-prove -- dotnet prove mcp --root "$PWD"`.
+The VS Code extension offers its own server and chat skill in trusted workspaces.
+
 The [MCP server](docs/mcp.md) lets agents check a temporary C# or F# spec
 against your project and discard it afterwards. It can also run existing
 proofs and return counterexamples with source locations. Use [`discover_rules`](docs/mcp.md#discover-and-verify-a-workflow) to find workflow invariants and draft specs.

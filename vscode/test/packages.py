@@ -28,7 +28,12 @@ for filename in sys.argv[2:]:
             require(identity.get(key) == config[field] == expected, f"Unexpected {key} in {filename}")
         files = {name: hashlib.sha256(package.read(name)).digest() for name in package.namelist()
                  if name.startswith("extension/") and not name.startswith("extension/tool/z3/")}
-        for name in ("tool/DotNetProve.dll", "tool/ProofBuild.dll", "DotNetProve.props", "DotNetProve.targets",
+        require(config["contributes"]["mcpServerDefinitionProviders"][0]["id"] == "dotnetProve.mcp", filename)
+        skill = config["contributes"]["chatSkills"][0]["path"]
+        require(skill == "./tool/skills/dotnet-prove/SKILL.md", filename)
+        for name in ("tool/ModelContextProtocol.Core.dll", skill[2:], "tool/skills/dotnet-prove/references/csharp.md",
+                     "tool/skills/dotnet-prove/references/fsharp.md", "tool/DotNetProve.runtimeconfig.json",
+                     "tool/DotNetProve.deps.json", "tool/DotNetProve.dll", "tool/ProofBuild.dll", "DotNetProve.props", "DotNetProve.targets",
                      "extension.js", "discovery.js", "contractActions.js", "proofApi.js", "check.js", "quickFix.js", "codeLens.js", "contracts.js"):
             require("extension/" + name in files, f"Missing {name} in {filename}")
         require(common is None or files == common, f"Inconsistent extension payload in {filename}")

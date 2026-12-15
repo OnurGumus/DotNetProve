@@ -17,14 +17,15 @@ const out = path.join(__dirname, 'out');
 const tool = path.join(__dirname, 'tool');
 const run = (exe, args) => execFileSync(exe, args, { cwd: __dirname, stdio: 'inherit' });
 
+// Start clean so stale dependencies cannot enter a later VSIX.
+fs.rmSync(tool, { recursive: true, force: true });
 run('dotnet', ['build', 'worker/ProofBuild.csproj', '-c', 'Release', '--artifacts-path', out,
     '-o', tool, '-p:DebugType=None']);
 fs.copyFileSync(path.join(__dirname, 'worker/ProofBuild.proj'), path.join(tool, 'ProofBuild.proj'));
 
-// Build the portable DLL once. Only the solver and its runtime files are native.
+// Ship the same portable CLI, MCP server and agent skill as the .NET tool.
 run('dotnet', ['build', '../src/DotNetProve', '-c', 'Release', '--artifacts-path', out,
-    '-o', tool, '-p:UseAppHost=false', '-p:RuntimeIdentifiers=', '-p:DebugType=None', '-p:ProveEngineOnly=true']);
-fs.rmSync(path.join(tool, 'z3'), { recursive: true, force: true });
+    '-o', tool, '-p:UseAppHost=false', '-p:RuntimeIdentifiers=', '-p:DebugType=None', '-p:SatelliteResourceLanguages=en']);
 fs.cpSync(z3, path.join(tool, 'z3'), { recursive: true });
 fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(__dirname, 'LICENSE'));
 run(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package', '--no-dependencies',

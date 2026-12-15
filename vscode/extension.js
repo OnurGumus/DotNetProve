@@ -41,6 +41,18 @@ function activate(context) {
     const live = () => settings().get('enabled') && settings().get('liveChecking');
     const selected = new Set();
     const roots = () => (workspace.workspaceFolders ?? []).filter(f => f.uri.scheme === 'file').map(f => f.uri.fsPath);
+    if (vscode.lm?.registerMcpServerDefinitionProvider && vscode.McpStdioServerDefinition) {
+        const changedRoots = new vscode.EventEmitter();
+        context.subscriptions.push(changedRoots,
+            workspace.onDidChangeWorkspaceFolders(() => changedRoots.fire()),
+            vscode.lm.registerMcpServerDefinitionProvider('dotnetProve.mcp', {
+                onDidChangeMcpServerDefinitions: changedRoots.event,
+                provideMcpServerDefinitions: () => roots().map(root => new vscode.McpStdioServerDefinition(
+                    'DotNetProve (' + root + ')', 'dotnet',
+                    [context.asAbsolutePath('tool/DotNetProve.dll'), 'mcp', '--root', root],
+                    {}, context.extension.packageJSON.version))
+            }));
+    }
     const folder = uri => uri.scheme === 'file' && !ignored.test(workspace.asRelativePath(uri, false))
         && workspace.getWorkspaceFolder(uri)?.uri.fsPath;
     const source = uri => isSource(uri.fsPath) && !!folder(uri);

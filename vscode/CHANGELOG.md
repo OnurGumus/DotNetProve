@@ -1,7 +1,9 @@
 # Release notes
 
-## Unreleased
+## 0.1.23
 
+- Use the bundled `dotnet-prove` chat skill and MCP server in trusted workspaces on supported VS Code versions. Check existing projects, try temporary C# and F# specs and discover workflow rules.
+- Bundle [DotNetProve 0.1.6](https://github.com/OnurGumus/DotNetProve/tree/v0.1.6) with decision tables, command histories and experimental checks for races and deadlocks.
 - Press **Ctrl+.** or **Cmd+.** to suggest contracts for a method, function, F# module or file. Select guarantees and review the verified diff before applying an unsaved edit.
 - Run **DotNetProve: Discover Contracts** on C# and F# projects. Review input bounds, relationships between parameters, result guarantees and attributes. Verify edits privately before applying them to an unsaved document.
 - Copy unverified hints separately. Discovery respects nullable annotations and omits standalone null checks by default. Use `dotnetProve.suggestNullChecks` to include them and `dotnetProve.suggestBudget` to limit time per method.

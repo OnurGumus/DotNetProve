@@ -15,7 +15,7 @@ description: >-
 
 ## Choose a claim
 
-For [business rules](../../docs/business-rules.md), distinguish a decision on
+For [business rules](https://github.com/OnurGumus/DotNetProve/blob/main/docs/business-rules.md), distinguish a decision on
 one input, a property of every reachable history, and the effects of a command.
 For discovery, start with the real transition and initial state. For a stated
 requirement, write an independent check even when discovery omits it.
@@ -29,10 +29,10 @@ within bounds but rarely implements the requested pricing rule.
 | Question | Check |
 | --- | --- |
 | Does a business rule always hold? | A static boolean spec marked `[Prove]` or `[<Prove>]` calling the actual implementation. Use `Prove.Assume` for justified input constraints. |
-| Does a workflow rule hold for every finite command history? | Use [StateMachine](../../docs/proofs.md#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. For [immutable F# record states](../../docs/proofs.md#record-states), name a pure initializer such as `nameof initial`. Keep each persistent fact in a Boolean, `uint64`, enum or fieldless F# reference union field. Single enum and fieldless union states also work. F# [command cases](../../docs/proofs.md#commands-with-payloads) can carry a Boolean, `uint64`, enum or fieldless reference union. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
-| Does every input match exactly one rule? | Use a [decision table](../../docs/specs.md#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
-| Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](../../docs/concurrency.md#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
-| Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](../../docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](../../docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](../../docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
+| Does a workflow rule hold for every finite command history? | Use [StateMachine](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. For [immutable F# record states](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#record-states), name a pure initializer such as `nameof initial`. Keep each persistent fact in a Boolean, `uint64`, enum or fieldless F# reference union field. Single enum and fieldless union states also work. F# [command cases](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#commands-with-payloads) can carry a Boolean, `uint64`, enum or fieldless reference union. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
+| Does every input match exactly one rule? | Use a [decision table](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
+| Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
+| Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
@@ -57,7 +57,7 @@ decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNet
 ## Proof shims
 
 When a dependency blocks a proof and a model is justified, use the
-[CLI shim option](../../docs/cli.md#proof-shims) with the real application
+[CLI shim option](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md#proof-shims) with the real application
 and original dependency available. Keep the model separate. Identify any
 omitted effects and test a faulty example. Report the `shims` list and
 `conditional` status explicitly. Counterexamples also depend on the model.
@@ -73,11 +73,11 @@ A successful model run leaves the real library behavior unverified.
    spec. Construct the shared receiver once. Pass two to four delegates
    to one `Prove.Concurrent` or `Prove.ConcurrentAsync` call. Use real worker
    methods. Put justified assumptions on `int` and `bool` inputs at entry.
-   Check [supported synchronization](../../docs/concurrency.md#supported-synchronization)
-   and [async coverage](../../docs/concurrency.md#async-coverage). A delay,
+   Check [supported synchronization](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#supported-synchronization)
+   and [async coverage](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#async-coverage). A delay,
    external I/O or overlapping child tasks cannot be modeled by silently
    replacing them with `Task.Yield()`.
-3. Follow the [MCP race walkthrough](../../docs/mcp.md#check-a-race-and-its-fix).
+3. Follow the [MCP race walkthrough](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-a-race-and-its-fix).
    Call `prove_project` with the **spec name** or `prove_temporary` with a
    complete source file against a public API. With the CLI, select the spec via `--only` and use
    `--report json` for the same fields.
@@ -91,12 +91,12 @@ A successful model run leaves the real library behavior unverified.
 5. When asked to fix the code, rerun with the same shared objects, worker
    count, domain and postcondition. A proof covers those interleavings
    under sequential consistency. Weak memory and extra callers remain
-   outside the claim. Unsupported operations and [exploration limits](../../docs/concurrency.md#what-the-proof-covers)
+   outside the claim. Unsupported operations and [exploration limits](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#what-the-proof-covers)
    leave it unresolved.
 
 ## Build and check
 
-If the [DotNetProve MCP server](../../docs/mcp.md) is available and the project
+If the [DotNetProve MCP server](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md) is available and the project
 and spec are trusted, use `prove_temporary` for a throwaway check of a public
 API. Send a complete C# file or F# module with a spec. Annotations are supplied.
 Use `prove_project` for existing checks. Both build saved files in Release.
@@ -113,7 +113,7 @@ method, width and individual statuses even when `expectationsMet` is true.
 If a marker is missing or the server returns “No spec named”, confirm the
 project and spelling, then use the matching checkout CLI. Use the CLI for
 discovery or multiple widths when those options are absent from MCP.
-See the [expense workflow](../../docs/mcp.md#discover-and-verify-a-workflow).
+See the [expense workflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#discover-and-verify-a-workflow).
 
 Use the repository's tool and SDK when available. The prover reads compiled
 IL. Rebuild after each edit and use the actual output DLL containing the specs.
@@ -144,13 +144,13 @@ dotnet prove bin/Release/net10.0/Specs.dll
 
 ## Discover contracts
 
-For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](../../docs/specs.md#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
+For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
 
-For [business invariant discovery](../../docs/specs.md#discovering-business-invariants), run `--suggest --only Apply --suggest-initial Pending` on a workflow, using its actual method and initial state. If you omit the start, confirm the named zero enum value, first declared F# union case or record returned by `initial ()`. For record workflows, inspect the starting fields and review inferred relationships such as requester and approver being different. Review **Invariant** findings and **Witness** paths against the intended policy. Use `--suggest-specs` for copy-only candidates, then compile and prove accepted specs without discovery. For Boolean decisions, check the positive case separately from necessary conditions. An incomplete graph establishes no workflow rules.
+For [business invariant discovery](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-business-invariants), run `--suggest --only Apply --suggest-initial Pending` on a workflow, using its actual method and initial state. If you omit the start, confirm the named zero enum value, first declared F# union case or record returned by `initial ()`. For record workflows, inspect the starting fields and review inferred relationships such as requester and approver being different. Review **Invariant** findings and **Witness** paths against the intended policy. Use `--suggest-specs` for copy-only candidates, then compile and prove accepted specs without discovery. For Boolean decisions, check the positive case separately from necessary conditions. An incomplete graph establishes no workflow rules.
 
 Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
 
-Read the [evidence labels](../../docs/specs.md#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
+Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
 
 ## Interpret and iterate
 
@@ -159,9 +159,9 @@ Read the [evidence labels](../../docs/specs.md#reading-a-discovery-result) befor
   when requested and rerun the same claim. For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
-- **[Symbolic IDs](../../docs/proofs.md#symbolic-identities)** — Use `uint64` or an F# type abbreviation for arbitrary unsigned 64-bit IDs. For separation of duties check both the inequality and preservation of the original requester. Match user labels to their numeric IDs within each history. Incomplete identity coverage leaves the rule unresolved.
+- **[Symbolic IDs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#symbolic-identities)** — Use `uint64` or an F# type abbreviation for arbitrary unsigned 64-bit IDs. For separation of duties check both the inequality and preservation of the original requester. Match user labels to their numeric IDs within each history. Incomplete identity coverage leaves the rule unresolved.
 - **State machines** — Inspect the command history including an empty prefix. A seen command may have been ignored. The 256 reachable combination limit, unsupported code and unknown answers leave the claim unresolved. A safety proof gives no eventual progress guarantee.
-- **Event-sourced workflows** — A retry can preserve state and still request a duplicate write. Track the actual decision to persist in the step result and check it against the prior state. For a [finite model extracted from an aggregate](../../experiments/fcqrs/README.md), list the sampled inputs and excluded effects. Replay a failing history through the real decision and fold functions when trusted. Keep the model proof separate from claims about arbitrary inputs or journal delivery.
+- **Event-sourced workflows** — A retry can preserve state and still request a duplicate write. Track the actual decision to persist in the step result and check it against the prior state. For a [finite model extracted from an aggregate](https://github.com/OnurGumus/DotNetProve/blob/main/experiments/fcqrs/README.md), list the sampled inputs and excluded effects. Replay a failing history through the real decision and fold functions when trusted. Keep the model proof separate from claims about arbitrary inputs or journal delivery.
 - **Decision tables** — Review gap and overlap inputs, then rerun to check row reachability. An unreachable row is an error. A solver timeout leaves reachability unresolved. Keep distinct rules independent unless the policy explicitly gives them priority.
 - **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-vacuous-proofs).
   Contradictory preconditions fail the proof. Redundant preconditions and

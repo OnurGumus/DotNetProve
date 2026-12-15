@@ -14,6 +14,11 @@ Use `dotnet tool update -g DotNetProve` to update an existing installation.
 Run `dotnet prove path/to/MySpecs.dll` on the assembly containing your specs.
 [Try a first proof](get-started/index.md#try-a-first-proof) in a new C# or F# project.
 
+Use `dotnet prove mcp --root /path/to/trusted/repo` to start the
+[MCP server](mcp.md). Run `dotnet prove skill` to print the directory
+containing `SKILL.md` and the C# and F# examples. Copy that directory into
+`~/.agents/skills/` or `~/.claude/skills/`. Refresh the copy after tool updates.
+
 Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
 wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
 Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.

@@ -3,7 +3,7 @@
   "displayName": "DotNetProve",
   "description": "Check C# and F# Code Contracts, NoAlloc and NoEscape on .NET and Zero C# as you edit. See failing inputs beside the contract.",
   "publisher": "novian",
-  "version": "0.1.22",
+  "version": "0.1.23",
   "icon": "icon.png",
   "galleryBanner": {
     "color": "#191638",
@@ -60,6 +60,19 @@
     "onLanguage:fsharp"
   ],
   "contributes": {
+    "chatSkills": [
+      {
+        "path": "./tool/skills/dotnet-prove/SKILL.md",
+        "when": "isWorkspaceTrusted"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "dotnetProve.mcp",
+        "label": "DotNetProve",
+        "when": "isWorkspaceTrusted"
+      }
+    ],
     "commands": [
       {
         "command": "dotnetProve.discoverContracts",

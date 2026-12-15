@@ -15,12 +15,12 @@
 !check.js
 !quickFix.js
 !dotnet.js
-!tool/ProofBuild.dll
 !tool/ProofBuild.proj
 !workspace.js
 !DotNetProve.targets
 !DotNetProve.props
-!tool/DotNetProve.dll
+!tool/*.dll
+!tool/skills/dotnet-prove/**
 !tool/DotNetProve.runtimeconfig.json
 !tool/DotNetProve.deps.json
 !tool/z3/**
