@@ -64,6 +64,12 @@ static class Specs
         Prove.Assume(n >= 0);
         return Pricing.Discount(n) >= 0;
     }
+    [ConcurrentProve]
+    static bool TwoWorkers()
+    {
+        Prove.Concurrent(() => { }, () => { });
+        return true;
+    }
     [NoAlloc, ProveFails("returns false")]
     static bool Negative() => false;
 }
@@ -185,6 +191,11 @@ let next (n: int) =
 let check (n: int) =
     Prove.Assume(n < 100)
     next n > n
+
+[<ConcurrentProve>]
+let twoWorkers () =
+    Prove.Concurrent(System.Action(ignore), System.Action(ignore))
+    true
 FS
 record "Add increment"
 export_branch --branch clean

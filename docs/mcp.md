@@ -1,4 +1,8 @@
-# Throwaway proofs with MCP
+# DotNetProve over MCP
+
+[Connect a client](#connect-a-client) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+
+## Check a temporary spec
 
 Ask a coding agent to *check whether every integer passed to Counter.Next gives
 a larger result, show a counterexample if it fails, and leave the project alone*.
@@ -21,6 +25,87 @@ module Checks
 [<Prove>]
 let larger (n: int) = Counter.next n > n
 ```
+
+## Check a race and its fix
+
+Try asking *“Can two callers lose an increment across an await? Show me
+the failing schedule and check the atomic version on the same counter.”*
+
+Use `prove_project` for an existing [concurrency spec](concurrency.md).
+With the checkout as the trusted root, pass the name of the Boolean spec,
+such as `AsyncLostUpdate`. The worker method `Increment` alone does not
+specify the initial count, number of callers or required result.
+
+```json
+{
+  "project": "tests/concurrency/Specs.csproj",
+  "method": "AsyncLostUpdate",
+  "widths": [32, 64]
+}
+```
+
+Find the matching entry in `structuredContent.checks` for each width. Both
+have status `refuted`. The `concurrency` field identifies the model.
+
+```json
+{
+  "marker": "Prove.ConcurrentAsync",
+  "workers": 2,
+  "memoryModel": "sequential consistency"
+}
+```
+
+Read `problems[0].schedule` in order. A and B follow delegate order.
+This spec takes no parameters, so `inputs` is empty. The
+[spec](../tests/concurrency/Async.cs) creates one shared counter at zero.
+
+```json
+{
+  "inputs": {},
+  "steps": [
+    "A reads Count = 0", "A awaits Task.Yield", "A resumes",
+    "B reads Count = 0", "B awaits Task.Yield", "B resumes",
+    "A writes Count = 1", "B writes Count = 1"
+  ]
+}
+```
+
+Both workers saved zero. Each writes one, so one increment is lost.
+Run the same request with these method names to compare outcomes.
+
+| Method | Status at each width | What to report |
+| --- | --- | --- |
+| `AsyncAtomic` | `proved` | With `Interlocked.Increment`, the final count is two and the two results differ for all modeled schedules. |
+| `AsyncUnknownWait` | `skipped` | `Task.Delay` is outside [async coverage](concurrency.md#async-coverage). Leave the claim unresolved. |
+| `DeadlockIfReversed` | `refuted` | The synchronous workers deadlock for `key = 42` and `reverse = true`. Read the lock acquisitions in `schedule.steps` and the wait cycle in `problems[0].message`. |
+
+For a public API without a spec, call `prove_temporary`. For example, set
+`project` to `tests/concurrency-fsharp/Specs.fsproj` and pass this complete
+F# file as `spec`. The server supplies the annotations.
+
+```fsharp
+module Checks
+open System
+open System.Threading.Tasks
+
+[<ConcurrentProve>]
+let lost () =
+    let c = Races.AsyncCounter()
+    let struct (_, _) = Prove.ConcurrentAsync(Func<Task<unit>>(c.Increment), Func<Task<unit>>(c.Increment))
+    c.Count = 2
+
+[<ConcurrentProve>]
+let fixedCount () =
+    let c = Races.AsyncCounter()
+    let struct (a, b) = Prove.ConcurrentAsync(Func<Task<int>>(c.Atomic), Func<Task<int>>(c.Atomic))
+    c.Count = 2 && a <> b
+```
+
+Expect `lost` to be refuted and `fixedCount` to be proved. A refutation
+is a normal tool response. Inspect each status even if `expectationsMet`
+is true. A proof covers the exact worker count, shared state and allowed
+inputs under [sequential consistency](concurrency.md#what-the-proof-covers).
+The server returns one witness per distinct failure and does not replay it.
 
 ## Connect a client
 
@@ -60,20 +145,21 @@ launch the same command with an absolute root.
 
 ## Tools
 
-- `prove_temporary(project, spec, language?, framework?)` creates a temporary
+- `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
   (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
   then compiles the spec for the same framework against the resulting DLLs.
   Specify a framework for multi-targeted projects.
-- `prove_project(project, method?, framework?)` checks the project's existing
+- `prove_project(project, method?, framework?, widths?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
 
 Both tools build Release in a fresh temporary artifacts directory, use the host
-native width and allow 15 seconds per solver query and two minutes per call.
+native width by default and allow 15 seconds per solver query and two minutes per call.
+Pass `widths` such as `[32, 64]` to check both native widths.
 They delete the temporary project and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
 editor buffers are outside the proof. To keep a spec, add it to a specs project

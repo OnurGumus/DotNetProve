@@ -57,6 +57,12 @@ total? Show me a counterexample or prove it safe.”* The
 write a C# or F# spec, check it and explain what the result covers.
 The agent instructions in this checkout already point to the skill.
 
+For concurrent code, try *“Can two calls lose an increment across an await?
+Show the schedule, then check the same guarantee with an atomic update.”*
+The [concurrency guide](docs/concurrency.md) covers shared state, locks
+and async workers. The [MCP walkthrough](docs/mcp.md#check-a-race-and-its-fix)
+shows what the agent receives for a race, a fix and an unsupported wait.
+
 To use it across projects on macOS or Linux, run these commands once
 from the root of a trusted DotNetProve checkout. Both links follow updates
 to this checkout. Existing skills and links are left untouched. The [CLI or source build](docs/cli.md)
@@ -77,7 +83,7 @@ Claude Code. To encourage automatic use in another project, add the
 following guidance to its `AGENTS.md` or `CLAUDE.md`.
 
 > Use the dotnet-prove skill for C# or F# changes involving arithmetic
-> bounds, business invariants or equivalent implementations. Preserve
+> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
 > the intended input domain and report any checks that remain unresolved.
 
 ## What else can you prove?
@@ -85,6 +91,11 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Question | Example |
 | --- | --- |
 | Do callers satisfy a library’s argument checks? | [Standard .NET guards](docs/specs.md#argument-guards) |
+| Can two withdrawals overdraw any starting balance? | [Symbolic inputs and schedules](docs/concurrency.md#symbolic-inputs) |
+| Can an update get lost across an await? | [Async workers in C# and F#](docs/concurrency.md#async-workers) |
+| Can a third caller overbook a connection pool? | [Three and four workers](docs/concurrency.md#three-and-four-workers) |
+| Can several callers deadlock? | [Monitor lock ordering and atomic updates](docs/concurrency.md#detecting-deadlocks) |
+| Can two callers reserve the last item? | [Experimental concurrency checks](docs/concurrency.md) |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |

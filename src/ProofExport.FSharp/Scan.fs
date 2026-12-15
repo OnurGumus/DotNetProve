@@ -72,7 +72,7 @@ module FSharpSource =
         | _ -> false
 
     let private isInvariant = function "ContractInvariantMethod" | "ContractInvariantMethodAttribute" -> true | _ -> false
-    let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute" -> true | _ -> false
+    let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute" | "ConcurrentProve" | "ConcurrentProveAttribute" -> true | _ -> false
     let private attrNames (attrs: SynAttributes) = attrs |> List.collect _.Attributes |> List.map (fun a -> name a.TypeName)
 
     let Scan (text: string) =
