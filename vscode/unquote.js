@@ -9,6 +9,8 @@ const suffixes = new Map([['Int32', ''], ['UInt32', 'u'], ['Int64', 'L'], ['UInt
 
 const listType = 'Microsoft.FSharp.Collections.FSharpList`1<';
 const identifier = /^[A-Za-z_]\w*$/;
+// Valid CLR names may be F# keywords. Quote each validated component.
+const quoted = name => '``' + name + '``';
 
 // Model text is for display only. Build code from typed values, rejecting
 // malformed names, incomplete fields and decimals that would be rounded.
@@ -36,7 +38,7 @@ function listLiteral(node, expected, depth = 0) {
         if (!elements.includes(undefined)) return '[' + elements.join('; ') + ']';
         return;
     }
-    const name = 'global.' + value.replaceAll('/', '.');
+    const name = 'global.' + value.split(/[./]/).map(quoted).join('.');
     if (kind === 'case' && items.length === 1 && items[0]?.kind === 'Decimal' &&
         value.slice(0, value.lastIndexOf('/')) === expected) {
         const amount = listLiteral(items[0], 'Decimal', depth + 1);
@@ -47,7 +49,7 @@ function listLiteral(node, expected, depth = 0) {
         !fields.every(field => typeof field === 'string' && identifier.test(field))) return;
     const values = items.map(item => listLiteral(item, undefined, depth + 1));
     if (values.includes(undefined)) return;
-    return '({ ' + fields.map((f, i) => f + ' = ' + values[i]).join('; ') + ' } : ' + name + ')';
+    return '({ ' + fields.map((f, i) => quoted(f) + ' = ' + values[i]).join('; ') + ' } : ' + name + ')';
 }
 
 function literal({ type, value, tree }) {

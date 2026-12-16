@@ -180,6 +180,26 @@ let oneIncome (incomes: Income list) =
     Prove.Assume(incomes.Length = 1)
     List.sumBy amount incomes = amount incomes.Head
 
+[<Prove>]
+let salarySubsequence (xs: Income list) =
+    Prove.Assume(xs.Length = 1)
+    let matches = match xs.Head with Salary pay -> pay = 1m | Freelancer _ -> false
+    Prove.IsSubsequenceOf(xs, [Salary 1m]) = matches &&
+    Prove.IsSubsequenceOf([Salary 1m], xs) = matches
+
+[<Prove>]
+let freelancerFilter (xs: Income list) =
+    Prove.Assume(xs.Length = 1)
+    let matches = match xs.Head with Freelancer fee -> fee = 2m | Salary _ -> false
+    Prove.IsFilterOf(xs, [Freelancer 2m], fun _ -> true) = matches
+
+[<ProveFails("returns false")>]
+let wrongIncomeCase (xs: Income list) =
+    Prove.Assume(xs.Length = 1)
+    match xs.Head with
+    | Freelancer fee when fee = 1m -> Prove.IsSubsequenceOf(xs, [Salary 1m])
+    | _ -> true
+
 [<ProveFails("returns false")>]
 let ignoresSalary (incomes: Income list) =
     Prove.Assume(incomes.Length = 1)

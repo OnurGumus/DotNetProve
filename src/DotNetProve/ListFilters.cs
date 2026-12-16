@@ -176,6 +176,18 @@ sealed partial class Proof
             }
             if (x.Row?.Union is { } u && y.Row?.Union is { } v)
                 return _s.And(_s.Name($"(= {u.Tag.Smt} {v.Tag.Smt})"), Same(x.Row.Fields, y.Row.Fields));
+            // A list input carries a symbolic tag. A constructed case has
+            // an exact runtime type and stores its amount in the heap.
+            if (y.Row?.Union != null) (x, y) = (y, x);
+            if (x.Row?.Union is { } cases && y.Ref is { Offset.K: 0 } concrete
+                && _regions[concrete.Mem] is { Exact: true, Fields: { } layout }
+                && (layout.Type == cases.First || layout.Type == cases.Second)
+                && layout.Fields is [{ Slot.Number: NumberKind.Decimal } amount])
+            {
+                Cond tag = layout.Type == cases.First ? _s.Not(cases.Tag) : cases.Tag;
+                Val offset = Smt.Const((ulong)amount.Offset, 64);
+                return _s.And(tag, Same(x.Row.Fields, LoadScalar(st.Mem, new(concrete.Mem, offset), amount.Slot)));
+            }
             // Concrete union constructors allocate their case objects.
             // Compare the case first, then the one decimal payload.
             if (x.Ref is { Offset.K: 0 } xr && y.Ref is { Offset.K: 0 } yr

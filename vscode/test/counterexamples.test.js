@@ -160,9 +160,18 @@ test('Unquote renders a direct record and parenthesizes a union argument', () =>
     const call = () => testCall('let add (p: Person) (i: Income) =', row, { testableSpec: true, arguments: [
         { name: 'p', type: 'Payroll/Person', tree: person }, { name: 'i', type: 'Payroll/Income', tree: income }
     ] }, 'Payroll');
-    assert.equal(call(), 'global.Payroll.add ({ Incomes = [] } : global.Payroll.Person) (global.Payroll.Income.Freelancer 1m)');
+    assert.equal(call(), 'global.Payroll.add ({ ``Incomes`` = [] } : global.``Payroll``.``Person``) (global.``Payroll``.``Income``.``Freelancer`` 1m)');
     income.value = 'Payroll/Other/Freelancer';
     assert.equal(call(), undefined);
+});
+
+test('Unquote escapes F# keywords in qualified names and record fields', () => {
+    const type = 'Payroll.match/type';
+    const row = { name: 'valid', target: 'net10.0', result: 'returns false',
+        proof: { ok: false, method: 'Payroll::valid(' + type + ')Boolean' } };
+    const tree = { kind: 'record', value: type, fields: ['let'], items: [{ kind: 'Boolean', value: 'true' }] };
+    const call = testCall('let valid p =', row, { testableSpec: true, arguments: [{ name: 'p', type, tree }] }, 'Payroll');
+    assert.equal(call, 'global.Payroll.valid ({ ``let`` = true } : global.``Payroll``.``match``.``type``)');
 });
 
 test('Unquote builds nested F# lists from typed data and ignores display text', () => {
@@ -176,7 +185,7 @@ test('Unquote builds nested F# lists from typed data and ignores display text', 
     const tree = { kind: 'list', value: 'Payroll/Person', items: [person] };
     const call = () => testCall('let eligible (people: Person list) =', row, { testableSpec: true,
         arguments: [{ name: 'people', type, value: 'ignored()', tree }] }, 'Payroll');
-    assert.equal(call(), 'global.Payroll.eligible [({ Name = "A\\u0022\\u005c\\u000a"; Incomes = [global.Payroll.Income.Salary (-7000.01m)] } : global.Payroll.Person)]');
+    assert.equal(call(), 'global.Payroll.eligible [({ ``Name`` = "A\\u0022\\u005c\\u000a"; ``Incomes`` = [global.``Payroll``.``Income``.``Salary`` (-7000.01m)] } : global.``Payroll``.``Person``)]');
     income.items[0].value = '79228162514264337593543950336';
     assert.equal(call(), undefined);
     income.items[0].value = '1; run()';

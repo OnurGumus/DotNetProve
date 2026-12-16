@@ -126,6 +126,9 @@ ok   twoIncomeTotals (nint 64): proved
 ok   incomeOrNone (nint 64): proved
 ok   looseThreshold (nint 64): fails, as it must: returns false at IncomeLists::looseThreshold when people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
 ok   oneIncome (nint 64): proved
+ok   salarySubsequence (nint 64): proved
+ok   freelancerFilter (nint 64): proved
+ok   wrongIncomeCase (nint 64): fails, as it must: returns false at IncomeLists::wrongIncomeCase when xs = [Freelancer 1m]
 ok   ignoresSalary (nint 64): fails, as it must: returns false at IncomeLists::ignoresSalary when incomes = [Salary 1m]
 ok   mutableRow (nint 64): skipped, as it must: mutable list element field IncomeLists/MutablePerson::Incomes@
 ok   unrestrictedFilter (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::total IL_0040 when people = [{ Name = ""; Incomes = [Salary 79228162514264337593543950335m; Freelancer 1m] }]
