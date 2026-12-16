@@ -82,10 +82,9 @@ sealed partial class Proof
     }
 
     static bool DecimalComparison(Callee c) =>
-        !c.HasThis && c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
-        && c.ReferencedAssembly is "System.Runtime" or "netstandard" or "System.Private.CoreLib"
-        && c.Sig.ParameterTypes is ["System.Decimal", "System.Decimal"] && c.Sig.ReturnType == "Boolean"
-        && ScalarLayout.DecimalOperator(MethodName(c.Key));
+        c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal)
+        && NumericCalls.DecimalTest(c.HasThis, c.ReferencedAssembly ?? "",
+            c.Sig.ParameterTypes is ["System.Decimal", "System.Decimal"], c.Sig.ReturnType == "Boolean", MethodName(c.Key));
 
     Val? DecimalConstant(string field) => field switch
     {
@@ -100,15 +99,15 @@ sealed partial class Proof
     // F# emits Convert.ToDecimal for the same conversion for which
     // C# emits Decimal.op_Implicit. Limit it to integral overloads.
     static bool ConvertsIntegerToDecimal(Callee c) => c.Sig.ParameterTypes is [var type]
-        && ScalarLayout.AcceptsDecimalArgument(c.HasThis, c.Sig.ReturnType == "System.Decimal", type)
-        && Short(c.Key) == "System.Convert::ToDecimal";
+        && NumericCalls.ConvertDecimal(c.HasThis, c.Sig.ReturnType == "System.Decimal", type, Short(c.Key));
 
     Val IntegerDecimal(Val v, string type)
     {
-        if (!PrimitiveRules.DecimalInteger(type, allowChar: true))
+        int input = NumericCalls.DecimalInput(type);
+        if (input == 0)
             throw new Unsupported("decimal conversion from " + type);
         string integer = $"(bv2int {v})";
-        if (ScalarSlot(type).Signed)
+        if (input < 0)
             integer = $"(ite (bvslt {v} (_ bv0 {v.Width})) (- {integer} {BigInteger.One << v.Width}) {integer})";
         return _s.DecimalValue($"(* {Unit} {integer})");
     }
@@ -151,10 +150,10 @@ sealed partial class Proof
 
     Val DecimalInteger(Val a, string target, State st, Frame f, int pc)
     {
-        if (!PrimitiveRules.DecimalInteger(target, allowChar: true))
+        if (NumericCalls.DecimalBits(target) == 0)
             throw new Unsupported("decimal conversion to " + target);
         Slot slot = ScalarSlot(target);
-        BigInteger limit = BigInteger.One + IntegerConversions.Maximum(slot.Bits, slot.Signed);
+        BigInteger limit = BigInteger.One + NumericCalls.DecimalMaximum(target);
         string x = _s.Term("Int", $"(* (ite (< {a} 0) (- 1) 1) (div (abs {a}) {Unit}))");
         string min = slot.Signed ? $"(- {limit})" : "0";
         NumericGuard(st, _s.Name($"(and (<= {min} {x}) (< {x} {limit}))"), "overflows (decimal conversion)", f, pc);
@@ -187,7 +186,7 @@ sealed partial class Proof
             return IntegerDecimal(a ?? throw unsupported, callee.Sig.ParameterTypes[0]);
         if (a?.Number != NumberKind.Decimal)
             throw unsupported;
-        if (name == "Round" && (b == null || callee.Sig.ParameterTypes[1] == "Int32"))
+        if (NumericCalls.RoundOverload(name, b != null, callee.Sig.ParameterTypes.Length == 2 ? callee.Sig.ParameterTypes[1] : ""))
             return RoundDigits(a, b, st, f, pc);
         if (b != null && b.Number != NumberKind.Decimal)
             throw unsupported;

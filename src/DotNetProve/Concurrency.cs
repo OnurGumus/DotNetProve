@@ -27,7 +27,7 @@ sealed partial class Proof
         var args = Enumerable.Range(0, n).Select(i => $"!!{i}");
         if (marker.MethodArgs.Length != n || !parameters.SequenceEqual(args.Select(t => $"System.Func`1<{ResultType(t)}>")) ||
             marker.Sig.ReturnType != $"System.ValueTuple`{n}<{string.Join(",", args)}>" ||
-            marker.MethodArgs.Any(t => t is not ("Boolean" or "Int32") && !(async && t == FSharpUnit)))
+            marker.MethodArgs.Any(t => !WorkerDispatch.WorkerResult(t, async, t == FSharpUnit)))
             throw new Unsupported(async ? "[ConcurrentProve] expected Task, Task<bool> or Task<int> workers"
                 : "[ConcurrentProve] workers must return bool, int or void");
         return marker.MethodArgs.Select(ResultType).ToArray();
@@ -202,7 +202,7 @@ sealed partial class Proof
                 }
                 else runnable = WorkerRules.IncludeWorker(runnable, i);
             }
-            if (blocked >= 2 && Deadlock(s, waiting, LockName)) return;
+            if (WaitGraph.CanCycle(s.Workers.Length, blocked) && Deadlock(s, waiting, LockName)) return;
             if (local >= 0)
             {
                 RunWorker(s, local);
@@ -217,14 +217,15 @@ sealed partial class Proof
             // each commutes with the chosen event. Conflicts wake them up.
             for (int i = s.Workers.Length - 1; i >= 0; i--)
             {
-                int candidates = WorkerRules.SuccessorCandidates(runnable, s.Sleeping, i, reduce);
+                int candidates = WorkerDispatch.Candidates(runnable, s.Sleeping, i, reduce);
                 if (candidates < 0) continue;
                 int sleeping = 0;
                 if (candidates != 0)
                 {
                     for (int j = 0; j < s.Workers.Length; j++)
                         if (WorkerRules.ContainsWorker(candidates, j))
-                            sleeping = ScheduleSteps.NextSleep(sleeping, j, Independent(s.Workers[i].Active!, s.Workers[j].Active!));
+                            sleeping = WorkerDispatch.Defer(sleeping, j,
+                                Independent(s.Workers[i].Active!, s.Workers[j].Active!), candidates);
                 }
                 RunWorker(s with { Sleeping = sleeping }, i);
             }

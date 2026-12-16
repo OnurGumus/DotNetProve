@@ -3,10 +3,12 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 400 production methods and
+[expected report](../tests/self.expected) covers 500 production methods and
 five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
 counts each full signature once and requires a proved verdict at 32 and 64
-bits. A skipped, bounded, missing or duplicate result fails the check. The [runtime checks](../tests/self/Program.cs)
+bits. It checks that all five references are present and that each dependency
+is proved at the same width. A skipped, bounded, missing or duplicate
+result fails the check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
 These are local guarantees under the stated preconditions. They depend on the IL
@@ -23,22 +25,23 @@ dependencies. Proving `Capacity` does not automatically start a proof of
 `ConstrainTableCounts` in [Collections.cs](../src/DotNetProve/Collections.cs).
 The latter belongs to the full engine and is outside the self-proof build.
 
-We tested this boundary with a temporary unannotated wrapper that returned
-`InitializerRules.Split(0, n)`. An outer method promising a nonnegative
-result was refuted at `n = 0` at both widths. The prover located the failing
-call inside the wrapper. Returning zero for `n < 2` proved the outer method
-for every input. Adding `Requires(n >= 2)` instead also proved it, but
-transferred the obligation to its callers. The wrapper had no separate verdict.
+The [call chain test](../tests/usage/callers/CallChain.cs) starts with
+`--only Root`. The prover follows `Root` to `Bridge` and then through the
+unannotated `Inline` wrapper to `Leaf`. At 32 bits, `Leaf(0)` breaks its
+postcondition and both callers report `dependency_unproved`. At 64 bits,
+all three methods prove. The wrapper has no separate verdict. Passing
+`-1` through it breaks the precondition at the call inside `Inline`
+at both widths. The test checks both width orders and every dependency.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 103 of the 400 production
+The current snapshot names callee contracts in 180 of the 500 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
 must exclude a switch before asking for a fixed operand size.
 
-Two new callers exposed a gap in the storage contracts.
+Two callers exposed a gap in the storage contracts.
 [`ReferenceBytes`](../src/DotNetProve/StorageLayout.cs) and
 [`Size`](../src/DotNetProve/ScalarLayout.cs) need an exact byte count.
 With 32-bit multiplication, both 4 and 536,870,916 satisfy
@@ -54,15 +57,15 @@ The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
 expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. Together the tests reached all 255 explicit
-precondition sites.
-This gives evidence for executed inputs. It cannot establish that every
-call satisfies the contract.
+the remaining time budget. In the 500-method build the suite reached all
+288 explicit preconditions without a violation. Each site identifies a file
+and line, and several callers can reach it. This checks the executed inputs
+only. It cannot establish that every call satisfies the contract.
 
 The [runtime comparisons](../tests/self/CompositionChecks.cs) cover all pairs
 of signed bytes, all worker and sleep masks for four workers, shift boundaries
 and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
-30 closed C# claims on .NET and compares each result with the 32-bit and
+40 closed C# claims on .NET and compares each result with the 32-bit and
 64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
 the symbolic location of a stack slot. The interpreter now keeps that
 location for [supported accesses](support.md#stack-addresses). Two separate
@@ -81,6 +84,28 @@ in both width orders. Discovery used to stop when it could no longer suggest
 a common edit, or let the last width decide whether the body was safe. It
 now checks each width even after rejecting the edit. The tests require the
 zero divisor at the failing width and no guard on the already safe method.
+
+The [failure reason tests](../tests/usage/oracle/Reasons.cs) check the
+verdict and the expected outcome separately. A trailing separator used to
+make `[ProveFails("overflows|")]` accept a false return. The
+[matching rule](../src/DotNetProve/ResultPolicy.cs) now requires a nonempty
+alternative for each problem, including when two problems occur in one method.
+The checker reads the constructor signature to distinguish an omitted
+reason from an explicit empty string. A parameterless attribute can still
+have named arguments.
+
+[WaitGraph](../src/DotNetProve/WaitGraph.cs) follows monitor owners.
+With at most four workers, a chain that survives four edges must repeat.
+The proof checks that a reported worker lies on a cycle. The
+[independent traversal](../tests/self/EngineChecks.cs) checks the first
+repeated worker from every start in all 698 graphs of two to four workers,
+including self-edges. A reentrant monitor acquisition never creates such
+an edge in the scheduler.
+
+In temporary copies of the 500-method build, we changed one method at a
+time. All 43 injected faults were refuted at both widths. Sixteen broke a
+callee precondition, including swapping the spent and total retry budgets,
+misreading a short branch displacement and deferring an invalid worker.
 
 In a temporary copy of the 400-method build, all 30 injected faults were
 refuted at both widths. Seven broke callee preconditions, including a
@@ -314,7 +339,7 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-An additional run with `--widths 16` proved 404 helpers and refuted `SplitArgs`.
+An additional run with `--widths 16` proved 504 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
 two-byte references, or 65,536 bytes. Removing that array in a diagnostic
 build also exposed a list growth failure under the loop invariant. A concrete

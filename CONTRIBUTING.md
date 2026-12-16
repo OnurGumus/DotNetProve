@@ -45,9 +45,10 @@ The Docs workflow checks pull requests and publishes successful pushes to
 Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal
 Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 400 production
-methods with a proved result at both widths. When adding a reference function
-under `SELF_PROOF`, add its qualified name to the reference set in that check.
+The [coverage check](tests/self-coverage.py) requires at least 500 production
+methods with a proved result at both widths. Each named dependency must have its
+own proof at the same width. When adding a reference function
+under `SELF_PROOF`, add its full signature to the reference set in that check.
 
 Run `tests/run.sh --usage` to exercise preconditions in the CLI during
 the full suite. This builds a temporary CLI with

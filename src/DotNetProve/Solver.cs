@@ -202,7 +202,7 @@ sealed class Solver(string path) : IDisposable
                     if (!SolverProtocol.ModelLine(line, IsError(line))) break;
                     for (int pos = 0; pos < line.Length; pos++)
                     {
-                        depth = SolverRules.ModelDepth(depth, line[pos], pos == line.Length - 1);
+                        depth = QueryPlan.ModelStep(depth, line[pos], pos, line.Length);
                         if (depth < 0) break;
                     }
                     i++;

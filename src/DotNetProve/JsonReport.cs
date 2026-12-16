@@ -17,16 +17,9 @@ static class JsonReport
     public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
-        status = d.Result switch
-        {
-            "proved" => conditional ? "conditional" : "proved",
-            var s when s.StartsWith("proved for ") => "bounded",
-            var s when s.StartsWith("skipped: ") => "skipped",
-            var s when s.StartsWith("relies on ") => "dependency_unproved",
-            _ when d.Found.Any(f => f.Answer == "unknown") => "unknown",
-            _ when d.Refuted => "refuted",
-            _ => "error"
-        },
+        status = ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
+            d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "),
+            d.Found.Any(f => f.Answer == "unknown"), d.Refuted),
         expectedFailure = d.MustFail, expectationMet = ok, message,
         concurrency = d.Concurrency is { } c ? new
         {

@@ -29,7 +29,7 @@ sealed partial class Proof
             if (code == ILOpCode.Switch)
             {
                 uint count = il.ReadUInt32();
-                int end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+                int end = InstructionStream.TableEnd(il.Offset, count, il.Length);
                 if (end < 0) return false;
                 il.Offset = end;
                 continue;
@@ -88,7 +88,7 @@ sealed partial class Proof
         public RecordShape? Record { get; init; }
         public bool IsIdentity => Slot.Type == "UInt64";
         public bool IsUnion => Regions != null;
-        public int Bits => MachineRules.DomainBits(Record?.Layout.Size ?? -1, IsUnion, Slot.Bits);
+        public int Bits => HistoryChecks.StateWidth(Record?.Layout.Size ?? -1, IsUnion, Slot.Bits);
         public bool StandardEquality { get; init; } = true;
 
         public ulong Named(string name)
@@ -123,7 +123,7 @@ sealed partial class Proof
     {
         var slot = SlotOf(type);
         if (EnumType(type))
-            return new(slot, world.EnumNames[type].ToDictionary(p => ConstantEvaluator.Normalize(p.Key, slot.Bits), p => p.Value));
+            return new(slot, world.EnumNames[type].ToDictionary(p => HistoryChecks.Member(p.Key, slot.Bits), p => p.Value));
 
         if (world.Types[type] is not { } definition || StructUnion(type))
             throw new Unsupported($"[StateMachine] needs a reference union for {type}");

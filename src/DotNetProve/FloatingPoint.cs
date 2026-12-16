@@ -71,15 +71,15 @@ sealed partial class Proof
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
     {
         // Small unchecked casts changed between .NET 10 and 11.
-        if (!FloatRules.CanConvertToInteger(bits, check))
+        if (NumericCalls.ConversionWidth(bits, check) == 0)
             throw new Unsupported("unchecked floating-point conversion to a small integer");
         if (!check && (!world.Types.TryGetValue("System.Double", out var def) || def is not var (m, _)
             || m.R.GetAssemblyDefinition().Version.Major < 9))
             throw new Unsupported("unchecked floating-point conversion before .NET 9");
-        if (v.Width == 16) v = ToFloat(v, FloatRules.ArithmeticWidth(v.Width));
+        if (v.Width == 16) v = ToFloat(v, NumericCalls.Promote(v.Width));
         string format = FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
-        ulong maximum = IntegerConversions.Maximum(bits, signed);
+        ulong maximum = NumericCalls.FloatLimit(bits, signed, lower: false);
         string upper = $"((_ to_fp {format}) RNE {System.Numerics.BigInteger.One + maximum}.0)";
         string lower = signed ? $"(fp.neg {upper})" : $"(_ +zero {format})";
         Cond ok = _s.Name($"(and (fp.geq {x} {lower}) (fp.lt {x} {upper}))");
@@ -89,19 +89,20 @@ sealed partial class Proof
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
-            Val min = Smt.Const(FloatRules.SaturationMinimum(bits, signed), bits), max = Smt.Const(maximum, bits);
+            Val min = Smt.Const(NumericCalls.FloatLimit(bits, signed, lower: true), bits), max = Smt.Const(maximum, bits);
             result = _s.Ite(ok, result, _s.Ite(_s.Name($"(fp.isNaN {x})"), Smt.Const(0, bits),
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }
         return _s.Resize(result, stackWidth, signed);
     }
 
-    Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)) with { Number = NumberKind.Float };
+    Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(NumericCalls.FloatMask(a.Width, sign: true), a.Width)) with { Number = NumberKind.Float };
 
     Val FloatArithmetic(string op, Val a, Val b)
     {
         // System.Half performs arithmetic in Single, then rounds back.
-        int width = FloatRules.ArithmeticWidth(a.Width);
+        int width = NumericCalls.Promote(a.Width);
+        if (width == 0) throw new Unsupported("floating-point width " + a.Width);
         if (width != a.Width)
             return ToFloat(FloatArithmetic(op, ToFloat(a, width), ToFloat(b, width)), a.Width);
         string x = FP(a), y = FP(b);
@@ -124,17 +125,16 @@ sealed partial class Proof
         string kind = NumericModel.FloatRelation(op);
         if (kind.Length == 0) throw new Unsupported("floating-point comparison " + op);
         Cond c = _s.Name($"(fp.{kind} {FP(a)} {FP(b)})");
-        return NumericModel.Unordered(op) ? _s.Not(c) : c;
+        return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
     }
 
     // These predicates read the operand's bits. Their framework bodies
     // may use intrinsics for which WritesMemory has no IL to inspect.
     static bool FloatPredicate(Callee callee)
-        => callee.Sig.ParameterTypes is [var arg] && FloatRules.PredicateSignature(callee.Sig.ReturnType == "Boolean", arg)
-           && (callee.Key.StartsWith("System.Single::", StringComparison.Ordinal)
+        => callee.Sig.ParameterTypes is [var arg] && NumericCalls.FloatTest(callee.Sig.ReturnType == "Boolean", arg,
+               callee.Key.StartsWith("System.Single::", StringComparison.Ordinal)
                || callee.Key.StartsWith("System.Double::", StringComparison.Ordinal)
-               || callee.Key.StartsWith("System.Half::", StringComparison.Ordinal))
-           && FloatRules.PredicateName(MethodName(callee.Key));
+               || callee.Key.StartsWith("System.Half::", StringComparison.Ordinal), MethodName(callee.Key));
 
     Val FloatCall(Callee callee, string name, string type, Val? a, Val? b, State st, Frame f, int pc)
     {
@@ -178,10 +178,9 @@ sealed partial class Proof
                 string y = FP(b);
                 return _s.Ite(Test($"(or (fp.isNaN {x}) (fp.{cmp} {x} {y}) (and (fp.eq {x} {y}) (fp.is{tieSign} {x})))"), a, b);
             }
-            string arithmetic = FloatRules.ArithmeticOperator(name);
-            if (arithmetic.Length != 0) return FloatArithmetic(arithmetic, a, b);
-            string order = FloatRules.OrderOperator(name);
-            if (order.Length != 0) return _s.FromCond(FloatCompare(order, a, b));
+            string op = NumericCalls.FloatBinary(name);
+            if (op.Length != 0)
+                return NumericCalls.Arithmetic(op) ? FloatArithmetic(op, a, b) : _s.FromCond(FloatCompare(op, a, b));
             Cond Eq() => FloatCompare("=", a, b);
             return name switch
             {
@@ -203,7 +202,7 @@ sealed partial class Proof
             "IsZero" => Is($"(fp.isZero {x})"),
             "IsNegative" => Is($"(bvslt {a.Smt} (_ bv0 {a.Width}))"),
             "IsPositive" => Is($"(bvsge {a.Smt} (_ bv0 {a.Width}))"),
-            "Abs" => _s.Binary("bvand", a, Smt.Const(FloatRules.MagnitudeMask(a.Width), a.Width)) with { Number = NumberKind.Float },
+            "Abs" => _s.Binary("bvand", a, Smt.Const(NumericCalls.FloatMask(a.Width, sign: false), a.Width)) with { Number = NumberKind.Float },
             "Sqrt" when a.Width != 16 => FloatResult($"(fp.sqrt RNE {x})", a.Width),
             "op_Increment" => FloatArithmetic("bvadd", a, ToFloat(Smt.Const(1, 32), a.Width)),
             "op_Decrement" => FloatArithmetic("bvsub", a, ToFloat(Smt.Const(1, 32), a.Width)),

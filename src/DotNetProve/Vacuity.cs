@@ -153,10 +153,9 @@ sealed partial class Proof
 
         // A sat answer must use the actual predicates, not the weaker
         // instance-only approximation used to discharge universal claims.
-        int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
-        int budget = SolverTimeout.Milliseconds(seconds);
+        int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         bool quantified = _s.Quantifiers.Count != 0;
-        int firstPass = SolverProtocol.ProbeBudget(budget, quantified);
+        bool sampled = false;
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
@@ -190,17 +189,19 @@ sealed partial class Proof
                     foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
                 indices.RemoveAll(i => QueryRules.TrialWitness(witnesses[i].Answer));
                 if (indices.Count == 0) return;
-                firstPass = SolverProtocol.AfterTrial(budget);
+                sampled = true;
             }
         }
+        int firstPass = QueryPlan.CoverageBudget(budget, quantified, sampled);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            if (quantified && SolverProtocol.RetryIsolated(answers[i].Answer, budget, firstPass))
+            int retryBudget = quantified ? QueryPlan.RetryBudget(answers[i].Answer, budget, firstPass) : 0;
+            if (retryBudget > 0)
             {
-                var retry = Solve(Script([i], QueryRules.Remaining(budget, firstPass), "(check-sat)"), [i], null, out failure);
+                var retry = Solve(Script([i], retryBudget, "(check-sat)"), [i], null, out failure);
                 if (failure != null) throw new Unsupported(failure);
                 answers[i] = retry[i];
             }

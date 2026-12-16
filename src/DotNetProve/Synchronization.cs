@@ -41,8 +41,8 @@ sealed partial class Proof
 
     static void CheckSynchronizationCall(Callee call)
     {
-        if (!WorkerRules.SynchronizationSignature(call.HasThis, call.MethodArgs.Length, call.TypeArgs.Length) ||
-            !PrimitiveRules.FrameworkAssembly(call.ReferencedAssembly ?? "", threading: true)
+        if (!WorkerDispatch.Synchronization(call.HasThis, call.MethodArgs.Length, call.TypeArgs.Length,
+                call.ReferencedAssembly ?? "")
             || !DefinedBy(call, "System.Private.CoreLib"))
             throw new Unsupported("[ConcurrentProve] unrecognized synchronization call " + call.Key);
     }
@@ -65,10 +65,11 @@ sealed partial class Proof
     // modification and write all happen at the call, in one scheduler step.
     Access AtomicUpdate(Callee call, Frame f, State st, string id)
     {
-        string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
+        string signature = call.Key[InterlockedType.Length..];
+        string operation = WorkerRules.AtomicOperation(signature);
         if (operation.Length == 0)
             throw new Unsupported("[ConcurrentProve] unsupported Interlocked overload " + call.Key);
-        int count = call.Sig.ParameterTypes.Length, index = ScheduleSteps.AtomicIndex(operation, st.Stack.Count, count);
+        int count = call.Sig.ParameterTypes.Length, index = WorkerDispatch.AtomicField(operation, st.Stack.Count, count);
         if (index < 0 || st.Stack[index] is not { Smt: "atomic field", Ref: { } at } || at.Offset.K is not ulong offset)
             throw new Unsupported("[ConcurrentProve] Interlocked requires an int instance field");
         var field = _regions[at.Mem].RequireLayout().Fields.Single(x => (ulong)x.Offset == offset);
@@ -86,7 +87,7 @@ sealed partial class Proof
         };
         Store(st, at, next, 4, f, st.Pc, field.Slot);
         st.Stack.RemoveRange(index, count);
-        Val result = WorkerRules.ReturnsUpdated(operation) ? next : old;
+        Val result = WorkerDispatch.Updated(signature) ? next : old;
         st.Stack.Add(result);
         return new($"{id} Interlocked.{operation}({FieldShown(field.Name)}) returns", result);
     }
@@ -127,25 +128,24 @@ sealed partial class Proof
         if (worker.Next.Call is not (EnterLock or EnterTaken)) return null;
         var local = worker.Local;
         bool taken = worker.Next.Call == EnterTaken;
-        if (taken && LockTaken(worker) != 0)
+        int start = WaitGraph.GateIndex(local.Stack.Count, taken);
+        if (start < 0 || taken && LockTaken(worker) != 0)
             return null;
-        var gate = local.Stack[taken ? ^2 : ^1];
-        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && ScheduleSteps.WaitsForOwner(held.Worker, index) ? at.Mem : null;
+        var gate = local.Stack[start];
+        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && WaitGraph.BlockingOwner(held.Worker, index) >= 0 ? at.Mem : null;
     }
 
     // Each waiter has at most one outgoing edge. Follow owners until
     // the chain ends or repeats, omitting any prefix outside the cycle.
     bool Deadlock(Schedule s, ReadOnlySpan<int> waiting, Func<int, string> lockName)
     {
+        Span<int> owners = stackalloc int[ScheduleReduction.MaxWorkers];
+        for (int i = 0; i < owners.Length; i++)
+            owners[i] = waiting[i] < 0 ? -1 : s.Locks[waiting[i]].Worker;
         for (int start = 0; start < s.Workers.Length; start++)
         {
-            int seen = 0, i = start;
-            while (ScheduleSteps.FollowWait(waiting[i], seen, i))
-            {
-                seen = WorkerRules.IncludeWorker(seen, i);
-                i = s.Locks[waiting[i]].Worker;
-            }
-            if (waiting[i] < 0) continue;
+            int i = WaitGraph.CycleStart(start, owners[0], owners[1], owners[2], owners[3]);
+            if (i < 0) continue;
             int first = i;
             var edges = new List<string>();
             var sites = new List<string>();
@@ -174,7 +174,7 @@ sealed partial class Proof
         if (call.Key is not (EnterLock or EnterTaken or TryEnterLock or TryEnterTaken or ExitLock or IsEntered))
             throw new Unsupported("[ConcurrentProve] unsupported Monitor overload " + call.Key);
         int count = call.Sig.ParameterTypes.Length;
-        int start = WorkerRules.ArgumentStart(st.Stack.Count, count);
+        int start = WaitGraph.GateIndex(st.Stack.Count, count == 2);
         if (start < 0) throw new Unsupported("[ConcurrentProve] missing Monitor argument");
         var gate = st.Stack[start];
         Val? flag = null;
@@ -203,7 +203,7 @@ sealed partial class Proof
         bool mine = owner?.Worker == index;
         if (call.Key == ExitLock)
         {
-            int remaining = ScheduleSteps.MonitorDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0, enter: false);
+            int remaining = WaitGraph.Release(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
             if (remaining < 0)
             {
                 Oblige(st, Cond.False, $"{id} exits {name} without owning it", frame.Method, st.Pc);
@@ -219,7 +219,7 @@ sealed partial class Proof
             access = new($"{id} checks ownership of {name} =", st.Stack[^1], true);
             return true;
         }
-        int depth = ScheduleSteps.MonitorDepth(owner?.Worker ?? -1, index, owner?.Depth ?? 0, enter: true);
+        int depth = WaitGraph.Enter(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
         bool acquired = depth > 0;
         if (acquired)
             locks = locks.SetItem(key, new(index, depth));
@@ -249,7 +249,7 @@ sealed partial class Proof
             pending = pending.Push(x.Target);
             foreach (var region in worker.Code.Handlers.OrderByDescending(r => r.TryLength))
             {
-                if (WorkerRules.RunFinally(region.Kind == ExceptionRegionKind.Finally,
+                if (WorkerDispatch.ExitRegion(region.Kind == ExceptionRegionKind.Finally,
                     x.Pc, x.Target, region.TryOffset, region.TryLength))
                     pending = pending.Push(region.HandlerOffset);
             }

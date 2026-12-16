@@ -119,10 +119,10 @@ static class IlDecoder
     // of unrelated instructions for their own decoders.
     public static int ReadLocal(int op, ref BlobReader il)
     {
-        return DecodeRules.LocalOperandSize(op) switch
+        return InstructionStream.LocalBytes(op) switch
         {
             -1 => -1,
-            0 => LocalIndex(op, 0),
+            0 => InstructionStream.Local((ushort)op, 0),
             1 => il.ReadByte(),
             2 => il.ReadUInt16(),
             _ => throw new BadImageFormatException("invalid local operand size")
@@ -175,7 +175,7 @@ static class IlDecoder
     public static int ReadSwitch(ref BlobReader il, out int end)
     {
         uint count = il.ReadUInt32();
-        end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+        end = InstructionStream.TableEnd(il.Offset, count, il.Length);
         if (end < 0) throw new BadImageFormatException("invalid switch table");
         return (int)count;
     }
@@ -196,7 +196,8 @@ static class IlDecoder
         if (!DecodeRules.SignatureMatches(header.Kind == SignatureKind.Method, header.IsInstance, instance))
             throw new BadImageFormatException("invalid method signature header");
         if (header.IsGeneric) sig.ReadCompressedInteger();
-        int arguments = DecodeRules.ArgumentSlots(sig.ReadCompressedInteger(), instance);
+        int arguments = InstructionStream.ArgumentCount(sig.ReadCompressedInteger(), instance);
+        if (arguments < 0) throw new BadImageFormatException("invalid parameter count");
         int locals = 0;
         if (!body.LocalSignature.IsNil)
         {
@@ -214,6 +215,8 @@ static class IlDecoder
     public static HashSet<int> BranchTargets(BlobReader il, (int Arguments, int Locals)? slots = null)
     {
         var targets = new HashSet<int>();
+        if (slots is { } limits && (limits.Arguments < 0 || limits.Locals < 0))
+            throw new BadImageFormatException("negative slot count");
         var starts = new bool[il.Length];
         bool prefixed = false;
         while (il.RemainingBytes > 0)
@@ -230,46 +233,41 @@ static class IlDecoder
             var code = (ILOpCode)op;
             if (!Enum.IsDefined(code))
                 throw new BadImageFormatException($"unknown opcode at IL_{start:x4}");
-            int end;
-            if (code == ILOpCode.Switch)
-            {
-                if (il.RemainingBytes < 4)
-                    throw new BadImageFormatException($"truncated switch count at IL_{start:x4}");
-                end = DecodeRules.SwitchInstructionEnd(start, il.ReadUInt32(), il.Length);
-            }
-            else
-                end = DecodeRules.FixedEnd(start, op, il.Length);
+            if (code == ILOpCode.Switch && il.RemainingBytes < 4)
+                throw new BadImageFormatException($"truncated switch count at IL_{start:x4}");
+            uint entries = code == ILOpCode.Switch ? il.ReadUInt32() : 0;
+            int end = InstructionStream.Next(start, (ushort)code, entries, il.Length);
             if (end < 0)
                 throw new BadImageFormatException($"invalid or truncated operand at IL_{start:x4}");
             if (code == ILOpCode.Switch)
             {
                 while (il.Offset < end)
-                    targets.Add(BranchTarget(end, il.ReadInt32(), il.Length));
+                    targets.Add(InstructionStream.Target(end, il.ReadInt32(), il.Length));
             }
             else if (code.IsBranch())
             {
                 int delta = InstructionSemantics.ShortBranch(op) ? il.ReadSByte() : il.ReadInt32();
-                targets.Add(BranchTarget(end, delta, il.Length));
+                targets.Add(InstructionStream.Target(end, delta, il.Length));
             }
             else if (slots is { } counts)
             {
                 int operand = (end - il.Offset) switch { 1 => il.ReadByte(), 2 => il.ReadUInt16(), _ => 0 };
-                int argument = DecodeRules.InvalidArgument(op, operand, counts.Arguments);
-                if (argument >= 0)
-                    throw new BadImageFormatException($"invalid argument {argument} at IL_{start:x4}");
-                int local = DecodeRules.InvalidLocal(op, operand, counts.Locals);
-                if (local >= 0)
-                    throw new BadImageFormatException($"invalid local {local} at IL_{start:x4}");
+                int invalid = InstructionStream.BadSlot((ushort)code, (ushort)operand, counts.Arguments, counts.Locals);
+                if (invalid >= 0)
+                {
+                    string kind = InstructionStream.IsArgument((ushort)code) ? "argument" : "local";
+                    throw new BadImageFormatException($"invalid {kind} {invalid} at IL_{start:x4}");
+                }
             }
             il.Offset = end;
             prefixed = IlRules.Prefix(op);
             if (DecodeRules.FallsOffEnd(end, il.Length, op))
                 throw new BadImageFormatException($"instruction falls past end of method at IL_{start:x4}");
         }
-        if (il.Length == 0 || prefixed)
+        if (InstructionStream.MissingEnd(il.Length, prefixed))
             throw new BadImageFormatException("missing instruction at end of method");
         foreach (int target in targets)
-            if (target < 0 || !starts[target])
+            if (!InstructionStream.ValidTarget(target, starts.Length) || !starts[target])
                 throw new BadImageFormatException("branch target is outside the method or inside an instruction");
         return targets;
     }

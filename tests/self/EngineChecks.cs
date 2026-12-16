@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+// Run with erased contracts. Compare the scheduler with ordinary graph
+// traversal and check the interpreter's arithmetic against unbounded sums.
+static class EngineChecks
+{
+    public static void Run()
+    {
+        int graphs = 0;
+        int[] owners = new int[4];
+        for (int n = 2; n <= owners.Length; n++)
+        {
+            Array.Fill(owners, -1);
+            Enumerate(0);
+
+            void Enumerate(int index)
+            {
+                if (index < n)
+                {
+                    for (int owner = -1; owner < n; owner++)
+                    {
+                        owners[index] = owner;
+                        Enumerate(index + 1);
+                    }
+                    return;
+                }
+
+                // Include self-edges too, even though a reentrant Enter
+                // never blocks. Each chain must report exactly its first repeat.
+                graphs++;
+                for (int start = 0; start < n; start++)
+                {
+                    var visited = new HashSet<int>();
+                    int expected = start;
+                    while (expected != -1 && visited.Add(expected)) expected = owners[expected];
+                    int actual = WaitGraph.CycleStart(start, owners[0], owners[1], owners[2], owners[3]);
+                    if (actual != expected)
+                        throw new Exception($"Cycle from {start} in [{string.Join(",", owners)}] ended at {actual}");
+                }
+            }
+        }
+        if (graphs != 698) throw new Exception($"Missing wait graphs, checked {graphs}");
+
+        foreach (int budget in new[] { 0, 1, 250, 251, 1000, 1001, int.MaxValue })
+        foreach (int spent in new[] { -1, 0, 1, 150, 1000, budget - 1, budget })
+        foreach (string answer in new[] { "sat", "unsat", "unknown", "" })
+        {
+            int retry = QueryPlan.RetryBudget(answer, budget, spent);
+            long expected = answer == "unknown" && spent >= 0 && spent < budget ? (long)budget - spent : 0;
+            if (retry != expected) throw new Exception("Wrong isolated retry budget");
+        }
+
+        foreach (ulong offset in new[] { 0UL, 1UL, ulong.MaxValue - 1, ulong.MaxValue })
+        foreach (int bytes in new[] { -1, 0, 1, 2, 16, int.MaxValue })
+        foreach (ulong size in new[] { 0UL, 1UL, 16UL, ulong.MaxValue })
+            if (ByteRanges.InBounds(offset, bytes, size) != (bytes >= 0 && (BigInteger)offset + bytes <= size))
+                throw new Exception("Invalid concrete memory window");
+
+        foreach (int op in new[] { 0x2b, 0x37, 0xde })
+        for (int b = 0; b <= byte.MaxValue; b++)
+            if (InstructionStream.Jump(op, 128, b, 256) != 128 + unchecked((sbyte)b))
+                throw new Exception("Incorrect short branch target");
+
+        if (HistoryChecks.FieldEnd(1, 64, 8) != -1 || HistoryChecks.FieldEnd(1, 64, 9) != 71 ||
+            HistoryChecks.FieldEnd(int.MaxValue, 8, int.MaxValue) != -1)
+            throw new Exception("State field outside record");
+        Console.WriteLine($"ok   {graphs} wait graphs, solver budgets, memory, branches and state fields");
+    }
+}

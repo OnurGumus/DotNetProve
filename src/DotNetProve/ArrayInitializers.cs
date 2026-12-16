@@ -14,10 +14,10 @@ sealed partial class Proof
         if (r.RemainingBytes < 11 || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Ldtoken)
             return;
         int fieldToken = r.ReadInt32();
-        if (fieldToken >> 24 != (int)TableIndex.Field || r.ReadByte() != (byte)ILOpCode.Call)
+        if (r.ReadByte() != (byte)ILOpCode.Call)
             return;
         int callToken = r.ReadInt32();
-        if (callToken >> 24 != (int)TableIndex.MemberRef) return;
+        if (!ByteRanges.InitializerToken(fieldToken, callToken)) return;
         try
         {
             var field = (FieldDefinitionHandle)MetadataTokens.EntityHandle(fieldToken);
@@ -67,7 +67,7 @@ sealed partial class Proof
             throw new Unsupported("an array initializer outside the image");
         var section = m.Pe.PEHeaders.SectionHeaders[index];
         var block = m.Pe.GetSectionData(rva);
-        if (!InitializerRules.FitsSection(rva, section.VirtualAddress, section.SizeOfRawData, block.Length, size))
+        if (!ByteRanges.CanRead(rva, section.VirtualAddress, section.SizeOfRawData, block.Length, size))
             throw new Unsupported("truncated array initializer data");
         var bytes = block.GetContent(0, size);
         if (type == "System.Boolean" && bytes.Any(b => b > 1))
@@ -83,7 +83,7 @@ sealed partial class Proof
                 body.Append($"(_ bv{bytes[start]} 8)");
                 return;
             }
-            int mid = InitializerRules.Split(start, length);
+            int mid = ByteRanges.Middle(start, length);
             body.Append($"(ite (bvult a (_ bv{mid} 64)) ");
             Bytes(start, mid - start);
             body.Append(' ');
@@ -132,10 +132,9 @@ sealed partial class Proof
         // Both compilers emit a plain nested type alongside the field.
         // Attributes such as InlineArray and IsByRefLike change whether
         // the runtime can use the type for static storage.
-        if (!InitializerRules.BlobLayout((int)td.Attributes)
-            || td.GetDeclaringType() != field.GetDeclaringType() || td.GetCustomAttributes().Count != 0
-            || td.GetInterfaceImplementations().Count != 0 || td.GetMethodImplementations().Count != 0
-            || td.GetFields().Count != 0 || td.GetMethods().Count != 0 || td.GetGenericParameters().Count != 0
+        if (!ByteRanges.Blob((int)td.Attributes, td.GetDeclaringType() == field.GetDeclaringType(),
+                td.GetCustomAttributes().Count, td.GetInterfaceImplementations().Count,
+                td.GetMethodImplementations().Count, td.GetFields().Count, td.GetMethods().Count, td.GetGenericParameters().Count)
             || !FrameworkType(m, td.BaseType, "System.ValueType")) return 0;
         // The CLR checks packing even for a fieldless explicit-layout type.
         var layout = td.GetLayout();
@@ -153,8 +152,8 @@ sealed partial class Proof
             var fd = m.R.GetFieldDefinition(h);
             if ((fd.Attributes & FieldAttributes.HasFieldRVA) == 0) continue;
             var owner = m.R.GetTypeDefinition(fd.GetDeclaringType());
-            if (!InitializerRules.StaticStorage((int)fd.Attributes, owner.GetGenericParameters().Count)
-                || (fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd)
+            if (!ByteRanges.StaticData((int)fd.Attributes, owner.GetGenericParameters().Count,
+                    (fd.Attributes & FieldAttributes.InitOnly) == 0 && SettableOutside(m, fd))
                 || world.StoredStatics.Contains(FieldName(m, MetadataTokens.GetToken(h)))
                 || owner.GetMethods().Any(mh => m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor"))
                 throw new Unsupported("potentially writable array initializer data");

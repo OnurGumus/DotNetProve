@@ -39,7 +39,7 @@ sealed class SolverCache
         context = Digest(string.Join("\n", version, Convert.ToHexString(SHA256.HashData(binary)),
             Environment.Version, Environment.GetEnvironmentVariable("DOTNETPROVE_CACHE_CONTEXT")));
         var info = new FileInfo(file);
-        if (!info.Exists || !SolverRules.CacheSize(info.Length, MaxEntries)) return;
+        if (!info.Exists || !QueryPlan.ReadCache(info.Length, MaxEntries)) return;
         string text = File.ReadAllText(file);
         if (text.Length < 130 || text[64] != '\n' || text[..64] != Digest(text[65..])) return;
         var lines = text[65..].Split('\n');
@@ -54,8 +54,9 @@ sealed class SolverCache
         lock (current)
         {
             asked++;
-            if (!previous.Contains(key) && !current.Contains(key)) return false;
-            if (current.Count < MaxEntries) current.Add(key);
+            int reuse = QueryPlan.Reuse(previous.Contains(key), current.Contains(key), current.Count, MaxEntries);
+            if (reuse == 0) return false;
+            if (reuse == 2) current.Add(key);
             reused++;
             return true;
         }

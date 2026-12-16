@@ -13,10 +13,10 @@ sealed partial class Proof
     sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string? Call, int Target)
     {
         public int[]? SwitchTargets { get; init; }
-        public int Argument => IlDecoder.ArgumentLoad((int)Code, Operand);
-        public int Local => IlDecoder.LocalIndex((int)Code, Operand);
-        public bool LoadsLocal => IlDecoder.LoadsLocal((int)Code);
-        public bool StoresLocal => IlDecoder.StoresLocal((int)Code);
+        public int Argument => InstructionStream.Argument((ushort)Code, Operand);
+        public int Local => InstructionStream.Local((ushort)Code, Operand);
+        public bool LoadsLocal => InstructionStream.LocalAction((ushort)Code) == 1;
+        public bool StoresLocal => InstructionStream.LocalAction((ushort)Code) == -1;
     }
 
     // Release C# and F# compile a while as:
@@ -50,7 +50,7 @@ sealed partial class Proof
             if (code == ILOpCode.Switch && (scanOnly || forwardSwitches))
             {
                 uint count = il.RemainingBytes >= 4 ? il.ReadUInt32() : uint.MaxValue;
-                int end = DecodeRules.SwitchEnd(il.Offset, count, il.Length);
+                int end = InstructionStream.TableEnd(il.Offset, count, il.Length);
                 if (end < 0)
                     throw new Unsupported($"a truncated switch at IL_{at:x4}");
                 // A capture scan needs every instruction but no edges.
@@ -64,7 +64,7 @@ sealed partial class Proof
                 for (int k = 0; k < count; k++)
                 {
                     int delta = il.ReadInt32();
-                    targets[k] = ControlFlow.ForwardTarget(end, delta, il.Length);
+                    targets[k] = InstructionStream.FoldTarget(end, delta, il.Length);
                     if (targets[k] < 0) return null;
                 }
                 ins.Add(new(at, end, code, (int)count, null, -1) { SwitchTargets = targets });
@@ -77,9 +77,7 @@ sealed partial class Proof
                 0 => 0, 1 => il.ReadByte(), 2 => il.ReadUInt16(), 4 => il.ReadInt32(),
                 8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
-            int target = code.IsBranch()
-                ? DecodeRules.DirectTarget(il.Offset, operand, InstructionSemantics.ShortBranch(op), il.Length)
-                : -1;
+            int target = InstructionStream.Jump(op, il.Offset, operand, il.Length);
             string? call = annotated && InstructionEffects.CallSite((int)code)
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
             ins.Add(new(at, il.Offset, code, operand, call, target));

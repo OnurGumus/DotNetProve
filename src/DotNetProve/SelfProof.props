@@ -38,5 +38,13 @@
     <Compile Include="$(MSBuildThisFileDirectory)BlockRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScalarLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)QueryRules.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)QueryPlan.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)NumericCalls.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)HistoryChecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)InstructionStream.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WaitGraph.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)WorkerDispatch.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ResultPolicy.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)ByteRanges.cs" />
   </ItemGroup>
 </Project>

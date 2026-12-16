@@ -36,6 +36,20 @@ static class Oracle
     [Prove] public static bool MinimumZero() => double.IsNegative(Math.Min(Real(0.0), Real(-0.0)));
     [Prove] public static bool MaximumZero() => double.IsNegative(Math.Max(Real(-0.0), Real(0.0)));
 
+    // A converted NaN can have either sign. A stored NaN keeps its bits.
+    static Half H(Half value) => value;
+    static decimal Amount(decimal value) => value;
+    [Prove] public static bool HalfNaN() => Half.IsNaN(Half.Min(H((Half)NaN()), H((Half)1)));
+    [Prove] public static bool HalfOrdered() => H((Half)NaN()) >= H((Half)0);
+    [Prove] public static bool HalfMinimum() => Half.IsNegative(Half.Min(H(Half.NegativeZero), H(Half.Zero)));
+    [Prove] public static bool HalfMaximum() => Half.IsNegative(Half.Max(H(Half.NegativeZero), H(Half.Zero)));
+    [Prove] public static bool TieToEven() => decimal.Round(Amount(-0.015m), 2) == -0.02m;
+    [Prove] public static bool TieAway() => decimal.Round(Amount(0.005m), 2) == 0.01m;
+    [Prove] public static bool DecimalByte() => (byte)Amount(255m) == 255;
+    [Prove] public static bool DecimalTruncation() => (int)Amount(-1.5m) == -2;
+    [Prove] public static bool FromInteger() => Convert.ToDecimal(Int(-1)) == -1m;
+    [Prove] public static bool DecimalDirection() => Amount(decimal.MinValue) >= Amount(0m);
+
     static unsafe int RoundTrip(int value)
     {
         int* start = &value;

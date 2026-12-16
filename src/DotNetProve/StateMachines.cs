@@ -55,8 +55,7 @@ sealed partial class Proof
 
         string state = parameters[0];
         bool edge = parameters.Length == 3;
-        if (!(MachineType(state) || RecordState(state)) ||
-            !MachineRules.Predicate(parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
+        if (!HistoryChecks.Predicate(MachineType(state) || RecordState(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
                 edge && parameters[2] == state))
             throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
 
@@ -95,7 +94,7 @@ sealed partial class Proof
     void BuildTransition(MethodRef apply, Machine machine, bool checkSpec)
     {
         var (states, commands, _, _, edge) = machine;
-        if (Contracts(apply).Has || checkSpec && Contracts(_self).Has)
+        if (!HistoryChecks.CompatibleContracts(Contracts(apply).Has, checkSpec, checkSpec && Contracts(_self).Has))
             throw new Unsupported("[StateMachine] needs a transition and spec without contract blocks");
 
         var memory = ImmutableDictionary<int, string>.Empty;
@@ -162,7 +161,7 @@ sealed partial class Proof
     // exists. Only an unsat answer closes a node, including self-loops.
     string CheckMachine(Machine machine, Options options, TransitionGraph? graph = null)
     {
-        int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
+        int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         if (machine.State.Record != null)
         {
             // Check the empty-history constructor before conditioning any
@@ -173,9 +172,9 @@ sealed partial class Proof
             if (status != "proved") return status;
             _obligations.Clear();
             _obligations.AddRange(step);
-            machine.StepChecks -= machine.InitialChecks;
+            machine.StepChecks = HistoryChecks.TransitionChecks(machine.StepChecks, machine.InitialChecks);
             machine.InitialChecks = 0;
-            machine.Initial = InitialRecord(machine, seconds);
+            machine.Initial = InitialRecord(machine, budget);
         }
         var original = _obligations.ToArray();
         var safe = machine.Identities == null ? Cond.True : DefinedExecution();
@@ -183,17 +182,17 @@ sealed partial class Proof
         for (int round = 0; ; round++)
         {
             var cover = new List<(string Source, string Targets)>();
-            string status = ExploreMachine(machine, options, graph, original, cover, seconds);
+            string status = ExploreMachine(machine, options, graph, original, cover, budget);
             if (!MachineRules.CheckPartition(status, machine.Identities != null) ||
-                CheckIdentityCover(machine, safe, cover, seconds)) return status;
-            if (round == maxRefinements)
+                CheckIdentityCover(machine, safe, cover, budget)) return status;
+            if (!HistoryChecks.CanRefine(round, maxRefinements))
                 throw new Unsupported("symbolic identity coverage needs more than four refinements");
             graph?.Clear();
         }
     }
 
     string ExploreMachine(Machine machine, Options options, TransitionGraph? graph, Obligation[] original,
-        List<(string Source, string Targets)> cover, int seconds)
+        List<(string Source, string Targets)> cover, int budget)
     {
         const int maxNodes = 256;
         var start = new Node(machine.Initial, false);
@@ -223,18 +222,19 @@ sealed partial class Proof
             {
                 string known = outgoing != null ? string.Join(" ", outgoing)
                     : string.Join(" ", reached.Keys);
-                string script = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" +
+                string script = $"(set-option :produce-models true)\n(set-option :timeout {budget})\n" +
                     _s.Defs + $"(assert {here})\n(assert (not (or {known})))\n(echo \"#0\")\n(check-sat)\n(get-value ({machine.ModelInputs}))\n";
                 var answers = Solve(script, [0], "unsat", out string? failure, [0]);
                 if (failure != null) throw new Unsupported(failure);
                 var (answer, model) = answers[0];
-                if (answer == "unsat")
+                int successor = HistoryChecks.Successor(answer);
+                if (successor == 0)
                 {
-                    if (machine.Identities != null && graph != null)
+                    if (HistoryChecks.SourceCover(machine.Identities != null, graph != null))
                         cover.Add((At(item.Node, "machineState", "machineSeen"), $"(or {known})"));
                     break;
                 }
-                if (answer != "sat") throw new Unsupported("z3 could not establish state machine reachability");
+                if (successor < 0) throw new Unsupported("z3 could not establish state machine reachability");
                 var command = machine.Command.ReadCommand(model);
                 var next = new Node(StateValue(model, "machineAfter"), MachineRules.SeenAfter(item.Node.Seen,
                     machine.Observed != null, machine.Observed?.Matches(command) == true));
@@ -285,7 +285,7 @@ sealed partial class Proof
         if (kind == WitnessPart.Initial) return "history = []";
         var names = new IdentityNames();
         var commands = machine.History;
-        if (kind is WitnessPart.Transition or WitnessPart.Edge)
+        if (HistoryChecks.IncludeCommand(kind))
             commands = [.. commands, machine.Command.ReadCommand(model)];
         string history = HistoryText(machine.Command, commands, names);
         string state = StateName(machine.State, machine.Current.State, names);

@@ -4,6 +4,10 @@
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
+A reason such as `[ProveFails("overflows | returns false")]` requires every
+reported problem to match at least one of the supplied substrings. The checker
+trims spaces around each alternative and ignores empty alternatives. An empty
+reason cannot match a failure. Omit the reason to accept any counterexample.
 With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
 
 Choose the promise you need. You can combine these checks on one method.
