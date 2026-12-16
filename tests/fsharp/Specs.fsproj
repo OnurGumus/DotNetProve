@@ -37,6 +37,10 @@
     <Compile Include="Manager.fs" />
     <Compile Include="Induction.fs" />
     <Compile Include="NoOverflow.fs" />
+    <Compile Include="NoThrow.fs" />
+    <Compile Include="MustThrow.fs" />
+    <Compile Include="Throws.fs" />
+    <Compile Include="Catches.fs" />
     <Compile Include="Purity.fs" />
   </ItemGroup>
 </Project>

@@ -18,6 +18,37 @@ public sealed class Examples
     public int GetItem(int[] items, int index) => items[index];
     public static int Length(string value) => value.Length;
     public static int Divide(int n) => 100 / n;
+#if CONTRACTS_FULL
+    [NoThrow]
+#endif
+    public static int SafeDivide(int n) => n == 0 ? 0 : 100 / n;
+    public static int RejectZero(int n) => n == 0 ? throw new ArgumentException() : n;
+    public static int DivideEither(int x, int y) => x / y;
+    public static int CatchZero(int x, int y)
+    {
+        try { return x / y; }
+        catch (DivideByZeroException) { return 0; }
+    }
+    public static int CatchAll(int x, int y)
+    {
+        try { return x / y; }
+        catch (ArithmeticException) { return 0; }
+    }
+    public static int DivideNonZero(int x, int y) => y == 0 ? 0 : x / y;
+    public static void CheckName(string name) => ArgumentException.ThrowIfNullOrEmpty(name);
+    public static void AliasExit(int[] first, int[] second)
+    {
+        if (first == null || second == null) return;
+        if (first == second) throw new ArgumentException();
+        throw new InvalidOperationException();
+    }
+    public static int UnsupportedExit(int n)
+    {
+        if (n == 0) throw new ArgumentException();
+        Environment.FailFast("abort");
+        return n;
+    }
+    public static int Narrow(nint n) => checked((int)n);
     public static int GoodCaller() => Divide(5);
     public static int UnsafeDivide(int n) => 50 / n;
     public static int BadCaller() => UnsafeDivide(0);
@@ -137,6 +168,8 @@ public sealed class Dispatch : BaseDivisor, IDivisor
 }
 
 #if CONTRACTS_FULL
+sealed class NoThrowAttribute : Attribute;
+
 [ContractClass(typeof(QuoteContract))]
 public interface IQuote
 {

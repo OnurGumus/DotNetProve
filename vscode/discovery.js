@@ -9,6 +9,7 @@ const { inferenceEdit, preservesIssues } = require('./quickFix');
 const { contractActions, combine } = require('./contractActions');
 
 const review = 'dotnetProve.reviewContracts';
+const needsDefinition = /^\[<?(?:(?:NoAlloc|NoEscape|NoThrow)>?\]$|Throws\()/;
 
 // Each attribute stands on its own. Keep a proposed guard and the guarantees
 // that depend on it together. Require agreement across all project targets.
@@ -107,7 +108,7 @@ function scopedEntries(text, list) {
             for (const choice of guard ? [group] : group.map(s => [s])) {
                 const edit = proposalEdit(text, item, choice);
                 if (!edit) continue;
-                const marker = /NoAlloc|NoEscape/.test(choice[0]);
+                const marker = needsDefinition.test(choice[0]);
                 entries.push({
                     item, edit: { line: edit.line, insert: edit.insert, endColumn: edit.endColumn }, choice, label: choice.join('  '),
                     description: item.name + ' · line ' + (item.line + 1),
@@ -165,7 +166,7 @@ function registerDiscovery(vscode, context, roots, source, settings, log, watche
         editor.revealRange(here);
         const action = await window.showInformationMessage('Review ' + item.name, {
             modal: true, detail: [choice.join('\n'), selected.detail,
-                /NoAlloc|NoEscape/.test(choice[0]) ? 'The project needs the corresponding attribute definition from Prove.cs or Prove.fs.' : '',
+                needsDefinition.test(choice[0]) ? 'The project needs the corresponding attribute definition from Prove.cs or Prove.fs.' : '',
                 edit ? 'Apply will recheck the edit and leave it unsaved.' : 'Copy only.'].filter(Boolean).join('\n\n')
         }, ...(edit ? ['Apply'] : []), 'Copy');
         if (action === 'Copy') return vscode.env.clipboard.writeText(choice.join('\n'));

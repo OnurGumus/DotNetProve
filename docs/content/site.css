@@ -82,7 +82,7 @@ main.prose h3 + pre { margin-top: .5rem; }
 /* Keep the site name on one line next to the logo. */
 a.group > span.font-black { white-space: nowrap; }
 
-/* Leave room for search beside the five section links. The site tracks main,
+/* Leave room for search beside the section links. The site tracks main,
    so the single-entry "latest" menu would link back to the current page. */
 .navbar img.site-logo-light { height: 36px; border-radius: 8px; }
 .navbar a.group > span.font-black { font-size: 1.2rem; font-weight: 760; letter-spacing: -.02em; }

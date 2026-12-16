@@ -52,6 +52,11 @@ function declaration(lines, method, fsharp) {
         if (!code) continue;
         if (!fsharp && i < line && /[;}]$/.test(code)) break;
         if (member.test(code) && !/^(?:return|throw|if|while)\b/.test(code)) return i;
+        // The first F# sequence point may be a local binding. Only cross
+        // that binding when the preceding line opens the requested body.
+        if (fsharp && i === line && /^let\s/.test(code) && i > 0
+            && /^(?:let|and|(?:static\s+)?member|override)\s.*=$/.test(lines[i - 1])
+            && member.test(lines[i - 1])) return i - 1;
         if (fsharp && /^(?:let|member|override|type|module|and)\b/.test(code)) break;
         if (!fsharp && i < line && /\{/.test(code) && !/^(?:unsafe\s*)?\{$/.test(code)) break;
     }

@@ -176,7 +176,7 @@ sealed partial class Proof
         BigInteger limit = BigInteger.One + NumericCalls.DecimalMaximum(target);
         string x = _s.Term("Int", $"(* (ite (< {a} 0) (- 1) 1) (div (abs {a}) {Unit}))");
         string min = slot.Signed ? $"(- {limit})" : "0";
-        NumericGuard(st, _s.Name($"(and (<= {min} {x}) (< {x} {limit}))"), "overflows (decimal conversion)", f, pc);
+        NumericGuard(st, _s.Name($"(and (<= {min} {x}) (< {x} {limit}))"), "overflows (decimal conversion)", f, pc, "System.OverflowException");
         return _s.Name($"((_ int2bv {slot.StackWidth}) {x})", slot.StackWidth);
     }
 
@@ -188,7 +188,7 @@ sealed partial class Proof
         string signed = _s.Term("Int", n);
         string mag = _s.Term("Int", $"(abs {signed})");
         string Fits(BigInteger p) => $"(< (* 2 {mag}) (* {(2 * MaxCoefficient + 1) * p} {d}))";
-        NumericGuard(st, _s.Name(Fits(Unit)), "overflows (decimal arithmetic)", f, pc);
+        NumericGuard(st, _s.Name(Fits(Unit)), "overflows (decimal arithmetic)", f, pc, "System.OverflowException");
         string result = "0";
         for (BigInteger p = Unit; p >= 1; p /= 10)
         {
@@ -233,7 +233,7 @@ sealed partial class Proof
                 _ => throw unsupported
             };
         if (NumericModel.DecimalDivisor(name))
-            NumericGuard(st, _s.Name($"(distinct {b} 0)"), "divides by zero", f, pc);
+            NumericGuard(st, _s.Name($"(distinct {b} 0)"), "divides by zero", f, pc, "System.DivideByZeroException");
         // Common exact cases avoid asking the solver to rediscover the
         // decimal input constraints through all 29 rounding scales.
         Val Product()

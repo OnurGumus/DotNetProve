@@ -42,7 +42,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -69,7 +69,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [[ "$name" = zero || "$name" = functions-fsharp || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
-        diagnostics|vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
+        diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = replay ] && options+=(--replay)
@@ -96,6 +96,53 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     else
         echo "FAIL $name"
         status=1
+    fi
+    if [ "$name" = zero ]; then
+        # The same callback can return normally on WASI, but a throw terminates it.
+        dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=WASI \
+            --artifacts-path "$work/wasi-build" -o "$work/wasi" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        wasi=("$out/Specs.dll" --no-neighbours --corelib "$work/wasi/System.Private.CoreLib.dll"
+              --ref "$out/BflatLib.dll" --widths 32 --report text)
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Success > "$work/success.txt"
+        grep -q 'Success (nint 32): proved' "$work/success.txt"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Divide > "$work/divide.txt" || code=$?
+        if [ "$code" != 1 ] || ! grep -q 'Catch.Run cannot recover System.DivideByZeroException on WebAssembly .* when divisor = 0 ' "$work/divide.txt"; then
+            cat "$work/divide.txt"
+            exit 1
+        fi
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Ready > "$work/ready.txt"
+        grep -q 'Ready (nint 32): proved' "$work/ready.txt"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Late > "$work/late.txt" || code=$?
+        if [ "$code" != 1 ] || ! grep -q 'cannot suspend at Task.Yield on WebAssembly' "$work/late.txt"; then
+            cat "$work/late.txt"
+            exit 1
+        fi
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only AlreadyCanceled > "$work/canceled.txt"
+        grep -q 'AlreadyCanceled (nint 32): proved' "$work/canceled.txt"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Reawait > "$work/await.txt" || code=$?
+        if [ "$code" != 1 ] || ! grep -q 'cannot recover System.Threading.Tasks.TaskCanceledException on WebAssembly' "$work/await.txt"; then
+            cat "$work/await.txt"
+            exit 1
+        fi
+        # A newer core can recover runtime throws, but still cannot suspend.
+        dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=WASI_RECOVERY \
+            --artifacts-path "$work/wasi-recovery-build" -o "$work/wasi" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        for check in Rejects Nested Requested Reawait; do
+            dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only "$check" > "$work/recovery.txt"
+            grep -q "$check (nint 32): proved" "$work/recovery.txt"
+        done
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "${wasi[@]}" --only Late > "$work/late.txt" || code=$?
+        if [ "$code" != 1 ] || ! grep -q 'cannot suspend at Task.Yield on WebAssembly' "$work/late.txt"; then
+            cat "$work/late.txt"
+            exit 1
+        fi
+        echo "ok   Zero WebAssembly callback return, recovery, cancellation and task suspension"
     fi
     if [ "$name" = self ]; then
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
@@ -300,6 +347,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
+        # Change only the serialized System.Type argument. Keep the length
+        # of the blob and the real checked arithmetic in the method intact.
+        perl -0777 -pe 's/(System\.OverflowException, System\.Runtime, Version=[\d.]+, Culture=neutral, PublicKeyToken=)b03f5f7f11d50a3a/${1}null            /g or die "missing OverflowException"' \
+            "$out/Specs.dll" > "$work/unsigned-exception.dll"
+        for spec in AllowedOverflow RequiredOverflow; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/unsigned-exception.dll" --no-neighbours \
+                --only "$spec" --report text > "$work/unsigned-exception.txt" || code=$?
+            if [ "$code" != 1 ] || ! grep -q "FAIL $spec .*skipped: .*needs a supported framework exception type, got System.OverflowException" "$work/unsigned-exception.txt"; then
+                cat "$work/unsigned-exception.txt"
+                exit 1
+            fi
+        done
+        echo "ok   unsigned exception namesake"
         python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory
         # and still account for writes after the guards in the same method.

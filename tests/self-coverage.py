@@ -966,7 +966,7 @@ missing_callers = callers.keys() - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 503:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 503")
+if len(production) < 506:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 506")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

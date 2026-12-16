@@ -70,8 +70,10 @@ function skippedReason(reason) {
     }
     if (reason.startsWith('a value of type ') || reason.startsWith('a local of type '))
         return 'DotNetProve cannot model the type ' + reason.split(' of type ')[1] + ' in this method.';
-    if (reason.includes('try blocks in '))
-        return 'Exception handling is unsupported. Try checking the calculation outside the try block.';
+    if (reason.includes('native Zero does not run catch handlers'))
+        return 'Native Zero skips ordinary catch handlers. Check the failure path on the selected target.';
+    if (reason.includes('try blocks in ') || reason.startsWith('exception filter in '))
+        return 'Exception handling in this method is outside the supported subset. Check the protected calculation separately.';
     return 'DotNetProve could not verify this method. The contract remains unchecked.';
 }
 

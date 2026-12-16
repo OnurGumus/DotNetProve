@@ -43,8 +43,11 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
+    [MustThrow(typeof(System.ArgumentException))]
+    static void Reject() => throw new System.ArgumentException();
+    [Throws(typeof(System.ArgumentException))]
     static int Reference(int n) => n / 5;
-    [NoAlloc, NoEscape, NoOverflow, Deterministic, EquivalentTo(nameof(Reference))]
+    [NoAlloc, NoEscape, NoOverflow, NoThrow, Deterministic, EquivalentTo(nameof(Reference))]
     public static int Discount(int n)
     {
         Contract.Requires(
@@ -115,7 +118,7 @@ test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
 for rev in $(git rev-list main..review); do
-    if git grep -E '(Prove\.|ProveAttribute|StateMachine|DecisionTable|NoAlloc|NoEscape|NoOverflow|EquivalentTo|Deterministic|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
+    if git grep -E '(Prove\.|ProveAttribute|StateMachine|DecisionTable|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
 done
 export_branch --branch single --squash --message "Ship pricing" --no-verify
 test "$(git rev-parse single^{tree})" = "$(git rev-parse review^{tree})"
@@ -187,9 +190,13 @@ sed '/<Compile Include="Demo.fs"/i\
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
+[<MustThrow(typeof<System.ArgumentException>)>]
+let reject () : unit = raise (System.ArgumentException())
+
+[<Throws(typeof<System.OverflowException>)>]
 let reference (n: int) = 1 + n
 
-[<NoAlloc; NoEscape; NoOverflow; Deterministic; EquivalentTo(nameof reference)>]
+[<NoAlloc; NoEscape; NoOverflow; NoThrow; Deterministic; EquivalentTo(nameof reference)>]
 [<Impure>]
 let next (n: int) =
     Contract.Requires(n >= 0)
@@ -222,7 +229,7 @@ FS
 record "Add increment"
 export_branch --branch clean
 test "$(git rev-parse clean:Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
-test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet reference (n: int) = 1 + n\n\nlet next (n: int) =\n    n + 1')"
+test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet reject () : unit = raise (System.ArgumentException())\n\nlet reference (n: int) = 1 + n\n\nlet next (n: int) =\n    n + 1')"
 test "$(git ls-tree --name-only clean | wc -l | tr -d ' ')" = 2
 cat >> Demo.fs <<'FS'
 

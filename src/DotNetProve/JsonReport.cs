@@ -35,7 +35,7 @@ static class JsonReport
         }),
         diagnostics = d.Diagnostics.Select(issue => new
         {
-            code = issue.Code, isError = issue.IsError, message = issue.Message, source = Source(d.Ref, issue.Pc)
+            code = issue.Code, isError = issue.IsError, message = issue.Message, source = Source(issue.Site ?? d.Ref, issue.Pc)
         }),
         suggestions = suggested?.Lines, explanations = d.Explanations, replays = d.Replays
     };

@@ -55,6 +55,18 @@ type SeparateInputsAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type NoAllocAttribute() = inherit Attribute()
 
+/// <summary>Checks that no modeled exception escapes on any allowed input.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoThrowAttribute() = inherit Attribute()
+
+/// <summary>Checks that every allowed input throws exactly the specified exception type.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type MustThrowAttribute(exceptionType: Type) = inherit Attribute()
+
+/// <summary>Allows normal returns and the listed exact exception types. Repeat to allow more types.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor, AllowMultiple = true)>]
+type ThrowsAttribute(exceptionType: Type) = inherit Attribute()
+
 /// <summary>Check integer arithmetic for wraparound, even in unchecked builds.</summary>
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type NoOverflowAttribute() = inherit Attribute()

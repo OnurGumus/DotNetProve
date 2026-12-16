@@ -9,6 +9,32 @@ sealed partial class Proof
     public readonly HashSet<string> AssumesInitialized = new();
     public readonly HashSet<string> AssumesInvariant = new();
 
+    // A caller can catch an allowed exception and keep using the receiver
+    // or an argument. Even --only on a reader must check these writers.
+    public IEnumerable<string> ExceptionWriters(MethodRef method)
+    {
+        var m = method.M;
+        if (!m.HasAttribute(method.H, "ThrowsAttribute") && !m.HasAttribute(method.H, "MustThrowAttribute"))
+            yield break;
+        IEnumerable<string> Owners(MethodRef? invariant)
+        {
+            for (var current = invariant; current != null; current = BaseInvariant(DeclaringType(current)))
+                yield return DeclaringType(current);
+        }
+        if (!IsCtor(method))
+            foreach (var owner in Owners(PreservedInvariant(method))) yield return owner;
+        var md = m.R.GetMethodDefinition(method.H);
+        foreach (string type in md.DecodeSignature(new TypeText(m), null).ParameterTypes)
+        {
+            if (!HasArgumentInvariant(type) || !WritesMemory(method)) continue;
+            if (ArgumentInvariant(type) is { } inv)
+                foreach (var owner in Owners(inv)) yield return owner;
+            else
+                foreach (string payload in FunctionalTypes(type))
+                    foreach (var owner in Owners(ArgumentInvariant(payload))) yield return owner;
+        }
+    }
+
     bool RequiredField(Slot slot, Module owner, string type) =>
         // Zeroed Result storage is Ok(default), unlike an empty option.
         slot.Cases?.First?.Nullness == 1

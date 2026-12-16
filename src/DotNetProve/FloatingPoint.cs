@@ -85,7 +85,7 @@ sealed partial class Proof
         Cond ok = _s.Name($"(and (fp.geq {x} {lower}) (fp.lt {x} {upper}))");
         Val result = _s.Name($"((_ fp.to_{(signed ? "s" : "u")}bv {bits}) RTZ {x})", bits);
         if (check)
-            NumericGuard(st, ok, "overflows (checked conversion)", f, pc);
+            NumericGuard(st, ok, "overflows (checked conversion)", f, pc, "System.OverflowException");
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.

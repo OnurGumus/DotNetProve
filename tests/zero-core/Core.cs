@@ -22,3 +22,42 @@ namespace System
 
 namespace System.Runtime { internal static class Platform { } }
 namespace Internal.Runtime { internal struct MethodTable { } }
+
+// Metadata used by the synchronous Catch.Run model. The same callback IL
+// is checked against a recovering core and a WASI core.
+namespace System
+{
+    public abstract class Type { }
+    public struct IntPtr { }
+    public abstract class Delegate { }
+    public abstract class MulticastDelegate : Delegate { }
+    public interface IAsyncResult { }
+    public delegate void AsyncCallback(IAsyncResult result);
+    public delegate void Action();
+    public delegate T Func<T>();
+    public class Exception { }
+    public class ArgumentException : Exception { }
+    public class ArgumentNullException : ArgumentException { }
+    public class ArithmeticException : Exception { }
+    public class DivideByZeroException : ArithmeticException { }
+    public class OverflowException : ArithmeticException { }
+    public static class OperatingSystem
+    {
+#if WASI || WASI_RECOVERY
+        public static bool IsWasi() => true;
+#else
+        public static bool IsWasi() => false;
+#endif
+    }
+}
+
+namespace System.Runtime
+{
+    public static class CatchFrames
+    {
+#if WASI_RECOVERY
+        internal static bool SupportsWasmExceptions() => true;
+#endif
+        public static Exception Run() => null;
+    }
+}

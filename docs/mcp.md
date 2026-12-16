@@ -1,6 +1,12 @@
 # DotNetProve over MCP
 
-[Workflows](#discover-and-verify-a-workflow) · [Connect a client](#connect-a-client) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+The local Model Context Protocol (MCP) server lets an agent build a saved
+project and ask DotNetProve to check it. Start with [the skill and a first
+proof](agents/index.md), or follow the setup for [Codex](agents/codex.md)
+or [Claude Code](agents/claude-code.md). Use only trusted projects and spec
+source. Builds can execute code with your permissions.
+
+[Connect a client](#connect-a-client) · [Temporary specs](#check-a-temporary-spec) · [Workflows](#discover-and-verify-a-workflow) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
 
 ## Discover and verify a workflow
 
@@ -196,7 +202,9 @@ allowlist in the client configuration.
 
 - `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
   runs [discovery](specs.md#discovering-business-invariants) on the named
-  method. Choose a workflow start by enum member, union case or initializer
+  method. For exception discovery, look for `NoThrow` or a complete
+  `Throws` declaration in `discovery.methods[].suggestions`.
+  Choose a workflow start by enum member, union case or initializer
   name. The default budget is 15,000 ms per method. Review and compile
   accepted drafts before calling `prove_project`. An empty result is inconclusive.
 - `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary

@@ -2,7 +2,7 @@
 
 **Prove a property of your C# or F# code for every allowed input, or see an input that breaks it.**
 
-[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](docs/get-started/index.md) · [Tutorial](docs/tutorial/index.md) · [Concepts](docs/concepts/index.md) · [Task guides](docs/how-to/index.md) · [Reference](docs/reference/index.md)
+[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](docs/get-started/index.md) · [Tutorial](docs/tutorial/index.md) · [Concepts](docs/concepts/index.md) · [Task guides](docs/how-to/index.md) · [AI agents](docs/agents/index.md) · [Reference](docs/reference/index.md)
 
 Can `n + 1` be smaller than `n`? The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) finds the one `int` that makes it happen.
 
@@ -56,12 +56,15 @@ dotnet prove --help
 
 [Try a first proof](docs/get-started/index.md#try-a-first-proof) in a new C# or F# project.
 
+- **[CLI cookbook](docs/how-to/cli-cookbook.md)** — Choose switches for a task or [troubleshoot a result](docs/how-to/troubleshooting.md).
 - **[Run from source](docs/cli.md#run-from-source)** — Prove [quicksort](docs/examples.md#c-quicksort) or [replay a counterexample](docs/cli.md#replay-counterexamples) in .NET.
 - **[Model a dependency](docs/cli.md#proof-shims)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](docs/cli.md#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 - **[Suggest contracts](docs/specs.md#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
 ## Claude Code and Codex
+
+[Set up Claude Code](docs/agents/claude-code.md) · [Set up Codex](docs/agents/codex.md) · [Try a temporary proof](docs/agents/index.md#try-a-temporary-proof) · [Prompt cookbook](docs/agents/prompts.md)
 
 The .NET tool includes the MCP server and the shared agent skill. Run
 `dotnet prove skill` to locate the bundled `dotnet-prove` folder. Copy it to
@@ -152,6 +155,10 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |
 | Would my specs catch a wrong cutoff? | [Find surviving mutations](docs/specs.md#checking-spec-strength-with-mutations) with `--mutate` |
 | Which guarantees do my callers need? | [Omit one postcondition at a time](docs/specs.md#which-guarantees-do-callers-need) with `--mutate-contracts` |
+| Can only the listed exception types escape? | [`Throws` in C# and F#](docs/specs.md#allowing-specific-exceptions) |
+| Does every invalid input throw the expected exception? | [`MustThrow` in C# and F#](docs/specs.md#requiring-an-exception) |
+| Does a handler cover every failure? | [C# and F# exception handlers on .NET](docs/specs.md#catching-exceptions) |
+| Can an exception escape on a valid input? | [`NoThrow` in C# and F#](docs/specs.md#checking-for-exceptions) |
 | Can an intermediate calculation wrap even in an unchecked build? | [`NoOverflow` in C# and F#](docs/specs.md#checking-integer-overflow) |
 | Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
 | Can a row string outlive its ZeroCSharp arena scope? | [Experimental `NoEscape` check](docs/specs.md#checking-arena-lifetimes) |

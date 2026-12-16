@@ -84,7 +84,7 @@ This fix handles simple single-parameter `int` methods with an existing sign che
 
 Press **Ctrl+.** (**Cmd+.** on macOS) inside a C# method or an F# function or member. Choose **Suggest contracts for this method** or **Suggest contracts for this function**. You can also select the enclosing F# module or the current file. This works without a diagnostic and with `dotnetProve.inferContracts` off. Discovery starts when you choose an action and uses unsaved source edits.
 
-Select the guarantees you want to keep. For example, a function that clamps an integer to the range 0 through 100 can offer both bounds separately. Input restrictions start unchecked and stay together with the guarantees that depend on them. Review external callers before accepting a restriction. `NoAlloc` and `NoEscape` also start unchecked because they need matching attribute definitions.
+Select the guarantees you want to keep. For example, a function that clamps an integer to the range 0 through 100 can offer both bounds separately. Input restrictions start unchecked and stay together with the guarantees that depend on them. Review external callers before accepting a restriction. `NoAlloc`, `NoThrow` and `NoEscape` also start unchecked because they need matching attribute definitions.
 
 DotNetProve checks the combined edit in a private build on every checked target. Review the diff, then choose **Apply** to make one unsaved edit or **Discard** to leave the source alone. Editing the source invalidates the preview. If a declaration spans several lines or cannot be identified, try the file action. Shared sources and incomplete workspace checks allow copying only.
 
@@ -106,7 +106,7 @@ For a single target, review lenses appear as results arrive. Partial results sta
 
 Select a suggestion in the list or click **Review** above a method. **Copy** puts the proposed lines on the clipboard. **Apply** checks the exact edit in a private build and leaves the document unsaved. A guard and the postconditions that depend on it are reviewed together. Editing the source clears the list. Run the command again to refresh it.
 
-The verifier tries `Pure`, `NoAlloc` and the experimental `NoEscape` independently. A successful proof describes the current implementation within the model. Decide whether future implementations should keep the promise. For example, a method returning a fresh array can qualify for `Pure` while allocating on every call.
+The verifier checks `Pure`, `NoAlloc` and exception guarantees independently. **Discover Contracts** can offer `NoThrow` or a complete `Throws` list. The list appears as a single unchecked edit when every target agrees. A proposed precondition is a separate choice. Methods that open an arena scope get the experimental `NoEscape` check instead. A successful proof describes the current implementation within the model. Decide whether future implementations should keep the promise. For example, a method returning a fresh array can qualify for `Pure` while allocating on every call.
 
 ### Infer preconditions and postconditions
 
@@ -143,6 +143,28 @@ in F# to compare two pure static integer functions in the same type or module.
 For example, replacing `x / 2` with an arithmetic right shift changes the
 result for `x = -1`. The diagnostic shows the input and both results.
 DotNetProve checks the reference on every input allowed by the annotated method.
+
+### Check for exceptions
+
+Use `[NoThrow]` or `[<NoThrow>]` to check whether a modeled exception can
+escape on an allowed input. For example, integer division can fail even
+with a nonzero divisor when `int.MinValue` is divided by `-1`. See the
+[exception guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-exceptions)
+for entry guards and helper contracts. On .NET, discovery follows supported
+C# `catch` and F# `with` handlers and lists only escaping exceptions.
+Native Zero skips ordinary catch handlers, so these checks stay unresolved
+on native targets. For [Zero Catch.Run](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#recovering-with-zero-catchrun),
+check both the returned error and the fallback value. The extension checks
+known synchronous callbacks for each selected runtime. For
+[Zero Catch.RunAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#awaiting-zero-catchrunasync),
+await the result directly in a static Boolean task spec. WebAssembly
+can consume a completed task. Suspension fails the check. Recovering a
+throw requires a core library that advertises WebAssembly exception
+handling and a host with `try_table` support.
+For [cancellation](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-cancellation),
+check both states of a fixed token. Returning a canceled task lets
+`Catch.RunAsync` read the error on WebAssembly. Awaiting it inside the
+callback throws `TaskCanceledException` and requires recovery support.
 
 ### Check for integer overflow
 
@@ -190,6 +212,25 @@ public static int[] Allocate() => new int[4];
 DotNetProve reads `ZeroTarget` or `ZeroTargets` from the evaluated project and uses the SDK default when neither is set. It checks compiled IL with the target's zerocore and native integer width. Targets that share both get one proof. A `dotnet` target gets a separate .NET check. Hover over a problem to see the targets, or open **DotNetProve: Show Output** for the selected runtime files.
 
 Proof builds skip native compilation and linking. They cannot verify the final native binary, device behavior or native code called from your project. Keep using the Zero SDK's own build checks too. The extension checks SDK projects and does not run repository proof scripts.
+
+### Check for exceptions
+
+Mark a method or constructor with `[NoThrow]` in C# or a function with `[<NoThrow>]` in F#.
+Use the SDK's definition when available. With ZeroCSharp.Sdk 0.25.0, declare
+`NoThrowAttribute` in your project. The extension checks the compiled method for
+exceptions on allowed inputs. For example, `100 / n` fails at `n = 0` on both
+WebAssembly and Linux x64. Guarding that division with a zero check proves it safe.
+
+Use `[Throws(typeof(ArgumentOutOfRangeException))]` or
+`[<Throws(typeof<ArgumentOutOfRangeException>)>]` to permit normal returns
+and one exact exception type. Repeat the attribute for other allowed types.
+The extension reports the first unexpected exception on each modeled path.
+
+Use `[MustThrow(typeof(ArgumentOutOfRangeException))]` or
+`[<MustThrow(typeof<ArgumentOutOfRangeException>)>]` to check rejection.
+Limit a separate spec to invalid inputs and call the validator. The extension
+reports normal returns and exceptions of a different type. Zero checks cover
+the compiled IL. Native targets may terminate the program on a throw.
 
 ### Check arena lifetimes with NoEscape
 

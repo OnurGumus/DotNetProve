@@ -1,5 +1,7 @@
 # Install and run DotNetProve
 
+[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
+
 ## Install as a .NET tool
 
 With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
@@ -14,6 +16,7 @@ Use `dotnet tool update -g DotNetProve` to update an existing installation.
 Run `dotnet prove path/to/MySpecs.dll` on the assembly containing your specs.
 [Try a first proof](get-started/index.md#try-a-first-proof) in a new C# or F# project.
 
+For a guided setup, see [Codex](agents/codex.md) or [Claude Code](agents/claude-code.md).
 Use `dotnet prove mcp --root /path/to/trusted/repo` to start the
 [MCP server](mcp.md). Run `dotnet prove skill` to print the directory
 containing `SKILL.md` and the C# and F# examples. Copy that directory into
@@ -109,7 +112,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
 invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
-such as `NoAlloc`, `NoOverflow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
+such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
 definitions from changed project, props and targets files.
@@ -134,12 +137,13 @@ the code you share.
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
                          [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
+dotnet prove skill
 ```
 
 | Option | Effect |
 | --- | --- |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
-| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
+| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods, including `NoThrow` and complete `Throws` lists. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
 | `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |

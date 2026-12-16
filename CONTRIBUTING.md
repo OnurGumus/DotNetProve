@@ -31,7 +31,7 @@ The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
 Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to` or `docs/reference`. Start each
+`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/agents` or `docs/reference`. Start each
 guide with a level-one heading and add its path to `SECTIONS` in
 [`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
 Markdown links so the guides also work on GitHub. Keep the existing top-level
@@ -56,7 +56,7 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 503 production
+The [coverage check](tests/self-coverage.py) requires at least 506 production
 methods with a proved result at both widths. Each named dependency must have its
 own proof at the same width. Register proof-only reference functions in
 `references` and [caller checks](tests/self/CallerProofs.cs) with their expected

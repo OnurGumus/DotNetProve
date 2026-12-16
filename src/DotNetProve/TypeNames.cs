@@ -3,6 +3,23 @@ using System.Diagnostics.Contracts;
 
 sealed partial class World
 {
+    // A dependency with the same simple name as a framework facade
+    // may define its own System.UInt32, for example a byte-backed enum.
+#if SELF_PROOF
+    [NoThrow]
+#endif
+    internal static bool FrameworkReference(string source, string token) => source switch
+    {
+        "System.Runtime" => token == "B03F5F7F11D50A3A",
+        "netstandard" => token == "CC7B13FFCD2DDD51",
+        "mscorlib" => token == "B77A5C561934E089",
+        "System.Private.CoreLib" => token == "7CEC85D7BEA7798E",
+        _ => false,
+    };
+
+#if SELF_PROOF
+    [NoThrow]
+#endif
     [Pure]
     static bool StartsName(char previous)
     {
@@ -14,6 +31,9 @@ sealed partial class World
     // Where a generic instance's arguments start: the first '<' that doesn't
     // start a name (C# names its closures <>c__..., after a '/' or first).
     // (List`1/Enumerator<Int32>: the nested name has no `N of its own.)
+#if SELF_PROOF
+    [NoThrow]
+#endif
     [Pure]
     public static int GenericArgsAt(string type)
     {
@@ -42,6 +62,9 @@ sealed partial class World
 
     // Scan from a top-level boundary. An unmatched '>' can make depth
     // negative in malformed input, just as in the original single pass.
+#if SELF_PROOF
+    [NoThrow]
+#endif
     [Pure]
     static int ArgumentEnd(string list, int start)
     {
@@ -103,6 +126,9 @@ sealed partial class World
 #endif
 
     // "Byte,System.Span`1<Char>" -> ["Byte", "System.Span`1<Char>"]
+#if SELF_PROOF
+    [NoThrow]
+#endif
     [Pure]
     public static string[] SplitArgs(string list)
     {
@@ -147,4 +173,18 @@ sealed partial class World
 #endif
         return result;
     }
+}
+
+sealed partial class Proof
+{
+    // Keep compiler-generated names such as <>c__ intact.
+#if SELF_PROOF
+    [NoThrow]
+#endif
+    static string OpenName(string type) => World.GenericArgsAt(type) is >= 0 and int lt ? type[..lt] : type;
+
+#if SELF_PROOF
+    [NoThrow]
+#endif
+    static string Short(string key) => key.IndexOf('(') is >= 0 and int i ? key[..i] : key;
 }

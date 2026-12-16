@@ -72,6 +72,8 @@ test('warnings retain the original reason and never invent a counterexample', ()
         ['a call to System.Console::WriteLine(String)Void', 'System.Console.WriteLine'],
         ['the static constructor of Config', 'initialization of Config'],
         ['try blocks in Demo::next', 'Exception handling'],
+        ['native Zero does not run catch handlers', 'Native Zero'],
+        ['exception filter in Demo::next', 'Exception handling'],
         ['an unfamiliar reason (when x = y)', 'unchecked']
     ]) {
         const { message, witness } = describeIssue(issue('skipped: ' + reason));

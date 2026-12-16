@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -10,33 +11,56 @@ root = Path(__file__).resolve().parents[1]
 out = work / 'discovery'
 subprocess.run(['dotnet', 'build', root / 'tests/discovery-fsharp', '-c', 'Release', '-o', out, '-v:q'], check=True)
 
-def run(assembly, *args, expected=0, directory=out):
+def run(assembly, *args, expected=0, directory=out, widths="32,64"):
     # Use a generous budget for semantic checks even on loaded CI workers.
     # Separate tests exercise deadlines and stalled solvers.
     if '--suggest' in args and '--suggest-budget' not in args:
         args = (*args, '--suggest-budget', '5000')
     p = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', directory / (assembly + '.dll'),
-                        '--report', 'msbuild', '--widths', '32,64', *args],
+                        '--report', 'msbuild', '--widths', widths, *args],
                        env=dict(os.environ, DOTNETPROVE_EDITOR='1'), text=True, capture_output=True, timeout=120)
     assert p.returncode == expected, (p.stdout, p.stderr)
     return p.stdout
 
 for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
-    assert 'PROVE003' in run(project, expected=1)
+    method = 'divide' if fs else 'Divide'
+    assert f'error PROVE003: No spec named {method}' in run(project, '--only', method, expected=1)
     structured = json.loads(run(project, '--suggest', '--report', 'json'))
-    assert structured['expectationsMet'] and not structured['checks']
+    assert structured['expectationsMet'] and len(structured['checks']) == 2
+    assert all(c['method'].lower() == 'checkname' and c['status'] == 'proved' for c in structured['checks'])
     assert structured['discovery']['widths'] == [32, 64] and structured['discovery']['methods']
     report = run(project, '--suggest')
-    assert 'PROVE_EDITOR ' not in report and 'error PROVE' not in report
+    assert report.count('PROVE_EDITOR ') == 2 and 'error PROVE' not in report
     data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]
     assert all(i['line'] > 0 and i['file'] for i in data)
-    items = {i['name'].lower(): i['suggestions'] for i in data}
+    def throws(*types):
+        if fs:
+            return '[<' + '; '.join(f'Throws(typeof<global.System.{t}Exception>)' for t in types) + '>]'
+        return '[' + ', '.join(f'Throws(typeof(global::System.{t}Exception))' for t in types) + ']'
+    def typed(line):
+        return line.startswith(('[Throws(', '[<Throws('))
+    exceptions = {i['name'].lower(): [s for s in i['suggestions'] if typed(s)] for i in data}
+    assert exceptions['divide'] == [throws('DivideByZero')]
+    assert exceptions['divideeither'] == [throws('DivideByZero', 'Overflow')]
+    assert exceptions['dividenonzero'] == [throws('Overflow')]
+    assert exceptions['catchzero'] == [throws('Overflow')]
+    assert not exceptions['catchall']
+    assert exceptions['rejectzero'] == [throws('Argument')]
+    assert exceptions['checkname'] == [throws('Argument', 'ArgumentNull')]
+    assert not exceptions['safedivide']
+    assert all(not exceptions[i['name'].lower()] or not any('NoThrow' in s for s in i['suggestions']) for i in data)
+    # Check contract proposals independently of the alternative exception list.
+    items = {i['name'].lower(): [s for s in i['suggestions'] if not typed(s)] for i in data}
     notes = {i['name'].lower(): i['advice'] for i in data}
     assert len(items['write']) == 1 and 'i >= 0 && i < values.Length' in items['write'][0], (project, items['write'], notes['write'])
     assert 'Result' not in items['write'][0], (project, items['write'], notes['write'])
     assert items['keep'] == (['[<NoEscape>]'] if fs else ['[NoEscape]'])
     assert 'escape' not in items
-    assert items['identity'][:2] == (['[<Pure>]', '[<NoAlloc>]'] if fs else ['[Pure]', '[NoAlloc]'])
+    marker = '[<NoThrow>]' if fs else '[NoThrow]'
+    assert items['identity'][:3] == (['[<Pure>]', '[<NoAlloc>]', marker] if fs else ['[Pure]', '[NoAlloc]', marker])
+    assert marker in items['catchall'] and marker not in items['catchzero']
+    assert marker in items['safedivide'] and marker in items['denyall']
+    assert marker not in items.get('rejectzero', []) and marker not in items['divide']
     assert items['divide'][0] == ('Contract.Requires(n <> 0)' if fs else 'Contract.Requires(n != 0);')
     assert not items.get('length')
     denied = 'not (Contract.Result<bool>())' if fs else '!Contract.Result<bool>()'
@@ -48,7 +72,7 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     legacy = run(project, '--suggest', '--suggest-null-checks')
     enabled = {i['name'].lower(): i for i in (json.loads(s.removeprefix('PROVE_SUGGEST '))
                for s in legacy.splitlines() if s.startswith('PROVE_SUGGEST '))}
-    assert enabled['length']['suggestions'][0] == ('Contract.Requires(not (isNull value))' if fs else 'Contract.Requires(value != null);')
+    assert enabled['length']['suggestions'][1] == ('Contract.Requires(not (isNull value))' if fs else 'Contract.Requires(value != null);')
     assert items['divide'][1].startswith('Contract.Ensures(')
     guard = items['at' if fs else 'getitem'][0]
     assert ('isNull items' if fs else 'items != null') in guard and 'index >= 0 && index < items.Length' in guard
@@ -63,8 +87,17 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
         for name in ('ViaInterface', 'ViaBase'):
             assert 'Withheld precondition for Dispatch::' + name in report
             assert not items.get(name.lower())
-        assert 'store' not in items and items['allocate'] == ['[Pure]']
-        assert not items['unsafedivide'] and 'badcaller' not in items
+        # A checked native-to-int conversion is safe only on the narrower target.
+        assert exceptions['narrow'] == [throws('Overflow')]
+        assert exceptions['aliasexit'] == [throws('Argument', 'InvalidOperation')]
+        assert not exceptions.get('unsupportedexit')
+        assert exceptions['atrequired'] == [throws('IndexOutOfRange')]
+        assert exceptions['atoptional'] == [throws('IndexOutOfRange', 'NullReference')]
+        assert marker not in items.get('narrow', [])
+        assert 'Proved  [NoThrow]' in run(project, '--only', 'Narrow', '--suggest', widths='32')
+        assert 'store' not in items and items['allocate'] == ['[Pure]', marker]
+        assert not items['unsafedivide'] and not items['badcaller']
+        assert exceptions['unsafedivide'] == exceptions['badcaller'] == [throws('DivideByZero')]
         assert notes['unsafedivide'][0]['level'] == 'Refuted' and 'BadCaller' in notes['unsafedivide'][0]['text']
         def hints(method):
             assert not items[method]
@@ -78,7 +111,7 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
                                        'Contract.Ensures(Contract.Result<int>() <= 2);']
         assert hints('clamp') == ['Contract.Requires(low <= high);',
                                   'Contract.Ensures(Contract.Result<int>() >= low && Contract.Result<int>() <= high);']
-        assert items['countof'] == ['[Pure]', '[NoAlloc]']
+        assert items['countof'] == ['[Pure]', '[NoAlloc]', marker]
         assert suggested('countof') == ['Contract.Ensures(Contract.Result<int>() == items.Count);']
         assert hints('check') == ['Contract.Requires(min <= max);']
         assert hints('copy') == [f'Contract.Requires(size >= 0 && size <= {a}.Length);' for a in ('src', 'dst')]
@@ -101,7 +134,7 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
             nullable = suffix != 'required'
             guard = items['at' + suffix][0]
             assert ('items != null' in guard) == nullable and 'index < items.Length' in guard, guard
-            assert enabled['at' + suffix]['suggestions'][0] == guard
+            assert guard in enabled['at' + suffix]['suggestions']
             advice = hints('read' + suffix)
             assert 'Contract.Requires(index >= 0 && index < items.Length);' in advice
             assert ('Contract.Requires(items != null);' in advice) == nullable
@@ -117,11 +150,38 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
         assert 'Checked 1 direct caller' in run(project, '--only', 'Divide', '--suggest')
         run(project, '--only', 'Missing', '--suggest', expected=1)
         run(project, '--suggest', '--replay', expected=2)
+    # Compile the exact suggested attribute lists, without the optional guards.
+    ext = 'fs' if fs else 'cs'
+    fixture = root / 'tests' / ('discovery-fsharp' if fs else 'discovery')
+    dest = work / ('throws-' + ext)
+    dest.mkdir(exist_ok=True)
+    body = ['module RoundTrip' if fs else 'using System; static class RoundTrip {']
+    for line in (fixture / ('Examples.' + ext)).read_text().splitlines():
+        if any(name + '(' in line.lower().replace(' ', '') for name in ('divideeither', 'dividenonzero', 'checkname', 'rejectzero')):
+            name = line.split('(')[0].split()[-1].lower()
+            body.extend([exceptions[name][0], line.strip()])
+    assert len(body) == 9
+    if not fs:
+        body.append('}')
+    (dest / ('Specs.' + ext)).write_text('\n'.join(body) + '\n')
+    proj = 'Specs.' + ext + 'proj'
+    template = root / 'tests' / ('inference-fsharp' if fs else 'inference') / proj
+    (dest / proj).write_text(template.read_text().replace('../../annotations/', '../'))
+    shutil.copy(root / 'annotations' / ('Prove.' + ext), work)
+    subprocess.run(['dotnet', 'build', dest, '-c', 'Release', '-o', dest / 'compiled', '-v:q'], check=True)
+    checked = json.loads(run('Specs', '--report', 'json', directory=dest / 'compiled'))
+    assert len(checked['checks']) == 8 and all(c['status'] == 'proved' for c in checked['checks']), checked
+    marked = json.loads(run('Specs', '--suggest', '--report', 'json', directory=dest / 'compiled'))
+    assert len(marked['checks']) == 8 and not marked['discovery']['methods'], marked
 # Compile the real contract block and make sure a wrapper inherits a
 # copy-only guard expressed using its own reordered parameter names.
 full = work / 'discovery-contracts'
 subprocess.run(['dotnet', 'build', root / 'tests/discovery', '-c', 'Release', '-o', full,
                 '-p:DefineConstants=CONTRACTS_FULL', '-v:q'], check=True)
+# The same safe body already carries the promise in the contract build.
+existing = json.loads(run('Discovery', '--only', 'SafeDivide', '--suggest', '--report', 'json', directory=full))
+assert len(existing['checks']) == 2 and all(c['status'] == 'proved' for c in existing['checks'])
+assert all('[NoThrow]' not in row['suggestions'] for row in existing['discovery']['methods'])
 mapped = run('Discovery', '--only', 'Mapped', '--suggest', directory=full)
 blocked = run('Discovery', '--only', 'DivideAmount', '--suggest', directory=full)
 assert 'unverified caller Quoter::Quote' in blocked and 'divides by zero' in blocked, blocked
