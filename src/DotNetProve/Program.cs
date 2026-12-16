@@ -2458,6 +2458,9 @@ sealed partial class Proof
         Cond heldOnEntry = Cond.True;
         for (int i = 0; i < args.Length; i++)
         {
+            if (slots[i].Cases is { } cases)
+                foreach (var (payloadInvariant, payload) in CaseInvariants(args[i], cases))
+                    entry = RunInvariant(payloadInvariant, payload, entry, mem, null, where);
             if (slots[i].Kind != 'r' || slots[i].Type is not string type || InvariantOf(type) is not { } inv)
                 continue;
             // (A lambda's body on the object's own type is private, but it
@@ -2567,6 +2570,12 @@ sealed partial class Proof
         // An argument belongs to the caller even when the result is void
         // or the parameter was reassigned. Check the original reference.
         for (int i = instance ? 1 : 0; i < args.Length; i++)
+        {
+            if (slots[i].Cases is { } cases && WritesMemory(self))
+                foreach (var (payloadInvariant, payload) in CaseInvariants(args[i], cases))
+                    foreach (var ret in rets)
+                        RunInvariant(payloadInvariant, payload, ret.Path, ret.Mem,
+                            $"breaks the invariant of argument {InputName(inNames[i])}", where);
             if (slots[i].Kind == 'r' && ArgumentInvariant(slots[i].Type) is { } inv && WritesMemory(self))
                 foreach (var ret in rets)
                 {
@@ -2576,6 +2585,7 @@ sealed partial class Proof
                     RunInvariant(inv, args[i], ret.Path, ret.Mem,
                         $"breaks the invariant of argument {InputName(inNames[i])}", where);
                 }
+        }
         if (_regions.Any(r => r.PreExisting && r.ArrayOf is not null && _listStorage.Any(a => a.Bytes == r.ElemBytes)))
             throw new Unsupported("a list may share its backing array with an array input or field");
         if (_deterministic)
@@ -5521,7 +5531,7 @@ sealed partial class Proof
     {
         var md = method.M.R.GetMethodDefinition(method.H);
         return md.RelativeVirtualAddress != 0
-            && md.DecodeSignature(new TypeText(method.M), null).ParameterTypes.Any(t => ArgumentInvariant(t) != null)
+            && md.DecodeSignature(new TypeText(method.M), null).ParameterTypes.Any(HasArgumentInvariant)
             && !(IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name)))
             && (ProvedAlone(method) || CalledOutside(method)) && WritesMemory(method);
     }
@@ -8856,7 +8866,16 @@ sealed partial class Proof
                     Val arg = cargs[ExecutionRules.ParameterIndex(p, callee.HasThis, cargs.Length)];
                     if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
                         && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
+                    {
                         Oblige(st, ValidCase(arg, cases), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
+                        foreach (var (inv, payload) in CaseInvariants(arg, cases))
+                        {
+                            argumentInvariants.Add((inv, payload));
+                            st.Path = RunInvariant(inv, payload, st.Path, st.Mem,
+                                $"breaks the invariant of {TypeShort(DeclaringType(inv))} before passing it to {Short(callee.Def.Key)}",
+                                Where(method, pc), method, pc);
+                        }
+                    }
                     if (arg.Row != null || arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);

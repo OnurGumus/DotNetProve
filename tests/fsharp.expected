@@ -54,7 +54,7 @@ ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Create (nint 64): proved
-ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = 0 (0x0), manager = Some Staff#2, Staff#2 = { Id = 0, Manager = None }
+ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = -897750779 (0xCA7D6905), manager = Some Staff#1, Staff#1 = { Id = -897750779, Manager = None }
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved

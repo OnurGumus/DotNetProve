@@ -108,6 +108,24 @@ sealed partial class Proof
     CaseV CaseValue(Val v) => v.Case ?? new CaseV(
         _s.Not(Smt.NullOf(v)), null, v.Some ?? NullLiteral);
 
+    bool HasArgumentInvariant(string type) => ArgumentInvariant(type) != null
+        || (type.StartsWith(OptionType + "<", StringComparison.Ordinal)
+            || type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal)
+            || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
+        && type.EndsWith('>') && FunctionalTypes(type).Any(t => ArgumentInvariant(t) != null);
+
+    // RunInvariant ignores null. Treat the inactive arm as absent only for
+    // this check, so its arbitrary storage cannot constrain a live alias.
+    IEnumerable<(MethodRef Invariant, Val Arg)> CaseInvariants(Val value, CaseStorage cases)
+    {
+        var v = CaseValue(value);
+        Val Active(Val arg, Cond absent) => arg with { Null = _s.Or(absent, Smt.NullOf(arg)) };
+        if (cases.First is { Kind: 'o' } first && v.Second.K != true && ArgumentInvariant(first.Type) is { } ok)
+            yield return (ok, Active(v.RequireFirst(), v.Second));
+        if (cases.Other.Kind == 'o' && v.Second.K != false && ArgumentInvariant(cases.Other.Type) is { } other)
+            yield return (other, Active(v.Other, _s.Not(v.Second)));
+    }
+
     Cond ValidCase(Val value, CaseStorage cases)
     {
         CaseV v = CaseValue(value);

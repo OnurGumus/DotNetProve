@@ -312,6 +312,10 @@ let filteredPositive (xs: int list) =
   of record payloads and nested wrappers such as `Result<Employee option, string>`
   are unsupported. With nullable checking, `Some null` in an
   `(Employee | null) option` is distinct from `None`.
+  When a parameter wraps an object with an invariant, the active case
+  supplies that invariant on entry. A writer must preserve it on return.
+  For example, a method taking `Result<Meter, string>` must leave the
+  original meter valid on the `Ok` path, even if the method returns an error.
   [Check a manager assignment](how-to/check-managers.md) shows how to
   compare employee IDs. A direct reference can point back to the employee.
   Following a chain can exhaust the prover's [object pool](#following-object-references). A report that
