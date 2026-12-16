@@ -298,6 +298,14 @@ ok   BranchKeys (nint 64): proved
 ok   HalfValue (nint 64): proved
 ok   SingleValue (nint 64): proved
 ok   DoubleValue (nint 64): proved
+ok   AllowedOverflow (nint 64): proved
+ok   RequiredOverflow (nint 64): proved
+ok   AllowedCheckedNext (nint 64): fails, as it must: overflows (checked arithmetic) at ExceptionOverflow::AllowedCheckedNext IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   Narrow (nint 64): fails, as it must: overflows (checked conversion) at ExceptionOverflow::Narrow IL_000e when n = 256 (0x100)
+ok   Handled (nint 64): fails, as it must: overflows (checked arithmetic) at ExceptionOverflow::Handled IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   DivideMin (nint 64): fails, as it must: divides MinValue by -1 at ExceptionOverflow::DivideMin IL_0002 when n = -2147483648 (0x80000000)
+ok   HandledConversion (nint 64): fails, as it must: overflows (checked conversion) at ExceptionOverflow::HandledConversion IL_000e when n = 256 (0x100)
+ok   ExplicitOverflow (nint 64): proved
 ok   First (nint 64): proved
 ok   Zero (nint 64): proved
 ok   AfterZero (nint 64): proved (with the contracts of ForAllBasics::First, ForAllBasics::Zero)

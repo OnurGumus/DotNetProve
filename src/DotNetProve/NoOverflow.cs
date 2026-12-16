@@ -2,6 +2,16 @@ using System.Reflection.Metadata;
 
 sealed partial class Proof
 {
+    // A handler or an exception contract can account for the thrown
+    // exception, but the numeric operation still has to fit. Record it
+    // before dispatch narrows the path. Explicit throws never enter here.
+    void OverflowCheck(State st, Cond fits, string what, Frame f, int pc)
+    {
+        if (f.NoOverflow && TracksExceptions(f, pc))
+            CheckBody(st, fits, what, f, pc);
+        ExceptionCheck(st, fits, "System.OverflowException", what, f, pc);
+    }
+
     // Small integer loads are promoted to int32 on the evaluation stack.
     static Val TypedInteger(Val value, Slot slot) =>
         slot is { Kind: 's', Number: NumberKind.Bits } && value.Width > 0

@@ -8559,7 +8559,7 @@ sealed partial class Proof
         Val exact = _s.Binary("bv" + kind, wa, wb);
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
-        ExceptionCheck(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "System.OverflowException", "overflows (checked arithmetic)", f, pc);
+        OverflowCheck(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f, pc);
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
@@ -8688,7 +8688,7 @@ sealed partial class Proof
                 {
                     Cond overflow = _s.And(_s.Compare("=", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)),
                         _s.Compare("=", b, Smt.Const(ulong.MaxValue, b.Width)));
-                    ExceptionCheck(st, _s.Not(overflow), "System.OverflowException", "divides MinValue by -1", f, pc);
+                    OverflowCheck(st, _s.Not(overflow), "divides MinValue by -1", f, pc);
                 }
             }
             if (f.Root && _inference != null) _inference.Observe(op, a, b);
@@ -10407,7 +10407,8 @@ sealed partial class Proof
     {
         if (exception != null && TracksExceptions(f, pc))
         {
-            ExceptionCheck(st, ok, exception, what, f, pc);
+            if (exception == "System.OverflowException") OverflowCheck(st, ok, what, f, pc);
+            else ExceptionCheck(st, ok, exception, what, f, pc);
             return;
         }
         _indices.TryPeek(out string? index);

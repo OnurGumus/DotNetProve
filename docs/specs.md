@@ -1239,9 +1239,13 @@ Casting the product to `long` afterward leaves the overflow in place.
 
 The prover checks each executed integer addition, subtraction, multiplication,
 negation and narrowing integer conversion in the IL it models. This includes
-intermediate results and inline helpers. Checked operations and signed division
-already have their own exception checks. For `nint` and `nuint`, use
-`--widths 32,64` to check both targets. A helper used through its contract
+intermediate results and inline helpers. Catching an overflow or allowing
+`OverflowException` in a `Throws` list still fails `NoOverflow` when a
+checked operation, conversion or signed division overflows. An explicit
+`throw new OverflowException()` alone does not count as numeric overflow.
+
+For `nint` and `nuint`, use `--widths 32,64` to check both targets.
+A helper used through its contract
 must also promise `[NoOverflow]`. The prover verifies that promise separately.
 A leading `Prove.Assume` can restrict the inputs. A later assumption cannot
 erase an earlier failure.
