@@ -11,7 +11,9 @@ sealed record InterfaceRule(MethodRef Slot, MethodRef Template);
 sealed partial class World
 {
     public readonly Dictionary<MethodRef, InterfaceRule> InterfaceSlots = new();
-    public readonly Dictionary<MethodRef, List<InterfaceRule>> Implementations = new();
+    // A subclass can implement an interface with a method inherited from
+    // a base that never promised the contract. Keep its receiver too.
+    public readonly Dictionary<MethodRef, Dictionary<string, List<InterfaceRule>>> Implementations = new();
     public readonly HashSet<MethodRef> Templates = new();
 }
 
@@ -75,8 +77,10 @@ sealed partial class Proof
                     if (body.M.R.GetMethodDefinition(body.H).Attributes.HasFlag(MethodAttributes.Abstract)) continue;
                     if (body.M != world.Specs || body == template)
                         throw new Unsupported($"implementation of {Short(slot.Key)} on {name} needs a local body");
-                    if (!world.Implementations.TryGetValue(body, out var rules))
-                        world.Implementations.Add(body, rules = []);
+                    if (!world.Implementations.TryGetValue(body, out var receivers))
+                        world.Implementations.Add(body, receivers = []);
+                    if (!receivers.TryGetValue(name, out var rules))
+                        receivers.Add(name, rules = []);
                     if (!rules.Contains(rule)) rules.Add(rule);
                 }
             }

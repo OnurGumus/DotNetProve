@@ -283,10 +283,17 @@ sealed partial class Proof
                     var md = m.R.GetMethodDefinition(mh);
                     if (md.RelativeVirtualAddress == 0 || md.Attributes.HasFlag(MethodAttributes.Static)
                         || m.HasAttribute(mh, "ContractInvariantMethodAttribute")) continue;
-                    var method = world.Resolve(m, mh).RequireDefinition();
+                    var slot = world.Resolve(m, mh);
+                    var method = slot.RequireDefinition();
                     if (IsCtor(method)) continue;
                     bool writes;
-                    try { writes = MayChangeReceiver(method); }
+                    try
+                    {
+                        // A new slot leaves the old one callable. An override
+                        // replaces it, except for direct calls such as base.M().
+                        if (Overridable(method) && Override(slot, receiver).Def != method) continue;
+                        writes = MayChangeReceiver(method);
+                    }
                     catch (Unsupported) { writes = true; }
                     if (writes) yield return (method, receiver);
                 }

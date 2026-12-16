@@ -206,3 +206,55 @@ public sealed class InvalidStart : PositiveStart
     [ProveFails("breaks the Requires of PositiveStart::.ctor")]
     public InvalidStart() : base(0) { }
 }
+
+// Only the derived receiver promises this credit policy.
+public class Offset
+{
+    protected int offset;
+    public virtual int Apply(int amount) => offset == 0 ? amount : 0;
+}
+
+public sealed class ExactCredit : Offset, ICredit
+{
+    [ContractInvariantMethod]
+    private void Exact() => Contract.Invariant(offset == 0);
+}
+
+public sealed class ZeroDebit : Offset, IDebit
+{
+    public ZeroDebit() { offset = 1; }
+    [ContractInvariantMethod]
+    private void Zero() => Contract.Invariant(offset == 1);
+}
+
+// A shared body still owes the policy on each implementing receiver.
+public class SharedOffset
+{
+    protected int offset;
+    [ProveFails("breaks the Ensures of ICredit::Apply")]
+    public virtual int Apply(int amount) => amount + offset;
+}
+
+public sealed class ExactShared : SharedOffset, ICredit
+{
+    [ContractInvariantMethod]
+    private void Exact() => Contract.Invariant(offset == 0);
+}
+
+public sealed class VariableShared : SharedOffset, ICredit { }
+
+public class Resettable
+{
+    protected int value;
+    public virtual void Reset() => value = 100;
+}
+
+public sealed class SmallReset : Resettable
+{
+    [ContractInvariantMethod]
+    private void Small() => Contract.Invariant(value < 10);
+    public override void Reset() => value = 0;
+
+    [ProveFails("breaks the invariant of SmallReset")]
+    public void DirectBaseCall() => base.Reset();
+}

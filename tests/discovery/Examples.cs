@@ -135,3 +135,29 @@ public sealed class Dispatch : BaseDivisor, IDivisor
     public static int ThroughInterface(IDivisor value) => value.ViaInterface(0);
     public static int ThroughBase(BaseDivisor value) => value.ViaBase(0);
 }
+
+#if CONTRACTS_FULL
+[ContractClass(typeof(QuoteContract))]
+public interface IQuote
+{
+    int Quote(int amount);
+}
+
+[ContractClassFor(typeof(IQuote))]
+public abstract class QuoteContract : IQuote
+{
+    public int Quote(int amount)
+    {
+        Contract.Requires(amount >= 0);
+        return default;
+    }
+}
+
+// Zero is allowed through IQuote. Discovery must check this caller before
+// suggesting a guard for its helper, even under --only DivideAmount.
+public sealed class Quoter : IQuote
+{
+    public static int DivideAmount(int amount) => 100 / amount;
+    public int Quote(int amount) => DivideAmount(amount);
+}
+#endif

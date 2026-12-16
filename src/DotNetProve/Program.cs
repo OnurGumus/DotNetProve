@@ -260,6 +260,16 @@ if (hasInvariants)
         if (!writers.TryGetValue(receiver, out var set)) writers[receiver] = set = [];
         set.Add(method);
     }
+foreach (var (method, implementations) in world.Implementations)
+{
+    string owner = method.M.TypeName(method.M.R.GetMethodDefinition(method.H).GetDeclaringType());
+    foreach (string receiver in implementations.Keys)
+    {
+        if (receiver == owner) continue;
+        if (!inherited.TryGetValue(method, out var receivers)) inherited[method] = receivers = [];
+        if (!receivers.Contains(receiver)) receivers.Add(receiver);
+    }
+}
 var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
@@ -279,7 +289,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // Once for each way its inputs can be one another (the same object
     // twice, spans over one memory): proved only if every way is. The first
     // way that fails is the answer, named. Repeat for any subclass that
-    // adds an invariant to the receiver of this inherited method.
+    // adds an invariant or implements an interface with this method.
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
     var checks = new HashSet<MethodRef>();
@@ -299,7 +309,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
                 r < 0 ? null : receivers![r]);
             result = proof.Check(options);
-            if (result == "proved") proof.CheckCoverage(coverage);
+            if (result == "proved") proof.CheckCoverage(coverage, r);
             relies.UnionWith(proof.Relies);
             checks.UnionWith(proof.InterfaceChecks);
             foreach (string type in proof.AssumesInitialized)
@@ -395,7 +405,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only
         && !(world.Implementations.TryGetValue(implementation, out var rules)
-            && rules.Any(r => r.Slot.M.R.GetString(r.Slot.M.R.GetMethodDefinition(r.Slot.H).Name) == only)))
+            && rules.Values.SelectMany(rs => rs).Any(r => r.Slot.M.R.GetString(r.Slot.M.R.GetMethodDefinition(r.Slot.H).Name) == only)))
         continue;
     if (!string.IsNullOrEmpty(zeroDotnetDir) && Path.EndsInDirectorySeparator(zeroDotnetDir)
         && specs.IsZeroLibraryMethod(h, zeroDotnetDir))
@@ -2021,7 +2031,8 @@ sealed partial class Proof
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
-        world.Implementations.TryGetValue(self, out var interfaces);
+        world.Implementations.TryGetValue(self, out var implementations);
+        var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
         {
             PrepareConcurrent(sig);
@@ -2056,7 +2067,8 @@ sealed partial class Proof
         // locals and arguments, which the method that made it knew.
         if (makes && StateMachine(self))
             throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
-        bool contracted = Contracts(self).Has || KeepsPrivately(self) || derived != null;
+        bool inheritedWriter = derived != null && InvariantOf(derived) != null && MayChangeReceiver(self);
+        bool contracted = Contracts(self).Has || KeepsPrivately(self) || inheritedWriter;
         var captures = CapturedWriters(self, out bool indirect);
         if (captures.Count > 0 && StateMachine(self))
             throw new Unsupported($"a state machine that may change captured {string.Join(", ", captures)} with an invariant");
@@ -2067,16 +2079,18 @@ sealed partial class Proof
         if (captures.Count > 0 && (indirect || captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
             throw new Unsupported("a complex closure that may change an object with an invariant");
         string? captured = captures.SingleOrDefault();
-        if (trial == Trial.NoEscape || m.HasAttribute(h, "NoEscapeAttribute"))
-        {
+        bool lifetime = trial == Trial.NoEscape || m.HasAttribute(h, "NoEscapeAttribute");
+        if (lifetime)
             CheckObjectScopes(self, md);
-            // Never discharge a separate obligation with the lifetime analysis.
-            if (_rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute") && !m.HasAttribute(h, "DeterministicAttribute")
-                && !m.HasAttribute(h, "NoOverflowAttribute") && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
-                && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
-                && !m.HasAttribute(h, "ProveAttribute") && !m.HasAttribute(h, "ProveFailsAttribute"))
-                return;
-        }
+        // A subclass's interface does not constrain arbitrary base instances.
+        // As for a lifetime check, retain all independent proof obligations.
+        bool subclassOnly = implementations != null && interfaces == null && derived == null;
+        if ((lifetime || subclassOnly) && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
+            && !m.HasAttribute(h, "DeterministicAttribute") && !m.HasAttribute(h, "NoOverflowAttribute")
+            && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
+            && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
+            && !m.HasAttribute(h, "ProveAttribute") && (subclassOnly || !m.HasAttribute(h, "ProveFailsAttribute")))
+            return;
         if (m.Attribute(h, "EquivalentToAttribute", out string? reference))
             _equivalentTo = ResolveReference(self, reference, sig);
         _deterministic = m.HasAttribute(h, "DeterministicAttribute");
@@ -2084,7 +2098,7 @@ sealed partial class Proof
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool returnsBool = sig.ReturnType == "Boolean" && marked && (interfaces == null || m.HasAttribute(h, "ProveAttribute"));
+        bool returnsBool = sig.ReturnType == "Boolean" && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         var names = md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
@@ -2418,7 +2432,7 @@ sealed partial class Proof
         // every argument, and `this` but in a constructor or a private
         // method (which may run while its object's invariant is broken).
         Cond entry = Cond.True;
-        var ownInvariant = derived == null ? PreservedInvariant(self) : InvariantOf(derived);
+        var ownInvariant = inheritedWriter ? InvariantOf(derived!) : PreservedInvariant(self);
         Cond heldOnEntry = Cond.True;
         for (int i = 0; i < args.Length; i++)
         {
@@ -9695,8 +9709,14 @@ sealed partial class Proof
                     var site = Where(method, pc);
                     interfacePass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
                         Interface = Short(interfaceRule.Slot.Key) };
-                    if (!world.Implementations.TryGetValue(callee.RequireDefinition(), out var rules) || !rules.Contains(interfaceRule))
+                    if (cargs[0].Ref is not { } receiver || _regions[receiver.Mem].Fields is not { } layout
+                        || !world.Implementations.TryGetValue(callee.RequireDefinition(), out var rules)
+                        || rules.GetValueOrDefault(layout.Type)?.Contains(interfaceRule) != true)
                         throw new Unsupported($"unverified implementation of {Short(interfaceRule.Slot.Key)}");
+                    if (layout.Type != DeclaringType(callee.RequireDefinition()) && Contracts(callee.RequireDefinition()).Has
+                        && InvariantOf(layout.Type) is { } receiverInvariant)
+                        st.Path = RunInvariant(receiverInvariant, cargs[0], st.Path, st.Mem,
+                            $"breaks the invariant of {TypeShort(layout.Type)} before calling {Short(interfaceRule.Slot.Key)}", site, method, pc);
                     st.Path = InterfaceEntry(interfaceRule, interfacePass, cargs, st.Path, st.Mem);
                     InterfaceChecks.Add(callee.RequireDefinition());
                 }

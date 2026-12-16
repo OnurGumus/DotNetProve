@@ -4,7 +4,7 @@ using System.Text;
 // in any alias case is enough for reachability. Only unanimous unsat can
 // establish that an entry, assertion or rejection of a condition is impossible.
 enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
-readonly record struct Probe(ProbeKind Kind, int Pc);
+readonly record struct Probe(ProbeKind Kind, int Pc, int Receiver = -1);
 sealed record ProofDiagnostic(string Code, int Pc, string Message)
 {
     public bool IsError => Code is "PROVE004" or "PROVE007" or "PROVE008" or "PROVE009";
@@ -110,7 +110,7 @@ sealed partial class Proof
     // Don't insert these questions into the proof script. Extra definitions
     // can change the model chosen for a counterexample. A cache hit here
     // requires a witness for every query in the identical batch.
-    public void CheckCoverage(ProofCoverage coverage)
+    public void CheckCoverage(ProofCoverage coverage, int receiver)
     {
         if (_entrySites.Count == 0 && _assertions.Count == 0 && _rules == null && _interfaceEntries.Count == 0) return;
         var queries = new Dictionary<string, List<Probe>>();
@@ -127,8 +127,10 @@ sealed partial class Proof
             probes.Add(probe);
         }
 
+        // Interface slot zero on one subclass may be an entirely different
+        // contract on another. Only alias cases for the same receiver combine.
         for (int i = 0; i < _interfaceEntries.Count; i++)
-            AskIf(new(ProbeKind.Body, -1 - i), [_interfaceEntries[i].Domain.Smt]);
+            AskIf(new(ProbeKind.Body, -1 - i, receiver), [_interfaceEntries[i].Domain.Smt]);
         if (_entrySites.Count > 0)
         {
             // The last site also locates a throw before EndContractBlock.

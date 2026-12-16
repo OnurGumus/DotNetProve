@@ -25,7 +25,7 @@ sealed partial class Proof
             var md = m.R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0) continue;
             var method = world.Resolve(m, h).RequireDefinition();
-            if (world.Templates.Contains(method) || world.Implementations.ContainsKey(method)) continue;
+            if (world.Templates.Contains(method)) continue;
             bool scope = false;
             var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             int calls = 0;
@@ -41,6 +41,7 @@ sealed partial class Proof
             string name = m.R.GetString(md.Name);
             if (!string.IsNullOrEmpty(options.Only) && options.Only != name) continue;
             matched++;
+            if (world.Implementations.ContainsKey(method)) continue;
             // The editor includes both original and remapped preview paths.
             if (selection != null && (m.SourceAt(h, 0) is not { } point ||
                 point.Line < selection.First || point.Line > selection.Last ||

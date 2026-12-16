@@ -54,4 +54,20 @@ ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 32): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
 ok   .ctor (nint 64): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
+ok   Apply (nint 32): proved
+ok   Apply (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Apply (nint 32): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at SharedOffset::Apply when amount = 0 (0x0), this = { offset = 1 }
+ok   Apply (nint 64): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at SharedOffset::Apply when amount = 0 (0x0), this = { offset = 1 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   DirectBaseCall (nint 32): fails, as it must: breaks the invariant of SmallReset (IL_000a) at SmallReset::DirectBaseCall when this = { value = -2147483638 }
+ok   DirectBaseCall (nint 64): fails, as it must: breaks the invariant of SmallReset (IL_000a) at SmallReset::DirectBaseCall when this = { value = -2147483638 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 exit 0

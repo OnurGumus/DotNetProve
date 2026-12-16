@@ -123,6 +123,8 @@ full = work / 'discovery-contracts'
 subprocess.run(['dotnet', 'build', root / 'tests/discovery', '-c', 'Release', '-o', full,
                 '-p:DefineConstants=CONTRACTS_FULL', '-v:q'], check=True)
 mapped = run('Discovery', '--only', 'Mapped', '--suggest', directory=full)
+blocked = run('Discovery', '--only', 'DivideAmount', '--suggest', directory=full)
+assert 'unverified caller Quoter::Quote' in blocked and 'divides by zero' in blocked, blocked
 row = next(json.loads(s[14:]) for s in mapped.splitlines() if s.startswith('PROVE_SUGGEST '))
 assert not row['suggestions']
 assert any(a['level'] == 'Suggested' and a['text'] == 'Contract.Requires(lower >= 3 && upper >= lower);'

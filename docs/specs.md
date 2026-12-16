@@ -1097,7 +1097,9 @@ Adding `Contract.Requires(amount > 0)` to the original body fails at `0`.
   It may accept more. Its own contract still applies over its own domain.
 - Each normal return must satisfy the interface's `Ensures` on the inputs
   that interface accepts. If two interfaces share a method, each promise
-  is checked on its own domain. Contradictory requirements leave no valid
+  is checked on its own domain. When a subclass implements an interface
+  using an inherited method, its invariant applies to that check.
+  Contradictory requirements leave no valid
   input and fail the check.
 - At a call through an interface with a known receiver, the caller must
   establish the interface precondition. The proof also checks the selected
@@ -1220,7 +1222,9 @@ declared as the base type supplies only the base guarantee.
 
 The prover runs the base initializer on the derived object and checks
 construction. It also checks inherited methods that can write state
-against the stronger invariant. A base method setting `balance = 100`
+against the stronger invariant. A virtual call uses the subclass override
+when one exists. A direct call to `base.Reset()` still runs the base method.
+A base method setting `balance = 100`
 can satisfy the base rule and still fail on the capped account. Change
 the method or the hierarchy if the subclass cannot honor the base API.
 
