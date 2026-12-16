@@ -20,13 +20,15 @@ sealed partial class Proof
             m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name), name);
     }
 
-    bool ZeroCancellationType(Module m, string? assembly, string name)
+    bool ZeroCancellationType(Module m, string? assembly, string name, AssemblyNameInfo? identity = null)
     {
         if (assembly == null ? m != world.Specs || world.ZeroDotnetDirectory is not { Length: > 0 }
             : assembly is not ("ZeroLib" or "ZeroLib.Net" or "BflatLib")) return false;
         var owners = world.Modules.Where(x => assembly == null ? x == m :
             x.R.IsAssembly && x.R.StringComparer.Equals(x.R.GetAssemblyDefinition().Name, assembly)).ToArray();
-        return owners is [var owner] && world.TaskDefinition(owner, name + "::.ctor()Void") is { } ctor
+        return owners is [var owner]
+            && (identity == null || owner.R.GetAssemblyDefinition().GetAssemblyName().FullName == identity.FullName)
+            && world.TaskDefinition(owner, name + "::.ctor()Void") is { } ctor
             && ZeroTaskRuntime(ctor);
     }
 

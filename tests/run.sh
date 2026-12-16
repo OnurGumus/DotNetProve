@@ -312,6 +312,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
+        # Change only the serialized System.Type argument. Keep the length
+        # of the blob and the real checked arithmetic in the method intact.
+        perl -0777 -pe 's/(System\.OverflowException, System\.Runtime, Version=[\d.]+, Culture=neutral, PublicKeyToken=)b03f5f7f11d50a3a/${1}null            /g or die "missing OverflowException"' \
+            "$out/Specs.dll" > "$work/unsigned-exception.dll"
+        for spec in AllowedOverflow RequiredOverflow; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$work/unsigned-exception.dll" --no-neighbours \
+                --only "$spec" --report text > "$work/unsigned-exception.txt" || code=$?
+            if [ "$code" != 1 ] || ! grep -q "FAIL $spec .*skipped: .*needs a supported framework exception type, got System.OverflowException" "$work/unsigned-exception.txt"; then
+                cat "$work/unsigned-exception.txt"
+                exit 1
+            fi
+        done
+        echo "ok   unsigned exception namesake"
         python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory
         # and still account for writes after the guards in the same method.

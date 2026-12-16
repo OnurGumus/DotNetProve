@@ -66,14 +66,29 @@ sealed partial class Proof
         if (signature.ParameterTypes is not ["System.Type"] || blob.ReadUInt16() != 1
             || blob.ReadSerializedString() is not string name || blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
             throw new Unsupported(marker + " needs one exception type");
-        var parts = name.Split(',', 3, StringSplitOptions.TrimEntries);
-        if (parts[0] is OperationCanceled or TaskCanceled
-            && ZeroCancellationType(m, parts.Length == 1 ? null : parts[1], parts[0]))
-            return parts[0];
-        if (parts.Length < 2 || parts[1] is not ("System.Runtime" or "System.Private.CoreLib" or "mscorlib" or "netstandard")
-            || !SupportedException(parts[0]))
-            throw new Unsupported(marker + " needs a supported framework exception type, got " + parts[0]);
-        return parts[0];
+        if (!TypeName.TryParse(name, out var type))
+            throw new Unsupported(marker + " needs one exception type");
+        var assembly = type.AssemblyName;
+        if (type.FullName is OperationCanceled or TaskCanceled
+            && ZeroCancellationType(m, assembly?.Name, type.FullName, assembly))
+            return type.FullName;
+        if (assembly == null || !SupportedException(type.FullName) || !ExceptionAssembly(type.FullName, assembly))
+            throw new Unsupported(marker + " needs a supported framework exception type, got " + type.FullName);
+        return type.FullName;
+    }
+
+    bool ExceptionAssembly(string name, AssemblyNameInfo assembly)
+    {
+        if (UsesZeroCore())
+        {
+            // ZeroCore is unsigned. Only its own exception definitions
+            // belong to the selected runtime.
+            var core = world.Types["System.Object"]!.Value.M;
+            return world.Types.GetValueOrDefault(name)?.M == core
+                && core.R.GetAssemblyDefinition().GetAssemblyName().FullName == assembly.FullName;
+        }
+        return string.IsNullOrEmpty(assembly.CultureName)
+            && World.FrameworkReference(assembly.Name, Convert.ToHexString(assembly.PublicKeyOrToken.AsSpan()));
     }
 
     // Only model known exception constructors. In particular, a custom
