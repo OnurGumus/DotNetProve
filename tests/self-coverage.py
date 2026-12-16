@@ -11,9 +11,19 @@ references = {
     "IlDecoder::EncodedSize(Int32)Int32",
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
-report = json.load(open(sys.argv[1], encoding="utf-8"))
-if report["error"] or not report["expectationsMet"]:
-    sys.exit(f"Failed self-check: {report['error'] or 'unmet expectation'}")
+with open(sys.argv[1], encoding="utf-8") as source:
+    try:
+        report = json.load(source)
+    except json.JSONDecodeError as error:
+        sys.exit(f"Invalid self-proof report ({error}): {error.doc[:2000]}")
+if report["error"]:
+    sys.exit(f"Failed self-check: {report['error']}")
+if not report["expectationsMet"]:
+    for check in report["checks"]:
+        if not check["expectationMet"] or check["status"] != "proved":
+            print(f"FAIL {check['signature']} (nint {check['width']}) "
+                  f"{check['status']}: {check['message']}", file=sys.stderr)
+    sys.exit("Failed self-check: unmet expectation")
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
     width, signature = check["width"], check["signature"]

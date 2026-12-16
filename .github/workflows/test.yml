@@ -4,7 +4,22 @@ on:
     branches: [main]
   pull_request:
   workflow_call:  # release.yml runs it before publishing
+env:
+  Z3_PACKAGE: z3-solver==5.5.0.0
+
 jobs:
+  prove:
+    name: Prove production contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: pip install "$Z3_PACKAGE"
+      - name: Build DotNetProve and verify 32-bit and 64-bit contracts
+        run: tests/run.sh --self
+
   test:
     strategy:
       fail-fast: false
@@ -17,12 +32,13 @@ jobs:
         with:
           dotnet-version: 10.0.x
       # Pinned: counterexamples in tests/*.expected are the ones this Z3 finds.
-      - run: pip install z3-solver==5.5.0.0
+      - run: pip install "$Z3_PACKAGE"
       - run: tests/run.sh
 
   # The tool packages: one per platform with its z3, "any", and the one
   # that points at them.
   pack:
+    needs: prove
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

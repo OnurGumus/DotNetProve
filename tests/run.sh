@@ -76,18 +76,18 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     # Neighbour discovery intentionally skips reference assemblies.
     [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
     dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" "${options[@]}" > "$out.out" 2>&1 || code=$?
-    if [ "$name" = self ] && [ "$code" = 0 ]; then
+    if [ "$name" = self ]; then
+        # Show the failed contracts instead of dumping the entire JSON report.
         mv "$out.out" "$out.json"
         python3 "$root/tests/self-coverage.py" "$out.json" > "$out.out"
+        if [ "$code" != 0 ]; then
+            echo "Self-proof process exited with status $code" >&2
+            exit 1
+        fi
     fi
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
-    if [ "$name" = self ] && [ "$code" != 0 ]; then
-        cat "$out.txt"
-        echo "FAIL self"
-        exit 1
-    fi
     if [ "$mode" = "--update" ]; then
         cp "$out.txt" "$dir.expected"
         echo "updated ${dir#"$root"/}.expected"

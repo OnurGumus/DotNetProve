@@ -42,8 +42,12 @@ The Docs workflow checks pull requests and publishes successful pushes to
 
 ## Checking the prover's own contracts
 
-Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal
-Release build proves a separate build of the same project with `CONTRACTS_FULL`
+The **Prove production contracts** CI job runs `tests/run.sh --self` on pull
+requests, pushes to `main` and release builds. Packaging waits for it to pass.
+The platform test jobs run independently and repeat the check in the full
+suite. Run the same command locally to reproduce a failure.
+
+A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
 The [coverage check](tests/self-coverage.py) requires at least 500 production
 methods with a proved result at both widths. Each named dependency must have its
