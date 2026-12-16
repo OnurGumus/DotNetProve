@@ -1,5 +1,9 @@
 # Task guides
 
+Use the [CLI cookbook](cli-cookbook.md) to choose switches or the
+[prompt cookbook](../agents/prompts.md) to ask an agent. If you already
+have a surprising result, start with [troubleshooting](troubleshooting.md).
+
 Choose the failure you want to prevent. Each guide takes you from a
 faulty implementation to a verified fix, then shows how to adapt the
 check to your project.

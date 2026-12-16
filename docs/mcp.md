@@ -1,6 +1,12 @@
 # DotNetProve over MCP
 
-[Workflows](#discover-and-verify-a-workflow) · [Connect a client](#connect-a-client) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+The local Model Context Protocol (MCP) server lets an agent build a saved
+project and ask DotNetProve to check it. Start with [the skill and a first
+proof](agents/index.md), or follow the setup for [Codex](agents/codex.md)
+or [Claude Code](agents/claude-code.md). Use only trusted projects and spec
+source. Builds can execute code with your permissions.
+
+[Connect a client](#connect-a-client) · [Temporary specs](#check-a-temporary-spec) · [Workflows](#discover-and-verify-a-workflow) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
 
 ## Discover and verify a workflow
 

@@ -24,6 +24,9 @@ If no check appears, confirm the DLL, the method name and the
 Contradictory assumptions can rule out all inputs. Look for
 [vacuity diagnostics](../specs.md#checking-for-vacuous-proofs) even on a successful run.
 
+If the verdict surprises you, [troubleshoot the result](../how-to/troubleshooting.md)
+before changing the implementation or narrowing the input range.
+
 ## Follow the counterexample
 
 In VS Code, click **Failed** above a declaration. Start with the input and

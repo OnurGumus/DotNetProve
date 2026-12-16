@@ -1,5 +1,7 @@
 # Install and run DotNetProve
 
+[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
+
 ## Install as a .NET tool
 
 With the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
@@ -14,6 +16,7 @@ Use `dotnet tool update -g DotNetProve` to update an existing installation.
 Run `dotnet prove path/to/MySpecs.dll` on the assembly containing your specs.
 [Try a first proof](get-started/index.md#try-a-first-proof) in a new C# or F# project.
 
+For a guided setup, see [Codex](agents/codex.md) or [Claude Code](agents/claude-code.md).
 Use `dotnet prove mcp --root /path/to/trusted/repo` to start the
 [MCP server](mcp.md). Run `dotnet prove skill` to print the directory
 containing `SKILL.md` and the C# and F# examples. Copy that directory into
@@ -134,6 +137,7 @@ the code you share.
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
                          [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
+dotnet prove skill
 ```
 
 | Option | Effect |

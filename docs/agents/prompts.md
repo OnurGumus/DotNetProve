@@ -1,0 +1,62 @@
+# Prompt cookbook
+
+After [setting up your agent](index.md), start with `$dotnet-prove` in Codex
+or `/dotnet-prove` in Claude Code. Replace the example names and policies
+with yours. Include one case that a plausible but incorrect implementation
+would get wrong.
+
+## Check a calculation without editing the project
+
+> Use prove_temporary on Store/Store.csproj. Pricing.Discount should give
+> 20% off every nonnegative int total in cents, rounded down. Check the
+> exact amount. Include partial dollars and int.MaxValue. Show the spec
+> and a failing input if there is one. Leave the files unchanged.
+
+A discount of zero always stays within the total. Look for an independent
+[rounding check](../how-to/check-rounding.md) that would reject zero on a
+39-cent purchase. The correct discount is 7 cents.
+
+## Run an existing proof after a change
+
+> Run prove_project for DiscountRoundsDown in Specs/Specs.csproj at native
+> widths 32 and 64. List each verdict and any warnings. Then run the
+> project's full set of checks and tell me which claims remain open.
+
+Expect two entries for the named method. The width controls native integers.
+An ordinary C# `int` stays 32 bits. [Read each status](../concepts/proof-results.md)
+even if the run met expectations.
+
+## Investigate an approval workflow
+
+In a trusted DotNetProve checkout, try the [F# expense workflow](../business-rules.md).
+
+> Use discover_rules on apply in tests/histories-identities/Specs.fsproj,
+> starting at initial. Can the original requester approve the expense
+> after a colleague reopens it? Check separation and preservesRequester
+> with prove_project. Then run selfApproval and show who sent each command.
+
+The first two specs should prove. In the faulty version, the original requester
+can approve after someone else reopens the expense. Ask for the
+[command history](../mcp.md#discover-and-verify-a-workflow) if the reply
+only lists the discovered rules.
+
+## Investigate a lost update
+
+> In tests/concurrency/Specs.csproj, run prove_project on AsyncLostUpdate.
+> Show the starting count, what both workers read and where each resumes.
+> Which write loses an increment? Check AsyncAtomic with the same
+> two workers and required final count.
+
+Compare the [schedules and verdicts](../mcp.md#check-a-race-and-its-fix).
+A sequential call to each worker misses the overlap. Keep the worker count
+and shared state explicit when applying this prompt to your own code.
+
+## Challenge a surprising failure
+
+> Show the failing obligation, assumptions, width and symbolic path. Is the
+> reported state reachable from the method's inputs? Explain what we can
+> check without executing the assembly. Keep the spec and code unchanged.
+
+For trusted code you can separately request [CLI replay](../cli.md#replay-counterexamples).
+If the outcome differs, follow the [troubleshooting guide](../how-to/troubleshooting.md)
+before changing the claim.
