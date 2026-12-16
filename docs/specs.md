@@ -966,6 +966,21 @@ the full contract. Two guarantees that can each be removed independently
 may still be needed together. Check external consumers and the intended
 API before removing any guarantee.
 
+An annotated loop can admit states that execution never visits. When a
+weakened contract fails only under a loop invariant, the analyzer retries
+the failed checks from the entry state for up to two iterations per loop.
+This retry applies to callers without nested loops. It can establish
+`required` by finding a failure. A successful prefix leaves the original
+uncertainty in place.
+
+For example, [`Walk`](../tests/mutation/Discounts.cs) uses a fixed first
+step and calls `StepSize()` on the second. Omitting the guarantee that the
+step equals one allows the cursor to jump past its limit. In `EvenSteps`,
+the invariant permits an odd index but the loop starts at zero and adds
+two. The failure at an odd index remains `inconclusive`. See the
+[type-name parser](self-verification.md#why-check-two-iterations) for a
+case involving a string slice.
+
 ## Comparing two implementations
 
 Mark the implementation you want to check with `EquivalentTo`. Name a reference

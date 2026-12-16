@@ -50,6 +50,8 @@ static class LoopFixtures
             il.Emit(OpCodes.Ldarg_0);
             if (name == "IntoLoad")
             {
+                // On the next iteration a false flag skips the store and
+                // reloads the old true. Do not execute IntoLoad(true).
                 il.Emit(OpCodes.Brfalse_S, load);
                 il.Emit(OpCodes.Ldarg_0);
             }
@@ -72,6 +74,58 @@ static class LoopFixtures
                 case "Store": il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Stloc_0); break;
                 case "Address": il.Emit(OpCodes.Ldloca_S, condition); il.Emit(OpCodes.Pop); break;
             }
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Ret);
+        }
+        // Keep the body and the two-part condition fixed. A continue
+        // reaches the first test, a break reaches the exit. Redirecting
+        // an edge into the body or past the first test must stop induction.
+        foreach (string name in new[] { "Continue", "Break", "IntoBody", "PastTest", "RepeatBody", "PastInvariant" })
+        {
+            var method = cases.DefineMethod(name, flags, typeof(bool), [typeof(bool)]);
+            method.SetCustomAttribute(new CustomAttributeBuilder(ctor, []));
+            var il = method.GetILGenerator();
+            var header = il.DefineLabel();
+            var measure = il.DefineLabel();
+            var body = il.DefineLabel();
+            var test = il.DefineLabel();
+            var second = il.DefineLabel();
+            var exit = il.DefineLabel();
+
+            if (name == "IntoBody")
+            {
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Brtrue_S, body);
+            }
+            il.Emit(OpCodes.Br_S, test);
+            il.MarkLabel(header);
+            if (name == "PastInvariant")
+            {
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Brfalse_S, measure);
+            }
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Call, invariant);
+            il.MarkLabel(measure);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Conv_I8);
+            il.Emit(OpCodes.Call, decreases);
+            il.MarkLabel(body);
+            il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Starg_S, (byte)0);
+            if (name == "RepeatBody")
+            {
+                il.Emit(OpCodes.Ldarg_0);
+                il.Emit(OpCodes.Brtrue_S, body);
+            }
+            il.Emit(OpCodes.Br_S, name == "Break" ? exit : name == "PastTest" ? second : test);
+            il.MarkLabel(test);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Brfalse_S, exit);
+            il.MarkLabel(second);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Brtrue_S, header);
+            il.MarkLabel(exit);
             il.Emit(OpCodes.Ldc_I4_1);
             il.Emit(OpCodes.Ret);
         }

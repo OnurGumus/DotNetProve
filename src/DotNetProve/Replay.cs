@@ -50,7 +50,8 @@ sealed partial class Proof
             "adds a duplicate dictionary key" => nameof(ArgumentException),
             "uses a null dictionary key" or "passes null to a HashSet operation" => nameof(ArgumentNullException),
             "negative collection capacity" => nameof(ArgumentOutOfRangeException),
-            "divides MinValue by -1" or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
+            "divides MinValue by -1" or "overflows (Math.Abs of MinValue)"
+                or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
                 or "overflows (checked arithmetic)" or "overflows (checked conversion)" => nameof(OverflowException),
             "reads an array out of range" or "writes an array out of range" => nameof(IndexOutOfRangeException),
             _ when problem.EndsWith(" of null", StringComparison.Ordinal) => nameof(NullReferenceException),

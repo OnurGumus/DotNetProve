@@ -22,6 +22,11 @@ static class Rules
     static int Divide(int x) => 100 / (x == 0 ? 1 : x);
     [Prove] static bool Bounded(int x) => Divide(x) <= 100;
 
+    // The implicit constant ldc.i4.8 has no operand bytes. Use a shift
+    // so the spec does not depend on decoding the same literal twice.
+    static uint WholeBytes(uint bits) => bits / 8;
+    [Prove] static bool CountsBytes(uint bits) => WholeBytes(bits) == bits >> 3;
+
     static bool Wrapper(int x) => Exact(x);
 
     static bool Uncovered(int x) => x > 10000;

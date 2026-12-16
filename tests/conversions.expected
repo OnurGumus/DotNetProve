@@ -22,6 +22,21 @@ ok   NegativeNative (nint 64): fails, as it must: breaks the Requires of Integer
 ok   ZeroNative (nint 16): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
 ok   ZeroNative (nint 32): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
 ok   ZeroNative (nint 64): fails, as it must: breaks the Requires of IntegerGuards::CheckIntegers: System.ArgumentOutOfRangeException::ThrowIfZero(g) at IntegerGuards::ZeroNative IL_000a
+ok   SliceWrite (nint 16): proved
+ok   SliceWrite (nint 32): proved
+ok   SliceWrite (nint 64): proved
+ok   SliceAlwaysFirst (nint 16): fails, as it must: returns false at BranchValues::SliceAlwaysFirst when first = false
+ok   SliceAlwaysFirst (nint 32): fails, as it must: returns false at BranchValues::SliceAlwaysFirst when first = false
+ok   SliceAlwaysFirst (nint 64): fails, as it must: returns false at BranchValues::SliceAlwaysFirst when first = false
+ok   SelectedString (nint 16): proved
+ok   SelectedString (nint 32): proved
+ok   SelectedString (nint 64): proved
+ok   SelectedObject (nint 16): proved
+ok   SelectedObject (nint 32): proved
+ok   SelectedObject (nint 64): proved
+ok   ByteRoundTrip (nint 16): fails, as it must: returns false at BranchValues::ByteRoundTrip when value = 256 (0x100)
+ok   ByteRoundTrip (nint 32): fails, as it must: returns false at BranchValues::ByteRoundTrip when value = 256 (0x100)
+ok   ByteRoundTrip (nint 64): fails, as it must: returns false at BranchValues::ByteRoundTrip when value = 256 (0x100)
 ok   ConstantPredicateThrows (nint 16): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
 ok   ConstantPredicateThrows (nint 32): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
 ok   ConstantPredicateThrows (nint 64): fails, as it must: overflows (checked conversion) at ConstantArrays::IsThree IL_0001
@@ -34,6 +49,12 @@ ok   ConstantPredicateWrong (nint 64): fails, as it must: returns false at Const
 ok   ConstantWordOrder (nint 16): proved
 ok   ConstantWordOrder (nint 32): proved
 ok   ConstantWordOrder (nint 64): proved
+ok   OddInitializer (nint 16): proved
+ok   OddInitializer (nint 32): proved
+ok   OddInitializer (nint 64): proved
+ok   RepeatedLastByte (nint 16): fails, as it must: returns false at ConstantArrays::RepeatedLastByte
+ok   RepeatedLastByte (nint 32): fails, as it must: returns false at ConstantArrays::RepeatedLastByte
+ok   RepeatedLastByte (nint 64): fails, as it must: returns false at ConstantArrays::RepeatedLastByte
 ok   ConstantBytes (nint 16): proved
 ok   ConstantBytes (nint 32): proved
 ok   ConstantBytes (nint 64): proved
@@ -70,18 +91,63 @@ ok   ConstantUpdate (nint 64): proved
 ok   ConstantEnum (nint 16): skipped, as it must: an array initializer for ConstantArrays/Item
 ok   ConstantEnum (nint 32): skipped, as it must: an array initializer for ConstantArrays/Item
 ok   ConstantEnum (nint 64): skipped, as it must: an array initializer for ConstantArrays/Item
+ok   ZeroIdentities (nint 16): proved
+ok   ZeroIdentities (nint 32): proved
+ok   ZeroIdentities (nint 64): proved
+ok   ZeroMinusIsIdentity (nint 16): fails, as it must: returns false at FoldedWords::ZeroMinusIsIdentity when x = 1 (0x1)
+ok   ZeroMinusIsIdentity (nint 32): fails, as it must: returns false at FoldedWords::ZeroMinusIsIdentity when x = 1 (0x1)
+ok   ZeroMinusIsIdentity (nint 64): fails, as it must: returns false at FoldedWords::ZeroMinusIsIdentity when x = 1 (0x1)
+ok   ShiftDirections (nint 16): proved
+ok   ShiftDirections (nint 32): proved
+ok   ShiftDirections (nint 64): proved
+ok   ZeroQuotient (nint 16): fails, as it must: divides by zero at FoldedWords::ZeroQuotient IL_0006 when divisor = 0 (0x0)
+ok   ZeroQuotient (nint 32): fails, as it must: divides by zero at FoldedWords::ZeroQuotient IL_0006 when divisor = 0 (0x0)
+ok   ZeroQuotient (nint 64): fails, as it must: divides by zero at FoldedWords::ZeroQuotient IL_0006 when divisor = 0 (0x0)
+ok   RemainderByMinusOne (nint 16): fails, as it must: divides MinValue by -1 at FoldedWords::RemainderByMinusOne IL_000a
+ok   RemainderByMinusOne (nint 32): fails, as it must: divides MinValue by -1 at FoldedWords::RemainderByMinusOne IL_000a
+ok   RemainderByMinusOne (nint 64): fails, as it must: divides MinValue by -1 at FoldedWords::RemainderByMinusOne IL_000a
+ok   SignedProduct (nint 16): fails, as it must: overflows (checked arithmetic) at FoldedWords::SignedProduct IL_000a
+ok   SignedProduct (nint 32): fails, as it must: overflows (checked arithmetic) at FoldedWords::SignedProduct IL_000a
+ok   SignedProduct (nint 64): fails, as it must: overflows (checked arithmetic) at FoldedWords::SignedProduct IL_000a
+ok   CompareHighBit (nint 16): proved
+ok   CompareHighBit (nint 32): proved
+ok   CompareHighBit (nint 64): proved
+ok   WidenBeforeAbs (nint 16): proved
+ok   WidenBeforeAbs (nint 32): proved
+ok   WidenBeforeAbs (nint 64): proved
+ok   WidenAfterAbs (nint 16): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::WidenAfterAbs IL_0001 when x = -2147483648 (0x80000000)
+ok   WidenAfterAbs (nint 32): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::WidenAfterAbs IL_0001 when x = -2147483648 (0x80000000)
+ok   WidenAfterAbs (nint 64): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::WidenAfterAbs IL_0001 when x = -2147483648 (0x80000000)
+ok   GuardedAbs64 (nint 16): proved
+ok   GuardedAbs64 (nint 32): proved
+ok   GuardedAbs64 (nint 64): proved
+ok   UnguardedAbs64 (nint 16): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::UnguardedAbs64 IL_0001 when x = -9223372036854775808 (0x8000000000000000)
+ok   UnguardedAbs64 (nint 32): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::UnguardedAbs64 IL_0001 when x = -9223372036854775808 (0x8000000000000000)
+ok   UnguardedAbs64 (nint 64): fails, as it must: overflows (Math.Abs of MinValue) at IntegerCasts::UnguardedAbs64 IL_0001 when x = -9223372036854775808 (0x8000000000000000)
 ok   ExtendAfterNarrowing (nint 16): proved
 ok   ExtendAfterNarrowing (nint 32): proved
 ok   ExtendAfterNarrowing (nint 64): proved
 ok   WidenUnsigned (nint 16): proved
 ok   WidenUnsigned (nint 32): proved
 ok   WidenUnsigned (nint 64): proved
+ok   UnsignedSingleRounding (nint 16): proved
+ok   UnsignedSingleRounding (nint 32): proved
+ok   UnsignedSingleRounding (nint 64): proved
 ok   NativeRoundTrip (nint 16): proved
 ok   NativeRoundTrip (nint 32): proved
 ok   NativeRoundTrip (nint 64): proved
 ok   SignedNativeRoundTrip (nint 16): proved
 ok   SignedNativeRoundTrip (nint 32): proved
 ok   SignedNativeRoundTrip (nint 64): proved
+ok   ShortDifference (nint 16): proved
+ok   ShortDifference (nint 32): proved
+ok   ShortDifference (nint 64): proved
+ok   NativeArraySum (nint 16): fails, as it must: overflows (checked arithmetic) at IntegerCasts::NativeArraySum IL_001f when value = 32767 (0x7FFF)
+ok   NativeArraySum (nint 32): fails, as it must: overflows (checked arithmetic) at IntegerCasts::NativeArraySum IL_001f when value = 2147483647 (0x7FFFFFFF)
+ok   NativeArraySum (nint 64): fails, as it must: overflows (checked arithmetic) at IntegerCasts::NativeArraySum IL_001f when value = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
+ok   NarrowThenPromote (nint 16): fails, as it must: overflows (unchecked conversion to UInt8) at IntegerCasts::NarrowThenPromote IL_000e when value = 256 (0x100)
+ok   NarrowThenPromote (nint 32): fails, as it must: overflows (unchecked conversion to UInt8) at IntegerCasts::NarrowThenPromote IL_000e when value = 256 (0x100)
+ok   NarrowThenPromote (nint 64): fails, as it must: overflows (unchecked conversion to UInt8) at IntegerCasts::NarrowThenPromote IL_000e when value = 256 (0x100)
 ok   UnsignedToNative (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
 ok   UnsignedToNative (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
 ok   UnsignedToNative (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::UnsignedToNative IL_000b when x = 18446744073709551615 (0xFFFFFFFFFFFFFFFF)
@@ -118,6 +184,21 @@ ok   SaturateAtInt64 (nint 64): proved
 ok   LastUnsignedDecimal (nint 16): proved
 ok   LastUnsignedDecimal (nint 32): proved
 ok   LastUnsignedDecimal (nint 64): proved
+ok   DecimalSourceSign (nint 16): proved
+ok   DecimalSourceSign (nint 32): proved
+ok   DecimalSourceSign (nint 64): proved
+ok   CheckedByteWindow (nint 16): proved
+ok   CheckedByteWindow (nint 32): proved
+ok   CheckedByteWindow (nint 64): proved
+ok   PastByteWindow (nint 16): fails, as it must: overflows (checked conversion) at IntegerCasts::PastByteWindow IL_0012 when x = 256
+ok   PastByteWindow (nint 32): fails, as it must: overflows (checked conversion) at IntegerCasts::PastByteWindow IL_0012 when x = 256
+ok   PastByteWindow (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::PastByteWindow IL_0012 when x = 256
+ok   FullDecimalScale (nint 16): proved
+ok   FullDecimalScale (nint 32): proved
+ok   FullDecimalScale (nint 64): proved
+ok   PastDecimalScale (nint 16): fails, as it must: decimal rounding digits outside 0..28 at IntegerCasts::PastDecimalScale IL_0003 when x = 0
+ok   PastDecimalScale (nint 32): fails, as it must: decimal rounding digits outside 0..28 at IntegerCasts::PastDecimalScale IL_0003 when x = 0
+ok   PastDecimalScale (nint 64): fails, as it must: decimal rounding digits outside 0..28 at IntegerCasts::PastDecimalScale IL_0003 when x = 0
 ok   DecimalPastUInt64 (nint 16): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
 ok   DecimalPastUInt64 (nint 32): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616
 ok   DecimalPastUInt64 (nint 64): fails, as it must: overflows (decimal conversion) at IntegerCasts::DecimalPastUInt64 IL_0016 when x = 18446744073709551616

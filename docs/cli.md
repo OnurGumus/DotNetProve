@@ -229,6 +229,9 @@ Replay numbers follow the problems listed for each method. A confirmation means 
 the exact throw site. A mismatch shows what happened instead. The proof verdict, exit code and
 MSBuild errors stay the same. A timeout or a worker failure is reported as inconclusive.
 
+For example, replay confirms `OverflowException` for `Math.Abs(int.MinValue)`
+and `Math.Abs(long.MinValue)`. See [why the position of a cast matters](self-verification.md#when-is-widening-too-late).
+
 Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
 Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
 strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.

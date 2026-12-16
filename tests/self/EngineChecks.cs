@@ -43,6 +43,17 @@ static class EngineChecks
         }
         if (graphs != 698) throw new Exception($"Missing wait graphs, checked {graphs}");
 
+        foreach (bool parsed in new[] { false, true })
+        foreach (int seconds in new[] { int.MinValue, -1, 0, 1, 4, 5, 6, 59, 60, 61,
+            int.MaxValue / 1000, int.MaxValue / 1000 + 1, int.MaxValue })
+        {
+            int budget = parsed && seconds >= 0 ? seconds : 300;
+            if (QueryPlan.LocalSeconds(budget) != Math.Min(5, budget) ||
+                QueryPlan.ReplaySeconds(parsed, seconds) != Math.Min(60, budget) ||
+                QueryPlan.MillisecondBudget(parsed, seconds) != Math.Min(int.MaxValue, 1000L * budget))
+                throw new Exception($"Wrong solver allocation for parsed={parsed}, seconds={seconds}");
+        }
+
         foreach (int budget in new[] { 0, 1, 250, 251, 1000, 1001, int.MaxValue })
         foreach (int spent in new[] { -1, 0, 1, 150, 1000, budget - 1, budget })
         foreach (string answer in new[] { "sat", "unsat", "unknown", "" })

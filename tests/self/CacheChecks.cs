@@ -3,6 +3,17 @@ static class CacheChecks
 {
     public static void Run()
     {
+        // Count bytes as written, including the line separator before each
+        // key. A partial record and an extra complete key must both fail.
+        foreach (int keys in new[] { 0, 1, 2, 100_000, int.MaxValue })
+        {
+            long bytes = 64L + 1 + 64 + keys * 65L;
+            if (QueryPlan.ReadCache(bytes, keys) != (keys > 0) ||
+                QueryPlan.ReadCache(bytes, keys - 1) || QueryPlan.ReadCache(bytes - 1, keys) ||
+                QueryPlan.ReadCache(bytes + 1, keys))
+                throw new Exception($"Wrong cache file boundary for {keys} keys");
+        }
+
         var dir = Directory.CreateTempSubdirectory();
         string file = Path.Combine(dir.FullName, "proof.cache");
         string solver = Path.Combine(dir.FullName, "solver");

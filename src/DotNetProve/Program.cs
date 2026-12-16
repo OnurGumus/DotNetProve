@@ -11218,6 +11218,10 @@ sealed partial class Proof
         var dependencies = _s.Quantifiers.Count == 0 ? null : QuantifierDependencies(defs, out global);
         string? hints = null;
         var all = Enumerable.Range(0, _obligations.Count);
+        // A mutation retry only needs witnesses for the original failed
+        // checks. Keep obligation indices stable for diagnostics and models.
+        if (_loopPrefixSites is { } sites)
+            all = all.Where(i => sites.Contains((_obligations[i].AtMethod, _obligations[i].AtPc, _obligations[i].What)));
         var answers = all.ToDictionary(i => i, _ => (Answer: "unknown", Model: ""));
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real

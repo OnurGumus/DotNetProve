@@ -315,6 +315,14 @@ sealed partial class Proof
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         entering = false;
         if (writes is not null) _frames.Push(writes);
+        if (_loopPrefixSites != null)
+        {
+            // Keep entry locals and memory. The second step can use a
+            // cursor or an element established by the first step.
+            Header(initial.Fork(loop.Header, initial.Path), true, null, 2);
+            if (writes is not null) _frames.Pop();
+            return;
+        }
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
         {
@@ -337,10 +345,10 @@ sealed partial class Proof
             _loopValues.Add((_obligations.Count, initial.Path, value.Smt, slot, $"loop IL_{loop.Cut:x4} {(arg ? "arg" : "local")} {index}"));
             (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
         }
-        Header(arbitrary, true, null);
+        Header(arbitrary, true, null, 1);
         if (writes is not null) _frames.Pop();
 
-        void Header(State head, bool assume, Val? previous)
+        void Header(State head, bool assume, Val? previous, int steps = 0)
         {
             if (head.Stack.Count != 0) throw new Unsupported("a nonempty loop header stack");
             // Fresh Boolean slots have one bit. Check this implicit invariant
@@ -364,17 +372,17 @@ sealed partial class Proof
                 Walk(head, loop.Header, null, guarded =>
                 {
                     if (guarded.Pc == loop.Header)
-                        Annotations(guarded, assume, previous);
+                        Annotations(guarded, assume, previous, steps);
                     else if (!assume)
                         Oblige(guarded, Cond.False, "loop index leaves its range", f.Method, loop.RangeGuard);
                 });
                 return;
             }
             head.Pc = loop.Header;
-            Annotations(head, assume, previous);
+            Annotations(head, assume, previous, steps);
         }
 
-        void Annotations(State head, bool assume, Val? previous)
+        void Annotations(State head, bool assume, Val? previous, int steps)
         {
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
             Walk(head, loop.Measure.Pc, check, end =>
@@ -387,29 +395,29 @@ sealed partial class Proof
                 {
                     if (previous is not null)
                         Oblige(end, _s.Compare("bvslt", measure, previous), "loop measure does not decrease", f.Method, loop.Measure.Pc);
-                    return;
+                    if (steps == 0) return;
                 }
                 if (loop.RangeGuard >= 0)
-                    Iteration(end, measure);
+                    Iteration(end, measure, steps);
                 else
                 {
                     end.Pc = loop.Test;
                     Walk(end, loop.Exit, null, next =>
                     {
-                        if (next.Pc == loop.Header) Iteration(next, measure);
+                        if (next.Pc == loop.Header) Iteration(next, measure, steps);
                         else exit(next);
                     });
                 }
             });
         }
 
-        void Iteration(State next, Val measure)
+        void Iteration(State next, Val measure, int steps)
         {
             Oblige(next, _s.Compare("bvsge", measure, Smt.Const(0, 64)), "negative loop measure", f.Method, loop.Measure.Pc);
             next.Pc = loop.Measure.End;
             Walk(next, loop.Test, null, tail =>
             {
-                if (tail.Pc == loop.Cut) Header(tail, false, measure);
+                if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
                 else exit(tail); // break or the last iteration of an inclusive range
             });
         }

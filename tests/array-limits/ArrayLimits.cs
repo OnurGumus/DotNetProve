@@ -45,6 +45,13 @@ public static class ArrayAllocationLimits
     [Prove] static int PaddedRowAllocation() => new PaddedRow[0x10000000].Length;
     [Prove] static int EmptyPaddedRows() => new PaddedRow[0].Length;
     [Prove] static bool CopyRowLength(LargeRow[] rows) => new SmallRow[rows.Length].Length == rows.Length;
+    // With a 12-byte header the last 32-bit reference count is 0x3ffffffc.
+    // The two class layouts differ, but each array slot holds one pointer.
+    [ProveFails("returns false")]
+    static bool LastRowInput(LargeRow[] rows) => rows.Length != 0x3ffffffc;
+    [Prove] static int LastRowAllocation() => new LargeRow[0x3ffffffc].Length;
+    [Prove] static int NextRowAllocation() => new SmallRow[0x3ffffffd].Length;
+
     [ProveFails("returns false")]
     static bool LongRowInput(LargeRow[] rows) => rows.Length != 0x10000000;
     [ProveFails("returns false")]

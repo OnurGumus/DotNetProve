@@ -27,7 +27,14 @@ static class WaitGraph
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() < 4);
         Contract.Ensures((Contract.Result<int>() == -1) ==
             (Owner(Owner(Owner(Owner(start, a, b, c, d), a, b, c, d), a, b, c, d), a, b, c, d) == -1));
-        Contract.Ensures(Contract.Result<int>() < 0 || Owner(Contract.Result<int>(), a, b, c, d) >= 0);
+        // Deadlock follows owners until it gets back to this worker.
+        // A blocked worker in the prefix would never be visited again.
+        Contract.Ensures(Contract.Result<int>() < 0 ||
+            Owner(Contract.Result<int>(), a, b, c, d) == Contract.Result<int>() ||
+            Owner(Owner(Contract.Result<int>(), a, b, c, d), a, b, c, d) == Contract.Result<int>() ||
+            Owner(Owner(Owner(Contract.Result<int>(), a, b, c, d), a, b, c, d), a, b, c, d) == Contract.Result<int>() ||
+            Owner(Owner(Owner(Owner(Contract.Result<int>(), a, b, c, d), a, b, c, d), a, b, c, d), a, b, c, d)
+                == Contract.Result<int>());
         int seen = 0, worker = start;
         for (int step = 0; step < ScheduleReduction.MaxWorkers; step++)
         {
@@ -37,12 +44,6 @@ static class WaitGraph
             seen = WorkerRules.IncludeWorker(seen, worker);
             worker = owner;
         }
-#if SELF_PROOF
-        int next = Owner(worker, a, b, c, d);
-        int second = Owner(next, a, b, c, d);
-        int third = Owner(second, a, b, c, d);
-        Contract.Assert(next == worker || second == worker || third == worker || Owner(third, a, b, c, d) == worker);
-#endif
         return worker;
     }
 

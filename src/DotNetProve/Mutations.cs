@@ -157,8 +157,12 @@ sealed partial class Proof
         public bool Proved => Message == "proved";
     }
 
+    // Only used in a fresh, failure-only trial of a weakened contract.
+    HashSet<(MethodRef Method, int Pc, string? What)>? _loopPrefixSites;
+
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
-        bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null)
+        bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null)
     {
         try
         {
@@ -168,7 +172,8 @@ sealed partial class Proof
                 return new("requires a supported static contract or Boolean spec");
             var proof = new Proof(world, width)
             {
-                _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit
+                _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
+                _loopPrefixSites = loopPrefixSites
             };
             proof.RunSpec(method.M, method.H, solver);
             // For a body difference we need concrete results. For a caller
@@ -186,6 +191,18 @@ sealed partial class Proof
                     if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
             string result = proof.Check(options);
+            var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
+            // A loop invariant can admit unreachable states. Look for a failure
+            // from the entry state in a fresh trial. A successful prefix can
+            // never establish that a clause is dispensable.
+            if (loopPrefixSites != null) return new("loop prefix only", failure);
+            if (omit != null && !proof._nestedLoops && failure == null && proof.Found.Count != 0)
+            {
+                var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
+                    .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
+                if (sites.Count != 0)
+                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites).Failure;
+            }
             if (result == "proved")
             {
                 var coverage = new ProofCoverage();
@@ -193,7 +210,7 @@ sealed partial class Proof
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
                     return new(issue.Message);
             }
-            return new(result, proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant));
+            return new(result, failure);
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
