@@ -5,9 +5,10 @@ sealed partial class Proof
 {
     // The key is the record's entire logical layout, with singleton IDs for
     // union fields. An allocation address is never part of the record key.
-    sealed record MachineField(string Name, int Offset, MachineDomain Domain)
+    sealed record MachineField(string Name, int High, MachineDomain Domain)
     {
-        public ulong Read(BigInteger value) => (ulong)((value >> (8 * Offset)) & ConstantBits.Mask(Domain.Bits));
+        public int Low => HistoryChecks.FieldLow(High, Domain.Bits);
+        public ulong Read(BigInteger value) => (ulong)((value >> Low) & ConstantBits.Mask(Domain.Bits));
     }
     sealed record RecordShape(Layout Layout, MachineField[] Fields);
 
@@ -22,7 +23,7 @@ sealed partial class Proof
         var td = m.R.GetTypeDefinition(h);
         var properties = td.GetProperties().Select(m.R.GetPropertyDefinition)
             .Where(p => p.GetAccessors().Setter.IsNil).Select(p => m.R.GetString(p.Name)).ToHashSet();
-        if (layout.IsValueType || !IsSealed(type) || layout.Fields.Count == 0 || InvariantOf(type) != null)
+        if (!MachineRules.ImmutableRecord(layout.IsValueType, IsSealed(type), layout.Fields.Count, InvariantOf(type) != null))
             throw new Unsupported($"[StateMachine] needs an immutable reference record without a type invariant for {type}");
         var identityFields = td.GetFields().Select(m.R.GetFieldDefinition)
             .Where(f => f.DecodeSignature(new TypeText(m), null) == "UInt64")
@@ -37,9 +38,9 @@ sealed partial class Proof
                 : slot.Type == "Boolean" ? BooleanDomain()
                 : slot.Type is string ft && MachineType(ft) ? DomainOf(ft)
                 : throw new Unsupported($"[StateMachine] needs a Boolean, uint64, enum or fieldless union for {type}.{name}");
-            if (slot.Bits != domain.Bits)
+            if (!HistoryChecks.FieldAllowed(slot.Bits, domain.Bits, offset, layout.Size))
                 throw new Unsupported($"unknown record field layout for {type}.{name}");
-            fields.Add(new(name, offset, domain));
+            fields.Add(new(name, HistoryChecks.FieldEnd(offset, slot.Bits, layout.Size), domain));
         }
         return new(SlotOf(type), new()) { Record = new(layout, fields.ToArray()) };
     }
@@ -49,7 +50,7 @@ sealed partial class Proof
     Val RecordInput(RecordShape record)
     {
         var layout = record.Layout;
-        var bits = _s.Fresh("machineState", layout.Size * 8);
+        var bits = _s.Fresh("machineState", HistoryChecks.RecordWidth(layout.Size));
         int region = _regions.Count;
         _regions.Add(new("state", Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true,
             Fields: layout, Exact: true, PreExisting: true));
@@ -62,7 +63,7 @@ sealed partial class Proof
     {
         Val obj = ret.RequireValue();
         Val id = ObjectId(obj) ?? throw new Unsupported("unknown state record reference");
-        Val bits = Smt.Const(0, record.Layout.Size * 8);
+        Val bits = Smt.Const(0, HistoryChecks.RecordWidth(record.Layout.Size));
         Cond valid = Cond.False;
         foreach (int region in ObjectRegions(obj))
         {
@@ -77,9 +78,8 @@ sealed partial class Proof
         foreach (var field in record.Fields)
         {
             var domain = field.Domain;
-            if (!domain.IsUnion && domain.Slot.Type != "Boolean") continue;
-            int start = 8 * field.Offset;
-            var value = _s.Name($"((_ extract {start + domain.Bits - 1} {start}) {bits.Smt})", domain.Bits);
+            if (!MachineRules.NeedsMembership(domain.IsUnion, domain.Slot.Type == "Boolean")) continue;
+            var value = _s.Name($"((_ extract {field.High} {field.Low}) {bits.Smt})", domain.Bits);
             _obligations.Add(new(_s.And(ret.Path, valid), domain.Contains(_s, value),
                 $"invalid state field {field.Name}", Short(method.Key), method, -1));
         }
@@ -91,8 +91,8 @@ sealed partial class Proof
         var m = apply.M;
         var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(apply.H).GetDeclaringType());
         var matches = owner.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, machine.Start))
-            .Select(h => world.Resolve(m, h)).Where(fn => !fn.HasThis && fn.Sig.GenericParameterCount == 0 &&
-                fn.Sig.ParameterTypes.Length == 0 && fn.Sig.ReturnType == record.Layout.Type).ToArray();
+            .Select(h => world.Resolve(m, h)).Where(fn => MachineRules.Initializer(fn.HasThis,
+                fn.Sig.GenericParameterCount, fn.Sig.ParameterTypes.Length, fn.Sig.ReturnType == record.Layout.Type)).ToArray();
         if (matches is not [var init] || Contracts(init.RequireDefinition()).Has)
             throw new Unsupported($"[StateMachine] needs a pure '{machine.Start}()' returning {TypeShort(record.Layout.Type)} in the same module");
         var method = init.RequireDefinition();
@@ -111,16 +111,16 @@ sealed partial class Proof
 
     // Resolve the initializer independently of any command or reachable
     // state. Do not pick one arbitrary model if its value is ambiguous.
-    BigInteger InitialRecord(Machine machine, int seconds)
+    BigInteger InitialRecord(Machine machine, int budget)
     {
-        string prefix = $"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" + _s.Defs;
-        var answers = Solve(prefix + "(echo \"#0\")\n(check-sat)\n(get-value (machineInitial))\n", [0], null, out var failure);
-        if (failure != null || answers[0].Answer != "sat")
+        string prefix = $"(set-option :produce-models true)\n(set-option :timeout {budget})\n" + _s.Defs;
+        var answers = Solve(prefix + "(echo \"#0\")\n(check-sat)\n(get-value (machineInitial))\n", [0], null, out var failure, [0]);
+        if (!HistoryChecks.ValidInitial(failure != null, failure == null ? answers[0].Answer : "", excluding: false))
             throw new Unsupported(failure ?? "could not resolve the initial state record");
         var value = StateValue(answers[0].Model, "machineInitial");
         string exclude = $"(assert (not (= machineInitial {machine.Key(value)})))\n";
         answers = Solve(prefix + exclude + "(echo \"#0\")\n(check-sat)\n", [0], "unsat", out failure);
-        if (failure != null || answers[0].Answer != "unsat")
+        if (!HistoryChecks.ValidInitial(failure != null, failure == null ? answers[0].Answer : "", excluding: true))
             throw new Unsupported(failure ?? "could not establish a unique initial state record");
         return value;
     }

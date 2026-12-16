@@ -7,7 +7,7 @@ enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
 readonly record struct Probe(ProbeKind Kind, int Pc);
 sealed record ProofDiagnostic(string Code, int Pc, string Message)
 {
-    public bool IsError => Code is "PROVE004" or "PROVE007" or "PROVE008" or "PROVE009";
+    public bool IsError => ProofRules.ErrorDiagnostic(Code);
 }
 
 sealed class ProofCoverage
@@ -55,7 +55,7 @@ sealed class ProofCoverage
             if (answer != Reachability.Impossible) continue;
             if (probe.Kind == ProbeKind.Assertion)
                 diagnostics.Add(new("PROVE006", probe.Pc, "unreachable assertion: no allowed input reaches this assertion"));
-            if (probe.Kind == ProbeKind.Reject && _answers[new(ProbeKind.Accept, probe.Pc)] == Reachability.Possible)
+            if (probe.Kind == ProbeKind.Reject && ProofRules.Redundant(answer, _answers[new(ProbeKind.Accept, probe.Pc)]))
                 diagnostics.Add(new("PROVE005", probe.Pc, "redundant precondition: already implied by earlier conditions"));
         }
         return diagnostics;
@@ -153,10 +153,9 @@ sealed partial class Proof
 
         // A sat answer must use the actual predicates, not the weaker
         // instance-only approximation used to discharge universal claims.
-        int seconds = int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t) && t >= 0 ? t : 300;
-        int budget = SolverTimeout.Milliseconds(seconds);
+        int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         bool quantified = _s.Quantifiers.Count != 0;
-        int firstPass = quantified ? Math.Min(budget, 1000) : budget;
+        bool sampled = false;
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
@@ -177,39 +176,37 @@ sealed partial class Proof
         // Decimal arrays admit many encodings of the same amount. First try
         // small amounts with two decimal places. A witness in that subset
         // establishes reachability. Every other answer needs the full domain.
-        if (!quantified && _decimalLoads.Count > 0 && (budget == 0 || budget > 250))
+        int trialBudget = QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
+        if (trialBudget != 0)
         {
             string amounts = string.Concat(_decimalLoads.Select(bits =>
                 $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
-            string trial = Script(indices, 150, "(check-sat)", amounts);
+            string trial = Script(indices, trialBudget, "(check-sat)", amounts);
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
-                foreach (int i in indices.Where(i => witnesses[i].Answer == "sat"))
+                foreach (int i in indices.Where(i => QueryRules.TrialWitness(witnesses[i].Answer)))
                     foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
-                indices.RemoveAll(i => witnesses[i].Answer == "sat");
+                indices.RemoveAll(i => QueryRules.TrialWitness(witnesses[i].Answer));
                 if (indices.Count == 0) return;
-                if (budget != 0) firstPass -= 150;
+                sampled = true;
             }
         }
+        int firstPass = QueryPlan.CoverageBudget(budget, quantified, sampled);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            if (quantified && answers[i].Answer == "unknown" && budget > firstPass)
+            int retryBudget = quantified ? QueryPlan.RetryBudget(answers[i].Answer, budget, firstPass) : 0;
+            if (retryBudget > 0)
             {
-                var retry = Solve(Script([i], budget - firstPass, "(check-sat)"), [i], null, out failure);
+                var retry = Solve(Script([i], retryBudget, "(check-sat)"), [i], null, out failure);
                 if (failure != null) throw new Unsupported(failure);
                 answers[i] = retry[i];
             }
             foreach (var probe in batch[i].Value)
-                coverage.Include(probe, answers[i].Answer switch
-                {
-                    "sat" => Reachability.Possible,
-                    "unsat" => Reachability.Impossible,
-                    _ => Reachability.Unknown
-                });
+                coverage.Include(probe, SolverProtocol.Coverage(answers[i].Answer));
         }
     }
 

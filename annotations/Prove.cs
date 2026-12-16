@@ -126,7 +126,7 @@ static class Prove
 
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
     /// <remarks>
-    /// Use this bound to unroll a loop. The result says nothing about longer inputs.
+    /// Use a nonnegative constant bound to unroll a loop. The result says nothing about longer inputs.
     /// </remarks>
     public static void UpTo(int length, int bound) { }
 

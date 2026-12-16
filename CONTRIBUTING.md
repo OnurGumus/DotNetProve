@@ -49,9 +49,29 @@ The Docs workflow checks pull requests and publishes successful pushes to
 
 ## Checking the prover's own contracts
 
-Run `tests/run.sh --self` for a focused check. The full suite runs it too. A normal
-Release build proves a separate build of the same project with `CONTRACTS_FULL`
+The **Prove production contracts** CI job runs `tests/run.sh --self` on pull
+requests, pushes to `main` and release builds. Packaging waits for it to pass.
+The platform test jobs run independently and repeat the check in the full
+suite. Run the same command locally to reproduce a failure.
+
+A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
+The [coverage check](tests/self-coverage.py) requires at least 500 production
+methods with a proved result at both widths. Each named dependency must have its
+own proof at the same width. When adding a reference function
+under `SELF_PROOF`, add its full signature to the reference set in that check.
+
+Run `tests/run.sh --usage` to exercise preconditions in the CLI during
+the full suite. This builds a temporary CLI with
+[caller checks](tests/usage/CallerChecks.cs) in a separate artifacts directory.
+A violation fails the run and prints the condition and call stack, including
+when the caller caught the exception. The count is the number of distinct
+precondition sites reached. Multiple callers of one site count once.
+
+The [closed examples](tests/usage/oracle/Program.cs) run on the host CLR and
+through the prover in every self-check. Keep the examples independent of the
+host pointer width. A false example must be refuted for returning false.
+Keep unsupported cases separate and check the specific reason for each skip.
 
 [ConstantBits](src/DotNetProve/ConstantBits.cs) covers masking, sign extension,
 the signed division and remainder guard, and arithmetic right shifts. The contracts
@@ -86,6 +106,11 @@ compare the widths with the runtime's opcode table and exercise malformed inputs
 [MemoryRanges](src/DotNetProve/MemoryRanges.cs) checks field offsets, array
 strides, region bounds and decimal store overlap. The array-limits suite
 compares the results on 32-bit and 64-bit targets without running allocations.
+
+[ScheduleReduction](src/DotNetProve/ScheduleReduction.cs) checks when two field
+accesses commute and which workers may be deferred. The runtime checks compare
+byte sets and enumerate eligible worker masks. The full suite also compares
+the reduced search with explicit worker orderings.
 
 See the [self-verification notes](docs/self-verification.md) for proof boundaries,
 mutation checks and issues found during the trials.

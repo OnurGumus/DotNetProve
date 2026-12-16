@@ -104,8 +104,8 @@ sealed partial class Proof
         {
             var keys = _observedKeys.Where(k => k.Key.Type == group.Key).Select(k => k.Value).ToArray();
             Slot slot = SlotOf(group.Key);
-            int bits = slot.Type == "Boolean" ? 1 : slot.Bits;
-            bool finite = slot.Kind == 's' && bits < 31;
+            ulong capacity = TableRules.Capacity(slot.Kind == 's', slot.Type == "Boolean", slot.Bits);
+            bool finite = capacity != 0;
             if (!finite && keys.Length < 2) continue;
             var first = new Cond[keys.Length];
             for (int i = 0; i < keys.Length; i++)
@@ -118,7 +118,7 @@ sealed partial class Proof
             {
                 Val count = TableCount(version);
                 Val seen = Smt.Const(0, 32);
-                Val available = Smt.Const(finite ? 1UL << bits : 0, 32);
+                Val available = Smt.Const(capacity, 32);
                 for (int i = 0; i < keys.Length; i++)
                 {
                     Cond present = ContainsEntry($"({version} {keys[i].Smt})");
@@ -140,8 +140,8 @@ sealed partial class Proof
         {
             if (Primitive(types[i]) == "String") continue;
             Slot slot = SlotOf(types[i]);
-            if (slot.Kind != 's' || IsStruct(slot) || slot.Bits > 64 || types[i].EndsWith('*')
-                || i == 0 && slot.Number != NumberKind.Bits)
+            if (!TableRules.SupportedSlot(slot.Kind == 's', IsStruct(slot), slot.Bits, types[i].EndsWith('*'),
+                i == 0, slot.Number == NumberKind.Bits))
                 throw new Unsupported("collection " + (i == 0 ? "key" : "value") + " of type " + types[i]);
         }
     }
@@ -244,9 +244,7 @@ sealed partial class Proof
         string op = key[(at + 2)..];
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
-        if (f.NoAlloc && (op is "Add" or "TryAdd" or "set_Item"
-            or "Singleton" or "OfList" or "TryFind"
-            || op == "Remove" && owner is MapType or SetType or MapModule or SetModule))
+        if (f.NoAlloc && TableRules.MayAllocate(op, owner is MapType or SetType or MapModule or SetModule))
             Allocates(st, "calls " + key, f, pc);
         var stack = st.Stack;
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
@@ -255,7 +253,7 @@ sealed partial class Proof
         bool mutable = owner is DictionaryType or HashSetType;
         bool map = owner is DictionaryType or MapType or MapModule;
         string[] types = module ? methodArgs : typeArgs;
-        if (types.Length != (map ? 2 : 1) || !module && !callee.HasThis)
+        if (!TableRules.ValidSignature(types.Length, map, module, callee.HasThis))
             throw new Unsupported("collection member " + key);
         CheckTableTypes(types);
         Val zero = Smt.Const(0, 32);
@@ -271,7 +269,7 @@ sealed partial class Proof
         }
 
         bool singleton = owner == SetModule && op == "Singleton";
-        int argc = callee.Sig.ParameterTypes.Length - (module && !singleton ? 1 : 0);
+        int argc = TableRules.ArgumentCount(callee.Sig.ParameterTypes.Length, module, singleton);
         if (argc < 0) throw new Unsupported("collection member " + key);
         Val? receiver = module && !singleton ? Pop() : null;
         var args = new Val[argc];
@@ -302,8 +300,7 @@ sealed partial class Proof
             WriteTable(TableVersion(zero, Absent), Cond.True);
             return true;
         }
-        if (op is not ("Contains" or "ContainsKey" or "get_Item" or "Find" or "TryFind" or "TryGetValue"
-            or "Add" or "TryAdd" or "set_Item" or "Remove" or "Singleton") || argc is < 1 or > 2)
+        if (!TableRules.KeyOperation(op, argc, map))
             throw new Unsupported("collection member " + key);
         if (owner == DictionaryType && Primitive(types[0]) == "String")
             Guard(_s.Not(Smt.NullOf(args[0])), "uses a null dictionary key");
@@ -318,10 +315,10 @@ sealed partial class Proof
         }
 
         Slot? valueSlot = map ? SlotOf(types[1]) : null;
-        if (op is "get_Item" or "Find" or "TryFind" or "TryGetValue" || op == "Remove" && argc == 2)
+        if (TableRules.ReadsValue(op, argc))
         {
             if (valueSlot == null) throw new Unsupported("collection member " + key);
-            int bits = valueSlot.Type == "Boolean" ? 1 : valueSlot.Bits;
+            int bits = TableRules.EntryBits(valueSlot.Type == "Boolean", valueSlot.Bits);
             Val value = valueSlot.Kind == 't' ? StringOf(_s.Name($"((_ extract 31 0) {entry})", 32))
                 : ReadScalar(_s.Name($"((_ extract {bits - 1} 0) {entry})", bits), valueSlot);
             if (op is "get_Item" or "Find")
@@ -353,7 +350,7 @@ sealed partial class Proof
         string next = ChangeTable(version, k, found, payload, op == "TryAdd");
         if (mutable)
         {
-            bool reportsChange = remove || op == "TryAdd" || !map;
+            bool reportsChange = TableRules.ReportsChange(remove, op == "TryAdd", map);
             Cond writes = remove ? found : reportsChange ? _s.Not(found) : Cond.True;
             WriteTable(next, writes);
             if (reportsChange)

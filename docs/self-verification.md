@@ -3,13 +3,177 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 38 methods at both native widths.
-A skipped proof fails this check. The [runtime checks](../tests/self/Program.cs)
+[expected report](../tests/self.expected) covers 500 production methods and
+five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
+counts each full signature once and requires a proved verdict at 32 and 64
+bits. It checks that all five references are present and that each dependency
+is proved at the same width. A skipped, bounded, missing or duplicate
+result fails the check. The [runtime checks](../tests/self/Program.cs)
 compile the same production helpers without the annotations.
 
 These are local guarantees under the stated preconditions. They depend on the IL
 interpreter, its models and Z3. They do not establish that the whole prover is
 sound or that all its callers satisfy the preconditions.
+
+## How far do contracts reach?
+
+A proof must establish the preconditions of the calls it reaches. It can
+then use the callee's postconditions. For example,
+[`Capacity`](../src/DotNetProve/TableRules.cs) must establish a nonnegative
+width for both `EntryBits` and `ConstantBits.Mask`. The report names both
+dependencies. Proving `Capacity` does not automatically start a proof of
+`ConstrainTableCounts` in [Collections.cs](../src/DotNetProve/Collections.cs).
+The latter belongs to the full engine and is outside the self-proof build.
+
+The [call chain test](../tests/usage/callers/CallChain.cs) starts with
+`--only Root`. The prover follows `Root` to `Bridge` and then through the
+unannotated `Inline` wrapper to `Leaf`. At 32 bits, `Leaf(0)` breaks its
+postcondition and both callers report `dependency_unproved`. At 64 bits,
+all three methods prove. The wrapper has no separate verdict. Passing
+`-1` through it breaks the precondition at the call inside `Inline`
+at both widths. The test checks both width orders and every dependency.
+
+## Testing both callers and the prover
+
+The current snapshot names callee contracts in 180 of the 500 production
+proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
+must show that the selected worker is runnable and awake before calling
+`SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
+must exclude a switch before asking for a fixed operand size.
+
+Two callers exposed a gap in the storage contracts.
+[`ReferenceBytes`](../src/DotNetProve/StorageLayout.cs) and
+[`Size`](../src/DotNetProve/ScalarLayout.cs) need an exact byte count.
+With 32-bit multiplication, both 4 and 536,870,916 satisfy
+`bytes * 8 == 32` after wrapping. Both implementations returned the right
+size, but their postconditions allowed either answer. Using `8L` in
+[`StorageLimits`](../src/DotNetProve/StorageLimits.cs) and
+[`PrimitiveRules`](../src/DotNetProve/PrimitiveRules.cs) proved both callers.
+Restoring only the old postconditions refuted both callers at both widths.
+
+`tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
+running CLI, including calls from methods outside the self-proof assembly.
+The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
+expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
+forces a retry outside the solver's small decimal sample, then reopens the
+cache. The [solver tests](../tests/solver.sh) force an isolated retry with
+the remaining time budget. In the 500-method build the suite reached all
+288 explicit preconditions without a violation. Each site identifies a file
+and line, and several callers can reach it. This checks the executed inputs
+only. It cannot establish that every call satisfies the contract.
+
+The [runtime comparisons](../tests/self/CompositionChecks.cs) cover all pairs
+of signed bytes, all worker and sleep masks for four workers, shift boundaries
+and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
+40 closed C# claims on .NET and compares each result with the 32-bit and
+64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
+the symbolic location of a stack slot. The interpreter now keeps that
+location for [supported accesses](support.md#stack-addresses). Two separate
+checks require a skip for numeric address use and for passing the pointer
+to another method. Neither skip contributes to the proof count.
+
+[Caller tests](../tests/self/CallerTests.cs) check storage limits against
+`BigInteger` and round-trip every UTF-16 code unit. In the self-proof build,
+[`DivideWords`](../src/DotNetProve/WordOperations.cs) and
+[`ArrayLimit`](../src/DotNetProve/StorageLayout.cs) also assert the exact
+arithmetic on local operands. Those assertions check the implementations.
+Only the postconditions are available to callers.
+
+The [width tests](../tests/usage/oracle/WidthChecks.cs) exercise discovery
+in both width orders. Discovery used to stop when it could no longer suggest
+a common edit, or let the last width decide whether the body was safe. It
+now checks each width even after rejecting the edit. The tests require the
+zero divisor at the failing width and no guard on the already safe method.
+
+The [failure reason tests](../tests/usage/oracle/Reasons.cs) check the
+verdict and the expected outcome separately. A trailing separator used to
+make `[ProveFails("overflows|")]` accept a false return. The
+[matching rule](../src/DotNetProve/ResultPolicy.cs) now requires a nonempty
+alternative for each problem, including when two problems occur in one method.
+The checker reads the constructor signature to distinguish an omitted
+reason from an explicit empty string. A parameterless attribute can still
+have named arguments.
+
+[WaitGraph](../src/DotNetProve/WaitGraph.cs) follows monitor owners.
+With at most four workers, a chain that survives four edges must repeat.
+The proof checks that a reported worker lies on a cycle. The
+[independent traversal](../tests/self/EngineChecks.cs) checks the first
+repeated worker from every start in all 698 graphs of two to four workers,
+including self-edges. A reentrant monitor acquisition never creates such
+an edge in the scheduler.
+
+In temporary copies of the 500-method build, we changed one method at a
+time. All 43 injected faults were refuted at both widths. Sixteen broke a
+callee precondition, including swapping the spent and total retry budgets,
+misreading a short branch displacement and deferring an invalid worker.
+
+In a temporary copy of the 400-method build, all 30 injected faults were
+refuted at both widths. Seven broke callee preconditions, including a
+swapped divisor, an invalid worker index and a shortened sign-extension
+width.
+
+In an earlier build, 25 deliberately faulty implementations were refuted
+at both widths. Three failed a callee's precondition. They let a sleeping
+worker run, passed a switch to the fixed-size decoder, or swapped the
+time budget and elapsed time in a solver retry. Other faults included
+ignoring a solver protocol error and interpreting an unknown answer as
+proof that a state was unreachable.
+
+## Interpreter and metadata checks
+
+- [InstructionSemantics](../src/DotNetProve/InstructionSemantics.cs) and
+  [InstructionEffects](../src/DotNetProve/InstructionEffects.cs) compare
+  opcode names against CLI encodings, including short and long branches.
+- [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
+  in contracts and loops. The backwards scan for an `OldValue` operand
+  accumulates stack depth in 64 bits.
+- [SymbolicRules](../src/DotNetProve/SymbolicRules.cs) checks Boolean folding,
+  narrowing, reference comparisons and pointer arithmetic.
+  [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
+  operations, quiet NaNs, decimal scales and memory writes.
+- [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
+  section bounds and progress of the balanced byte lookup.
+  [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
+  whether operations have enough arguments to read a value or out location.
+- [PrimitiveRules](../src/DotNetProve/PrimitiveRules.cs) checks storage and
+  stack widths. [CandidateRules](../src/DotNetProve/CandidateRules.cs) checks
+  inference, discovery and comparison eligibility.
+
+[Runtime checks](../tests/self/SemanticsChecks.cs) compare branch encodings
+against Reflection.Emit, exercise three-valued Boolean logic and check every
+binary16 bit pattern. In a temporary copy we introduced 20 faults across the
+new helpers. All 20 were refuted at both widths. Dropping the out argument
+check admitted a one-argument `TryGetValue`. Removing signed remainder from
+the division guard failed for opcode `0x5d`.
+
+## Which results can support a proof?
+
+[SolverRules](../src/DotNetProve/SolverRules.cs) checks when a response can
+settle an obligation, witness reachability or enter the cache. A batch needs
+one answer per requested ID in order and a clean solver run. A proof cache hit
+requires unanimous `unsat`. Reachability requires unanimous `sat` for reuse.
+An `unknown` answer can trigger a retry but cannot settle either question.
+
+[Protocol tests](../tests/solver.sh) exercise the reader and cache together.
+A test solver could previously make a false method pass by printing `unsat`
+followed by an indented error, a conflicting answer or an unexpected ID.
+The same happened on an unexplained exit code of 1. The tests submit each
+bad response twice and check that the second request reaches the solver.
+Z3 can legitimately return 1 for a request for a model after `unsat`. The
+reader checks the diagnostic and the question it follows.
+
+[ProofRules](../src/DotNetProve/ProofRules.cs) checks when to retain an
+obligation, how body checks propagate and when a dependency invalidates a
+caller. A result bounded by length cannot justify an unrestricted call.
+A negative `Prove.UpTo` bound used to exclude every array, even proving
+a method that always returned false. The [boundary cases](../tests/broken/LengthBounds.cs)
+now require a skip for a negative bound and a counterexample at length zero.
+
+In temporary builds we changed 18 decisions across the solver, proof rules,
+arithmetic, storage, IL and scheduler. Each changed method was refuted at
+both widths. For example, allowing a worker to treat a field write as a local
+operation failed at opcode `0x7d` (`stfld`). Replacing the left shift count
+guard with a strict greater-than test failed at a width and count of 64.
 
 ## Contract inference
 
@@ -52,7 +216,7 @@ The original postconditions still held, so the failure came from the
 
 ## Integer overflow
 
-Eight helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
+Nine helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
 
 - [OverflowMath](../src/DotNetProve/OverflowMath.cs) checks which signed and
   unsigned interpretations to test given the available type information.
@@ -65,6 +229,8 @@ Eight helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
   different ways inputs can share storage. Any witness establishes reachability.
   Impossibility requires every case to be impossible. The runtime test checks all
   nine pairs of answers, including unknowns.
+- [SleepCandidates](../src/DotNetProve/ScheduleReduction.cs) checks the subtraction
+  used to select workers before the chosen one.
 - [SolverTimeout](../src/DotNetProve/SolverTimeout.cs) caps long Z3 timeouts
   before converting seconds to milliseconds. The previous multiplication
   could wrap above 2,147,483 seconds.
@@ -80,12 +246,12 @@ self-verification trials on the linked revisions.
 
 ## Purity
 
-The self-proof build checks [`[Pure]`](specs.md#checking-purity) on all 32 methods
-with result contracts and on the reference implementations and three helpers used by contracts (`EncodedSize`,
-`EncodedBits` and `StartsName`). The normal Release build omits the attributes.
+The self-proof build checks [`[Pure]`](specs.md#checking-purity) on the
+production helpers and reference implementations. The normal Release build
+omits the attributes.
 
-`ConstantBits`, `IntegerConversions` and `MemoryRanges` promise purity for the whole
-class. The decoder and type parser mark individual methods. For example, `ReadLocal`
+`ConstantBits`, `IntegerConversions`, `MemoryRanges` and `ScheduleReduction` promise
+purity for the whole class. The decoder and type parser mark individual methods. For example, `ReadLocal`
 advances its caller's reader, while `SplitArgs` writes only to fresh storage.
 
 In temporary builds, incrementing a static counter in `Mask`, `FixedOperandSize` or
@@ -96,13 +262,49 @@ both widths.
 
 [ConstantBits](../src/DotNetProve/ConstantBits.cs) specifies the low-bit mask, sign
 extension, the guard against division or remainder by zero and signed overflow,
-and arithmetic right shift including counts at least as large as the word.
-The mask accepts any nonnegative width. The other helpers cover widths 1 through 64.
+signed ordering, zero-operand identities and shifts in both directions,
+including counts at least as large as the word.
+The mask accepts any nonnegative width. The other width-dependent helpers cover widths 1 through 64.
 
 The runtime checks use `BigInteger` as a separate reference, including every pair
 of words through eight bits and boundary values through 64 bits. In temporary
 copies the prover caught a mask branch that missed width 64, a logical shift in
 sign extension, missing division guards and a shift without the count clamp.
+
+## Schedule reduction
+
+The scheduler checks eligibility against the sleep set and limits workers to
+two through four. Monitor checks cover reentrant acquisition, release depth
+and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
+enumerate owners and workers, including attempts to release an unowned lock.
+
+[ScheduleReduction](../src/DotNetProve/ScheduleReduction.cs) checks two decisions
+that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
+repeating equivalent worker orderings.
+
+- `Independent` checks one-byte Boolean and four-byte integer accesses at any
+  pair of 64-bit offsets. Two reads commute. When at least one access writes,
+  the operations must use different regions or disjoint bytes. The contract
+  checks individual byte addresses while the implementation compares distances.
+- `SleepCandidates` checks each bit of the runnable and sleeping masks for up to
+  four workers. Only runnable workers that were already asleep or precede the
+  selected worker are candidates. The scheduler then tests independence before
+  deferring any candidate.
+
+The previous calculation added the byte count to each offset. For a four-byte
+write starting at `ulong.MaxValue - 3`, the exclusive end wrapped to zero.
+The calculation classified a read at `ulong.MaxValue - 1` as independent,
+even though it reads the third byte. Both native widths exposed the error.
+A separate check of the original calculation passed for offsets through
+`int.MaxValue`, which covers current field layouts. The counterexample
+therefore concerns the general address calculation. We found no missed
+schedule from a supported field access.
+
+Runtime checks compare actual byte sets at boundary offsets and enumerate all
+256 eligible combinations of runnable mask, sleeping mask and chosen worker.
+These local proofs assume correctly resolved fields and worker states.
+[Schedule enumeration](../tests/concurrency-enumeration.py) separately compares
+selected two-, three- and four-worker outcomes with explicit event orderings.
 
 ## Type names
 
@@ -137,7 +339,16 @@ entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
 
-These assertions check the implementation. Callers using only the method's
+An additional run with `--widths 16` proved 504 helpers and refuted `SplitArgs`.
+For a 32,767-character input the verification array alone would need 32,768
+two-byte references, or 65,536 bytes. Removing that array in a diagnostic
+build also exposed a list growth failure under the loop invariant. A concrete
+input of 32,767 commas produces 32,768 empty parts in the production parser,
+as confirmed on the host runtime. Its result array would exceed the 16-bit
+payload limit. The 32- and 64-bit proofs keep the full input domain.
+The host runs the parser even when analyzing a 16-bit assembly.
+
+The slice and snapshot assertions check the implementation. Callers using only the method's
 postconditions learn the array's nullness and length bounds. The scanner checks
 comma decisions inside its loop, while its contract with `SplitArgs` covers
 the index bounds and the comma or end condition.
@@ -148,6 +359,12 @@ on all 299,593 strings of length zero through six over `a/.,<>[]`. They also che
 compiler-generated names and Unicode.
 
 ## IL decoding
+
+[IlRules](../src/DotNetProve/IlRules.cs) compares named instructions with
+numeric encodings for branch behavior, call stack effects, receiver depth,
+load and store widths and the instruction sets allowed in summaries. Runtime
+checks also use the .NET opcode names to determine integer load widths,
+signedness and promotion independently of those encodings.
 
 [IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine result contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
@@ -185,6 +402,11 @@ calculations. Signature parsing, reader movement and the consumers' control
 flow remain outside the contracts.
 
 ## Memory layout and bounds
+
+[StorageLimits](../src/DotNetProve/StorageLimits.cs) checks reference sizes,
+headers, array and string limits and simultaneous list buffers. Given room
+for a fixed number of elements, the growth limit must fit both buffers
+and the next count must exceed the available space.
 
 [MemoryRanges](../src/DotNetProve/MemoryRanges.cs) covers four concrete calculations.
 

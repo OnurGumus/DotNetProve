@@ -177,6 +177,7 @@ On an empty array, `All` and `Array.forall` return true, while `Any` and
 `Array.exists` return false. LINQ's parameterless `Any()` checks for a nonempty
 array. A predicate can capture a limit or other values. It must be read-only.
 Put assumptions and `Prove.UpTo` bounds outside the predicate.
+The bound must be a nonnegative constant. Zero still checks empty inputs.
 The prover checks for exceptions only up to and including the first element
 that decides the result. For example, `a.Any(x => checked((byte)x) == 0)`
 returns true for `[0, 256]` and throws for `[256, 0]`. In the second case

@@ -181,6 +181,9 @@ static class DecoderChecks
             bytes[^1] = 0x2a;
             var targets = Decode(bytes);
             bool branch = op.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget;
+            if (IlRules.DirectBranch((int)code) != branch ||
+                IlRules.Prefix((int)code) != (op.OpCodeType == OpCodeType.Prefix))
+                throw new Exception($"Wrong branch or prefix classification for {op}");
             if (!targets.SetEquals(branch ? [bytes.Length - 1] : Array.Empty<int>()))
                 throw new Exception($"Wrong branch target for {op}");
             for (int n = 1; n < bytes.Length - 1; n++)

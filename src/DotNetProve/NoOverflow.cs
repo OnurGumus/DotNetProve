@@ -2,12 +2,10 @@ using System.Reflection.Metadata;
 
 sealed partial class Proof
 {
-    static IntegerView ViewOf(bool signed) => signed ? IntegerView.Signed : IntegerView.Unsigned;
-
     // Small integer loads are promoted to int32 on the evaluation stack.
     static Val TypedInteger(Val value, Slot slot) =>
         slot is { Kind: 's', Number: NumberKind.Bits } && value.Width > 0
-            ? value with { View = ViewOf(slot.Bits < slot.StackWidth || slot.Signed) } : value;
+            ? value with { View = OverflowMath.StackView(slot.Bits, slot.StackWidth, slot.Signed) } : value;
 
     // The compiler may build a literal with conv.i8 even for ulong.
     // A direct store or return can recover the missing type for e.g.
@@ -23,9 +21,9 @@ sealed partial class Proof
             ILOpCode.Stloc_s => next.ReadByte(),
             _ => -1
         };
-        return index >= 0 && index < f.LocalSlots.Length &&
-            f.LocalSlots[index] is { Kind: 's', Bits: >= 32, Number: NumberKind.Bits } slot
-                ? ViewOf(slot.Signed) : IntegerView.Unknown;
+        if (index < 0 || index >= f.LocalSlots.Length) return IntegerView.Unknown;
+        var slot = f.LocalSlots[index];
+        return OverflowMath.StoreView(slot is { Kind: 's', Number: NumberKind.Bits }, slot.Bits, slot.Signed);
     }
 
     Val UncheckedArithmetic(State st, Frame f, int pc, string op, Val a, Val b, IntegerView destination, bool negate = false)
@@ -34,9 +32,7 @@ sealed partial class Proof
         int wide = OverflowMath.ArithmeticBits(width, op == "bvmul");
         // Unchecked add, sub and mul have no .un variant. Ignore the
         // instruction that built a literal when choosing its interpretation.
-        IntegerView views = negate ? IntegerView.Signed : OverflowMath.Views(
-            a.K == null ? a.View : IntegerView.Unknown,
-            b.K == null ? b.View : IntegerView.Unknown, destination);
+        IntegerView views = OverflowMath.ArithmeticViews(negate, a.View, a.K != null, b.View, b.K != null, destination);
         Val result = _s.Binary(op, a, b) with { View = views };
         var trace = st.Trace;
         string operation = negate ? "neg" : op[2..];
@@ -47,7 +43,7 @@ sealed partial class Proof
             if (trace != null)
             {
                 st.Trace = trace;
-                Record(st, new(pc, op, result with { View = ViewOf(signed) }, a, b));
+                Record(st, new(pc, op, result with { View = ScalarLayout.ViewOf(signed) }, a, b));
             }
             CheckBody(st, fits, $"overflows (unchecked {operation}, {IntegerName(width, signed)})", f, pc);
         }

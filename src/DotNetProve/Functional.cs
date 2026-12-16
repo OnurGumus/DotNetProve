@@ -356,14 +356,7 @@ sealed partial class Proof
                 return (dest == il.Offset + 2 ? ReturnValue() && Step() : Step() && dest == il.Offset && ReturnValue())
                     && il.RemainingBytes == 0;
             }
-            if (!(code >= arg && code < arg + last || op is ILOpCode.Ldloc_2 or ILOpCode.Nop
-                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8 or >= ILOpCode.Add and <= ILOpCode.Not
-                // Checked conversions can throw, but do not change the loop
-                // state. NumericGuard records the check on the selected head.
-                or >= ILOpCode.Conv_ovf_i1_un and <= ILOpCode.Conv_ovf_u_un
-                or >= ILOpCode.Conv_ovf_i1 and <= ILOpCode.Conv_ovf_u8
-                or ILOpCode.Conv_ovf_i or ILOpCode.Conv_ovf_u
-                or >= ILOpCode.Ceq and <= ILOpCode.Clt_un)) return false;
+            if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op))) return false;
             if (OperandSize(op) > il.RemainingBytes) return false;
             il.Offset += OperandSize(op);
         }
