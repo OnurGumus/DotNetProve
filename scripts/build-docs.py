@@ -22,7 +22,8 @@ SECTIONS = {
     'concepts': ['concepts/index', 'concepts/proof-results', 'proofs', 'self-verification'],
     'how-to': [
         'how-to/index', 'how-to/check-rounding', 'how-to/check-withdrawals',
-        'how-to/check-managers', 'how-to/check-computation-expressions',
+        'how-to/check-income', 'how-to/check-raise', 'how-to/check-beneficiaries',
+        'how-to/check-hashset', 'how-to/check-managers', 'how-to/check-computation-expressions',
         'how-to/check-substitution', 'how-to/check-order-history', 'how-to/check-reservations',
         'how-to/prove-a-loop', 'how-to/preserve-duplicates',
         'specs', 'business-rules', 'concurrency', 'examples',

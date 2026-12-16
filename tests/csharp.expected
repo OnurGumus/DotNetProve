@@ -307,6 +307,34 @@ ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
 ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
+ok   OnlyEligible (nint 64): proved
+ok   UnionMember (nint 64): proved
+ok   UnionCount (nint 64): proved
+ok   ToggleCount (nint 64): proved
+ok   WideComparison (nint 64): fails, as it must: returns false at HashSetChecks::WideComparison when a.Count = 1100000000, b.Count = 1100000000
+ok   ExceptMember (nint 64): proved
+ok   ToggleMember (nint 64): proved
+ok   Relations (nint 64): proved
+ok   OwnOperand (nint 64): proved
+ok   CopiesDoNotAlias (nint 64): proved
+ok   DuplicateInput (nint 64): proved
+ok   ListInput (nint 64): proved
+ok   JoinedSet (nint 64): proved
+ok   StringKeys (nint 64): proved
+ok   WrongUnion (nint 64): fails, as it must: returns false at HashSetChecks::WrongUnion
+ok   WrongToggle (nint 64): fails, as it must: returns false at HashSetChecks::WrongToggle
+ok   NullSource (nint 64): fails, as it must: passes null to a HashSet operation at HashSetChecks::NullSource IL_0006
+ok   NullReceiver (nint 64): fails, as it must: calls UnionWith of null at HashSetChecks::NullReceiver IL_0006
+ok   PossibleSubclass (nint 64): skipped, as it must: HashSet algebra requires an exact HashSet<T> source to rule out custom enumeration
+ok   BoundedArray (nint 64): proved
+ok   UnboundedArray (nint 64): skipped, as it must: HashSet array or list source needs a proven length of at most 8
+ok   AliasOrSeparate (nint 64): proved
+ok   WrongAlias (nint 64): fails, as it must: returns false at HashSetChecks::WrongAlias when a.Count = 0 (when b is a)
+ok   IntersectionKeepsAll (nint 64): proved
+ok   ToggleTwice (nint 64): proved
+ok   EmptyRelations (nint 64): proved
+ok   NoSetMutation (nint 64): proved
+ok   SameCountStillWrites (nint 64): fails, as it must: writes outside Prove.Modifies at HashSetChecks::SameCountStillWrites IL_0042 when a.Count = 1, output = 0 items []
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -737,7 +765,7 @@ ok   Restore (nint 64): fails, as it must: violates [Pure]: writes to pre-existi
 ok   AliasedWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::AliasedWrite IL_0018 when a = 1 items [00 00 00 00] (when b is a)
 ok   UnreachableWrite (nint 64): proved
 ok   SpanWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::SpanWrite IL_0014 when span = 1 items [00 00 00 00]
-ok   MutateSet (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::MutateSet IL_0005 when set.Count = 0
+ok   MutateSet (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::MutateSet IL_0005 when set.Count = 1073741823
 ok   AlreadyPresent (nint 64): proved
 ok   Temporary (nint 64): proved
 ok   ByContract (nint 64): proved (with the contracts of PurityChecks::Temporary)

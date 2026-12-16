@@ -373,8 +373,8 @@ let filteredCredits (payments: int list) =
 Both operations process elements from left to right and return the seed
 when no elements qualify. The [array fold rules](#folds-over-arrays)
 for accumulators and induction apply here too. The eight-item threshold
-uses the source length before filtering. Use integral list elements and a
-read-only folder. F# `List.filter` evaluates its predicate eagerly. Both a
+uses the source length before filtering. Use a read-only folder.
+F# `List.filter` evaluates its predicate eagerly. Both a
 match and a miss lead to the next element. A checked cast that overflows
 stops the filter, even when the caller ignores the resulting list.
 
@@ -386,6 +386,232 @@ need no such guard. A folder that changes the list is unsupported.
 
 See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
 specs for order-sensitive calculations, counting and counterexamples.
+
+### Filtering records by a total
+
+To find and fix a missing boundary case, start with
+[the income cutoff guide](how-to/check-income.md). The example below
+explains why the corrected check works for long lists.
+
+An F# list can hold people who each have their own list of incomes. The
+[executable specs](../tests/fsharp/IncomeLists.fs) use both cases when
+calculating a person's total.
+
+```fsharp
+type Income = Freelancer of decimal | Salary of decimal
+type Person = { Name: string; Incomes: Income list }
+
+let amount = function
+    | Freelancer value | Salary value -> value
+
+let total person = List.sumBy amount person.Incomes
+let eligible people = people |> List.filter (fun p -> total p <= 10_000m)
+
+let inRange income =
+    let value = amount income
+    value >= 0m && value <= 100_000m
+
+let valid p = List.forall inRange p.Incomes
+
+[<Prove>]
+let correctFilter (people: Person list) =
+    Prove.Assume(List.forall valid people)
+    Prove.IsFilterOf(people, eligible people, fun p -> total p <= 10_000m)
+
+[<Prove>]
+let nonnegativeTotal (p: Person) =
+    Prove.Assume(valid p)
+    total p >= 0m
+
+[<Prove>]
+let boundedTotal (p: Person) =
+    Prove.Assume(valid p)
+    total p <= decimal p.Incomes.Length * 100_000m
+
+[<Prove>]
+let monotoneTotal (p: Person) (income: Income) =
+    Prove.Assume(p.Incomes.Length < System.Int32.MaxValue)
+    Prove.Assume(valid p && inRange income)
+    let updated = { p with Incomes = income :: p.Incomes }
+    total updated >= total p
+
+let eligibleAt cutoff people =
+    List.filter (fun p -> total p <= cutoff) people
+
+[<Prove>]
+let raisingCutoff (people: Person list) (lower: decimal) (higher: decimal) =
+    Prove.Assume(lower <= higher)
+    Prove.Assume(List.forall valid people)
+    Prove.IsSubsequenceOf(eligibleAt lower people, eligibleAt higher people)
+```
+
+Both lists can have any length representable by a nonnegative `Int32`.
+The example assumes each income is between 0 and 100,000 inclusive.
+Use a range the application actually guarantees. Removing the assumption
+exposes overflow before the comparison, for example with
+`[Salary System.Decimal.MaxValue; Freelancer 1m]`.
+
+`Prove.IsFilterOf(source, result, predicate)` checks that the result contains
+every matching input in order, once per occurrence. A `List.forall` check
+on the result alone would pass if the implementation always returned `[]`.
+This check catches that error. It also catches a strict `<` at exactly
+10,000 and a cutoff of 10,001 that admits an extra person.
+
+The spec shares `total` with the implementation. A mistake in that helper
+can affect both sides. The separate `mixedAtLimit` and `mixedAboveLimit`
+specs check concrete amounts from both cases independently.
+
+You can also check the helper itself with a single record as input. Use
+a named predicate such as `inRange` so the optimized `List.forall` loop
+has a simple body.
+
+`nonnegativeTotal` and `boundedTotal` cover empty lists and every
+supported length. Only `monotoneTotal` needs room for one more element. Adding a valid income can
+leave the total unchanged, for example if the new amount is zero.
+Prepending changes the starting balance before the same sequence of
+additions. Each rounded addition preserves the ordering of the two
+balances. Decimal rounding can make `total updated` differ from
+`amount income + total p`.
+
+For the optimized loop in `total`, the prover checks that the projection
+returns the decimal payload of either case and that each amount has
+magnitude at most `C = floor(Decimal.MaxValue / Int32.MaxValue)`.
+The running total starts at zero. If its magnitude after `k` items is at
+most `k * C`, adding the next amount keeps it within `(k + 1) * C`.
+The endpoints are representable whole numbers, so decimal rounding
+preserves the bound. This proves safety by induction.
+
+The prover then tries zero and whole-number literals as tighter bounds.
+It checks each candidate on an arbitrary element under the assumptions.
+Here the resulting interval after `k` elements is `[0, k * 100_000]`.
+The same reasoning applies to an optimized
+`List.fold (fun sum i -> sum + amount i) 0m incomes`. The
+`sameOrderedTotal` spec compares both implementations on the same record.
+Changing the freelance case to return `-f` breaks nonnegativity.
+A single `Freelancer 1m` is enough to reproduce the failure.
+
+Repeated reads of the same person's immutable list share the same ordered
+total. The bound can admit totals that no input produces. The prover
+checks for an actual single-income counterexample before reporting such
+a failure and otherwise leaves the claim open.
+
+For a proven inner length of at most eight, the prover can instead check
+each addition exactly, including rounding and overflow. If neither
+approach applies, it can still refute a claim with up to two incomes.
+
+### Raising a filter cutoff
+
+Suppose a policy change raises the income limit. Everyone who qualified
+before should still qualify, in the same order, including repeated entries.
+Newly eligible people can appear anywhere in the result. Use
+`Prove.IsSubsequenceOf(required, result)` with the old selection first.
+
+The [`raisingCutoff` spec](../tests/fsharp/IncomeLists.fs) above compares
+`eligibleAt lower people` with `eligibleAt higher people` under the assumption
+`lower <= higher`.
+
+For filters of the same input, the prover checks an arbitrary source
+position. If the earlier filter kept that position, the later filter must
+keep it too. The same ordered total is used in both comparisons. This
+covers every supported list length and includes equal cutoffs. Replacing
+`<=` with `<` in the second filter can drop someone earning exactly
+10,000 when both cutoffs are 10,000.
+
+At runtime the helper scans the result from left to right, consuming
+each required value at its first match using F# structural equality.
+For instance, `[1; 1; 2]` is a subsequence of `[1; 3; 1; 2]` but not of
+`[1; 2; 2]`. The prover uses the same scan for separately constructed
+lists when both underlying lengths are proved to be at most eight.
+This limit also applies when a predicate compares string references,
+since it can distinguish records with equal field values.
+
+Returning everyone would pass the monotonicity check. Use
+[`Prove.IsFilterOf`](#checking-an-exact-filter) as well to check who
+qualifies under each rule.
+
+### Checking an exact filter
+
+Use the [F# annotations](../annotations/Prove.fs) from this checkout. Supply
+a pure predicate that states the rule independently of the filter under test.
+For example, two filters can implement a single rule.
+
+```fsharp
+[<Prove>]
+let combinedFilters (xs: int list) limit =
+    let result = xs |> List.filter (fun x -> x > 0) |> List.filter (fun x -> x < limit)
+    Prove.IsFilterOf(xs, result, fun x -> x > 0 && x < limit)
+```
+
+For `xs = [1; -1; 1; 2]` and `limit = 3`, only `[1; 1; 2]` passes.
+Dropping a repeated value or reversing the result changes the answer.
+The predicate runs on every source element, even if an earlier selection
+already disagrees. At runtime the helper compares `List.filter predicate source`
+with `result` using F# structural equality.
+
+When the result comes from the same source through `List.filter` and
+the predicates give equal answers for equal values, the
+prover compares the two selection decisions at each original position.
+This works at every supported length, including when the source is itself
+filtered. For independently built lists, reversals and concatenations,
+the prover can compare the retained elements by position when both
+underlying lengths are proved to be at most eight. Longer comparisons
+without a common source can be skipped. See the [filter tests](../tests/fsharp/FilterChecks.fs).
+
+### Comparing a list before and after a map
+
+Try [the salary update guide](how-to/check-raise.md) to see which
+checks catch a missing raise and which ones still pass.
+
+A payroll change adds 100 to each salary and leaves freelance income
+unchanged. A useful first check is that no person's total decreases.
+`List.map` preserves positions, so `List.forall2` can compare each
+original record with its update.
+
+```fsharp
+type Income = Freelancer of decimal | Salary of decimal
+type Person = { Name: string; Incomes: Income list }
+
+let amount = function Freelancer value | Salary value -> value
+let total p = List.sumBy amount p.Incomes
+let inRange i =
+    let x = amount i
+    x >= 0m && x <= 100_000m
+let valid p = List.forall inRange p.Incomes
+
+let raiseSalary = function
+    | Salary pay -> Salary (pay + 100m)
+    | other -> other
+
+let increaseSalary (p: Person) =
+    { p with Incomes = List.map raiseSalary p.Incomes }
+
+[<Prove>]
+let salaryIncrease (people: Person list) =
+    Prove.Assume(List.forall valid people)
+    let updated = people |> List.map increaseSalary
+    List.forall2 (fun before after -> total after >= total before) people updated
+```
+
+Both lists can have any supported length. The prover checks the update
+at an arbitrary income position, including overflow. Starting at zero,
+the updated running total stays at least as large as the original after
+each corresponding pair of additions. Decimal rounding preserves that
+order. A person with no salaries can have exactly the same total.
+
+Changing `pay + 100m` to `pay - 100m` fails for one person with
+`[Salary 1m]`. Removing the range assumption exposes overflow at
+`Salary System.Decimal.MaxValue`. Mapping is eager, so even a check
+of the updated list's length has to account for that exception.
+
+The [income examples](../tests/fsharp/IncomeLists.fs) also check names,
+the eligibility cutoff and a cap applied twice. The monotonicity proof
+alone would accept an update that did nothing. Use a separate example
+like `mixedRaise` to check the actual increase.
+
+For other [pairwise checks](../tests/fsharp/FilterChecks.fs), use a
+read-only function and pass the lists in the order the predicate expects.
+`List.forall2` stops at the first false pair. It throws for unequal
+lengths if it reaches the end of just one list. Two empty lists pass.
 
 ## Record accumulators
 

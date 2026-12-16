@@ -6,7 +6,8 @@ description: >-
   invariants, inherited object invariants, interface contracts, non-numeric
   business rules, decision tables, workflow discovery,
   state transitions, command histories, F# records, unions, functions and
-  computation expressions, symbolic user IDs,
+  computation expressions, exact F# list filters, filter monotonicity,
+  decimal list totals, F# set algebra, C# HashSet algebra, F# list transformations and pairwise checks, symbolic user IDs,
   separation of duties, retry safety, MCP, contract inference, determinism,
   race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
   equivalence after optimization, purity,
@@ -62,6 +63,54 @@ For [F# records with option or Result fields](https://github.com/OnurGumus/DotNe
 match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
+
+For [exact F# filters](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#checking-an-exact-filter),
+use `Prove.IsFilterOf(source, result, predicate)` from the matching
+`annotations/Prove.fs`. State the expected rule independently with a
+pure predicate. Check a missing match, a duplicate and a changed cutoff.
+For [filter monotonicity](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#raising-a-filter-cutoff),
+use `Prove.IsSubsequenceOf(earlier, later)` to allow new matches while
+preserving order and duplicates. Include equal cutoffs and test a strict
+boundary. Check exact eligibility separately. Use the same input list and
+predicates that give equal answers for equal values. Separate lists or
+string identity tests need a proven length of at most eight on each side.
+
+For [F# lists of records with decimal totals](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#filtering-records-by-a-total),
+check overflow before the cutoff and test inclusion at the boundary separately.
+A filter returning no rows passes `List.forall`. If the application guarantees
+a safe range for each amount, use a named predicate with `List.forall`.
+Check the total independently on a single record. For optimized `List.sumBy`
+or zero-seeded additive `List.fold`, try nonnegativity and an upper bound
+of length times the per-item maximum. These checks can cover every list
+length. When prepending a nonnegative item, leave room below `Int32.MaxValue`
+and check that the total cannot decrease. Decimal addition can round.
+A proven inner length of at most eight also allows exact evaluation.
+Use only bounds justified by the application. An inconclusive fold leaves
+the claim open.
+
+For [C# HashSet algebra](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#hashset-algebra),
+use `[DefaultComparer]` only when justified. For an input passed as the
+source of a set operation or copy, establish the exact runtime type
+to exclude custom enumeration. Record membership at an arbitrary key
+before mutation. Include shared references, empty inputs and overlap.
+Use `SetEquals` for contents and `==` for identity. A subset check alone
+allows losing every member. Reproduce a failure with local sets when
+the reported counts alone do not identify the keys.
+
+For [F# set algebra](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#f-set-algebra),
+use stable keys. Check `Set.isSubset after before` to rule out new members.
+For an exact rule, compare `Set.contains` at an arbitrary key with an
+independent condition. Equal counts can hide a replacement. Include
+overlap and empty inputs. Algebra supports up to ten input sets per key
+type. Replay a concrete failure with sets built from literals when a
+reported input count leaves the keys unknown.
+
+For [F# list transformations](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#comparing-a-list-before-and-after-a-map),
+use a read-only `List.map` and compare the original and updated lists with
+`List.forall2` in an optimized build. Check preserved fields and the intended
+change separately. A nondecreasing total can hide a missing update.
+Mapping evaluates every element. A pair predicate can return false before
+it reaches a length mismatch. Check a faulty update and any overflow.
 
 For [F# computation expressions](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-computation-expressions.md),
 use the real builder. Check the result on both success and failure. A
@@ -183,7 +232,13 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are
   symbolic. For managed F# Boolean specs, VS Code can [draft an Unquote test](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#generate-an-unquote-regression-test)
-  for a concrete false return. Use symbolic paths on native Zero targets.
+  for a concrete false return. A [short F# list witness](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md#f-list-counterexamples)
+  can include record fields, union tags and exact decimal amounts. Check the
+  first differing input position for an exact filter or the first lost
+  match for filter monotonicity. A length alone leaves
+  the elements unknown. When a list example compares string references,
+  use replay on trusted code. Unquote drafts are disabled because literals
+  can change sharing. Use symbolic paths on native Zero targets.
   Fix the implementation when requested and rerun the same claim.
   For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is

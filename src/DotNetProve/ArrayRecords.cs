@@ -4,7 +4,12 @@ using System.Reflection.Metadata.Ecma335;
 
 // A reference element carries the scalar fields observed at the time of
 // the read. Its null flag is separate. It has no invented object identity.
-sealed record RowV(Layout Layout, Val Fields);
+sealed record RowV(Layout Layout, Val? Payload, ImmutableDictionary<string, Val>? Members = null, ListCase? Union = null)
+{
+    // Named list fields have no packed representation until explicitly
+    // converted. A consumer that needs one must never see a dummy value.
+    public Val Fields => Payload ?? throw new Unsupported("a list record without packed fields");
+}
 
 sealed partial class Proof
 {

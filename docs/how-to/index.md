@@ -8,6 +8,10 @@ check to your project.
 | --- | --- | --- |
 | A discount is within budget but rounds to the wrong cent | [Check a rounding rule](check-rounding.md) · C# | An independent description of the correct result |
 | A fee takes a transfer over the daily limit | [Check a withdrawal limit](check-withdrawals.md) · F# | The amount already spent and the effect of a refusal |
+| Someone earning exactly 10,000 is left out | [Check an income filter](check-income.md) · F# | An inclusive cutoff, order and repeated records |
+| Payroll runs without giving anyone a raise | [Check a salary update](check-raise.md) · F# | Each payment before and after the update |
+| Ineligible applicants get paid | [Select beneficiary IDs](check-beneficiaries.md) · F# | Membership in three sets and the effect of extra holds |
+| A payment calculation erases rejected applications | [Keep the original HashSet](check-hashset.md) · C# | An independent copy and a check for mutation |
 | A second copy of an employee record allows self-management | [Check a manager assignment](check-managers.md) · F# | A stable employee ID and a check for each outcome |
 | A negative count gets past `let!` | [Check a computation expression](check-computation-expressions.md) · F# | The builder, a check inside the workflow and a check of the returned result |
 | A replacement rejects a valid stock count | [Check an implementation against its interface](check-substitution.md) · C# | An interface contract and a base class invariant |
@@ -15,6 +19,9 @@ check to your project.
 | Two callers both get the last item | [Reproduce a reservation race](check-reservations.md) · C# | A shared object, both return values and the final stock |
 | A loop misses the last element | [Prove a loop for every length](prove-a-loop.md) · C# | A fact about the processed prefix and a measure of progress |
 | A sort silently loses a duplicate | [Preserve duplicates in a sort](preserve-duplicates.md) · C# | Separate promises about order and element counts |
+
+For a connected example, follow [one benefits application](../examples.md#benefit-eligibility)
+from income records to payment IDs. Each guide also works on its own.
 
 To turn a failing proof into a test, follow the withdrawal guide through
 [the symbolic path](check-withdrawals.md#read-the-failing-path-in-vs-code)

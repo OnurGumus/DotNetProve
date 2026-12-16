@@ -175,6 +175,33 @@ both widths. For example, allowing a worker to treat a field write as a local
 operation failed at opcode `0x7d` (`stfld`). Replacing the left shift count
 guard with a strict greater-than test failed at a width and count of 64.
 
+## How can a test catch a false proof?
+
+Imagine a fold that returns its accumulator unchanged at every step. Give
+it a record with `Count = 42` from the head of a list. After nine steps,
+what should the count be?
+
+An earlier model read a placeholder zero when converting this record into
+the initial state for induction. It could prove `result.Count = 0`.
+Running the compiled function immediately exposes the error. Nine items
+matter because a short fold can run step by step and miss the faulty
+conversion in the inductive proof.
+
+The full `tests/run.sh` suite checks the model from three directions.
+
+| Check | What it catches |
+| --- | --- |
+| [Prove field preservation](../tests/fsharp/FilterChecks.fs) for arbitrary initial fields and list lengths | Losing the seed, swapping fields or rejecting a valid fold |
+| Check the deliberately false zero claim with `ProveFails` | Accepting a false theorem. The current induction engine reports this claim as inconclusive because an abstract final state alone supplies no concrete execution. |
+| [Run the compiled specs](../tests/fsharp/RecordRuntime.fsx) with concrete inputs | A disagreement with F# semantics, including at lengths eight and nine |
+
+Replay provides another independent check when a concrete input exists.
+For example, two records can both display the name `"Ada"` while holding
+different string objects. The [identity tests](../tests/broken-fsharp/ListExample.fs)
+check that the original spec fails again in the worker for both shared and
+distinct references. Replay alone cannot detect a false proof because a
+successful proof supplies no counterexample to replay.
+
 ## Contract inference
 
 The full `tests/run.sh` suite also compiles the production helpers with checked

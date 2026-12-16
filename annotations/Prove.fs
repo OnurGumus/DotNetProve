@@ -138,6 +138,25 @@ type Prove =
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
 
+    /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
+    /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsFilterOf(source: 'T list, result: 'T list, predicate: 'T -> bool) : bool =
+        List.filter predicate source = result
+
+    /// <summary>Checks that every occurrence in required appears in result in the same order, allowing extra elements.</summary>
+    /// <remarks>Uses structural equality. Filters of the same input can be compared at any supported length.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsSubsequenceOf(required: 'T list, result: 'T list) : bool =
+        if obj.ReferenceEquals(required, null) then nullArg "required"
+        if obj.ReferenceEquals(result, null) then nullArg "result"
+        let rec matches remaining available =
+            match remaining, available with
+            | [], _ -> true
+            | _, [] -> false
+            | x :: xs, y :: ys -> matches (if x = y then xs else remaining) ys
+        matches required result
+
     /// <summary>Gives a termination measure for recursion or a loop.</summary>
     /// <remarks>
     /// Use a nonnegative value that strictly decreases on each recursive call or return to the loop test.

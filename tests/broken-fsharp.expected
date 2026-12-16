@@ -1,3 +1,8 @@
+FAIL underLimit (nint 64): returns false at ListExample::underLimit when people = [{ Name = "Ada"; Incomes = [Salary 7000m; Freelancer 3000.01m] }]
+FAIL sharedNames (nint 64): returns false at ListExample::sharedNames when people = [{ Name = "Ada"; Incomes = [] }; { Name = "Ada"; Incomes = [] }]
+FAIL literalName (nint 64): returns false at ListExample::literalName when people = [{ Name = "Ada"; Incomes = [] }]
+FAIL distinctNames (nint 64): returns false at ListExample::distinctNames when people = [{ Name = "Ada"; Incomes = [] }; { Name = "Ada"; Incomes = [] }]
+FAIL sharedArgument (nint 64): returns false at ListExample::sharedArgument when people = [{ Name = "Ada"; Incomes = [] }], name = "Ada" (3 chars)
 FAIL orderCheck (nint 64): relies on the contract of <StartupCode$Specs>.$StartupOrder::.cctor, which is not proved
 FAIL .cctor (nint 64): relies on the contract of <StartupCode$Specs>.$StartupOrder::.cctor, which is not proved
 FAIL .cctor (nint 64): skipped: static field StartupOrder/Ticket::init@8, which a method may set

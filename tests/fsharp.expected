@@ -16,21 +16,21 @@ ok   countFrom (nint 64): proved (with the contracts of Induction::countFrom)
 ok   copyLength (nint 64): proved (with the contracts of Induction::copyLength)
 ok   noProgress (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::noProgress IL_0029 when n = 1 (0x1)
 ok   invalidStep (nint 64): fails, as it must: breaks the Requires of Induction::invalidStep at Induction::invalidStep IL_002b when n = 1 (0x1)
-ok   stuck (nint 64): fails, as it must: calls itself with a list length that doesn't go down to a value >= 0 at Induction::stuck IL_001c when xs.Length = 1 (0x1)
+ok   stuck (nint 64): fails, as it must: calls itself with a list length that doesn't go down to a value >= 0 at Induction::stuck IL_001c when xs = [0]
 ok   ping (nint 64): fails, as it must: recursively calls Induction::pong with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::ping IL_0024 when n = 0 (0x0)
 ok   pong (nint 64): fails, as it must: recursively calls Induction::ping with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::pong IL_0024 when n = 0 (0x0)
 ok   copy (nint 64): proved (with the contracts of Induction::copy)
 ok   copyKeepsElements (nint 64): proved (with the contracts of Induction::copy)
 ok   unmeasured (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::unmeasured IL_0023 when n = 1 (0x1)
-ok   dropHead (nint 64): fails, as it must: breaks its Ensures (IL_0010) at Induction::dropHead when xs.Length = 1073741824 (0x40000000)
+ok   dropHead (nint 64): fails, as it must: breaks its Ensures (IL_0010) at Induction::dropHead when xs = [0; 0]
 ok   reverse (nint 64): proved (with the contracts of Induction::reverse)
 ok   reverseInvolution (nint 64): proved (with the contracts of Induction::reverse)
 ok   wrongLengthFails (nint 64): fails, as it must: returns false at Induction::wrongLengthFails when n = 0 (0x0)
-ok   overridden (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::overridden IL_0032 when xs.Length = 1 (0x1)
+ok   overridden (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Induction::overridden IL_0032 when xs = [0]
 ok   evenLength (nint 64): proved (with the contracts of Induction::oddLength)
 ok   oddLength (nint 64): proved (with the contracts of Induction::evenLength)
 ok   transfer (nint 64): proved (with the contracts of Induction::transfer)
-ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs.Length = 1 (0x1), ys.Length = 0 (0x0)
+ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs = [0], ys = []
 ok   assignmentPolicy (nint 64): proved
 ok   selfReference (nint 64): fails, as it must: returns false at Manager::selfReference when e = { Id = 0, Manager = Some e }
 ok   differentCopy (nint 64): fails, as it must: returns false at Manager::differentCopy when e = { Id = 0, Manager = Some Employee#1 }, Employee#1 = { Id = 0, Manager = None }
@@ -55,6 +55,100 @@ ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Create (nint 64): proved
 ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = -897750779 (0xCA7D6905), manager = Some Staff#1, Staff#1 = { Id = -897750779, Manager = None }
+ok   combinedFilters (nint 64): proved
+ok   alreadyFiltered (nint 64): proved
+ok   identityFilter (nint 64): proved
+ok   emptyFilter (nint 64): proved
+ok   emptySource (nint 64): proved
+ok   singletonFilter (nint 64): proved
+ok   retainedOrder (nint 64): proved
+ok   lostDuplicate (nint 64): fails, as it must: returns false at FilterChecks::lostDuplicate
+ok   otherSource (nint 64): fails, as it must: returns false at FilterChecks::otherSource when xs = [2], ys = [1]
+ok   reversedValues (nint 64): fails, as it must: returns false at FilterChecks::reversedValues when xs = [2; 1]
+ok   checksAllElements (nint 64): fails, as it must: divides by zero at FilterChecks/checksAllElements@51::Invoke IL_0003
+ok   unrelated (nint 64): skipped, as it must: IsFilterOf needs a common source or lengths of at most 8
+ok   wideningRange (nint 64): proved
+ok   subsequenceOfSource (nint 64): proved
+ok   emptySubsequence (nint 64): proved
+ok   singletonSubsequence (nint 64): proved
+ok   interleavedDuplicates (nint 64): proved
+ok   missingOccurrence (nint 64): fails, as it must: returns false at FilterChecks::missingOccurrence
+ok   wrongOrder (nint 64): fails, as it must: returns false at FilterChecks::wrongOrder
+ok   filteredRanks (nint 64): proved
+ok   laterLoss (nint 64): fails, as it must: returns false at FilterChecks::laterLoss when xs = [0; 1], xs[1] expected included, actual excluded
+ok   unrelatedSubsequence (nint 64): skipped, as it must: IsSubsequenceOf needs a common source or lengths of at most 8
+ok   mappedOffset (nint 64): proved
+ok   mappedTwice (nint 64): proved
+ok   mappedFilter (nint 64): proved
+ok   mapEmptyList (nint 64): proved
+ok   eagerMap (nint 64): fails, as it must: divides by zero at FilterChecks/eagerMap@127::Invoke IL_0003 when xs = [0]
+ok   pairStops (nint 64): fails, as it must: returns false at FilterChecks::pairStops
+ok   falseBeforeMismatch (nint 64): fails, as it must: returns false at FilterChecks::falseBeforeMismatch
+ok   pairMismatch (nint 64): fails, as it must: List.forall2 reaches different list lengths at FilterChecks::pairMismatch IL_0020
+ok   writingMap (nint 64): skipped, as it must: List.map requires a read-only element function
+ok   changedElementType (nint 64): proved
+ok   guardedMap (nint 64): proved
+ok   mappedIndex (nint 64): proved
+ok   listSeed (nint 64): skipped, as it must: fold invariant inconclusive: returns false at FilterChecks::listSeed
+ok   listSeedFields (nint 64): proved
+ok   nullableSubsequence (nint 64): fails, as it must: returns false at FilterChecks::nullableSubsequence when row = { Name = ""; Ids = [] }, b = false
+ok   nullableFilter (nint 64): fails, as it must: returns false at FilterChecks::nullableFilter when row = { Name = ""; Ids = [] }, b = false
+ok   bothNullRows (nint 64): proved
+ok   nullRecordName (nint 64): fails, as it must: stores null in FilterChecks/Item::Name@, which its type says can't be at FilterChecks::nullRecordName IL_0006
+ok   nullRecordIds (nint 64): fails, as it must: stores null in FilterChecks/Item::Ids@, which its type says can't be at FilterChecks::nullRecordIds IL_0006
+ok   requiredName (nint 64): proved
+ok   requiredNames (nint 64): proved
+ok   optionalName (nint 64): fails, as it must: returns false at FilterChecks::optionalName when row = { Name = null; Ids = [] }
+ok   mixedAtLimit (nint 64): proved
+ok   mixedAboveLimit (nint 64): proved
+ok   noIncome (nint 64): proved
+ok   incomeOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::total IL_0040
+ok   nonnegativeTotal (nint 64): proved
+ok   boundedTotal (nint 64): proved
+ok   tooLowPerIncome (nint 64): fails, as it must: returns false at IncomeLists::tooLowPerIncome when p = { Name = ""; Incomes = [Freelancer 100000m] }
+ok   incomeFold (nint 64): proved
+ok   sameOrderedTotal (nint 64): proved
+ok   monotoneTotal (nint 64): proved
+ok   strictlyIncreases (nint 64): fails, as it must: returns false at IncomeLists::strictlyIncreases when p = { Name = ""; Incomes = [] }, income = Freelancer 0m
+ok   noRoomToPrepend (nint 64): fails, as it must: list exceeds Int32 length at IncomeLists::noRoomToPrepend IL_001f
+ok   subtractsFreelance (nint 64): fails, as it must: returns false at IncomeLists::subtractsFreelance when p = { Name = ""; Incomes = [Freelancer 1m] }
+ok   subtractsInFold (nint 64): fails, as it must: returns false at IncomeLists::subtractsInFold when p = { Name = ""; Incomes = [Freelancer 1m] }
+ok   unreachableTotal (nint 64): skipped, as it must: fold invariant inconclusive: returns false at IncomeLists::unreachableTotal
+ok   eligibleTotals (nint 64): proved
+ok   correctFilter (nint 64): proved
+ok   dropsEveryone (nint 64): fails, as it must: returns false at IncomeLists::dropsEveryone when people = [{ Name = ""; Incomes = [Freelancer 10000m] }], people[0] Incomes total = 10000m, expected included, actual excluded
+ok   dropsBoundary (nint 64): fails, as it must: returns false at IncomeLists::dropsBoundary when people = [{ Name = ""; Incomes = [Freelancer 10000m] }], people[0] Incomes total = 10000m, expected included, actual excluded
+ok   includesTooMuch (nint 64): fails, as it must: returns false at IncomeLists::includesTooMuch when people = [{ Name = ""; Incomes = [Freelancer 10001m] }], people[0] Incomes total = 10001m, expected excluded, actual included
+ok   nineIncomeTotals (nint 64): proved
+ok   looseCutoff (nint 64): fails, as it must: returns false at IncomeLists::looseCutoff when people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
+ok   allZeroTotals (nint 64): proved
+ok   twoIncomeTotals (nint 64): proved
+ok   incomeOrNone (nint 64): proved
+ok   looseThreshold (nint 64): fails, as it must: returns false at IncomeLists::looseThreshold when people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
+ok   oneIncome (nint 64): proved
+ok   ignoresSalary (nint 64): fails, as it must: returns false at IncomeLists::ignoresSalary when incomes = [Salary 1m]
+ok   mutableRow (nint 64): skipped, as it must: mutable list element field IncomeLists/MutablePerson::Incomes@
+ok   unrestrictedFilter (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::total IL_0040 when people = [{ Name = ""; Incomes = [Salary 79228162514264337593543950335m; Freelancer 1m] }]
+ok   severalPeople (nint 64): proved
+ok   longIncomes (nint 64): skipped, as it must: nested decimal fold needs a safe amount bound or a proven length of at most 8
+ok   nullablePeople (nint 64): skipped, as it must: nullable F# record list elements
+ok   nobody (nint 64): proved
+ok   repeatedPeople (nint 64): proved
+ok   reversedPeople (nint 64): fails, as it must: returns false at IncomeLists::reversedPeople
+ok   duplicatedPeople (nint 64): fails, as it must: returns false at IncomeLists::duplicatedPeople
+ok   exactOverflow (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::total IL_0040 when people = [{ Name = ""; Incomes = [Salary 79228162514264337593543950335m; Freelancer 1m] }]
+ok   raisingCutoff (nint 64): proved
+ok   raisingFromTenThousand (nint 64): proved
+ok   losesOldBoundary (nint 64): fails, as it must: returns false at IncomeLists::losesOldBoundary when people = [{ Name = ""; Incomes = [Freelancer 10000m] }], people[0] Incomes total = 10000m, expected included, actual excluded
+ok   loweringCutoff (nint 64): fails, as it must: returns false at IncomeLists::loweringCutoff when people = [{ Name = ""; Incomes = [Freelancer 10000m] }], people[0] Incomes total = 10000m, expected included, actual excluded
+ok   equalNames (nint 64): proved
+ok   salaryIncrease (nint 64): proved
+ok   preservesPeople (nint 64): proved
+ok   staysIneligible (nint 64): proved
+ok   wrongRaise (nint 64): fails, as it must: returns false at IncomeLists::wrongRaise when people = [{ Name = ""; Incomes = [Salary 1m] }]
+ok   unsafeRaise (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::raiseSalary IL_0022 when people = [{ Name = ""; Incomes = [Salary 1m; Salary 79228162514264337593543950335m] }]
+ok   salaryCapTwice (nint 64): proved
+ok   mixedRaise (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved
@@ -85,14 +179,14 @@ ok   wrongFilter (nint 64): fails, as it must: returns false at Functional::wron
 ok   tooLong (nint 64): fails, as it must: list exceeds Int32 length at Functional::tooLong IL_0002 when xs.Length = 2147483647 (0x7FFFFFFF)
 ok   badListIndex (nint 64): fails, as it must: indexes a list out of range at Functional::badListIndex IL_0014
 ok   nonEmptyTail (nint 64): proved
-ok   independentNames (nint 64): fails, as it must: returns false at Functional::independentNames when xs.Length = 0 (0x0), xs_Length = 3 (0x3), o.Value = 1 (0x1), o_Value = 0 (0x0)
+ok   independentNames (nint 64): fails, as it must: returns false at Functional::independentNames when xs = [], xs_Length = 3 (0x3), o.Value = 1 (0x1), o_Value = 0 (0x0)
 ok   nullListHead (nint 64): fails, as it must: reads a null list at Functional::nullListHead IL_0003
 ok   nullListTail (nint 64): fails, as it must: reads a null list at Functional::nullListTail IL_0002
 ok   nullListAppend (nint 64): fails, as it must: reads a null list at Functional::nullListAppend IL_000e
 ok   makesCons (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.FSharpList`1::Cons at Functional::makesCons IL_0006 when n = 0 (0x0)
 ok   makesSome (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Core.FSharpOption`1::Some at Functional::makesSome IL_0001 when n = 0 (0x0)
 ok   makesValueSome (nint 64): proved
-ok   allocatesReverse (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse at Functional::allocatesReverse IL_0003 when xs.Length = 2 (0x2)
+ok   allocatesReverse (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse at Functional::allocatesReverse IL_0003 when xs = [0; 0]
 ok   emptyTryHead (nint 64): proved
 ok   isSmall (nint 64): proved
 ok   makesArray (nint 64): fails, as it must: allocates: new array at AllocationChecks::makesArray IL_000b when n = 1073741824 (0x40000000)
@@ -117,6 +211,29 @@ ok   atLeastTwo (nint 64): proved
 ok   mapHalf (nint 64): proved
 ok   mapSingle (nint 64): proved
 ok   mapDouble (nint 64): proved
+ok   unionMember (nint 64): proved
+ok   intersectionMember (nint 64): proved
+ok   differenceMember (nint 64): proved
+ok   onlyEligible (nint 64): proved
+ok   subsetTransitive (nint 64): proved
+ok   subsetMember (nint 64): proved
+ok   strictExtension (nint 64): proved
+ok   setRelations (nint 64): proved
+ok   recombine (nint 64): proved
+ok   distributeSets (nint 64): proved
+ok   setOverlap (nint 64): proved
+ok   setBooleanDomain (nint 64): proved
+ok   setStrings (nint 64): proved
+ok   updateUnion (nint 64): proved
+ok   chooseSet (nint 64): proved
+ok   wrongBeneficiaries (nint 64): fails, as it must: returns false at Collections::wrongBeneficiaries
+ok   wrongDifference (nint 64): fails, as it must: returns false at Collections::wrongDifference
+ok   wrongProperSubset (nint 64): fails, as it must: returns false at Collections::wrongProperSubset
+ok   equalCountsAreInsufficient (nint 64): fails, as it must: returns false at Collections::equalCountsAreInsufficient when a.Count = 1, b.Count = 1
+ok   namedAndOtherKeys (nint 64): proved
+ok   stringSetUpdate (nint 64): proved
+ok   tenSetUnion (nint 64): proved
+ok   tooManySets (nint 64): skipped, as it must: set algebra with more than ten input sets of one key type
 ok   added (nint 64): proved
 ok   pastEnd (nint 64): fails, as it must: indexes a list out of range at Lists::pastEnd IL_0007 when l = { Count = 1073741792 }
 ok   countNonNeg (nint 64): proved

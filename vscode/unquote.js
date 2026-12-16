@@ -7,7 +7,57 @@ const { proofKind } = require('./presentation');
 const command = 'dotnetProve.generateUnquoteTest';
 const suffixes = new Map([['Int32', ''], ['UInt32', 'u'], ['Int64', 'L'], ['UInt64', 'UL']]);
 
-function literal({ type, value }) {
+const listType = 'Microsoft.FSharp.Collections.FSharpList`1<';
+const identifier = /^[A-Za-z_]\w*$/;
+
+// Model text is for display only. Build code from typed values, rejecting
+// malformed names, incomplete fields and decimals that would be rounded.
+function listLiteral(node, expected, depth = 0) {
+    if (!node || depth > 5 || typeof node.value !== 'string') return;
+    const { kind, value, items, fields } = node;
+    if (expected && !['list', 'record', 'case'].includes(kind) &&
+        kind !== expected && 'System.' + kind !== expected) return;
+    if (kind === 'null') return value === 'null' ? 'null' : undefined;
+    if (kind === 'String') {
+        if (value.length > 16) return;
+        return '"' + value.replace(/["\\\x00-\x1f\x7f-\uffff]/g, ch =>
+            '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')) + '"';
+    }
+    if (kind === 'Decimal') {
+        if (!/^-?(?:0|[1-9]\d{0,28})(?:\.\d{1,28})?$/.test(value) ||
+            BigInt(value.replace(/[-.]/g, '')) > (1n << 96n) - 1n) return;
+        return value.startsWith('-') ? '(' + value + 'm)' : value + 'm';
+    }
+    if (kind === 'Boolean' || suffixes.has(kind)) return literal({ type: kind, value });
+    if (!Array.isArray(items) || !value.split(/[./]/).every(part => identifier.test(part))) return;
+    if (kind === 'list') {
+        if (items.length > 8 || (expected && expected !== listType + value + '>')) return;
+        const elements = items.map(item => listLiteral(item, value, depth + 1));
+        if (!elements.includes(undefined)) return '[' + elements.join('; ') + ']';
+        return;
+    }
+    const name = 'global.' + value.replaceAll('/', '.');
+    if (kind === 'case' && items.length === 1 && items[0]?.kind === 'Decimal' &&
+        value.slice(0, value.lastIndexOf('/')) === expected) {
+        const amount = listLiteral(items[0], 'Decimal', depth + 1);
+        if (amount) return name + ' ' + amount;
+    }
+    if (kind !== 'record' || value !== expected || !Array.isArray(fields) ||
+        !fields.length || fields.length !== items.length || new Set(fields).size !== fields.length ||
+        !fields.every(field => typeof field === 'string' && identifier.test(field))) return;
+    const values = items.map(item => listLiteral(item, undefined, depth + 1));
+    if (values.includes(undefined)) return;
+    return '({ ' + fields.map((f, i) => f + ' = ' + values[i]).join('; ') + ' } : ' + name + ')';
+}
+
+function literal({ type, value, tree }) {
+    if (typeof type !== 'string') return;
+    if (tree?.kind === 'record') return listLiteral(tree, type);
+    if (tree?.kind === 'case') {
+        const expr = listLiteral(tree, type);
+        return expr && '(' + expr + ')';
+    }
+    if (type.startsWith(listType)) return tree?.kind === 'list' ? listLiteral(tree, type) : undefined;
     if (typeof value !== 'string') return;
     if (type === 'Boolean') return /^(true|false)$/.test(value) ? value : undefined;
     if (!suffixes.has(type) || !/^-?(?:0|[1-9]\d{0,19})$/.test(value)) return;
@@ -55,9 +105,9 @@ function testCall(header, method, explanation, owner) {
     const tuple = fn[2].includes(',');
     if (tuple && !/^\([^()]+\)$/.test(fn[2])) return;
     const parameters = tuple ? fn[2].slice(1, -1).split(',').map(s => s.trim()) :
-        fn[2].replace(/\s*\(\s*(\w+)(?:\s*:\s*\w+)?\s*\)/g, ' $1 ').trim().split(/\s+/);
+        fn[2].replace(/\s*\(\s*(\w+)(?:\s*:\s*[\w.]+(?:\s+list)?)?\s*\)/g, ' $1 ').trim().split(/\s+/);
     if (parameters.length !== args.length || parameters.some((p, i) =>
-        /^(\w+)(?:\s*:\s*\w+)?$/.exec(p)?.[1] !== args[i].name)) return;
+        /^(\w+)(?:\s*:\s*[\w.]+(?:\s+list)?)?$/.exec(p)?.[1] !== args[i].name)) return;
     const values = args.map(literal);
     if (values.includes(undefined)) return;
     return 'global.' + owner + '.' + method.name + ' ' +

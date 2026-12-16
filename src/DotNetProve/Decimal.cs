@@ -101,15 +101,23 @@ sealed partial class Proof
     static bool ConvertsIntegerToDecimal(Callee c) => c.Sig.ParameterTypes is [var type]
         && NumericCalls.ConvertDecimal(c.HasThis, c.Sig.ReturnType == "System.Decimal", type, Short(c.Key));
 
+    // Whole literals suggest candidates for sum bounds. Each candidate
+    // still needs a proof for an arbitrary element of the actual list.
+    readonly SortedSet<BigInteger> _sumCandidates = new() { 0 };
+    readonly Dictionary<string, BigInteger> _integerBounds = new();
+
     Val IntegerDecimal(Val v, string type)
     {
         int input = NumericCalls.DecimalInput(type);
         if (input == 0)
             throw new Unsupported("decimal conversion from " + type);
+        if (v.K is ulong k) _sumCandidates.Add(k * Unit);
         string integer = $"(bv2int {v})";
         if (input < 0)
             integer = $"(ite (bvslt {v} (_ bv0 {v.Width})) (- {integer} {BigInteger.One << v.Width}) {integer})";
-        return _s.DecimalValue($"(* {Unit} {integer})");
+        Val result = _s.DecimalValue($"(* {Unit} {integer})");
+        _integerBounds[result.Smt] = BigInteger.One << v.Width;
+        return result;
     }
 
     Val DecimalConstructor(Callee callee, State st, Frame f, int pc)
@@ -121,11 +129,23 @@ sealed partial class Proof
             throw new Unsupported("a call to " + callee.Key);
         Val scale = PopNumber(st), neg = PopNumber(st), hi = PopNumber(st), mid = PopNumber(st), lo = PopNumber(st);
         NumericGuard(st, _s.Compare("bvule", scale, Smt.Const(28, scale.Width)), "decimal scale exceeds 28", f, pc);
+        if (lo.K == 0 && mid.K == 0 && hi.K == 0)
+            return new("0", 128, null, Number: NumberKind.Decimal);
         string mag = _s.Term("Int", $"(bv2int (concat {hi} {mid} {lo}))");
         string value = mag;
         for (int i = 27; i >= 0; i--)
             value = $"(ite (= {scale} (_ bv{i} 32)) (* {mag} {BigInteger.Pow(10, 28 - i)}) {value})";
-        return _s.DecimalValue($"(* (ite {_s.NonZero(neg).Smt} (- 1) 1) {value})");
+        Val result = _s.DecimalValue($"(* (ite {_s.NonZero(neg).Smt} (- 1) 1) {value})");
+        if (lo.K is ulong l && mid.K is ulong m && hi.K is ulong h && scale.K is ulong s && s <= 28)
+        {
+            BigInteger magnitude = (((BigInteger)h << 64) + (m << 32) + l) * BigInteger.Pow(10, 28 - (int)s);
+            if (magnitude % Unit == 0)
+            {
+                _sumCandidates.Add(magnitude);
+                _integerBounds[result.Smt] = magnitude / Unit;
+            }
+        }
+        return result;
     }
 
     // Round a non-negative numerator to an even coefficient on ties.
@@ -213,6 +233,10 @@ sealed partial class Proof
         // decimal input constraints through all 29 rounding scales.
         Val Product()
         {
+            // A list length times a whole literal often fits at scale zero.
+            if (_integerBounds.TryGetValue(a.Smt, out var x) && _integerBounds.TryGetValue(b.Smt, out var y)
+                && x * y <= MaxCoefficient)
+                return _s.DecimalValue($"(div (* {a} {b}) {Unit})");
             Val rounded = DecimalRound($"(* {a} {b})", Unit.ToString(), st, f, pc);
             return _s.DecimalValue($"(ite (= {b} {Unit}) {a} (ite (= {a} {Unit}) {b} {rounded}))");
         }
@@ -232,7 +256,9 @@ sealed partial class Proof
             "Min" => _s.DecimalValue($"(ite (< {a} {b}) {a} {b})"),
             "Max" => _s.DecimalValue($"(ite (> {a} {b}) {a} {b})"),
             "Compare" or "CompareTo" => _s.Name($"(ite (< {a} {b}) #xffffffff (ite (= {a} {b}) #x00000000 #x00000001))", 32),
+            "op_Addition" or "Add" when a.Smt == "0" => b,
             "op_Addition" or "Add" => DecimalRound($"(+ {a} {b})", "1", st, f, pc),
+            "op_Subtraction" or "Subtract" when a.Smt == "0" => _s.DecimalValue($"(- {b})"),
             "op_Subtraction" or "Subtract" => DecimalRound($"(- {a} {b})", "1", st, f, pc),
             "op_Multiply" or "Multiply" => Product(),
             "op_Division" or "Divide" => Quotient(),

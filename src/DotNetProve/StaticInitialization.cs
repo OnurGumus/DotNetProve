@@ -140,7 +140,7 @@ sealed partial class Proof
 
     // Used for both static sentinels and read-only fold steps. A struct
     // writes its own fields without invoking the Object constructor.
-    bool CopiesArguments(MethodRef ctor, int parameters, bool valueType)
+    bool CopiesArguments(MethodRef ctor, int parameters, bool valueType, Dictionary<string, int>? copies = null, string? unionBase = null)
     {
         var m = ctor.M;
         var md = m.R.GetMethodDefinition(ctor.H);
@@ -159,7 +159,9 @@ sealed partial class Proof
             var next = (ILOpCode)il.ReadByte();
             if (next == ILOpCode.Call)
             {
-                if (calledBase || !ObjectCtor(world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()))))
+                var parent = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                if (calledBase || (unionBase == null ? !ObjectCtor(parent)
+                    : parent.Key != unionBase + "::.ctor()Void" || parent.Def == null || !CopiesArguments(parent.Def, 0, false)))
                     return false;
                 calledBase = true;
                 continue;
@@ -175,6 +177,7 @@ sealed partial class Proof
             var token = MetadataTokens.EntityHandle(il.ReadInt32());
             if (token.Kind != HandleKind.FieldDefinition) return false;
             var field = m.R.GetFieldDefinition((FieldDefinitionHandle)token);
+            if (copies != null && !copies.TryAdd(m.R.GetString(field.Name), arg)) return false;
             if (field.GetDeclaringType() != owner || (field.Attributes & FieldAttributes.Static) != 0)
                 return false;
         }

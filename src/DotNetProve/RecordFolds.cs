@@ -84,6 +84,22 @@ sealed partial class Proof
         if (slot.Kind != 'r') return state;
         if (Smt.NullOf(state).K != false)
             throw new Unsupported("a possibly null fold accumulator");
+        // A list row carries named values. Normalize them to the same
+        // packed layout as an arbitrary accumulator, including for the
+        // zero-step branch that joins the seed with the inductive result.
+        if (state.Row is { Members: { } members })
+        {
+            var packedLayout = AccumulatorLayout(slot) ?? throw new Unsupported("non-scalar fold record");
+            Val? data = null;
+            foreach (var (name, offset, field) in packedLayout.Fields)
+            {
+                if (offset * 8 != (data?.Width ?? 0) || !members.TryGetValue(name, out var member))
+                    throw new Unsupported("incompatible list record accumulator");
+                Val bits = field.Number == NumberKind.Decimal ? PackDecimal(member) : _s.Resize(member, field.Bits, false);
+                data = data == null ? bits : _s.Name($"(concat {bits} {data})", bits.Width + data.Width);
+            }
+            return state with { Row = new(packedLayout, data!) };
+        }
         if (state.Row != null) return state;
         if (state.Ref is not { Offset.K: 0 } at || _regions[at.Mem] is not
             { IsObject: true, PreExisting: false, Fields: { } layout } || layout.Type != slot.Type)

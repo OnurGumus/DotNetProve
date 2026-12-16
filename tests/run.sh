@@ -304,6 +304,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/RecordRuntime.fsx"
+        echo "ok   F# record fold and null comparisons at runtime"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only subtractsFreelance --replay \
+            --report text > "$work/record-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/record-witness.txt"
+        echo "ok   F# record counterexample and replay"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only losesOldBoundary --replay \
+            --report text > "$work/cutoff-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/cutoff-witness.txt"
+        echo "ok   F# subsequence counterexample and replay"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only wrongRaise --replay \
+            --report text > "$work/mapped-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/mapped-witness.txt"
+        echo "ok   F# mapped salary counterexample and replay"
         # Debug can retain calls to Option.isSome and Result.isOk instead
         # of lowering the tests to null checks and tag reads.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-cases" -v quiet -nologo \
@@ -438,6 +452,46 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         bash "$dir/boundaries.sh" "$work"
     fi
     if [ "$name" = broken-fsharp ]; then
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only underLimit --replay \
+            --report json > "$work/list-witness.json" || code=$?
+        [ "$code" = 1 ] || { cat "$work/list-witness.json"; exit 1; }
+        python3 - "$work/list-witness.json" <<'CHECK'
+import json, sys
+check, = json.load(open(sys.argv[1]))["checks"]
+assert check["status"] == "refuted"
+assert check["replays"] == ["replay #1 confirmed (returned false)"]
+explanation, = check["explanations"]
+assert explanation["testableSpec"]
+person, = explanation["arguments"][0]["tree"]["items"]
+name, incomes = person["items"]
+assert name["value"] == "Ada"
+assert [(i["value"], i["items"][0]["value"]) for i in incomes["items"]] == [
+    ("ListExample/Income/Salary", "7000"), ("ListExample/Income/Freelancer", "3000.01")]
+CHECK
+        echo "ok   F# list counterexample and replay"
+        for spec in sharedNames distinctNames literalName sharedArgument; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --replay \
+                --report json > "$work/$spec.json" || code=$?
+            [ "$code" = 1 ] || { cat "$work/$spec.json"; exit 1; }
+        done
+        python3 - "$work" <<'CHECK'
+import json, pathlib, sys
+for spec in ("sharedNames", "distinctNames", "literalName", "sharedArgument"):
+    check, = json.loads((pathlib.Path(sys.argv[1]) / (spec + ".json")).read_text())["checks"]
+    assert check["status"] == "refuted" and check["replays"] == ["replay #1 confirmed (returned false)"], check
+    explanation, = check["explanations"]
+    assert not explanation["testableSpec"]
+    if spec == "sharedArgument":
+        continue  # Top-level strings aren't Unquote arguments.
+    names = [p["items"][0] for p in explanation["arguments"][0]["tree"]["items"]]
+    if spec == "literalName":
+        assert names[0]["intern"]
+    else:
+        assert (names[0]["stringId"] == names[1]["stringId"]) == (spec == "sharedNames")
+CHECK
+        echo "ok   F# string identity across list records, literals and arguments"
         # The final static values agree. Only the file initializer reveals
         # that the invariant reads a field before it has been initialized.
         code=0

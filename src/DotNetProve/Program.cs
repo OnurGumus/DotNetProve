@@ -1710,9 +1710,15 @@ sealed class Smt
             throw new Unsupported("different string lists or arrays meet");
         if (a.Row != null || b.Row != null)
         {
-            if (a.Row is { } left && b.Row is { } right && left.Layout == right.Layout)
+            if (a.Row is { Members: null, Union: null } left && b.Row is { Members: null, Union: null } right && left.Layout == right.Layout)
                 return a with { Row = new(left.Layout, Ite(c, left.Fields, right.Fields)),
                     Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
+            if (a.Row is { Union: { } u } x && b.Row is { Union: { } v } y && x.Layout == y.Layout)
+            {
+                var tag = Or(And(c, u.Tag), And(Not(c), v.Tag));
+                return a with { Row = new(x.Layout, Ite(c, x.Fields, y.Fields), Union: u with { Tag = tag }),
+                    Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
+            }
             // A zero-initialized reference local is also definitely null.
             if (a.Row == null && NullOf(a).K == true || b.Row == null && NullOf(b).K == true)
                 return (a.Row != null ? a : b) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
@@ -2145,6 +2151,8 @@ sealed partial class Proof
         // Inputs that a caller could make one: the same object twice, one
         // array twice, spans over the same memory. This run proves one way
         // they can coincide (AliasCase); the driver runs every way.
+        if (m.IsFSharp && !instance && marked && _rules == null)
+            ListRecordParameters(slots);
         int[] block = AliasBlocks(m, h, self, slots);
         _parameters = (inNames, slots, block);
         var blockRegion = new Dictionary<int, (int Region, Val Size, Val? OwnerLen, Cond? OwnerNull)>();
@@ -2171,6 +2179,15 @@ sealed partial class Proof
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind == 'R')
+            {
+                string type = slot.RequireType(), field = "fs_" + name[3..];
+                var at = ListElement(type, field, DeclaredNonNull(self, i + 1, type));
+                _listInputs[field] = (new ListV(OneIndex, at), type);
+                _singleRows.Add(field);
+                args[i] = at(ZeroIndex);
+                continue;
+            }
             if (slot.Kind == 'Q')
             {
                 if (slot.Type == StringList)
@@ -2195,7 +2212,9 @@ sealed partial class Proof
             }
             if (slot.Kind is 'l' or 'p' or 'V')
             {
-                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, i + (instance ? 0 : 1), slot.RequireType()));
+                int seq = i + (instance ? 0 : 1);
+                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, seq, slot.RequireType()),
+                    slot.Kind == 'l' && m.IsFSharp && m.Nullness(h, seq, argument: 1) != 2);
                 continue;
             }
             if (slot.Kind == 'D')
@@ -6716,7 +6735,7 @@ sealed partial class Proof
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && (callee.Def is null
+                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && !ListRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
                     }
@@ -6738,7 +6757,8 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee))
+                            || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ListRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
                         continue;
@@ -7429,7 +7449,8 @@ sealed partial class Proof
             {
                 // A NaN choice is already a function of all enclosing indices.
                 // Rewrite its applications just like any other use of q.
-                if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal))
+                if (line.StartsWith("(declare-fun nan", StringComparison.Ordinal)
+                    || line.StartsWith("(declare-fun map_delta", StringComparison.Ordinal))
                     continue;
                 // A value made in the body (a contracted call's result, its
                 // memory after) is one per index, not one for all. A nested
@@ -8597,12 +8618,19 @@ sealed partial class Proof
             if (a.Number == NumberKind.Float) return FloatArithmetic(op, a, b);
             if (checkDiv)
             {
-                Oblige(st, _s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "divides by zero", method, pc);
+                // A throwing predicate stops the scan before a filter can
+                // return a list or compare it with its expected result.
+                void CheckDivision(Cond ok, string message)
+                {
+                    if (_indices.Count != 0) NumericGuard(st, ok, message, f, pc);
+                    else Oblige(st, ok, message, method, pc);
+                }
+                CheckDivision(_s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "divides by zero");
                 if (signed)
                 {
                     Cond overflow = _s.And(_s.Compare("=", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)),
                         _s.Compare("=", b, Smt.Const(ulong.MaxValue, b.Width)));
-                    Oblige(st, _s.Not(overflow), "divides MinValue by -1", method, pc);
+                    CheckDivision(_s.Not(overflow), "divides MinValue by -1");
                 }
             }
             if (f.Root && _inference != null) _inference.Observe(op, a, b);
@@ -8642,6 +8670,12 @@ sealed partial class Proof
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            if (op == "=" && a.Table is { HashSetKey: not null } left && b.Table is { HashSetKey: not null } right)
+            {
+                Cond x = Smt.NullOf(a), y = Smt.NullOf(b);
+                Cond same = _s.And(x, y);
+                return left.Region == right.Region ? _s.Or(same, _s.Not(_s.Or(x, y))) : same;
+            }
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
             if (a.Clo != null || b.Clo != null)
@@ -8652,12 +8686,15 @@ sealed partial class Proof
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
+            {
+                _stringIdentityTests++;
                 return op switch
                 {
                     "=" => _s.Compare("=", sa, sb),
                     "bvugt" or "bvult" => _s.Not(_s.Compare("=", sa, sb)),
                     _ => throw new Unsupported("comparing strings by " + op),
                 };
+            }
             if (MayBeSingleton(a, b) || MayBeSingleton(b, a))
                 throw new Unsupported("comparing an object with one a static constructor made, which it may be");
             // (Two arrays: by id too.)
@@ -9586,6 +9623,16 @@ sealed partial class Proof
                 // A new object (or struct) in memory of its own, zero, made
                 // by running its constructor on it.
                 string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
+                if (_mapping > 0 && MappedCase(callee, type, () => Pop(), out var mappedCase))
+                {
+                    Push(mappedCase);
+                    Next(); return;
+                }
+                if (NewListRecord(callee, type, () => PopArgs(callee, [], 1), st, f, pc, out var record))
+                {
+                    Push(record);
+                    Next(); return;
+                }
                 Layout l = LayoutOf(type);
                 var cargs = PopArgs(callee, [], 1);
                 _regions.Add(new($"new {type} at {Where(method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: !l.IsValueType, Logical: true, Fields: l, Exact: true));
@@ -9613,11 +9660,11 @@ sealed partial class Proof
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 if (code == ILOpCode.Callvirt && callee.Key == "System.Object::GetType()System.Type" && callee.HasThis
-                    && ListTypeTest(m, stack[^1], ref r, out var exactList))
+                    && CollectionTypeTest(m, stack[^1], ref r, out var exactType))
                 {
                     RequireFrameworkMember(callee);
                     if (!NotNull(Pop(), "calls GetType")) return;
-                    Push(_s.FromCond(exactList));
+                    Push(_s.FromCond(exactType));
                     Next(); return;
                 }
                 if (callee.Key.StartsWith("System.Threading.Volatile::Read(", StringComparison.Ordinal))
@@ -9802,6 +9849,11 @@ sealed partial class Proof
                     Next(); return;
                 }
                 Val v = Pop();
+                if (ListCaseCast(v, target, code == ILOpCode.Isinst, st, f, pc, out var cast))
+                {
+                    Push(cast);
+                    Next(); return;
+                }
                 if (v.IsNullLiteral || v.Ref is { } none && none.Mem == EmptyRegion())
                 {
                     Push(v);  // null is any type
@@ -9871,6 +9923,15 @@ sealed partial class Proof
                     }
                     else
                         Push(clo.Fields.TryGetValue(fieldName, out Val? got) ? got : throw new Unsupported("a captured variable read before it is set"));
+                    Next(); return;
+                }
+                if (code == ILOpCode.Ldfld && stack[^1].Row is { Members: { } fields } record)
+                {
+                    if (!NotNull(Pop(), "uses a field")) return;
+                    if (FieldOwner(fieldName) != record.Layout.Type
+                        || !fields.TryGetValue(fieldName[(record.Layout.Type.Length + 2)..], out var member))
+                        throw new Unsupported("unknown list record field " + fieldName);
+                    Push(member);
                     Next(); return;
                 }
                 var (l, offset, slot) = Field(m, fieldToken);
@@ -10490,7 +10551,8 @@ sealed partial class Proof
             if (isNull.K != false)
             {
                 if (_constructing == 0)
-                    Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null", method, pc);
+                    Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null",
+                        method, pc, stopsScan: _indices.Count == 0 ? null : _indices.Peek());
                 else
                     _replayNarrowed++;
                 if (isNull.K == true)
@@ -11097,11 +11159,36 @@ sealed partial class Proof
         string? hints = null;
         var all = Enumerable.Range(0, _obligations.Count);
         var answers = all.ToDictionary(i => i, _ => (Answer: "unknown", Model: ""));
-        if (!_s.Nested)
+        // Decimal folds can expand each quantified hint into hundreds of
+        // terms. Try the first scan's safety checks in isolation. A real
+        // counterexample suffices, but never accept a proof from this subset.
+        bool unitMapExample = false;
+        if (_nestedDecimalScan is string scan && _foldNames.Count == 0 && _sumTotals.Count == 0)
+        {
+            var guards = all.Where(i => _obligations[i].StopsScan == scan && _obligations[i].What != NestedFoldLimit);
+            var trial = Ask(QuantifiedDefinitions(defs), guards, "(check-sat)", Math.Min(seconds, 1), inputs, out var error);
+            if (error != null) return error;
+            var failures = trial.Where(p => p.Value.Answer == "sat").ToDictionary();
+            if (failures.Count == 0 && _mappedProbes.Count != 0)
+            {
+                var results = all.Where(i => _obligations[i].What == "returns false");
+                var probe = Ask(UnitMapInputs(QuantifiedDefinitions(defs)), results, "(check-sat)",
+                    Math.Min(seconds, 1), inputs, out error);
+                if (error != null) return error;
+                failures = probe.Where(p => p.Value.Answer == "sat").ToDictionary();
+                unitMapExample = failures.Count > 0;
+            }
+            if (failures.Count > 0)
+            {
+                answers = failures;
+                dependencies = null;
+            }
+        }
+        if (!_s.Nested && !answers.Values.Any(a => a.Answer == "sat"))
         {
             // Local instances are a weaker question. Keep only unsat, and
             // retry everything else with the usual shared hints and models.
-            if (SolverRules.LocalInstances(_s.TryLocalInstances, _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
+            if (SolverRules.LocalInstances(_s.TryLocalInstances || _nestedDecimalScan != null, _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
             {
                 answers = Ask(defs, all, "(check-sat)", QueryPlan.LocalSeconds(seconds), inputs, out var error, dependencies);
                 if (error != null) return error;
@@ -11164,14 +11251,38 @@ sealed partial class Proof
             ? QuestionReach(defs, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
+        HashSet<int> exactSums = [];
+        if (reachesFold != null && _decimalSums.Count == _foldNames.Count)
+        {
+            var candidates = answers.Where(a => a.Value.Answer == "sat" && reachesFold(_obligations[a.Key]))
+                .Select(a => a.Key).ToList();
+            if (candidates.Count != 0)
+            {
+                var trial = Ask(QuantifiedDefinitions(defs) + SingletonSums(), candidates, "(check-sat)",
+                    Math.Min(seconds, 2), inputs, out var error);
+                if (error != null) return error;
+                foreach (var (i, answer) in trial)
+                    if (answer.Answer == "sat")
+                    {
+                        answers[i] = answer;
+                        exactSums.Add(i);
+                    }
+            }
+        }
         bool inconclusiveComparison = false;
         bool showedCallPair = false;
         HashSet<(string What, string Where)>? schedulesShown = _concurrent == null ? null : [];
-        foreach (var (index, (answer, model)) in answers.OrderBy(a => a.Key))
+        foreach (var (index, (answer, originalModel)) in answers.OrderBy(a => a.Key))
         {
+            string model = originalModel;
             var o = _obligations[index];
             if (answer == "unsat")
                 continue;
+            if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit)
+            {
+                uncertain ??= o.What;
+                continue;
+            }
             bool underInvariant = false;
             List<string>? witness = null;
             ConcurrentSchedule? schedule = null;
@@ -11179,7 +11290,7 @@ sealed partial class Proof
             {
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
-                bool fold = reachesFold?.Invoke(o) == true;
+                bool fold = !exactSums.Contains(index) && reachesFold?.Invoke(o) == true;
                 if (fold || reachesSum?.Invoke(o) == true)
                 {
                     uncertain ??= (fold ? "fold invariant" : "integer sum bounds") + " inconclusive: " + o.What + " at " + o.Where;
@@ -11203,11 +11314,14 @@ sealed partial class Proof
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
                 sat = true;
+                _listExample = null;
+                if (_listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
+                    _listExample = ListExampleFor(index, inputs, exactSums.Contains(index), unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
                     : Describe(model, index, out underInvariant);
                 string shown = string.Join(", ", witness);
                 problems.Add($"{o.What}{ComparedValues(index, model)} at {o.Where}" + (shown.Length > 0 ? $" when {shown}" : ""));
-                if (EvidenceRules.Explain(CanExplain(index), underInvariant, Found.Any(x => x.Text == problems[^1])))
+                if (EvidenceRules.Explain(CanExplain(index) || Explain && _listExample != null, underInvariant, Found.Any(x => x.Text == problems[^1])))
                     ExplainFailure(o, model, shown);
             }
             else
@@ -11305,10 +11419,17 @@ sealed partial class Proof
                 var path = dependencies(o.Path.Smt);
                 var goals = dependencies(o.Prop.Smt);
                 goals.ExceptWith(path);
+                if (_nestedDecimalScan != null)
+                {
+                    // Decimal rounding expands at every index. Keep only the
+                    // instance at the current guard or the goal's witness.
+                    if (o.StopsScan is string q) sb.Append(ScanInstances(q, path));
+                    tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
+                }
                 if (goals.Count > 0)
                 {
                     sb.Append(_s.QuantifierHints(path: path, goals: goals));
-                    tactic = Smt.CheckInstances;
+                    if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");
@@ -11419,8 +11540,17 @@ sealed partial class Proof
         foreach (string n in nulls)
             parts.Add($"{InputName(n)} = null");
         var displayed = _deterministic && !ComparesCalls(obligation) ? _inputs.Take(_secondInputStart) : _inputs;
+        if (_listExample != null)
+            foreach (string name in _singleRows)
+                parts.Add($"{InputName(name)} = {ListText(_listExample.Inputs[name])}");
         foreach (var (name, slot, bits) in displayed)
         {
+            if (_listExample != null && name.EndsWith("$2e$Length", StringComparison.Ordinal)
+                && _listExample.Inputs.TryGetValue(name[..^10], out var list))
+            {
+                parts.Add($"{InputName(name[..^10])} = {ListText(list)}");
+                continue;
+            }
             int at = model.IndexOf("(" + name + " ", StringComparison.Ordinal);
             if (at < 0) continue;
             int start = at + name.Length + 2, end = model.IndexOf(')', start);
@@ -11455,6 +11585,7 @@ sealed partial class Proof
             if (_deterministic) label = StaticInputLabel(label);
             parts.Add($"{label} = {shown}");
         }
+        if (_listExample?.Difference is { } difference) parts.Add(difference);
         // A model after induction can describe an unreachable loop head
         // allowed by a weak invariant. Distinguish it from concrete inputs.
         foreach (var (from, path, name, slot, label) in _loopValues)

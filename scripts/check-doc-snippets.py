@@ -109,12 +109,32 @@ if __name__ == '__main__':
     check_guides('C#', 'csharp', 'Class1.cs', {
         'check-substitution': {'SetCount': 'requires more than IStockFeed::SetCount'},
         'check-rounding': {'DiscountRoundsDown': 'returns false'},
+        'check-hashset': {
+            'RightPeople': None,
+            'KeepEveryApplication': 'returns false',
+            'SampleBatch': 'returns false',
+        },
         'check-reservations': {'OneConfirmation': 'schedule = ['},
         'prove-a-loop': {'Clear': 'breaks its Ensures'},
         'preserve-duplicates': {'OrderPair': 'breaks Prove.EnsuresPermutation'},
     })
     check_guides('F#', 'fsharp', 'Library.fs', {
         'check-withdrawals': {'dailyLimit': 'returns false'},
+        'check-income': {
+            'onlyEligible': None,
+            'higherLimit': None,
+            'exactSelection': 'returns false',
+        },
+        'check-raise': {
+            'noPayCut': None,
+            'keepPeople': None,
+            'bothPayments': 'returns false',
+        },
+        'check-beneficiaries': {
+            'noHeldPayments': None,
+            'moreHolds': None,
+            'rightPeople': 'returns false',
+        },
         'check-computation-expressions': {'importPolicy': 'fails a Contract.Assert'},
         'check-managers': {'assignmentPolicy': 'returns false'},
         'check-order-history': {

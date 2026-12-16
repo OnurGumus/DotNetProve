@@ -230,9 +230,57 @@ MSBuild errors stay the same. A timeout or a worker failure is reported as incon
 Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
 Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
 strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.
-Longer inputs have only a prefix in the model. Replay skips those, unsupported signatures and
-methods that need runtime contract rewriting. It also skips states introduced by loop induction,
-since the input alone may never reach the state allowed by the invariant.
+Longer strings and arrays have only a prefix in the model. Replay skips those,
+unsupported signatures and methods that need runtime contract rewriting.
+It also skips states introduced by loop induction, since the input alone
+may never reach the state allowed by the invariant.
+
+### F# list counterexamples
+
+Follow [the income cutoff guide](how-to/check-income.md) to produce a
+failing list, replay it, and check the corrected implementation.
+
+After finding a failure, the prover asks for a short input that triggers
+the same failure. It can show records, nested lists and both cases of a
+[decimal income union](proofs.md#filtering-records-by-a-total). For example,
+raising the cutoff to 10,001 can produce this report.
+
+```text
+people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
+people[0] Incomes total = 10001m, expected excluded, actual included
+```
+
+For a directly returned `Prove.IsFilterOf` check over the same source,
+the index identifies the first input where the selection differs. The
+report can include the total when the prover summarized the decimal sum.
+For a directly returned [`Prove.IsSubsequenceOf`](proofs.md#raising-a-filter-cutoff)
+over two filters of the same source, the report identifies the first lost
+match and skips extra matches allowed by the new filter.
+The [mixed-income example](../tests/broken-fsharp/ListExample.fs) also
+exercises both union tags and a fractional amount.
+
+A spec can also take the record or a matching union case directly. For
+example, a sum that subtracts freelance income can fail with
+`p = { Name = ""; Incomes = [Freelancer 1m] }`.
+
+The search for a displayable example covers up to four arguments of
+these types combined, eight items per list and 16 UTF-16 code units
+per string field. These limits apply only after the proof has failed.
+If the solver cannot supply a complete example within the budget, the
+report keeps any available lengths and skips replay of those inputs.
+
+Use `--replay` on trusted code to reconstruct the values in the worker.
+Two names displayed as `"Ada"` can be the same string object or two different
+objects. Replay uses the model's string IDs across records and arguments,
+including references to interned literals. It skips distinct empty string
+identities that the runtime cannot reconstruct. For list examples that
+compare string references, use replay. The editor suppresses Unquote
+drafts because writing each name as a literal can change the result.
+
+Library builds can supply the matching FSharp.Core through the assembly's
+`.deps.json` and the local NuGet cache. For a public Boolean spec, VS Code
+can [draft an Unquote regression test](../vscode/README.md#generate-an-unquote-regression-test)
+from a complete supported counterexample.
 
 ## Proof shims
 

@@ -1,10 +1,68 @@
 # Worked examples
 
-[Order histories](#order-histories) · [F# bank](#f-bank) · [C# quicksort](#c-quicksort)
+[Benefit eligibility](#benefit-eligibility) · [Order histories](#order-histories) · [F# bank](#f-bank) · [C# quicksort](#c-quicksort)
 
 Run these examples from the repository root with [the CLI installed](cli.md#install-as-a-net-tool)
 or [run the prover from source](cli.md#run-from-source). The [test suite](https://github.com/OnurGumus/DotNetProve/blob/main/tests/run.sh)
 checks them too.
+
+## Benefit eligibility
+
+Ada earns 7,000 in salary and 3,000 from freelance work. She qualifies
+for a benefit with a limit of 10,000. What could still go wrong between
+reading her payments and sending the approved IDs to payroll?
+
+Each guide starts with a complete file and a small bug. Predict which
+checks will pass, run the prover, then change one line and try again.
+
+| Step | Question | Technique |
+| --- | --- | --- |
+| 1. [Filter income records](how-to/check-income.md) | Why does a strict cutoff pass two checks? | F# decimal unions, `List.sumBy`, `IsFilterOf` and `IsSubsequenceOf` |
+| 2. [Apply a salary increase](how-to/check-raise.md) | Did every salary actually go up by 100? | Nested `List.map` and pairwise checks with `List.forall2` |
+| 3. [Approve unique IDs](how-to/check-beneficiaries.md) | Can a new hold add a beneficiary? | F# set intersection, difference, union and subset |
+| 4. [Keep the application register](how-to/check-hashset.md) | Did payroll accidentally change the audit team's copy? | C# `HashSet<T>`, aliases and `SetEquals` |
+
+**Choose what must survive the operation.** Each payment counts, even
+when two payments have the same amount. A list preserves both. Once the
+question becomes “who receives a benefit?”, an ID should appear only
+once. The last two guides start with sets of IDs. They cover the same
+policy in two languages. They assume the IDs have already been assigned.
+
+### Try the checks in this checkout
+
+From the repository root, build the prover and the example assemblies.
+Use [Z3 on your path](cli.md#run-from-source) or set the `Z3` environment
+variable. The examples below use the matching annotations from this tree.
+Use replay only on code you trust.
+
+```sh
+dotnet build src/DotNetProve -c Release
+dotnet build tests/fsharp -c Release
+dotnet build tests/csharp -c Release
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll tests/fsharp/bin/Release/net10.0/Specs.dll --only correctFilter
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll tests/fsharp/bin/Release/net10.0/Specs.dll --only dropsBoundary --replay
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll tests/csharp/bin/Release/net10.0/Specs.dll --only WrongAlias
+```
+
+Expect `correctFilter` to prove. The other two specs deliberately use
+`ProveFails` so the test suite can check the prover. Look for
+`expected included, actual excluded` at 10,000 and `when b is a` for
+the shared set. Their commands can exit successfully because the prover
+found the expected failures. A symbolic set count alone cannot be replayed.
+
+Replace the name after `--only` to explore these variations in the
+corresponding assembly.
+
+| Source | Spec | What to look for |
+| --- | --- | --- |
+| [F# incomes](../tests/fsharp/IncomeLists.fs) | `boundedTotal` | A per-payment bound scales with length, even beyond eight payments. |
+| [F# incomes](../tests/fsharp/IncomeLists.fs) | `sameOrderedTotal` | The zero-seeded `List.fold` and `List.sumBy` add the same amounts in order. |
+| [F# incomes](../tests/fsharp/IncomeLists.fs) | `unrestrictedFilter` | A decimal sum can overflow before the filter decides who qualifies. |
+| [F# incomes](../tests/fsharp/IncomeLists.fs) | `losesOldBoundary` | A strict comparison loses an earlier match at an unchanged cutoff. |
+| [F# incomes](../tests/fsharp/IncomeLists.fs) | `salaryCapTwice` | Capping every salary a second time leaves each amount unchanged. |
+| [F# sets](../tests/fsharp/Collections.fs) | `equalCountsAreInsufficient` | Two singletons can hold different IDs. |
+| [C# sets](../tests/csharp/HashSetChecks.cs) | `ToggleTwice` | Toggling the same IDs twice restores the original membership when the inputs are separate. |
+| [C# sets](../tests/csharp/HashSetChecks.cs) | `SameCountStillWrites` | Replacing one ID by another changes a protected set without changing its count. |
 
 ## Order histories
 

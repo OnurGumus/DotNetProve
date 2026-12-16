@@ -131,6 +131,8 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Can several callers deadlock? | [Monitor lock ordering and atomic updates](docs/concurrency.md#detecting-deadlocks) |
 | Can two callers reserve the last item? | [Experimental concurrency checks](docs/concurrency.md) |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
+| Can an income filter miss the person exactly at the cutoff? | [F# lists of incomes](docs/how-to/check-income.md) and [salary updates](docs/how-to/check-raise.md) |
+| Can a correct payment list hide a change to the original applications? | [F# set membership](docs/how-to/check-beneficiaries.md) and [C# HashSet mutation](docs/how-to/check-hashset.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |
 | Can two approval rules match the same request? Can a request fall through? | [Decision tables](docs/specs.md#checking-decision-tables) |
