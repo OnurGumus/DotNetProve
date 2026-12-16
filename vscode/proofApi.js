@@ -27,6 +27,12 @@ const reference = {
             + 'A separate CLI proof build must retain the contract calls. Ordinary builds may omit them.'
     ].join('\n'),
     annotations: [
+        'Use [Throws(typeof(T))] or [<Throws(typeof<T>)>] to permit normal returns and exactly T. '
+            + 'Repeat the attribute to allow other exception types.',
+        'Use [MustThrow(typeof(T))] or [<MustThrow(typeof<T>)>] on a rejection spec. '
+            + 'Every allowed input must throw exactly T. Limit inputs with a leading Prove.Assume.',
+        'Use [NoThrow] or [<NoThrow>] to check for escaping exceptions on allowed inputs. '
+            + 'A helper used by contract needs its own [NoThrow] promise.',
         'Use [NoOverflow] or [<NoOverflow>] to check integer arithmetic and narrowing casts for wraparound. '
             + 'This also checks intermediate values in unchecked builds.',
         'Use [EquivalentTo(nameof(Reference))] or [<EquivalentTo(nameof reference)>] to compare pure static integer functions '
@@ -66,7 +72,12 @@ const reference = {
         'Only checked contracts and specs are covered, subject to their assumptions and the compiled target. '
             + 'A proved callee does not show that an arbitrary caller meets Requires. Check callers too.',
         'Integers model overflow at their actual width. Numeric arrays and spans, records, unions and selected '
-            + 'collection operations are supported. General interface dispatch, exception handlers and arbitrary library calls may skip.',
+            + 'collection operations are supported. General interface dispatch and arbitrary library calls may skip.',
+        'On .NET, ordinary catch handlers can handle modeled exceptions. Custom filters and finally blocks may skip. '
+            + 'Native Zero does not run ordinary catch handlers. Check Catch.Run or directly await Catch.RunAsync in a Boolean task spec. '
+            + 'Zero can inspect a returned Task.FromCanceled. Awaiting it throws TaskCanceledException. '
+            + 'Fixed tokens are supported. Live cancellation sources remain unresolved. '
+            + 'WebAssembly cannot suspend. Recovering throws requires support from both the core library and the host.',
         'Bounded applies only up to the reported length. Expected is an expected test outcome. '
             + 'Skipped, solver unknown, timeout, missing results and check errors establish no proof.',
         'A counterexample under a loop invariant may indicate a missing invariant. Inspect the symbolic path '

@@ -37,7 +37,7 @@ sealed partial class Proof
         if (!MachineRules.Spec(sig.Header.IsInstance, sig.GenericParameterCount, owner.GetGenericParameters().Count,
                 sig.ReturnType == "Boolean", parameters.Length))
             throw new Unsupported("[StateMachine] needs a static, non-generic Boolean spec");
-        foreach (string other in new[] { "Prove", "DecisionTable", "EquivalentTo", "Deterministic", "NoEscape", "NoAlloc", "NoOverflow" })
+        foreach (string other in new[] { "Prove", "DecisionTable", "EquivalentTo", "Deterministic", "NoEscape", "NoAlloc", "NoOverflow", "NoThrow" })
             if (_code.HasAttribute(_self.H, other + "Attribute"))
                 throw new Unsupported($"check [{other}] separately from [StateMachine]");
 

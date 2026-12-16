@@ -5,7 +5,7 @@ using System.Text;
 // establish that an entry, assertion or rejection of a condition is impossible.
 enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
 readonly record struct Probe(ProbeKind Kind, int Pc, int Receiver = -1);
-sealed record ProofDiagnostic(string Code, int Pc, string Message)
+sealed record ProofDiagnostic(string Code, int Pc, string Message, MethodRef? Site = null)
 {
     public bool IsError => ProofRules.ErrorDiagnostic(Code);
 }
@@ -67,6 +67,8 @@ sealed partial class Proof
     // Only the initial pass through the method under proof contributes
     // sites. A caller's restrictions, inline helpers and the second pass
     // through Ensures must not influence a method's entry checks.
+    // Async diagnostics use the sequence points of the generated body.
+    public MethodRef? CoverageMethod { get; private set; }
     readonly SortedSet<int> _entrySites = new();
     readonly Dictionary<int, List<(Cond Path, Cond Condition)>> _clauses = new();
     readonly Dictionary<int, List<Cond>> _assertions = new();

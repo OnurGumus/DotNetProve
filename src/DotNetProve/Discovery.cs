@@ -4,7 +4,7 @@ using System.Text.Json;
 
 // Each trial is a fresh proof. A speculative attribute must never be visible
 // to another method as a promise made by its callee.
-enum Trial { None, Contracts, Pure, NoAlloc, NoEscape }
+enum Trial { None, Contracts, Pure, NoAlloc, NoEscape, NoThrow, Throws }
 
 sealed partial class Proof
 {
@@ -52,7 +52,7 @@ sealed partial class Proof
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
                 || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
                 || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute")
-                || m.HasAttribute(h, "ConcurrentProveAttribute")
+                || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
                 || m.HasAttribute(h, "IteratorStateMachineAttribute") || m.HasAttribute(h, "AsyncStateMachineAttribute"))
@@ -99,6 +99,31 @@ sealed partial class Proof
                 if (options.Widths.All(w => Proved(check(h, w, solver, trial))))
                     lines.Add(m.IsFSharp ? $"[<{trial}>]" : $"[{trial}]");
             }
+            void Exceptions()
+            {
+                // Execute guards as part of the body before considering NoThrow,
+                // which treats recognized entry guards as preconditions.
+                var types = new SortedSet<string>(StringComparer.Ordinal);
+                foreach (int width in options.Widths)
+                {
+                    var result = check(h, width, solver, Trial.Throws);
+                    if (!Proved(result))
+                    {
+                        Attribute(Trial.NoThrow);
+                        return;
+                    }
+                    types.UnionWith(result.Thrown!);
+                }
+                if (types.Count == 0)
+                {
+                    Attribute(Trial.NoThrow);
+                    return;
+                }
+                // One atomic edit. A subset of the list need not be valid.
+                lines.Add(m.IsFSharp
+                    ? "[<" + string.Join("; ", types.Select(t => $"Throws(typeof<global.{t}>)")) + ">]"
+                    : "[" + string.Join(", ", types.Select(t => $"Throws(typeof(global::{t}))")) + "]");
+            }
             int known = callers.GetValueOrDefault(method.Key)?.Count ?? 0;
             string? blocked = null;
             callerFailure = null;
@@ -115,6 +140,7 @@ sealed partial class Proof
                 {
                     if (!m.RequiresPurity(h) && !Has("Impure")) Attribute(Trial.Pure);
                     if (!Has("NoAlloc")) Attribute(Trial.NoAlloc);
+                    if (!Has("NoThrow")) Exceptions();
                     advice.AddRange(DiscoverWorkflow(method, solver, options));
                     if (CanInfer(m, h, discovery: true))
                     {
@@ -150,7 +176,7 @@ sealed partial class Proof
                                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetMethodImplementations()
                                     .Any(i => m.R.GetMethodImplementation(i).MethodBody == h);
                             if (SuggestionRules.WithholdGuard(Contracts(method).Has, dispatch, world.FunctionTargetsOf(m).Contains(h),
-                                    known, known > 0 && (Has("NoOverflow") || Has("NoAlloc") || m.RequiresPurity(h))))
+                                    known, known > 0 && (Has("NoOverflow") || Has("NoThrow") || Has("NoAlloc") || m.RequiresPurity(h))))
                                 blocked = "existing obligations or indirect dispatch";
                             else if (callers.TryGetValue(method.Key, out var sites))
                                 foreach (var site in sites)

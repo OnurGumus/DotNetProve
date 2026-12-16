@@ -202,7 +202,9 @@ allowlist in the client configuration.
 
 - `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
   runs [discovery](specs.md#discovering-business-invariants) on the named
-  method. Choose a workflow start by enum member, union case or initializer
+  method. For exception discovery, look for `NoThrow` or a complete
+  `Throws` declaration in `discovery.methods[].suggestions`.
+  Choose a workflow start by enum member, union case or initializer
   name. The default budget is 15,000 ms per method. Review and compile
   accepted drafts before calling `prove_project`. An empty result is inconclusive.
 - `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary

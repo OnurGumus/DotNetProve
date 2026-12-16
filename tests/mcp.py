@@ -66,6 +66,14 @@ static class Checks {
     [Prove] static bool Larger(int n) => Counter.Next(n) > n;
     [Prove] static bool Matches(int n) => Counter.Next(n) == unchecked(n + 1);
     [Prove] static bool Empty() { Prove.Assume(false); return false; }
+    [Throws(typeof(System.DivideByZeroException)), Throws(typeof(System.OverflowException))]
+    static int DivideEither(int x, int y) => x / y;
+    [Throws(typeof(System.OverflowException))]
+    static int MissingZero(int x, int y) => x / y;
+    [Throws(typeof(System.OverflowException))]
+    static int CatchZero(int x, int y) {
+        try { return x / y; } catch (System.DivideByZeroException) { return 0; }
+    }
     [DecisionTable] static bool Complete(bool flag) {
         Prove.Rule("on", flag);
         Prove.Rule("off", !flag);
@@ -74,6 +82,8 @@ static class Checks {
 }""")
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["Matches"]["status"] == "proved", report
+    assert checks["DivideEither"]["status"] == checks["CatchZero"]["status"] == "proved", report
+    assert checks["MissingZero"]["status"] == "refuted" and "y = 0" in checks["MissingZero"]["message"], report
     bad = checks["Larger"]
     assert bad["concurrency"] is None and bad["problems"][0]["schedule"] is None, bad
     assert bad["status"] == "refuted" and bad["source"]["line"] == 3, bad
@@ -86,6 +96,13 @@ static class Checks {
 let matches (n: int) = Counter.next n = n + 1
 [<Prove>]
 let larger (n: int) = Counter.next n > n
+[<Throws(typeof<System.DivideByZeroException>); Throws(typeof<System.OverflowException>)>]
+let divideEither (x: int) (y: int) = x / y
+[<Throws(typeof<System.OverflowException>)>]
+let missingZero (x: int) (y: int) = x / y
+[<Throws(typeof<System.OverflowException>)>]
+let catchZero (x: int) (y: int) =
+    try x / y with :? System.DivideByZeroException -> 0
 type Phase = Pending | Done
 type Command = Finish | Wait
 let apply phase command = if command = Finish then Done else phase
@@ -94,6 +111,8 @@ let required (phase: Phase) seen = phase <> Done || seen
 """)
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["matches"]["status"] == "proved", report
+    assert checks["divideEither"]["status"] == checks["catchZero"]["status"] == "proved", report
+    assert checks["missingZero"]["status"] == "refuted" and "y = 0" in checks["missingZero"]["message"], report
     assert checks["larger"]["status"] == "refuted" and "2147483647" in checks["larger"]["message"], report
     assert checks["required"]["status"] == "proved" and "all finite histories" in checks["required"]["message"], report
     report = call("prove_project", project="TemporaryChecks.csproj", method="Expected")
@@ -167,6 +186,14 @@ let fixedCount () =
     assert all(c["concurrency"] == tasks for c in checks.values()), report
     assert "A resumes" in checks["lost"]["problems"][0]["schedule"]["steps"], report
 
+    for project, method, expected in [
+        ("TemporaryChecks.csproj", "Divide", "[Throws(typeof(global::System.DivideByZeroException)), Throws(typeof(global::System.OverflowException))]"),
+        ("Counter.fsproj", "divide", "[<Throws(typeof<global.System.DivideByZeroException>); Throws(typeof<global.System.OverflowException>)>]")
+    ]:
+        report = call("discover_rules", project=project, method=method, widths=[32, 64])
+        entry, = report["discovery"]["methods"]
+        assert entry["name"] == method and expected in entry["suggestions"], report
+
     decisions = "cases/tests/decisions/Specs.csproj"
     expenses = "cases/tests/histories-identities/Specs.fsproj"
     verify(decisions, "Approval", "proved", "decision table")
@@ -209,11 +236,12 @@ with tempfile.TemporaryDirectory() as tmp:
 class ProveFailsAttribute : System.Attribute { }
 public static class Counter {
     public static int Next(int n) => n + 1;
+    public static int Divide(int x, int y) => x / y;
     [ProveFails] static bool Expected(int n) => Next(n) > n;
 }
 """)
     (root / "Counter.fsproj").write_text(project.format('<Compile Include="Counter.fs" />'))
-    (root / "Counter.fs").write_text("module Counter\nlet next (n: int) = n + 1\n")
+    (root / "Counter.fs").write_text("module Counter\nlet next (n: int) = n + 1\nlet divide (x: int) (y: int) = x / y\n")
     # A library needs the package's implementation DLL next to its own output.
     package = scratch / "package"
     package.mkdir()

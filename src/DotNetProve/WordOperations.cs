@@ -28,6 +28,9 @@ static class WordOperations
         return op == "bvand" ? left & right : op == "bvor" ? left | right : left ^ right;
     }
 
+#if SELF_PROOF
+    [NoThrow]
+#endif
     public static ulong UnsignedDivision(ulong dividend, ulong divisor, bool remainder)
     {
         Contract.Requires(divisor != 0);
@@ -37,6 +40,9 @@ static class WordOperations
     }
 
     // Interpret the two words together. In particular 0xff is -1 at width 8.
+#if SELF_PROOF
+    [NoThrow]
+#endif
     public static ulong DivideWords(ulong x, ulong y, int width, bool remainder)
     {
         Contract.Requires(width >= 1 && width <= 64);

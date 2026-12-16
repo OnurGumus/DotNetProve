@@ -52,6 +52,24 @@ sealed class SeparateInputsAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoAllocAttribute : Attribute;
 
+/// <summary>Checks that no modeled exception escapes on any allowed input.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+sealed class NoThrowAttribute : Attribute;
+
+/// <summary>Checks that every allowed input throws exactly the specified exception type.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
+sealed class MustThrowAttribute : Attribute
+{
+    public MustThrowAttribute(Type exceptionType) { }
+}
+
+/// <summary>Allows normal returns and the listed exact exception types. Repeat to allow more types.</summary>
+[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor, AllowMultiple = true)]
+sealed class ThrowsAttribute : Attribute
+{
+    public ThrowsAttribute(Type exceptionType) { }
+}
+
 /// <summary>Check integer arithmetic for wraparound, even in unchecked builds.</summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoOverflowAttribute : Attribute;

@@ -12,3 +12,13 @@ static class ZeroArrayLimits
     [ProveFails("returns false")]
     static bool RejectLongInput(byte[] a) => a == null || a.Length != 0x7fffffff;
 }
+
+static class NativeHandlers
+{
+    [ProveFails("skipped: native Zero does not run catch handlers")]
+    static bool CannotRecover(int n)
+    {
+        try { _ = 1 / n; return true; }
+        catch { return true; }
+    }
+}

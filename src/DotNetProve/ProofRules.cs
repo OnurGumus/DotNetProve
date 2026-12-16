@@ -4,7 +4,7 @@ using System.Diagnostics.Contracts;
 // Inline calls inherit the caller's checks. A callee's contract,
 // constructor replay for an input, or invariant check isn't an inline call.
 [Flags]
-enum BodyChecks { None = 0, NoAlloc = 1, NoOverflow = 2, Preconditions = 4 }
+enum BodyChecks { None = 0, NoAlloc = 1, NoOverflow = 2, Preconditions = 4, NoThrow = 8, TypedThrows = 16 }
 enum ObligationAction { Discard, Doubt, Record }
 
 [Pure]

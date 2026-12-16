@@ -97,7 +97,10 @@ for widths in ("32,64", "64,32"):
     for width in (32, 64):
         row = by_type[f"FailsOn{width}"]
         failures = [note["text"] for note in row["advice"] if note["level"] == "Refuted"]
-        if (row["suggestions"] or len(failures) != 1 or "divisor = 0" not in failures[0]
+        # Either width can contribute a type to the common exception list.
+        # A guard must still be withheld and the failing width identified.
+        if (row["suggestions"] != ["[Throws(typeof(global::System.DivideByZeroException))]"]
+                or len(failures) != 1 or "divisor = 0" not in failures[0]
                 or f"(nint {width}): divides by zero" not in failures[0]):
             sys.exit(f"Lost width-specific counterexample at {widths}: {row}")
 print("ok   width-dependent discovery in both orders")

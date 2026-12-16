@@ -15,7 +15,7 @@ static class Sources
 
     public static bool MightContainProof(string text) =>
         text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
-        || text.Contains("NoOverflow") || text.Contains("EquivalentTo") || text.Contains("Deterministic")
+        || text.Contains("NoOverflow") || text.Contains("NoThrow") || text.Contains("MustThrow") || text.Contains("Throws") || text.Contains("EquivalentTo") || text.Contains("Deterministic")
         || text.Contains("DecisionTable") || text.Contains("StateMachine")
         || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer");
 
@@ -40,12 +40,14 @@ static class Sources
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
                 if (fsharp
-                    ? hash is "6B3754B535887845F7BBB589F3FFFCE9F1E0F8D3E9C7F62DE19B1268E7889131"
+                    ? hash is "9220B139A2E558D174C2C65C14253859BBB3EA33DB2C17D976EA3984761664D3"
+                           or "6B3754B535887845F7BBB589F3FFFCE9F1E0F8D3E9C7F62DE19B1268E7889131"
                            or "4AA35104678287576D68FABB4CAD150253ED6EAEEBCD95A602C9A281A9B09C83"
                            or "240A4FE1CF18DFA8483F3549969113456BF806FF0E5B4880B7EF9F5D6C25A71B"
                            or "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F"
                            or "BE998E95766F825BDEAD3035B72EB42C977921756E36FE21AEF35EBEC437C9D7"
-                    : hash is "61F2EA38DB4350D6FBB2F026BF58631ECA484B4374EE758377A83E3E24803C2C"
+                    : hash is "AD65C0401F29D4C147514D8487BA03B58D2590CF92C1D0B24D58B0E521FA50DE"
+                           or "61F2EA38DB4350D6FBB2F026BF58631ECA484B4374EE758377A83E3E24803C2C"
                            or "6B3012EF5F33FE5013C76168718C24481D2A5D53D1B76D983BD5506B92784E3C"
                            or "71B861D5EE260F2C3EED9348F0582339D28B23B350DCF676D495B5CBECFA6DDC"
                            or "EC9CA32A43AD8600C274D51E6D8AF8D52F7667456B2BE6EC72086C7133182635")

@@ -1,0 +1,8 @@
+FAIL Impossible (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/zero-vacuity/Specs.cs(17,9): error PROVE004: Impossible (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_000b)
+FAIL Contradictory (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/zero-vacuity/Specs.cs(26,9): error PROVE004: Contradictory (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0024)
+ok   Reachable (nint 64): proved
+tests/zero-vacuity/Specs.cs(37,20): warning PROVE006: Reachable (nint 64): unreachable assertion: no allowed input reaches this assertion (IL_008a)
+ok   Callback (nint 64): proved
+exit 1

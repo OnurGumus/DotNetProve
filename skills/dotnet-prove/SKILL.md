@@ -2,7 +2,7 @@
 name: dotnet-prove
 description: >-
   Use DotNetProve to prove C# or F# properties or find counterexamples.
-  Use for questions about every allowed input, integer overflow, business
+  Use for questions about every allowed input, escaping exceptions, Zero Catch.Run and Catch.RunAsync, cancellation, NoThrow, Throws, MustThrow, integer overflow, business
   invariants, inherited object invariants, interface contracts, non-numeric
   business rules, decision tables, workflow discovery,
   state transitions, command histories, F# records, unions, functions and
@@ -37,7 +37,10 @@ within bounds but rarely implements the requested pricing rule.
 | Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
 | Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
-| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
+| Which exceptions may escape? | Use [Throws](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#allowing-specific-exceptions) once per permitted exact type. Normal returns are allowed. Check that a helper used by contract has a matching or narrower list or `NoThrow`. |
+| Does every invalid input throw the expected exception? | Use [MustThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#requiring-an-exception) on a separate spec calling the validator. Restrict inputs to the invalid domain and check the exact exception type. A normal return, FailFast or a different exception fails the claim. |
+| Can a method throw on valid inputs? | Use [NoThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
+| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
@@ -168,6 +171,18 @@ dotnet prove bin/Release/net10.0/Specs.dll
   describe the main branch.
 
 ## Discover contracts
+
+For [typed exception checks](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
+
+For [.NET exception handlers](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved. Native Zero does not run ordinary catch handlers.
+
+For [Zero Catch.Run](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#recovering-with-zero-catchrun), check each target with its own core library and SDK references. Test the error and the result together. On failure, `out` gets the default value and `ref` keeps earlier writes. On WebAssembly, check the selected core for recovery support and the host for `try_table`. SDK 0.25.0 and earlier terminate on a throw. Leave unsupported callbacks and uncertain processor fault recovery open.
+
+For [Zero Catch.RunAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#awaiting-zero-catchrunasync), await the call directly in a static `Task<bool>` spec. Check a factory throw and a fault after `Task.Yield()` separately. WebAssembly can consume a completed task but cannot suspend. Use a synchronous wrapper to check a rethrow with exception attributes. A sequential proof leaves scheduling open.
+
+For [cancellation](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-cancellation), use a Boolean input to check both fixed token states. Zero can inspect a returned `Task.FromCanceled` on WebAssembly. Awaiting it inside the callback throws `TaskCanceledException`, and a requested token's `ThrowIfCancellationRequested()` throws `OperationCanceledException`. Both require recovery support on WebAssembly. Use the exact escaping type for `Throws` and `MustThrow`. Leave live sources, timers and registrations open.
+
+To infer [Throws or NoThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-contracts), use `--suggest` with the relevant widths. Review the full list as one declaration. It covers the existing domain, including failures of recognized argument guards when inferring exception types. A list cannot establish `MustThrow`. Rebuild and rerun discovery after accepting a precondition. Discovery withholds suggestions that depend on a separate contract proof.
 
 For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
 

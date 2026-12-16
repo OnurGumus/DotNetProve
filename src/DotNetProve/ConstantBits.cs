@@ -29,7 +29,7 @@ static class ConstantBits
         return divisor != mask || (x & mask) != (1UL << (w - 1));
     }
 
-    [Pure, NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceMask))]
+    [Pure, NoOverflow, NoThrow, Deterministic, EquivalentTo(nameof(ReferenceMask))]
 #endif
     public static ulong Mask(int w)
     {
@@ -41,7 +41,7 @@ static class ConstantBits
     }
 
 #if SELF_PROOF
-    [NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceSignExtend))]
+    [NoOverflow, NoThrow, Deterministic, EquivalentTo(nameof(ReferenceSignExtend))]
 #endif
     public static long SignExtend(ulong k, int w)
     {
@@ -72,7 +72,7 @@ static class ConstantBits
 
     // A signed division or remainder can throw on zero or MinValue / -1.
 #if SELF_PROOF
-    [NoOverflow, Deterministic, EquivalentTo(nameof(ReferenceCanFold))]
+    [NoOverflow, NoThrow, Deterministic, EquivalentTo(nameof(ReferenceCanFold))]
 #endif
     public static bool CanFoldSignedDivision(ulong x, ulong y, int w)
     {

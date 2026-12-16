@@ -17,11 +17,18 @@ sealed partial class Proof
         _ => false
     };
 
+    // ZeroCore supplies concrete overloads in place of generic math.
+    bool ZeroArgumentGuard(Callee callee) => TypedThrows && !callee.HasThis && callee.Key is
+        ("System.ArgumentOutOfRangeException::ThrowIfNegative(Int32,String)Void"
+        or "System.ArgumentOutOfRangeException::ThrowIfNegative(Int64,String)Void"
+        or "System.ArgumentOutOfRangeException::ThrowIfNegative(IntPtr,String)Void") && UsesZeroCore();
+
     // Only trusted framework implementations have the modelled effects.
     // The caller still scans every instruction after the guard.
     bool ModelledArgumentGuard(Callee callee)
     {
-        if (!ArgumentGuard(callee)) return false;
+        if (!ArgumentGuard(callee) && !ZeroArgumentGuard(callee))
+            return false;
         RequireFrameworkMember(callee);
         return true;
     }
@@ -63,7 +70,7 @@ sealed partial class Proof
             valid = _s.Not(IsNullOrEmpty(value));
         else
         {
-            var slot = SlotOf(callee.MethodArgs[0]);
+            var slot = SlotOf(callee.MethodArgs.Length == 0 ? callee.Sig.ParameterTypes[0] : callee.MethodArgs[0]);
             value = StoreTo(value, slot);
             valid = callee.Key == ZeroGuard ? _s.NonZero(value)
                 : slot.Signed ? _s.Compare("bvsge", value, Smt.Const(0, value.Width)) : Cond.True;
@@ -72,8 +79,25 @@ sealed partial class Proof
         string name = Short(callee.Key) + (parameter is null ? "" : $"({parameter})");
         // An inline callback has no contract pass. Its guard must hold for
         // each invocation reached by the predicate, including short-circuit scans.
-        if (f.Pass is not null && pc < Contracts(f.Method).GuardEnd)
-            Require(st, valid, f, name, pc);
+        if (TracksExceptions(f, pc))
+        {
+            if (callee.Key is NullGuard or EmptyGuard)
+                ExceptionCheck(st, _s.Not(Smt.NullOf(value)), "System.ArgumentNullException", name, f, pc);
+            if (callee.Key != NullGuard)
+                ExceptionCheck(st, valid, callee.Key == EmptyGuard ? "System.ArgumentException" : "System.ArgumentOutOfRangeException", name, f, pc);
+        }
+        else if (f.Pass is not null && pc < Contracts(f.Method).GuardEnd)
+        {
+            // In a typed summary the callee's own proof checks the guard
+            // against its list. Only a successful guard can reach Ensures.
+            if (f.Pass.CallSite != null && f.Method.M.HasAttribute(f.Method.H, "ThrowsAttribute"))
+            {
+                var fails = _s.And(st.Path, _s.Not(valid));
+                if (fails.K != false) _exceptionalExits.Add(new(fails, null, st.Mem, st.Trace));
+                st.Path = _s.And(st.Path, valid);
+            }
+            else Require(st, valid, f, name, pc);
+        }
         else
             NumericGuard(st, valid, "throws in " + name, f, pc);
     }

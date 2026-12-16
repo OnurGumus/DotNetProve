@@ -3,6 +3,13 @@ module ExamplesFs
 open System.Data.Common
 
 let divide (n: int) = 100 / n
+let safeDivide (n: int) = if n = 0 then 0 else 100 / n
+let rejectZero (n: int) = if n = 0 then raise (System.ArgumentException()) else n
+let divideEither (x: int) (y: int) = x / y
+let catchZero (x: int) (y: int) = try x / y with :? System.DivideByZeroException -> 0
+let catchAll (x: int) (y: int) = try x / y with :? System.ArithmeticException -> 0
+let divideNonZero (x: int) (y: int) = if y = 0 then 0 else x / y
+let checkName (name: string) = System.ArgumentException.ThrowIfNullOrEmpty(name)
 let at (items: int[]) (index: int) = items[index]
 let length (value: string) = value.Length
 let identity (n: int) = n

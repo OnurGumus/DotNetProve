@@ -3,7 +3,7 @@
 Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
 build with `SelfProof=true`, which enables contracts and loop annotations on the
 [production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 500 production methods and
+[expected report](../tests/self.expected) covers 503 production methods and
 five proof-only references at both native widths. The [coverage check](../tests/self-coverage.py)
 counts each full signature once and requires a proved verdict at 32 and 64
 bits. It checks that all five references are present and that each dependency
@@ -35,7 +35,7 @@ at both widths. The test checks both width orders and every dependency.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 180 of the 500 production
+The current snapshot names callee contracts in 181 of the 503 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -213,6 +213,29 @@ In a temporary build, clearing the high bits for negative inputs in
 production method returned `-1` and the changed reference returned `1`.
 The original postconditions still held, so the failure came from the
 [equivalence check](specs.md#comparing-two-implementations).
+
+## Exceptions
+
+The self-proof build checks [`NoThrow`](specs.md#checking-for-exceptions) on
+13 production helpers at both native widths. Six cover signed and unsigned
+division, including masking, sign extension and the signed division guard.
+Seven cover [type and method names](../src/DotNetProve/TypeNames.cs),
+including `World.FrameworkReference`. Running [discovery](specs.md#discovering-contracts)
+on the Release assembly identified this helper outside the original self-proof
+set. Its new check covers every pair of non-null assembly and token strings.
+
+`OpenName` strips generic
+arguments from a type name and `Short` strips the parameter list from a
+method key. Each accepts any non-null string. If there is no delimiter,
+the search can return −1. In a temporary build, slicing directly at the
+search result made both methods fail at both widths. The original methods
+check the index before slicing.
+
+The other ten helpers already had proofs that checked for exceptions.
+The annotation makes that guarantee explicit across calls. For example,
+`DivideWords` needs a separate promise from `SignedDivision`. Omitting
+that promise failed the caller check even though the helper itself proved.
+The checks use the original input domains, including the divisor restrictions.
 
 ## Integer overflow
 

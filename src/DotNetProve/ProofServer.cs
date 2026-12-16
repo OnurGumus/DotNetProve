@@ -68,11 +68,12 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "discover_rules")]
     [Description("Discover business invariants, witnesses and draft specs for an unannotated C# or F# workflow step (State, Command) -> State, " +
-        "or conditions for a decision method. Supports F# records, union commands and uint64 identities. Review discovery.methods[].advice and the initial state. " +
+        "conditions for a decision method, or NoThrow and Throws declarations in discovery.methods[].suggestions. " +
+        "Supports F# records, union commands and uint64 identities. Review discovery.methods[].advice and the initial state. " +
         "Empty or incomplete discovery is inconclusive. Compile and verify accepted specs with prove_project. Does not edit source.")]
     public Task<CallToolResult> Discover(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
-        [Description("Exact transition or decision method name, e.g. Apply or apply.")] string method,
+        [Description("Exact method name, e.g. Apply or apply.")] string method,
         [Description("Initial enum member, fieldless union case or pure record initializer method. Confirm the reported start if omitted.")] string? initial = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,

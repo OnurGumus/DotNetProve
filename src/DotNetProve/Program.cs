@@ -210,6 +210,8 @@ string? only = options.Only;
 // editor. Contracts relied on by application proofs are still checked below.
 string? zeroDotnetDir = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_DOTNET_DIR") : null;
 
+world.ZeroDotnetDirectory = zeroDotnetDir;
+world.ZeroTargets = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_TARGETS") : null;
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
 try { probe.BindInterfaces(); }
@@ -241,7 +243,10 @@ foreach (var h in specs.R.MethodDefinitions)
         if (probe.ChecksInitialization(method))
             Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()));
         if (hasInvariants)
+        {
             foreach (var type in probe.CapturedWriters(method, out _)) Register(writers, type);
+            foreach (var type in probe.ExceptionWriters(method)) Register(writers, type);
+        }
     }
     catch (Unsupported)
     {
@@ -295,6 +300,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
+    HashSet<string>? thrown = trial == Trial.Throws ? new(StringComparer.Ordinal) : null;
     List<ProofDiagnostic> diagnostics = [];
     try
     {
@@ -309,7 +315,11 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
                 r < 0 ? null : receivers![r]);
             result = proof.Check(options);
-            if (result == "proved") proof.CheckCoverage(coverage, r);
+            if (result == "proved")
+            {
+                proof.CheckCoverage(coverage, r);
+                if (thrown != null) proof.CollectThrows(thrown);
+            }
             relies.UnionWith(proof.Relies);
             checks.UnionWith(proof.InterfaceChecks);
             foreach (string type in proof.AssumesInitialized)
@@ -325,6 +335,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (result == "proved")
         {
             diagnostics = coverage.Diagnostics();
+            if (proof.CoverageMethod is { } site)
+                diagnostics = diagnostics.ConvertAll(d => d with { Site = site });
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
@@ -354,7 +366,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     }
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
-            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency);
+            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown);
 }
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 int discovered = options.Suggest
@@ -397,7 +409,8 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
         && !specs.HasAttribute(h, "DecisionTableAttribute") && !specs.HasAttribute(h, "StateMachineAttribute")
-        && !specs.HasAttribute(h, "ConcurrentProveAttribute")
+        && !specs.HasAttribute(h, "ConcurrentProveAttribute") && !specs.HasAttribute(h, "NoThrowAttribute")
+        && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute")
         && !boundaries.Contains(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
@@ -577,7 +590,8 @@ for (int di = 0; di < done.Count; di++)
         string message = $"{d.Name} (nint {d.Width}): {issue.Message} (IL_{issue.Pc:x4})";
         if (options.Msbuild)
         {
-            var src = d.Ref.M.SourceAt(d.Ref.H, issue.Pc);
+            var method = issue.Site ?? d.Ref;
+            var src = method.M.SourceAt(method.H, issue.Pc);
             string place = src is var (file, line, column) ? $"{file}({line},{column})" : d.Ref.M.Name;
             Console.WriteLine($"{place}: {(error ? "error" : "warning")} {issue.Code}: {message}");
         }
@@ -629,7 +643,7 @@ if (jsonChecks != null)
 if (ran == 0 && matched) return 0;
 if (ran == 0 && options.Msbuild && only is not { Length: > 0 })
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [NoThrow], [MustThrow], [Throws], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
     return 1;
 }
 if (ran == 0)
@@ -644,7 +658,7 @@ sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Re
 
 sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
-    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency);
+    List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null);
 
 sealed class Unsupported(string message) : Exception(message);
 
@@ -1020,17 +1034,22 @@ sealed partial class Module
         return true;
     }
 
+    public bool MatchesAttribute(CustomAttribute a, string attributeName)
+    {
+        EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
+            ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
+            : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
+        string n = TypeName(type);
+        return n == attributeName || n.EndsWith("." + attributeName, StringComparison.Ordinal)
+            || n.EndsWith("/" + attributeName, StringComparison.Ordinal);
+    }
+
     public CustomAttribute? FindAttribute(MethodDefinitionHandle h, string attributeName)
     {
         foreach (var ca in R.GetMethodDefinition(h).GetCustomAttributes())
         {
             var a = R.GetCustomAttribute(ca);
-            EntityHandle type = a.Constructor.Kind == HandleKind.MemberReference
-                ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).Parent
-                : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).GetDeclaringType();
-            string n = TypeName(type);
-            if (n == attributeName || n.EndsWith("." + attributeName, StringComparison.Ordinal) || n.EndsWith("/" + attributeName, StringComparison.Ordinal))
-                return a;
+            if (MatchesAttribute(a, attributeName)) return a;
         }
         return null;
     }
@@ -1076,10 +1095,13 @@ sealed partial class World
     public SolverCache? Cache { get; init; }
     public required int ObjectLimit { get; init; }
     public EditorContracts? Editor;
+    public string? ZeroDotnetDirectory;
+    public string? ZeroTargets;
     readonly Dictionary<string, MethodRef> _byKey = new();
     // Keys more than one assembly defines: a reference to one can't be told
     // apart by name, so it isn't followed.
     readonly HashSet<string> _ambiguous = new();
+    readonly Dictionary<(Module, string), MethodRef?> _taskDefinitions = new();
     public readonly List<Module> Modules;
     // Cli appends the specs after all references. The --raw form also
     // takes the specs last, even when the specs are CoreLib itself.
@@ -1138,17 +1160,6 @@ sealed partial class World
     public readonly Dictionary<string, (Module M, TypeDefinitionHandle H)?> Types = new();
     // ConcreteTypes' answers: they depend only on the assemblies read.
     public readonly Dictionary<string, List<string>?> ConcreteTypes = new();
-
-    // A dependency with the same simple name as a framework facade
-    // may define its own System.UInt32, for example a byte-backed enum.
-    internal static bool FrameworkReference(string source, string token) => source switch
-    {
-        "System.Runtime" => token == "B03F5F7F11D50A3A",
-        "netstandard" => token == "CC7B13FFCD2DDD51",
-        "mscorlib" => token == "B77A5C561934E089",
-        "System.Private.CoreLib" => token == "7CEC85D7BEA7798E",
-        _ => false,
-    };
 
     public World(List<Module> modules)
     {
@@ -1328,6 +1339,12 @@ sealed partial class World
                 var sig = md.DecodeSignature(types, null);
                 string owner = m.TypeName(md.GetDeclaringType());
                 string key = Key(owner, m.R.GetString(md.Name), sig);
+                if (owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
+                    || owner.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal)
+                    || owner.StartsWith("System.Runtime.CompilerServices.AsyncTask", StringComparison.Ordinal)
+                    || owner.StartsWith("System.Runtime.CompilerServices.TaskAwaiter", StringComparison.Ordinal)
+                    || owner.StartsWith("System.Runtime.CompilerServices.YieldAwaitable", StringComparison.Ordinal))
+                    if (!_taskDefinitions.TryAdd((m, key), new(m, h, key))) _taskDefinitions[(m, key)] = null;
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
                     _ambiguous.Add(key);
                 if (md.RelativeVirtualAddress == 0)
@@ -1346,6 +1363,8 @@ sealed partial class World
                     Reinterpreted.Add(target);
         }
     }
+
+    public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
 
     public MethodRef? ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
 
@@ -1418,7 +1437,23 @@ sealed partial class World
         if (local is { } own)
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
         if (_ambiguous.Contains(key))
+        {
+            // The Zero SDK ships its own task implementation alongside CoreLib.
+            // Only resolve duplicates with an explicit, unique SDK owner.
+            if (ZeroDotnetDirectory is { Length: > 0 })
+            {
+                var owner = localOwner;
+                if (referencedAssembly is "ZeroLib" or "ZeroLib.Net")
+                {
+                    var modules = Modules.Where(x => x.R.IsAssembly &&
+                        x.R.StringComparer.Equals(x.R.GetAssemblyDefinition().Name, referencedAssembly)).ToArray();
+                    if (modules.Length == 1) owner = modules[0];
+                }
+                if (owner != null && TaskDefinition(owner, key) is { } task)
+                    return new(task, key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
+            }
             throw new Unsupported("a call to " + key + ", which more than one assembly defines");
+        }
         return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
     }
 }
@@ -1443,7 +1478,10 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     // A native pointer derived from a scalar stack slot may be offset
     // and dereferenced, but cannot be used as the numeric address.
     public bool StackPointer { get; init; }
+    // An opaque handler value. The empty string denotes a failed type test.
+    public string? CaughtType { get; init; }
     public Val? Awaited { get; init; }
+    public Cond? Cancellation { get; init; }
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
     public StringSequence? Strings { get; init; }
@@ -1704,6 +1742,12 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Cancellation != null || b.Cancellation != null)
+        {
+            if (a.Cancellation is not { } left || b.Cancellation is not { } right)
+                throw new Unsupported("a cancellation token meets another value");
+            return a with { Cancellation = Or(And(c, left), And(Not(c), right)) };
+        }
         if (a.StackPointer || b.StackPointer)
             throw new Unsupported("merging native stack addresses");
         if (a.Strings != null || b.Strings != null)
@@ -1890,6 +1934,7 @@ sealed class Smt
 
 sealed class State
 {
+    public Caught? Caught;
     public int Pc;
     public ProofPath? Trace;
     public required Cond Path;
@@ -1909,7 +1954,7 @@ sealed class State
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
-        FreshArrays = FreshArrays,
+        FreshArrays = FreshArrays, Caught = Caught,
         LoopReads = LoopReads,
         CctorStores = CctorStores, Trace = Trace,
     };
@@ -1920,6 +1965,8 @@ sealed class State
 // method's type arguments.
 sealed class Frame
 {
+    public ImmutableArray<ExceptionRegion> Regions;
+    public bool CatchResults;
     public required MethodRef Method;
     public BlobReader Il;
     public Slot[] ArgSlots = [], LocalSlots = [];
@@ -1935,13 +1982,16 @@ sealed class Frame
     public int BlockEnd;
     public bool Root;
     public int PreconditionsEnd;
+    public int ExecutableGuardsEnd;
     public BodyChecks Checks;
     public IntegerView ReturnView;
     public bool NoAlloc => (Checks & BodyChecks.NoAlloc) != 0;
+    public bool TypedThrows => (Checks & BodyChecks.TypedThrows) != 0;
+    public bool NoThrow => (Checks & BodyChecks.NoThrow) != 0;
     public bool NoOverflow => (Checks & BodyChecks.NoOverflow) != 0;
     public ProofCaller? Caller;
     public BodyChecks ChecksAt(int pc) =>
-        ProofRules.ChecksAt(Checks, pc, PreconditionsEnd);
+        pc < ExecutableGuardsEnd ? Checks : ProofRules.ChecksAt(Checks, pc, PreconditionsEnd);
 }
 
 // The contract block runs before a method's body (Requires hold, OldValue
@@ -2048,11 +2098,10 @@ sealed partial class Proof
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
         var sig = md.DecodeSignature(new TypeText(m), null);
         string where = m.TypeName(md.GetDeclaringType()) + "::" + m.R.GetString(md.Name);
-        // A method with a contract is checked against it; a spec (marked
-        // [Prove] or [ProveFails]) must return true too, contract or not. A
-        // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        if (trial == Trial.Throws) _throwPaths = new(StringComparer.Ordinal);
+        if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
         var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
@@ -2101,13 +2150,14 @@ sealed partial class Proof
         if (captures.Count > 0 && (indirect || captures.Count != 1 || !ClosureModelled(DeclaringType(self)) || contracted))
             throw new Unsupported("a complex closure that may change an object with an invariant");
         string? captured = captures.SingleOrDefault();
+        bool noThrow = trial == Trial.NoThrow || m.HasAttribute(h, "NoThrowAttribute");
         bool lifetime = trial == Trial.NoEscape || m.HasAttribute(h, "NoEscapeAttribute");
         if (lifetime)
             CheckObjectScopes(self, md);
         // A subclass's interface does not constrain arbitrary base instances.
         // As for a lifetime check, retain all independent proof obligations.
         bool subclassOnly = implementations != null && interfaces == null && derived == null;
-        if ((lifetime || subclassOnly) && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
+        if ((lifetime || subclassOnly) && !noThrow && !TypedThrows && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
             && !m.HasAttribute(h, "DeterministicAttribute") && !m.HasAttribute(h, "NoOverflowAttribute")
             && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
             && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
@@ -2117,10 +2167,13 @@ sealed partial class Proof
             _equivalentTo = ResolveReference(self, reference, sig);
         _deterministic = m.HasAttribute(h, "DeterministicAttribute");
         if (_deterministic) CheckComparisonSignature(self, sig, "Deterministic");
+        // [ProveFails] alone denotes a negative spec. With [NoThrow] a
+        // false return is legal unless [Prove] also checks the result.
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
-            !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
+            !noThrow && !TypedThrows && !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool returnsBool = sig.ReturnType == "Boolean" && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
+        bool taskSpec = marked && TaskResult(sig.ReturnType) == "Boolean" && (UsesZeroCore() || world.ZeroDotnetDirectory is { Length: > 0 });
+        bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec) && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         var names = md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
@@ -2488,7 +2541,8 @@ sealed partial class Proof
             _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
             _frames.Push(_purity);
         }
-        var checks = BodyChecks.None;
+        var checks = noThrow ? BodyChecks.NoThrow : BodyChecks.None;
+        if (TypedThrows) checks |= BodyChecks.TypedThrows;
         if (trial == Trial.NoAlloc || m.HasAttribute(h, "NoAllocAttribute")) checks |= BodyChecks.NoAlloc;
         if (m.HasAttribute(h, "NoOverflowAttribute")) checks |= BodyChecks.NoOverflow;
         Val? receiver = captured == null ? null : args[0];
@@ -2517,24 +2571,45 @@ sealed partial class Proof
                 && checks == BodyChecks.None && !makes && captures.Count == 0 && !ChecksArguments(self))
                 entry = _interfaceDomain;
         }
-        var rets = Run(self, args, [], entry, mem, pass, checks: checks, root: true,
+        if (taskSpec && (pass != null || instance || interfaces != null || checks != BodyChecks.None || _purity != null
+            || _rules != null || _equivalentTo != null || _deterministic))
+            throw new Unsupported("use a separate static Boolean task spec for Catch.RunAsync");
+        var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks, root: true)
+            : Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
+        if (_mustThrow != null) CheckThrowExits(rets, where);
         if (_rules != null) CheckDecisionTable(rets);
         if (_inference != null) _inference.Returns = rets;
         if (_equivalentTo != null)
             CheckEquivalent(args, mem, entry, rets, sig.ReturnType);
         // (A string returned too: one made here has no id to stand for it.)
         bool objectResult = pass?.Result?.Strings != null || pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
+        void CheckReceiver(Return exit, bool exceptional)
+        {
+            if (captured != null && receiver != null)
+                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, exit.Path, exit.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
+            // A failed constructor has no finished receiver to hand back.
+            if (ownInvariant != null && !(exceptional && IsCtor(self)))
+                RunInvariant(ownInvariant, args[0], _s.And(exit.Path, heldOnEntry), exit.Mem,
+                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
+        }
+        foreach (var exit in _exceptionalExits)
+            CheckReceiver(exit, exceptional: true);
         foreach (var ret in rets)
         {
             CheckInterfaceReturns(args, ret);
-            if (returnsBool)
-                _obligations.Add(new(ret.Path, _s.NonZero(ret.RequireValue()), "returns false", where, self, -1, Trace: ret.Trace));
+            if (taskSpec && ReferenceEquals(ret.Value, CanceledTask))
+                _obligations.Add(new(ret.Path, Cond.False, "returns a canceled task", where, self, -1, Trace: ret.Trace));
+            else if (returnsBool)
+            {
+                var value = ret.RequireValue();
+                if (taskSpec) value = value.Awaited ?? throw new Unsupported("missing Boolean task result");
+                _obligations.Add(new(ret.Path, _s.NonZero(value), "returns false", where, self, -1, Trace: ret.Trace));
+            }
             if (_initializing >= 0)
                 CheckInitialized(self, _initializing, ret, where);
-            if (captured != null && receiver != null)
-                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, ret.Path, ret.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
+            CheckReceiver(ret, exceptional: false);
             if (pass is null)
                 continue;
             // The contract block again, after this return: its Ensures, of
@@ -2545,10 +2620,10 @@ sealed partial class Proof
             if (objectResult)
                 pass.Result = ret.Value;
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.RequireValue()));
-            Run(self, args, [], path, ret.Mem, pass, checks: checks, trace: ret.Trace);
-            if (ownInvariant != null)
-                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem,
-                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
+            // An exception evaluating Ensures is a contract failure, even
+            // when the method body is permitted to throw that same type.
+            var postChecks = TypedThrows ? (checks & ~BodyChecks.TypedThrows) | BodyChecks.NoThrow : checks;
+            Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -2573,11 +2648,11 @@ sealed partial class Proof
         {
             if (slots[i].Cases is { } cases && WritesMemory(self))
                 foreach (var (payloadInvariant, payload) in CaseInvariants(args[i], cases))
-                    foreach (var ret in rets)
+                    foreach (var ret in rets.Concat(_exceptionalExits))
                         RunInvariant(payloadInvariant, payload, ret.Path, ret.Mem,
                             $"breaks the invariant of argument {InputName(inNames[i])}", where);
             if (slots[i].Kind == 'r' && ArgumentInvariant(slots[i].Type) is { } inv && WritesMemory(self))
-                foreach (var ret in rets)
+                foreach (var ret in rets.Concat(_exceptionalExits))
                 {
                     // A direct return already checked this same invariant.
                     if (contracted && ownInvariant == null && ret.Value == args[i] && sig.ReturnType == slots[i].Type)
@@ -2595,7 +2670,7 @@ sealed partial class Proof
     Frame CreateFrame(MethodRef method, string[] typeArgs, ImmutableDictionary<int, string> mem,
         Pass? pass = null, ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
         ProofCaller? caller = null, ProofPath? trace = null, bool root = false,
-        bool concurrentWorker = false, bool asyncMoveNext = false, bool closureParameter = false)
+        bool concurrentWorker = false, bool asyncMoveNext = false, bool closureParameter = false, bool sequential = false)
     {
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
@@ -2608,9 +2683,9 @@ sealed partial class Proof
             && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
             throw StaticInitializationError(m, md.GetDeclaringType());
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
-        if (!asyncMoveNext && body.ExceptionRegions.Length > 0 && (!concurrentWorker || body.ExceptionRegions.Any(r => r.Kind != ExceptionRegionKind.Finally)))
+        if (!sequential && !asyncMoveNext && body.ExceptionRegions.Length > 0 && (!concurrentWorker || body.ExceptionRegions.Any(r => r.Kind != ExceptionRegionKind.Finally)))
             throw new Unsupported("try blocks in " + method.Key);
-        var f = new Frame { Method = method, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass, Root = root, Checks = checks, Caller = caller };
+        var f = new Frame { Method = method, Regions = body.ExceptionRegions, Il = body.GetILReader(), TypeArgs = typeArgs, Pass = pass, Root = root, Checks = checks, Caller = caller };
         if (pass is { After: false })
             pass.Entry = mem;
         if (lambdaEntry is not null)
@@ -2623,6 +2698,10 @@ sealed partial class Proof
         if (root && (_entrySites.Count > 0 || checks != BodyChecks.None))
         {
             f.PreconditionsEnd = PreconditionsEnd(f);
+            // An Ensures after a guard extends the contract block across
+            // executable code. Keep the guard's body checks on that prefix.
+            if (f.TypedThrows && f.PreconditionsEnd > 0)
+                f.ExecutableGuardsEnd = Contracts(method).GuardEnd;
             _entrySites.RemoveWhere(pc => pc >= f.PreconditionsEnd);
         }
         f.LocalSlots = body.LocalSignature.IsNil ? []
@@ -2652,13 +2731,18 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false)
     {
+        if (_catchSite != null && !inline)
+            throw new Unsupported("an indirect or summarized call inside a try block");
         if (_calls.Count > MaxDepth)
             throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
         Module m = method.M;
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
-            closureParameter: method == _self && args.FirstOrDefault()?.Clo != null);
+            closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
+        var handlers = ReadHandlers(f);
+
+        if (root && _mustThrow != null && f.PreconditionsEnd == 0) Admit(f, entry);
 
         if (pass is { After: false } && Recursive(method))
             ListMeasure(f, args, entry);
@@ -2679,7 +2763,7 @@ sealed partial class Proof
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var code = m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
+        var code = handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
         var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
         var listFolds = code is null ? null : ListFoldLoops(f, code);
@@ -2720,7 +2804,7 @@ sealed partial class Proof
             var states = all.Where(s => s.Resolved).ToList();
             // (Paths whose refs or spans are into different arrays are kept
             // apart: met, they would be neither.)
-            foreach (var group in merged.GroupBy(ArrayMemories).Reverse())
+            foreach (var group in merged.GroupBy<State, string>(handlers.Length == 0 && !f.CatchResults ? ArrayMemories : HandlerMemories).Reverse())
                 states.Insert(0, Merge(group.ToList()));
             int n = visits[pc] = visits.GetValueOrDefault(pc) + 1;
             foreach (State st in states)
@@ -2778,6 +2862,13 @@ sealed partial class Proof
             }
             if (loops is not null && loops.TryGetValue(pc, out var loop))
                 ProveLoop(f, loop, st, Add, rets);
+            else if (handlers.Length != 0 && handlers.Any(h => h.Protects(pc)))
+            {
+                var previous = _catchSite;
+                _catchSite = new(handlers, st, Add, previous);
+                try { Step(m, f, st, Add, rets); }
+                finally { _catchSite = previous; }
+            }
             else
                 Step(m, f, st, Add, rets);
         }
@@ -2786,6 +2877,7 @@ sealed partial class Proof
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
+        'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
         't' or 'Q' or 'D' or 'p' or 'l' or 'u' => NullLiteral,
@@ -4409,11 +4501,6 @@ sealed partial class Proof
         return true;
     }
 
-    // A constructed generic type's name without its type arguments.
-    // A generic instance's type, without its arguments (C#'s <>c__ names
-    // kept whole: see GenericArgsAt).
-    static string OpenName(string type) => World.GenericArgsAt(type) is >= 0 and int lt ? type[..lt] : type;
-
     // A delegate type's constructor (Object, IntPtr): of a type that derives
     // from MulticastDelegate, not any class with that signature.
     bool IsDelegateCtor(string? key, bool strict = false)
@@ -5077,8 +5164,15 @@ sealed partial class Proof
         var access = fd.Attributes & FieldAttributes.FieldAccessMask;
         if (access == FieldAttributes.Private)
             return false;
+        // InternalsVisibleTo still cannot expose a private nested type,
+        // including Roslyn's generated delegate cache.
         if (!FriendsRead(m))
+        {
+            for (var type = fd.GetDeclaringType(); !type.IsNil; type = m.R.GetTypeDefinition(type).GetDeclaringType())
+                if ((m.R.GetTypeDefinition(type).Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate)
+                    return false;
             return true;
+        }
         return access is FieldAttributes.Public or FieldAttributes.Family or FieldAttributes.FamORAssem
             && SeenOutside(m, fd.GetDeclaringType());
     }
@@ -5414,7 +5508,8 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress != 0)
         {
-            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+            var il = body.GetILReader();
             bool inBody = false, prefix = true;
             foreach (var (callee, end) in Calls(m, il, method))
             {
@@ -5422,11 +5517,18 @@ sealed partial class Proof
                 {
                     RegisterSite(callee.Key, end - 5);
                 }
-                if (prefix && ArgumentGuard(callee) && DirectGuard(il, guardEnd, end, (md.Attributes & MethodAttributes.Static) == 0))
+                // Typed exception checks execute guards, even in inline helpers.
+                if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
+                    && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
+                    && DirectGuard(il, guardEnd, end, (md.Attributes & MethodAttributes.Static) == 0))
                 {
-                    has = true;
-                    if (registerSites) _entrySites.Add(end - 5);
-                    guardEnd = blockEnd = end;
+                    guardEnd = end;
+                    if (!TypedThrows)
+                    {
+                        has = true;
+                        if (registerSites) _entrySites.Add(end - 5);
+                        blockEnd = end;
+                    }
                     continue;
                 }
                 prefix = false;
@@ -6349,7 +6451,7 @@ sealed partial class Proof
                     pushes = IlRules.CallPushes(callee.Sig.ReturnType == "Void", op);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
-                    else if (callee.Key == Modifies || ArgumentGuard(callee))
+                    else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                         contract = "Requires"; // Evaluate guards and bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
@@ -6389,7 +6491,7 @@ sealed partial class Proof
                 else if (code == ILOpCode.Ldsfld)
                 {
                     int token = il.ReadInt32();
-                    CachedLinqDelegate(method, start, token, ref il, out _);
+                    CachedDelegate(method, start, token, ref il, out _);
                 }
                 else if (code == ILOpCode.Stfld)
                     closureField = ClosureModelled(FieldOwner(FieldName(m, il.ReadInt32())));
@@ -7147,7 +7249,10 @@ sealed partial class Proof
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.Caller, f.Pass.CallSitePc));
         // The compiler can keep a previous statement's result on the
         // stack across Assume. Its allocation already happened in the body.
-        if (st.Pc < f.PreconditionsEnd && st.Stack.Count != 0)
+        // An async display class may stay on the stack across the first
+        // assumption. Its creation is part of the compiler's entry setup.
+        if (st.Pc < f.PreconditionsEnd && st.Stack.Count != 0
+            && !(f.Method == CoverageMethod && st.Stack.All(v => v.Clo != null)))
             Admit(f, st.Path);
         else
             EntryCondition(f, st, c);
@@ -8298,6 +8403,7 @@ sealed partial class Proof
     {
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
+        if (type == TokenType) return new Slot(0, 0, false, 'k') { Type = type };
         // A compiled F# unit argument is represented by null.
         if (type == "Microsoft.FSharp.Core.Unit" && _execution?.Method.M is { IsFSharp: true }
             && (!world.Types.TryGetValue(type, out var unit) || unit?.M.Name == "FSharp.Core"))
@@ -8424,18 +8530,21 @@ sealed partial class Proof
         return true;
     }
 
-    static string Short(string key) => key.IndexOf('(') is >= 0 and int i ? key[..i] : key;
-
     int _quiet;
     // Checks skipped while quiet that might have failed.
     int _quietDoubts;
     // A string member's check whose failure throws: reported (Oblige), and
     // the path goes on where it holds. In a constructor's replay a throw
     // makes no object: the path only narrows, no doubt.
-    void StringThrows(State st, Cond ok, string what, MethodRef m, int pc)
+    void StringThrows(State st, Cond ok, string what, Frame f, int pc, string? exception = null)
     {
+        if (_constructing == 0 && exception != null && TracksExceptions(f, pc))
+        {
+            ExceptionCheck(st, ok, exception, what, f, pc);
+            return;
+        }
         if (_constructing == 0)
-            Oblige(st, ok, what, m, pc);
+            Oblige(st, ok, what, f.Method, pc);
         else if (ok.K != true)
             _replayNarrowed++;
         st.Path = _s.And(st.Path, ok);
@@ -8478,7 +8587,7 @@ sealed partial class Proof
         Val exact = _s.Binary("bv" + kind, wa, wb);
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
-        Oblige(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f.Method, pc);
+        OverflowCheck(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f, pc);
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
@@ -8494,6 +8603,11 @@ sealed partial class Proof
             op = 0xFE00 | r.ReadByte();
         var code = (ILOpCode)op;
         var stack = st.Stack;
+        if ((st.Caught != null || f.CatchResults) && stack.Any(v => v.CaughtType != null) && ExceptionInstruction(m, st, code, ref r))
+        {
+            Next();
+            return;
+        }
         Val Pop(bool allowStackPointer = false)
         {
             Val v = stack[^1];
@@ -8597,12 +8711,12 @@ sealed partial class Proof
             if (a.Number == NumberKind.Float) return FloatArithmetic(op, a, b);
             if (checkDiv)
             {
-                Oblige(st, _s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "divides by zero", method, pc);
+                ExceptionCheck(st, _s.Not(_s.Compare("=", b, Smt.Const(0, b.Width))), "System.DivideByZeroException", "divides by zero", f, pc);
                 if (signed)
                 {
                     Cond overflow = _s.And(_s.Compare("=", a, Smt.Const(NumericModel.SignMask(a.Width), a.Width)),
                         _s.Compare("=", b, Smt.Const(ulong.MaxValue, b.Width)));
-                    Oblige(st, _s.Not(overflow), "divides MinValue by -1", method, pc);
+                    OverflowCheck(st, _s.Not(overflow), "divides MinValue by -1", f, pc);
                 }
             }
             if (f.Root && _inference != null) _inference.Observe(op, a, b);
@@ -8737,12 +8851,19 @@ sealed partial class Proof
             Slot slot = isArg ? argSlots[i] : locals[i];
             Val value = region < 0 ? (isArg ? st.Args[i] : Use(st.Locals[i]))
                 : LoadScalar(st.Mem, new(region, Smt.Const(0, 64)), slot);
+            if (value.CaughtType != null && st.Caught == null && !f.CatchResults)
+                throw new Unsupported("an exception object used outside its handler");
             return f.NoOverflow ? TypedInteger(value, slot) : value;
         }
 
         void StoreSlot(bool isArg, int i, Val v)
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
+            if (!isArg && v.CaughtType != null && f.LocalRegion[i] < 0)
+            {
+                st.Locals[i] = v;
+                return;
+            }
             v = StoreTo(v, slot);
             if (st.Trace != null && slot is { Kind: 's', Type: null })
                 Record(st, new(pc, isArg ? "Argument" : "Local", v, Index: i, Type: slot));
@@ -8758,7 +8879,7 @@ sealed partial class Proof
         Val AddressOf(bool isArg, int i)
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
-            if (slot.Kind is 'S' or 'V')
+            if (slot.Kind is 'S' or 'V' or 'k')
                 return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
@@ -8784,7 +8905,7 @@ sealed partial class Proof
                 isNull = Cond.True;
             if (isNull.K == false)
                 return true;
-            Oblige(st, _s.Not(isNull), what + " of null", method, pc);
+            ExceptionCheck(st, _s.Not(isNull), "System.NullReferenceException", what + " of null", f, pc);
             st.Path = _s.And(st.Path, _s.Not(isNull));
             return isNull.K != true;
         }
@@ -8825,8 +8946,12 @@ sealed partial class Proof
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
                             $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
             }
-            else if (Contracts(callee.Def).Has)
+            else if (Contracts(callee.Def) is { Has: true } summary
+                && !(_catchSite != null && summary.GuardEnd > 0 && summary.GuardEnd == summary.BlockEnd
+                    && PreservedInvariant(callee.Def) == null))
             {
+                if (_catchSite != null)
+                    throw new Unsupported("a summarized call inside a try block");
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
                 // block after (Ensures).
@@ -8838,9 +8963,18 @@ sealed partial class Proof
                     throw new Unsupported($"a pair passed to {Short(callee.Key)}, which has a contract");
                 if (cargs.Any(a => a?.Clo is not null || a?.Del?.Target?.Clo is not null))
                     throw new Unsupported($"a lambda's captured variables passed to {Short(callee.Key)}, which has a contract");
+                // A rejection spec has no normal result. Never let callers
+                // assume postconditions that only hold vacuously.
+                if (callee.Def.M.HasAttribute(callee.Def.H, "MustThrowAttribute"))
+                {
+                    Oblige(st, Cond.False, $"calls {Short(callee.Def.Key)}, whose contract requires a throw", method, pc);
+                    result = null;
+                    return false;
+                }
                 Relies.Add(callee.Def);
                 if (f.NoAlloc && !callee.Def.M.HasAttribute(callee.Def.H, "NoAllocAttribute"))
                     Allocates(st, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoAlloc]", f, pc);
+                CheckExceptionContract(callee.Def, st, f, pc);
                 if (f.NoOverflow && !callee.Def.M.HasAttribute(callee.Def.H, "NoOverflowAttribute"))
                     CheckBody(st, Cond.False, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoOverflow]", f, pc);
                 // A call to itself relies on its own Ensures: induction, so
@@ -8973,23 +9107,34 @@ sealed partial class Proof
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
-                pass.After = true;
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
+                // RunSpec checks the same objects on both exits, except that
+                // a failed constructor need not establish its own invariant.
+                Cond PreservedOnExit(Cond on, ImmutableDictionary<int, string> mem, bool exceptional)
+                {
+                    if (invariant != null && !(exceptional && IsCtor(callee.Def)))
+                        on = unfinished
+                            ? _s.And(on, _s.Or(_s.Not(heldBefore), Holds(invariant, on, mem)))
+                            : RunInvariant(invariant, cargs[0], on, mem, null, pass.CallSite);
+                    if (changed != mem0)
+                        foreach (var (inv, arg) in argumentInvariants)
+                            on = RunInvariant(inv, arg, on, mem, null, pass.CallSite);
+                    return on;
+                }
+
+                // A throw preserves applicable invariants without promising
+                // a normal result or any of the callee's Ensures.
+                if (CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "ThrowsAttribute"))
+                    _exceptionalExits.Add(new(PreservedOnExit(path, changed, exceptional: true), null, changed, st.Trace));
                 // The block again, for its Ensures: what fails inside it is
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
-                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
+                pass.After = true;
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
                 finally { _quiet--; }
-                if (invariant != null && !unfinished)
-                    crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
-                else if (invariant != null && unfinished)
-                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), Holds(invariant, r.Path, r.Mem))) }).ToList();
-                // RunSpec checks the original arguments on every return,
-                // so their invariants survive a writing call.
-                if (changed != mem0)
-                    foreach (var (inv, arg) in argumentInvariants)
-                        crets = crets.Select(r => r with { Path = RunInvariant(inv, arg, r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                if (invariant != null || changed != mem0 && argumentInvariants.Count != 0)
+                    crets = crets.Select(r => r with { Path = PreservedOnExit(r.Path, r.Mem, exceptional: false) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).
@@ -8999,11 +9144,13 @@ sealed partial class Proof
                     crets = crets.Select(r => r.Value?.Null is Cond n ? r with { Path = _s.And(r.Path, _s.Not(n)) } : r).ToList();
                 if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                if (_mustThrow != null && CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "NoThrowAttribute"))
+                    ConstrainThrowSummary(st.Path, crets);
             }
             else if (TryLengthProof(callee, cargs, methodArgs, st, f, pc, out result))
                 return true;
             else
-                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc),
+                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true,
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
             result = null;
             if (crets.Count == 0)
@@ -9052,7 +9199,7 @@ sealed partial class Proof
                 _s.NoteAccess(index.Smt);
             Val i = _s.Resize(index, 64, true);
             Cond valid = _s.Compare("bvult", i, _s.Resize(a.Length, 64, false));
-            Oblige(st, valid, $"{does} an array out of range", method, pc);
+            ExceptionCheck(st, valid, "System.IndexOutOfRangeException", $"{does} an array out of range", f, pc);
             if (ArrayLayout(_regions[a.Mem].ArrayOf) != null)
             {
                 // Instantiate a predicate about rows at the index whose
@@ -9110,7 +9257,7 @@ sealed partial class Proof
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
-                if (CachedLinqDelegate(method, pc, token, ref r, out Val? predicate))
+                if (CachedDelegate(method, pc, token, ref r, out Val? predicate))
                 {
                     // The initializer constructs a delegate on the first call.
                     if (Allocates(st, "new cached delegate", f, pc)) return;
@@ -9438,13 +9585,20 @@ sealed partial class Proof
                 int wide = OverflowMath.ComparisonBits(v.Width, bits);
                 Val asIs = _s.Resize(v, wide, fromSigned);
                 Val asTarget = _s.Resize(target, wide, toSigned);
-                NumericGuard(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", f, pc);
+                NumericGuard(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", f, pc, "System.OverflowException");
                 Val converted = _s.Resize(target, stackWidth, toSigned);
                 Push(f.NoOverflow ? converted with { View = OverflowMath.StackView(bits, stackWidth, toSigned) } : converted);
                 Next(); return;
             }
             case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
                 Push(_s.FromCond(Cmp(InstructionSemantics.ComparisonOperator(op)))); Next(); return;
+            case ILOpCode.Leave_s: case ILOpCode.Leave:
+                if (f.Regions.IsDefaultOrEmpty) throw new Unsupported("leave outside a try block");
+                st.Pc = Target(code == ILOpCode.Leave_s);
+                st.Stack.Clear();
+                st.Caught = st.Caught?.At(st.Pc);
+                add(st);
+                return;
             case ILOpCode.Br_s: case ILOpCode.Br:
                 int jumpPc = Target(InstructionSemantics.ShortBranch(op));
                 if (jumpPc == 0 && f.Pass is { BlockOnly: false } && _tailJumps.Contains((method, pc)))
@@ -9495,8 +9649,16 @@ sealed partial class Proof
                 rets.Add(new(st.Path, result, st.Mem, st.Trace));
                 return;
             }
+            case ILOpCode.Rethrow:
+                if (st.Caught is not { } caught) throw new Unsupported("rethrow outside a catch handler");
+                ExceptionCheck(st, Cond.False, caught.Type, "rethrows " + caught.Type, f, pc, createsException: false);
+                return;
             case ILOpCode.Throw:
-                if (method == _equivalentTo || !OldStyleRequires(f, pc))
+                if (st.Stack[^1].CaughtType is { Length: > 0 } thrown)
+                    ExceptionCheck(st, Cond.False, thrown, "throws " + thrown, f, pc, createsException: false);
+                else if (TracksExceptions(f, pc) && st.Stack[^1].IsNullLiteral)
+                    ExceptionCheck(st, Cond.False, "System.NullReferenceException", "throws null", f, pc);
+                else if (method == _equivalentTo || !OldStyleRequires(f, pc))
                     Oblige(st, Cond.False, "throws", method, pc);
                 else if (f.Root && _interfaceEntries.Count != 0)
                     Oblige(st, _s.Not(_interfaceDomain), "throws on an allowed interface input", method, pc);
@@ -9504,6 +9666,11 @@ sealed partial class Proof
             case ILOpCode.Newobj:
             {
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (callee.Key == TokenCtor && CancellationMember(callee))
+                {
+                    Push(FixedToken(_s.NonZero(Pop())));
+                    Next(); return;
+                }
                 if (f.NoAlloc && AllocatingConstructor(callee)
                     && Allocates(st, "new " + callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)], f, pc))
                     return;
@@ -9521,6 +9688,17 @@ sealed partial class Proof
                 var peek = r;
                 if (key.Contains("Exception::.ctor") && peek.RemainingBytes > 0 && peek.ReadByte() == (byte)ILOpCode.Throw)
                 {
+                    if (TracksExceptions(f, pc))
+                    {
+                        string thrownType = key[..key.IndexOf("::", StringComparison.Ordinal)];
+                        bool cancellation = thrownType is OperationCanceled or TaskCanceled;
+                        if (!cancellation || !CancellationMember(callee)) RequireFrameworkMember(callee);
+                        if (!SupportedException(thrownType)
+                            || callee.Sig.ParameterTypes.Any(t => t != "String" && !(cancellation && t == TokenType)))
+                            throw new Unsupported(ExceptionMarker + " cannot model " + key);
+                        ExceptionCheck(st, Cond.False, thrownType, "throws", f, pc, createsException: false);
+                        return;
+                    }
                     int argc = callee.Sig.ParameterTypes.Length;
                     for (int i = 0; i < argc; i++) Pop();
                     Push(new Val("exception", 0, null));
@@ -9628,6 +9806,15 @@ sealed partial class Proof
                     RefV at = Pop().Ref ?? throw new Unsupported("Volatile.Read of something not a ref");
                     Push(Load(st, at, SlotOf(callee.Sig.ReturnType == "!!0" ? methodArgs[0] : callee.Sig.ReturnType), f, pc));
                     Next(); return;
+                }
+                if (TokenCall(callee, st, f, pc))
+                {
+                    Next(); return;
+                }
+                if (ZeroRun(callee))
+                {
+                    RunCatch(callee, methodArgs, f, st, pc, r.Offset, add);
+                    return;
                 }
                 if (Special(callee, typeArgs, methodArgs, st, f, pc, out bool dies))
                 {
@@ -9856,7 +10043,9 @@ sealed partial class Proof
                 string fieldName = FieldName(m, fieldToken);
                 if (ClosureModelled(fieldName[..fieldName.LastIndexOf("::", StringComparison.Ordinal)]))
                 {
-                    if (code == ILOpCode.Ldflda)
+                    // Only an immediate readonly token call may consume a captured
+                    // field by address. Its value cannot change during the call.
+                    if (code == ILOpCode.Ldflda && !ReadsToken(m, r))
                         throw new Unsupported("the address of a captured variable");
                     Val? cv = code == ILOpCode.Stfld ? Pop() : null;
                     Val co = Pop();
@@ -10180,6 +10369,8 @@ sealed partial class Proof
 
     Val StoreTo(Val v, Slot slot, string? type = null)
     {
+        if (slot.Kind == 'k')
+            return v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
         if (slot.Kind == 'u')
             return v.IsNullLiteral ? v : throw new Unsupported("a non-null F# unit argument");
         if (v.Row != null)
@@ -10251,8 +10442,14 @@ sealed partial class Proof
     Val ReadScalar(Val bits, Slot slot) => slot.Number == NumberKind.Decimal
         ? UnpackDecimal(bits) : _s.Resize(bits, slot.StackWidth, slot.Signed) with { Number = slot.Number };
 
-    void NumericGuard(State st, Cond ok, string what, Frame f, int pc)
+    void NumericGuard(State st, Cond ok, string what, Frame f, int pc, string? exception = null)
     {
+        if (exception != null && TracksExceptions(f, pc))
+        {
+            if (exception == "System.OverflowException") OverflowCheck(st, ok, what, f, pc);
+            else ExceptionCheck(st, ok, exception, what, f, pc);
+            return;
+        }
         _indices.TryPeek(out string? index);
         Oblige(st, ok, what, f.Method, pc, stopsScan: index);
         st.Path = _s.And(st.Path, ok);
@@ -10285,7 +10482,7 @@ sealed partial class Proof
             RequireFrameworkMember(callee);
             var x = PopNumber(st);
             var min = Smt.Const(NumericModel.SignMask(x.Width), x.Width);
-            NumericGuard(st, _s.Not(_s.Compare("=", x, min)), "overflows (Math.Abs of MinValue)", f, pc);
+            NumericGuard(st, _s.Not(_s.Compare("=", x, min)), "overflows (Math.Abs of MinValue)", f, pc, "System.OverflowException");
             var zero = Smt.Const(0, x.Width);
             var abs = _s.Ite(_s.Compare("bvslt", x, zero), _s.Binary("bvsub", zero, x), x);
             st.Stack.Add(abs with { View = IntegerView.Signed });
@@ -10490,7 +10687,7 @@ sealed partial class Proof
             if (isNull.K != false)
             {
                 if (_constructing == 0)
-                    Oblige(st, _s.Not(isNull), (index is null ? "reads the Length" : "reads a char") + " of null", method, pc);
+                    ExceptionCheck(st, _s.Not(isNull), "System.NullReferenceException", (index is null ? "reads the Length" : "reads a char") + " of null", f, pc);
                 else
                     _replayNarrowed++;
                 if (isNull.K == true)
@@ -10505,7 +10702,7 @@ sealed partial class Proof
                 stack.Add(text.Length);
             else
             {
-                StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", method, pc);
+                StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc, "System.IndexOutOfRangeException");
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
@@ -10596,7 +10793,7 @@ sealed partial class Proof
             if (isNull.K == false)
                 return true;
             if (_constructing == 0)
-                Oblige(st, _s.Not(isNull), what + " of null", method, pc);
+                ExceptionCheck(st, _s.Not(isNull), "System.NullReferenceException", what + " of null", f, pc);
             else
                 _replayNarrowed++;
             if (isNull.K == true)
@@ -10650,7 +10847,7 @@ sealed partial class Proof
                 Val s = Pop();
                 if (!Live(s, "calls IndexOf", ref dies)) return true;
                 SpanV text = Text(s, "IndexOf");
-                StringThrows(st, _s.Compare("bvule", start, text.Length), "starts IndexOf out of range", method, pc);
+                StringThrows(st, _s.Compare("bvule", start, text.Length), "starts IndexOf out of range", f, pc, "System.ArgumentOutOfRangeException");
 
                 // A hit must be in the requested suffix. Everything before
                 // it in that suffix (the entire suffix on a miss) differs.
@@ -10682,7 +10879,7 @@ sealed partial class Proof
                 // ArgumentOutOfRangeException: start or length negative, or
                 // past the end.
                 Cond inRange = _s.And(_s.Compare("bvule", start, text.Length), _s.Compare("bvule", length, _s.Binary("bvsub", text.Length, start)));
-                StringThrows(st, inRange, "takes a substring out of range", method, pc);
+                StringThrows(st, inRange, "takes a substring out of range", f, pc, "System.ArgumentOutOfRangeException");
                 // As .NET: an empty one is "".
                 if (length.K == 0)
                 {
@@ -10837,7 +11034,7 @@ sealed partial class Proof
         // (On a 16-bit target, the most a string's bytes can be is less.)
         ulong most = StorageLimits.ConcatLimit(nativeWidth);
         Cond fits = _s.Compare("bvule", chars, Smt.Const(most, 64));
-        StringThrows(st, fits, "makes a string longer than .NET allows", f.Method, pc);
+        StringThrows(st, fits, "makes a string longer than .NET allows", f, pc);
         _regions.Add(new("a string made", total));
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn(body);

@@ -13,12 +13,12 @@ sealed partial class Proof
 
     // An initial Assume can itself call a helper. Stop at a statement
     // boundary so later assumptions can't excuse earlier body operations.
-    int PreconditionsEnd(Frame f)
+    int PreconditionsEnd(Frame f, int? start = null)
     {
         int end = f.Pass is null ? 0 : Contracts(f.Method).BlockEnd;
         var il = f.Il;
         // A generated display class can precede the first Assume.
-        il.Offset = end == 0 && _entrySites.Count > 0 ? ClosureSetupEnd(f.Method) : end;
+        il.Offset = start ?? (end == 0 && _entrySites.Count > 0 ? ClosureSetupEnd(f.Method) : end);
         while (il.RemainingBytes > 0)
         {
             int op = il.ReadByte();

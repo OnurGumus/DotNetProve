@@ -4,6 +4,29 @@ ok   fresh (nint 64): proved
 ok   write (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Purity::write IL_001b when a = 1 items [00 00 00 00]
 ok   print (nint 64): fails, as it must: violates [Pure]: writes to the console at Purity::print IL_0000
 ok   boxUnit (nint 64): proved
+ok   partial (nint 64): proved
+ok   uncaught (nint 64): fails, as it must: divides MinValue by -1 at Catches::partial IL_0003 when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   both (nint 64): proved
+ok   rightHandler (nint 64): proved
+ok   any (nint 64): proved
+ok   rethrowExact (nint 64): proved
+ok   translate (nint 64): proved
+ok   wrongFallback (nint 64): fails, as it must: returns false at Catches::wrongFallback when y = 0 (0x0)
+ok   validateCount (nint 64): proved
+ok   alwaysReturns (nint 64): proved
+ok   divideEither (nint 64): proved
+ok   missingOverflow (nint 64): fails, as it must: throws System.OverflowException outside the [Throws] list at AllowedExceptions::missingOverflow IL_0002 when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   wrongType (nint 64): fails, as it must: throws System.ArgumentOutOfRangeException outside the [Throws] list at AllowedExceptions::validateCount IL_0009 when n = -2147483648 (0x80000000)
+ok   readChar (nint 64): proved
+ok   rejectNegative (nint 64): proved
+ok   acceptsZero (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentOutOfRangeException at RequiredExceptions::acceptsZero when n = 0 (0x0)
+ok   wrongType (nint 64): fails, as it must: throws System.InvalidOperationException instead of System.ArgumentException at RequiredExceptions::wrongType IL_0000
+ok   zeroDivisorMustThrow (nint 64): proved
+ok   isZero (nint 64): proved
+ok   divide (nint 64): proved
+ok   half (nint 64): proved (with the contracts of ExceptionChecks::divide)
+ok   nonzeroDivisor (nint 64): fails, as it must: divides MinValue by -1 at ExceptionChecks::nonzeroDivisor IL_000e when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   rejectZero (nint 64): fails, as it must: throws at ExceptionChecks::rejectZero IL_0008 when n = 0 (0x0)
 ok   safeNext (nint 64): proved
 ok   next (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowChecks::next IL_0002 when n = 2147483647 (0x7FFFFFFF)
 ok   previous (nint 64): fails, as it must: overflows (unchecked sub, UInt32) at OverflowChecks::previous IL_0002 when n = 0 (0x0)

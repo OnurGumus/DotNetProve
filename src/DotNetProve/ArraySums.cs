@@ -100,9 +100,14 @@ sealed partial class Proof
             Val value = item(index, path);
             if (index.K == 0 && startsAtZero) return value;
             State line = st.Fork(pc, path);
-            return total.Number == NumberKind.Decimal
+            Val sum = total.Number == NumberKind.Decimal
                 ? DecimalRound($"(+ {total} {value})", "1", line, f, pc)
                 : CheckedArithmetic("add", total, value, true, line, f, pc);
+            // Only inputs that reached this element need a successful add.
+            // Shorter arrays keep their previous total and continuation.
+            if (line.Path != path)
+                st.Path = _s.And(st.Path, _s.Or(_s.Not(path), line.Path));
+            return sum;
         });
     }
 

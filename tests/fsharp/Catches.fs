@@ -1,0 +1,40 @@
+module Catches
+
+open System
+
+[<Throws(typeof<OverflowException>)>]
+let partial (x: int) (y: int) =
+    try x / y
+    with :? DivideByZeroException -> 0
+
+[<NoThrow; ProveFails("divides MinValue by -1")>]
+let uncaught x y = partial x y
+
+[<NoThrow>]
+let both (x: int) (y: int) =
+    try x / y
+    with
+    | :? DivideByZeroException -> 1
+    | :? OverflowException -> 2
+
+[<Prove>]
+let rightHandler () = both 12 0 = 1 && both Int32.MinValue -1 = 2 && both 12 3 = 4
+
+[<NoThrow>]
+let any (x: int) (y: int) =
+    try x / y with _ -> 0
+
+[<MustThrow(typeof<ArgumentNullException>)>]
+let rethrowExact () : int =
+    try raise (ArgumentNullException())
+    with :? ArgumentException -> reraise ()
+
+[<MustThrow(typeof<InvalidOperationException>)>]
+let translate () : int =
+    try raise (ArgumentNullException())
+    with :? ArgumentException -> raise (InvalidOperationException())
+
+[<Prove; ProveFails("returns false")>]
+let wrongFallback (y: int) =
+    try 1 / y = 1 / y
+    with :? DivideByZeroException -> false

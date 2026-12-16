@@ -4,6 +4,8 @@ ok   CopyBoundedLength (nint 32): proved
 ok   CopyBoundedLength (nint 64): proved
 ok   RejectLongInput (nint 32): fails, as it must: returns false at ZeroArrayLimits::RejectLongInput when a = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   RejectLongInput (nint 64): fails, as it must: returns false at ZeroArrayLimits::RejectLongInput when a = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   CannotRecover (nint 32): skipped, as it must: native Zero does not run catch handlers
+ok   CannotRecover (nint 64): skipped, as it must: native Zero does not run catch handlers
 ok   StepThrough (nint 32): proved
 ok   StepThrough (nint 64): proved
 ok   MissesHidden (nint 32): fails, as it must: returns false at Dispatch::MissesHidden when s = StepB { }
@@ -16,4 +18,58 @@ ok   OpenImplementation (nint 32): skipped, as it must: a virtual call to IExten
 ok   OpenImplementation (nint 64): skipped, as it must: a virtual call to IExtensible::Step
 ok   BoxedImplementation (nint 32): skipped, as it must: a virtual call to IBoxed::Step
 ok   BoxedImplementation (nint 64): skipped, as it must: a virtual call to IBoxed::Step
+ok   Success (nint 32): proved
+ok   Success (nint 64): proved
+ok   Rejects (nint 32): proved
+ok   Rejects (nint 64): proved
+ok   Capture (nint 32): proved
+ok   Capture (nint 64): proved
+ok   Wrong (nint 32): fails, as it must: returns false at Recovery::Wrong when n = 19 (0x13)
+ok   Wrong (nint 64): fails, as it must: returns false at Recovery::Wrong when n = 19 (0x13)
+ok   Divide (nint 32): proved
+ok   Divide (nint 64): proved
+ok   Change (nint 32): proved
+ok   Change (nint 64): proved
+ok   Nested (nint 32): proved
+ok   Nested (nint 64): proved
+ok   Safe (nint 32): proved
+ok   Safe (nint 64): proved
+ok   PassOn (nint 32): fails, as it must: throws System.ArgumentNullException at RecoveryContracts::PassOn IL_0029
+ok   PassOn (nint 64): fails, as it must: throws System.ArgumentNullException at RecoveryContracts::PassOn IL_0029
+ok   ConditionalRethrow (nint 32): proved
+ok   ConditionalRethrow (nint 64): proved
+ok   AlwaysRethrow (nint 32): proved
+ok   AlwaysRethrow (nint 64): proved
+ok   Ready (nint 32): proved
+ok   Ready (nint 64): proved
+ok   Early (nint 32): proved
+ok   Early (nint 64): proved
+ok   Late (nint 32): proved
+ok   Late (nint 64): proved
+ok   WrongAsync (nint 32): fails, as it must: returns false at AsyncRecovery::WrongAsync when n = 19 (0x13)
+ok   WrongAsync (nint 64): fails, as it must: returns false at AsyncRecovery::WrongAsync when n = 19 (0x13)
+ok   Recovered (nint 32): proved
+ok   Recovered (nint 64): proved
+ok   Rethrown (nint 32): proved
+ok   Rethrown (nint 64): proved
+ok   Discard (nint 32): skipped, as it must: await Catch.RunAsync directly or read its result immediately
+ok   Discard (nint 64): skipped, as it must: await Catch.RunAsync directly or read its result immediately
+ok   AlreadyCanceled (nint 32): proved
+ok   AlreadyCanceled (nint 64): proved
+ok   CanceledSpec (nint 32): fails, as it must: returns a canceled task at AsyncRecovery::CanceledSpec
+ok   CanceledSpec (nint 64): fails, as it must: returns a canceled task at AsyncRecovery::CanceledSpec
+ok   CanceledAsBase (nint 32): proved
+ok   CanceledAsBase (nint 64): proved
+ok   Reawait (nint 32): proved
+ok   Reawait (nint 64): proved
+ok   Requested (nint 32): proved
+ok   Requested (nint 64): proved
+ok   CapturedToken (nint 32): proved
+ok   CapturedToken (nint 64): proved
+ok   AfterYield (nint 32): proved
+ok   AfterYield (nint 64): proved
+ok   Propagate (nint 32): proved
+ok   Propagate (nint 64): proved
+ok   WrongCancellation (nint 32): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
+ok   WrongCancellation (nint 64): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
 exit 0

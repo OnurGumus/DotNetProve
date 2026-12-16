@@ -72,7 +72,7 @@ sealed partial class Proof
             throw new Unsupported("[ConcurrentProve] needs a static non-generic Boolean spec");
         if (sig.ParameterTypes.Any(t => t is not ("Boolean" or "Int32")))
             throw new Unsupported("[ConcurrentProve] spec inputs must be bool or int");
-        foreach (string other in new[] { "Prove", "StateMachine", "DecisionTable", "NoAlloc", "NoEscape", "NoOverflow", "Deterministic", "EquivalentTo" })
+        foreach (string other in new[] { "Prove", "StateMachine", "DecisionTable", "NoAlloc", "NoEscape", "NoOverflow", "NoThrow", "Deterministic", "EquivalentTo" })
             if (_code.HasAttribute(_self.H, other + "Attribute"))
                 throw new Unsupported($"check [{other}] separately from [ConcurrentProve]");
         if (_code.RequiresPurity(_self.H))
