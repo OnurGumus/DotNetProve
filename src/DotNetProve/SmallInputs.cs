@@ -8,8 +8,8 @@ sealed partial class Proof
     // Never use a restricted query to prove an obligation or populate the cache.
     void PreferSmallInputs(string inputs, Dictionary<int, (string Answer, string Model)> answers)
     {
-        if (_s.Nested || _s.Quantifiers.Count != 0 || _s.MixedTheory || _inputs.Count is 0 or > 4
-            || _inputs.Any(i => i.Slot.Type != null || i.Slot.Number != NumberKind.Bits || i.Bits > 64)
+        if (!EvidenceRules.SmallInputs(_s.Nested, _s.Quantifiers.Count, _s.MixedTheory, _inputs.Count)
+            || _inputs.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null, i.Slot.Number == NumberKind.Bits, i.Bits))
             || inputs != string.Join(" ", _inputs.Select(i => i.Name))) return;
 
         BigInteger? Size(string model)
@@ -19,7 +19,7 @@ sealed partial class Proof
             {
                 var m = Regex.Match(model, @"\(" + Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
                 if (!m.Success || Literal(m.Groups[1].Value) is not BigInteger value) return null;
-                size += slot.Signed ? BigInteger.Abs(ConstantBits.SignExtend((ulong)value, bits)) : value;
+                size += slot.Signed ? QueryRules.Magnitude((ulong)value, bits) : value;
             }
             return size;
         }
@@ -40,7 +40,7 @@ sealed partial class Proof
                 {
                     string upper = $"(bvule {name} (_ bv{bound} {bits}))";
                     string range = !slot.Signed || bound == 0 ? upper
-                        : $"(or {upper} (bvuge {name} {Smt.Const(unchecked((ulong)-bound), bits).Smt}))";
+                        : $"(or {upper} (bvuge {name} {Smt.Const(QueryRules.NegativeBound(bound, bits), bits).Smt}))";
                     script.Append($"(assert {range})\n");
                 }
                 script.Append($"(echo \"#{trials.Count}\")\n(check-sat)\n(get-value ({ModelTerms(inputs, index)}))\n(pop)\n");
@@ -51,12 +51,13 @@ sealed partial class Proof
         if (trials.Count == 0) return;
         try
         {
-            var candidates = Solve(script.ToString(), Enumerable.Range(0, trials.Count).ToList(), null, out string? error);
+            var ids = Enumerable.Range(0, trials.Count).ToList();
+            var candidates = Solve(script.ToString(), ids, null, out string? error, ids.ToHashSet());
             if (error != null) return;
             foreach (var (trial, candidate) in candidates)
             {
                 int index = trials[trial];
-                if (candidate.Answer == "sat" && Size(candidate.Model) < Size(answers[index].Model))
+                if (QueryRules.CanRefine(candidate.Answer, Size(candidate.Model) < Size(answers[index].Model)))
                     answers[index] = candidate;
             }
         }

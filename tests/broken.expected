@@ -11,6 +11,8 @@ FAIL ReturnSelf (nint 64): the Reading it returns breaks its invariant (IL_000c)
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 FAIL ReturnAsBase (nint 64): breaks the invariant of DerivedReading inherited from BaseReading (IL_000c) at DerivedReading::ReturnAsBase when this = { Value = 2147483647 }
+FAIL NegativeBound (nint 64): skipped: Prove.UpTo needs a nonnegative length bound
+FAIL EmptyStillChecked (nint 64): returns false at LengthBounds::EmptyStillChecked when a = 0 items []
 FAIL .ctor (nint 64): leaves non-null field MissingField::Label null at MissingField::.ctor when initialize = false, this = { Label = null }
 FAIL AlwaysReady (nint 64): relies on the object checks in MissingField::.ctor, which is not proved
 FAIL NonNegative (nint 64): relies on the object checks in DeferredCounter/<>c__DisplayClass2_0::<Dec>b__0, which is not proved

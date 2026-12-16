@@ -57,7 +57,7 @@ sealed partial class Proof
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         bool switches = transition || EnumState(accumulator);
         return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, annotated: false, forwardSwitches: switches)
-            is { } code && code.All(x => x.Code is ILOpCode.Switch or ILOpCode.Ret or ILOpCode.Ldarga or ILOpCode.Ldarga_s || x.StoresLocal
+            is { } code && code.All(x => InstructionEffects.FoldControl((int)x.Code) || x.StoresLocal
                 || (accumulator == null ? SumExpression(m, x) : FoldExpression(m, x, accumulator) || StructUpdate(fn, x, accumulator)));
     }
 
@@ -77,9 +77,7 @@ sealed partial class Proof
                 && (x.Code == ILOpCode.Newobj || !c.HasThis);
         }
         if (x.Code.IsBranch()) return x.Target > x.Pc;
-        return x.Code is ILOpCode.Add_ovf or ILOpCode.Add_ovf_un
-            or ILOpCode.Mul_ovf or ILOpCode.Mul_ovf_un
-            or ILOpCode.Sub_ovf or ILOpCode.Sub_ovf_un
+        return IlRules.CheckedArithmetic((int)x.Code)
             || x.Code != ILOpCode.Ldftn && PureAnnotation(m, x);
     }
 

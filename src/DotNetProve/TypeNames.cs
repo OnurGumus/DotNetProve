@@ -4,7 +4,12 @@ using System.Diagnostics.Contracts;
 sealed partial class World
 {
     [Pure]
-    static bool StartsName(char previous) => previous is '/' or '.' or '<' or ',';
+    static bool StartsName(char previous)
+    {
+        Contract.Ensures(Contract.Result<bool>() ==
+            (previous == '/' || previous == '.' || previous == '<' || previous == ','));
+        return previous is '/' or '.' or '<' or ',';
+    }
 
     // Where a generic instance's arguments start: the first '<' that doesn't
     // start a name (C# names its closures <>c__..., after a '/' or first).
@@ -42,7 +47,9 @@ sealed partial class World
     {
 #if SELF_PROOF
         System.ArgumentNullException.ThrowIfNull(list);
+#endif
         Contract.Requires(start >= 0 && start <= list.Length);
+#if SELF_PROOF
         Contract.Ensures(Contract.Result<int>() >= start && Contract.Result<int>() <= list.Length);
         Contract.Ensures(Contract.Result<int>() == list.Length || list[Contract.Result<int>()] == ',');
         int opens = 0, closes = 0;

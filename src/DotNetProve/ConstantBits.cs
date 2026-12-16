@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics.Contracts;
 
+enum ZeroFold { None, Zero, Left, Right }
+
 // Concrete bit-vector operations used by the SMT constant folder.
 // Wider bit-vectors stay symbolic, but Mask also handles their low word.
 [Pure]
@@ -44,6 +46,7 @@ static class ConstantBits
     public static long SignExtend(ulong k, int w)
     {
         Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(Contract.Result<long>() == (long)(k << (64 - w)) >> (64 - w));
         Contract.Ensures(((ulong)Contract.Result<long>() & Mask(w)) == (k & Mask(w)));
         Contract.Ensures(((ulong)Contract.Result<long>() & ~Mask(w)) ==
             ((k & (1UL << (w - 1))) == 0 ? 0UL : ~Mask(w)));
@@ -91,5 +94,55 @@ static class ConstantBits
             Contract.Result<long>() == ((x & (1UL << (w - 1))) == 0 ? 0L : -1L));
 
         return SignExtend(x, w) >> (int)Math.Min(count, (ulong)w - 1);
+    }
+
+    // CLR shifts mask their counts. SMT shifts of at least w leave zero.
+    // Specify the retained and discarded regions independently of the shift.
+    public static ulong ShiftLeft(ulong word, ulong count, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures((Contract.Result<ulong>() & ~Mask(w)) == 0);
+        Contract.Ensures(count >= (ulong)w ? Contract.Result<ulong>() == 0 :
+            (Contract.Result<ulong>() & Mask((int)count)) == 0 &&
+            (Contract.Result<ulong>() >> (int)count) == (word & Mask(w - (int)count)));
+        return count >= (ulong)w ? 0 : (word << (int)count) & Mask(w);
+    }
+
+    public static ulong LogicalShiftRight(ulong word, ulong count, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures(count >= (ulong)w ? Contract.Result<ulong>() == 0 :
+            (Contract.Result<ulong>() & ~Mask(w - (int)count)) == 0 &&
+            (Contract.Result<ulong>() << (int)count) == (word & Mask(w) & ~Mask((int)count)));
+        return count >= (ulong)w ? 0 : (word & Mask(w)) >> (int)count;
+    }
+
+    // Flipping the sign bit converts signed order into unsigned order.
+    public static int SignedOrder(ulong x, ulong y, int w)
+    {
+        Contract.Requires(w >= 1 && w <= 64);
+        Contract.Ensures((Contract.Result<int>() == 0) == ((x & Mask(w)) == (y & Mask(w))));
+        Contract.Ensures((Contract.Result<int>() < 0) ==
+            (((x & Mask(w)) ^ (1UL << (w - 1))) < ((y & Mask(w)) ^ (1UL << (w - 1)))));
+        long a = SignExtend(x, w), b = SignExtend(y, w);
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+
+    // Simplifications with a known zero apply even when the other operand
+    // is symbolic. In particular, zero on the left does not cancel subtraction.
+    public static ZeroFold FoldZero(string op, bool leftZero, bool rightZero)
+    {
+        Contract.Requires(op != null);
+        Contract.Ensures((Contract.Result<ZeroFold>() == ZeroFold.Zero) ==
+            ((leftZero || rightZero) && (op == "bvand" || op == "bvmul")));
+        Contract.Ensures((Contract.Result<ZeroFold>() == ZeroFold.Left) ==
+            (rightZero && (op == "bvadd" || op == "bvor" || op == "bvxor")));
+        Contract.Ensures((Contract.Result<ZeroFold>() == ZeroFold.Right) ==
+            (!rightZero && leftZero && (op == "bvadd" || op == "bvor" || op == "bvxor")));
+        Contract.Ensures((uint)Contract.Result<ZeroFold>() <= 3);
+        if (!leftZero && !rightZero) return ZeroFold.None;
+        if (op is "bvand" or "bvmul") return ZeroFold.Zero;
+        if (op is "bvadd" or "bvor" or "bvxor") return rightZero ? ZeroFold.Left : ZeroFold.Right;
+        return ZeroFold.None;
     }
 }

@@ -17,6 +17,29 @@ static class ConversionChecks
         for (int op = 0; op <= ushort.MaxValue; op++)
         {
             string name = names.GetValueOrDefault(op) ?? "";
+            // Read storage widths from the runtime mnemonics, including
+            // the native loads that stay 16 bits on a 16-bit target.
+            if (name.StartsWith("ldind.") || name.StartsWith("ldelem.") ||
+                name.StartsWith("stind.") || name.StartsWith("stelem."))
+            {
+                string suffix = name[(name.IndexOf('.') + 1)..];
+                foreach (int width in widths)
+                {
+                    if (suffix == "ref") continue;
+                    int size = suffix == "i" ? width : 8 * int.Parse(suffix[1..]);
+                    if (name.StartsWith("st"))
+                    {
+                        if (IlRules.StoreBytes(op, width, 0) * 8 != size)
+                            throw new Exception($"Wrong store size for {name}");
+                    }
+                    else if (!suffix.StartsWith('r') &&
+                        (IlRules.LoadBits(op, width) != size ||
+                         IlRules.LoadStackBits(op, width) != (suffix == "i" ? width : Math.Max(32, size)) ||
+                         IlRules.SignedLoad(op) != suffix.StartsWith('i') ||
+                         IlRules.TypedLoad(op) != (suffix != "i" && suffix != "i8")))
+                        throw new Exception($"Wrong load for {name} at native width {width}");
+                }
+            }
             bool check = name.StartsWith("conv.ovf.", StringComparison.Ordinal);
             string to = check ? name[9..].Split('.')[0] :
                 name.StartsWith("conv.", StringComparison.Ordinal) ? name[5..] : "";

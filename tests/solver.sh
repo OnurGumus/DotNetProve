@@ -67,6 +67,61 @@ for size in 7 262144; do
     grep -q 'returns false at D::Wrong' "$work/dirty"
 done
 
+# An otherwise plausible proof must not survive a contradictory answer,
+# a misplaced diagnostic, an unexpected ID, or an unexplained exit code.
+cat > "$work/solver/malformed" <<'WRAPPER'
+#!/usr/bin/env bash
+set -eu
+echo called >> "$LOG"
+printf '#0\nunsat\n'
+case "$MODE" in
+    error) echo '  (error "rejected assertion")' ;;
+    unknown-id) printf '#99444\nsat\n' ;;
+    duplicate) printf '#0\nunsat\n' ;;
+    conflict) echo sat ;;
+    exit) exit 1 ;;
+esac
+WRAPPER
+chmod +x "$work/solver/malformed"
+for mode in error unknown-id duplicate conflict exit; do
+    : > "$LOG"
+    for attempt in 1 2; do
+        DOTNETPROVE_CACHE_FILE="$work/$mode.cache" MODE=$mode run --only Wrong \
+            --z3 "$work/solver/malformed" > "$work/malformed"
+        grep -q 'FAIL Wrong .*z3 failed' "$work/malformed"
+    done
+    [ "$(grep -c '^called$' "$LOG")" = 2 ]
+done
+echo "ok   malformed solver replies rejected and never cached"
+
+# A model must be present for a requested witness and exactly one list
+# must be returned. A real Z3 diagnostic after unsat is allowed in file mode.
+cat > "$work/solver/model" <<'WRAPPER'
+#!/usr/bin/env bash
+set -eu
+if ! grep -Fq '(get-value' "$1"; then exec "$REAL_Z3" "$@"; fi
+case "$MODE" in
+    incomplete) printf '#0\nsat\n((x #x00000000)\n' ;;
+    trailing) printf '#0\nsat\n((x #x00000000)) ((y #x00000000))\n' ;;
+    missing) printf '#0\nsat\n' ;;
+    misplaced) printf '#0\nsat\n(error "line 5 column 14: model is not available")\n' ;;
+    crlf)
+        "$REAL_Z3" "$1" > "$LOG.model" || [ "$?" = 1 ]
+        grep -q 'model is not available' "$LOG.model"
+        awk '{sub(/\r$/, ""); printf "%s\r\n", $0}' "$LOG.model"
+        exit 1 ;;
+esac
+WRAPPER
+chmod +x "$work/solver/model"
+for mode in incomplete trailing missing misplaced; do
+    MODE=$mode run --only Wrong --z3 "$work/solver/model" > "$work/invalid-model"
+    grep -q 'FAIL Wrong .*z3 failed' "$work/invalid-model"
+done
+MODE=crlf dotnet "$tool" "$work/csharp/Specs.dll" --only ClampInRange \
+    --z3 "$work/solver/model" > "$work/valid-model"
+grep -q '^ok   ClampInRange' "$work/valid-model"
+echo "ok   model framing and CRLF file-mode diagnostics"
+
 # These scalar scripts are identical across widths. Only the proof can
 # hit the worker cache. The counterexample must be obtained twice.
 TRACE_INPUT="$work/proved.smt2" dotnet "$tool" "$work/csharp/Specs.dll" \

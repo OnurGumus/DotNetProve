@@ -70,6 +70,8 @@ continuation. A failure in a generated `Invoke` can point to this assertion.
 Supply a concrete callback whose compiled body is available.
 
 For loops and recursion, distinguish an explicit input bound from induction.
+For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
+checks empty inputs. Report the bound with the result.
 For an unbounded claim, look for an invariant preserved by each step and a
 decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
 
@@ -200,7 +202,8 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were
   met. A `ProveFails` check can succeed by finding an expected failure or skip.
-  Reserve it for testing the checker. Keep warnings visible.
+  Reserve it for testing the checker. When a reason is given, every problem
+  must match a nonempty alternative separated by `|`. Keep warnings visible.
 
 Report the command, property, domain, relevant widths, and any counterexample
 or unresolved check. Distinguish verified claims from assumptions about

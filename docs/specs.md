@@ -4,6 +4,10 @@
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
+A reason such as `[ProveFails("overflows | returns false")]` requires every
+reported problem to match at least one of the supplied substrings. The checker
+trims spaces around each alternative and ignores empty alternatives. An empty
+reason cannot match a failure. Omit the reason to accept any counterexample.
 With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
 
 Choose the promise you need. You can combine these checks on one method.
@@ -72,7 +76,12 @@ The numeric guards support signed and unsigned 8-, 16-, 32-, 64-bit and native i
 
 DotNetProve also checks methods with contracts in the assembly. `Contract.Requires`
 states what callers must supply. `Contract.Ensures` states what the method promises in return.
-The prover checks each caller against the preconditions and each method against its own promises.
+At each call reached during a proof, the caller must establish the callee's
+preconditions and can use its postconditions. If the callee requires
+`n >= 2`, the caller can use an existing fact, handle `n < 2` before calling,
+or declare the same requirement. That last choice passes the obligation
+to the next caller. Proving the callee alone does not check every caller
+in the codebase.
 
 The examples assume [nullable checking](#nullable-annotations) is enabled
 in both C# and F#. Import `System.Diagnostics.Contracts` and check that

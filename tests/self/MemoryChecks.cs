@@ -22,14 +22,29 @@ static class MemoryChecks
                 if (MemoryRanges.ByteOffset(index, stride) != (BigInteger)index * stride)
                     throw new Exception($"Wrong byte offset for {index} elements of size {stride}");
 
-        ulong[] offsets = [0, 1, 14, 15, 16, 17, 31, 32, uint.MaxValue, 1UL << 63,
-            ulong.MaxValue - 16, ulong.MaxValue - 15, ulong.MaxValue - 1, ulong.MaxValue];
-        static ulong[] Bytes(ulong at) => Enumerable.Range(0, 16).Select(i => unchecked(at + (ulong)i)).ToArray();
+        ulong[] offsets = [0, 1, 2, 3, 4, 14, 15, 16, 17, 31, 32, uint.MaxValue, 1UL << 63,
+            ulong.MaxValue - 16, ulong.MaxValue - 15, ulong.MaxValue - 4, ulong.MaxValue - 3,
+            ulong.MaxValue - 2, ulong.MaxValue - 1, ulong.MaxValue];
+        static ulong[] Bytes(ulong at, int size = 16) => Enumerable.Range(0, size).Select(i => unchecked(at + (ulong)i)).ToArray();
+        int[] widths = [1, 4];
+        bool[] flags = [false, true];
         foreach (ulong a in offsets)
             foreach (ulong b in offsets)
             {
                 if (MemoryRanges.DecimalOverlap(a, b) != Bytes(a).Intersect(Bytes(b)).Any())
                     throw new Exception($"Wrong overlap between {a} and {b}");
+                foreach (int sizeA in widths)
+                foreach (int sizeB in widths)
+                {
+                    bool overlap = Bytes(a, sizeA).Intersect(Bytes(b, sizeB)).Any();
+                    foreach (bool same in flags)
+                    foreach (bool write in flags)
+                    {
+                        bool expected = !(same && write && overlap);
+                        if (ScheduleReduction.Independent(same, write, a, sizeA, b, sizeB) != expected)
+                            throw new Exception($"Wrong independence for {a}/{sizeA} and {b}/{sizeB}, same={same}, write={write}");
+                    }
+                }
                 foreach (ulong size in offsets)
                     if (MemoryRanges.FitsRegion(a, b, size) != ((BigInteger)a + b <= size))
                         throw new Exception($"Wrong bounds for {a} + {b} within {size}");

@@ -27,7 +27,9 @@ sealed partial class Proof
         {
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
             int count = call.Sig.ParameterTypes.Length;
-            if (count > 0 && count <= stack.Count && stack[^count] is { Smt: "atomic field", Ref: { Offset.K: ulong offset } at })
+            string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
+            int index = WorkerDispatch.AtomicField(operation, stack.Count, count);
+            if (index >= 0 && stack[index] is { Smt: "atomic field", Ref: { Offset.K: ulong offset } at })
                 return new(at.Mem, offset, 4, true);
         }
         return null;
@@ -35,8 +37,8 @@ sealed partial class Proof
 
     bool Independent(Activation a, Activation b) =>
         Location(a) is { } x && Location(b) is { } y &&
-        (!x.Write && !y.Write || x.Region != y.Region ||
-         x.Offset + (ulong)x.Bytes <= y.Offset || y.Offset + (ulong)y.Bytes <= x.Offset);
+        WorkerDispatch.Independent(x.Region, y.Region, x.Write, y.Write,
+            x.Offset, x.Bytes, y.Offset, y.Bytes);
 
     // Exact state merging at event boundaries. A history is evidence of
     // reachability, not part of the continuation. Keep the first witness.

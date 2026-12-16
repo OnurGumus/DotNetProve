@@ -52,4 +52,41 @@ static class OverflowMath
         Contract.Ensures(Contract.Result<int>() - 1 == source || Contract.Result<int>() - 1 == target);
         return (source > target ? source : target) + 1;
     }
+
+    // Unsigned byte and short values load as nonnegative Int32s.
+    [Pure]
+    public static IntegerView StackView(int bits, int stackWidth, bool signed)
+    {
+        Contract.Ensures((Contract.Result<IntegerView>() == IntegerView.Unsigned) == (!signed && bits >= stackWidth));
+        Contract.Ensures(Contract.Result<IntegerView>() == IntegerView.Unsigned || Contract.Result<IntegerView>() == IntegerView.Signed);
+        return bits < stackWidth || signed ? IntegerView.Signed : IntegerView.Unsigned;
+    }
+
+    // A literal is not evidence about the signedness of the operation.
+    // Negation always checks a signed value, even for constant operands.
+    [Pure]
+    public static IntegerView ArithmeticViews(bool negate, IntegerView a, bool constantA,
+        IntegerView b, bool constantB, IntegerView destination)
+    {
+        Contract.Requires((uint)a <= 3 && (uint)b <= 3 && (uint)destination <= 3);
+        Contract.Ensures(Contract.Result<IntegerView>() != IntegerView.Unknown);
+        Contract.Ensures(negate ? Contract.Result<IntegerView>() == IntegerView.Signed :
+            Contract.Result<IntegerView>() ==
+                (((constantA ? 0 : a) | (constantB ? 0 : b) | destination) == 0 ? IntegerView.Both :
+                    (constantA ? 0 : a) | (constantB ? 0 : b) | destination));
+        return negate ? IntegerView.Signed : Views(constantA ? IntegerView.Unknown : a,
+            constantB ? IntegerView.Unknown : b, destination);
+    }
+
+    // A store through a narrow local loses bits. Only a full-width scalar
+    // destination can supply signedness evidence for the arithmetic itself.
+    [Pure]
+    public static IntegerView StoreView(bool scalar, int bits, bool signed)
+    {
+        Contract.Ensures((Contract.Result<IntegerView>() == IntegerView.Unknown) == (!scalar || bits < 32));
+        Contract.Ensures((Contract.Result<IntegerView>() == IntegerView.Signed) == (scalar && bits >= 32 && signed));
+        Contract.Ensures((Contract.Result<IntegerView>() == IntegerView.Unsigned) == (scalar && bits >= 32 && !signed));
+        if (!scalar || bits < 32) return IntegerView.Unknown;
+        return signed ? IntegerView.Signed : IntegerView.Unsigned;
+    }
 }

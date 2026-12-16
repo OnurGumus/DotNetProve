@@ -13,16 +13,14 @@ sealed partial class Proof
     public static bool CanInfer(Module m, MethodDefinitionHandle h, bool discovery = false)
     {
         var md = m.R.GetMethodDefinition(h);
-        if (md.RelativeVirtualAddress == 0 || (!discovery && !md.Attributes.HasFlag(MethodAttributes.Static))
-            || md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
-            || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
+        if (!CandidateRules.Target(md.RelativeVirtualAddress, (int)md.Attributes, discovery,
+                md.GetGenericParameters().Count, m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count)
             || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.R.GetString(md.Name).IndexOfAny(['<', '@']) >= 0
             || m.TypeName(md.GetDeclaringType()) == "Prove") return false;
         var sig = md.DecodeSignature(new TypeText(m), null);
-        return (sig.ReturnType is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" || discovery && sig.ReturnType == "Void")
+        return CandidateRules.ResultType(sig.ReturnType, discovery)
             && sig.ParameterTypes.Length <= 4
-            && sig.ParameterTypes.All(p => p is "Int32" or "Int64" or "UInt32" or "UInt64" or "Boolean" or "Int32[]" or "Int64[]" or "Byte[]"
-                || discovery && p == "String")
+            && sig.ParameterTypes.All(p => CandidateRules.InputType(p, discovery))
             && sig.ParameterTypes.Count(p => p.EndsWith("[]", StringComparison.Ordinal)) <= 1;
     }
 
@@ -40,8 +38,7 @@ sealed partial class Proof
         public readonly HashSet<long> Constants = [0, 1, -1];
         public void Observe(string op, Val a, Val b)
         {
-            if (Arithmetic.Count < 12 && a.Width is 32 or 64 && b.Width == a.Width &&
-                op is "bvadd" or "bvsub" or "bvmul" or "bvsdiv" or "bvsrem")
+            if (CandidateRules.ObserveArithmetic(Arithmetic.Count, a.Width, b.Width, op))
                 Arithmetic.Add((op, a, b));
         }
     }
@@ -79,13 +76,12 @@ sealed partial class Proof
     public ContractSuggestion? SuggestContracts(bool proved, bool includeNullChecks)
     {
         var data = _inference;
-        if (data?.Returns is not { Count: > 0 and <= 24 } || Bound != null || AliasCases != 1
-            || _s.Quantifiers.Count != 0 || _s.MixedTheory || _loopValues.Count != 0 || _loopMemory.Count != 0
-            || _obligations.Count > 100 || data.Names.Any(n => !Regex.IsMatch(n, @"^[A-Za-z_][A-Za-z_0-9]*$"))
-            || data.Names.Contains("Contract") || _code.IsFSharp && data.Names.Any(n => n is "int64" or "not" or "isNull" or "System")
+        if (data?.Returns is not { } returns || !SuggestionRules.Eligible(returns.Count, Bound != null, AliasCases, _obligations.Count)
+            || !SuggestionRules.SimpleTheory(_s.Quantifiers.Count, _s.MixedTheory, _loopValues.Count, _loopMemory.Count)
+            || data.Names.Any(n => !Regex.IsMatch(n, @"^[A-Za-z_][A-Za-z_0-9]*$") || SuggestionRules.Reserved(n, _code.IsFSharp))
             || data.Names.Distinct().Count() != data.Names.Count || Relies.Contains(_self))
             return null;
-        try { return Infer(data, data.Returns, proved, includeNullChecks); }
+        try { return Infer(data, returns, proved, includeNullChecks); }
         catch (Unsupported) { return null; } // Optional queries never change the original verdict.
     }
 
@@ -115,7 +111,7 @@ sealed partial class Proof
         void Guard(string text, string term) => guards.Add(new(text, term));
         void Post(string text, Func<string, string> prop, int priority = 0, string? operandName = null)
         {
-            if (data.HasEnsures || data.Type is "UInt32" or "UInt64" or "Void") return;
+            if (!SuggestionRules.CanPost(data.HasEnsures, data.Type)) return;
             // Ask for a violating path, never just one satisfying return.
             posts.Add(new(text, Or(returns.Select(r => $"(and {r.Path.Smt} (not {prop(r.RequireValue().Smt)}))")), priority, OperandName: operandName));
         }
@@ -160,7 +156,7 @@ sealed partial class Proof
                     }
                 }
             }
-            foreach (long k in data.Constants.Where(n => n >= 0 && n < int.MaxValue))
+            foreach (long k in data.Constants.Where(SuggestionRules.LengthThreshold))
                 Guard($"{prefix}{a.Text}.Length > {k}", $"(and {present} (bvsgt {len} {Bv(k, 32)}))");
         }
         foreach (var x in ints)
@@ -170,7 +166,7 @@ sealed partial class Proof
             Guard($"{x.Text} {ne} {Number(0, w)}", $"(not (= {v.Smt} {Bv(0, w)}))");
             Guard($"{x.Text} {ne} {Number(Min(w), w)}", $"(not (= {v.Smt} {Bv(Min(w), w)}))");
             BoundGuard(x, Max(w) - 1, false);
-            foreach (long k in data.Constants.Where(n => n >= Min(w) && n <= Max(w)))
+            foreach (long k in data.Constants.Where(n => SuggestionRules.SignedConstant(n, w)))
             {
                 BoundGuard(x, k, true);
                 BoundGuard(x, k, false);
@@ -205,7 +201,8 @@ sealed partial class Proof
             var right = Source(b);
             if (left == null || right == null) continue;
             int w = a.Width;
-            string symbol = op switch { "bvadd" => "+", "bvsub" => "-", "bvmul" => "*", "bvsdiv" => "/", _ => "%" };
+            string symbol = SuggestionRules.ArithmeticSymbol(op);
+            if (symbol.Length == 0) continue;
             string expression = $"{left.Text} {symbol} {right.Text}";
             string term = $"({op} {a.Smt} {b.Smt})";
             string valid;
@@ -221,7 +218,7 @@ sealed partial class Proof
                 string Wide(string v) => $"((_ sign_extend {w}) {v})";
                 string exact = $"({op} {Wide(a.Smt)} {Wide(b.Smt)})";
                 valid = $"(= {Wide(term)} {exact})";
-                if (a.K == null && b.K == null && w == 32)
+                if (SuggestionRules.WideGuard(a.K.HasValue, b.K.HasValue, w))
                 {
                     string Cast(string n) => fs ? $"int64 {n}" : $"(long){n}";
                     string wide = $"{Cast(left.Text)} {symbol} {Cast(right.Text)}";
@@ -333,20 +330,20 @@ sealed partial class Proof
             // Never drop a necessary premise from a mixed guard or publish
             // its postconditions alone. Skip null-only trials before checking
             // postconditions and callers, including after minimization.
-            if (selected.Count is 0 or > 32 || !includeNullChecks && selected.All(g => g.NullOnly)) return null;
+            if (!SuggestionRules.GuardSet(selected.Count, false, includeNullChecks, selected.All(g => g.NullOnly))) return null;
             for (int i = selected.Count - 1; i >= 0; i--)
             {
                 string weaker = And(selected.Where((_, j) => j != i).Select(g => g.Term));
                 if (AskFacts([$"(and {weaker} (not {defined}))"])[0] == "unsat") selected.RemoveAt(i);
             }
-            if (selected.Count is 0 or > 4 || !includeNullChecks && selected.All(g => g.NullOnly)) return null;
+            if (!SuggestionRules.GuardSet(selected.Count, true, includeNullChecks, selected.All(g => g.NullOnly))) return null;
         }
         string pre = And(selected.Select(g => g.Term));
         var candidates = posts.DistinctBy(c => c.Text).ToList();
         var checks = AskFacts(new[] { $"(and {pre} {good})", $"(and {pre} (not {defined}))" }
             .Concat(candidates.Select(c => $"(and {pre} {c.Term})")));
-        if (checks[0] != "sat" || checks[1] != "unsat") return null;
-        var validPosts = candidates.Where((_, i) => checks[i + 2] == "unsat").ToList();
+        if (!SuggestionRules.ValidDomain(checks[0], checks[1])) return null;
+        var validPosts = candidates.Where((_, i) => checks[SuggestionRules.PostIndex(i, candidates.Count)] == "unsat").ToList();
 
         string suffix = fs ? ")" : ");";
         var lines = new List<string>();

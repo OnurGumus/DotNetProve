@@ -41,8 +41,8 @@ sealed partial class Proof
             var ids = new List<(ulong Value, string Term)>();
             foreach (var field in shape.Fields)
             {
-                int low = 8 * field.Offset, bits = field.Domain.Bits;
-                string read = $"((_ extract {low + bits - 1} {low}) {term})";
+                int bits = field.Domain.Bits;
+                string read = $"((_ extract {field.High} {field.Low}) {term})";
                 ulong actual = field.Read(value);
                 if (!field.Domain.IsIdentity)
                 {
@@ -74,23 +74,24 @@ sealed partial class Proof
     // executable histories. The reverse inclusion needs a separate proof:
     // every member satisfies every obligation and all its successors are
     // covered. Discovery needs the stronger per-source, labelled relation.
-    bool CheckIdentityCover(Machine machine, Cond safe, List<(string Source, string Targets)> cover, int seconds)
+    bool CheckIdentityCover(Machine machine, Cond safe, List<(string Source, string Targets)> cover, int budget)
     {
         string escapes = string.Join("\n", cover.Select(pair =>
             $"(and {pair.Source} (not (and {safe.Smt} {pair.Targets})))"));
-        string script = $"; symbolic identity coverage\n(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n" +
+        string script = $"; symbolic identity coverage\n(set-option :produce-models true)\n(set-option :timeout {budget})\n" +
             _s.Defs + $"(assert (or {escapes}))\n(echo \"#0\")\n(check-sat)\n(get-value (machineState))\n";
-        var answers = Solve(script, [0], "unsat", out var failure);
+        var answers = Solve(script, [0], "unsat", out var failure, [0]);
         if (failure != null) throw new Unsupported(failure);
         var (answer, model) = answers[0];
-        if (answer == "unsat") return true;
-        if (answer != "sat") throw new Unsupported("z3 could not establish symbolic identity coverage");
+        int successor = HistoryChecks.Successor(answer);
+        if (successor == 0) return true;
+        if (successor < 0) throw new Unsupported("z3 could not establish symbolic identity coverage");
         // This model may be unreachable. Never print it as a failing history.
         var partition = machine.Identities!;
         bool refined = partition.Refine(StateValue(model, "machineState"));
         // An initializer can use an otherwise unobservable placeholder
         // such as zero. Distinguish it too when the first partition fails.
-        if (!partition.Refine(machine.Initial) && !refined)
+        if (!HistoryChecks.RefinementProgress(partition.Refine(machine.Initial), refined))
             throw new Unsupported("could not refine symbolic identity coverage");
         return false;
     }

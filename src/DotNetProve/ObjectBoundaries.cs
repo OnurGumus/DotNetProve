@@ -128,9 +128,7 @@ sealed partial class Proof
             // An unsealed receiver can itself be the capture. When the
             // defining assembly is missing, only primitive signatures
             // establish a closed type. Array elements are visited below.
-            bool primitive = type is "Boolean" or "Char" or "Byte" or "SByte" or "Int16" or "UInt16"
-                or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double"
-                or "IntPtr" or "UIntPtr" or "String";
+            bool primitive = PrimitiveRules.Scalar(type) || type == "String";
             bool erased = Primitive(type) == "Object" || type.StartsWith('!')
                 || !baseLayout && !type.EndsWith(']') && !IsSealed(OpenName(type))
                     && (!primitive || world.Types.ContainsKey(type) || world.GlobalReferences.Contains(type));
@@ -141,7 +139,7 @@ sealed partial class Proof
                 var code = Instructions(frame, annotated: false, scanOnly: true) ?? throw new Unsupported("unrecognized control flow");
                 foreach (var ins in code)
                 {
-                    if (ins.Code is ILOpCode.Stfld or ILOpCode.Ldflda)
+                    if (InstructionEffects.FieldMutation((int)ins.Code))
                     {
                         // The current type is already being inspected at
                         // its actual depth. A direct field store on that
@@ -149,13 +147,13 @@ sealed partial class Proof
                         string owner = FieldOwner(FieldName(m, ins.Operand));
                         if (owner != type) pending.Push((owner, directDepth + 1, false));
                     }
-                    else if (ins.Code is ILOpCode.Castclass or ILOpCode.Isinst or ILOpCode.Unbox_any)
+                    else if (InstructionEffects.RecoversCapture((int)ins.Code))
                         pending.Push((m.TypeName(MetadataTokens.EntityHandle(ins.Operand)), directDepth + 1, false));
                     // A helper or constructor can recover the concrete
                     // type inside its body. Its signature alone cannot
                     // identify every target, even after a direct store.
                     else if (ins.Code is ILOpCode.Calli or ILOpCode.Jmp ||
-                        ins.Code is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj &&
+                        InstructionEffects.CallSite((int)ins.Code) &&
                         !KnownCaptureCall(method, world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand))))
                         throw new Unsupported("a call in a writing callback with an erased capture");
                 }
