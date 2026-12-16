@@ -151,6 +151,10 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | What inputs make a division safe, and what does it return? | [Inferred preconditions and postconditions](docs/specs.md#inferring-contracts) |
 | Can a change in a static field alter the result for the same arguments? | [`Deterministic` in C# and F#](docs/specs.md#checking-determinism) |
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |
+| Can only the listed exception types escape? | [`Throws` in C# and F#](docs/specs.md#allowing-specific-exceptions) |
+| Does every invalid input throw the expected exception? | [`MustThrow` in C# and F#](docs/specs.md#requiring-an-exception) |
+| Does a handler cover every failure? | [C# and F# exception handlers on .NET](docs/specs.md#catching-exceptions) |
+| Can an exception escape on a valid input? | [`NoThrow` in C# and F#](docs/specs.md#checking-for-exceptions) |
 | Can an intermediate calculation wrap even in an unchecked build? | [`NoOverflow` in C# and F#](docs/specs.md#checking-integer-overflow) |
 | Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
 | Can a row string outlive its ZeroCSharp arena scope? | [Experimental `NoEscape` check](docs/specs.md#checking-arena-lifetimes) |

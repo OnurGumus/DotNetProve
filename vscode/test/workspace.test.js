@@ -21,7 +21,9 @@ test('standalone contract markers each select a project for proof', async t => {
     await fs.writeFile(project, '<Project/>');
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove.EnsuresPermutation(a)',
         '[ConcurrentProve]', '[<ConcurrentProve>]', '[global::ConcurrentProveAttribute]',
-        '[NoOverflow]', '[<NoOverflow>]', '[EquivalentTo(nameof(Half))]', '[<EquivalentTo(nameof half)>]', '[Deterministic]', '[<Deterministic>]',
+        '[Throws(typeof(ArgumentException))]', '[<Throws(typeof<ArgumentException>)>]',
+        '[MustThrow(typeof(ArgumentException))]', '[<MustThrow(typeof<ArgumentException>)>]',
+        '[NoThrow]', '[<NoThrow>]', '[NoOverflow]', '[<NoOverflow>]', '[EquivalentTo(nameof(Half))]', '[<EquivalentTo(nameof half)>]', '[Deterministic]', '[<Deterministic>]',
         '[NoEscape]', '[<NoEscape>]', '[global::NoEscapeAttribute]', '[<Other; NoEscape>]']) {
         await fs.writeFile(source, `// ${marker}\nconst string text = "${marker}";`);
         assert.deepEqual((await new WorkspaceIndex().update([project, source], true)).queue, []);

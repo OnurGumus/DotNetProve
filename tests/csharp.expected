@@ -238,6 +238,35 @@ ok   HelperInPredicate (nint 64): proved
 ok   EmptySlotInPredicate (nint 64): fails, as it must: passes an array with a null element to BusinessArrays::FirstQuantity at BusinessArrays/<>c__DisplayClass55_0::<EmptySlotInPredicate>b__0 IL_0006
 ok   ObliviousLine (nint 64): fails, as it must: calls get_Quantity of null at BusinessArrays::ObliviousLine IL_000a when lines = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   RowPresenceByte (nint 64): proved
+ok   Flags (nint 64): proved
+ok   None (nint 64): proved
+ok   Check (nint 64): proved
+ok   Requested (nint 64): proved
+ok   TaskCanceled (nint 64): proved
+ok   CatchBase (nint 64): proved
+ok   Missed (nint 64): fails, as it must: throws System.OperationCanceledException at Cancellation::Check IL_0009 when cancel = true
+ok   Partial (nint 64): proved
+ok   Uncaught (nint 64): fails, as it must: divides MinValue by -1 at Catches::Partial IL_0002 when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   Both (nint 64): proved
+ok   RightHandler (nint 64): proved
+ok   Arithmetic (nint 64): proved
+ok   Any (nint 64): proved
+ok   Guard (nint 64): proved
+ok   GuardResult (nint 64): proved
+ok   Validate (nint 64): proved
+ok   InlineGuard (nint 64): proved
+ok   Message (nint 64): skipped, as it must: use of a caught exception object
+ok   Translate (nint 64): proved
+ok   RethrowExact (nint 64): proved
+ok   HandlerEscapes (nint 64): fails, as it must: throws System.InvalidOperationException outside the [Throws] list at Catches::Translate IL_0007
+ok   Nested (nint 64): proved
+ok   RestoreOuter (nint 64): proved
+ok   Mutated (nint 64): proved
+ok   WrongFallback (nint 64): fails, as it must: returns false at Catches::WrongFallback when y = 0 (0x0)
+ok   BadPostcondition (nint 64): fails, as it must: breaks its Ensures (IL_000b) at Catches::BadPostcondition when y = 0 (0x0)
+ok   Filtered (nint 64): skipped, as it must: try blocks in Catches::Filtered(Int32,Int32)Int32
+ok   Finally (nint 64): skipped, as it must: try blocks in Catches::Finally(Int32)Void
+ok   Namesake (nint 64): proved
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -444,6 +473,30 @@ ok   Scratch (nint 64): proved
 ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
 ok   Mixed (nint 64): proved
 ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
+ok   Validate (nint 64): proved
+ok   RejectNegative (nint 64): proved
+ok   AcceptsZero (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentOutOfRangeException at RequiredExceptions::AcceptsZero when n = 0 (0x0)
+ok   ExactType (nint 64): fails, as it must: throws System.ArgumentNullException instead of System.ArgumentException at RequiredExceptions::ExactType IL_0005
+ok   BothBranches (nint 64): proved
+ok   EarlierFailure (nint 64): fails, as it must: throws System.DivideByZeroException instead of System.InvalidOperationException at RequiredExceptions::EarlierFailure IL_0003 when n = 0 (0x0)
+ok   ZeroDivisorMustThrow (nint 64): proved
+ok   CannotAssumeNormalReturn (nint 64): fails, as it must: calls RequiredExceptions::ZeroDivisorMustThrow, whose contract requires a throw at RequiredExceptions::CannotAssumeNormalReturn IL_0001
+ok   HiddenReturn (nint 64): fails, as it must: does not establish a throw of System.ArgumentException at RequiredExceptions::HiddenReturn when n = 1 (0x1)
+ok   One (nint 64): proved
+ok   ThrowAfterSummary (nint 64): proved (with the contracts of RequiredExceptions::One)
+ok   SummaryOnOneBranch (nint 64): fails, as it must: returns normally instead of throwing System.InvalidOperationException at RequiredExceptions::SummaryOnOneBranch when useHelper = false
+ok   GuardAlone (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentOutOfRangeException at RequiredExceptions::GuardAlone when n = 0 (0x0)
+ok   CheckedLimit (nint 64): proved
+ok   BeyondArray (nint 64): proved
+ok   NullLength (nint 64): proved
+ok   NullArgument (nint 64): proved
+ok   EmptyArgument (nint 64): proved
+ok   FalseIsNormal (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentException at RequiredExceptions::FalseIsNormal
+ok   AbortIsNotThrow (nint 64): fails, as it must: calls FailFast at RequiredExceptions::AbortIsNotThrow IL_0005
+ok   Contradiction (nint 64): skipped, as it must: check [NoThrow] separately from [MustThrow]
+ok   NotAnException (nint 64): skipped, as it must: [MustThrow] needs a supported framework exception type, got System.Int32
+ok   HandlesIt (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentException at RequiredExceptions::HandlesIt
+ok   .ctor (nint 64): proved
 ok   CountCells (nint 64): proved
 ok   ClearPrefixes (nint 64): proved
 ok   InnerStuck (nint 64): fails, as it must: loop measure does not decrease at NestedLoops::InnerStuck IL_0042 when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 0 = 0 (under invariant), loop IL_004b local 1 = 0 (under invariant)
@@ -520,6 +573,26 @@ ok   NativeNext (nint 64): fails, as it must: overflows (unchecked add, Int64) a
 ok   LateAssume (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::LateAssume IL_0002 when n = 2147483647 (0x7FFFFFFF)
 ok   PredicateOverflow (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths/<>c__DisplayClass2_0::<PredicateOverflow>b__0 IL_0007 when n = 2147483647 (0x7FFFFFFF)
 ok   ConflictingViews (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::ConflictingViews IL_000f when n = 2147483647 (0x7FFFFFFF)
+ok   IsZero (nint 64): proved
+ok   AlsoCheckResult (nint 64): fails, as it must: returns false at ExceptionChecks::AlsoCheckResult when n = 0 (0x0)
+ok   RejectZero (nint 64): fails, as it must: throws at ExceptionChecks::RejectZero IL_000a when n = 0 (0x0)
+ok   Divide (nint 64): proved
+ok   UnsafeDivide (nint 64): fails, as it must: divides by zero at ExceptionChecks::UnsafeDivide IL_0002 when x = 0 (0x0), y = 0 (0x0)
+       divides MinValue by -1 at ExceptionChecks::UnsafeDivide IL_0002 when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   Half (nint 64): proved (with the contracts of ExceptionChecks::Divide)
+ok   InvalidCall (nint 64): fails, as it must: breaks the Requires of ExceptionChecks::Divide at ExceptionChecks::InvalidCall IL_0002
+ok   Wrap (nint 64): proved
+ok   CheckedNext (nint 64): fails, as it must: overflows (checked arithmetic) at ExceptionChecks::CheckedNext IL_0002 when n = 2147483647 (0x7FFFFFFF)
+ok   FirstOrZero (nint 64): proved
+ok   EmptyArray (nint 64): fails, as it must: reads an array out of range at ExceptionChecks::First IL_0002
+       reads outside its memory at ExceptionChecks::First IL_0002
+ok   EntryGuard (nint 64): proved
+ok   ByContract (nint 64): proved
+ok   MissingPromise (nint 64): fails, as it must: calls ExceptionChecks::ByContract, whose contract doesn't say [NoThrow] at ExceptionChecks::ViaHelper IL_0001
+ok   BrokenPromise (nint 64): fails, as it must: divides by zero at ExceptionChecks::BrokenPromise IL_000e when n = 0 (0x0)
+ok   CallsBrokenPromise (nint 64): fails, as it must: relies on the contract of ExceptionChecks::BrokenPromise, which is not proved
+ok   Caught (nint 64): proved
+ok   .ctor (nint 64): fails, as it must: throws at CheckedConstructor::.ctor IL_000e when n = 0 (0x0), this = { }
 ok   Create (nint 64): proved
 ok   TryCreate (nint 64): proved
 ok   Broken (nint 64): fails, as it must: returns null, but its return type Range says it can't at Range::Broken when lo = 128 (0x80), hi = 126 (0x7E)
@@ -1034,6 +1107,31 @@ ok   EqualStoredPieces (nint 64): proved
 ok   UnequalStoredPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::UnequalStoredPieces
 ok   MatchListSnapshot (nint 64): proved
 ok   WrongStoredSuffix (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongStoredSuffix when start = 1 (0x1)
+ok   ValidateCount (nint 64): proved
+ok   AlwaysReturns (nint 64): proved
+ok   AlwaysRejects (nint 64): proved
+ok   DifferentSubclass (nint 64): fails, as it must: throws System.ArgumentNullException outside the [Throws] list at AllowedExceptions::DifferentSubclass IL_0005
+ok   CheckName (nint 64): proved
+ok   MissingEmptyGuard (nint 64): fails, as it must: throws System.ArgumentException outside the [Throws] list at AllowedExceptions::MissingEmptyGuard IL_0006 when name = "" (0 chars)
+ok   ReadChar (nint 64): proved
+ok   Suffix (nint 64): proved
+ok   BadSearch (nint 64): proved
+ok   WrongIndexType (nint 64): fails, as it must: throws System.IndexOutOfRangeException outside the [Throws] list at AllowedExceptions::WrongIndexType IL_0006
+ok   DivideEither (nint 64): proved
+ok   MissingOverflow (nint 64): fails, as it must: throws System.OverflowException outside the [Throws] list at AllowedExceptions::MissingOverflow IL_0002 when x = -2147483648 (0x80000000), y = -1 (0xFFFFFFFF)
+ok   LaterFailure (nint 64): fails, as it must: throws System.InvalidOperationException outside the [Throws] list at AllowedExceptions::LaterFailure IL_0008 when n = 1 (0x1)
+ok   CheckWithPostcondition (nint 64): proved
+ok   WidenedList (nint 64): proved (with the contracts of AllowedExceptions::CheckWithPostcondition)
+ok   NarrowedList (nint 64): fails, as it must: calls AllowedExceptions::CheckWithPostcondition, whose contract allows System.ArgumentOutOfRangeException at AllowedExceptions::NarrowedList IL_0001 when n = 0 (0x0)
+ok   CannotAssumeNoThrow (nint 64): fails, as it must: calls AllowedExceptions::CheckWithPostcondition, whose contract allows System.ArgumentOutOfRangeException at AllowedExceptions::CannotAssumeNoThrow IL_0001 when n = 0 (0x0)
+ok   InvalidNormalResult (nint 64): fails, as it must: breaks its Ensures (IL_0008) at AllowedExceptions::InvalidNormalResult
+ok   BadList (nint 64): fails, as it must: throws System.DivideByZeroException outside the [Throws] list at AllowedExceptions::BadList IL_000e when n = 0 (0x0)
+ok   ReliesOnBadList (nint 64): fails, as it must: relies on the contract of AllowedExceptions::BadList, which is not proved
+ok   NoThrowConflict (nint 64): skipped, as it must: check [NoThrow] separately from [Throws]
+ok   MustThrowConflict (nint 64): skipped, as it must: check [Throws] separately from [MustThrow]
+ok   InvalidSecondType (nint 64): skipped, as it must: [Throws] needs a supported framework exception type, got System.Int32
+ok   AbortIsNotAllowed (nint 64): fails, as it must: calls FailFast at AllowedExceptions::AbortIsNotAllowed IL_0005
+ok   .ctor (nint 64): proved
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

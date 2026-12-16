@@ -13,6 +13,9 @@ static class ConstantEvaluator
 
     // Division uses the sign-extended words. The signed fold guard
     // excludes both exceptional CLI cases before evaluating either operator.
+#if SELF_PROOF
+    [NoThrow]
+#endif
     public static ulong SignedDivision(long dividend, long divisor, bool remainder)
     {
         Contract.Requires(divisor != 0 && !(divisor == -1 && dividend == long.MinValue));

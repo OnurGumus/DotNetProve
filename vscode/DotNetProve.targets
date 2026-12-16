@@ -49,5 +49,8 @@
                       Lines="@(ReferencePath->'|zero-ref|$(TargetPath)|%(FullPath)')" />
     <WriteLinesToFile File="$(DotNetProveManifest)" Condition="'$(_ZeroDotnet)' == 'true'"
                       Lines="|zero-dotnet|$(TargetPath)|$(ZeroDotnetDir)" />
+    <WriteLinesToFile File="$(DotNetProveManifest)"
+                      Condition="'$(_ZeroDotnet)' == 'true' and ('%(ReferencePath.Filename)' == 'ZeroLib' or '%(ReferencePath.Filename)' == 'ZeroLib.Net')"
+                      Lines="|zero-ref|$(TargetPath)|%(ReferencePath.FullPath)" />
   </Target>
 </Project>

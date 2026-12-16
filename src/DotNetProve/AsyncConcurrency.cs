@@ -22,11 +22,22 @@ sealed partial class Proof
         _ => null
     };
 
-    static bool TaskRuntime(Callee call) =>
+    bool TaskRuntime(Callee call) =>
         call.ReferencedAssembly is "System.Runtime" or "System.Threading.Tasks" or "System.Private.CoreLib" or "mscorlib" or "netstandard"
-        && DefinedBy(call, "System.Private.CoreLib");
+        && DefinedBy(call, "System.Private.CoreLib")
+        || _concurrent == null && call.Def is { } task && ZeroTaskRuntime(task)
+            && (call.LocalOwner == task.M || call.ReferencedAssembly == task.M.R.GetString(task.M.R.GetAssemblyDefinition().Name));
 
-    static bool BuilderCall(Callee call, string name) =>
+    bool ZeroTaskRuntime(MethodRef task)
+    {
+        var m = task.M;
+        string assembly = m.R.GetString(m.R.GetAssemblyDefinition().Name);
+        if (UsesZeroCore()) return assembly == "BflatLib";
+        return world.ZeroDotnetDirectory is { Length: > 0 } dir
+            && (assembly is "ZeroLib" or "ZeroLib.Net" || m == world.Specs && m.IsZeroLibraryMethod(task.H, dir));
+    }
+
+    bool BuilderCall(Callee call, string name) =>
         (Short(call.Key) == Builder + "::" + name || Short(call.Key) == Builder + "`1::" + name) && TaskRuntime(call);
 
     // Hoisted variables belong to one invocation. MoveNext starts with fresh
@@ -181,9 +192,14 @@ sealed partial class Proof
         {
             var address = TakeAsync(st);
             string type = m.TypeName(MetadataTokens.EntityHandle(x.Operand));
-            if (type != YieldAwaiter && type != TaskAwaiter && !type.StartsWith(TaskAwaiter + "`1<", StringComparison.Ordinal))
-                throw new Unsupported("initializing " + type + " in async worker");
-            var cleared = type == YieldAwaiter ? YieldReady : NullLiteral;
+            var cleared = type switch
+            {
+                YieldAwaiter => YieldReady,
+                TokenType when _concurrent == null => FixedToken(Cond.False),
+                TaskAwaiter => NullLiteral,
+                _ when type.StartsWith(TaskAwaiter + "`1<", StringComparison.Ordinal) => NullLiteral,
+                _ => throw new Unsupported("initializing " + type + " in async worker")
+            };
             if (address is { Smt: "async local", Held: { } local })
                 st.Locals[local.Index] = cleared;
             else if (address.Smt.StartsWith(AsyncFieldAddress, StringComparison.Ordinal))
@@ -259,7 +275,7 @@ sealed partial class Proof
         return false;
     }
 
-    static bool AsyncCall(Callee call, ref Activation worker, State st)
+    bool AsyncCall(Callee call, ref Activation worker, State st)
     {
         if (!TaskRuntime(call)) return false;
         var method = Short(call.Key);

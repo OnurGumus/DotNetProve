@@ -1,6 +1,6 @@
 # Write a spec
 
-[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Interface contracts](#interface-contracts) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [NoThrow](#checking-for-exceptions) · [Throws](#allowing-specific-exceptions) · [MustThrow](#requiring-an-exception) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Interface contracts](#interface-contracts) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
@@ -18,6 +18,9 @@ Choose the promise you need. You can combine these checks on one method.
 | The method [leaves existing state alone](#checking-purity) | `[Pure]` | `[<Pure>]` |
 | The same arguments [give the same result](#checking-determinism) | `[Deterministic]` | `[<Deterministic>]` |
 | Two implementations [return the same value](#comparing-two-implementations) | `[EquivalentTo(nameof(Half))]` | `[<EquivalentTo(nameof half)>]` |
+| [Only listed exceptions may escape](#allowing-specific-exceptions) | `[Throws(typeof(T))]` | `[<Throws(typeof<T>)>]` |
+| [Every allowed input throws the required type](#requiring-an-exception) | `[MustThrow(typeof(T))]` | `[<MustThrow(typeof<T>)>]` |
+| [No modeled exception escapes](#checking-for-exceptions) on allowed inputs | `[NoThrow]` | `[<NoThrow>]` |
 | Integer calculations [stay in range](#checking-integer-overflow) | `[NoOverflow]` | `[<NoOverflow>]` |
 | The method [avoids allocations](#checking-allocations) | `[NoAlloc]` | `[<NoAlloc>]` |
 
@@ -276,6 +279,30 @@ in the implementation. See the [C#](../tests/decisions/Specs.cs) and
 
 Run `dotnet prove Specs.dll --suggest` or **DotNetProve: Discover Contracts** in VS Code. No annotations are required. The CLI leaves the source untouched. In VS Code, click **Review** above the method to copy a suggestion or verify an edit in a private build. Applied changes stay unsaved.
 
+Discovery checks which modeled exceptions can escape on the existing input
+domain. Run `dotnet prove Specs.dll --suggest --only Divide --widths 32,64`
+on an unannotated method to look for [`Throws`](#allowing-specific-exceptions)
+or [`NoThrow`](#checking-for-exceptions).
+
+| Method body | Exception suggestion |
+|---|---|
+| `n == 0 ? 0 : 100 / n` | `NoThrow` |
+| `100 / n` | `Throws` for `DivideByZeroException` |
+| `x / y` | `Throws` for both `DivideByZeroException` and `OverflowException` |
+| `y == 0 ? 0 : x / y` | `Throws` for `OverflowException` because the minimum integer divided by −1 overflows |
+
+Discovery executes recognized argument guards when looking for exception
+types. It combines the types across requested widths into one declaration.
+Keep the whole list together. A list limits which exceptions may escape.
+It makes no promise that the method throws on every input.
+
+A suggested precondition is a separate choice. For `100 / n`, requiring
+`n != 0` changes the input domain. Compile any accepted guard and run
+discovery again before considering `NoThrow`. A proposed guard or a suggested
+annotation on a helper cannot supply a missing assumption. Discovery
+withholds a list when a proof relies on a separate callee contract or leaves
+a requested width unresolved.
+
 Discovery reads nullability metadata from the assembly. With nullable reference types enabled, `GetItem(int[] items, int index) => items[index]` only needs an index check. For `int[]?`, `[AllowNull] int[]` or an array with unknown nullability, the guard must also protect the read of `Length`.
 
 ```csharp
@@ -473,7 +500,7 @@ A condition inferred from a callee's declared contract also stays **Suggested** 
 
 A safety condition changes what callers owe. The solver checks it against the modeled failures and successful returns. For an uncontracted method the prover checks direct callers in the same assembly by inlining the original body. It withholds the solver-checked edit if a caller cannot be proved, a delegate targets the method, or callers can use a virtual or interface slot. This includes sealed overrides and final interface implementations. Callers in other assemblies, reflection and dynamically loaded code are outside this check. Review the intended domain before changing a public API.
 
-A **proved** suggestion describes the implementation under its existing assumptions. A postcondition paired with a guard depends on that guard. Each proposed attribute is checked independently. An allocation can rule out `NoAlloc` while preserving `Pure`. Methods opening an arena object scope are checked for `NoEscape` instead. Solver-checked edits must agree across the requested native widths.
+A **proved** suggestion describes the implementation under its existing assumptions. A postcondition paired with a guard depends on that guard. Each proposed attribute is checked independently, with repeated `Throws` attributes checked as a set. An allocation can rule out `NoAlloc` while preserving `Pure` and `NoThrow`. Methods opening an arena object scope are checked for `NoEscape` instead. Solver-checked edits must agree across the requested native widths.
 
 Discovery uses the [inference templates](#inferring-contracts) below and also supports simple instance methods, string parameters and preconditions on void methods. The receiver is excluded from generated expressions. It skips generic methods, generated state machines and unsupported proofs. A missing suggestion says nothing about whether a promise holds. Existing checks can still fail. A failed trial on an unannotated method never becomes a passing proof or a build error.
 
@@ -848,6 +875,335 @@ static int NonNegative(int x)
 
 See the [self-checks](self-verification.md#equivalence) for three comparisons
 used in DotNetProve itself.
+
+## Checking for exceptions
+
+Use `[NoThrow]` on a method or constructor, or `[<NoThrow>]` on an F# function.
+The annotation selects the method directly. A Boolean method may return
+false. Add `[Prove]` if the result must also be true.
+
+For signed integer division, a nonzero divisor rules out only one of two
+exceptions. Dividing the smallest signed integer by −1 overflows. With
+`CONTRACTS_FULL` enabled, these preconditions exclude both cases.
+
+```csharp
+[NoThrow]
+static int Divide(int x, int y)
+{
+    Contract.Requires(y != 0);
+    Contract.Requires(x != int.MinValue || y != -1);
+    return x / y;
+}
+```
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<NoThrow>]
+let divide (x: int) (y: int) =
+    Contract.Requires(y <> 0)
+    Contract.Requires(x <> System.Int32.MinValue || y <> -1)
+    x / y
+```
+
+Remove the second precondition and the prover reports `x = -2147483648`
+and `y = -1`. [Recognized entry guards](#argument-guards) also restrict
+the input domain. For example, a leading `ThrowIfZero(y)` lets the method
+reject zero. Checked callers must establish the guard before calling.
+
+The prover follows inline helpers and checks explicit throws, null accesses,
+array bounds, checked arithmetic and other [modeled operations](support.md).
+When it uses a helper's contract in place of its body, the helper needs its
+own `[NoThrow]` promise. The prover checks that promise separately. A missing
+promise identifies a gap in the contract, even if the helper is safe.
+
+A proof covers the modeled exceptions on allowed inputs. Resource exhaustion
+such as running out of memory is outside the model.
+Use [NoOverflow](#checking-integer-overflow) to check unchecked wraparound too.
+
+### Catching exceptions
+
+On .NET, the checks follow ordinary C# `try/catch` and F# `try/with` handlers.
+The prover sends a modeled exception to the nearest matching handler, including
+a handler for a base type. It checks the handler's return value and any new
+exceptions it raises. A bare rethrow keeps the original type.
+
+These methods handle division by zero. Signed division can still overflow.
+
+```csharp
+[Throws(typeof(OverflowException))]
+static int Partial(int x, int y)
+{
+    try { return x / y; }
+    catch (DivideByZeroException) { return 0; }
+}
+```
+
+```fsharp
+open System
+
+[<Throws(typeof<OverflowException>)>]
+let partial (x: int) (y: int) =
+    try x / y
+    with :? DivideByZeroException -> 0
+```
+
+Change the annotation to `NoThrow` and the prover reports `x = -2147483648`
+and `y = -1`. Catching `ArithmeticException` handles both cases. With
+`--suggest`, only exceptions that escape count toward the proposed list.
+A handler that returns normally also rules out `MustThrow` for that input.
+
+Handlers can catch exceptions from inline helpers. The prover preserves
+writes made before an exception. Calls represented by contracts inside a
+protected block, custom filters, `finally`, inspecting exception properties
+and concurrent handlers remain unsupported. The compiler-generated type
+test for a simple F# pattern is supported. Native Zero never runs ordinary
+catch handlers, so the prover skips these checks on ZeroCore. The Zero
+SDK's `dotnet` target uses .NET handling.
+
+### Recovering with Zero Catch.Run
+
+On a Zero target that supports recovery, a synchronous `Catch.Run` returns
+null on success and the exception on failure. The prover follows both paths.
+A recovered exception can still escape if the caller throws it again.
+
+Use a Boolean spec to check the result as well as the exception. These
+examples use the project's `ProveAttribute` and the Zero SDK's `Catch`.
+
+```csharp
+[Prove]
+static bool Divide(int divisor)
+{
+    var error = Catch.Run(() => 100 / divisor, out int result);
+    return divisor == 0 ? error is DivideByZeroException && result == 0
+                        : error == null && result == 100 / divisor;
+}
+```
+
+```fsharp no-check reason="Uses the Zero SDK, checked in vscode/test/zero.js"
+[<Prove>]
+let divide (divisor: int) =
+    let mutable result = 0
+    let error = Catch.Run(Func<int>(fun () -> 100 / divisor), &result)
+    if divisor = 0 then (error :? DivideByZeroException) && result = 0
+    else isNull error && result = 100 / divisor
+```
+
+Changing the fallback check to `result != 0` in C# gives `divisor = 0`.
+The function overload writes the default result on failure. The `ref`
+overload keeps writes the callback made before throwing. The action
+overload returns only the error. Nested calls recover at the innermost
+active call.
+
+Check each target with its own core library and SDK references. On
+WebAssembly, SDK 0.25.0 and earlier can run the callback but cannot
+recover a throw. The prover reports the throwing input even if the caller
+ignores the error. For newer builds, the prover checks for the
+`CatchFrames.SupportsWasmExceptions` capability in the selected core
+library. Recovery requires a host with WebAssembly exception handling
+(`try_table`). Raw WebAssembly traps still escape the module.
+It leaves potential processor faults unresolved when the selected runtime
+could be UEFI. A managed proof alone leaves the native behavior open.
+
+The model requires a known synchronous callback whose body can be checked
+inline. It supports scalar results and state, null checks and type tests.
+Deferred cleanup, exception properties, concurrency and allocation or
+purity guarantees for `Catch.Run` remain outside the model.
+`Environment.FailFast` still fails the check.
+
+### Awaiting Zero Catch.RunAsync
+
+Use a static Boolean task spec to check the error returned by
+`Catch.RunAsync`. On targets with recovery, the error can come from the
+callback itself or from a later step of the task it returns. Both
+examples check that only the input 19 produces an argument exception.
+
+```csharp
+static async Task Later(int n)
+{
+    await Task.Yield();
+    if (n == 19) throw new ArgumentException();
+}
+
+[Prove]
+static async Task<bool> Late(int n)
+{
+    var error = await Catch.RunAsync(() => Later(n));
+    return (error is ArgumentException) == (n == 19);
+}
+```
+
+```fsharp no-check reason="Uses the Zero SDK, checked in vscode/test/zero.js"
+let later (n: int) = task {
+    do! Task.Yield()
+    if n = 19 then raise (ArgumentException())
+}
+
+[<Prove>]
+let late (n: int) = task {
+    let! (error: exn) = Catch.RunAsync(fun () -> later n :> Task)
+    return (error :? ArgumentException) = (n = 19)
+}
+```
+
+Returning only `error == null` or `isNull error` gives the counterexample
+`n = 19`. On WebAssembly the first suspension already fails for every
+input. A callback returning `Task.CompletedTask` can still succeed.
+
+Use the Zero SDK project check so the prover sees the target runtime and
+library sources. Await the result directly. A synchronous wrapper can also
+read `.Result` or `.GetAwaiter().GetResult()` immediately. Check that
+wrapper with `NoThrow`, `Throws` or `MustThrow` if it might rethrow the
+returned error. A task fault and an exception escaping a synchronous
+method are different claims.
+
+The prover follows one chain of known tasks, including `Task.Yield()`
+and simple Zero F# `task` expressions. It checks the completed Boolean
+result. Scheduling, cleanup, freedom from deadlocks, discarded tasks,
+arbitrary awaiters and overlapping tasks remain outside the proof.
+
+### Checking cancellation
+
+Use a Boolean input to check both states of a fixed `CancellationToken`.
+On .NET and Zero the prover follows `new CancellationToken(cancel)`,
+`CancellationToken.None`, the default token, `IsCancellationRequested`,
+`CanBeCanceled` and `ThrowIfCancellationRequested()`. A requested token
+throws `OperationCanceledException` at the check. A live
+`CancellationTokenSource`, registrations, timers and changes from other
+tasks remain outside the model.
+
+In Zero, distinguish a callback that throws from one that returns an
+already canceled task. These examples use `System`, `System.Threading`
+and `System.Threading.Tasks`.
+
+```csharp
+[Prove]
+static bool Requested(bool cancel)
+{
+    var token = new CancellationToken(cancel);
+    var error = Catch.RunAsync(() =>
+    {
+        token.ThrowIfCancellationRequested();
+        return Task.CompletedTask;
+    }).Result;
+    return (error is OperationCanceledException) == cancel
+        && !(error is TaskCanceledException);
+}
+```
+
+```fsharp no-check reason="Uses the Zero SDK, checked in vscode/test/zero.js"
+[<Prove>]
+let already () =
+    Catch.RunAsync(fun () -> Task.FromCanceled(CancellationToken(true))).Result
+        :? TaskCanceledException
+```
+
+The C# spec proves on Zero targets with recovery. WebAssembly builds
+without recovery report `cancel = true` because the callback throws. The F# callback returns a
+completed task, so `Catch.RunAsync` can read its failure even on
+WebAssembly. Awaiting that same task **inside** the callback throws
+`TaskCanceledException` and requires runtime support for recovery.
+
+Zero's `Task.FromCanceled` and `Task.FromCanceled<T>` create a canceled
+task even with `CancellationToken.None`. This rule is specific to the
+Zero SDK. The returned `TaskCanceledException` passes an
+`OperationCanceledException` type test. A wrapper that rethrows it needs
+`[Throws(typeof(TaskCanceledException))]` because exception contracts
+match exact types. A Boolean task spec that itself returns a canceled
+task fails because it never supplies a Boolean result.
+
+## Allowing specific exceptions
+
+Use `Throws` on a method or constructor that may return normally or throw
+one of the listed exception types. Repeat the attribute for each allowed
+type. Matching is exact, so allowing `ArgumentException` alone still
+rejects `ArgumentNullException`. A method that always returns normally
+also satisfies the check. A Boolean result may be false.
+
+Signed division has two exceptional cases. Both declarations are needed
+when every pair of integers is allowed.
+
+```csharp
+[Throws(typeof(DivideByZeroException)), Throws(typeof(OverflowException))]
+static int DivideEither(int x, int y) => x / y;
+```
+
+```fsharp
+open System
+
+[<Throws(typeof<DivideByZeroException>); Throws(typeof<OverflowException>)>]
+let divideEither (x: int) (y: int) = x / y
+```
+
+Remove `OverflowException` and DotNetProve reports `x = -2147483648` and
+`y = -1`. Remove `DivideByZeroException` and it reports `y = 0`.
+The prover executes recognized argument guards and checks postconditions
+on normal returns. Only the path that completes an operation can reach
+the next instruction.
+
+When a helper's contract replaces its body, mark the helper `NoThrow` or
+give it a `Throws` list that fits inside the caller's list. The prover checks
+the helper separately. A wider helper contract leaves the call unproved,
+even if this particular input would be safe.
+
+Use [NoThrow](#checking-for-exceptions) for a guarantee that no modeled
+exception escapes. Use [MustThrow](#requiring-an-exception) to require a
+particular exception. Keep the three claims on separate methods. The two
+typed checks share the same [model and limits](#requiring-an-exception).
+
+## Requiring an exception
+
+Use `MustThrow` to check how a method or constructor rejects invalid inputs.
+Put the attribute on a small spec that calls the real validator. Restrict
+the spec to the inputs it should reject with a leading `Prove.Assume` or
+`Contract.Requires`. The validator's argument guards run as part of this proof.
+
+```csharp
+static int Validate(int n)
+{
+    ArgumentOutOfRangeException.ThrowIfNegative(n);
+    return n;
+}
+
+[MustThrow(typeof(ArgumentOutOfRangeException))]
+static int RejectNegative(int n)
+{
+    Prove.Assume(n < 0);
+    return Validate(n);
+}
+```
+
+```fsharp
+open System
+
+let private validate (n: int) =
+    if n < 0 then raise (ArgumentOutOfRangeException("n"))
+    n
+
+[<MustThrow(typeof<ArgumentOutOfRangeException>)>]
+let rejectNegative (n: int) =
+    Prove.Assume(n < 0)
+    validate n
+```
+
+Widen either assumption to `n <= 0` and the prover reports a normal return
+at `n = 0`. The exception type must match exactly. Asking for
+`ArgumentException` fails when the method throws its subclass
+`ArgumentOutOfRangeException`. An earlier division by zero also fails that
+claim. `FailFast` and a failed assertion never satisfy it. Contradictory
+preconditions leave the claim unproved.
+
+The check follows inline helpers, recognized argument guards, immediate
+throws of common framework exceptions with parameterless or string
+constructors, and modeled faults such as integer division by zero, checked
+arithmetic overflow, null array access, array bounds, string indexing and
+out-of-range arguments to `Substring` and character `IndexOf`. A helper summarized
+by its contract needs `NoThrow` so it can safely precede the rejection.
+A failed precondition at a call site gives no evidence of a runtime throw.
+Custom exception constructors, [unsupported handlers](#catching-exceptions) and unmodeled operations
+can leave the proof unresolved. Use separate specs for the valid and invalid
+input domains. See the [C#](../tests/csharp/MustThrow.cs) and
+[F#](../tests/fsharp/MustThrow.fs) regression examples.
 
 ## Checking integer overflow
 

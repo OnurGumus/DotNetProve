@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../zero-core/System.Private.CoreLib.csproj" />
+    <ProjectReference Include="../zero-lib/BflatLib.csproj" />
   </ItemGroup>
 </Project>

@@ -90,6 +90,8 @@ ok   ArithmeticViews (nint 32): proved (with the contracts of OverflowMath::View
 ok   ArithmeticViews (nint 64): proved (with the contracts of OverflowMath::Views)
 ok   StoreView (nint 32): proved
 ok   StoreView (nint 64): proved
+ok   FrameworkReference (nint 32): proved
+ok   FrameworkReference (nint 64): proved
 ok   StartsName (nint 32): proved
 ok   StartsName (nint 64): proved
 ok   GenericArgsAt (nint 32): proved (with the contracts of World::StartsName)
@@ -98,6 +100,10 @@ ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
 ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
 ok   SplitArgs (nint 64): proved (with the contracts of World::ArgumentEnd)
+ok   OpenName (nint 32): proved (with the contracts of World::GenericArgsAt, World::StartsName)
+ok   OpenName (nint 64): proved (with the contracts of World::GenericArgsAt, World::StartsName)
+ok   Short (nint 32): proved
+ok   Short (nint 64): proved
 ok   Union (nint 32): proved
 ok   Union (nint 64): proved
 ok   Milliseconds (nint 32): proved (deterministic)

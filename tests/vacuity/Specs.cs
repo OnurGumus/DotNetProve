@@ -117,4 +117,12 @@ static class Coverage
         if (n == 1) Contract.Assert(false);
         return true;
     }
+
+    [MustThrow(typeof(System.ArgumentException))]
+    static void NoInvalidInputs(int n)
+    {
+        Prove.Assume(n < 0);
+        Prove.Assume(n >= 0);
+        throw new System.ArgumentException();
+    }
 }

@@ -218,3 +218,161 @@ let positive (n: int) =
             m.target === 'Zero dotnet' ? 'global.Example.positive 0' : undefined);
     }
 });
+
+test('Zero C# Catch.Run keeps ref writes and the default out value on recovery', async t => {
+    const { check } = await fixture(t, 'cs', 'Exe', '<ZeroTargets>linux-x64;wasm;dotnet</ZeroTargets>',
+        `using System;
+sealed class ProveAttribute : Attribute {}
+public static class Example {
+    public static void Main() {}
+    [Prove] static bool Divide(int n) {
+        var error = Catch.Run(() => 100 / n, out int value);
+        return n == 0 ? error is DivideByZeroException && value == 0
+                      : error == null && value == 100 / n;
+    }
+    [Prove] static bool Change(int n) {
+        var error = Catch.Run(ref n, static (ref int i) => { i = 42; throw new ArgumentException(); });
+        return error is ArgumentException && n == 42;
+    }
+}`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 4, failed: 2 });
+    assert.ok(issues.every(i => i.runtime === 'Zero wasm'));
+    assert.ok(issues.some(i => /cannot recover System.DivideByZeroException .* when n = 0 /.test(i.message)));
+    assert.ok(issues.some(i => /cannot recover System.ArgumentException /.test(i.message)));
+});
+
+test('Zero F# Catch.Run identifies the SDK callback in native and managed builds', async t => {
+    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
+        `module Example
+open System
+type ProveAttribute() = inherit Attribute()
+[<Prove>]
+let capture (n: int) =
+    let error = Catch.Run(Action(fun () -> if n < 0 then raise (ArgumentException())))
+    (not (isNull error)) = (n < 0)
+[<Prove>]
+let wrong (n: int) =
+    let error = Catch.Run(Action(fun () -> if n = 19 then raise (ArgumentException())))
+    isNull error`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 2, failed: 2 });
+    assert.ok(issues.every(i => /returns false .* when n = 19 /.test(i.message)));
+});
+
+test('Zero C# Catch.RunAsync recovers factory throws and faults after yield', async t => {
+    const { check } = await fixture(t, 'cs', 'Exe', '<ZeroTargets>linux-x64;wasm;dotnet</ZeroTargets>',
+        `using System;
+using System.Threading.Tasks;
+sealed class ProveAttribute : Attribute {}
+public static class Example {
+    public static void Main() {}
+    static async Task Later(int n) {
+        await Task.Yield();
+        if (n == 19) throw new ArgumentException();
+    }
+    [Prove] static bool Ready() =>
+        Catch.RunAsync(static () => Task.CompletedTask).GetAwaiter().GetResult() == null;
+    [Prove] static bool Early() =>
+        Catch.RunAsync(static () => throw new ArgumentException()).Result is ArgumentException;
+    [Prove] static async Task<bool> Late(int n) {
+        var error = await Catch.RunAsync(() => Later(n));
+        return (error is ArgumentException) == (n == 19);
+    }
+    [Prove] static async Task<bool> Wrong(int n) =>
+        await Catch.RunAsync(() => Later(n)) == null;
+}`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 7, failed: 5 });
+    for (const issue of issues) {
+        if (issue.runtime !== 'Zero wasm') assert.match(issue.message, /Wrong .*returns false .* when n = 19 /);
+        else if (issue.message.startsWith('Early ')) assert.match(issue.message, /cannot recover System.ArgumentException on WebAssembly/);
+        else assert.match(issue.message, /cannot suspend at Task.Yield on WebAssembly/);
+    }
+});
+
+test('Zero F# Catch.RunAsync follows task builder continuations', async t => {
+    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
+        `module Example
+open System
+open System.Threading.Tasks
+type ProveAttribute() = inherit Attribute()
+let later (n: int) = task {
+    do! Task.Yield()
+    if n = 19 then raise (ArgumentException())
+}
+[<Prove>]
+let late (n: int) = task {
+    let! (error: exn) = Catch.RunAsync(fun () -> later n :> Task)
+    return (error :? ArgumentException) = (n = 19)
+}
+[<Prove>]
+let wrong (n: int) = task {
+    let! (error: exn) = Catch.RunAsync(fun () -> later n :> Task)
+    return isNull error
+}`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 2, failed: 2 });
+    assert.ok(issues.every(i => /wrong .*returns false .* when n = 19 /.test(i.message)));
+});
+
+test('Zero C# cancellation distinguishes returning a canceled task from awaiting it', async t => {
+    const { check } = await fixture(t, 'cs', 'Exe', '<ZeroTargets>linux-x64;wasm;dotnet</ZeroTargets>',
+        `using System;
+using System.Threading;
+using System.Threading.Tasks;
+sealed class ProveAttribute : Attribute {}
+public static class Example {
+    public static void Main() {}
+    [Prove] static bool Already() =>
+        Catch.RunAsync(static () => Task.FromCanceled(new CancellationToken(true))).Result is TaskCanceledException;
+    [Prove] static bool Reawait() =>
+        Catch.RunAsync(async () => { await Task.FromCanceled(new CancellationToken(true)); }).Result is TaskCanceledException;
+    [Prove] static bool Requested(bool cancel) {
+        var token = new CancellationToken(cancel);
+        var error = Catch.RunAsync(() => { token.ThrowIfCancellationRequested(); return Task.CompletedTask; }).Result;
+#if ZERO_DOTNET
+        if (error is SystemException) return false;
+#endif
+        return (error is OperationCanceledException) == cancel && !(error is TaskCanceledException);
+    }
+}`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 7, failed: 2 });
+    assert.ok(issues.every(i => i.runtime === 'Zero wasm'));
+    assert.ok(issues.some(i => /cannot recover System.Threading.Tasks.TaskCanceledException on WebAssembly/.test(i.message)));
+    assert.match(issues.find(i => i.message.startsWith('Requested ')).message,
+        /cannot recover System.OperationCanceledException on WebAssembly .*when cancel = true/);
+});
+
+test('Zero F# cancellation handles a fixed token after yield and a canceled task', async t => {
+    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;wasm;dotnet</ZeroTargets>',
+        `module Example
+open System
+open System.Threading
+open System.Threading.Tasks
+type ProveAttribute() = inherit Attribute()
+let later (cancel: bool) = task {
+    do! Task.Yield()
+    CancellationToken(cancel).ThrowIfCancellationRequested()
+}
+[<Prove>]
+let late (cancel: bool) = task {
+    let! (error: exn) = Catch.RunAsync(fun () -> later cancel :> Task)
+    return (error :? OperationCanceledException) = cancel
+}
+[<Prove>]
+let already () =
+    Catch.RunAsync(fun () -> Task.FromCanceled(CancellationToken(true))).Result :? TaskCanceledException
+let reawaitTask () = task {
+    do! Task.FromCanceled(CancellationToken(true))
+}
+[<Prove>]
+let reawait () =
+    Catch.RunAsync(fun () -> reawaitTask () :> Task).Result :? TaskCanceledException`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 7, failed: 2 });
+    assert.ok(issues.every(i => i.runtime === 'Zero wasm'));
+    assert.ok(issues.some(i => /cannot suspend at Task.Yield on WebAssembly/.test(i.message)));
+    assert.ok(issues.some(i => /cannot recover System.Threading.Tasks.TaskCanceledException on WebAssembly/.test(i.message)));
+});

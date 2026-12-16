@@ -53,7 +53,7 @@ sealed partial class Proof
     // Roslyn caches a non-capturing lambda or a static method group.
     // Every store must use a fixed target. Recognize the entire
     // initializer, including the use, without allowing general static writes.
-    bool CachedLinqDelegate(MethodRef method, int pc, int token, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? predicate)
+    bool CachedDelegate(MethodRef method, int pc, int token, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? predicate)
     {
         predicate = null;
         Module m = method.M;
@@ -80,7 +80,14 @@ sealed partial class Proof
             return false;
         int end = r.Offset;
         int body = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
-        if (r.ReadByte() != (byte)ILOpCode.Call || !UsesLinqDelegate(world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32())))
+        // Catch.Run(Func<T>, out T) loads the result address after the delegate.
+        var consumer = r;
+        bool address = consumer.ReadByte() is (byte)ILOpCode.Ldloca_s or (byte)ILOpCode.Ldarga_s;
+        if (address) consumer.ReadByte();
+        else consumer = r;
+        if (consumer.RemainingBytes < 5 || consumer.ReadByte() != (byte)ILOpCode.Call) return false;
+        var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
+        if (!(ZeroRun(call) && address == (call.Key == CatchFunc) || !address && UsesLinqDelegate(call))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))
             return false;

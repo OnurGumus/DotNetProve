@@ -112,7 +112,7 @@ dotnet prove export --base origin/main --branch pricing-fix \
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
 invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
-such as `NoAlloc`, `NoOverflow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
+such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
 definitions from changed project, props and targets files.
@@ -143,7 +143,7 @@ dotnet prove skill
 | Option | Effect |
 | --- | --- |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
-| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
+| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods, including `NoThrow` and complete `Throws` lists. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
 | `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |

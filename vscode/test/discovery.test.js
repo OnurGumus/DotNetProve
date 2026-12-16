@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { proposals, proposalEdit, verifiedProposal } = require('../discovery');
+const { proposals, proposalEdit, verifiedProposal, scopedEntries } = require('../discovery');
 
 const method = { assembly: 'Demo', method: 'Example::At(Int32[],Int32)Int32', name: 'At',
     file: 'Demo.cs', line: 1, callers: 0, run: 'a', suggestions: ['[Pure]', '[NoAlloc]', 'Contract.Requires(i >= 0);'] };
@@ -23,6 +23,33 @@ test('attributes use the source language, preserve CRLF, and never guess a misma
     assert.equal(proposalEdit(fs, { ...method, file: 'Demo.fs', name: 'at' }, ['[<NoEscape>]']).text,
         fs.replace('let at', '[<NoEscape>]\nlet at'));
     assert.equal(proposalEdit(cs.replace('At(', 'Other('), method, ['[NoAlloc]']), undefined);
+});
+
+test('exception suggestions need local annotations and stay unchecked in both languages', () => {
+    for (const [file, source, marker] of [
+        ['Demo.cs', 'class Example {\n    public int At(int i) => i;\n}', '[NoThrow]'],
+        ['Demo.fs', 'module Example\nlet At (i: int) = i', '[<NoThrow>]'],
+        ['Demo.cs', 'class Example {\n    public int At(int i) => i;\n}', '[Throws(typeof(global::System.ArgumentException))]'],
+        ['Demo.fs', 'module Example\nlet At (i: int) = i', '[<Throws(typeof<global.System.ArgumentException>)>]']
+    ]) {
+        const [entry] = scopedEntries(source, [{ ...method, file, choices: [[marker]] }]);
+        assert.equal(entry.picked, false);
+        assert.match(entry.detail, /Prove.cs or Prove.fs/);
+        assert.equal(entry.edit.insert.trim(), marker);
+    }
+});
+
+test('multiple exception types stay in one edit and require agreement on the whole list', () => {
+    const together = '[Throws(typeof(global::System.DivideByZeroException)), Throws(typeof(global::System.OverflowException))]';
+    const first = { ...method, suggestions: [together] };
+    const second = { ...first, run: 'b' };
+    const result = { runCount: 2, discoveries: [first, second] };
+    const source = 'class Example {\n    public int At(int i) => 1 / i;\n}';
+    const [entry] = scopedEntries(source, proposals(result));
+    assert.equal(entry.picked, false);
+    assert.equal(entry.edit.insert.trim(), together);
+    second.suggestions = ['[Throws(typeof(global::System.DivideByZeroException))]'];
+    assert.deepEqual(proposals(result), []);
 });
 
 test('applying a suggestion requires an actual proof on each target and preserves previous checks', () => {
@@ -130,4 +157,16 @@ test('overlapping saved discovery builds use private manifests and clean up on f
     assert.notEqual(builds[0].ArtifactsPath, builds[1].ArtifactsPath);
     assert.notEqual(builds[0].DotNetProveManifest, builds[1].DotNetProveManifest);
     assert.deepEqual(await fs.readdir(cache), []);
+});
+
+test('F# recovery suggestions attach to the enclosing function at its first local binding', () => {
+    const source = `module Example
+let safe (n: int) =
+    let error = Catch.Run(Action(fun () -> if n < 0 then raise (ArgumentException())))
+    if isNull error then n else 0`;
+    const item = { ...method, file: 'Demo.fs', name: 'safe', line: 2 };
+    const edit = proposalEdit(source, item, ['[<NoThrow>]']);
+    assert.equal(edit.text, source.replace('let safe', '[<NoThrow>]\nlet safe'));
+    assert.equal(proposalEdit(source.replace('let safe', 'let other'), item, ['[<NoThrow>]']), undefined);
+    assert.equal(proposalEdit(source.replace(' =\n', ' = 3\n'), item, ['[<NoThrow>]']), undefined);
 });

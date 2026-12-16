@@ -128,7 +128,9 @@ function proofRuns(assembly, zero, platform) {
         const arch = platform?.trim().toLowerCase();
         const width = ['x86', 'arm', 'arm32'].includes(arch) ? '32'
             : ['x64', 'arm64', 'ia64'].includes(arch) ? '64' : undefined;
-        return [{ assembly, args: width ? ['--widths', width] : [], width,
+        const args = width ? ['--widths', width] : [];
+        for (const file of zero?.refs ?? []) args.push('--ref', file);
+        return [{ assembly, args, width,
             ...(zero && { targets: ['dotnet'], dotnetDir: zero.dotnetDir }) }];
     }
     const { refDir, targets, refs } = zero;
@@ -280,7 +282,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
             const [, kind, assembly, value, targets] = line.split('|');
             if (kind === 'zero') zero.set(assembly, { refDir: value, targets, refs: new Set() });
             if (kind === 'zero-ref') zero.get(assembly).refs.add(value);
-            if (kind === 'zero-dotnet') zero.set(assembly, { dotnetDir: value });
+            if (kind === 'zero-dotnet') zero.set(assembly, { dotnetDir: value, refs: new Set() });
             context.update(line.replaceAll(dir, stableDir) + '\n');
             continue;
         }
@@ -347,6 +349,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
             }) : '',
             DOTNETPROVE_SMALL_INPUTS: process.env.Z3 ? '0' : '1',
             DOTNETPROVE_ZERO_DOTNET_DIR: dotnetDir ?? '',
+            DOTNETPROVE_ZERO_TARGETS: targets?.join(',') ?? '',
             ...(fingerprint && {
                 DOTNETPROVE_CACHE_FILE: path.join(cacheFolder(cache), key + '.cache'),
                 DOTNETPROVE_CACHE_CONTEXT: fingerprint
