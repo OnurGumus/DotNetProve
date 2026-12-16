@@ -294,7 +294,7 @@ Hover uses the latest background check, including unsaved previews, and launches
 
 The **Prove** status bar item shows how many checks proved, failed or were skipped in the latest checks. Each method or specification counts once per project, target framework and native integer width, even if it produces several diagnostics. Click **Prove** for the original output.
 
-A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check.
+A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
 
 ## Where to look
 

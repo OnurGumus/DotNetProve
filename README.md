@@ -150,6 +150,8 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | What inputs make a division safe, and what does it return? | [Inferred preconditions and postconditions](docs/specs.md#inferring-contracts) |
 | Can a change in a static field alter the result for the same arguments? | [`Deterministic` in C# and F#](docs/specs.md#checking-determinism) |
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |
+| Would my specs catch a wrong cutoff? | [Find surviving mutations](docs/specs.md#checking-spec-strength-with-mutations) with `--mutate` |
+| Which guarantees do my callers need? | [Omit one postcondition at a time](docs/specs.md#which-guarantees-do-callers-need) with `--mutate-contracts` |
 | Can an intermediate calculation wrap even in an unchecked build? | [`NoOverflow` in C# and F#](docs/specs.md#checking-integer-overflow) |
 | Can any allowed input trigger an allocation? | [`NoAlloc` in C# and F#](docs/specs.md#checking-allocations) |
 | Can a row string outlive its ZeroCSharp arena scope? | [Experimental `NoEscape` check](docs/specs.md#checking-arena-lifetimes) |

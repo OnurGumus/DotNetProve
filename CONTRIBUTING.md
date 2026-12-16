@@ -56,10 +56,14 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 500 production
+The [coverage check](tests/self-coverage.py) requires at least 503 production
 methods with a proved result at both widths. Each named dependency must have its
-own proof at the same width. When adding a reference function
-under `SELF_PROOF`, add its full signature to the reference set in that check.
+own proof at the same width. Register proof-only reference functions in
+`references` and [caller checks](tests/self/CallerProofs.cs) with their expected
+callee in `callers`. Use full signatures so overloads remain distinct.
+
+Use [the caller map](docs/self-verification.md#where-do-uncovered-helpers-run)
+to find production uses of helpers that lack a checked caller.
 
 Run `tests/run.sh --usage` to exercise preconditions in the CLI during
 the full suite. This builds a temporary CLI with

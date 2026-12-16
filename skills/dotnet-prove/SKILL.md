@@ -10,7 +10,7 @@ description: >-
   decimal list totals, F# set algebra, C# HashSet algebra, F# list transformations and pairwise checks, symbolic user IDs,
   separation of duties, retry safety, MCP, contract inference, determinism,
   race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
-  equivalence after optimization, purity,
+  equivalence after optimization, mutation testing, contract dependencies and specification strength, purity,
   allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
@@ -40,6 +40,7 @@ within bounds but rarely implements the requested pricing rule.
 | Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-spec-strength-with-mutations) with `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-arena-lifetimes). |
@@ -123,6 +124,27 @@ For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 For an unbounded claim, look for an invariant preserved by each step and a
 decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
+
+## Check specification strength
+
+Run ordinary proofs first. For static scalar leaf methods, inspect
+`mutations` for each selected width. A surviving change has a distinguishing
+input even though its direct Boolean specs still prove. Check that input
+against the intended domain and add an independent requirement if justified.
+Rebuild and rerun both commands. A killed change has a failing spec. An
+equivalent change needs no distinguishing test. Report uncovered and
+inconclusive results separately. Check that the compiled assembly contains a
+direct `[Prove]` call, especially with F# inlining. Killing every generated
+change leaves untested operations and indirect callers open.
+
+For [contract dependencies](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#which-guarantees-do-callers-need),
+build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
+unchanged contracts and direct specs. Use `--mutate-contracts --only Discount
+--report json` to omit individual `Ensures` clauses in callers. Inspect
+`contracts[].callers` at each width. A required clause prevents a failure
+under a weaker summary. That failure can be impossible for the real body.
+A preserved proof covers just the observed callers and one omission at a
+time. Keep `Requires` and the intended public guarantees intact.
 
 ## Proof shims
 
@@ -256,9 +278,14 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
   consult the [supported model](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md).
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were
-  met. A `ProveFails` check can succeed by finding an expected failure or skip.
+  met. For a CI proof, run without `--suggest` and require `proved` for the
+  requested signature at every required width. A [discovery scan](https://github.com/OnurGumus/DotNetProve/blob/main/docs/self-verification.md#when-can-a-run-with-no-checks-succeed)
+  can succeed with no proof checks. A `ProveFails` check can succeed by finding an expected failure or skip.
   Reserve it for testing the checker. When a reason is given, every problem
-  must match a nonempty alternative separated by `|`. Keep warnings visible.
+  must match a nonempty alternative separated by `|`. Use a failure description
+  or a specific assignment such as `n = 5`. A solver `unknown` alongside a
+  counterexample still fails the test. See the [examples](https://github.com/OnurGumus/DotNetProve/blob/main/docs/self-verification.md#what-makes-an-expected-failure-pass).
+  Keep warnings visible.
 
 Report the command, property, domain, relevant widths, and any counterexample
 or unresolved check. Distinguish verified claims from assumptions about

@@ -97,6 +97,21 @@ let stringMap (k:string) (v:string) =
 let atLeastTwo (s:Set<int>) x y =
     x = y || not (s.Contains x && s.Contains y) || s.Count >= 2
 
+[<Prove>]
+let missingBooleanKey (m: Map<bool, int>) =
+    m.ContainsKey true || m.Count <= 1
+
+// With no lookups, a string map must still allow multiple unseen keys.
+[<ProveFails("returns false")>]
+let stringMapCannotHoldTwo (m: Map<string, int>) =
+    m.Count <> 2
+
+// A 32-bit key space still has more than Int32.MaxValue possible keys
+// after two are ruled out. This exercises the symbolic count boundary.
+[<ProveFails("returns false")>]
+let wideKeysLoseCapacity (s: Set<int>) =
+    s.Contains 0 || s.Contains 1 || s.Count < System.Int32.MaxValue
+
 open System
 
 // The inputs range over all bit patterns, including NaNs and both zeros.

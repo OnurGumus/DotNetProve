@@ -7,7 +7,7 @@ const { proofKind, describeIssue } = require('./presentation');
 const command = 'dotnetProve.showMethodProof';
 const labels = {
     failed: '✗ Failed', errors: 'Check error', skipped: 'Skipped', undecided: 'Undecided',
-    bounded: 'Bounded', expected: 'Expected outcome', proved: '✓ Proven'
+    bounded: 'Bounded', conditional: 'Conditional', expected: 'Expected outcome', proved: '✓ Proven'
 };
 const priority = Object.keys(labels);
 
@@ -66,7 +66,7 @@ const compact = s => s.length > 55 ? s.slice(0, 54) + '…' : s;
 
 function summary(group, showInputs) {
     const first = group[0];
-    const kind = proofKind(first.proof.ok, first.result);
+    const kind = proofKind(first.proof, first.result);
     let title = labels[kind];
     if (kind === 'proved') title += ' · ' + time(group.reduce((sum, m) => sum + m.ms, 0));
     if (kind === 'bounded') {
@@ -95,7 +95,7 @@ function methodGroups(text, fsharp, methods, showInputs = true) {
         if (!groups.has(line)) groups.set(line, []);
         groups.get(line).push(method);
     }
-    const rank = m => priority.indexOf(proofKind(m.proof.ok, m.result));
+    const rank = m => priority.indexOf(proofKind(m.proof, m.result));
     return [...groups].map(([line, group]) => {
         group.sort((a, b) => rank(a) - rank(b));
         const heading = m => [

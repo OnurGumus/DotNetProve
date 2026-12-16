@@ -58,6 +58,21 @@ static class EngineChecks
             if (ByteRanges.InBounds(offset, bytes, size) != (bytes >= 0 && (BigInteger)offset + bytes <= size))
                 throw new Exception("Invalid concrete memory window");
 
+        // Check the last byte of even the largest legal word without
+        // allocating its payload or iterating over the whole store.
+        foreach (int valueBits in new[] { 0, 1, 8, 31, 32, 64, 128, int.MaxValue })
+        foreach (int bytes in new[] { 0, 1, 2, 3, 4, 8, 16, int.MaxValue / 8 })
+        {
+            int width = NumericModel.StoreWidth(valueBits, bytes);
+            long end = 8L * bytes;
+            if (width != Math.Max(valueBits, end)) throw new Exception("Incorrect store width");
+            if (bytes == 0) continue;
+            int low = ByteRanges.ByteLow(bytes - 1);
+            int high = StorageLayout.ByteHigh(bytes - 1);
+            if (low != end - 8 || high != end - 1 || high >= width)
+                throw new Exception("Incorrect final byte of a store");
+        }
+
         foreach (int op in new[] { 0x2b, 0x37, 0xde })
         for (int b = 0; b <= byte.MaxValue; b++)
             if (InstructionStream.Jump(op, 128, b, 256) != 128 + unchecked((sbyte)b))

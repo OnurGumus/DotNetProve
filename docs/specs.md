@@ -5,10 +5,18 @@
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
 A reason such as `[ProveFails("overflows | returns false")]` requires every
-reported problem to match at least one of the supplied substrings. The checker
-trims spaces around each alternative and ignores empty alternatives. An empty
-reason cannot match a failure. Omit the reason to accept any counterexample.
-With `[ProveFails("skipped: ...")]`, the checker must skip the spec for the stated reason.
+reported problem to match at least one alternative. The checker trims spaces
+around each alternative and ignores empty alternatives. An empty reason
+cannot match a failure. Omit the reason to accept any counterexample.
+
+Each ordinary alternative is a case-sensitive substring of the failure
+description. Method locations and displayed inputs cannot supply that text.
+To check a specific input, spell out the assignment, as in
+`[ProveFails("n = 5")]`. It matches `n = 5 (0x5)` and rejects `n = 50`.
+An `unknown` solver answer leaves the test failing even if another obligation
+has a matching counterexample. With `[ProveFails("skipped: ...")]`, the
+checker must skip the spec for the stated reason. See the
+[worked examples](self-verification.md#what-makes-an-expected-failure-pass).
 
 Choose the promise you need. You can combine these checks on one method.
 
@@ -784,6 +792,179 @@ external calls can leave a proof skipped. If a callee's contract or a loop
 invariant allows multiple results, the checker can report an inconclusive
 proof. Adding a precise `Contract.Ensures` or strengthening the invariant
 can settle it.
+
+## Checking spec strength with mutations
+
+Suppose applicants qualify when income is at most 10,000. This F# spec
+checks that nobody above the cutoff qualifies. Can it detect an applicant
+wrongly rejected at exactly 10,000?
+
+```fsharp
+[<NoCompilerInlining>]
+let eligible (income: decimal) = income <= 10000m
+
+[<Prove>]
+let rejectsHighIncome (income: decimal) =
+    income <= 10000m || not (eligible income)
+```
+
+The spec proves. Now try a small change to the rule. From the repository
+root, build the [F# example](../tests/mutation-fsharp/Specs.fs) and select
+the implementation by name.
+
+```sh
+dotnet build tests/mutation-fsharp -c Release -o out/rules
+dotnet prove out/rules/Mutation.dll --mutate --only eligible
+```
+
+DotNetProve checks the original first. It changes one operation in the
+symbolic interpreter and compares the two versions on the same inputs.
+It leaves the source and DLL untouched. For each difference it checks
+the direct Boolean specs again with the change active on every call.
+
+| Change | Result | Why |
+| --- | --- | --- |
+| `<=` to `<` | survived | At 10,000 the original returns true and the changed rule returns false. The first part of the spec already returned true. |
+| 10,000 to 9,999 | survived | The spec allows every rejection below the cutoff. |
+| 10,000 to 10,001 | killed | An income of 10,001 qualifies even though it exceeds the limit. |
+| `<=` to `>=` | killed | The reversed rule accepts incomes above the cutoff. |
+
+Add the missing direction by comparing the decision with the full policy.
+The second implementation in the example uses the same rule with a
+stronger spec.
+
+```fsharp
+[<NoCompilerInlining>]
+let exact (income: decimal) = income <= 10000m
+
+[<Prove>]
+let cutoff (income: decimal) =
+    exact income = (income <= 10000m)
+```
+
+Run `dotnet prove out/rules/Mutation.dll --mutate --only exact`. All four
+changes are killed. The [C# examples](../tests/mutation/Rules.cs) use the
+same command with `--only Eligible` or `--only Exact`.
+
+### Reading a mutation result
+
+- **killed** means the change breaks the method's own contract or a
+  previously proved spec.
+- **survived** means Z3 found different behavior and the direct specs still
+  prove. Check whether the distinguishing input belongs to your intended
+  domain before adding a requirement. A spec may deliberately exclude it.
+- **equivalent** means both versions give the same result for every modeled
+  input. For example, changing `x < y ? y : x` to `x <= y ? y : x` only
+  changes which equal operand is chosen.
+- **uncovered** means behavior differs and no direct `[Prove]` caller was
+  found in the compiled assembly. F# can inline a small function into its
+  spec. Keep the call visible with `[<NoCompilerInlining>]`.
+- **inconclusive** means the run could not settle the comparison or a
+  required check. Fix a failing original or contradictory assumptions first.
+
+### Scope
+
+Without `--only`, the command scans eligible implementations in the input
+assembly. Use the method name, `Type::Method` or a full IL signature to
+focus on a target. Unsupported targets are omitted from the scan. Selecting
+one explicitly reports why it cannot be checked.
+
+Start with static, non-generic leaf methods taking integers,
+Booleans or decimals and returning an integer or Boolean. Decimal operations
+and conversions are supported. Keep loops and other helper calls outside the
+target. Use static Boolean `[Prove]` specs with scalar inputs that call it
+directly in the same assembly. Indirect callers and separate test assemblies
+fall outside this check.
+
+Edits cover comparisons, conditional branches, integer addition, subtraction
+and multiplication, and nearby 32-bit constants outside the range −1 to 1.
+A constant divisor can also double when the new value fits.
+The report names compiled operations. A compiler may implement `<=` by
+negating `>`, or build a decimal from several integer constants. Review
+the site and witness before changing a spec. Detecting all generated edits
+still leaves other mistakes possible. See [mutation reports](cli.md#mutation-reports)
+for JSON fields and exit codes.
+
+## Which guarantees do callers need?
+
+Consider a discount of ten percent, rounded down to whole units. This
+contract promises a nonnegative amount for a nonnegative price.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+static class Discounts
+{
+    public static int Discount(int price)
+    {
+        Contract.Requires(price >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return price / 10;
+    }
+
+    [Prove]
+    static bool Nonnegative(int price)
+    {
+        Prove.Assume(price >= 0);
+        return Discount(price) >= 0;
+    }
+}
+```
+
+Build with `CONTRACTS_FULL` so the compiler emits the contract calls.
+The [C# project](../tests/mutation/Discounts.cs) and [F# project](../tests/mutation-fsharp/Specs.fs)
+already set it. Run the two analyses separately.
+
+```sh
+dotnet build tests/mutation -c Release -o out/discounts
+dotnet prove out/discounts/Mutation.dll --mutate --only Discount
+dotnet prove out/discounts/Mutation.dll --mutate-contracts --only Discount
+```
+
+**Change the implementation.** The first command keeps all contract
+expressions fixed and changes operations after the contract block.
+At a price of 100, changing `/ 10` to `/ 20` gives 5 instead of 10.
+Both satisfy the guarantee and the spec, so this mutation survives.
+Try `--mutate --only ExactDiscount` in the same project. Its guarantee
+`Contract.Ensures(Contract.Result<int>() == price / 10)` catches the change.
+The divisor in that guarantee stays at 10.
+
+For this analysis, comparison uses the original `Requires` domain.
+DotNetProve checks the changed method against its own contract, then
+executes the body symbolically inside direct specs, checking preconditions
+at each call. This lets a spec detect differences that a weak contract
+would hide. Run ordinary proofs separately to check that the published
+contract alone is enough for callers.
+
+**Change what callers know.** The second command leaves the implementation
+alone. It verifies original proofs first, then withholds one entire
+`Ensures` clause from each call to the selected method. All other
+guarantees and all `Requires` stay in force. Without the nonnegative
+guarantee, the caller must allow a negative result. Its proof fails.
+This illustrates how a guarantee can be useful even when it fails to
+specify the exact discount.
+
+Try `--mutate-contracts --only TwoGuarantees`. Its callers check only the
+upper bound. They still prove when the nonnegative guarantee is withheld.
+Withholding the upper bound breaks both the `Receipt` contract and the
+`Limit` spec.
+
+| Status | Interpretation |
+| --- | --- |
+| `required` | At least one caller lost its proof under the weaker contract. |
+| `preserved` | The direct callers still prove without this clause. Other clauses may imply it. |
+| `uncovered` | No direct checked caller was found in the assembly. |
+| `inconclusive` | A baseline, dependency or changed proof could not be settled. Inspect individual caller results. |
+
+This mode considers direct calls in static, non-generic Boolean specs and
+methods with contracts in the same assembly. It supports integer, Boolean,
+decimal, string and enum parameters, including methods that return string
+arrays. See the [prover's own contracts](self-verification.md#which-postconditions-support-a-caller-proof)
+for a worked example. Recursive dependencies and unresolved
+alias cases can leave the result inconclusive. Each omission starts from
+the full contract. Two guarantees that can each be removed independently
+may still be needed together. Check external consumers and the intended
+API before removing any guarantee.
 
 ## Comparing two implementations
 

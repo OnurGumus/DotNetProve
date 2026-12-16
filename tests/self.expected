@@ -98,6 +98,8 @@ ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
 ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
 ok   SplitArgs (nint 64): proved (with the contracts of World::ArgumentEnd)
+ok   ArgumentBoundary (nint 32): proved (with the contracts of World::ArgumentEnd)
+ok   ArgumentBoundary (nint 64): proved (with the contracts of World::ArgumentEnd)
 ok   Union (nint 32): proved
 ok   Union (nint 64): proved
 ok   Milliseconds (nint 32): proved (deterministic)
@@ -376,6 +378,8 @@ ok   EntryBits (nint 32): proved
 ok   EntryBits (nint 64): proved
 ok   Capacity (nint 32): proved (with the contracts of ConstantBits::Mask, TableRules::EntryBits)
 ok   Capacity (nint 64): proved (with the contracts of ConstantBits::Mask, TableRules::EntryBits)
+ok   CountLimit (nint 32): proved (with the contracts of ConstantBits::Mask, TableRules::Capacity)
+ok   CountLimit (nint 64): proved (with the contracts of ConstantBits::Mask, TableRules::Capacity)
 ok   SupportedSlot (nint 32): proved
 ok   SupportedSlot (nint 64): proved
 ok   MayAllocate (nint 32): proved
@@ -636,6 +640,8 @@ ok   RowBytes (nint 32): proved (with the contracts of MemoryRanges::FieldEnd)
 ok   RowBytes (nint 64): proved (with the contracts of MemoryRanges::FieldEnd)
 ok   ReferenceBytes (nint 32): proved (with the contracts of StorageLimits::StorageBytes)
 ok   ReferenceBytes (nint 64): proved (with the contracts of StorageLimits::StorageBytes)
+ok   SequenceStride (nint 32): proved (with the contracts of StorageLayout::ReferenceBytes)
+ok   SequenceStride (nint 64): proved (with the contracts of StorageLayout::ReferenceBytes)
 ok   ArrayLimit (nint 32): proved (with the contracts of StorageLimits::ElementLimit, StorageLimits::MaxPayload)
 ok   ArrayLimit (nint 64): proved (with the contracts of StorageLimits::ElementLimit, StorageLimits::MaxPayload)
 ok   TrackAllocation (nint 32): proved
@@ -648,6 +654,8 @@ ok   LaterAllocation (nint 32): proved
 ok   LaterAllocation (nint 64): proved
 ok   GrowthCheck (nint 32): proved
 ok   GrowthCheck (nint 64): proved
+ok   InputGrowthLimit (nint 32): proved (with the contracts of StorageLayout::GrowthCheck, StorageLimits::GrowthCount)
+ok   InputGrowthLimit (nint 64): proved (with the contracts of StorageLayout::GrowthCheck, StorageLimits::GrowthCount)
 ok   CopyFits (nint 32): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
 ok   CopyFits (nint 64): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
 ok   RightHalf (nint 32): proved (with the contracts of InitializerRules::Split)
@@ -1008,4 +1016,32 @@ ok   InBounds (nint 32): proved (with the contracts of MemoryRanges::FitsRegion)
 ok   InBounds (nint 64): proved (with the contracts of MemoryRanges::FitsRegion)
 ok   ByteLow (nint 32): proved (with the contracts of StorageLayout::Bits, StorageLayout::ByteHigh)
 ok   ByteLow (nint 64): proved (with the contracts of StorageLayout::Bits, StorageLayout::ByteHigh)
+ok   RunOutcome (nint 32): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
+ok   RunOutcome (nint 64): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
+ok   FailureExpectation (nint 32): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
+ok   FailureExpectation (nint 64): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
+ok   ObligationOutcome (nint 32): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
+ok   ObligationOutcome (nint 64): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
+ok   ReportedOutcome (nint 32): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
+ok   ReportedOutcome (nint 64): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
+ok   DependencyEvidence (nint 32): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
+ok   DependencyEvidence (nint 64): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
+ok   KnownOperation (nint 32): proved (with the contracts of WorkerRules::AtomicOperation)
+ok   KnownOperation (nint 64): proved (with the contracts of WorkerRules::AtomicOperation)
+ok   KnownWitnessPart (nint 32): proved (with the contracts of MachineRules::WitnessKind)
+ok   KnownWitnessPart (nint 64): proved (with the contracts of MachineRules::WitnessKind)
+ok   KnownReachability (nint 32): proved (with the contracts of SolverProtocol::Coverage)
+ok   KnownReachability (nint 64): proved (with the contracts of SolverProtocol::Coverage)
+ok   BatchDisposition (nint 32): proved (with the contracts of QueryPlan::Complete)
+ok   BatchDisposition (nint 64): proved (with the contracts of QueryPlan::Complete)
+ok   CacheEvidence (nint 32): proved (with the contracts of QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory, SolverRules::CacheMatch, SolverRules::ParseAnswer)
+ok   CacheEvidence (nint 64): proved (with the contracts of QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory, SolverRules::CacheMatch, SolverRules::ParseAnswer)
+ok   CacheLookup (nint 32): proved (with the contracts of QueryPlan::Reuse)
+ok   CacheLookup (nint 64): proved (with the contracts of QueryPlan::Reuse)
+ok   ObligationRetry (nint 32): proved (with the contracts of QueryPlan::RetryBudget, SolverProtocol::QuantifiedSeconds, SolverTimeout::Milliseconds)
+ok   ObligationRetry (nint 64): proved (with the contracts of QueryPlan::RetryBudget, SolverProtocol::QuantifiedSeconds, SolverTimeout::Milliseconds)
+ok   CoverageRetry (nint 32): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
+ok   CoverageRetry (nint 64): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
+ok   StoreByteFits (nint 32): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
+ok   StoreByteFits (nint 64): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
 exit 0

@@ -37,6 +37,17 @@ test('expected failures, bounded checks and unknown results never inflate proved
     assert.match(statusText([{ counts: { errors: 1 } }]), /1 check error$/);
 });
 
+test('shim assumptions qualify full proofs without changing other outcomes', () => {
+    const counts = proofCounts([
+        'ok   F (nint 64): proved (with the contracts of C::F) (assuming Supplier 1.0 = Model.dll) [1 ms]',
+        'ok   B (nint 64): proved for spans up to 2 items (assuming Supplier 1.0 = Model.dll) [1 ms]',
+        'ok   T (nint 64): fails, as it must: returns false (assuming Supplier 1.0 = Model.dll) [1 ms]',
+        'FAIL U (nint 64): returns false: z3 says unknown (assuming Supplier 1.0 = Model.dll) [1 ms]'
+    ].join('\n'));
+    assert.deepEqual(counts, { conditional: 1, bounded: 1, expected: 1, undecided: 1 });
+    assert.match(statusText([{ counts }]), /1 conditional/);
+});
+
 test('an unproved object dependency is undecided and has no counterexample', () => {
     const reason = 'relies on the object checks in Callbacks::Invoke, which is not proved';
     assert.deepEqual(proofCounts('FAIL Run (nint 64): ' + reason), { undecided: 1 });

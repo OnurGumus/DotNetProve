@@ -17,6 +17,8 @@
 //   --z3 <path>        the z3 binary (default: $Z3, then the one the tool's
 //                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
+//   --mutate           compare implementation changes and check direct [Prove] callers
+//   --mutate-contracts remove one Ensures at a time from direct caller proofs
 //   --suggest          discover contracts and attributes without changing source
 //   --suggest-null-checks  include standalone null checks in discovery
 //   --suggest-initial <state>  start workflow discovery from this state name
@@ -46,12 +48,14 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 {
     public const int DefaultObjectLimit = 4;
     public int ObjectLimit { get; init; } = DefaultObjectLimit;
+    public bool Mutate { get; init; }
+    public bool MutateContracts { get; init; }
     public IReadOnlyList<Shim> Shims { get; init; } = [];
 }
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -69,6 +73,7 @@ static class Cli
             return Fail($"PROVE_REPORT is msbuild, text or json, not {reportEnv}");
         s_report = reportEnv;
         string? only = Environment.GetEnvironmentVariable("PROVE_ONLY");
+        bool onlySpecified = false;
         string? widthText = Environment.GetEnvironmentVariable("PROVE_WIDTHS");
         int jobs = Math.Min(4, Environment.ProcessorCount);
         if (args.Length > 0 && args[0] == "--raw")
@@ -83,7 +88,7 @@ static class Cli
         var shims = new List<Shim>();
         int? budget = null;
         int objectLimit = Options.DefaultObjectLimit;
-        bool suggestNullChecks = false, suggestSpecs = false;
+        bool suggestNullChecks = false, suggestSpecs = false, mutate = false, mutateContracts = false;
         string? initial = null;
         bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
@@ -94,6 +99,8 @@ static class Cli
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
             switch (a)
             {
+                case "--mutate-contracts": mutateContracts = true; break;
+                case "--mutate": mutate = true; break;
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
                 case "--suggest-initial":
@@ -114,7 +121,11 @@ static class Cli
                 case "--no-neighbours": neighbours = false; break;
                 case "-v" or "--verbose": verbose = true; break;
                 case "--z3": z3 = Next(); break;
-                case "--only": only = Next(); break;
+                case "--only":
+                    if (onlySpecified) return Fail("--only accepts one method name");
+                    only = Next();
+                    onlySpecified = true;
+                    break;
                 case "--report":
                     if (Next() is var r && r is not ("msbuild" or "text" or "json"))
                         return Fail("--report is msbuild, text or json");
@@ -148,6 +159,9 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (mutate && mutateContracts) return Fail("choose either --mutate or --mutate-contracts");
+        if ((mutate || mutateContracts) && (shims.Count > 0 || replay || suggest || infer || fsharpPurity || s_report == "msbuild"))
+            return Fail("mutation analysis cannot be combined with --shim, --replay, --suggest, --infer, --fsharp-purity or --report msbuild");
         if (shims.Count > 0 && (replay || suggest || infer))
             return Fail("--shim cannot be combined with --replay, --infer or --suggest");
         if (suggestNullChecks && !suggest) return Fail("--suggest-null-checks requires --suggest");
@@ -203,7 +217,7 @@ static class Cli
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
-            SuggestInitial = initial, SuggestSpecs = suggestSpecs };
+            SuggestInitial = initial, SuggestSpecs = suggestSpecs, Mutate = mutate, MutateContracts = mutateContracts };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
@@ -214,6 +228,7 @@ static class Cli
 
     static Options? Make(string? z3, List<string> assemblies, string? only, string widthText, int jobs, bool replay = false, bool fsharpPurity = false, bool infer = false, bool suggest = false)
     {
+        if (only != null && string.IsNullOrWhiteSpace(only)) return Fail("--only needs a nonblank method name");
         if (suggest && (infer || replay)) return Fail("--suggest cannot be combined with --infer or --replay");
         if (z3 is null)
             return Fail((s_report == "msbuild" ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"

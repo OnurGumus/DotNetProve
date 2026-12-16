@@ -8,6 +8,29 @@ import sys
 work = Path(sys.argv[1])
 project = Path(__file__).parent / "oracle"
 assembly = work / "oracle" / "Oracle.dll"
+
+
+def compare_editor(dll, report, *args):
+    """Match every editor badge against the JSON verdict at the same width."""
+    proc = subprocess.run(["dotnet", work / "tool" / "DotNetProve.dll", dll, "--report", "msbuild", *args],
+                          env=dict(os.environ, DOTNETPROVE_EDITOR="1"), text=True, stdout=subprocess.PIPE)
+    if proc.returncode != (0 if report["expectationsMet"] else 1):
+        sys.exit(f"Editor exit code disagrees with JSON: {proc.stdout}")
+    pending = {(c["assembly"], c["signature"], c["width"]): c for c in report["checks"]}
+    for line in proc.stdout.splitlines():
+        if not line.startswith("PROVE_EDITOR "):
+            continue
+        editor = json.loads(line.removeprefix("PROVE_EDITOR "))
+        check = pending.pop((editor["assembly"], editor["method"], editor["width"]), None)
+        if check is None or editor["ok"] != check["expectationMet"]:
+            sys.exit(f"Unexpected editor result: {editor}")
+        proved = check["status"] == "proved" and check["expectationMet"] and not check["expectedFailure"]
+        if editor["proved"] != proved:
+            sys.exit(f"Editor proof disagrees with JSON: {editor} vs {check}")
+    if pending:
+        sys.exit(f"Missing editor results: {list(pending)}")
+
+
 subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", assembly.parent, "-v:q"], check=True)
 actual = subprocess.check_output(["dotnet", assembly], text=True)
 claims = dict(line.split() for line in actual.splitlines())
@@ -23,6 +46,9 @@ unsupported = {
 expectations = {
     "Trailing": False, "Empty": False, "Blank": False, "Spaced": True, "Matched": True,
     "AnyFailure": True, "TwoFailures": False, "Omitted": True, "NamedOnly": True,
+    "BothReasons": True, "EitherFailure": True, "MisleadingInput": False, "LiteralUnknown": True,
+    "LocationOnly": False, "NamedInput": True, "PartialInput": False, "PrefixOnly": False, "SkipReason": True,
+    "OnlyThrows": True, "OnlyOverflows": True,
 }
 result = subprocess.run(["dotnet", work / "tool" / "DotNetProve.dll", assembly,
                          "--widths", "32,64", "--report", "json"], text=True, stdout=subprocess.PIPE)
@@ -37,10 +63,24 @@ for row in report["checks"]:
         sys.exit(f"Unexpected oracle result: {row}")
     pending.remove(key)
     if name in expectations:
-        if row["status"] != "refuted" or row["expectationMet"] != expectations[name]:
+        status = "skipped" if name in ("PrefixOnly", "SkipReason") else "refuted"
+        if row["status"] != status or row["expectationMet"] != expectations[name]:
             sys.exit(f"Unexpected failure reason match: {row}")
-        if name == "TwoFailures" and not all(x in row["message"] for x in ("returns false", "divides by zero")):
-            sys.exit(f"Expected both counterexamples: {row}")
+        if name in ("TwoFailures", "BothReasons", "EitherFailure", "MisleadingInput"):
+            problems = row["problems"]
+            if len(problems) != 2 or not all(any(p["message"].startswith(reason) for p in problems)
+                                             for reason in ("returns false", "divides by zero")):
+                sys.exit(f"Expected both counterexamples: {row}")
+            if name == "MisleadingInput" and not all('text = "returns false"' in p["message"] for p in problems):
+                sys.exit(f"Missing misleading witness: {row}")
+            for problem in problems:
+                zero = "n = 0 (0x0)" in problem["counterexample"]
+                if zero != problem["message"].startswith("divides by zero"):
+                    sys.exit(f"Wrong input for division or false return: {row}")
+        if name in ("OnlyThrows", "OnlyOverflows") and len(row["problems"]) != 1:
+            sys.exit(f"Throwing division also produced a return value: {row}")
+        if name == "LiteralUnknown" and 'text = "z3 says unknown"' not in row["message"]:
+            sys.exit(f"Missing unknown text in witness: {row}")
     elif name in unsupported:
         if row["status"] != "skipped" or unsupported[name] not in row["message"]:
             sys.exit(f"Unexpected address handling: {row}")
@@ -54,6 +94,66 @@ if pending:
 print(f"ok   {len(claims)} .NET results at both widths and {len(unsupported)} unsupported address uses")
 
 print(f"ok   {len(expectations)} expected failure cases at both widths")
+compare_editor(assembly, report, "--widths", "32,64")
+print("ok   JSON and editor agree on proofs, counterexamples, skips and expected failures")
+
+# ArrayTypes has two unannotated Read overloads. Discovery examines both
+# without suggesting edits. An ordinary proof run has nothing to check.
+plain = work / "selection" / "ArrayTypes.dll"
+subprocess.run(["dotnet", "build", project.parents[1] / "array-types", "-c", "Release",
+                "-o", plain.parent, "-v:q"], check=True)
+
+
+def check_selection(dll, code, *, only=None, examined=None, status=None, error=None):
+    args = ["dotnet", work / "tool" / "DotNetProve.dll", dll, "--widths", "32,64"]
+    if only is not None:
+        args.extend(["--only", only])
+    if examined is not None:
+        args.append("--suggest")
+    for mode in ("json", "msbuild", "text"):
+        run = subprocess.run([*args, "--report", mode], text=True, capture_output=True)
+        if run.returncode != code:
+            sys.exit(f"Wrong exit for {run.args}: {run.returncode} {run.stdout} {run.stderr}")
+        if mode == "msbuild" and ("error PROVE003:" in run.stdout) != (error is not None):
+            sys.exit(f"Wrong empty selection diagnostic: {run.stdout}")
+        if mode != "json":
+            continue
+        result = json.loads(run.stdout)
+        if result["expectationsMet"] != (code == 0) or result["error"] != error:
+            sys.exit(f"Wrong selection outcome: {result}")
+        rows = [(r["method"], r["width"], r["status"], r["expectationMet"]) for r in result["checks"]]
+        expected = [] if status is None else [(only, w, status, code == 0) for w in (32, 64)]
+        if rows != expected:
+            sys.exit(f"Unexpected checks: {result}")
+        discovery = None if examined is None else {"widths": [32, 64], "examined": examined, "methods": []}
+        if result["discovery"] != discovery:
+            sys.exit(f"Wrong discovery coverage: {result}")
+
+
+check_selection(plain, 1, error="No checks found (is CONTRACTS_FULL defined?)")
+check_selection(plain, 1, only="Read", error="No spec named Read")
+check_selection(plain, 0, examined=2)
+check_selection(plain, 0, only="Read", examined=2)
+check_selection(plain, 1, only="Missing", examined=0, error="No method named Missing")
+check_selection(assembly, 1, only="Assume", examined=0, error="No eligible method named Assume for discovery or proof")
+check_selection(assembly, 0, only="ShiftSign", examined=0, status="proved")
+check_selection(assembly, 1, only="ShiftLosesSign", examined=0, status="refuted")
+check_selection(assembly, 0, only="Matched", status="refuted")
+check_selection(assembly, 1, only="TwoFailures", status="refuted")
+print("ok   proof selection, discovery and failed expectations agree across all three reports")
+
+# An explicitly empty or replaced filter could otherwise run an unrelated
+# passing spec. A command-line name can still override the environment.
+for options in ([], ["--only", ""], ["--only", "  "], ["--only", "Missing", "--only", "ShiftSign"],
+                ["--only", "ShiftSign"]):
+    run = subprocess.run(["dotnet", work / "tool" / "DotNetProve.dll", assembly, "--report", "json", *options],
+                         env=dict(os.environ, PROVE_ONLY=""), text=True, capture_output=True)
+    if options == ["--only", "ShiftSign"]:
+        if run.returncode or [r["method"] for r in json.loads(run.stdout)["checks"]] != ["ShiftSign"]:
+            sys.exit(f"Explicit filter failed to override PROVE_ONLY: {run}")
+    elif run.returncode != 2 or run.stdout or "--only" not in run.stderr:
+        sys.exit(f"Invalid method filter accepted: {run}")
+print("ok   empty and repeated filters cannot silently change proof selection")
 
 # Exercise the retry and on-disk cache readers through their real callers.
 if "DOTNETPROVE_USAGE_DIR" in os.environ:
@@ -107,25 +207,38 @@ print("ok   width-dependent discovery in both orders")
 callers = work / "callers-test" / "Callers.dll"
 subprocess.run(["dotnet", "build", project.parent / "callers", "-c", "Release",
                 "-o", callers.parent, "-v:q"], check=True)
+
+
+def caller_checks(root, widths, edges, *options, success=False):
+    result = subprocess.run([
+        "dotnet", work / "tool" / "DotNetProve.dll", callers, "--only", root,
+        "--widths", widths, "--report", "json", *options
+    ], text=True, stdout=subprocess.PIPE)
+    report = json.loads(result.stdout)
+    if result.returncode != int(not success) or report["error"] or report["expectationsMet"] != success:
+        sys.exit(f"Unexpected caller run for {root} at {widths}: {report}")
+    if root == "Forward" and widths == "16,32,64":
+        compare_editor(callers, report, "--only", root, "--widths", widths, *options)
+    pending = {(method, int(width)) for method in edges for width in widths.split(",")}
+    for row in report["checks"]:
+        method, width = row["method"], row["width"]
+        if (method, width) not in pending or row["diagnostics"] or row["expectedFailure"]:
+            sys.exit(f"Unexpected caller check: {row}")
+        pending.remove((method, width))
+        if row["dependencies"] != edges[method]:
+            sys.exit(f"Incorrect dependency at {widths}: {row}")
+        yield method, width, row
+    if pending:
+        sys.exit(f"Missing transitive checks: {pending}")
+
+
 for root in ("Root", "BadArgument"):
     for widths in ("32,64", "64,32"):
-        result = subprocess.run([
-            "dotnet", work / "tool" / "DotNetProve.dll", callers, "--only", root,
-            "--widths", widths, "--report", "json"
-        ], text=True, stdout=subprocess.PIPE)
-        report = json.loads(result.stdout)
-        if result.returncode != 1 or report["error"] or report["expectationsMet"]:
-            sys.exit(f"Unexpected caller run for {root} at {widths}: {report}")
         leaf = ["CallChain::Leaf(Int32)Int32"]
         edges = {"Leaf": [], "BadArgument": leaf} if root == "BadArgument" else {
             "Root": ["CallChain::Bridge(Int32)Int32"], "Bridge": leaf, "Leaf": []
         }
-        pending = {(method, width) for method in edges for width in (32, 64)}
-        for row in report["checks"]:
-            method, width = row["method"], row["width"]
-            if (method, width) not in pending or row["diagnostics"] or row["expectedFailure"]:
-                sys.exit(f"Unexpected caller check: {row}")
-            pending.remove((method, width))
+        for method, width, row in caller_checks(root, widths, edges):
             if method == "BadArgument":
                 status = "refuted"
                 if "breaks the Requires of CallChain::Leaf at CallChain::Inline" not in row["message"]:
@@ -138,8 +251,58 @@ for root in ("Root", "BadArgument"):
                     sys.exit(f"Missing bad return value: {row}")
             else:
                 status = "dependency_unproved"
-            if row["status"] != status or row["dependencies"] != edges[method]:
+            if row["status"] != status:
                 sys.exit(f"Incorrect dependency at {widths}: {row}")
-        if pending:
-            sys.exit(f"Missing transitive checks: {pending}")
 print("ok   inline preconditions and transitive failures in both width orders")
+
+# An exact result at 64 bits must neither supply suggestions for a narrow
+# caller nor replace its failing termination proof during the recursive pass.
+for widths in ("16,32,64", "64,32,16", "32", "64"):
+    edges = {"Forward": ["WidthEvidence::Limited(Int32)Int32"], "Limited": []}
+    for method, width, row in caller_checks("Forward", widths, edges, "--infer", success=widths == "64"):
+        if method == "Forward":
+            status = "proved" if width == 64 else "dependency_unproved"
+            suggestion = ["Contract.Ensures(Contract.Result<int>() == 0);"] if width == 64 else None
+            if row["suggestions"] != suggestion:
+                sys.exit(f"Wrong inferred contract at {widths}: {row}")
+        else:
+            status = {16: "refuted", 32: "bounded", 64: "proved"}[width]
+        if row["status"] != status:
+            sys.exit(f"Wrong dependency evidence at {widths}: {row}")
+
+    cycle = {"Left": ["WidthEvidence::Right(Int32)Int32"], "Right": ["WidthEvidence::Left(Int32)Int32"]}
+    for method, width, row in caller_checks("Left", widths, cycle, success=widths == "64"):
+        if row["status"] != ("proved" if width == 64 else "refuted"):
+            sys.exit(f"Wrong recursive verdict at {widths}: {row}")
+        if width != 64 and "Prove.Decreases measure that doesn't go down" not in row["message"]:
+            sys.exit(f"Missing recursive failure at {widths}: {row}")
+print("ok   width-specific inference, bounded dependencies and mutual recursion in both orders")
+
+# A speculative mismatch must not create a witness or hide an independent fault.
+uncertain = "skipped: contracts or loop invariants allow different results"
+for root, helper, status, reason, witness in [
+    ("WeakComparison", "Weak", "skipped", uncertain, None),
+    ("ExactComparison", "Exact", "proved", "proved", None),
+    ("WeakLoop", None, "skipped", uncertain, None),
+    ("WeakFold", None, "skipped", "skipped: fold invariant inconclusive", None),
+    ("ConcreteComparison", None, "refuted", "different results for the same arguments", "first call ObligationCases::Offset"),
+    ("MixedComparison", "Weak", "refuted", "divides by zero", "n = 0"),
+    ("MixedFold", None, "refuted", "fails a Contract.Assert", "divisor = 0"),
+]:
+    edges = {root: []}
+    if helper:
+        edges[helper] = []
+        edges[root] = [f"ObligationCases::{helper}(Int32)Int32"]
+    for method, width, row in caller_checks(root, "32,64", edges, success=status == "proved"):
+        if method == helper:
+            if row["status"] != "proved":
+                sys.exit(f"Unproved comparison helper: {row}")
+            continue
+        if row["status"] != status or not row["message"].startswith(reason):
+            sys.exit(f"Wrong obligation outcome: {row}")
+        problems = row["problems"]
+        if len(problems) != int(witness is not None):
+            sys.exit(f"Unexpected obligation failures: {row}")
+        if witness and not any(value.startswith(witness) for value in problems[0]["counterexample"]):
+            sys.exit(f"Missing concrete witness: {row}")
+print("ok   inconclusive folds and comparisons preserve independent counterexamples")

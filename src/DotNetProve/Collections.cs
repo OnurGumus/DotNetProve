@@ -119,11 +119,13 @@ sealed partial class Proof
             var keys = _observedKeys.Where(k => k.Key.Type == key).Select(k => k.Value).ToArray();
             Slot slot = SlotOf(key);
             int bits = TableRules.EntryBits(slot.Type == "Boolean", slot.Bits);
-            ulong capacity = TableRules.Capacity(slot.Kind == 's', slot.Type == "Boolean", slot.Bits);
-            bool finite = capacity != 0;
+            int limit = TableRules.CountLimit(slot.Kind == 's', slot.Type == "Boolean", slot.Bits);
+            // Only a key-space bound can be reduced by missing keys. The
+            // signed count limit still permits other, unobserved keys.
+            Val? keyLimit = limit < int.MaxValue ? Smt.Const((ulong)limit, 32) : null;
             _setDomains.TryGetValue(key, out var sets);
             if (sets?.Results.Count == 0) sets = null;
-            if (sets == null && !finite && keys.Length < 2) continue;
+            if (sets == null && keyLimit == null && keys.Length < 2) continue;
             var first = new Cond[keys.Length];
             for (int i = 0; i < keys.Length; i++)
             {
@@ -137,17 +139,16 @@ sealed partial class Proof
                 if (sets?.Inputs.Contains(version) == true) continue;
                 Val count = TableCount(version);
                 Val seen = Smt.Const(0, 32);
-                Val available = Smt.Const(capacity, 32);
+                Val? available = keyLimit;
                 for (int i = 0; i < keys.Length; i++)
                 {
                     Cond present = ContainsEntry($"({version} {keys[i].Smt})");
                     seen = _s.Binary("bvadd", seen, _s.FromCond(_s.And(first[i], present)));
-                    // Every distinct missing key reduces the maximum possible count.
-                    if (finite)
+                    if (available != null)
                         available = _s.Binary("bvsub", available, _s.FromCond(_s.And(first[i], _s.Not(present))));
                 }
                 _s.Defs.Append($"(assert (bvule {seen.Smt} {count.Smt}))\n");
-                if (finite)
+                if (available != null)
                     _s.Defs.Append($"(assert (bvule {count.Smt} {available.Smt}))\n");
             }
         }

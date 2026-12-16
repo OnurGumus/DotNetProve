@@ -17,6 +17,13 @@ static class CallerTests
         {
             int bytes = width / 8;
             Check(StorageLayout.ReferenceBytes(width) == bytes, "reference stride");
+            Check(StorageLayout.SequenceStride(width, 't', sizeof(int)) == bytes, "string reference stride");
+            foreach (int size in new[] { 1, 2, 4, 8, 16 })
+            {
+                int row = StorageLayout.RowBytes(size, false);
+                Check(StorageLayout.SequenceStride(width, 'r', row) == bytes, "class reference stride");
+                Check(StorageLayout.SequenceStride(width, 's', size) == size, "inline value stride");
+            }
             Check(ScalarLayout.Size("IntPtr", false, false, width) == bytes, "native stride");
             Check(ScalarLayout.Size("Double", false, false, width) == sizeof(double), "double stride");
             Check(ScalarLayout.Size("Decimal", true, false, width) == sizeof(decimal), "decimal stride");
@@ -29,6 +36,19 @@ static class CallerTests
                 BigInteger available = (BigInteger.One << width) - 1 - (width == 32 && !zero ? 12 : 0);
                 ulong limit = StorageLayout.ArrayLimit(width, zero, int.MaxValue, stride);
                 Check(limit == BigInteger.Min(int.MaxValue, available / stride), "allocation bound");
+                foreach (ulong maximum in new ulong[] { 0, 1, 2, 100, (ulong)Array.MaxLength, int.MaxValue })
+                {
+                    ulong last = StorageLayout.InputGrowthLimit(width, zero, stride, maximum);
+                    // Account for both headers and both buffers in bytes, without
+                    // using the production division or its closed-form solution.
+                    bool Fits(BigInteger n) => 24 + (n + BigInteger.Min(2 * n, maximum)) * stride <= uint.MaxValue;
+                    if (width == 32 && !zero)
+                    {
+                        Check(last <= maximum && Fits(last), "growth fits");
+                        Check(last == maximum || !Fits(last + 1), "last growth count");
+                    }
+                    else Check(last == maximum, "no extra growth bound");
+                }
             }
         }
         for (int i = 0; i <= ushort.MaxValue; ++i)

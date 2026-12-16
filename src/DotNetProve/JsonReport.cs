@@ -19,7 +19,7 @@ static class JsonReport
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         status = ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
             d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "),
-            d.Found.Any(f => f.Answer == "unknown"), d.Refuted),
+            d.HasUnknown, d.Refuted),
         expectedFailure = d.MustFail, expectationMet = ok, message,
         concurrency = d.Concurrency is { } c ? new
         {
