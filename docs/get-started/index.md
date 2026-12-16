@@ -1,8 +1,8 @@
 # Get started
 
 Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-or newer. You can check C# or F# code from a terminal or in VS Code.
-Either option works without cloning DotNetProve.
+or newer. You can check C# or F# code in a terminal, in VS Code or with an [AI agent](../agents/index.md).
+You can use all three without cloning DotNetProve.
 
 ## Install the .NET tool
 
@@ -50,11 +50,18 @@ to see the failing input beside the contract. You can also
 [review a Quick Fix](../../vscode/README.md#verified-quick-fixes) or
 [discover contracts](../../vscode/README.md#discover-contracts).
 
+## Use an AI agent
+
+[Set up Codex](../agents/codex.md) or [Claude Code](../agents/claude-code.md).
+The skill guides the agent through writing a spec. The MCP server lets it
+[check a public method](../agents/index.md#try-a-temporary-proof) without
+adding a proof project to your repository.
+
 ## Check your own code
 
 - [Set up nullable checking and write a spec](../specs.md#set-up-contracts).
 - [Choose a task guide](../how-to/index.md) for loops, workflows or concurrency.
-- [Connect an MCP client](../mcp.md#connect-a-client) to work with a trusted project through an agent.
+- [Choose CLI switches](../how-to/cli-cookbook.md) or [investigate an unexpected result](../how-to/troubleshooting.md).
 - [Read the result](../concepts/proof-results.md) to see what the check established.
 
 For features that have yet to reach NuGet, [run from source](../cli.md#run-from-source).

@@ -31,7 +31,7 @@ The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
 Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to` or `docs/reference`. Start each
+`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/agents` or `docs/reference`. Start each
 guide with a level-one heading and add its path to `SECTIONS` in
 [`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
 Markdown links so the guides also work on GitHub. Keep the existing top-level
