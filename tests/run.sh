@@ -42,7 +42,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -69,7 +69,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [[ "$name" = zero || "$name" = functions-fsharp || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
-        diagnostics|vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
+        diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = replay ] && options+=(--replay)

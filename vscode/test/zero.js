@@ -376,3 +376,59 @@ let reawait () =
     assert.ok(issues.some(i => /cannot suspend at Task.Yield on WebAssembly/.test(i.message)));
     assert.ok(issues.some(i => /cannot recover System.Threading.Tasks.TaskCanceledException on WebAssembly/.test(i.message)));
 });
+
+test('Zero F# task entry conditions determine whether the spec has any inputs', async t => {
+    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
+        `namespace global
+open System
+open System.Threading.Tasks
+type ProveAttribute() = inherit Attribute()
+type Prove =
+    static member Assume(condition: bool) = if not condition then raise (ArgumentException())
+module Cases =
+    [<Prove>]
+    let impossible () = task {
+        Prove.Assume(false)
+        do! Task.Yield()
+        return false
+    }
+    [<Prove>]
+    let possible (n: int) = task {
+        Prove.Assume(n > 0)
+        do! Task.Yield()
+        return n > 0
+    }`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { proved: 2, failed: 2 });
+    assert.ok(issues.every(i => i.code === 'PROVE004' && /impossible .*contradictory preconditions/.test(i.message)));
+});
+
+test('Zero C# detects empty task domains through capture setup and resume switches', async t => {
+    const { check } = await fixture(t, 'cs', 'Exe', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
+        `using System;
+using System.Threading.Tasks;
+sealed class ProveAttribute : Attribute {}
+static class Prove { public static void Assume(bool condition) {} }
+public static class Example {
+    public static void Main() {}
+    [Prove] static async Task<bool> Captured(int n) {
+        Prove.Assume(n == 0);
+        Prove.Assume(n != 0);
+        return await Catch.RunAsync(() => {
+            if (n == 0) throw new ArgumentException();
+            return Task.CompletedTask;
+        }) == null;
+    }
+    [Prove] static async Task<bool> SeveralAwaits() {
+        Prove.Assume(false);
+        await Task.Yield();
+        await Task.Yield();
+        await Task.Yield();
+        return false;
+    }
+}`);
+    const { counts, issues } = await check();
+    assert.deepEqual(counts, { failed: 4 });
+    assert.ok(issues.every(i => i.code === 'PROVE004'));
+    assert.deepEqual(issues.map(i => i.line).sort((a, b) => a - b), [8, 8, 15, 15]);
+});

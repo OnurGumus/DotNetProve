@@ -49,7 +49,7 @@ sealed partial class Proof
         return next.Call != null && Short(next.Call) == TaskBuilder + "Bind";
     }
 
-    IEnumerable<Return> ContinueTask(Val closure, Val input, State st, BodyChecks checks)
+    IEnumerable<Return> ContinueTask(Val closure, Val input, State st, BodyChecks checks, bool root)
     {
         if (closure.Clo is not { } target || !world.Types.TryGetValue(target.Type, out var def)
             || def is not var (m, type) || !m.IsFSharp || !ClosureModelled(target.Type))
@@ -61,13 +61,47 @@ sealed partial class Proof
         if (!invoke.HasThis || invoke.Sig.ParameterTypes is not [var arg]
             || arg != (input.CaughtType != null ? "System.Exception" : FSharpUnit))
             throw new Unsupported("F# task continuation argument");
-        return RunZeroTask(invoke.RequireDefinition(), [closure, input], st.Path, st.Mem, checks, continuation: true);
+        return RunZeroTask(invoke.RequireDefinition(), [closure, input], st.Path, st.Mem, checks, continuation: true, root: root);
+    }
+
+    // The outer try starts with the resume dispatch. With several awaits
+    // Roslyn uses a switch. It can also move a display class allocation and
+    // copies of the captured arguments ahead of the first source statement.
+    int TaskEntryStart(Frame frame, List<Instruction> code, AsyncBody body)
+    {
+        int start = frame.Regions.Single().TryOffset;
+        int i = code.FindIndex(x => x.Pc == start);
+        if (i < 0) throw new Unsupported("missing async entry");
+        if (i + 1 < code.Count && code[i].LoadsLocal && code[i + 1].Code == ILOpCode.Switch)
+            start = code[i + 1].End;
+        // Recognize only copies from the state machine's argument fields.
+        // A user store still ends the entry block.
+        var m = frame.Method.M;
+        for (; i < code.Count && code[i].Pc < _entrySites.Min; i++)
+        {
+            var x = code[i];
+            if (x.Code == ILOpCode.Newobj && x.Call != null && IsClosureType(x.Call)) break;
+            if (x.Pc >= start && !x.LoadsLocal && !x.Code.IsBranch() && x.Code != ILOpCode.Ldc_i4_1)
+                return start;
+        }
+        if (i == code.Count || code[i].Pc >= _entrySites.Min) return start;
+        i++;
+        if (i < code.Count && code[i].StoresLocal) start = code[i++].End;
+        while (i + 3 < code.Count && (code[i].Code == ILOpCode.Dup || code[i].LoadsLocal)
+            && code[i + 1].Code == ILOpCode.Ldarg_0 && code[i + 2].Code == ILOpCode.Ldfld
+            && body.Captures.ContainsKey(FieldName(m, code[i + 2].Operand))
+            && code[i + 3].Code == ILOpCode.Stfld && ClosureModelled(FieldOwner(FieldName(m, code[i + 3].Operand))))
+        {
+            start = code[i + 3].End;
+            i += 4;
+        }
+        return start;
     }
 
     // Only a single chain of immediately awaited or forwarded tasks runs
     // here. A throw anywhere along that chain reaches the same recovery site.
     // Sibling tasks, user handlers and unrecognized awaiters stay unresolved.
-    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks, bool continuation = false)
+    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks, bool continuation = false, bool root = false)
     {
         if (_calls.Count >= MaxDepth || _calls.Contains(method.Key))
             throw new Unsupported("recursive Catch.RunAsync callback");
@@ -86,6 +120,21 @@ sealed partial class Proof
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported("loops or cleanup in Catch.RunAsync");
+        if (root)
+        {
+            // MoveNext's state load and local store precede the outer try.
+            // Only the effective spec body contributes coverage. Helpers
+            // and recovery callbacks have their own unrelated IL offsets.
+            frame.Root = true;
+            CoverageMethod = frame.Method;
+            foreach (var instruction in instructions)
+                RegisterSite(instruction.Call, instruction.Pc);
+            if (_entrySites.Count != 0)
+            {
+                frame.PreconditionsEnd = PreconditionsEnd(frame, body == null ? null : TaskEntryStart(frame, instructions, body));
+                _entrySites.RemoveWhere(pc => pc >= frame.PreconditionsEnd);
+            }
+        }
         frame.Checks = checks;
         frame.CatchResults = true;
         var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), signature.ReturnType, frame.Regions, body);
@@ -107,7 +156,10 @@ sealed partial class Proof
                 var x = worker.Next;
                 void Add(State next)
                 {
-                    if (next.Path.K != false) pending.Push(worker with { Local = next });
+                    if (next.Path.K == false) return;
+                    if (ScheduleSteps.CrossesEntry(x.Pc, next.Pc, frame.PreconditionsEnd))
+                        Admit(frame, next.Path);
+                    pending.Push(worker with { Local = next });
                 }
                 void Next()
                 {
@@ -198,7 +250,12 @@ sealed partial class Proof
                             }
                             var input = source == null || source == YieldToken ? NullLiteral :
                                 source.Awaited ?? throw new Unsupported("unknown F# task source");
-                            returns.AddRange(ContinueTask(closure, input, st, checks));
+                            // Zero F# places the task body in the closure passed to
+                            // Run. Bind resumes after an await, outside the entry.
+                            bool entry = root && op == TaskBuilder + "Run";
+                            if (entry && (_entrySites.Count != 0 || _assertions.Count != 0))
+                                throw new Unsupported("coverage sites in both the task factory and its body");
+                            returns.AddRange(ContinueTask(closure, input, st, checks, entry));
                             continue;
                         }
                         if (op is TaskBuilder + "Return" or TaskBuilder + "Zero")

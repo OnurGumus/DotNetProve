@@ -1059,7 +1059,11 @@ method are different claims.
 
 The prover follows one chain of known tasks, including `Task.Yield()`
 and simple Zero F# `task` expressions. It checks the completed Boolean
-result. Scheduling, cleanup, freedom from deadlocks, discarded tasks,
+result. Put entry assumptions in the task spec itself. If they exclude
+every input, the prover reports `PROVE004`. The spec’s coverage checks
+exclude assumptions and assertions inside recovery callbacks.
+
+Scheduling, cleanup, freedom from deadlocks, discarded tasks,
 arbitrary awaiters and overlapping tasks remain outside the proof.
 
 ### Checking cancellation

@@ -332,6 +332,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (result == "proved")
         {
             diagnostics = coverage.Diagnostics();
+            if (proof.CoverageMethod is { } site)
+                diagnostics = diagnostics.ConvertAll(d => d with { Site = site });
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
@@ -585,7 +587,8 @@ for (int di = 0; di < done.Count; di++)
         string message = $"{d.Name} (nint {d.Width}): {issue.Message} (IL_{issue.Pc:x4})";
         if (options.Msbuild)
         {
-            var src = d.Ref.M.SourceAt(d.Ref.H, issue.Pc);
+            var method = issue.Site ?? d.Ref;
+            var src = method.M.SourceAt(method.H, issue.Pc);
             string place = src is var (file, line, column) ? $"{file}({line},{column})" : d.Ref.M.Name;
             Console.WriteLine($"{place}: {(error ? "error" : "warning")} {issue.Code}: {message}");
         }
@@ -2567,7 +2570,7 @@ sealed partial class Proof
         if (taskSpec && (pass != null || instance || interfaces != null || checks != BodyChecks.None || _purity != null
             || _rules != null || _equivalentTo != null || _deterministic))
             throw new Unsupported("use a separate static Boolean task spec for Catch.RunAsync");
-        var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks)
+        var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks, root: true)
             : Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
@@ -7224,7 +7227,10 @@ sealed partial class Proof
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.Caller, f.Pass.CallSitePc));
         // The compiler can keep a previous statement's result on the
         // stack across Assume. Its allocation already happened in the body.
-        if (st.Pc < f.PreconditionsEnd && st.Stack.Count != 0)
+        // An async display class may stay on the stack across the first
+        // assumption. Its creation is part of the compiler's entry setup.
+        if (st.Pc < f.PreconditionsEnd && st.Stack.Count != 0
+            && !(f.Method == CoverageMethod && st.Stack.All(v => v.Clo != null)))
             Admit(f, st.Path);
         else
             EntryCondition(f, st, c);
