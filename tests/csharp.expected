@@ -317,7 +317,13 @@ ok   CorruptArgument (nint 64): fails, as it must: breaks the invariant of argum
 ok   ReadsBrokenInvariant (nint 64): fails, as it must: relies on the object checks in ExceptionExitsAccount::CorruptReceiver, which is not proved
 ok   .ctor (nint 64): proved
 ok   ValidExceptionalExit (nint 64): proved
+ok   ForwardReceiver (nint 64): proved (with the contracts of ExceptionExitsRecovery::ValidExceptionalExit)
+ok   WriteArgument (nint 64): proved
+ok   ForwardArgument (nint 64): proved (with the contracts of ExceptionExitsRecovery::WriteArgument)
 ok   RestoreInHandler (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   Validate (nint 64): proved
+ok   CannotUseEnsuresOnThrow (nint 64): fails, as it must: breaks the invariant of ExceptionExitsSummary (IL_000c) at ExceptionExitsSummary::CannotUseEnsuresOnThrow when this = { balance = 0 }
 ok   .ctor (nint 64): proved
 ok   AllowedOverflow (nint 64): proved
 ok   RequiredOverflow (nint 64): proved

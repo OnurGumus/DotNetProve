@@ -9107,27 +9107,34 @@ sealed partial class Proof
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
-                pass.After = true;
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
+                // RunSpec checks the same objects on both exits, except that
+                // a failed constructor need not establish its own invariant.
+                Cond PreservedOnExit(Cond on, ImmutableDictionary<int, string> mem, bool exceptional)
+                {
+                    if (invariant != null && !(exceptional && IsCtor(callee.Def)))
+                        on = unfinished
+                            ? _s.And(on, _s.Or(_s.Not(heldBefore), Holds(invariant, on, mem)))
+                            : RunInvariant(invariant, cargs[0], on, mem, null, pass.CallSite);
+                    if (changed != mem0)
+                        foreach (var (inv, arg) in argumentInvariants)
+                            on = RunInvariant(inv, arg, on, mem, null, pass.CallSite);
+                    return on;
+                }
+
+                // A throw preserves applicable invariants without promising
+                // a normal result or any of the callee's Ensures.
+                if (CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "ThrowsAttribute"))
+                    _exceptionalExits.Add(new(PreservedOnExit(path, changed, exceptional: true), null, changed, st.Trace));
                 // The block again, for its Ensures: what fails inside it is
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
-                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
-                // A summarized throw may leave the caller's own objects
-                // observable without establishing any normal postconditions.
-                if (CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "ThrowsAttribute"))
-                    _exceptionalExits.Add(new(path, null, changed, st.Trace));
+                pass.After = true;
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
                 finally { _quiet--; }
-                if (invariant != null && !unfinished)
-                    crets = crets.Select(r => r with { Path = RunInvariant(invariant, cargs[0], r.Path, r.Mem, null, pass.CallSite) }).ToList();
-                else if (invariant != null && unfinished)
-                    crets = crets.Select(r => r with { Path = _s.And(r.Path, _s.Or(_s.Not(heldBefore), Holds(invariant, r.Path, r.Mem))) }).ToList();
-                // RunSpec checks the original arguments on every return,
-                // so their invariants survive a writing call.
-                if (changed != mem0)
-                    foreach (var (inv, arg) in argumentInvariants)
-                        crets = crets.Select(r => r with { Path = RunInvariant(inv, arg, r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                if (invariant != null || changed != mem0 && argumentInvariants.Count != 0)
+                    crets = crets.Select(r => r with { Path = PreservedOnExit(r.Path, r.Mem, exceptional: false) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
                 // every object that exists does (a factory's caller learns
                 // the invariant of what it made).

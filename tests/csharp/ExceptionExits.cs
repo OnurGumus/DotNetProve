@@ -130,6 +130,21 @@ public sealed class ExceptionExitsRecovery
     }
 
     [Throws(typeof(ArgumentException))]
+    public void ForwardReceiver(bool reject) => ValidExceptionalExit(reject);
+
+    [Throws(typeof(ArgumentException))]
+    static void WriteArgument(ExceptionExitsRecovery account, bool reject)
+    {
+        Contract.Requires(account != null);
+        account.balance = 1;
+        if (reject) throw new ArgumentException();
+        account.balance = 0;
+    }
+
+    [Throws(typeof(ArgumentException))]
+    public void ForwardArgument(bool reject) => WriteArgument(this, reject);
+
+    [Throws(typeof(ArgumentException))]
     public void RestoreInHandler()
     {
         try
@@ -138,5 +153,28 @@ public sealed class ExceptionExitsRecovery
             throw new ArgumentException();
         }
         catch (ArgumentException) { balance = 0; }
+    }
+}
+
+public sealed class ExceptionExitsSummary
+{
+    int balance;
+
+    [ContractInvariantMethod]
+    void Invariant() => Contract.Invariant(balance >= 0);
+
+    [Throws(typeof(ArgumentException))]
+    static void Validate(bool reject)
+    {
+        Contract.Ensures(!reject);
+        if (reject) throw new ArgumentException();
+    }
+
+    [Throws(typeof(ArgumentException)), ProveFails("breaks the invariant of ExceptionExitsSummary")]
+    public void CannotUseEnsuresOnThrow()
+    {
+        balance = -1;
+        Validate(true);
+        balance = 0;
     }
 }
