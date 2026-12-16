@@ -208,6 +208,9 @@ ok   mutableSet (nint 64): proved
 ok   originalMapUnchanged (nint 64): proved
 ok   stringMap (nint 64): proved
 ok   atLeastTwo (nint 64): proved
+ok   missingBooleanKey (nint 64): proved
+ok   stringMapCannotHoldTwo (nint 64): fails, as it must: returns false at Collections::stringMapCannotHoldTwo when m.Count = 2
+ok   wideKeysLoseCapacity (nint 64): fails, as it must: returns false at Collections::wideKeysLoseCapacity when s.Count = 2147483647
 ok   mapHalf (nint 64): proved
 ok   mapSingle (nint 64): proved
 ok   mapDouble (nint 64): proved

@@ -15,9 +15,11 @@ static class RuleChecks
                            (SolverRules.CacheMatch(expected, b) ? 1 : 0);
             bool complete = clean && a != SolverAnswer.Invalid && b != SolverAnswer.Invalid;
             bool cache = complete && a == expected && b == expected && expected != SolverAnswer.Unknown;
-            if (SolverRules.FinishBatch(2, 2, matching, complete) !=
-                (!complete ? BatchResult.Reject : cache ? BatchResult.Cache : BatchResult.Accept) ||
-                SolverRules.FinishBatch(3, 2, matching, complete) != BatchResult.Reject)
+            var disposition = !complete ? BatchResult.Reject : cache ? BatchResult.Cache : BatchResult.Accept;
+            if (SolverRules.FinishBatch(2, 2, matching, complete) != disposition ||
+                SolverRules.FinishBatch(3, 2, matching, complete) != BatchResult.Reject ||
+                QueryPlan.Complete(2, 2, matching, clean, a == SolverAnswer.Invalid || b == SolverAnswer.Invalid) != disposition ||
+                QueryPlan.Complete(3, 2, matching, clean, false) != BatchResult.Reject)
                 throw new Exception($"Wrong batch disposition for {a}, {b}, expecting {expected}");
         }
 

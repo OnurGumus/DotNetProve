@@ -93,7 +93,7 @@ function sourceModule(code, start) {
 function testCall(header, method, explanation, owner) {
     const args = explanation.arguments;
     if (!explanation.testableSpec || !args?.length || method.proof.ok !== false ||
-        proofKind(method.proof.ok, method.result) !== 'failed' ||
+        proofKind(method.proof, method.result) !== 'failed' ||
         !method.target || (method.target.startsWith('Zero ') && method.target !== 'Zero dotnet')) return;
     const fn = /^let\s+(?:rec\s+)?([A-Za-z_]\w*)\s*(.*?)\s*(?::\s*bool\s*)?=/.exec(header);
     if (!fn || fn[1] !== method.name) return;

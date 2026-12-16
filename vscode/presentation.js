@@ -1,9 +1,12 @@
 'use strict';
 
-function proofKind(ok, result) {
+function proofKind({ ok, proved }, result) {
     if (ok) {
         if (result.startsWith('proved for spans up to ')) return 'bounded';
-        return result.startsWith('proved') ? 'proved' : 'expected';
+        if (!result.startsWith('proved')) return 'expected';
+        // A shim can satisfy the check without earning a proof badge.
+        // Plain summary lines carry the assumptions in the message.
+        return proved === false || result.includes(' (assuming ') ? 'conditional' : 'proved';
     }
     if (result.startsWith('skipped:')) return 'skipped';
     if (result.startsWith('z3 failed:')) return 'errors';
@@ -19,7 +22,7 @@ function proofCounts(output) {
         const match = /^(ok|FAIL)\s+.+? \(nint \d+\): (.+)$/.exec(row);
         if (!match) continue;
         const [, verdict, result] = match;
-        add(proofKind(verdict === 'ok', result));
+        add(proofKind({ ok: verdict === 'ok' }, result));
     }
     if (/^.*: error PROVE003:/m.test(output)) add('empty');
     if (!Object.keys(counts).length) add('errors');
@@ -37,7 +40,7 @@ function statusText(results) {
     for (const [key, label, icon] of [
         ['proved', 'proved', 'check'], ['failed', 'failed', 'error'], ['skipped', 'skipped', 'warning'],
         ['undecided', 'undecided', 'question'], ['bounded', 'bounded', 'info'],
-        ['expected', 'expected', 'beaker'], ['empty', 'without proofs', 'warning'],
+        ['conditional', 'conditional', 'info'], ['expected', 'expected', 'beaker'], ['empty', 'without proofs', 'warning'],
         ['errors', 'check error' + (total.errors === 1 ? '' : 's'), 'warning']
     ]) {
         if (total[key]) parts.push('$(' + icon + ') ' + total[key] + ' ' + label);
@@ -47,7 +50,7 @@ function statusText(results) {
 
 function inconclusive(result) {
     return result.startsWith('relies on the contract of ') || result.startsWith('relies on the object checks in ')
-        || /: z3 says unknown(?: \(when .*\))?(?: \[\d+ ms\])?$/.test(result);
+        || /: z3 says unknown(?: \(when .*\))?(?: \(assuming .*\))?(?: \[\d+ ms\])?$/.test(result);
 }
 
 function skippedReason(reason) {

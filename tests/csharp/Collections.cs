@@ -190,6 +190,36 @@ public static class CollectionChecks
         return s.Count == (s.Contains(true) ? 1 : 0) + (s.Contains(false) ? 1 : 0);
     }
 
+    // A bound must admit a full table as well as exclude impossible counts.
+    [ProveFails("returns false")]
+    static bool BooleanTableNeverFull([DefaultComparer] Dictionary<bool, int> d)
+    {
+        Prove.Assume(d != null);
+        return d.Count < 2;
+    }
+
+    [Prove]
+    static bool TwoMissingBytes([DefaultComparer] HashSet<byte> s, byte a, byte b)
+    {
+        Prove.Assume(s != null && a != b);
+        return s.Contains(a) || s.Contains(b) || s.Count <= 254;
+    }
+
+    // Two expressions for the same absent key remove just one possibility.
+    [ProveFails("returns false")]
+    static bool SameMissingByte([DefaultComparer] HashSet<byte> s, byte a, byte b)
+    {
+        Prove.Assume(s != null && a == b && a == 0);
+        return s.Contains(a) || s.Contains(b) || s.Count < 255;
+    }
+
+    [ProveFails("returns false")]
+    static bool NoOtherStringKey([DefaultComparer] Dictionary<string, int> d)
+    {
+        Prove.Assume(d != null);
+        return d.ContainsKey("a") || d.ContainsKey("b") || d.Count != 1;
+    }
+
     [Prove]
     static bool BranchKeys(bool left, string x, string y)
     {

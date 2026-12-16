@@ -98,7 +98,27 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         status=1
     fi
     if [ "$name" = self ]; then
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
+            --only StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
+            || { cat "$work/storage-guarantee.txt"; exit 1; }
+        if [ "$(grep -c 'required  StorageLayout::ReferenceBytes(' "$work/storage-guarantee.txt")" != 2 ]; then
+            cat "$work/storage-guarantee.txt"
+            exit 1
+        fi
+        echo "ok   ReferenceBytes needs the StorageBytes guarantee at both widths"
         dotnet run --project "$dir" -c Release -- "$work/invalid.dll"
+        # The symbolic caller lives in the full engine. Omission therefore
+        # reports uncovered clauses even though Release calls the helper.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
+            --only StorageLayout::InputGrowthLimit --widths 32,64 --report json > "$work/growth.json" || code=$?
+        dotnet run --project "$dir" -c Release --no-build -- --references \
+            "$work/tool/DotNetProve.dll" "$work/growth.json" > "$work/growth.csv"
+        if [ "$code" != 1 ] || [ "$(grep -c '"32,64",1,1,"Proof::CheckInputGrowth .* Call LiveStorage.cs:' "$work/growth.csv")" != 4 ]; then
+            cat "$work/growth.csv"
+            exit 1
+        fi
+        echo "ok   mapped the four uncovered InputGrowthLimit clauses to CheckInputGrowth at both widths"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
         if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then
@@ -226,21 +246,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             done
         done
         echo "ok   unsigned framework namesake"
-        narrow=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Exceeds16BitPayload \
-            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
-        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Exceeds16BitPayload (nint 16): makes an array too large for the target address space" "$work/narrow.txt"; then
-            cat "$work/narrow.txt"
-            exit 1
-        fi
-        echo "ok   16-bit array payload"
-        narrow=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Combined16BitPayload \
-            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
-        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Combined16BitPayload (nint 16): keeps arrays live beyond the target address space" "$work/narrow.txt"; then
-            cat "$work/narrow.txt"
-            exit 1
-        fi
+        for spec in Exceeds16BitPayload StringCapacityTooLarge IntCapacityTooLarge Combined16BitPayload ExtraReferencePair; do
+            case "$spec" in
+                Combined16BitPayload|ExtraReferencePair) reason="keeps arrays live beyond the target address space" ;;
+                *) reason="makes an array too large for the target address space" ;;
+            esac
+            narrow=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+            if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL $spec (nint 16): $reason" "$work/narrow.txt"; then
+                cat "$work/narrow.txt"
+                exit 1
+            fi
+        done
+        echo "ok   16-bit array and list payloads"
         echo "ok   16-bit simultaneous payloads"
         for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
@@ -257,7 +276,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
                 exit 1
             fi
         done
-        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences StringCapacityFits MissingStringInput LastReferencePair; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
@@ -512,6 +531,7 @@ CHECK
     fi
 done
 if [ "$mode" != "--self" ]; then
+    python3 "$root/tests/mutations.py" "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll"
     python3 "$root/tests/concurrency-enumeration.py" "$work"
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"

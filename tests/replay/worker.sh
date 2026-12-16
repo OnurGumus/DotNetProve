@@ -19,14 +19,15 @@ check_worker() {
         exit 1
     fi
     if [ "$normal" != "$expected" ] || [ "$replay" != "$normal" ] ||
-        ! grep -Fxq "       replay #1 inconclusive ($message)" "$work/observed"; then
+        ! grep -Fxq "       replay #1 $message" "$work/observed"; then
         echo "FAIL $spec exit codes $normal and $replay"
         cat "$work/normal" "$work/observed"
         exit 1
     fi
     diff -u <(sed -E 's/ \[[0-9]+ ms\]$//' "$work/normal") \
-            <(sed -E '/^       replay #1 inconclusive /d; s/ \[[0-9]+ ms\]$//' "$work/observed")
+            <(sed -E '/^       replay #1 /d; s/ \[[0-9]+ ms\]$//' "$work/observed")
     echo "ok   replay worker $mode"
 }
-check_worker timeout SignedZero 1 'worker timed out'
-check_worker exit Rounding 0 'worker failed'
+check_worker timeout SignedZero 1 'inconclusive (worker timed out)'
+check_worker exit Rounding 0 'inconclusive (worker failed)'
+check_worker mismatch Rounding 0 'mismatch (expected returned false, observed TypeInitializationException)'

@@ -22,9 +22,8 @@ static class Specs
         return checked((int)f);
     }
 
-    // .NET never reaches the second failure. A different failure with
-    // the same input must not confirm it.
-    [ProveFails("divides by zero|returns false")]
+    // The division throws before the false return can execute.
+    [ProveFails("divides by zero")]
     static bool EarlierFailure(int x)
     {
         Prove.Assume(x == 0);

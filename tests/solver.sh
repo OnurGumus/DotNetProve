@@ -6,13 +6,37 @@ tool="$work/tool/DotNetProve.dll"
 export REAL_Z3="${Z3:-$(command -v z3)}"
 export LOG="$work/solver.log"
 : > "$LOG"
-unset PROVE_KEEP
+unset PROVE_KEEP DOTNETPROVE_CACHE_FILE BATCH BATCH_ANSWER
 mkdir -p "$work/solver"
 cat > "$work/solver/z3" <<'SH'
 #!/usr/bin/env bash
 set -eu
 if [ "$1" = -in ]; then
     echo interactive >> "$LOG"
+    if [ -n "${BATCH:-}" ]; then
+        # Return two answers, preserving the interactive framing.
+        while IFS= read -r line; do
+            case "$line" in
+                '(echo "ready")') echo ready ;;
+                '(echo "DOTNETPROVE_END")')
+                    echo batch >> "$LOG"
+                    if [ "$BATCH" = refuted-unknown ]; then
+                        printf '#0\nsat\n((in_n #x00000000))\n#1\nunknown\nDOTNETPROVE_END\n'
+                        continue
+                    fi
+                    printf '#0\nunsat\n'
+                    case "$BATCH" in
+                        partial) ;;
+                        unknown) printf '#1\nunknown\n' ;;
+                        mixed) printf '#1\nsat\n((in_x #x00000000))\n' ;;
+                        extra) printf '#1\nunsat\n#2\nunsat\n' ;;
+                        unanimous) printf '#1\nunsat\n' ;;
+                    esac
+                    echo DOTNETPROVE_END ;;
+            esac
+        done
+        exit 0
+    fi
     if [ -n "${TRACE_INPUT:-}" ]; then
         tee "$TRACE_INPUT" | "$REAL_Z3" "$@"
         exit 0
@@ -132,6 +156,74 @@ TRACE_INPUT="$work/refuted.smt2" run --jobs 1 --widths 32,64 --z3 "$work/solver/
 [ "$(grep -c '^FAIL Wrong' "$work/wrong")" = 2 ]
 [ "$(grep -c '^(reset)' "$work/refuted.smt2")" = 2 ]
 
+# Warm the disk cache with a real proof. A different script at the same
+# width must still find the counterexample, including on a second run.
+cache_dir=$(mktemp -d "$work/cache.XXXXXX")
+for attempt in 1 2; do
+    DOTNETPROVE_CACHE_FILE="$cache_dir/wrong" dotnet "$tool" "$work/csharp/Specs.dll" \
+        --only ClampInRange --widths 64 --jobs 1 > "$work/warm" 2> "$work/warm.log"
+    grep -q '^ok   ClampInRange' "$work/warm"
+done
+grep -q 'reused 1 of 1 solver requests' "$work/warm.log"
+for attempt in 1 2; do
+    DOTNETPROVE_CACHE_FILE="$cache_dir/wrong" run --jobs 1 --widths 64 --only Wrong > "$work/wrong"
+    grep -q 'returns false at D::Wrong when a = 2147483647' "$work/wrong"
+done
+
+# Identical scripts in one worker exercise memory reuse. Separate processes
+# at the same width exercise disk reuse. A hit synthesizes all-unsat answers.
+check_batch() {
+    local code=0
+    BATCH=$1 dotnet "$tool" "$work/csharp/Specs.dll" --only ClampInRange --jobs 1 \
+        --widths "$2" --z3 "$work/solver/z3" > "$work/batch.out" || code=$?
+    [ "$code" = "$3" ] && [ "$(grep -c "$4" "$work/batch.out")" = "$5" ] \
+        || { cat "$work/batch.out"; exit 1; }
+}
+for batch in partial unknown mixed extra unanimous; do
+    code=1
+    calls=2
+    case "$batch" in
+        partial) message='z3 failed: 1 of 2 answered' ;;
+        unknown) message='z3 says unknown' ;;
+        mixed) message='returns false .* when x = 0' ;;
+        extra) message='unexpected solver output: #2' ;;
+        unanimous) message='^ok   ClampInRange'; code=0; calls=1 ;;
+    esac
+    : > "$LOG"
+    check_batch "$batch" 32,64 "$code" "$message" 2
+    [ "$(grep -c '^batch$' "$LOG")" = "$calls" ]
+    : > "$LOG"
+    for attempt in 1 2; do
+        DOTNETPROVE_CACHE_FILE="$cache_dir/$batch" check_batch "$batch" 64 "$code" "$message" 1
+    done
+    [ "$(grep -c '^batch$' "$LOG")" = "$calls" ]
+done
+echo "ok   only complete unanimous proofs reused in memory and on disk"
+
+# A genuine counterexample cannot settle the unanswered obligation beside it,
+# even if the user omitted a reason or both failure descriptions match.
+BATCH=refuted-unknown DOTNETPROVE_EDITOR=1 python3 - "$work" "$tool" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+work, tool = Path(sys.argv[1]), sys.argv[2]
+for method in ("BothReasons", "EitherFailure"):
+    cmd = ["dotnet", tool, work / "oracle" / "Oracle.dll", "--only", method, "--widths", "32,64",
+           "--z3", work / "solver/z3", "--report"]
+    report = subprocess.run([*cmd, "json"], text=True, capture_output=True)
+    editor = subprocess.run([*cmd, "msbuild"], text=True, capture_output=True)
+    assert report.returncode == editor.returncode == 1, (report, editor)
+    rows = json.loads(report.stdout)["checks"]
+    assert sorted(r["width"] for r in rows) == [32, 64], rows
+    for r in rows:
+        assert r["expectedFailure"] and not r["expectationMet"] and r["status"] == "unknown", r
+        assert [p["answer"] for p in r["problems"]] == ["sat", "unknown"], r
+    badges = [json.loads(line.removeprefix("PROVE_EDITOR ")) for line in editor.stdout.splitlines()
+              if line.startswith("PROVE_EDITOR ")]
+    assert sorted(b["width"] for b in badges) == [32, 64], badges
+    assert all(not b["ok"] and not b["proved"] for b in badges), badges
+print("ok   expected counterexamples cannot hide unknown solver answers")
+PY
+
 # Force a single undecided answer in an otherwise complete quantified batch.
 # Confirm that the retry keeps its original ID and uses the remaining time.
 cat > "$work/solver/retry" <<'SH'
@@ -162,6 +254,101 @@ UNDECIDED=1 "${cmd[@]}" > "$work/unknown" || code=$?
 grep -q 'z3 says unknown' "$work/unknown"
 [ "$(grep -c '^retry$' "$LOG")" = 2 ]
 echo "ok   solver workers, interrupted output and isolated retries"
+
+# Drive both quantified paths through the CLI. Make just #1 unknown in
+# the selected batch and record every timeout sent for that kind of query.
+cat > "$work/solver/budget" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -q '^; budget ' "$1"; then
+    kind=coverage
+    answer=sat
+else
+    kind=obligation
+    answer=unsat
+fi
+ids=$(sed -n 's/^(echo "\(#[0-9]*\)")$/\1/p' "$1")
+if [ "$kind" = "$TARGET" ]; then
+    timeout=$(sed -n 's/^(set-option :timeout \([0-9]*\))$/\1/p' "$1")
+    if [ "$(echo "$ids" | wc -l)" -gt 1 ]; then
+        echo "$ids" | grep -qx '#1'
+        echo "batch $timeout" >> "$LOG"
+    else
+        echo "$ids $timeout" >> "$LOG"
+    fi
+fi
+for id in $ids; do
+    if [ "$kind" = "$TARGET" ] && [ "$id" = '#1' ] && [ "$ids" != "$id" ]; then
+        printf '%s\n%s\n' "$id" "${BATCH_ANSWER:-unknown}"
+    else
+        printf '%s\n%s\n' "$id" "$answer"
+    fi
+done
+SH
+chmod +x "$work/solver/budget"
+check_retry() {
+    local code=0
+    : > "$LOG"
+    TARGET=$1 dotnet "$tool" "$work/csharp/Specs.dll" --only Min --timeout "$2" \
+        --z3 "$work/solver/budget" > "$work/budget.out" || code=$?
+    printf '%s\n' "batch $3" > "$work/budget.expected"
+    if [ -n "${4:-}" ]; then echo "#1 $4" >> "$work/budget.expected"; fi
+    diff -u "$work/budget.expected" "$LOG"
+    if [ "$1" = obligation ] && [ -z "${4:-}" ]; then
+        [ "$code" = 1 ] && grep -q 'z3 says unknown' "$work/budget.out"
+    else
+        [ "$code" = 0 ] && grep -q '^ok   Min ' "$work/budget.out"
+    fi
+}
+# CLI seconds, first pass in milliseconds, optional retry in milliseconds.
+check_retry obligation 0 0
+check_retry obligation 5 5000
+check_retry obligation 6 5000 1000
+check_retry obligation 2147483647 5000 2147483647
+check_retry coverage 0 0
+check_retry coverage 1 1000
+check_retry coverage 2 1000 1000
+check_retry coverage 12 1000 11000
+check_retry coverage 2147483647 1000 2147482647
+echo "ok   quantified retry cutoffs, unlimited time and remaining milliseconds"
+
+# An unanswered obligation and a malformed response have different JSON
+# verdicts. Neither may yield a successful editor badge.
+TARGET=obligation MODE=error DOTNETPROVE_EDITOR=1 python3 - "$work" "$tool" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+work, tool = Path(sys.argv[1]), sys.argv[2]
+for project, method, solver, status in [
+    ("csharp", "Min", "budget", "unknown"),
+    ("diagnostics", "Wrong", "malformed", "error"),
+]:
+    cmd = ["dotnet", tool, work / project / "Specs.dll", "--only", method,
+           "--timeout", "5", "--z3", work / "solver" / solver, "--report"]
+    report = subprocess.run([*cmd, "json"], text=True, capture_output=True)
+    editor = subprocess.run([*cmd, "msbuild"], text=True, capture_output=True)
+    assert report.returncode == editor.returncode == 1, (report, editor)
+    check, = json.loads(report.stdout)["checks"]
+    badge, = [json.loads(line.removeprefix("PROVE_EDITOR ")) for line in editor.stdout.splitlines()
+              if line.startswith("PROVE_EDITOR ")]
+    assert check["status"] == status and not check["expectationMet"], check
+    assert badge["name"] == method and not badge["ok"] and not badge["proved"], badge
+print("ok   unknown and malformed solver responses in JSON and editor output")
+PY
+
+# Coverage requires unanimous sat. Keep the timeout at one second so an
+# unknown answer cannot trigger a second call within the same run.
+for answer in unknown sat; do
+    : > "$LOG"
+    for attempt in 1 2; do
+        DOTNETPROVE_CACHE_FILE="$cache_dir/coverage-$answer" TARGET=coverage BATCH_ANSWER=$answer \
+            dotnet "$tool" "$work/csharp/Specs.dll" --only Min --timeout 1 \
+            --z3 "$work/solver/budget" > "$work/coverage-cache.out"
+    done
+    calls=2
+    if [ "$answer" = sat ]; then calls=1; fi
+    [ "$(grep -c '^batch 1000$' "$LOG")" = "$calls" ]
+done
+echo "ok   only unanimous coverage witnesses reused on disk"
 
 # The universal checks pass, but the solver cannot find row witnesses.
 # An unknown answer is neither proof of reachability nor a dead row.

@@ -139,7 +139,7 @@ sealed partial class Proof
     int? ArrayStorageBytes(Slot array)
     {
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
-        if (!layout.IsValueType) return StorageLayout.ReferenceBytes(nativeWidth);
+        if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;

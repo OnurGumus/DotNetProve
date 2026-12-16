@@ -31,6 +31,9 @@
   <!-- Check the same production helpers as the runtime tests. Including the
        whole engine also introduces unrelated nullable constructor obligations. -->
   <Import Project="SelfProof.props" Condition="'$(SelfProof)' == 'true'" />
+  <ItemGroup Condition="'$(SelfProof)' == 'true'">
+    <Compile Include="../../tests/self/CallerProofs.cs" />
+  </ItemGroup>
   <PropertyGroup Condition="'$(SelfProof)' == 'true'">
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <OutputType>Library</OutputType>

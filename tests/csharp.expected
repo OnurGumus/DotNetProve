@@ -265,6 +265,10 @@ ok   FreshAllowed (nint 64): proved
 ok   NoWrite (nint 64): proved
 ok   ByteKeys (nint 64): proved
 ok   BoolKeys (nint 64): proved
+ok   BooleanTableNeverFull (nint 64): fails, as it must: returns false at CollectionChecks::BooleanTableNeverFull when d.Count = 2
+ok   TwoMissingBytes (nint 64): proved
+ok   SameMissingByte (nint 64): fails, as it must: returns false at CollectionChecks::SameMissingByte when s.Count = 255, a = 0 (0x0), b = 0 (0x0)
+ok   NoOtherStringKey (nint 64): fails, as it must: returns false at CollectionChecks::NoOtherStringKey when d.Count = 1
 ok   BranchKeys (nint 64): proved
 ok   HalfValue (nint 64): proved
 ok   SingleValue (nint 64): proved
@@ -377,6 +381,7 @@ ok   WriteNegative (nint 64): fails, as it must: indexes a list out of range at 
 ok   OfNull (nint 64): fails, as it must: calls List.get_Count on null at ListSpecs::OfNull IL_0001 when l = null
 ok   NegativeListCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeListCapacity IL_0001
 ok   SetGet (nint 64): proved
+ok   NarrowListWrites (nint 64): proved
 ok   InsertShifts (nint 64): proved
 ok   InsertPast (nint 64): fails, as it must: inserts into a list out of range at ListSpecs::InsertPast IL_000a when l = { Count = 4065 }
 ok   RemoveShifts (nint 64): proved
@@ -744,7 +749,7 @@ ok   PopCountAtMost32 (nint 64): proved
 ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
-       returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+       returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1251278848 (0xB56B0000)
 ok   .ctor (nint 64): proved
 ok   get_Current (nint 64): proved
 ok   ReadAndIncrement (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PureCounter::ReadAndIncrement IL_000b when this = { Count = 0 }
@@ -859,6 +864,7 @@ ok   EmptyIsEmpty (nint 64): proved
 ok   FillOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at SpanMemberSpecs::FillOutsideFrame IL_001c when a = 1073741793 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   FillInsideFrame (nint 64): proved
 ok   FailedCopyPreservesFrame (nint 64): proved
+ok   StoreAndFillAllBytes (nint 64): proved
 ok   FillPart (nint 64): proved
 ok   FillPastIt (nint 64): fails, as it must: returns false at SpanMemberSpecs::FillPastIt when a = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   ClearBytes (nint 64): proved

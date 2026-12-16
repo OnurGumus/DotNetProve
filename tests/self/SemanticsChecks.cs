@@ -55,6 +55,14 @@ static class SemanticsChecks
         Check(TableRules.Capacity(true, true, 8) == 2, "Boolean keys");
         Check(TableRules.Capacity(true, false, 30) == 1073741824, "30-bit keys");
         Check(TableRules.Capacity(true, false, 31) == 0, "31-bit keys");
+        long keys = 1;
+        for (int bits = 0; bits <= 64; bits++)
+        {
+            Check(TableRules.CountLimit(false, false, bits) == int.MaxValue, "non-scalar count bound");
+            Check(TableRules.CountLimit(true, true, bits) == 2, "Boolean count bound");
+            Check(TableRules.CountLimit(true, false, bits) == keys, "integer count bound");
+            keys = Math.Min(int.MaxValue, 2 * keys);
+        }
         foreach (string op in new[] { "Add", "TryAdd", "set_Item", "TryGetValue" })
         {
             Check(!TableRules.KeyOperation(op, 1, true), op);

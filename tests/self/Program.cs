@@ -3,6 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 
+if (args is ["--references", var assembly, var report])
+{
+    ProductionCallers.Write(assembly, report);
+    return;
+}
+
 // Execute the production helpers without contracts or Z3. Use unbounded
 // arithmetic to interpret a word, independent of the folder's shifts.
 static BigInteger Signed(ulong value, BigInteger modulus)
@@ -165,6 +171,7 @@ if (args.Length == 1)
 MemoryChecks.Run();
 ConversionChecks.Run();
 RuleChecks.Run();
+CacheChecks.Run();
 SemanticsChecks.Run();
 CompositionChecks.Run();
 CallerTests.Run();

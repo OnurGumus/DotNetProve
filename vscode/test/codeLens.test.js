@@ -60,6 +60,19 @@ test('F# declarations and incomplete or expected outcomes never display a full p
     }
 });
 
+test('a conditional target prevents a full proof lens across targets', () => {
+    const methods = [method('proved', true)];
+    const row = { name: 'Next', method: 'Ops::Next(Int32)Int32', file: 'Ops.cs', line: 5, width: 32,
+        ok: true, proved: false, result: 'proved (assuming Supplier 1.0.0.0 = SupplierModel.dll)' };
+    parseReport('PROVE_EDITOR ' + JSON.stringify(row), '/app/Demo.csproj', [], 'key', methods);
+    const [group] = methodGroups(source, false, methods);
+    assert.equal(group.title, 'Conditional · 2 checks');
+    assert.match(group.details, /assuming Supplier/);
+    // The explicit flag still wins if the display text loses its suffix.
+    methods[1].result = 'proved';
+    assert.equal(methodGroups(source, false, methods)[0].title, 'Conditional · 2 checks');
+});
+
 test('a proof without debug symbols still counts and does not create a lens', () => {
     const proofs = [], methods = [];
     const line = 'PROVE_EDITOR ' + JSON.stringify({ ok: true, proved: true, name: 'Next', method: 'Ops::Next', result: 'proved' });
