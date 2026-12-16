@@ -1,6 +1,6 @@
 # Write a spec
 
-[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Interface contracts](#interface-contracts) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
 
 A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
 allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
@@ -1056,6 +1056,67 @@ dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only Count
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReturnRow
 ```
 
+## Interface contracts
+
+Use the standard Code Contracts pair of attributes. Put `[ContractClass]` on
+the interface and `[ContractClassFor]` on an abstract companion. Compile both
+with `CONTRACTS_FULL`. The companion supplies the contract expressions for
+each member. The prover checks the concrete implementation, including an
+explicit implementation or an override. No `[Prove]` marker is needed.
+
+See the [C# stock feed walkthrough](how-to/check-substitution.md). In F#,
+define the two types together so their attributes can refer to each other.
+
+```fsharp
+module Hierarchy
+
+open System.Diagnostics.Contracts
+
+[<ContractClass(typeof<PriceContract>)>]
+type IPrice =
+    abstract Quote: int -> int
+
+and [<AbstractClass; ContractClassFor(typeof<IPrice>)>] PriceContract() =
+    interface IPrice with
+        member _.Quote amount =
+            Contract.Requires(amount >= 0)
+            Contract.Ensures(Contract.Result<int>() = amount)
+            0
+
+type ExactPrice() =
+    interface IPrice with
+        member _.Quote amount = amount
+```
+
+Run `dotnet prove Specs.dll --only Quote`. This also selects implementations
+with qualified names such as `Hierarchy.IPrice.Quote`. Changing the body to
+`if amount = 5 then 0 else amount` produces a counterexample at `5`.
+Adding `Contract.Requires(amount > 0)` to the original body fails at `0`.
+
+- Each implementation must accept every input its interface allows.
+  It may accept more. Its own contract still applies over its own domain.
+- Each normal return must satisfy the interface's `Ensures` on the inputs
+  that interface accepts. If two interfaces share a method, each promise
+  is checked on its own domain. Contradictory requirements leave no valid
+  input and fail the check.
+- At a call through an interface with a known receiver, the caller must
+  establish the interface precondition. The proof also checks the selected
+  implementation. A direct call through the concrete type uses that type's
+  own rules.
+- Use non-generic abstract instance members with integer, Boolean or
+  character parameters and a result of those types or `void`. Express the
+  contract with arguments, constants, `Contract.Result` and
+  `Contract.OldValue`. Companion fields, arbitrary helper calls, generic
+  interfaces and default implementations are outside this check.
+- Check each implementation assembly. The result covers the implementations
+  found there. If a separate DLL defines the interface, keep it beside the
+  implementation DLL for automatic discovery. To select a specific copy,
+  use `--no-neighbours --ref path/to/Api.dll` and supply any other references
+  explicitly. Loading two copies makes the contract ambiguous.
+  A call on an arbitrary .NET interface input still has
+  [open dispatch](support.md#objects-and-types). A missing or skipped
+  implementation leaves its guarantee open.
+
 ## Object invariants
 
 An ordinary class with state works the same way. `[ContractInvariantMethod]` with `Contract.Invariant`
@@ -1149,7 +1210,26 @@ complex captures, or uses an iterator or async state machine, the prover reports
 unsupported writer as skipped. Proofs that rely on the affected invariant stay
 unproved, including when selected with `--only`.
 
-An invariant isn't inherited from a base class yet.
+### Inherited invariants
+
+A derived class inherits every base invariant. A local invariant adds to
+the inherited conditions. For example, a base account may require
+`balance >= 0` and a capped account may also require `balance <= 10`.
+A method on the capped account must then preserve both bounds. An argument
+declared as the base type supplies only the base guarantee.
+
+The prover runs the base initializer on the derived object and checks
+construction. It also checks inherited methods that can write state
+against the stronger invariant. A base method setting `balance = 100`
+can satisfy the base rule and still fail on the capped account. Change
+the method or the hierarchy if the subclass cannot honor the base API.
+
+Keep the hierarchy in the specs assembly for these checks. Encapsulate
+writes in the hierarchy and check the complete assembly, including
+constructors. A filtered run checks the selected methods and their proof
+dependencies. It does not establish that every possible writer is safe.
+
+### Records and unions
 
 **Records.** An immutable type changes only when it is made, so its invariant is a rule about who can
 make one. A private constructor (or any non-public one of a sealed class) that states no contract of

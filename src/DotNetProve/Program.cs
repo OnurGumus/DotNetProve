@@ -186,7 +186,7 @@ try
 {
     modules = options.Assemblies.Select(p => new Module(p)).ToList();
     shims = Shim.Bind(modules, options.Shims);
-    world = new World(modules) { Cache = SolverCache.Open(z3) };
+    world = new World(modules) { Cache = SolverCache.Open(z3), ObjectLimit = options.ObjectLimit };
 }
 catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
 {
@@ -212,6 +212,12 @@ string? zeroDotnetDir = options.Msbuild ? Environment.GetEnvironmentVariable("DO
 
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
+try { probe.BindInterfaces(); }
+catch (Exception e) when (e is Unsupported or BadImageFormatException)
+{
+    Console.Error.WriteLine("Cannot bind interface contracts: " + e.Message);
+    return 2;
+}
 // Select these methods even without a contract. A proof relying on their
 // objects must also check them when --only selects just the consumer.
 var initializers = new Dictionary<string, HashSet<MethodRef>>();
@@ -245,6 +251,15 @@ foreach (var h in specs.R.MethodDefinitions)
         boundaries.Add(h);
     }
 }
+var inherited = new Dictionary<MethodRef, List<string>>();
+if (hasInvariants)
+    foreach (var (method, receiver) in probe.InheritedWriters(specs))
+    {
+        if (!inherited.TryGetValue(method, out var receivers)) inherited[method] = receivers = [];
+        receivers.Add(receiver);
+        if (!writers.TryGetValue(receiver, out var set)) writers[receiver] = set = [];
+        set.Add(method);
+    }
 var widths = options.Widths.Distinct().ToArray();
 // Methods by MethodRef (assembly and handle), not by name: two assemblies
 // may define one helper's name, and a proof of one isn't of the other.
@@ -256,13 +271,15 @@ var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)
 ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver solver,
     HashSet<MethodRef>? peers = null, ProofResult? previous = null, Trial trial = Trial.None)
 {
+    var id = world.Resolve(m, h).RequireDefinition();
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string? reason);
     bool infer = (options.Infer || trial == Trial.Contracts) && !mustFail && m == specs;
     var sw = Stopwatch.StartNew();
     string result;
     // Once for each way its inputs can be one another (the same object
     // twice, spans over one memory): proved only if every way is. The first
-    // way that fails is the answer, named.
+    // way that fails is the answer, named. Repeat for any subclass that
+    // adds an invariant to the receiver of this inherited method.
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
     var checks = new HashSet<MethodRef>();
@@ -272,15 +289,19 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     try
     {
         result = "proved";
+        inherited.TryGetValue(id, out var receivers);
+        for (int r = -1; r < (receivers?.Count ?? 0) && result == "proved"; r++)
         for (int c = 0; c < proof.AliasCases && result == "proved"; c++)
         {
-            if (c > 0)
+            if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
             proof.Explain = trial == Trial.None && (editor || options.Json) && !mustFail && m == specs;
-            proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial);
+            proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
+                r < 0 ? null : receivers![r]);
             result = proof.Check(options);
             if (result == "proved") proof.CheckCoverage(coverage);
             relies.UnionWith(proof.Relies);
+            checks.UnionWith(proof.InterfaceChecks);
             foreach (string type in proof.AssumesInitialized)
                 if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
             if (proof.AssumesInvariant.Count != 0) checks.UnionWith(unknownWriters);
@@ -312,7 +333,6 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var suggested = infer && (result == "proved" || proof.Refuted && !result.Contains("z3 says unknown"))
         ? proof.SuggestContracts(result == "proved", !options.Suggest || options.SuggestNullChecks) : null;
-    var id = world.Resolve(m, h).RequireDefinition();
     long elapsed = sw.ElapsedMilliseconds;
     checks.Remove(id);
     if (previous != null)
@@ -359,6 +379,8 @@ bool MakesChecked(MethodDefinitionHandle h)
 }
 foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 {
+    var implementation = world.Resolve(specs, h).RequireDefinition();
+    if (world.Templates.Contains(implementation)) continue;
     // An explicit proof annotation, a method stating a contract, and
     // any callable from outside that makes an object whose invariant is
     // checked at `new` (a factory without a contract: no caller outside
@@ -369,9 +391,11 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute")
         && !boundaries.Contains(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
-        && !HasContract(h) && !MakesChecked(h) && !(options.Infer && Proof.CanInfer(specs, h)))
+        && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h) && !(options.Infer && Proof.CanInfer(specs, h)))
         continue;
-    if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only)
+    if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only
+        && !(world.Implementations.TryGetValue(implementation, out var rules)
+            && rules.Any(r => r.Slot.M.R.GetString(r.Slot.M.R.GetMethodDefinition(r.Slot.H).Name) == only)))
         continue;
     if (!string.IsNullOrEmpty(zeroDotnetDir) && Path.EndsInDirectorySeparator(zeroDotnetDir)
         && specs.IsZeroLibraryMethod(h, zeroDotnetDir))
@@ -779,7 +803,8 @@ sealed partial class Module
     }
 
     // C#'s (and F# 9's) nullable annotation of a method's return (seq 0) or
-    // parameter (seq 1..), or its array elements: 1 not null, 2 maybe null, 0 or
+    // parameter (seq 1..), or nested type (index in the nullable attribute,
+    // e.g. 1 for an array element): 1 not null, 2 maybe null, 0 or
     // null when it says nothing (nullable-oblivious code). Read from the
     // parameter's NullableAttribute, else the NullableContextAttribute of
     // the method, its type or the types around that.
@@ -787,14 +812,14 @@ sealed partial class Module
     // make it maybe null. In an assembly built with nullablePublicOnly, a
     // member not visible outside it has no annotations of its own, so it says
     // nothing (the type's context would be wrong for it).
-    public byte Nullness(MethodDefinitionHandle h, int seq, bool element = false)
+    public byte Nullness(MethodDefinitionHandle h, int seq, int argument = 0)
     {
         var md = R.GetMethodDefinition(h);
         if (!Annotated((int)(md.Attributes & MethodAttributes.MemberAccessMask), md.GetDeclaringType()))
             return 0;
         // C# keeps [AllowNull] / [MaybeNull] written on a property on the
         // property's row: the setter's value, the getter's result.
-        if (!element && (md.Attributes & MethodAttributes.SpecialName) != 0 && PropertyOf(h) is { } prop)
+        if (argument == 0 && (md.Attributes & MethodAttributes.SpecialName) != 0 && PropertyOf(h) is { } prop)
         {
             var pa = prop.GetCustomAttributes();
             bool setter = prop.GetAccessors().Setter == h;  // also IFoo.set_X
@@ -809,10 +834,10 @@ sealed partial class Module
             if (p.SequenceNumber != seq)
                 continue;
             var attrs = p.GetCustomAttributes();
-            if (!element && (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute")
+            if (argument == 0 && (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute")
                 || Has(attrs, "MaybeNullWhenAttribute") || Has(attrs, "NotNullIfNotNullAttribute")))
                 return 2;
-            if (AttributeByte(attrs, "NullableAttribute", element ? 1 : 0) is byte b)
+            if (AttributeByte(attrs, "NullableAttribute", argument) is byte b)
                 return b;
         }
         return NullableContext(md);
@@ -864,15 +889,15 @@ sealed partial class Module
 
     // A field's declared nullness, as Nullness reads a parameter's: 1 never
     // null, 2 may be null, 0 not said.
-    public byte FieldNullness(FieldDefinitionHandle h)
+    public byte FieldNullness(FieldDefinitionHandle h, int argument = 0)
     {
         var fd = R.GetFieldDefinition(h);
         if (!Annotated((int)(fd.Attributes & FieldAttributes.FieldAccessMask), fd.GetDeclaringType()))
             return 0;
         var attrs = fd.GetCustomAttributes();
-        if (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute"))
+        if (argument == 0 && (Has(attrs, "AllowNullAttribute") || Has(attrs, "MaybeNullAttribute")))
             return 2;
-        if (AttributeByte(attrs, "NullableAttribute") is byte b)
+        if (AttributeByte(attrs, "NullableAttribute", argument) is byte b)
             return b;
         for (var th = fd.GetDeclaringType(); !th.IsNil; th = R.GetTypeDefinition(th).GetDeclaringType())
             if (AttributeByte(R.GetTypeDefinition(th).GetCustomAttributes(), "NullableContextAttribute") is byte t)
@@ -1020,6 +1045,7 @@ sealed record MethodRef(Module M, MethodDefinitionHandle H, string Key);
 sealed partial class World
 {
     public SolverCache? Cache { get; init; }
+    public required int ObjectLimit { get; init; }
     public EditorContracts? Editor;
     readonly Dictionary<string, MethodRef> _byKey = new();
     // Keys more than one assembly defines: a reference to one can't be told
@@ -1473,6 +1499,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     public string? Elem { get; init; }  // an array or span's element type
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
+    public CaseStorage? Cases { get; init; }
 }
 
 // A struct's or a class's fields: each at its byte offset, as the slot it
@@ -1744,7 +1771,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -1907,7 +1934,9 @@ sealed class Pass
     public ImmutableDictionary<int, string> Entry = ImmutableDictionary<int, string>.Empty;
     public WriteFrame? Writes;
     public readonly Dictionary<int, Val> Old = new();
-    public bool BlockOnly => CallSite is not null || After;
+    public bool InlineConstructor;
+    public string? Interface;
+    public bool BlockOnly => Interface != null || CallSite is not null || After;
 }
 
 sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem, ProofPath? Trace = null)
@@ -1981,7 +2010,7 @@ sealed partial class Proof
         return v;
     }
 
-    public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None)
+    public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None, string? derived = null)
     {
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
@@ -1992,6 +2021,7 @@ sealed partial class Proof
         // method found only by its contract returns what it likes.
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        world.Implementations.TryGetValue(self, out var interfaces);
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
         {
             PrepareConcurrent(sig);
@@ -2026,7 +2056,7 @@ sealed partial class Proof
         // locals and arguments, which the method that made it knew.
         if (makes && StateMachine(self))
             throw new Unsupported("an iterator or async method that makes a checked object (call a factory with a contract instead)");
-        bool contracted = Contracts(self).Has || KeepsPrivately(self);
+        bool contracted = Contracts(self).Has || KeepsPrivately(self) || derived != null;
         var captures = CapturedWriters(self, out bool indirect);
         if (captures.Count > 0 && StateMachine(self))
             throw new Unsupported($"a state machine that may change captured {string.Join(", ", captures)} with an invariant");
@@ -2043,7 +2073,7 @@ sealed partial class Proof
             // Never discharge a separate obligation with the lifetime analysis.
             if (_rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute") && !m.HasAttribute(h, "DeterministicAttribute")
                 && !m.HasAttribute(h, "NoOverflowAttribute") && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
-                && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
+                && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
                 && !m.HasAttribute(h, "ProveAttribute") && !m.HasAttribute(h, "ProveFailsAttribute"))
                 return;
         }
@@ -2054,12 +2084,12 @@ sealed partial class Proof
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool returnsBool = sig.ReturnType == "Boolean" && marked;
+        bool returnsBool = sig.ReturnType == "Boolean" && marked && (interfaces == null || m.HasAttribute(h, "ProveAttribute"));
         var names = md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
         // any fields, never null.
-        string owner = captured ?? m.TypeName(md.GetDeclaringType());
+        string owner = captured ?? derived ?? m.TypeName(md.GetDeclaringType());
         if (instance)
             names.Insert(0, "this");
         var args = new Val[sig.ParameterTypes.Length + (instance ? 1 : 0)];
@@ -2117,6 +2147,14 @@ sealed partial class Proof
             if (slot.Kind == 'u')
             {
                 args[i] = NullLiteral;
+                continue;
+            }
+            if (slot.Kind is 'p' or 'V' && CaseParameter(self, i + (instance ? 0 : 1), slot) is { } packed)
+            {
+                // Resolve references after all direct arguments exist. A payload
+                // may alias an argument that appears later in the signature.
+                if (_spansOverArrays) throw new Unsupported("a span may alias a field of a union payload");
+                slots[i] = packed;
                 continue;
             }
             if (slot.Kind is 'l' or 'p' or 'V')
@@ -2363,6 +2401,9 @@ sealed partial class Proof
         // follow the entry rules below, even through a wrapper field.
         _firstNonInput = _regions.Count;
         _entryMemory = mem;
+        for (int i = 0; i < slots.Length; i++)
+            if (slots[i].Cases != null)
+                args[i] = CaseInput(slots[i], inNames[i]);
         // Direct arguments of an exact class have the same readonly facts
         // as objects reached through fields. Replay once per alias group,
         // after its layout is settled. A receiver may still be unfinished.
@@ -2371,13 +2412,13 @@ sealed partial class Proof
                 && _regions[at.Mem] is { Exact: true, Fields.IsValueType: false })
                 Constructed(at.Mem, mem[at.Mem], args[i].Null);
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
-        if (infer && AliasCases == 1 && names.Count == args.Length)
+        if (infer && interfaces == null && derived == null && AliasCases == 1 && names.Count == args.Length)
             _inference = new(instance ? names[1..] : names, instance ? args[1..] : args, sig, pass?.Result, trial == Trial.Contracts);
         // Objects given in hold their type's invariant (see InvariantOf):
         // every argument, and `this` but in a constructor or a private
         // method (which may run while its object's invariant is broken).
         Cond entry = Cond.True;
-        var ownInvariant = PreservedInvariant(self);
+        var ownInvariant = derived == null ? PreservedInvariant(self) : InvariantOf(derived);
         Cond heldOnEntry = Cond.True;
         for (int i = 0; i < args.Length; i++)
         {
@@ -2421,6 +2462,22 @@ sealed partial class Proof
         }
         if (ChecksInitialization(self))
             _initializing = args[0].Ref?.Mem ?? throw new Unsupported("a constructor with several receiver types");
+        if (interfaces != null)
+        {
+            foreach (var rule in interfaces)
+            {
+                var spec = new Pass { Where = where, Interface = Short(rule.Slot.Key) };
+                Cond allowed = InterfaceEntry(rule, spec, args, entry, mem);
+                _interfaceEntries.Add((rule, spec, allowed));
+                _interfaceDomain = _s.Or(_interfaceDomain, allowed);
+            }
+            // Preserve the independent domain of an existing proof. A method
+            // selected only as an implementation owes each interface its own
+            // inputs, including when the domains are disjoint.
+            if (!contracted && !m.HasAttribute(h, "ProveAttribute") && _purity == null
+                && checks == BodyChecks.None && !makes && captures.Count == 0 && !ChecksArguments(self))
+                entry = _interfaceDomain;
+        }
         var rets = Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
@@ -2432,6 +2489,7 @@ sealed partial class Proof
         bool objectResult = pass?.Result?.Strings != null || pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
         foreach (var ret in rets)
         {
+            CheckInterfaceReturns(args, ret);
             if (returnsBool)
                 _obligations.Add(new(ret.Path, _s.NonZero(ret.RequireValue()), "returns false", where, self, -1, Trace: ret.Trace));
             if (_initializing >= 0)
@@ -2450,7 +2508,8 @@ sealed partial class Proof
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.RequireValue()));
             Run(self, args, [], path, ret.Mem, pass, checks: checks, trace: ret.Trace);
             if (ownInvariant != null)
-                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem, $"breaks the invariant of {TypeShort(owner)}", where);
+                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem,
+                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -2458,10 +2517,10 @@ sealed partial class Proof
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Invoke assumes the declared result type's invariant, even
             // for a field or a private helper returning an unfinished this.
-            // A receiver check covers it only if unconditional and identical.
+            // A receiver check covers it only if unconditional and at least as strong.
             if ((ret.Value?.Obj is not null || ret.Value?.Ref is not null)
                 && InvariantOf(sig.ReturnType) is { } resultInvariant
-                && !(ownInvariant == resultInvariant && heldOnEntry.K == true
+                && !(IncludesInvariant(ownInvariant, resultInvariant) && heldOnEntry.K == true
                     && args[0].Ref is { } self0 && ret.Value.Ref?.Mem == self0.Mem))
                 RunInvariant(resultInvariant, ret.Value, ret.Path, ret.Mem, $"the {TypeShort(sig.ReturnType)} it returns breaks its invariant", where);
         }
@@ -3463,7 +3522,7 @@ sealed partial class Proof
 
     // Objects of one type not made by the spec that a field can lead to: at
     // most this many; a path that needs another fails ("reaches more").
-    public const int PoolLimit = 4;
+    int PoolLimit => world.ObjectLimit;
     readonly Dictionary<string, int> _pooled = new();
     // A field can be read again after a write through an alias. Its
     // pre-existing target held its invariant at entry. Use that snapshot
@@ -3663,7 +3722,7 @@ sealed partial class Proof
                     // while the input's holds one there before the spec ran
                     // (FirstIds): nothing is said of it.
                     // (A string field the same: FirstIds may take it as non-null.)
-                    if (slot.Kind is 'o' or 'z' or 'a' || slot.Type is not null && HoldsObjects(slot.Type))
+                    if (slot.Kind is 'o' or 'z' or 'a' || slot.Cases != null || slot.Type is not null && HoldsObjects(slot.Type))
                         continue;
                     int bytes = slot.Bits / 8;
                     Val mine = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), bytes);
@@ -3728,7 +3787,13 @@ sealed partial class Proof
         if (!layout.IsValueType && layout.Fields.Any(field => RequiredField(field.Slot, _code, layout.Type)))
             AssumesInitialized.Add(layout.Type);
         foreach (var (_, offset, slot) in layout.Fields)
-            if (slot.Kind == 'a')
+            if (slot.Cases is { } cases)
+            {
+                Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
+                    new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
+                AssumeCaseInput(bits, cases);
+            }
+            else if (slot.Kind == 'a')
             {
                 // An array: one there before too; non-null in a class as
                 // its annotation says (a struct's may be default).
@@ -5062,6 +5127,7 @@ sealed partial class Proof
         var cmd = m.R.GetMethodDefinition(cctor);
         var il = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress).GetILReader();
         bool fileBody = false;
+        bool fsharpStartup = m.IsFSharp && own.StartsWith("<StartupCode$", StringComparison.Ordinal);
         try
         {
             while (il.RemainingBytes > 0)
@@ -5075,6 +5141,16 @@ sealed partial class Proof
                 var code = (ILOpCode)op;
                 switch (code)
                 {
+                    // Debug F# keeps a second copy in a local. No loads
+                    // from these locals are accepted by this interpreter.
+                    case ILOpCode.Dup when fsharpStartup && stack.Count > 0:
+                        stack.Add(stack[^1]);
+                        break;
+                    case >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc
+                        when fsharpStartup && stack.Count > 0:
+                        il.Offset += OperandSize(code);
+                        stack.RemoveAt(stack.Count - 1);
+                        break;
                     case ILOpCode.Nop:
                         break;
                     case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8:
@@ -5128,10 +5204,11 @@ sealed partial class Proof
                             return _statics[(m, th)] = null;
                         string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)];
                         Layout l = LayoutOf(type);
-                        // Only an F# union's case, which no other code makes
-                        // (Singletons): another class's object could also be
-                        // an input, or a field's, which are never this one.
-                        if (l.IsValueType || FSharpUnion(type) is null && !FunctionCache(m, th, type))
+                        // Union singletons, compiler caches and stateless F#
+                        // module values. MayBeSingleton guards identity tests
+                        // against a possible alias of the latter.
+                        if (l.IsValueType || FSharpUnion(type) is null && !FunctionCache(m, th, type)
+                            && !(fsharpStartup && EmptyFSharpObject(m, callee)))
                             return _statics[(m, th)] = null;
                         int n = callee.Sig.ParameterTypes.Length;
                         var args = new Val[n + 1];
@@ -5351,9 +5428,24 @@ sealed partial class Proof
     //   broken; passing such an object on as an argument isn't caught).
     //
     // Methods that change nothing (getters), and the members a compiler writes
-    // for records and unions (but setters), are read as before. The invariant
-    // of a base type isn't inherited yet; fields must be changed only by the
-    // type's own methods, as Code Contracts also took for granted.
+    // for records and unions (but setters), are read as before. Fields must
+    // be changed only by methods of the hierarchy, as with Code Contracts.
+    // Keep the nearest declaration as the handle for the entire conjunction.
+    MethodRef? BaseInvariant(string type)
+    {
+        if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h)) return null;
+        var parent = m.R.GetTypeDefinition(h).BaseType;
+        return parent.IsNil || m.TypeName(parent) is "System.Object" or "System.ValueType"
+            ? null : InvariantOf(m.TypeName(parent));
+    }
+
+    bool IncludesInvariant(MethodRef? invariant, MethodRef required)
+    {
+        for (var current = invariant; current != null; current = BaseInvariant(DeclaringType(current)))
+            if (current == required) return true;
+        return false;
+    }
+
     readonly Dictionary<string, MethodRef?> _invariants = new();
     MethodRef? InvariantOf(string type)
     {
@@ -5376,7 +5468,7 @@ sealed partial class Proof
         // An F# union's case: the union's invariant.
         if (found is null && FSharpUnion(type) is string union && union != type)
             found = InvariantOf(union);
-        return _invariants[type] = found;
+        return _invariants[type] = found ?? BaseInvariant(type);
     }
 
     static bool IsCtor(MethodRef method) => method.M.R.GetString(method.M.R.GetMethodDefinition(method.H).Name) == ".ctor";
@@ -5426,22 +5518,26 @@ sealed partial class Proof
         if (CheckedAtNew(method) || IsCtor(method) && FSharpUnion(DeclaringType(method)) == DeclaringType(method)
             && !IsValueType(method.M, method.M.R.GetTypeDefinition(method.M.R.GetMethodDefinition(method.H).GetDeclaringType())))
             return null;
+        return IsCtor(method) || MayChangeReceiver(method) ? inv : null;
+    }
+
+    bool MayChangeReceiver(MethodRef method)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
         // What the compiler writes for a record or union (Equals, GetHashCode,
         // ToString, CompareTo, <Clone>$, ...) changes no object but a new
         // one: read as written. Only these, by name: other generated members
         // (setters, event accessors) write `this` and stay checked.
         // <Clone>$ runs the copy constructor: one written by hand may change
         // the original, so then it stays checked.
-        if (!IsCtor(method) && IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
+        if (IsGenerated(method) && RecordMembers.Contains(method.M.R.GetString(md.Name))
             && !(method.M.R.GetString(md.Name) == "<Clone>$" && HasHandWrittenCopyCtor(method)))
-            return null;
+            return false;
         // A private method keeps it too when code outside may call it (a
         // lambda's body, a method made into a function, an explicit
         // implementation), whether or not it may take it on trust
         // (RunsFinished): it may run on a finished object.
-        if (!IsCtor(method) && (IsPrivate(method) && !CalledOutside(method) || !WritesMemory(method)))
-            return null;
-        return inv;
+        return (!IsPrivate(method) || CalledOutside(method)) && WritesMemory(method);
     }
 
     static readonly HashSet<string> RecordMembers =
@@ -6040,11 +6136,16 @@ sealed partial class Proof
     // A check before a call (atMethod set) is reported at the call: the
     // caller passed an object that doesn't hold it.
     Cond RunInvariant(MethodRef invariant, Val obj, Cond path, ImmutableDictionary<int, string> mem, string? check, string where,
-        MethodRef? atMethod = null, int atPc = -1)
+        MethodRef? atMethod = null, int atPc = -1, string? receiverType = null)
     {
-        if (check is null && (PublicCases(DeclaringType(invariant)) || StructUnion(DeclaringType(invariant))))
+        string owner = DeclaringType(invariant);
+        if (BaseInvariant(owner) is { } parent)
+            path = RunInvariant(parent, obj, path, mem, check, where, atMethod, atPc, receiverType);
+        if (receiverType != null && receiverType != owner && check != null)
+            check += $" inherited from {TypeShort(owner)}";
+        if (check is null && (PublicCases(owner) || StructUnion(owner)))
             return path;
-        if (check is null) AssumesInvariant.Add(DeclaringType(invariant));
+        if (check is null) AssumesInvariant.Add(owner);
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         List<Return> rets;
@@ -6995,6 +7096,8 @@ sealed partial class Proof
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_interfaceEntries.Count != 0 && f.Pass is not { After: true } and not { CallSite: not null })
+            Oblige(st, _s.Or(_s.Not(_interfaceDomain), c), "an Assume restricts interface inputs", f.Method, st.Pc);
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
         if (_concurrent != null && !(f.Root && f.Method == _self && st.Pc < f.PreconditionsEnd && st.Stack.Count == 0))
             throw new Unsupported("[ConcurrentProve] cannot restrict schedules with Assume");
@@ -7026,7 +7129,7 @@ sealed partial class Proof
     // failure, reported as any throw.
     // Only in a method that states a contract: a block that only Decreases
     // ends (a method keeping its type's invariant) has no if-throw Requires.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, InlineConstructor: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
     readonly Dictionary<MethodRef, bool> _stated = new();
     bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
 
@@ -7393,11 +7496,16 @@ sealed partial class Proof
             if (_constructing > 0)
                 _quietDoubts++;  // a replay: what the caller passes isn't checked
             else if (_quiet == 0)  // not inside a callee's own Ensures, whose proof asks it
-                _obligations.Add(new(st.Path, c, $"breaks the Requires of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""),
+                _obligations.Add(new(st.Path, c, $"breaks the Requires of {pass.Interface ?? Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""),
                     pass.CallSite, pass.Caller, pass.CallSitePc, Requirement: world.Editor == null ? null : new(f.Method, pc)));
         }
         if (pass.CallSite == null)
         {
+            if (f.Root)
+                foreach (var (rule, _, domain) in _interfaceEntries)
+                    Oblige(st, _s.Or(_s.Not(domain), c), $"requires more than {Short(rule.Slot.Key)}", f.Method, pc);
+            if (pass.InlineConstructor)
+                Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)}", f.Method, pc);
             if (f.Method == _equivalentTo)
                 Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)} in [EquivalentTo]", f.Method, pc);
             EntryCondition(f, st, c);
@@ -7445,7 +7553,11 @@ sealed partial class Proof
                 if (pass.CallSite is not null)
                     st.Path = _s.And(st.Path, c);  // the caller may rely on it
                 else if (st.Path.K != false && c.K != true)
-                    _obligations.Add(new(st.Path, c, $"breaks its Ensures{(message is null ? "" : ": " + message)} (IL_{pc:x4})", pass.Where, f.Method, pc, Trace: st.Trace));
+                {
+                    string what = pass.Interface is string slot ? $"breaks the Ensures of {slot}" : "breaks its Ensures";
+                    _obligations.Add(new(st.Path, c, $"{what}{(message is null ? "" : ": " + message)} (IL_{pc:x4})",
+                        pass.Where, f.Method, pc, Trace: st.Trace));
+                }
                 return true;
             }
             case "Result":
@@ -7870,7 +7982,9 @@ sealed partial class Proof
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of decimals");
             else if (slot is { Kind: 'S', Type: "array" })
                 slot = new Slot(0, 32, false, 'a', slot.ElemBytes) { Type = "array", Elem = slot.Elem, Nullness = m.FieldNullness(fh) };
-            if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
+            if (!isValue && slot.Kind is 'p' or 'V')
+                slot = CaseField(slot, m, i => m.FieldNullness(fh, i));
+            else if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             int end = MemoryRanges.FieldEnd(size, slot.Bits);
             if (end < 0)
@@ -8169,7 +8283,10 @@ sealed partial class Proof
             return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'p') { Type = type };
-        if (ClosureModelled(type) || EnumFolderType(type))
+        if (type.StartsWith("System.Tuple`2<", StringComparison.Ordinal) && _execution?.Method.M.IsFSharp == true)
+            return new(0, 0, false, 'P') { Type = type };
+        if (ClosureModelled(type) || type.StartsWith(OptimizedFunction + "<", StringComparison.Ordinal)
+            || type.StartsWith(FunctionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
             return new(0, 0, false, 't', 2);
@@ -8505,6 +8622,8 @@ sealed partial class Proof
             }
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
+            if (a.Clo != null || b.Clo != null)
+                throw new Unsupported("comparing closures by object identity");
             if (a.Strings != null || b.Strings != null || a.List != null || b.List != null || a.Case != null || b.Case != null || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Items != null || b.Items != null)
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
@@ -8657,10 +8776,12 @@ sealed partial class Proof
 
         // Runs a callee (its body, or its contract block when it has one) and
         // joins its returns; false when every path through it fails.
-        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result)
+        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false)
         {
             List<Return> crets;
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
+            if (world.Templates.Contains(callee.Def))
+                throw new Unsupported($"a call to the contract template {Short(callee.Key)}");
             // Check even inlined helpers: a partial array violates the
             // signature even if this particular call never reads the hole.
             for (int p = 0; p < callee.Sig.ParameterTypes.Length; p++)
@@ -8669,16 +8790,28 @@ sealed partial class Proof
                     Val array = cargs[p + (callee.HasThis ? 1 : 0)];
                     Oblige(st, RowsPresent(st.Mem, array), $"passes an array with a null element to {Short(callee.Def.Key)}", method, pc);
                 }
-            if (Contracts(callee.Def).Has)
+            if (baseConstructor)
+            {
+                // Run the real base initializer on the partially initialized
+                // derived object. Its standalone summary assumes zeroed fields.
+                var init = new Pass { Where = Where(method, pc), InlineConstructor = true };
+                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, init, checks: f.ChecksAt(pc));
+                if (PreservedInvariant(callee.Def) is { } parent)
+                    foreach (var ret in crets)
+                        RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
+                            $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
+            }
+            else if (Contracts(callee.Def).Has)
             {
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
                 // block after (Ensures).
                 // A closure (or a delegate on one) given to it: what it does to
                 // the captured variables isn't followed (they are values here,
-                // not memory a havoc would reach), so refused. (Telling the
-                // closures no lambda writes apart misses nested and generic
-                // display classes; a delegate can't be an argument yet anyway.)
+                // not memory a havoc would reach), so refused. The same
+                // applies to values carried inside a pair.
+                if (cargs.Any(a => a?.Smt == "pair"))
+                    throw new Unsupported($"a pair passed to {Short(callee.Key)}, which has a contract");
                 if (cargs.Any(a => a?.Clo is not null || a?.Del?.Target?.Clo is not null))
                     throw new Unsupported($"a lambda's captured variables passed to {Short(callee.Key)}, which has a contract");
                 Relies.Add(callee.Def);
@@ -8707,6 +8840,9 @@ sealed partial class Proof
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[p + (callee.HasThis ? 1 : 0)];
+                    if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
+                        && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
+                        Oblige(st, ValidCase(arg, cases), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
                     if (arg.Row != null || arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
@@ -9345,6 +9481,8 @@ sealed partial class Proof
             case ILOpCode.Throw:
                 if (method == _equivalentTo || !OldStyleRequires(f, pc))
                     Oblige(st, Cond.False, "throws", method, pc);
+                else if (f.Root && _interfaceEntries.Count != 0)
+                    Oblige(st, _s.Not(_interfaceDomain), "throws on an allowed interface input", method, pc);
                 return;
             case ILOpCode.Newobj:
             {
@@ -9479,6 +9617,23 @@ sealed partial class Proof
                     if (!dies) Next();
                     return;
                 }
+                if (!callee.HasThis && callee.Key is OptionBind or ResultBind && FSharpMember(callee))
+                {
+                    var (invoke, argument, stop) = BindPaths(callee, methodArgs, Pop());
+                    var stopped = st.Fork(r.Offset, _s.And(st.Path, _s.Not(invoke)));
+                    stopped.Stack[^1] = stop;
+                    add(stopped);
+                    st.Path = _s.And(st.Path, invoke);
+                    if (st.Path.K == false) return;
+                    callee = FunctionTarget(stack[^1], [methodArgs[0], Subst(callee.Sig.ReturnType, methodArgs)]);
+                    Push(argument);
+                    typeArgs = methodArgs = [];
+                }
+                else if (FSharpMember(callee) && FunctionCall(callee, code, typeArgs, methodArgs, stack) is { } function)
+                {
+                    callee = function;
+                    typeArgs = methodArgs = [];
+                }
                 string key = callee.Key;
                 if (callee.Def is null)
                     throw new Unsupported("a call to " + key + ", not in the assemblies given");
@@ -9494,6 +9649,7 @@ sealed partial class Proof
                     Push(_s.FromCond(equality ? isNull : _s.Not(isNull)));
                     Next(); return;
                 }
+                world.InterfaceSlots.TryGetValue(callee.Def, out var interfaceRule);
                 if (code == ILOpCode.Callvirt && Overridable(callee.Def))
                 {
                     // On an object of a known type: the override it has. (On
@@ -9504,11 +9660,18 @@ sealed partial class Proof
                     else if (!self.IsNullLiteral && !(self.Ref is { } e && e.Mem == EmptyRegion()))
                         throw new Unsupported("a virtual call to " + Short(key));
                 }
-                // A class constructor's proof took its object as new, fields
+                // F# may use callvirt here. A constructor proof took its object as new, fields
                 // zero; a base or chained call runs it on one that may not be.
-                if (code == ILOpCode.Call && callee.RequireDefinition().Key.Contains("::.ctor(", StringComparison.Ordinal)
+                bool baseConstructor = false;
+                if (key.Contains("::.ctor(", StringComparison.Ordinal)
                     && Contracts(callee.RequireDefinition()).Has && !LayoutOf(key[..key.IndexOf("::", StringComparison.Ordinal)]).IsValueType)
-                    throw new Unsupported($"a call to the constructor {Short(key)}, whose proof takes its object as new");
+                {
+                    var parent = m.R.GetTypeDefinition(m.R.GetMethodDefinition(method.H).GetDeclaringType()).BaseType;
+                    if (!IsCtor(method) || parent.IsNil || m.TypeName(parent) != DeclaringType(callee.RequireDefinition())
+                        || PreservedInvariant(callee.RequireDefinition()) == null)
+                        throw new Unsupported($"a call to the constructor {Short(key)}, whose proof takes its object as new");
+                    baseConstructor = true;
+                }
                 var cargs = PopArgs(callee, methodArgs, callee.HasThis ? 1 : 0);
                 if (callee.HasThis)
                 {
@@ -9518,14 +9681,35 @@ sealed partial class Proof
                     // call (not callvirt) doesn't check: `this` may stay null.
                     if (self.Row != null && !FieldGetter(callee))
                         throw new Unsupported("only direct field reads on reference array elements");
-                    cargs[0] = self.Row != null ? self
+                    cargs[0] = self.Clo is { } closure && callee.Def is { } body && body.M.IsFSharp
+                        && closure.Type == DeclaringType(body) ? self
+                        : self.Row != null ? self
                         : self.Ref is { } at ? new("this", 0, null, Ref: at, Null: code == ILOpCode.Call ? self.Null : null)
                         : self.Obj is not null ? self
                         : throw new Unsupported(key.StartsWith("System.String::", StringComparison.Ordinal)
                             ? "unsupported instance call to " + key : "a call on something not an object");
                 }
-                if (!Invoke(callee, cargs, methodArgs, out Val? result))
+                Pass? interfacePass = null;
+                if (interfaceRule != null)
+                {
+                    var site = Where(method, pc);
+                    interfacePass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
+                        Interface = Short(interfaceRule.Slot.Key) };
+                    if (!world.Implementations.TryGetValue(callee.RequireDefinition(), out var rules) || !rules.Contains(interfaceRule))
+                        throw new Unsupported($"unverified implementation of {Short(interfaceRule.Slot.Key)}");
+                    st.Path = InterfaceEntry(interfaceRule, interfacePass, cargs, st.Path, st.Mem);
+                    InterfaceChecks.Add(callee.RequireDefinition());
+                }
+                if (!Invoke(callee, cargs, methodArgs, out Val? result, baseConstructor))
                     return;
+                if (interfaceRule != null && interfacePass != null && Contracts(callee.RequireDefinition()).Has)
+                {
+                    // Invoke already records a dependency on this body and
+                    // checks recursive calls before we use its guarantee.
+                    interfacePass.After = true;
+                    interfacePass.Result = result;
+                    st.Path = InterfaceEntry(interfaceRule, interfacePass, cargs, st.Path, st.Mem);
+                }
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
                 if (returns != "Void")
                 {
@@ -9699,6 +9883,25 @@ sealed partial class Proof
                 if (!_regions[at.Mem].Logical)
                     throw new Unsupported($"a field of {l.Type} in raw memory, laid out here as no target does");
                 var field = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)offset, 64)));
+                if (slot.Cases is { } cases)
+                {
+                    if (code == ILOpCode.Ldflda)
+                        throw new Unsupported("the address of an F# option or result field");
+                    int bytes = slot.Bits / 8;
+                    if (v is null)
+                    {
+                        OneField(field, bytes, null);
+                        Oblige(st, InBounds(field, bytes), "reads outside its memory", method, pc);
+                        string version = MemoryVersion(st.Mem, field.Mem);
+                        Push(ReadCase(LoadMem(st.Mem, field, bytes), slot, $"{version} {field.Offset.Smt}"));
+                    }
+                    else
+                    {
+                        Oblige(st, ValidCase(v, cases), $"stores a null payload in {Short(FieldName(m, fieldToken))}", method, pc);
+                        Store(st, field, PackCase(v, cases, st.Path), bytes, f, pc);
+                    }
+                    Next(); return;
+                }
                 if (slot.Kind == 'z')
                 {
                     // A field holding a string: its id.
@@ -9976,6 +10179,8 @@ sealed partial class Proof
             return new("null", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(slot.ElemBytes, 1)), Null: Cond.True);
         if (v.IsNullLiteral && slot.Kind == 'r' && slot.Type is not null)
             return new("null", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: Cond.True);
+        if (slot.Kind == 'P')
+            return v.Smt == "pair" && v.Items != null ? v : throw new Unsupported("an unknown F# pair");
         if (slot.Kind == 'c')
             return v.Clo is not null ? v : throw new Unsupported("a closure from something else");
         if (slot.Kind == 'S')
@@ -10106,6 +10311,19 @@ sealed partial class Proof
             || CollectionFold(callee, methodArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
+        if (FSharpMember(callee) && !callee.HasThis && key == AdaptFolder && typeArgs.Length == 3)
+        {
+            // Adapt returns its argument only for a matching optimized closure.
+            FunctionTarget(stack[^1], typeArgs);
+            return true;
+        }
+        if (callee.HasThis && key is "System.Tuple`2::get_Item1()!0" or "System.Tuple`2::get_Item2()!1"
+            && stack[^1] is { Smt: "pair", Items: { } items })
+        {
+            RequireFrameworkMember(callee);
+            stack[^1] = key.EndsWith("!0", StringComparison.Ordinal) ? items.Peek() : items.Pop().Peek();
+            return true;
+        }
         if (_purity != null && ConsoleMember(callee)
             && Short(key) is "System.Console::Write" or "System.Console::WriteLine")
         {
@@ -11395,6 +11613,7 @@ sealed partial class Proof
     // object's fields.
     string Shown(BigInteger v, Slot slot)
     {
+        if (slot.Cases is { } cases) return ShowCase(v, slot.Kind, cases);
         if (slot.Number == NumberKind.Float)
             return ShowFloat((ulong)v, slot.Bits);
         if (slot.Number == NumberKind.Decimal)

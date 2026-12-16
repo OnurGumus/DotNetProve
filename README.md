@@ -122,6 +122,9 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Question | Example |
 | --- | --- |
 | Do callers satisfy a library’s argument checks? | [Standard .NET guards](docs/specs.md#argument-guards) |
+| Can a negative value reach the next step after `let!`? | [Custom F# computation expressions](docs/how-to/check-computation-expressions.md) |
+| Can a new implementation reject an input the interface accepts? | [Interface contracts and inherited invariants](docs/how-to/check-substitution.md) |
+| Can two copies of an employee record bypass a rule against self-management? | [F# options and results](docs/how-to/check-managers.md) |
 | Can two withdrawals overdraw any starting balance? | [Symbolic inputs and schedules](docs/concurrency.md#symbolic-inputs) |
 | Can an update get lost across an await? | [Async workers in C# and F#](docs/concurrency.md#async-workers) |
 | Can a third caller overbook a connection pool? | [Three and four workers](docs/concurrency.md#three-and-four-workers) |

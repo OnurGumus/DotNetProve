@@ -1,0 +1,39 @@
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   combined (nint 32): proved
+ok   combined (nint 64): proved
+ok   inside (nint 32): fails, as it must: fails a Contract.Assert at Functions/output@33-2::Invoke IL_0007 when input = Ok -2147483648
+ok   inside (nint 64): fails, as it must: fails a Contract.Assert at Functions/output@33-2::Invoke IL_0007 when input = Ok -2147483648
+ok   guarded (nint 32): proved
+ok   guarded (nint 64): proved
+ok   capture (nint 32): proved
+ok   capture (nint 64): proved
+ok   curried (nint 32): proved
+ok   curried (nint 64): proved
+ok   firstClass (nint 32): proved
+ok   firstClass (nint 64): proved
+ok   mutableCapture (nint 32): proved
+ok   mutableCapture (nint 64): proved
+ok   opt (nint 32): proved
+ok   opt (nint 64): proved
+ok   assumeInside (nint 32): proved
+ok   assumeInside (nint 64): proved
+ok   errorEscapesAssumption (nint 32): fails, as it must: returns false at Functions::errorEscapesAssumption when a = Error string #1
+ok   errorEscapesAssumption (nint 64): fails, as it must: returns false at Functions::errorEscapesAssumption when a = Error string #1
+ok   skippedContinuation (nint 32): proved
+ok   skippedContinuation (nint 64): proved
+ok   wrongCapture (nint 32): fails, as it must: returns false at Functions::wrongCapture when x = 1 (0x1)
+ok   wrongCapture (nint 64): fails, as it must: returns false at Functions::wrongCapture when x = 1 (0x1)
+ok   unknown (nint 32): skipped, as it must: a spec argument of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Int32>
+ok   unknown (nint 64): skipped, as it must: a spec argument of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Int32>
+ok   overflowInside (nint 32): fails, as it must: overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483646 (0x7FFFFFFE)
+ok   overflowInside (nint 64): fails, as it must: overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483646 (0x7FFFFFFE)
+ok   impureInside (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Functions/Counter::set_N IL_0002 when counter = { N = 0 }
+ok   impureInside (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Functions/Counter::set_N IL_0002 when counter = { N = 0 }
+ok   libraryResult (nint 32): proved
+ok   libraryResult (nint 64): proved
+ok   libraryOption (nint 32): proved
+ok   libraryOption (nint 64): proved
+exit 0

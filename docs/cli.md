@@ -132,7 +132,7 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 ```
 
@@ -147,6 +147,7 @@ dotnet prove mcp [--root <trusted-directory>]
 | `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
 | `--only name` | Check one method and the contracts it relies on. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
+| `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
 | `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |

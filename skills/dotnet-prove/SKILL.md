@@ -3,8 +3,10 @@ name: dotnet-prove
 description: >-
   Use DotNetProve to prove C# or F# properties or find counterexamples.
   Use for questions about every allowed input, integer overflow, business
-  invariants, non-numeric business rules, decision tables, workflow discovery,
-  state transitions, command histories, F# records and unions, symbolic user IDs,
+  invariants, inherited object invariants, interface contracts, non-numeric
+  business rules, decision tables, workflow discovery,
+  state transitions, command histories, F# records, unions, functions and
+  computation expressions, symbolic user IDs,
   separation of duties, retry safety, MCP, contract inference, determinism,
   race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
   equivalence after optimization, purity,
@@ -34,6 +36,7 @@ within bounds but rarely implements the requested pricing rule.
 | Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
 | Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
+| Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
@@ -54,6 +57,17 @@ For arrays of records with [nullable checking](https://github.com/OnurGumus/DotN
 enabled, use `Line[]` for inputs with every slot filled. Use `Line?[]` in C#
 or `(Line | null)[]` in F# when missing lines are allowed. Check callers and
 writes through aliases. A new reference array starts with null slots.
+
+For [F# records with option or Result fields](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-managers.md),
+match every case. Compare stable IDs when distinct objects can represent
+the same person. Keep rejection cases in the proof domain. A check of a
+direct relationship leaves longer cycles open.
+
+For [F# computation expressions](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-computation-expressions.md),
+use the real builder. Check the result on both success and failure. A
+`Contract.Assert` after `let!` applies only when the builder runs that
+continuation. A failure in a generated `Invoke` can point to this assertion.
+Supply a concrete callback whose compiled body is available.
 
 For loops and recursion, distinguish an explicit input bound from induction.
 For an unbounded claim, look for an invariant preserved by each step and a
@@ -137,6 +151,10 @@ dotnet prove bin/Release/net10.0/Specs.dll
   with `--only` to suggest preconditions and postconditions. A proposed guard
   can narrow the domain. Check it against the intended inputs and callers,
   then rebuild and prove the edited code without `--infer`.
+- If a check needs more objects than modelled, retry with a larger
+  [`--object-limit`](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#following-object-references).
+  The default allows four additional objects per type. Exhaustion leaves
+  the claim open.
 - Native integers default to the host width. Use `--widths 32,64` when both matter.
 - If the CLI is unavailable and you have a DotNetProve checkout, replace
   `dotnet prove` with `dotnet run -c Release --project /path/to/DotNetProve/src/DotNetProve --`.

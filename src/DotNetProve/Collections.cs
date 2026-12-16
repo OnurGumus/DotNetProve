@@ -151,6 +151,7 @@ sealed partial class Proof
         string member = Short(callee.Key);
         if (member == "System.Tuple`2::.ctor" && callee.Sig.ParameterTypes.Length == 2)
         {
+            RequireFrameworkMember(callee);
             var pair = ImmutableStack<Val>.Empty.Push(st.Stack[^1]).Push(st.Stack[^2]);
             st.Stack.RemoveRange(st.Stack.Count - 2, 2);
             st.Stack.Add(new Val("pair", 0, null) { Items = pair });

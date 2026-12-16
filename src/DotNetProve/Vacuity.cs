@@ -112,7 +112,7 @@ sealed partial class Proof
     // requires a witness for every query in the identical batch.
     public void CheckCoverage(ProofCoverage coverage)
     {
-        if (_entrySites.Count == 0 && _assertions.Count == 0 && _rules == null) return;
+        if (_entrySites.Count == 0 && _assertions.Count == 0 && _rules == null && _interfaceEntries.Count == 0) return;
         var queries = new Dictionary<string, List<Probe>>();
         void AskIf(Probe probe, IEnumerable<string> paths)
         {
@@ -127,6 +127,8 @@ sealed partial class Proof
             probes.Add(probe);
         }
 
+        for (int i = 0; i < _interfaceEntries.Count; i++)
+            AskIf(new(ProbeKind.Body, -1 - i), [_interfaceEntries[i].Domain.Smt]);
         if (_entrySites.Count > 0)
         {
             // The last site also locates a throw before EndContractBlock.

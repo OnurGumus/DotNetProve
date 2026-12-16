@@ -8,6 +8,9 @@ check to your project.
 | --- | --- | --- |
 | A discount is within budget but rounds to the wrong cent | [Check a rounding rule](check-rounding.md) · C# | An independent description of the correct result |
 | A fee takes a transfer over the daily limit | [Check a withdrawal limit](check-withdrawals.md) · F# | The amount already spent and the effect of a refusal |
+| A second copy of an employee record allows self-management | [Check a manager assignment](check-managers.md) · F# | A stable employee ID and a check for each outcome |
+| A negative count gets past `let!` | [Check a computation expression](check-computation-expressions.md) · F# | The builder, a check inside the workflow and a check of the returned result |
+| A replacement rejects a valid stock count | [Check an implementation against its interface](check-substitution.md) · C# | An interface contract and a base class invariant |
 | A retry lets an unpaid order ship | [Check an order history](check-order-history.md) · F# | The starting state, the real transition and a fact about the past |
 | Two callers both get the last item | [Reproduce a reservation race](check-reservations.md) · C# | A shared object, both return values and the final stock |
 | A loop misses the last element | [Prove a loop for every length](prove-a-loop.md) · C# | A fact about the processed prefix and a measure of progress |

@@ -25,6 +25,7 @@ sealed partial class Proof
             var md = m.R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0) continue;
             var method = world.Resolve(m, h).RequireDefinition();
+            if (world.Templates.Contains(method) || world.Implementations.ContainsKey(method)) continue;
             bool scope = false;
             var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             int calls = 0;

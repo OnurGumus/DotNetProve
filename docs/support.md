@@ -29,9 +29,36 @@ cases) defined in another assembly that is read is taken on trust: the factories
 that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
 prove their assembly on its own.
 
+### Following object references
+
+The prover can model four additional objects of each type by default.
+A proof with one `Employee` input can therefore follow four distinct
+managers and read the last manager's ID. The original employee is already
+available as an input. Two properties can refer to the same object, and
+separate branches of the graph can draw on the same pool.
+
+If the prover reports `reaches more Employee objects than the 4 modelled`,
+the claim remains open. To follow five managers, try this command.
+
+```sh
+dotnet prove Specs.dll --object-limit 5
+```
+
+The same setting applies separately to arrays reached through fields,
+with a pool for each element type. Array lengths are unchanged. Larger
+pools can increase time and memory use because a reference may point
+to any compatible object. Raising the limit alone cannot prove that
+every reporting chain of arbitrary length is acyclic.
+
+### Runtime types
+
 A `closed class` is taken as closed because C# 15 marks its constructors
 `[CompilerFeatureRequired("ClosedClasses")]`, which C# 11 and later (and VB) refuse to call. A class derived from it by
 an older compiler, or in IL, is outside what is checked.
+
+[Interface contracts](specs.md#interface-contracts) check the implementations
+in the specs assembly. [Base class invariants](specs.md#inherited-invariants)
+apply to derived objects as well. Check the entire hierarchy together.
 
 On .NET, interfaces stay open because `IDynamicInterfaceCastable` and COM can supply implementations
 at runtime. With zerocore, the prover can enumerate the implementations of an internal interface
@@ -211,6 +238,35 @@ to the list. A snapshot has its own storage. The framework `Count` getter can be
 used in a loop invariant for both numeric and string lists. String list inputs
 and fields are skipped.
 
+## F# functions and computation expressions
+
+A [custom computation expression](how-to/check-computation-expressions.md)
+can use ordinary F# builder methods without `inline`. The prover runs the
+compiled builder and follows calls to known F# closures. The builder
+decides whether to invoke the continuation, how often and with which
+arguments. A closure can capture values, including references to mutable
+objects. Changes to those objects are visible to the caller.
+
+- Supported call shapes include single-argument functions, `unit -> 'T`
+  thunks and optimized two-argument functions. The compiler must supply
+  a concrete closure with a matching `Invoke` body. A spec cannot quantify
+  over arbitrary functions. Different closures that merge into one
+  symbolic value are unsupported.
+- The [tested builders](../tests/functions-fsharp/Specs.fs) use `let!`,
+  `return`, `return!`, `Delay` and `Run`. A builder can also delegate
+  `Bind` to `Result.bind` or `Option.bind`. Only `Ok` and `Some` call the
+  continuation. The normal limits on compiled methods still apply,
+  including those on asynchronous workflows and exception handling.
+- If a captured callback returns only `Ok`, F# can generalize its error
+  type and emit an unsupported `FSharpTypeFunc`. Give the callback a
+  concrete return type, for example `let next x : Result<bool,string> = Ok (x > 0)`.
+- A module-level builder can be a fieldless class with an empty constructor
+  if the file initializer is also supported. If startup code prevents a
+  check, try a local builder instance when that preserves the behavior.
+- A callback passed to a method that the prover replaces with a contract
+  summary is unsupported. The prover needs the method body to follow
+  what happens to captured state.
+
 ## F# lists, options and results
 
 An immutable list input has a symbolic length and an element at each index.
@@ -235,6 +291,17 @@ let filteredPositive (xs: int list) =
 - `option`, `voption` and `Result` support the same input payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
+- These cases can also appear in fields of reference records and classes.
+  Arguments and fields can carry a sealed reference type, including the
+  containing F# record. Both arms of a `Result` can carry records. Pattern
+  match and compare the relevant fields explicitly. Structural equality
+  of record payloads and nested wrappers such as `Result<Employee option, string>`
+  are unsupported. With nullable checking, `Some null` in an
+  `(Employee | null) option` is distinct from `None`.
+  [Check a manager assignment](how-to/check-managers.md) shows how to
+  compare employee IDs. A direct reference can point back to the employee.
+  Following a chain can exhaust the prover's [object pool](#following-object-references). A report that
+  more objects are needed leaves the claim open.
 - `List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays and
   `List<T>` use quantified checks. Use pure predicates. The checks stop at the
   first decisive element. Filters visit every element. For optimized F# loops,

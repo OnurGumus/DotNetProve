@@ -1,0 +1,23 @@
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   neverNegative (nint 32): proved
+ok   neverNegative (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): proved
+ok   Hierarchy.IPrice.Quote (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): fails, as it must: breaks the Ensures of Hierarchy/IPrice::Quote (IL_0014) at Hierarchy/WrongPrice::Hierarchy.IPrice.Quote when amount = 5 (0x5), this = { }
+ok   Hierarchy.IPrice.Quote (nint 64): fails, as it must: breaks the Ensures of Hierarchy/IPrice::Quote (IL_0014) at Hierarchy/WrongPrice::Hierarchy.IPrice.Quote when amount = 5 (0x5), this = { }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Set (nint 32): proved
+ok   Set (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): fails, as it must: requires more than Hierarchy/IPrice::Quote at Hierarchy/StrictPrice::Hierarchy.IPrice.Quote IL_0004 when amount = 0 (0x0), this = { }
+ok   Hierarchy.IPrice.Quote (nint 64): fails, as it must: requires more than Hierarchy/IPrice::Quote at Hierarchy/StrictPrice::Hierarchy.IPrice.Quote IL_0004 when amount = 0 (0x0), this = { }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   BreakLimit (nint 32): fails, as it must: breaks the invariant of InvalidWallet (IL_000d) at Hierarchy/InvalidWallet::BreakLimit when this = { value = 0, limit = 0 }
+ok   BreakLimit (nint 64): fails, as it must: breaks the invariant of InvalidWallet (IL_000d) at Hierarchy/InvalidWallet::BreakLimit when this = { value = 0, limit = 0 }
+exit 0

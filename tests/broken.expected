@@ -10,7 +10,7 @@ ok   .ctor (nint 64): proved
 FAIL ReturnSelf (nint 64): the Reading it returns breaks its invariant (IL_000c) at Reading::ReturnSelf when this = { _n = -2147483648 }
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
-FAIL ReturnAsBase (nint 64): the BaseReading it returns breaks its invariant (IL_000c) at DerivedReading::ReturnAsBase when this = { Value = 2147483647 }
+FAIL ReturnAsBase (nint 64): breaks the invariant of DerivedReading inherited from BaseReading (IL_000c) at DerivedReading::ReturnAsBase when this = { Value = 2147483647 }
 FAIL .ctor (nint 64): leaves non-null field MissingField::Label null at MissingField::.ctor when initialize = false, this = { Label = null }
 FAIL AlwaysReady (nint 64): relies on the object checks in MissingField::.ctor, which is not proved
 FAIL NonNegative (nint 64): relies on the object checks in DeferredCounter/<>c__DisplayClass2_0::<Dec>b__0, which is not proved
@@ -127,5 +127,6 @@ FAIL IIntervalMaker.Make (nint 64): new Interval breaks its invariant (IL_0011) 
 FAIL <Maker>b__12_0 (nint 64): new Interval breaks its invariant (IL_0011) at Interval/<>c::<Maker>b__12_0 IL_0002 when lo = 128 (0x80), hi = 126 (0x7E), this = { }
 FAIL <Lazy>b__0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
 FAIL <LazyLocal>g__Make|0 (nint 64): skipped: a closure that makes a checked object from what it captured (call a factory with a contract instead)
+FAIL .ctor (nint 64): breaks the invariant of Inner inherited from Outer (IL_0011) at Outer/Inner::.ctor when this = { a = 0, b = 0 }
 FAIL MoveNext (nint 64): skipped: an iterator or async method that makes a checked object (call a factory with a contract instead)
 exit 1

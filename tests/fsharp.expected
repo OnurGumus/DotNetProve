@@ -31,6 +31,30 @@ ok   evenLength (nint 64): proved (with the contracts of Induction::oddLength)
 ok   oddLength (nint 64): proved (with the contracts of Induction::evenLength)
 ok   transfer (nint 64): proved (with the contracts of Induction::transfer)
 ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs.Length = 1 (0x1), ys.Length = 0 (0x0)
+ok   assignmentPolicy (nint 64): proved
+ok   selfReference (nint 64): fails, as it must: returns false at Manager::selfReference when e = { Id = 0, Manager = Some e }
+ok   differentCopy (nint 64): fails, as it must: returns false at Manager::differentCopy when e = { Id = 0, Manager = Some Employee#1 }, Employee#1 = { Id = 0, Manager = None }
+ok   setManager (nint 64): proved
+ok   badAssignment (nint 64): fails, as it must: breaks the Requires of Manager::setManager at Manager::badAssignment IL_0002 when e = { Id = 0, Manager = None }
+ok   keepManager (nint 64): proved
+ok   laterArgument (nint 64): fails, as it must: returns false at Manager::laterArgument when x = Some e, e = { Id = 0, Manager = None }
+ok   copyDecision (nint 64): proved
+ok   decide (nint 64): proved
+ok   failedReview (nint 64): fails, as it must: returns false at Manager::failedReview when audit = { Review = Error Employee#1 }, Employee#1 = { Id = 0, Manager = None }
+ok   zeroId (nint 64): fails, as it must: returns false at Manager::zeroId when decision = Ok Employee#1, Employee#1 = { Id = 0, Manager = None }
+ok   invalidManager (nint 64): fails, as it must: stores a null payload in Manager/Employee::Manager@ at Manager/Employee::.ctor IL_000f when e = { Id = 0, Manager = None }
+ok   defaultDecision (nint 64): fails, as it must: stores a null payload in Manager/Decision::Outcome@ at Manager/Decision::.ctor IL_0008
+ok   nullableManager (nint 64): fails, as it must: returns false at Manager::nullableManager when c = { Candidate = Some null }
+ok   numbers (nint 64): proved
+ok   recursiveResult (nint 64): fails, as it must: returns false at Manager::recursiveResult when entry = { Id = 0, Manager = Ok entry }
+ok   updateDecision (nint 64): proved
+ok   caseTests (nint 64): proved
+ok   validStaff (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   Create (nint 64): proved
+ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = 0 (0x0), manager = Some Staff#2, Staff#2 = { Id = 0, Manager = None }
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved
