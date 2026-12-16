@@ -26,6 +26,7 @@
 //   --fsharp-purity    check eligible F# functions for side effects
 //   --widths <32,64>   native int widths to prove for (default: this
 //                      process's)
+//   --object-limit <n> additional objects per type or arrays per element type (default 4)
 //   --jobs <n>         maximum simultaneous proofs (default up to 4)
 //   --timeout <s>      seconds per Z3 question (default 300)
 //   --replay           run counterexamples from trusted specs in child processes
@@ -43,12 +44,14 @@ using System.Reflection.PortableExecutable;
 
 sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Widths, bool Msbuild, bool Replay, bool FSharpPurity, int Jobs, bool Infer = false, bool Suggest = false, int SuggestBudget = 1000, bool SuggestNullChecks = false, string? SuggestInitial = null, bool SuggestSpecs = false, bool Json = false)
 {
+    public const int DefaultObjectLimit = 4;
+    public int ObjectLimit { get; init; } = DefaultObjectLimit;
     public IReadOnlyList<Shim> Shims { get; init; } = [];
 }
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -79,6 +82,7 @@ static class Cli
         var refs = new List<string>();
         var shims = new List<Shim>();
         int? budget = null;
+        int objectLimit = Options.DefaultObjectLimit;
         bool suggestNullChecks = false, suggestSpecs = false;
         string? initial = null;
         bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
@@ -118,6 +122,10 @@ static class Cli
                         s_report = r;
                     break;
                 case "--widths": widthText = Next(); break;
+                case "--object-limit":
+                    if (!int.TryParse(Next(), out objectLimit) || objectLimit < 1)
+                        return Fail("--object-limit needs a positive integer");
+                    break;
                 case "--jobs":
                     if (!int.TryParse(Next(), out jobs) || jobs < 1)
                         return Fail("--jobs needs a positive number of workers");
@@ -194,7 +202,7 @@ static class Cli
                 Console.Error.WriteLine($"modeling {shim.Target} with {shim.Path}");
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { Shims = shims, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+        return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs };
     }
 

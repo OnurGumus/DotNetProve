@@ -10,7 +10,9 @@ sealed partial class Proof
     public readonly HashSet<string> AssumesInvariant = new();
 
     bool RequiredField(Slot slot, Module owner, string type) =>
-        slot.Kind is 'o' or 'a' or 'z' && slot.Nullness == 1
+        // Zeroed Result storage is Ok(default), unlike an empty option.
+        slot.Cases?.First?.Nullness == 1
+        || slot.Kind is 'o' or 'a' or 'z' && slot.Nullness == 1
         || slot.Kind == 'o' && slot.Nullness != 2 && owner != null && NeverNullInFSharp(owner, slot.RequireType()) && AllFSharp(type);
 
     public bool ChecksInitialization(MethodRef method)
@@ -48,8 +50,8 @@ sealed partial class Proof
         foreach (var (name, offset, slot) in layout.Fields)
         {
             if (!RequiredField(slot, ctor.M, layout.Type)) continue;
-            Val id = LoadMem(ret.Mem, new(region, Smt.Const((ulong)offset, 64)), 4);
-            Cond set = _s.NonZero(id);
+            Val bits = LoadMem(ret.Mem, new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
+            Cond set = slot.Cases is { } cases ? ValidCaseBits(bits, cases) : _s.NonZero(bits);
             if (set.K != true)
             {
                 string context = callee == null ? "" : $" before calling {Short(callee.Key)}";
@@ -256,5 +258,45 @@ sealed partial class Proof
         }
         if (!captured) throw new Unsupported("a nested capture of an object with an invariant");
         return new("closure", 0, null, Clo: closure);
+    }
+
+    // An inherited mutator still runs on the derived object. Proving it on
+    // the base layout alone cannot establish a stronger subclass invariant.
+    public IEnumerable<(MethodRef Method, string Receiver)> InheritedWriters(Module m)
+    {
+        foreach (var h in m.R.TypeDefinitions)
+        {
+            var td = m.R.GetTypeDefinition(h);
+            if (td.BaseType.IsNil || !td.GetMethods().Any(mh => m.HasAttribute(mh, "ContractInvariantMethodAttribute")))
+                continue;
+            string receiver = m.TypeName(h);
+            for (var parent = td.BaseType; !parent.IsNil;)
+            {
+                string name = m.TypeName(parent);
+                if (name is "System.Object" or "System.ValueType" || !world.Types.TryGetValue(name, out var d)
+                    || d is not var (bm, bh) || bm != m) break;
+                var baseType = m.R.GetTypeDefinition(bh);
+                foreach (var mh in baseType.GetMethods())
+                {
+                    var md = m.R.GetMethodDefinition(mh);
+                    if (md.RelativeVirtualAddress == 0 || md.Attributes.HasFlag(MethodAttributes.Static)
+                        || m.HasAttribute(mh, "ContractInvariantMethodAttribute")) continue;
+                    var slot = world.Resolve(m, mh);
+                    var method = slot.RequireDefinition();
+                    if (IsCtor(method)) continue;
+                    bool writes;
+                    try
+                    {
+                        // A new slot leaves the old one callable. An override
+                        // replaces it, except for direct calls such as base.M().
+                        if (Overridable(method) && Override(slot, receiver).Def != method) continue;
+                        writes = MayChangeReceiver(method);
+                    }
+                    catch (Unsupported) { writes = true; }
+                    if (writes) yield return (method, receiver);
+                }
+                parent = baseType.BaseType;
+            }
+        }
     }
 }

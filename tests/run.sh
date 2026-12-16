@@ -42,7 +42,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -66,7 +66,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = zero || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = zero || "$name" = functions-fsharp || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
@@ -265,6 +265,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
+        python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory
         # and still account for writes after the guards in the same method.
         for spec in GuardDoesNotWrite GuardedWriteIsLocal GuardedWriteIsVisible; do
@@ -303,6 +304,17 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        # Debug can retain calls to Option.isSome and Result.isOk instead
+        # of lowering the tests to null checks and tag reads.
+        dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-cases" -v quiet -nologo \
+            > "$work/debug-cases.log" 2>&1 || { cat "$work/debug-cases.log"; exit 2; }
+        dotnet "$work/tool/DotNetProve.dll" "$work/debug-cases/Specs.dll" --only caseTests \
+            --widths 32,64 --report text > "$work/cases.txt" || { cat "$work/cases.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   caseTests (nint $width): proved" "$work/cases.txt" \
+                || { cat "$work/cases.txt"; exit 1; }
+        done
+        echo "ok   F# Debug option and result tests"
         dotnet fsi --exec "$root/tests/conversions/InitializerChecks.fsx" "$work"
         for test in missing-flag wrong-length interface-storage invalid-packing \
                     inline-storage byref-storage direct-writer alias-writer; do
@@ -403,6 +415,24 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             grep -Fq "ok   $spec (nint 32): proved" "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
         done
         echo "ok   F# array loop storage"
+    fi
+    if [ "$name" = functions-fsharp ]; then
+        # Optimizations can remove a function call or the pair temporary
+        # used by a match. Check both compiler shapes.
+        dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-functions" -v quiet -nologo \
+            > "$work/debug-functions.log" 2>&1 || { cat "$work/debug-functions.log"; exit 2; }
+        dotnet "$work/tool/DotNetProve.dll" "$work/debug-functions/Specs.dll" --widths 32,64 --report text \
+            > "$work/functions.txt" || { cat "$work/functions.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   combined (nint $width): proved" "$work/functions.txt"
+            grep -Fq "ok   inside (nint $width): fails, as it must: fails a Contract.Assert" "$work/functions.txt"
+        done
+        echo "ok   F# Debug function and continuation tests"
+    fi
+    if [ "$name" = hierarchy-fsharp ]; then
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Quote --report text > "$work/explicit.txt"
+        test "$(grep -c 'Hierarchy.IPrice.Quote (nint' "$work/explicit.txt")" = 3
+        echo "ok   --only finds explicit implementations by interface member"
     fi
     if [ "$name" = broken ]; then
         bash "$dir/boundaries.sh" "$work"

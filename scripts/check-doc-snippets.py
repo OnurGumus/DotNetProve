@@ -107,6 +107,7 @@ if __name__ == '__main__':
     check('C#', 'csharp', 'Class1.cs', 'Next')
     check('F#', 'fsharp', 'Library.fs', 'next')
     check_guides('C#', 'csharp', 'Class1.cs', {
+        'check-substitution': {'SetCount': 'requires more than IStockFeed::SetCount'},
         'check-rounding': {'DiscountRoundsDown': 'returns false'},
         'check-reservations': {'OneConfirmation': 'schedule = ['},
         'prove-a-loop': {'Clear': 'breaks its Ensures'},
@@ -114,6 +115,8 @@ if __name__ == '__main__':
     })
     check_guides('F#', 'fsharp', 'Library.fs', {
         'check-withdrawals': {'dailyLimit': 'returns false'},
+        'check-computation-expressions': {'importPolicy': 'fails a Contract.Assert'},
+        'check-managers': {'assignmentPolicy': 'returns false'},
         'check-order-history': {
             'onlyPaidCanShip': None,
             'shipmentRequiresPayment': 'history = [Cancel, Retry, Ship]',

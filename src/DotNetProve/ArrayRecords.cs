@@ -43,7 +43,7 @@ sealed partial class Proof
         if (!declared.EndsWith("[]", StringComparison.Ordinal)) return false;
         string element = declared[..^2];
         if (ArrayLayout(Subst(element, typeArgs)) is not { IsValueType: false }
-            || method.M.Nullness(method.H, seq, element: true) != 1)
+            || method.M.Nullness(method.H, seq, argument: 1) != 1)
             return false;
         return !element.StartsWith("!!", StringComparison.Ordinal)
             || int.TryParse(element.AsSpan(2), out int index) && method.M.NonNullTypeParameter(method.H, index);

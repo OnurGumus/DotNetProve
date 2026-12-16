@@ -73,7 +73,7 @@ sealed partial class Proof
 
     static Val Case(Cond second, Val? first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
 
-    Val CaseZero(string type) => Primitive(type) == "String" ? NullLiteral : ZeroScalar(FunctionalScalar(type));
+    Val CaseZero(string type) => CasePayload(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral;
 
     Val DefaultCase(string type)
     {
@@ -161,6 +161,26 @@ sealed partial class Proof
         int sep = key.IndexOf("::", StringComparison.Ordinal);
         if (sep < 0) return false;
         string owner = key[..sep], op = key[(sep + 2)..];
+        // Debug builds can retain the FSharp.Core helpers that Release
+        // lowers to a null check or a read of the union tag.
+        if (callee.ReferencedAssembly == "FSharp.Core" && callee.Sig.ParameterTypes.Length == 1
+            && callee.Sig.ReturnType == "Boolean" && !callee.HasThis)
+        {
+            if (owner == "Microsoft.FSharp.Core.OptionModule" && op is "IsSome" or "IsNone"
+                || owner == OptionType && op is "get_IsSome" or "get_IsNone")
+            {
+                Cond empty = Smt.NullOf(Pop());
+                PushBool(op is "IsNone" or "get_IsNone" ? empty : _s.Not(empty));
+                return true;
+            }
+            if (owner == "Microsoft.FSharp.Core.ValueOption" && op is "IsSome" or "IsNone"
+                || owner == "Microsoft.FSharp.Core.ResultModule" && op is "IsOk" or "IsError")
+            {
+                var value = Pop().Case ?? throw new Unsupported("an unknown result or value option");
+                PushBool(op is "IsSome" or "IsError" ? value.Second : _s.Not(value.Second));
+                return true;
+            }
+        }
         if (key == "Microsoft.FSharp.Core.Operators::op_Append") (owner, op) = (ListModule, "Append");
         if (owner is not (OptionType or ValueOptionType or ResultType or ListType or ListModule)) return false;
         if (callee.ReferencedAssembly != "FSharp.Core")

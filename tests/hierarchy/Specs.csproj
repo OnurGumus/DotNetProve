@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <!-- Contract.Requires/Ensures are [Conditional("CONTRACTS_FULL")]: without it they compile to nothing. -->
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../annotations/Prove.cs" />
+  </ItemGroup>
+</Project>

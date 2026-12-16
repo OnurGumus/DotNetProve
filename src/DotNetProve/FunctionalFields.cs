@@ -1,0 +1,171 @@
+using System.Numerics;
+
+// Logical storage, independent of FSharp.Core's runtime layout. The low byte
+// selects the case. None and ValueNone have no first payload. A separate tag
+// distinguishes None from Some 0, Some null and Some of the containing object.
+sealed record CaseStorage(Slot? First, Slot Other)
+{
+    public int OtherAt => 8 + (First?.Bits ?? 0);
+    public int Bits => OtherAt + Other.Bits;
+}
+
+sealed partial class Proof
+{
+    Slot CasePayload(string type)
+    {
+        CheckElementName(type);
+        if (Primitive(type) == "String")
+            return new Slot(0, 32, false, 'z') { Type = "System.String" };
+        if (SlotOf(type) is { Kind: 'r', Type: not null } && world.Types.ContainsKey(type) && IsSealed(type))
+            return new Slot(0, 32, false, 'o') { Type = type };
+        return FunctionalScalar(type);
+    }
+
+    Slot CaseField(Slot slot, Module m, Func<int, byte> annotation)
+    {
+        var types = FunctionalTypes(slot.RequireType());
+        // Nullable metadata visits reference arguments in order. A primitive
+        // argument such as the int in Result<int,Employee> consumes no byte.
+        int index = 1;
+        Slot Payload(string type)
+        {
+            var part = CasePayload(type);
+            if (part.Kind == 's') return part;
+            byte flag = annotation(index++);
+            if (flag == 0 && part.Kind == 'o' && NeverNullInFSharp(m, type)) flag = 1;
+            return part with { Nullness = flag };
+        }
+        var cases = new CaseStorage(types.Length == 2 ? Payload(types[0]) : null, Payload(types[^1]));
+        return slot with { Bits = cases.Bits, Cases = cases };
+    }
+
+    // Keep the existing named input symbols when no reference needs tracking.
+    Slot? CaseParameter(MethodRef method, int seq, Slot slot)
+    {
+        if (!FunctionalTypes(slot.RequireType()).Any(t => TrySlotOf(t)?.Kind is 'r' or 't')) return null;
+        return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i));
+    }
+
+    Val CaseBits(Val bits, int at, int width) =>
+        _s.Name($"((_ extract {at + width - 1} {at}) {bits.Smt})", width);
+
+    Val CaseInput(Slot slot, string name)
+    {
+        var bits = _s.Fresh("fs_" + name[3..], slot.Bits);
+        _inputs.Add((bits.Smt, slot, slot.Bits));
+        AssumeCaseInput(bits, slot.Cases!);
+        return ReadCase(bits, slot, bits.Smt);
+    }
+
+    Cond ValidCaseBits(Val bits, CaseStorage cases)
+    {
+        Cond second = _s.NonZero(CaseBits(bits, 0, 8));
+        Cond valid = Cond.True;
+        if (cases.First?.Nullness == 1)
+            valid = _s.Or(second, _s.NonZero(CaseBits(bits, 8, 32)));
+        if (cases.Other.Nullness == 1)
+            valid = _s.And(valid, _s.Or(_s.Not(second), _s.NonZero(CaseBits(bits, cases.OtherAt, 32))));
+        return valid;
+    }
+
+    void AssumeCaseInput(Val bits, CaseStorage cases)
+    {
+        Cond valid = ValidCaseBits(bits, cases);
+        if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
+        void Assume(Slot part, int at)
+        {
+            if (part.Kind == 's' && part.Type != "Boolean") return;
+            Val raw = CaseBits(bits, at, part.Bits);
+            if (part.Kind == 'o')
+                _s.Defs.Append($"(assert (bvult {raw.Smt} (_ bv{NewIds} 32)))\n");
+            if (part.Type == "Boolean")
+                _s.Defs.Append($"(assert (bvule {raw.Smt} (_ bv1 8)))\n");
+        }
+        if (cases.First is { } first) Assume(first, 8);
+        Assume(cases.Other, cases.OtherAt);
+    }
+
+    Val ReadCase(Val bits, Slot slot, string where)
+    {
+        CaseStorage cases = slot.Cases!;
+        Cond second = _s.NonZero(CaseBits(bits, 0, 8));
+        Val Read(Slot part, int at)
+        {
+            var raw = CaseBits(bits, at, part.Bits);
+            return part.Kind switch
+            {
+                'o' => ObjectFrom(raw, part.RequireType(), $"case {where} {at}"),
+                'z' => StringOf(raw),
+                _ => ReadScalar(raw, part)
+            };
+        }
+        Val other = Read(cases.Other, cases.OtherAt);
+        if (slot.Kind == 'p')
+            return new Val("option", 0, null, Null: _s.Not(second)) { Some = other };
+        return Case(second, cases.First is { } first ? Read(first, 8) : null, other);
+    }
+
+    CaseV CaseValue(Val v) => v.Case ?? new CaseV(
+        _s.Not(Smt.NullOf(v)), null, v.Some ?? NullLiteral);
+
+    bool HasArgumentInvariant(string type) => ArgumentInvariant(type) != null
+        || (type.StartsWith(OptionType + "<", StringComparison.Ordinal)
+            || type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal)
+            || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
+        && type.EndsWith('>') && FunctionalTypes(type).Any(t => ArgumentInvariant(t) != null);
+
+    // RunInvariant ignores null. Treat the inactive arm as absent only for
+    // this check, so its arbitrary storage cannot constrain a live alias.
+    IEnumerable<(MethodRef Invariant, Val Arg)> CaseInvariants(Val value, CaseStorage cases)
+    {
+        var v = CaseValue(value);
+        Val Active(Val arg, Cond absent) => arg with { Null = _s.Or(absent, Smt.NullOf(arg)) };
+        if (cases.First is { Kind: 'o' } first && v.Second.K != true && ArgumentInvariant(first.Type) is { } ok)
+            yield return (ok, Active(v.RequireFirst(), v.Second));
+        if (cases.Other.Kind == 'o' && v.Second.K != false && ArgumentInvariant(cases.Other.Type) is { } other)
+            yield return (other, Active(v.Other, _s.Not(v.Second)));
+    }
+
+    Cond ValidCase(Val value, CaseStorage cases)
+    {
+        CaseV v = CaseValue(value);
+        Cond valid = Cond.True;
+        if (cases.First?.Nullness == 1)
+            valid = _s.Or(v.Second, _s.Not(Smt.NullOf(v.RequireFirst())));
+        if (cases.Other.Nullness == 1)
+            valid = _s.And(valid, _s.Or(_s.Not(v.Second), _s.Not(Smt.NullOf(v.Other))));
+        return valid;
+    }
+
+    Val PackCase(Val value, CaseStorage cases, Cond path)
+    {
+        CaseV v = CaseValue(value);
+        Val Write(Slot part, Val payload, Cond active)
+        {
+            if (active.K == false) return Smt.Const(0, part.Bits);
+            Val item = StoreTo(payload, part);
+            if (part.Kind == 'z') return StringIdToStore(item, _s.And(path, active));
+            if (part.Kind == 'o')
+            {
+                foreach (int k in ObjectRegions(item))
+                    if (!_regions[k].PreExisting) _escaped.Add(k);
+                return ObjectId(item) ?? throw new Unsupported("an unknown object payload");
+            }
+            return _s.Resize(item, part.Bits, false);
+        }
+        Val tag = _s.Ite(v.Second, Smt.Const(1, 8), Smt.Const(0, 8));
+        Val other = Write(cases.Other, v.Other, v.Second);
+        string first = cases.First is { } part ? Write(part, v.RequireFirst(), _s.Not(v.Second)).Smt + " " : "";
+        return _s.Name($"(concat {other.Smt} {first}{tag.Smt})", cases.Bits);
+    }
+
+    string ShowCase(BigInteger bits, char kind, CaseStorage cases)
+    {
+        bool second = (bits & 255) != 0;
+        if (!second && cases.First == null) return kind == 'p' ? "None" : "ValueNone";
+        var part = second ? cases.Other : cases.First!;
+        var value = (bits >> (second ? cases.OtherAt : 8)) & ((BigInteger.One << part.Bits) - 1);
+        string label = cases.First != null ? second ? "Error" : "Ok" : kind == 'p' ? "Some" : "ValueSome";
+        return label + " " + Shown(value, part);
+    }
+}

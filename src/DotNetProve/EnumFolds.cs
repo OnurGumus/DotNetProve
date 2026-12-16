@@ -38,9 +38,6 @@ sealed partial class Proof
     bool EnumFolderTypes(string[] types) => types is [var state, var input, var result]
         && state == result && world.Enums.ContainsKey(state) && world.Enums.ContainsKey(input);
 
-    bool EnumFolderType(string type) => type.StartsWith(OptimizedFunction + "<", StringComparison.Ordinal)
-        && EnumFolderTypes(World.SplitArgs(type[(OptimizedFunction.Length + 1)..^1]));
-
     static bool FolderInvoke(Callee c) => c.ReferencedAssembly == "FSharp.Core"
         && c.HasThis && c.Key == OptimizedFunction + "::Invoke(!0,!1)!2";
 

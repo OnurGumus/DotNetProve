@@ -1,0 +1,43 @@
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   neverNegative (nint 32): proved
+ok   neverNegative (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): proved
+ok   Hierarchy.IPrice.Quote (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): fails, as it must: breaks the Ensures of Hierarchy/IPrice::Quote (IL_0014) at Hierarchy/WrongPrice::Hierarchy.IPrice.Quote when amount = 5 (0x5), this = { }
+ok   Hierarchy.IPrice.Quote (nint 64): fails, as it must: breaks the Ensures of Hierarchy/IPrice::Quote (IL_0014) at Hierarchy/WrongPrice::Hierarchy.IPrice.Quote when amount = 5 (0x5), this = { }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Set (nint 32): proved
+ok   Set (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   Hierarchy.IPrice.Quote (nint 32): fails, as it must: requires more than Hierarchy/IPrice::Quote at Hierarchy/StrictPrice::Hierarchy.IPrice.Quote IL_0004 when amount = 0 (0x0), this = { }
+ok   Hierarchy.IPrice.Quote (nint 64): fails, as it must: requires more than Hierarchy/IPrice::Quote at Hierarchy/StrictPrice::Hierarchy.IPrice.Quote IL_0004 when amount = 0 (0x0), this = { }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   BreakLimit (nint 32): fails, as it must: breaks the invariant of InvalidWallet (IL_000d) at Hierarchy/InvalidWallet::BreakLimit when this = { value = 0, limit = 0 }
+ok   BreakLimit (nint 64): fails, as it must: breaks the invariant of InvalidWallet (IL_000d) at Hierarchy/InvalidWallet::BreakLimit when this = { value = 0, limit = 0 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Read (nint 32): proved
+ok   Read (nint 64): proved
+ok   Break (nint 32): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::Break when input = Some Meter#1, Meter#1 = { Count = 0 }
+ok   Break (nint 64): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::Break when input = Some Meter#1, Meter#1 = { Count = 0 }
+ok   BreakValue (nint 32): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakValue when input = ValueSome Meter#1, Meter#1 = { Count = 0 }
+ok   BreakValue (nint 64): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakValue when input = ValueSome Meter#1, Meter#1 = { Count = 0 }
+ok   BreakOk (nint 32): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakOk when input = Ok Meter#1, Meter#1 = { Count = 0 }
+ok   BreakOk (nint 64): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakOk when input = Ok Meter#1, Meter#1 = { Count = 0 }
+ok   BreakError (nint 32): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakError when input = Error Meter#1, Meter#1 = { Count = 0 }
+ok   BreakError (nint 64): fails, as it must: breaks the invariant of argument input (IL_000c) at Hierarchy/Meter::BreakError when input = Error Meter#1, Meter#1 = { Count = 0 }
+ok   Clear (nint 32): proved
+ok   Clear (nint 64): proved
+ok   AfterCall (nint 32): proved (with the contracts of Hierarchy/Meter::Clear)
+ok   AfterCall (nint 64): proved (with the contracts of Hierarchy/Meter::Clear)
+ok   InvalidCall (nint 32): fails, as it must: breaks the invariant of Meter before passing it to Hierarchy/Meter::Clear (IL_000c) at Hierarchy/Meter::InvalidCall IL_000d when m = { Count = 0 }
+ok   InvalidCall (nint 64): fails, as it must: breaks the invariant of Meter before passing it to Hierarchy/Meter::Clear (IL_000c) at Hierarchy/Meter::InvalidCall IL_000d when m = { Count = 0 }
+ok   ResetValue (nint 32): proved
+ok   ResetValue (nint 64): proved
+exit 0

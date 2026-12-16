@@ -1,0 +1,73 @@
+ok   Apply (nint 32): proved
+ok   Apply (nint 64): proved
+ok   Apply (nint 32): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at LostCredit::Apply when amount = 1 (0x1), this = { }
+ok   Apply (nint 64): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at LostCredit::Apply when amount = 1 (0x1), this = { }
+ok   Apply (nint 32): fails, as it must: requires more than ICredit::Apply at StrictCredit::Apply IL_0004 when amount = 0 (0x0), this = { }
+ok   Apply (nint 64): fails, as it must: requires more than ICredit::Apply at StrictCredit::Apply IL_0004 when amount = 0 (0x0), this = { }
+ok   ICredit.Apply (nint 32): proved
+ok   ICredit.Apply (nint 64): proved
+ok   AcceptZero (nint 32): proved
+ok   AcceptZero (nint 64): proved
+ok   RejectNegative (nint 32): fails, as it must: breaks the Requires of ICredit::Apply at ExplicitCredit::RejectNegative IL_0006
+ok   RejectNegative (nint 64): fails, as it must: breaks the Requires of ICredit::Apply at ExplicitCredit::RejectNegative IL_0006
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Clear (nint 32): proved
+ok   Clear (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Overdraw (nint 32): fails, as it must: breaks the invariant of UnsafeSavings inherited from AccountBase (IL_000c) at UnsafeSavings::Overdraw when this = { balance = 0 }
+ok   Overdraw (nint 64): fails, as it must: breaks the invariant of UnsafeSavings inherited from AccountBase (IL_000c) at UnsafeSavings::Overdraw when this = { balance = 0 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   BreakBase (nint 32): fails, as it must: breaks the invariant of Capped inherited from AccountBase (IL_000c) at Capped::BreakBase when this = { balance = 3 }
+ok   BreakBase (nint 64): fails, as it must: breaks the invariant of Capped inherited from AccountBase (IL_000c) at Capped::BreakBase when this = { balance = 3 }
+ok   BreakCap (nint 32): fails, as it must: breaks the invariant of Capped (IL_000d) at Capped::BreakCap when this = { balance = 3 }
+ok   BreakCap (nint 64): fails, as it must: breaks the invariant of Capped (IL_000d) at Capped::BreakCap when this = { balance = 3 }
+ok   InRange (nint 32): proved
+ok   InRange (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   ResetHigh (nint 32): fails, as it must: breaks the invariant of Restricted (IL_000a) at Adjustable::ResetHigh when this = { balance = 0 }
+ok   ResetHigh (nint 64): fails, as it must: breaks the invariant of Restricted (IL_000a) at Adjustable::ResetHigh when this = { balance = 0 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): fails, as it must: breaks the invariant of BadStart inherited from AccountBase (IL_000c) at BadStart::.ctor when this = { balance = 0 }
+ok   .ctor (nint 64): fails, as it must: breaks the invariant of BadStart inherited from AccountBase (IL_000c) at BadStart::.ctor when this = { balance = 0 }
+ok   Apply (nint 32): proved
+ok   Apply (nint 64): proved
+ok   Apply (nint 32): fails, as it must: breaks the Ensures of IDebit::Apply (IL_0011) at IgnoresDebit::Apply when amount = -1 (0xFFFFFFFF), this = { }
+ok   Apply (nint 64): fails, as it must: breaks the Ensures of IDebit::Apply (IL_0011) at IgnoresDebit::Apply when amount = -1 (0xFFFFFFFF), this = { }
+ok   Apply (nint 32): proved
+ok   Apply (nint 64): proved
+ok   UsesGuarantee (nint 32): proved (with the contracts of ContractedCredit::Apply)
+ok   UsesGuarantee (nint 64): proved (with the contracts of ContractedCredit::Apply)
+ok   Apply (nint 32): fails, as it must: an Assume restricts interface inputs at AssumesPositive::Apply IL_0004 when amount = 0 (0x0), this = { }
+ok   Apply (nint 64): fails, as it must: an Assume restricts interface inputs at AssumesPositive::Apply IL_0004 when amount = 0 (0x0), this = { }
+ok   IsZero (nint 32): proved
+ok   IsZero (nint 64): proved
+ok   IsZero (nint 32): fails, as it must: breaks the Ensures of IZero::IsZero (IL_0010) at AlwaysTrue::IsZero when i = 1 (0x1), this = { }
+ok   IsZero (nint 64): fails, as it must: breaks the Ensures of IZero::IsZero (IL_0010) at AlwaysTrue::IsZero when i = 1 (0x1), this = { }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
+ok   .ctor (nint 64): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
+ok   Apply (nint 32): proved
+ok   Apply (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Apply (nint 32): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at SharedOffset::Apply when amount = 0 (0x0), this = { offset = 1 }
+ok   Apply (nint 64): fails, as it must: breaks the Ensures of ICredit::Apply (IL_0014) at SharedOffset::Apply when amount = 0 (0x0), this = { offset = 1 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   DirectBaseCall (nint 32): fails, as it must: breaks the invariant of SmallReset (IL_000a) at SmallReset::DirectBaseCall when this = { value = -2147483638 }
+ok   DirectBaseCall (nint 64): fails, as it must: breaks the invariant of SmallReset (IL_000a) at SmallReset::DirectBaseCall when this = { value = -2147483638 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+exit 0
