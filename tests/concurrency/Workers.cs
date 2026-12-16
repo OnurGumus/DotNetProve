@@ -132,4 +132,38 @@ static class Workers
             () => { if (reverse) g.Take(g.Two, g.One); else g.Take(g.One, g.Two); }, c.Plain);
         return c.Count == 1;
     }
+
+    // If A acquires One first, B will skip Two. In a deadlock,
+    // A waits behind B but never owns a gate needed by the others.
+    [ConcurrentProve]
+    static bool WaitingPrefix()
+    {
+        var gates = new WaitingGates();
+        Prove.Concurrent(gates.Wait, gates.Forward, gates.Reverse);
+        return true;
+    }
+}
+
+sealed class WaitingGates
+{
+    readonly object One = new(), Two = new();
+    bool done;
+
+    public void Wait()
+    {
+        lock (One) done = true;
+    }
+
+    public void Forward()
+    {
+        lock (One)
+        {
+            if (!done) lock (Two) { }
+        }
+    }
+
+    public void Reverse()
+    {
+        lock (Two) lock (One) { }
+    }
 }

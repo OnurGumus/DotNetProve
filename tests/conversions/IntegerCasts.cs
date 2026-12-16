@@ -2,6 +2,24 @@ using System;
 
 static class IntegerCasts
 {
+    // Widening the operand leaves room for the magnitude of Int32.MinValue.
+    [Prove]
+    static bool WidenBeforeAbs(int x) =>
+        Math.Abs((long)x) == (x < 0 ? -(long)x : x);
+
+    [ProveFails("overflows (Math.Abs of MinValue)")]
+    static bool WidenAfterAbs(int x) => (long)Math.Abs(x) == Math.Abs((long)x);
+
+    [Prove]
+    static bool GuardedAbs64(long x)
+    {
+        Prove.Assume(x != long.MinValue);
+        return Math.Abs(x) == (x < 0 ? checked(-x) : x);
+    }
+
+    [ProveFails("overflows (Math.Abs of MinValue)")]
+    static bool UnguardedAbs64(long x) => Math.Abs(x) >= 0;
+
     [Prove]
     static bool ExtendAfterNarrowing(long x) =>
         (int)(sbyte)x == ((int)x << 24 >> 24) && (int)(ushort)x == ((int)x & 65535);
@@ -9,11 +27,46 @@ static class IntegerCasts
     [Prove]
     static bool WidenUnsigned(uint x) => checked((long)x) >= 0 && (ulong)x == ((ulong)(long)(int)x & uint.MaxValue);
 
+    // Just above the midpoint between adjacent floats. Going through
+    // double loses the low bit, leaving an exact tie that rounds down.
+    [Prove]
+    static bool UnsignedSingleRounding(ulong x)
+    {
+        Prove.Assume(x == (1UL << 63) + (1UL << 39) + 1);
+        return (float)x > (float)(double)x;
+    }
+
     [Prove]
     static bool NativeRoundTrip(nuint x) => checked((nuint)(ulong)x) == x;
 
     [Prove]
     static bool SignedNativeRoundTrip(nint x) => checked((nint)(long)x) == x;
+
+    // A ushort is zero-extended on load, then subtraction operates on Int32.
+    // In particular, subtracting one from zero produces -1 without overflow.
+    [Prove, NoOverflow]
+    static bool ShortDifference(ushort value)
+    {
+        var values = new ushort[] { value };
+        int difference = values[0] - 1;
+        return difference == value - 1 && difference >= -1 && difference <= 65534;
+    }
+
+    // A native load must retain its width even when a short would promote.
+    [ProveFails("overflows (checked arithmetic)")]
+    static nint NativeArraySum(nint value)
+    {
+        Prove.Assume((long)value == NativeMax());
+        var values = new nint[] { value };
+        return checked(values[0] + values[0]);
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked conversion to UInt8")]
+    static int NarrowThenPromote(int value)
+    {
+        Prove.Assume(value == 256);
+        return (byte)value;
+    }
 
     [ProveFails("overflows (checked conversion)")]
     static nint UnsignedToNative(ulong x)
@@ -84,6 +137,39 @@ static class IntegerCasts
 
     [Prove]
     static bool LastUnsignedDecimal(decimal x) => x != 18446744073709551615m || (ulong)x == ulong.MaxValue;
+
+    // Identical all-one bits denote different integers at the conversion boundary.
+    [Prove]
+    static bool DecimalSourceSign(long signed, ulong unsigned)
+    {
+        Prove.Assume(signed == -1 && unsigned == ulong.MaxValue);
+        // A decimal literal for UInt64.MaxValue also calls Decimal(UInt64).
+        // Construct its 64 one bits directly so the oracle uses a different path.
+        decimal expected = new decimal(-1, -1, 0, false, 0);
+        return Convert.ToDecimal(signed) == -1m && Convert.ToDecimal(unsigned) == expected;
+    }
+
+    // Check the truncated value. Both endpoints are excluded.
+    [Prove]
+    static bool CheckedByteWindow(double x)
+    {
+        Prove.Assume(x > -1 && x < 256);
+        byte value = checked((byte)x);
+        return (x >= 0 || value == 0) && (x < 255 || value == 255);
+    }
+
+    [ProveFails("overflows (checked conversion)")]
+    static byte PastByteWindow(double x)
+    {
+        Prove.Assume(x == 256);
+        return checked((byte)x);
+    }
+
+    [Prove]
+    static bool FullDecimalScale(decimal x) => Math.Round(x, 28) == x;
+
+    [ProveFails("decimal rounding digits outside 0..28")]
+    static decimal PastDecimalScale(decimal x) => Math.Round(x, 29);
 
     [ProveFails("overflows (decimal conversion)")]
     static ulong DecimalPastUInt64(decimal x)

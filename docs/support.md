@@ -494,6 +494,15 @@ Keys can be integers through 64 bits, enums, bools, chars or strings. Values can
 `Half`, `float` or `double`. Dictionary `out` parameters require scalar values. Duplicate
 dictionary adds, missing indexer keys, null dictionary keys and negative capacities fail
 the proof. A dictionary indexer assignment replaces an existing value.
+For the same key, `TryAdd` returns `false` and leaves that value alone.
+An unchanged count therefore does not establish that the dictionary was
+untouched. Use `Prove.Modifies` to check which writes are allowed.
+
+On successful return, the resulting `Dictionary` or `HashSet` count must
+fit in a nonnegative `Int32`. The prover checks the result of each update.
+A new key needs room for another entry, while replacement can keep the
+same count. The model omits backing storage and resizing. A proof does
+not guarantee that enough memory is available for the operation.
 
 For collection parameters, the count covers at least the distinct keys found on entry.
 For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum count.

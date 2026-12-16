@@ -53,6 +53,9 @@ static class StorageLayout
         Contract.Requires(stride > 0);
         Contract.Ensures(Contract.Result<ulong>() <= count);
         Contract.Ensures(width != 64 || Contract.Result<ulong>() == count);
+        // A bound that's too small can hide a legal reference array.
+        Contract.Ensures(width == 64 || stride != width / 8 || Contract.Result<ulong>() == Math.Min(count,
+            width == 16 ? ushort.MaxValue / 2UL : (uint.MaxValue - (zeroCore ? 0UL : 12UL)) / 4));
         ulong payload = StorageLimits.MaxPayload(width, zeroCore);
 #if SELF_PROOF
         // Only a 32-bit CLR array reserves a 12-byte header in this model.

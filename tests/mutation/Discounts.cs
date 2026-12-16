@@ -122,4 +122,45 @@ static class Discounts
         Prove.Assume(name != null);
         return Single(name) != null;
     }
+
+    static int StepSize()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [Prove] static bool Walk(int length)
+    {
+        Prove.Assume(length >= 0);
+        int i = 0;
+        while (i < length)
+        {
+            Prove.Invariant(i >= 0 && i <= length);
+            Prove.Decreases((long)length - i);
+            i += i == 0 ? 1 : StepSize();
+        }
+        return i == length;
+    }
+
+    static bool AtOddIndex()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return true;
+    }
+
+    // The invariant admits odd indices, but execution visits only even
+    // ones. A successful prefix cannot justify a verdict either way.
+    [Prove] static bool EvenSteps(int length)
+    {
+        Prove.Assume(length >= 0 && length < int.MaxValue);
+        int i = 0;
+        while (i < length)
+        {
+            Prove.Invariant(i >= 0 && i <= length + 1);
+            Prove.Decreases((long)length - i);
+            if (!AtOddIndex() && (i & 1) != 0) return false;
+            i += 2;
+        }
+        return i >= length;
+    }
 }

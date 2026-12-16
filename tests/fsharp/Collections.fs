@@ -23,6 +23,12 @@ let emptyMap (k:int) (v:int) =
     let m = Map.empty |> Map.add k v |> Map.remove k
     Map.isEmpty m && Map.count m = 0
 
+// A persistent removal can allocate a new path through the tree.
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Collections.FSharpMap`2::Remove")>]
+let removeMayAllocate (m:Map<int,int>) k =
+    Prove.Assume(m.ContainsKey k)
+    m.Remove k
+
 [<Prove>]
 let setRoundTrip (s: Set<int>) k =
     let added = s.Add k

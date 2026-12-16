@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Reflection.Metadata;
 
 if (args is ["--references", var assembly, var report])
 {
@@ -47,6 +48,16 @@ for (int w = 0; w <= 128; w++)
             Check(Math.Sign(ConstantBits.SignedOrder(x, y, w)) == a.CompareTo(b), "SignedOrder", w, x, y);
             bool fits = b != 0 && a / b >= -modulus / 2 && a / b < modulus / 2;
             Check(ConstantBits.CanFoldSignedDivision(x, y, w) == fits, "CanFoldSignedDivision", w, x, y);
+            if (fits)
+            {
+                Check(unchecked((long)WordOperations.DivideWords(x, y, w, false)) == a / b, "signed quotient", w, x, y);
+                Check(unchecked((long)WordOperations.DivideWords(x, y, w, true)) == a % b, "signed remainder", w, x, y);
+            }
+            if (y != 0)
+            {
+                Check(WordOperations.UnsignedDivision(x, y, false) == (BigInteger)x / y, "unsigned quotient", w, x, y);
+                Check(WordOperations.UnsignedDivision(x, y, true) == (BigInteger)x % y, "unsigned remainder", w, x, y);
+            }
         }
         foreach (ulong count in new ulong[] { 0, 1, (ulong)w - 1, (ulong)w, 63, 64, 65, ulong.MaxValue })
         {
@@ -54,8 +65,15 @@ for (int w = 0; w <= 128; w++)
             BigInteger low = x % modulus;
             Check(ConstantBits.ShiftLeft(x, count, w) == ((low << distance) % modulus), "ShiftLeft", w, x, count);
             Check(ConstantBits.LogicalShiftRight(x, count, w) == low >> distance, "LogicalShiftRight", w, x, count);
-            BigInteger expected = a >> (int)Math.Min(count, 64UL);
+            BigInteger expected = a >> distance;
             Check(ConstantBits.ArithmeticShiftRight(x, count, w) == expected, "ArithmeticShiftRight", w, x, count);
+
+            // Follow the interpreter through opcode selection and truncation.
+            ulong Fold(ILOpCode code) => ConstantEvaluator.Normalize(
+                ConstantEvaluator.Shift(x, count, w, InstructionSemantics.ShiftOperator((int)code)), w);
+            Check(Fold(ILOpCode.Shl) == (low << distance) % modulus, "shl", w, x, count);
+            Check(Fold(ILOpCode.Shr_un) == low >> distance, "shr.un", w, x, count);
+            Check(Fold(ILOpCode.Shr) == (expected & mask), "shr", w, x, count);
         }
     }
 
@@ -151,6 +169,15 @@ CheckName(new string(',', short.MaxValue));
 CheckName(new string('x', short.MaxValue));
 CheckName("System.Collections.Generic.List`1/Enumerator<Int32>");
 CheckName("Outer/<>c__DisplayClass0_0<T>");
+// A nested type can inherit its outer type's arguments without declaring
+// any of its own. Only one of the three commas separates those arguments.
+string enumerator = typeof(Dictionary<Dictionary<int[,], string>, bool>.Enumerator)
+    .GetGenericTypeDefinition().FullName!.Replace('+', '/');
+string[] expectedArgs = ["System.Collections.Generic.Dictionary`2<Int32[,],String>", "Boolean"];
+string constructed = enumerator + "<" + string.Join(",", expectedArgs) + ">";
+int boundary = World.GenericArgsAt(constructed);
+if (boundary != enumerator.Length || !World.SplitArgs(constructed[(boundary + 1)..^1]).SequenceEqual(expectedArgs))
+    throw new Exception($"Wrong nested argument list for '{constructed}'");
 string[] arguments = ["", "A", "Box<T>", "Int32[,]", "Pair<T[,],U[,,]>", "Pair<A,Pair<B,C>>", "Outer/<>c<X,Y>", "Ω<😀>"];
 foreach (string a in arguments)
     foreach (string b in arguments)

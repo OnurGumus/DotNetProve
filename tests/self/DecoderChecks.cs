@@ -117,14 +117,39 @@ static class DecoderChecks
         {
             OperandType.InlineVar => 2, OperandType.ShortInlineVar => 1, _ => 0
         };
+        if (InstructionStream.LocalBytes(op) != (local ? width : -1) ||
+            InstructionStream.LocalAction((ushort)op) != (load ? 1 : store ? -1 : 0) ||
+            InstructionStream.IsArgument((ushort)op) != anyArgument)
+            throw new Exception($"Wrong slot access for {code}");
         foreach (int operand in new[] { 0, 1, 3, 4, 127, 128, 255, 256, 32767, 32768, 65535 })
         {
             if (width == 1 && operand > 255) continue;
             int index = parts.Length == 2 && int.TryParse(parts[1], out int n) ? n : operand;
             if (IlDecoder.ArgumentLoad(op, operand) != (argument ? index : -1) ||
                 IlDecoder.ArgumentIndex(op, operand) != (anyArgument ? index : -1) ||
-                IlDecoder.LocalIndex(op, operand) != (local ? index : -1))
+                IlDecoder.LocalIndex(op, operand) != (local ? index : -1) ||
+                InstructionStream.Argument((ushort)op, operand) != (argument ? index : -1) ||
+                InstructionStream.Local((ushort)op, operand) != (local ? index : -1))
                 throw new Exception($"Wrong slot for {code} with operand {operand}");
+
+            // Use the actual encoded index and a distinct valid index.
+            // Replacing the saved awaiter must stop the spill scan.
+            if (local || argument)
+            {
+                int arg = argument ? index : -1;
+                int slot = local ? index : -1;
+                bool machine = arg == 0 || parts[0] == "ldloca";
+                if (!InstructionEffects.AsyncSetup(op, arg, slot) ||
+                    ScheduleSteps.SpillTarget(false, arg, op) ||
+                    ScheduleSteps.SpillTarget(true, arg, op) != machine)
+                    throw new Exception($"Wrong async machine slot for {code} with operand {operand}");
+                foreach (int saved in new[] { index, index ^ 1 })
+                {
+                    if (ScheduleSteps.AwaiterAddress(op, slot, saved) != (parts[0] == "ldloca" && index == saved) ||
+                        InstructionEffects.AwaitSpill(op, store, slot, saved, arg) != (arg == 0 || store && index != saved))
+                        throw new Exception($"Wrong awaiter access for {code} with operand {operand} and saved slot {saved}");
+                }
+            }
 
             using var image = new PEReader(ImmutableArray.Create((byte)operand, (byte)(operand >> 8), (byte)0x2a));
             var il = image.GetEntireImage().GetReader();
@@ -151,6 +176,34 @@ static class DecoderChecks
         }
     }
 
+    // Classify the runtime's mnemonics and operand kinds independently
+    // of the prover's numeric ranges and System.Reflection.Metadata enum.
+    static void CheckEffects(OpCode code)
+    {
+        int op = (ushort)code.Value;
+        string name = code.Name!;
+        string family = name.Split('.')[0];
+        bool field = code.OperandType == OperandType.InlineField;
+        bool method = code.OperandType == OperandType.InlineMethod;
+        bool pointer = name is "ldftn" or "ldvirtftn";
+        bool instance = field && code.StackBehaviourPop != StackBehaviour.Pop0 && name != "stsfld";
+        bool write = family is "starg" or "stfld" or "stsfld" or "stelem" or "stind" or "stobj"
+            or "cpobj" or "initobj" or "cpblk" or "initblk";
+        if (InstructionEffects.InstanceField(op) != instance ||
+            InstructionEffects.FieldMutation(op) != (instance && name != "ldfld") ||
+            InstructionEffects.InteriorAddress(op) != (name is "ldflda" or "ldsflda" or "ldelema") ||
+            InstructionEffects.MethodPointer(op) != pointer ||
+            InstructionEffects.ReferencesMethod(op) != (method && name is not ("jmp" or "ldvirtftn")) ||
+            InstructionEffects.RecoversCapture(op) != (name is "castclass" or "isinst" or "unbox.any") ||
+            InstructionEffects.ReadsThroughPointer(op) != (family is "ldind" or "ldobj") ||
+            InstructionEffects.ContractWrite(op) != write ||
+            InstructionEffects.DroppedOrThrown(op) != (code.FlowControl == FlowControl.Throw || name == "pop") ||
+            InstructionEffects.FinallyTransfer(op) != (family is "leave" or "endfinally") ||
+            InstructionEffects.FoldControl(op) != (family is "switch" or "ret" or "ldarga") ||
+            InstructionEffects.MayUseComparer(op) != (name is "ldarg" or "ldarg.s" or "ldarga" or "ldarga.s" or "jmp" or "calli"))
+            throw new Exception($"Wrong instruction effect for {code}");
+    }
+
     public static void Run()
     {
         // The runtime's operand descriptions are independent of both the
@@ -161,6 +214,7 @@ static class DecoderChecks
         foreach (var code in Enum.GetValues<ILOpCode>())
         {
             var op = codes[(ushort)code];
+            CheckEffects(op);
             int width = op.OperandType switch
             {
                 OperandType.InlineNone => 0,
@@ -175,6 +229,9 @@ static class DecoderChecks
             };
             if (code != ILOpCode.Switch && IlDecoder.FixedOperandSize((int)code) != width)
                 throw new Exception($"Wrong operand size for {op}");
+            if (InstructionStream.Operand((ushort)code) != (code == ILOpCode.Switch ? -1 : width) ||
+                InstructionStream.Next(0, (ushort)code, 0, op.Size + width) != op.Size + width)
+                throw new Exception($"Wrong instruction boundary for {op}");
             var bytes = new byte[op.Size + width + 1];
             if (op.Size == 2) bytes[0] = 0xfe;
             bytes[op.Size - 1] = (byte)op.Value;
@@ -210,6 +267,13 @@ static class DecoderChecks
             !Decode([0x2b, 0, 0xfe, 0x13, 0x4a, 0x2a]).SetEquals([2]) ||
             !Decode([0, 0x45, 2, 0, 0, 0, 0xf2, 0xff, 0xff, 0xff, 0, 0, 0, 0, 0x2a]).SetEquals([0, 14]))
             throw new Exception("Wrong relative branch base");
+        // The switch above ends at 14. Its backward edge is valid IL,
+        // but a forward-only fold must reject it. Byte 15 is past the ret.
+        if (InstructionStream.FoldTarget(14, -14, 15) != -1 ||
+            InstructionStream.FoldTarget(14, 0, 15) != 14 ||
+            InstructionStream.FoldTarget(14, 1, 15) != -1 ||
+            InstructionStream.ValidTarget(15, 15))
+            throw new Exception("Wrong switch target boundary");
         if (IlDecoder.SwitchSize(536870910) != 2147483644 || IlDecoder.SwitchSize(536870911) != -1 ||
             IlDecoder.BranchTarget(1, int.MaxValue, int.MaxValue) != -1 ||
             IlDecoder.BranchTarget(int.MaxValue, int.MinValue, int.MaxValue) != -1 ||

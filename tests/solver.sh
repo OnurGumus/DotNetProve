@@ -100,6 +100,7 @@ echo called >> "$LOG"
 printf '#0\nunsat\n'
 case "$MODE" in
     error) echo '  (error "rejected assertion")' ;;
+    stderr) echo 'unexpected diagnostic' >&2 ;;
     unknown-id) printf '#99444\nsat\n' ;;
     duplicate) printf '#0\nunsat\n' ;;
     conflict) echo sat ;;
@@ -107,7 +108,7 @@ case "$MODE" in
 esac
 WRAPPER
 chmod +x "$work/solver/malformed"
-for mode in error unknown-id duplicate conflict exit; do
+for mode in error stderr unknown-id duplicate conflict exit; do
     : > "$LOG"
     for attempt in 1 2; do
         DOTNETPROVE_CACHE_FILE="$work/$mode.cache" MODE=$mode run --only Wrong \
@@ -126,6 +127,8 @@ set -eu
 if ! grep -Fq '(get-value' "$1"; then exec "$REAL_Z3" "$@"; fi
 case "$MODE" in
     incomplete) printf '#0\nsat\n((x #x00000000)\n' ;;
+    nested-answer) printf '#0\nsat\n((x #x00000000)\nunsat\n)\n' ;;
+    unsupported) printf '#0\nsat\n((x #x00000000)\nunsupported\n)\n' ;;
     trailing) printf '#0\nsat\n((x #x00000000)) ((y #x00000000))\n' ;;
     missing) printf '#0\nsat\n' ;;
     misplaced) printf '#0\nsat\n(error "line 5 column 14: model is not available")\n' ;;
@@ -137,7 +140,7 @@ case "$MODE" in
 esac
 WRAPPER
 chmod +x "$work/solver/model"
-for mode in incomplete trailing missing misplaced; do
+for mode in incomplete nested-answer unsupported trailing missing misplaced; do
     MODE=$mode run --only Wrong --z3 "$work/solver/model" > "$work/invalid-model"
     grep -q 'FAIL Wrong .*z3 failed' "$work/invalid-model"
 done
@@ -312,6 +315,21 @@ check_retry coverage 12 1000 11000
 check_retry coverage 2147483647 1000 2147482647
 echo "ok   quantified retry cutoffs, unlimited time and remaining milliseconds"
 
+# Partition has enough quantified predicates to start with local instances.
+# An all-unsat answer finishes the proof on that pass. Check the actual
+# timeout sent to the solver, including a user budget below the local cap.
+check_local_budget() {
+    : > "$LOG"
+    TARGET=obligation BATCH_ANSWER=unsat dotnet "$tool" "$work/csharp/Specs.dll" \
+        --only Partition --timeout "$1" --z3 "$work/solver/budget" > "$work/local-budget.out"
+    grep -q '^ok   Partition ' "$work/local-budget.out"
+    [ "$(cat "$LOG")" = "batch $2" ] || { cat "$LOG"; exit 1; }
+}
+check_local_budget 0 0
+check_local_budget 1 1000
+check_local_budget 12 5000
+echo "ok   local solver pass respects the user timeout and five-second cap"
+
 # An unanswered obligation and a malformed response have different JSON
 # verdicts. Neither may yield a successful editor badge.
 TARGET=obligation MODE=error DOTNETPROVE_EDITOR=1 python3 - "$work" "$tool" <<'PY'
@@ -367,6 +385,48 @@ dotnet "$tool" "$work/decisions/Specs.dll" --only Approval --report msbuild \
 [ "$code" = 1 ] && [ "$(grep -c 'error PROVE009:' "$work/row-unknown")" = 3 ] \
     || { cat "$work/row-unknown"; exit 1; }
 echo "ok   unknown decision rule reachability"
+
+# With a real solver, n > 10 makes n != 0 redundant. Without an entry
+# witness we cannot even establish that the method admits any input.
+code=0
+dotnet "$tool" "$work/vacuity/Specs.dll" --only Redundant --widths 32,64 --report msbuild \
+    --z3 "$work/solver/rows" > "$work/entry-unknown" || code=$?
+[ "$code" = 1 ] && ! grep -Eq 'PROVE00[45]:' "$work/entry-unknown" \
+    || { cat "$work/entry-unknown"; exit 1; }
+for width in 32 64; do
+    grep -Fq "error PROVE007: Redundant (nint $width)" "$work/entry-unknown" \
+        || { cat "$work/entry-unknown"; exit 1; }
+done
+echo "ok   unknown precondition reachability at both widths"
+
+# Each guard admits exactly one of the two alias arrangements. Hide only
+# one kind of coverage answer, leaving the property checks with real Z3.
+cat > "$work/solver/aliases" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$1" = -in ] || ! grep -q '^; budget ' "$1"; then exec "$REAL_Z3" "$@"; fi
+"$REAL_Z3" "$@" | sed "s/^$HIDE\$/unknown/"
+SH
+chmod +x "$work/solver/aliases"
+for spec in SameArray SameOrDistinct; do
+    for hide in sat unsat; do
+        code=0
+        HIDE=$hide dotnet "$tool" "$work/vacuity/Specs.dll" --only "$spec" --widths 32,64 \
+            --report msbuild --z3 "$work/solver/aliases" > "$work/aliases" || code=$?
+        for width in 32 64; do
+            if [ "$hide" = sat ]; then
+                # One impossible arrangement and one unknown cannot prove a contradiction.
+                [ "$code" = 1 ] && grep -Fq "error PROVE007: $spec (nint $width)" "$work/aliases" \
+                    || { cat "$work/aliases"; exit 1; }
+            else
+                # One witness still suffices when the other arrangement is unknown.
+                [ "$code" = 0 ] && grep -Fq "ok   $spec (nint $width): proved" "$work/aliases" \
+                    || { cat "$work/aliases"; exit 1; }
+            fi
+        done
+    done
+done
+echo "ok   mixed alias reachability in both orders at both widths"
 
 # A successful property check at the initial state alone cannot justify
 # a result about histories. Fail closed if the successor query stalls.

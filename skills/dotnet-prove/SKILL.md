@@ -89,6 +89,12 @@ A proven inner length of at most eight also allows exact evaluation.
 Use only bounds justified by the application. An inconclusive fold leaves
 the claim open.
 
+For [C# dictionaries](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#dictionaries-maps-and-sets),
+use `[DefaultComparer]` on inputs only when justified. Check the old value
+as well as the count when distinguishing replacement from a rejected
+`TryAdd`. Count bounds apply on successful return. A symbolic count
+alone does not show that a dictionary of that size can be allocated.
+
 For [C# HashSet algebra](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#hashset-algebra),
 use `[DefaultComparer]` only when justified. For an input passed as the
 source of a set operation or copy, establish the exact runtime type
@@ -144,7 +150,11 @@ unchanged contracts and direct specs. Use `--mutate-contracts --only Discount
 `contracts[].callers` at each width. A required clause prevents a failure
 under a weaker summary. That failure can be impossible for the real body.
 A preserved proof covers just the observed callers and one omission at a
-time. Keep `Requires` and the intended public guarantees intact.
+time. For an invariant-only failure in a caller without nested loops,
+contract mutation retries the failed checks from entry for up to two
+iterations. A failure there can establish `required`. If the result stays
+`inconclusive`, inspect the invariant and the individual caller messages.
+Keep `Requires` and the intended public guarantees intact.
 
 ## Proof shims
 

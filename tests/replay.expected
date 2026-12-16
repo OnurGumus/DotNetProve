@@ -11,6 +11,10 @@ ok   Shared (nint 64): fails, as it must: returns false at Specs::Shared when a 
        replay #1 confirmed (returned false)
 ok   Text (nint 64): fails, as it must: returns false at Specs::Text when s = "a\u0000\u03bb" (3 chars)
        replay #1 confirmed (returned false)
+ok   FullText (nint 64): fails, as it must: returns false at Specs::FullText when s = "12345678901234\ud83d\ude00" (16 chars)
+       replay #1 confirmed (returned false)
+ok   PartialText (nint 64): fails, as it must: returns false at Specs::PartialText when s = "123456789012345\ud83d..." (17 chars)
+       replay #1 skipped (only a prefix of the input is available)
 ok   Null (nint 64): fails, as it must: reads the Length of null at Specs::Null IL_0001 when s = null
        replay #1 confirmed (NullReferenceException)
 ok   Prefix (nint 64): fails, as it must: returns false at Specs::Prefix when a = 17 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]

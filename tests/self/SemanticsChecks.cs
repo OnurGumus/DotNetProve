@@ -23,6 +23,25 @@ static class SemanticsChecks
             Check(InstructionSemantics.NegatesTest(op) == (name == "bne.un"), field.Name);
         }
 
+        // Substitute concrete values for the unknown operand after choosing
+        // the rewrite. Subtraction and division must stay symbolic.
+        foreach (bool leftZero in new[] { false, true })
+        foreach (ulong other in new[] { 1UL, 42UL, ulong.MaxValue })
+        {
+            ulong x = leftZero ? 0 : other, y = leftZero ? other : 0;
+            ulong? Rewrite(OpCode code) =>
+                ConstantBits.FoldZero(InstructionSemantics.BinaryOperator(code.Value), leftZero, !leftZero) switch
+                {
+                    ZeroFold.Left => x, ZeroFold.Right => y, ZeroFold.Zero => 0UL, _ => null
+                };
+            Check(Rewrite(OpCodes.Add) == x + y, "add zero");
+            Check(Rewrite(OpCodes.Mul) == x * y, "multiply by zero");
+            Check(Rewrite(OpCodes.And) == (x & y), "and zero");
+            Check(Rewrite(OpCodes.Or) == (x | y), "or zero");
+            Check(Rewrite(OpCodes.Xor) == (x ^ y), "xor zero");
+            Check(Rewrite(OpCodes.Sub) == null && Rewrite(OpCodes.Div) == null, "unsupported zero rewrite");
+        }
+
         bool?[] values = [false, true, null];
         foreach (bool? a in values)
         foreach (bool? b in values)
@@ -70,10 +89,33 @@ static class SemanticsChecks
         }
         Check(TableRules.KeyOperation("Add", 1, false), "set insertion");
         Check(!TableRules.ReadsValue("Remove", 1) && TableRules.ReadsValue("Remove", 2), "remove overloads");
+        CheckTableMembers(typeof(Dictionary<int, long>), true);
+        CheckTableMembers(typeof(HashSet<int>), false);
         Check(CandidateRules.InputType("String", true) && !CandidateRules.InputType("String", false), "discovery");
         Check(PrimitiveRules.IntegerStackWidth(16, true) == 16 && PrimitiveRules.IntegerStackWidth(16, false) == 32,
             "native vs fixed width");
         Check(PrimitiveRules.FixedBytes("Boolean") == 1 && PrimitiveRules.FixedBytes("Char") == 2, "storage");
         Console.WriteLine("ok   self instruction semantics, numeric model, initializer and table rules");
+    }
+
+    // Use the runtime signatures as an independent check on how many
+    // arguments the interpreter consumes and which updates push a result.
+    static void CheckTableMembers(Type type, bool map)
+    {
+        foreach (var method in type.GetMethods())
+        {
+            string op = method.Name;
+            if (op is not ("Add" or "Remove") &&
+                !(map && op is "TryAdd" or "set_Item" or "TryGetValue")) continue;
+            string member = $"{type.Name}.{method}";
+            var parameters = method.GetParameters();
+            int count = TableRules.ArgumentCount(parameters.Length, false, false);
+            Check(TableRules.ValidSignature(type.GetGenericArguments().Length, map, false, !method.IsStatic), member);
+            Check(count == parameters.Length && TableRules.KeyOperation(op, count, map), member);
+            Check(TableRules.ReadsValue(op, count) == parameters[^1].IsOut, member);
+            if (op == "TryGetValue") continue;
+            bool report = TableRules.ReportsChange(op == "Remove", op == "TryAdd", map);
+            Check(method.ReturnType == (report ? typeof(bool) : typeof(void)), member);
+        }
     }
 }

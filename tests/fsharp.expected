@@ -194,6 +194,7 @@ ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved
 ok   emptyMap (nint 64): proved
+ok   removeMayAllocate (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.FSharpMap`2::Remove at Collections::removeMayAllocate IL_0011 when m.Count = 1073741824, k = 0 (0x0)
 ok   setRoundTrip (nint 64): proved
 ok   setEmpty (nint 64): proved
 ok   singleton (nint 64): proved

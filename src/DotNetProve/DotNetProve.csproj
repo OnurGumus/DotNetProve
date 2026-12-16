@@ -32,6 +32,15 @@
        whole engine also introduces unrelated nullable constructor obligations. -->
   <Import Project="SelfProof.props" Condition="'$(SelfProof)' == 'true'" />
   <ItemGroup Condition="'$(SelfProof)' == 'true'">
+    <Compile Include="../../tests/self/FoldingProofs.cs" />
+    <Compile Include="../../tests/self/TableProofs.cs" />
+    <Compile Include="../../tests/self/RangeProofs.cs" />
+    <Compile Include="../../tests/self/PolicyProofs.cs" />
+    <Compile Include="../../tests/self/WorkerProofs.cs" />
+    <Compile Include="../../tests/self/QueryProofs.cs" />
+    <Compile Include="../../tests/self/InstructionProofs.cs" />
+    <Compile Include="../../tests/self/HistoryProofs.cs" />
+    <Compile Include="../../tests/self/ControlFlowProofs.cs" />
     <Compile Include="../../tests/self/CallerProofs.cs" />
   </ItemGroup>
   <PropertyGroup Condition="'$(SelfProof)' == 'true'">

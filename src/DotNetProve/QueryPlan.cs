@@ -44,7 +44,7 @@ static class QueryPlan
     public static int LocalSeconds(int seconds)
     {
         Contract.Requires(seconds >= 0);
-        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 5);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 5 && Contract.Result<int>() <= seconds);
         Contract.Ensures((Contract.Result<int>() == 0) == (seconds == 0));
         Contract.Ensures(Contract.Result<int>() == 5 || Contract.Result<int>() == seconds);
         return SolverTimeout.FirstPass(seconds, 5, true);

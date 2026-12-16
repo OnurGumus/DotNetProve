@@ -320,14 +320,11 @@ sealed partial class Proof
         if (mutable != (table.Region >= 0)) throw new Unsupported("incompatible collection types");
         void WriteTable(string next, Cond writes)
         {
-            // Only a successfully materialized HashSet has a successor
-            // state. Keep intermediate relation sizes wide and unconstrained
-            // by this branch-local bound, even for a reused set expression.
-            if (owner == HashSetType)
-            {
-                Val size = TableCount(next);
-                st.Path = _s.And(st.Path, _s.Compare("bvule", size, Smt.Const(int.MaxValue, size.Width)));
-            }
+            // A successful Dictionary or HashSet write must leave a representable
+            // Count. Bound the result on this path so replacements at the limit
+            // remain possible and intermediate set expressions can stay wide.
+            Val size = TableCount(next);
+            st.Path = _s.And(st.Path, _s.Compare("bvule", size, Smt.Const(int.MaxValue, size.Width)));
             if (_frames.Count != 0)
             {
                 Val zeroOffset = Smt.Const(0, 64);
