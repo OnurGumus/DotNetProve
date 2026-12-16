@@ -243,7 +243,10 @@ foreach (var h in specs.R.MethodDefinitions)
         if (probe.ChecksInitialization(method))
             Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()));
         if (hasInvariants)
+        {
             foreach (var type in probe.CapturedWriters(method, out _)) Register(writers, type);
+            foreach (var type in probe.ExceptionWriters(method)) Register(writers, type);
+        }
     }
     catch (Unsupported)
     {
@@ -1979,6 +1982,7 @@ sealed class Frame
     public int BlockEnd;
     public bool Root;
     public int PreconditionsEnd;
+    public int ExecutableGuardsEnd;
     public BodyChecks Checks;
     public IntegerView ReturnView;
     public bool NoAlloc => (Checks & BodyChecks.NoAlloc) != 0;
@@ -1987,7 +1991,7 @@ sealed class Frame
     public bool NoOverflow => (Checks & BodyChecks.NoOverflow) != 0;
     public ProofCaller? Caller;
     public BodyChecks ChecksAt(int pc) =>
-        ProofRules.ChecksAt(Checks, pc, PreconditionsEnd);
+        pc < ExecutableGuardsEnd ? Checks : ProofRules.ChecksAt(Checks, pc, PreconditionsEnd);
 }
 
 // The contract block runs before a method's body (Requires hold, OldValue
@@ -2581,6 +2585,17 @@ sealed partial class Proof
             CheckEquivalent(args, mem, entry, rets, sig.ReturnType);
         // (A string returned too: one made here has no id to stand for it.)
         bool objectResult = pass?.Result?.Strings != null || pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
+        void CheckReceiver(Return exit, bool exceptional)
+        {
+            if (captured != null && receiver != null)
+                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, exit.Path, exit.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
+            // A failed constructor has no finished receiver to hand back.
+            if (ownInvariant != null && !(exceptional && IsCtor(self)))
+                RunInvariant(ownInvariant, args[0], _s.And(exit.Path, heldOnEntry), exit.Mem,
+                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
+        }
+        foreach (var exit in _exceptionalExits)
+            CheckReceiver(exit, exceptional: true);
         foreach (var ret in rets)
         {
             CheckInterfaceReturns(args, ret);
@@ -2594,8 +2609,7 @@ sealed partial class Proof
             }
             if (_initializing >= 0)
                 CheckInitialized(self, _initializing, ret, where);
-            if (captured != null && receiver != null)
-                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, ret.Path, ret.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
+            CheckReceiver(ret, exceptional: false);
             if (pass is null)
                 continue;
             // The contract block again, after this return: its Ensures, of
@@ -2606,10 +2620,10 @@ sealed partial class Proof
             if (objectResult)
                 pass.Result = ret.Value;
             Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.RequireValue()));
-            Run(self, args, [], path, ret.Mem, pass, checks: checks, trace: ret.Trace);
-            if (ownInvariant != null)
-                RunInvariant(ownInvariant, args[0], _s.And(ret.Path, heldOnEntry), ret.Mem,
-                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
+            // An exception evaluating Ensures is a contract failure, even
+            // when the method body is permitted to throw that same type.
+            var postChecks = TypedThrows ? (checks & ~BodyChecks.TypedThrows) | BodyChecks.NoThrow : checks;
+            Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -2634,11 +2648,11 @@ sealed partial class Proof
         {
             if (slots[i].Cases is { } cases && WritesMemory(self))
                 foreach (var (payloadInvariant, payload) in CaseInvariants(args[i], cases))
-                    foreach (var ret in rets)
+                    foreach (var ret in rets.Concat(_exceptionalExits))
                         RunInvariant(payloadInvariant, payload, ret.Path, ret.Mem,
                             $"breaks the invariant of argument {InputName(inNames[i])}", where);
             if (slots[i].Kind == 'r' && ArgumentInvariant(slots[i].Type) is { } inv && WritesMemory(self))
-                foreach (var ret in rets)
+                foreach (var ret in rets.Concat(_exceptionalExits))
                 {
                     // A direct return already checked this same invariant.
                     if (contracted && ownInvariant == null && ret.Value == args[i] && sig.ReturnType == slots[i].Type)
@@ -2684,6 +2698,10 @@ sealed partial class Proof
         if (root && (_entrySites.Count > 0 || checks != BodyChecks.None))
         {
             f.PreconditionsEnd = PreconditionsEnd(f);
+            // An Ensures after a guard extends the contract block across
+            // executable code. Keep the guard's body checks on that prefix.
+            if (f.TypedThrows && f.PreconditionsEnd > 0)
+                f.ExecutableGuardsEnd = Contracts(method).GuardEnd;
             _entrySites.RemoveWhere(pc => pc >= f.PreconditionsEnd);
         }
         f.LocalSlots = body.LocalSignature.IsNil ? []
@@ -5500,13 +5518,17 @@ sealed partial class Proof
                     RegisterSite(callee.Key, end - 5);
                 }
                 // Typed exception checks execute guards, even in inline helpers.
-                if (!TypedThrows && prefix && ArgumentGuard(callee)
+                if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                     && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
                     && DirectGuard(il, guardEnd, end, (md.Attributes & MethodAttributes.Static) == 0))
                 {
-                    has = true;
-                    if (registerSites) _entrySites.Add(end - 5);
-                    guardEnd = blockEnd = end;
+                    guardEnd = end;
+                    if (!TypedThrows)
+                    {
+                        has = true;
+                        if (registerSites) _entrySites.Add(end - 5);
+                        blockEnd = end;
+                    }
                     continue;
                 }
                 prefix = false;
@@ -6429,7 +6451,7 @@ sealed partial class Proof
                     pushes = IlRules.CallPushes(callee.Sig.ReturnType == "Void", op);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
-                    else if (callee.Key == Modifies || ArgumentGuard(callee))
+                    else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                         contract = "Requires"; // Evaluate guards and bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
@@ -9090,6 +9112,10 @@ sealed partial class Proof
                 // the callee's to answer (its own proof checks the block), not
                 // this caller's, so it isn't asked here.
                 var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
+                // A summarized throw may leave the caller's own objects
+                // observable without establishing any normal postconditions.
+                if (CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "ThrowsAttribute"))
+                    _exceptionalExits.Add(new(path, null, changed, st.Trace));
                 _quiet++;
                 try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
                 finally { _quiet--; }
@@ -9618,11 +9644,11 @@ sealed partial class Proof
             }
             case ILOpCode.Rethrow:
                 if (st.Caught is not { } caught) throw new Unsupported("rethrow outside a catch handler");
-                ExceptionCheck(st, Cond.False, caught.Type, "rethrows " + caught.Type, f, pc);
+                ExceptionCheck(st, Cond.False, caught.Type, "rethrows " + caught.Type, f, pc, createsException: false);
                 return;
             case ILOpCode.Throw:
                 if (st.Stack[^1].CaughtType is { Length: > 0 } thrown)
-                    ExceptionCheck(st, Cond.False, thrown, "throws " + thrown, f, pc);
+                    ExceptionCheck(st, Cond.False, thrown, "throws " + thrown, f, pc, createsException: false);
                 else if (TracksExceptions(f, pc) && st.Stack[^1].IsNullLiteral)
                     ExceptionCheck(st, Cond.False, "System.NullReferenceException", "throws null", f, pc);
                 else if (method == _equivalentTo || !OldStyleRequires(f, pc))
@@ -9663,7 +9689,7 @@ sealed partial class Proof
                         if (!SupportedException(thrownType)
                             || callee.Sig.ParameterTypes.Any(t => t != "String" && !(cancellation && t == TokenType)))
                             throw new Unsupported(ExceptionMarker + " cannot model " + key);
-                        ExceptionCheck(st, Cond.False, thrownType, "throws", f, pc);
+                        ExceptionCheck(st, Cond.False, thrownType, "throws", f, pc, createsException: false);
                         return;
                     }
                     int argc = callee.Sig.ParameterTypes.Length;

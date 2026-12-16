@@ -298,6 +298,27 @@ ok   BranchKeys (nint 64): proved
 ok   HalfValue (nint 64): proved
 ok   SingleValue (nint 64): proved
 ok   DoubleValue (nint 64): proved
+ok   UndefinedPostcondition (nint 64): fails, as it must: divides by zero at ExceptionExits::UndefinedPostcondition IL_0006
+       breaks its Ensures (IL_000a) at ExceptionExits::UndefinedPostcondition
+ok   UsesUndefinedPostcondition (nint 64): fails, as it must: relies on the contract of ExceptionExits::UndefinedPostcondition, which is not proved
+ok   GuardBeforeEnsures (nint 64): proved
+ok   UsesGuardBeforeEnsures (nint 64): proved (with the contracts of ExceptionExits::GuardBeforeEnsures)
+ok   WrongGuardBeforeEnsures (nint 64): fails, as it must: throws System.ArgumentOutOfRangeException outside the [Throws] list at ExceptionExits::WrongGuardBeforeEnsures IL_0006 when n = -2147483648 (0x80000000)
+ok   AllocatingEntryGuard (nint 64): fails, as it must: allocates: new System.ArgumentOutOfRangeException at ExceptionExits::AllocatingEntryGuard IL_0006 when n = -2147483648 (0x80000000)
+ok   AllocatingCancellation (nint 64): fails, as it must: allocates: new System.OperationCanceledException at ExceptionExits::AllocatingCancellation IL_0009
+ok   AllocatingCatch (nint 64): fails, as it must: allocates: new System.ArgumentOutOfRangeException at ExceptionExits::AllocatingCatch IL_0006 when n = -2147483648 (0x80000000)
+ok   GuardNeverAllocates (nint 64): proved
+ok   ShortSumCanReturn (nint 64): fails, as it must: throws System.ArgumentException outside the [Throws] list at ExceptionExits::ShortSumCanReturn IL_001f when xs = 0 items []
+ok   OverflowingSum (nint 64): proved
+ok   UnreachableAfterSum (nint 64): proved
+ok   ReachableAfterSum (nint 64): fails, as it must: throws System.ArgumentException outside the [Throws] list at ExceptionExits::ReachableAfterSum IL_0018 when n = -1 (0xFFFFFFFF)
+ok   CorruptReceiver (nint 64): fails, as it must: breaks the invariant of ExceptionExitsAccount (IL_000c) at ExceptionExitsAccount::CorruptReceiver when this = { balance = 0 }
+ok   CorruptArgument (nint 64): fails, as it must: breaks the invariant of argument account (IL_000c) at ExceptionExitsAccount::CorruptArgument when account = { balance = 0 }
+ok   ReadsBrokenInvariant (nint 64): fails, as it must: relies on the object checks in ExceptionExitsAccount::CorruptReceiver, which is not proved
+ok   .ctor (nint 64): proved
+ok   ValidExceptionalExit (nint 64): proved
+ok   RestoreInHandler (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   AllowedOverflow (nint 64): proved
 ok   RequiredOverflow (nint 64): proved
 ok   AllowedCheckedNext (nint 64): fails, as it must: overflows (checked arithmetic) at ExceptionOverflow::AllowedCheckedNext IL_0002 when n = 2147483647 (0x7FFFFFFF)

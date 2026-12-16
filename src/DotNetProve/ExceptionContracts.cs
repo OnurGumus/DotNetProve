@@ -7,6 +7,7 @@ sealed partial class Proof
     Dictionary<string, Cond>? _throwPaths;
     bool TypedThrows => _mustThrow != null || _allowedThrows != null || _throwPaths != null;
     string ExceptionMarker => _mustThrow != null ? "[MustThrow]" : "[Throws]";
+    readonly List<Return> _exceptionalExits = [];
     Cond _matchingThrows = Cond.False;
     Cond _summaryDomain = Cond.True;
 
@@ -107,8 +108,12 @@ sealed partial class Proof
     // Split the execution at the operation. Only the successful side can
     // encounter subsequent instructions. A later throw cannot mask an
     // earlier exception of the wrong type.
-    void ExceptionCheck(State st, Cond valid, string exception, string failure, Frame f, int pc)
+    void ExceptionCheck(State st, Cond valid, string exception, string failure, Frame f, int pc, bool createsException = true)
     {
+        // A modeled failure may allocate even if it is caught or permitted.
+        // Explicit newobj is charged at construction, rethrows reuse the object.
+        if (createsException && f.NoAlloc && TracksExceptions(f, pc))
+            Allocates(st, "new " + exception, f, pc, unless: valid);
         if (DispatchException(st, valid, exception)) return;
         if (!CheckingThrows(f, pc))
         {
@@ -117,11 +122,15 @@ sealed partial class Proof
         }
         if (_indices.Count != 0 || _quiet != 0)
             throw new Unsupported(ExceptionMarker + " inside a quantified or speculative operation");
+        var fails = _s.And(st.Path, _s.Not(valid));
+        // The caller can observe the objects left behind on an escaping
+        // exception. Handled throws already resumed at their handler above.
+        if (fails.K != false && (_throwPaths != null || _allowedThrows?.Contains(exception) == true || _mustThrow == exception))
+            _exceptionalExits.Add(new(fails, null, st.Mem, st.Trace));
         if (_throwPaths != null)
         {
             // The very same failing paths that a missing declaration would
             // have to exclude. Keep disjoint exits of one type together.
-            var fails = _s.And(st.Path, _s.Not(valid));
             _throwPaths[exception] = _s.Or(_throwPaths.GetValueOrDefault(exception, Cond.False), fails);
         }
         else if (_allowedThrows != null)
@@ -130,7 +139,7 @@ sealed partial class Proof
                 Oblige(st, valid, $"throws {exception} outside the [Throws] list", f.Method, pc);
         }
         else if (_mustThrow == exception)
-            _matchingThrows = _s.Or(_matchingThrows, _s.And(st.Path, _s.Not(valid)));
+            _matchingThrows = _s.Or(_matchingThrows, fails);
         else
             Oblige(st, valid, $"throws {exception} instead of {_mustThrow}", f.Method, pc);
         st.Path = _s.And(st.Path, valid);

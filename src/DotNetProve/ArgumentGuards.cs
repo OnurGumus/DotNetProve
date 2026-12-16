@@ -17,15 +17,17 @@ sealed partial class Proof
         _ => false
     };
 
+    // ZeroCore supplies concrete overloads in place of generic math.
+    bool ZeroArgumentGuard(Callee callee) => TypedThrows && !callee.HasThis && callee.Key is
+        ("System.ArgumentOutOfRangeException::ThrowIfNegative(Int32,String)Void"
+        or "System.ArgumentOutOfRangeException::ThrowIfNegative(Int64,String)Void"
+        or "System.ArgumentOutOfRangeException::ThrowIfNegative(IntPtr,String)Void") && UsesZeroCore();
+
     // Only trusted framework implementations have the modelled effects.
     // The caller still scans every instruction after the guard.
     bool ModelledArgumentGuard(Callee callee)
     {
-        // ZeroCore supplies concrete overloads in place of generic math.
-        if (!ArgumentGuard(callee) && !(TypedThrows && !callee.HasThis && callee.Key is
-            ("System.ArgumentOutOfRangeException::ThrowIfNegative(Int32,String)Void"
-            or "System.ArgumentOutOfRangeException::ThrowIfNegative(Int64,String)Void"
-            or "System.ArgumentOutOfRangeException::ThrowIfNegative(IntPtr,String)Void") && UsesZeroCore()))
+        if (!ArgumentGuard(callee) && !ZeroArgumentGuard(callee))
             return false;
         RequireFrameworkMember(callee);
         return true;
@@ -85,7 +87,17 @@ sealed partial class Proof
                 ExceptionCheck(st, valid, callee.Key == EmptyGuard ? "System.ArgumentException" : "System.ArgumentOutOfRangeException", name, f, pc);
         }
         else if (f.Pass is not null && pc < Contracts(f.Method).GuardEnd)
-            Require(st, valid, f, name, pc);
+        {
+            // In a typed summary the callee's own proof checks the guard
+            // against its list. Only a successful guard can reach Ensures.
+            if (f.Pass.CallSite != null && f.Method.M.HasAttribute(f.Method.H, "ThrowsAttribute"))
+            {
+                var fails = _s.And(st.Path, _s.Not(valid));
+                if (fails.K != false) _exceptionalExits.Add(new(fails, null, st.Mem, st.Trace));
+                st.Path = _s.And(st.Path, valid);
+            }
+            else Require(st, valid, f, name, pc);
+        }
         else
             NumericGuard(st, valid, "throws in " + name, f, pc);
     }

@@ -1141,9 +1141,17 @@ let divideEither (x: int) (y: int) = x / y
 
 Remove `OverflowException` and DotNetProve reports `x = -2147483648` and
 `y = -1`. Remove `DivideByZeroException` and it reports `y = 0`.
-The prover executes recognized argument guards and checks postconditions
-on normal returns. Only the path that completes an operation can reach
-the next instruction.
+The prover executes recognized argument guards even when they precede
+`Contract.Ensures`. Only the path that completes an operation can reach
+the next instruction. For example, a checked sum that overflows cannot
+return a value to the caller.
+
+Postconditions must hold on normal returns. An exception while evaluating
+a postcondition fails the check, even if the method may throw that type.
+On a permitted exceptional exit, the receiver and arguments must still
+satisfy their applicable object invariants. A failed constructor need
+not establish the invariant of its unfinished receiver. A handler can
+restore an invariant before control leaves the method.
 
 When a helper's contract replaces its body, mark the helper `NoThrow` or
 give it a `Throws` list that fits inside the caller's list. The prover checks
@@ -1292,7 +1300,11 @@ and the prover checks that promise even with `--only`.
 The check covers array and class creation, boxing a value, and known native allocators such as
 `NativeMemory.Alloc`, `Marshal.AllocHGlobal` and native imports of `malloc`. Constructing a struct checks its
 constructor. The prover conservatively counts operations that may allocate, including string
-concatenation and collection growth. It checks the IL it models, excluding runtime overhead,
+concatenation and collection growth. It also counts modeled exception creation on the paths
+that throw, even when a handler catches the exception or `Throws` permits it. For example,
+a canceled token's `ThrowIfCancellationRequested()` can allocate an `OperationCanceledException`.
+Rethrowing the same object incurs no second allocation.
+The check covers modeled IL, excluding runtime overhead,
 JIT optimizations and one-time type initialization. Unsupported code can still cause a skip.
 
 ## Checking arena lifetimes

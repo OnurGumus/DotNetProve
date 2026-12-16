@@ -172,6 +172,8 @@ dotnet prove bin/Release/net10.0/Specs.dll
 
 ## Discover contracts
 
+For [typed exception checks](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
+
 For [.NET exception handlers](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved. Native Zero does not run ordinary catch handlers.
 
 For [Zero Catch.Run](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#recovering-with-zero-catchrun), check each target with its own core library and SDK references. Test the error and the result together. On failure, `out` gets the default value and `ref` keeps earlier writes. On WebAssembly, check the selected core for recovery support and the host for `try_table`. SDK 0.25.0 and earlier terminate on a throw. Leave unsupported callbacks and uncertain processor fault recovery open.
