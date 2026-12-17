@@ -904,8 +904,11 @@ dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only Ze
 ```
 
 Use a fieldless F# case as the seed or supply a pure, parameterless
-initializer such as `let initial () = Paid 42`. State and command objects
-are non-null. Fields use the prover's [ordinary data model](support.md).
+initializer such as `let initial () = Paid 42`. Give the initializer a
+name distinct from every state case or enum member. The attribute stores
+only the name, so an ambiguous seed leaves the check `skipped`.
+State and command objects are non-null. Fields use the prover's
+[ordinary data model](support.md).
 Examples include multiple fields, integers, decimals, strings, nested
 reference unions, immutable records and options. Use explicit pattern
 matches for complex values. The operations used in a guard must also be
@@ -1088,6 +1091,48 @@ let balanced before (_: Command) (_: State) =
 In the F# example, `wrongChange` fails after `[Charge(10, 4), Retry]`
 because the stored remainder is 7. In the C# example, `Wrapped` fails
 when subtracting 1 from `int.MinValue` produces `int.MaxValue`.
+
+### Constructor guarantees and command histories
+
+The [C# construction examples](../tests/histories-data-csharp/Orders.cs)
+include a sealed record whose constructor stores `x < 1 ? 1 : x` in a
+get-only `Value`. The `Positive` rule proves for every finite history,
+including when the caller supplies zero or a negative number.
+
+For sealed records with readonly scalar fields, induction can use the
+values produced by all supported constructors, including private ones.
+The prover checks that the object cannot escape during initialization.
+It treats a copy as preserving the original values only after checking
+that the compiled code copies every field unchanged. An alternate
+constructor that stores zero defeats the guarantee. An `init` setter can
+also replace a value after construction.
+
+Read the arguments in a history as stored field values. For example,
+the `InitBypass` witness `Editable(0)` can be replayed with
+`new Editable(1) { Value = 0 }`. The search must find a way to construct
+the command with those values. It cannot use a restriction on the
+search as an assumption in the proof. A custom copy constructor or
+private factory can leave a check `skipped` if the search cannot
+validate how to construct the command.
+
+For a struct payload, `default(T)` is possible even if every constructor
+sets a field to a positive value. The history search also checks the
+values produced by supported struct constructors. If induction admits a
+negative value but the search cannot construct it, the rule stays open.
+For an F# option or Result, only the active case supplies a payload.
+
+For a computed string stored in a field, the prover preserves up to 64
+UTF-16 code units when the length is constant. For a symbolic length it
+must prove that the store path limits the value to 16 code units.
+A longer or unbounded result leaves the check `skipped`.
+
+A retry can submit the same object twice. When the history says
+`command 2 reuses command 1`, replay it with the original instance.
+Nested command objects have identity labels. In
+`Cmd(Child(1)#1, Child(1)#1)`, pass the same child twice. In
+`Cmd(Child(1)#1, Child(1)#2)`, create two children with equal values. If a
+transition throws, `prior state` identifies the state before that command.
+There is no successor to replay.
 
 ### Strengthening a workflow with a checked invariant
 

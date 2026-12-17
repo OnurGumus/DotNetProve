@@ -50,4 +50,52 @@ ok   Balanced (nint 32): proved (all finite histories) (inferred and proved Part
 ok   Balanced (nint 64): proved (all finite histories) (inferred and proved Partial.Total = Partial.Paid + Partial.Remaining)
 FAIL Wrapped (nint 32): transition rule fails at Invoices::Wrapped when history = [Charge(-2147483648, 1), Retry], state = Partial(-2147483648, 1, 2147483647) -> Partial(-2147483648, 1, 2147483647)
 FAIL Wrapped (nint 64): transition rule fails at Invoices::Wrapped when history = [Charge(-2147483648, 1), Retry], state = Partial(-2147483648, 1, 2147483647) -> Partial(-2147483648, 1, 2147483647)
+ok   Positive (nint 32): proved (all finite histories)
+ok   Positive (nint 64): proved (all finite histories)
+FAIL NeverTwo (nint 32): state invariant fails at CommandConstruction::NeverTwo when history = [Set(2)], state = State(2)
+FAIL NeverTwo (nint 64): state invariant fails at CommandConstruction::NeverTwo when history = [Set(2)], state = State(2)
+FAIL NeverReused (nint 32): transition rule fails at CommandIdentity::NeverReused when history = [Set(0), Set(0)], command 2 reuses command 1, state = State(Set(0)) -> State(Set(0))
+FAIL NeverReused (nint 64): transition rule fails at CommandIdentity::NeverReused when history = [Set(0), Set(0)], command 2 reuses command 1, state = State(Set(0)) -> State(Set(0))
+FAIL NeverCopied (nint 32): transition rule fails at CommandIdentity::NeverCopied when history = [Set(0), Set(0)], state = State(Set(0)) -> State(Set(0))
+FAIL NeverCopied (nint 64): transition rule fails at CommandIdentity::NeverCopied when history = [Set(0), Set(0)], state = State(Set(0)) -> State(Set(0))
+FAIL DivisionState (nint 32): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionState (nint 64): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionEdge (nint 32): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionEdge (nint 64): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+ok   NeverTooLarge (nint 32): proved (all finite histories)
+ok   NeverTooLarge (nint 64): proved (all finite histories)
+FAIL NeverMaximum (nint 32): state invariant fails at NarrowCommand::NeverMaximum when history = [Submit(Set(255)#1)], state = State(255)
+FAIL NeverMaximum (nint 64): state invariant fails at NarrowCommand::NeverMaximum when history = [Submit(Set(255)#1)], state = State(255)
+ok   NestedPositive (nint 32): proved (all finite histories)
+ok   NestedPositive (nint 64): proved (all finite histories)
+FAIL AlternateBypass (nint 32): state invariant fails at ConstructionPaths::AlternateBypass when history = [Alternate(0)], state = State(0)
+FAIL AlternateBypass (nint 64): state invariant fails at ConstructionPaths::AlternateBypass when history = [Alternate(0)], state = State(0)
+FAIL InitBypass (nint 32): state invariant fails at ConstructionPaths::InitBypass when history = [Editable(0)], state = State(0)
+FAIL InitBypass (nint 64): state invariant fails at ConstructionPaths::InitBypass when history = [Editable(0)], state = State(0)
+FAIL CopyBypass (nint 32): skipped: workflow induction inconclusive, could not validate every construction path for CustomCopy
+FAIL CopyBypass (nint 64): skipped: workflow induction inconclusive, could not validate every construction path for CustomCopy
+FAIL FactoryBypass (nint 32): skipped: workflow induction inconclusive, could not validate every construction path for Factory
+FAIL FactoryBypass (nint 64): skipped: workflow induction inconclusive, could not validate every construction path for Factory
+FAIL Ambiguous (nint 32): skipped: ambiguous [StateMachine] initial state 'Init': rename the initializer or the case
+FAIL Ambiguous (nint 64): skipped: ambiguous [StateMachine] initial state 'Init': rename the initializer or the case
+FAIL BadSeed (nint 32): state invariant fails at InitialNames::BadSeed when history = [], state = Bad
+FAIL BadSeed (nint 64): state invariant fails at InitialNames::BadSeed when history = [], state = Bad
+ok   Prefix (nint 32): proved (all finite histories)
+ok   Prefix (nint 64): proved (all finite histories)
+FAIL NeverPp (nint 32): state invariant fails at StoredText::NeverPp when history = [Cmd("p")], state = State("pp")
+FAIL NeverPp (nint 64): state invariant fails at StoredText::NeverPp when history = [Cmd("p")], state = State("pp")
+FAIL UnboundedPrefix (nint 32): skipped: [StateMachine] cannot preserve the full contents of a computed string
+FAIL UnboundedPrefix (nint 64): skipped: [StateMachine] cannot preserve the full contents of a computed string
+FAIL NonNegative (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor State(0), no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL NonNegative (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor State(0), no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL ExcludesDefault (nint 32): state invariant fails at StructCommand::ExcludesDefault when history = [Cmd({ Value = 0 })], state = State(0)
+FAIL ExcludesDefault (nint 64): state invariant fails at StructCommand::ExcludesDefault when history = [Cmd({ Value = 0 })], state = State(0)
+FAIL ExcludesTwo (nint 32): state invariant fails at StructCommand::ExcludesTwo when history = [Cmd({ Value = 2 })], state = State(2)
+FAIL ExcludesTwo (nint 64): state invariant fails at StructCommand::ExcludesTwo when history = [Cmd({ Value = 2 })], state = State(2)
+FAIL NoSharing (nint 32): state invariant fails at NestedIdentity::NoSharing when history = [Cmd(Child(1)#1, Child(1)#1)], state = Bad
+FAIL NoSharing (nint 64): state invariant fails at NestedIdentity::NoSharing when history = [Cmd(Child(1)#1, Child(1)#1)], state = Bad
+FAIL NoDistinct (nint 32): state invariant fails at NestedIdentity::NoDistinct when history = [Cmd(Child(1)#1, Child(1)#2)], state = Bad
+FAIL NoDistinct (nint 64): state invariant fails at NestedIdentity::NoDistinct when history = [Cmd(Child(1)#1, Child(1)#2)], state = Bad
+FAIL TagValue (nint 32): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
+FAIL TagValue (nint 64): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
 exit 1

@@ -31,12 +31,13 @@ sealed partial class Proof
                 var init = Initializer(machine, apply, states.Slot.RequireType());
                 initial = DataResult(states, init, Run(init, [], [], Cond.True, empty));
             }
+            int seedChecks = _obligations.Count;
             CheckStateRules(machine, initial, Cond.False);
             RequireConcreteMachine();
             var inputs = new List<string>();
             var show = DescribeData(states, initial.RequireValue(), initial.Mem, inputs);
             machine.TraceInputs = string.Join(" ", inputs);
-            machine.Trace = model => "history = [], state = " + show(model);
+            machine.Trace = (model, index) => index < seedChecks ? "history = []" : "history = [], state = " + show(model);
             var seed = CaseKey(states, initial.RequireValue());
             _s.Defs.Append($"(define-fun machineSeed () (_ BitVec {states.Bits}) {seed.Smt})\n");
             string status = CheckObligations(options);
@@ -167,6 +168,7 @@ sealed partial class Proof
         _machineLiterals = null;
         _frames.Pop();
         var after = DataResult(machine.State, apply, returns);
+        machine.StepChecks = _obligations.Count;
         // Keep each return's actual memory. In particular, reading a newly
         // stored decimal can reuse the exact value before packing.
         foreach (var ret in returns)
@@ -230,6 +232,22 @@ sealed partial class Proof
     {
         var steps = new List<Func<string, string>>();
         var inputs = new List<string>();
+        var issued = new List<(Val Command, Cond Observed)>();
+        var identities = new List<string>();
+        var payloadIds = new Dictionary<ulong, int>();
+        var dataIds = new HashSet<ulong>();
+        string Sharing(string model)
+        {
+            var first = new Dictionary<ulong, int>();
+            var notes = new List<string>();
+            for (int i = 0; i < identities.Count; i++)
+            {
+                ulong id = MachineValue(model, identities[i]);
+                if (dataIds.Contains(id) && !first.TryAdd(id, i + 1))
+                    notes.Add($", command {i + 1} reuses command {first[id]}");
+            }
+            return string.Concat(notes);
+        }
         Cond seen = Cond.False;
         const int searchDepth = 6;
         for (int depth = 1; depth <= searchDepth; depth++)
@@ -237,9 +255,31 @@ sealed partial class Proof
             var domain = DataDomain(machine.Command.Slot.RequireType());
             ConstrainDataInputs(domain);
             var command = domain.Input(_s, $"cmd{depth}");
-            seen = Observe(machine, domain, command, seen);
-            steps.Add(DescribeData(domain, command, state.Mem, inputs));
-            var before = machine.Edge ? DescribeData(machine.State, state.RequireValue(), state.Mem, inputs) : null;
+            var observed = Observe(machine, domain, command, Cond.False);
+            // Replaying a command must reuse both its identity and its payload,
+            // including the result of any value-specific observation.
+            if (domain.DataCases.Count != 0)
+            {
+                var constructible = CommandConstruction(command);
+                for (int i = 0; i < issued.Count; i++)
+                {
+                    var old = issued[i];
+                    var reuse = _s.FreshBool($"reuse{depth}_{i}");
+                    constructible = _s.Or(reuse, constructible);
+                    command = MergeVal(reuse, old.Command, command);
+                    observed = _s.Or(_s.And(reuse, old.Observed), _s.And(_s.Not(reuse), observed));
+                }
+                _s.Defs.Append($"(assert {constructible.Smt})\n");
+                issued.Add((command, observed));
+                dataIds.UnionWith(domain.DataCases.Values);
+                string id = "issued" + depth;
+                identities.Add(id);
+                inputs.Add(id);
+                _s.Defs.Append($"(define-fun {id} () (_ BitVec 32) {ObjectId(command)!.Smt})\n");
+            }
+            seen = _s.Or(seen, observed);
+            steps.Add(DescribeData(domain, command, state.Mem, inputs, payloadIds));
+            var before = DescribeData(machine.State, state.RequireValue(), state.Mem, inputs);
             state = DataStep(machine, apply, state, command, seen);
             var after = DescribeData(machine.State, state.RequireValue(), state.Mem, inputs);
             string? flag = null;
@@ -251,19 +291,30 @@ sealed partial class Proof
             }
             RequireConcreteMachine();
             machine.TraceInputs = string.Join(" ", inputs);
-            machine.Trace = model => $"history = [{string.Join(", ", steps.Select(show => show(model)))}], state = " +
-                (before != null ? before(model) + " -> " : "") + after(model) +
-                (machine.Observed is { } watch ? $", {CommandName(machine.Command, watch)} seen = {(MachineValue(model, flag!) == 1 ? "true" : "false")}" : "");
+            machine.Trace = (model, index) =>
+            {
+                // Number only objects selected by this model, in history order.
+                payloadIds.Clear();
+                string history = $"history = [{string.Join(", ", steps.Select(show => show(model)))}]" + Sharing(model);
+                // A failed operation has no .NET successor. The expression
+                // for the merged return can contain arbitrary values here.
+                if (index < machine.StepChecks) return history + ", prior state = " + before(model);
+                return history + ", state = " + (machine.Edge ? before(model) + " -> " : "") + after(model) +
+                    (machine.Observed is { } watch ? $", {CommandName(machine.Command, watch)} seen = {(MachineValue(model, flag!) == 1 ? "true" : "false")}" : "");
+            };
             string result = CheckObligations(options);
             if (result != "proved") return result;
             _obligations.Clear();
         }
+        if (_unverifiedConstructor is { } type)
+            throw new Unsupported($"workflow induction inconclusive, could not validate every construction path for {type}");
         throw new Unsupported($"workflow induction inconclusive{explain()}, no counterexample through {searchDepth} commands. " +
             "Try a checked [Invariant] on the state");
     }
 
     int _historyValue;
-    Func<string, string> DescribeData(MachineDomain domain, Val obj, ImmutableDictionary<int, string> mem, List<string> inputs)
+    Func<string, string> DescribeData(MachineDomain domain, Val obj, ImmutableDictionary<int, string> mem,
+        List<string> inputs, Dictionary<ulong, int>? payloadIds = null)
     {
         string Save(Val value)
         {
@@ -300,14 +351,30 @@ sealed partial class Proof
                     return Quoted(new string(chars.ToArray()), n);
                 };
             }
-            if (slot.Kind == 'o' && depth < PayloadDepth)
+            if (slot.Cases is { } cases && (cases.First?.Kind is 'o' or 'z' || cases.Other.Kind is 'o' or 'z'))
             {
-                var objects = _dataInputs.Concat(mem.Keys).Distinct()
+                var first = cases.First is { } part ? Field(CaseBits(bits, 8, part.Bits), part, depth) : null;
+                var other = Field(CaseBits(bits, cases.OtherAt, cases.Other.Bits), cases.Other, depth);
+                return model => ShowCase(StateValue(model, symbol), slot.Kind, cases,
+                    second => (second ? other : first!)(model));
+            }
+            if (slot.Kind == 'o')
+            {
+                var regions = depth < PayloadDepth ? _dataInputs.Concat(mem.Keys).Distinct() : [];
+                var objects = regions
                     .Where(r => _regions[r] is { IsObject: true, Fields: { } layout } &&
                         IsA(layout.Type, slot.RequireType()) == true)
-                    .ToDictionary(r => IdOf(r).K!.Value, r => Fields(r, depth + 1));
-                return model => objects.TryGetValue(MachineValue(model, symbol), out var show)
-                    ? show(model) : Shown(StateValue(model, symbol), slot);
+                    .ToDictionary(r => IdOf(r).K!.Value, r => (Show: Fields(r, depth + 1), Static: _staticObjects.Contains(r)));
+                return model =>
+                {
+                    ulong id = MachineValue(model, symbol);
+                    if (id == 0) return "null";
+                    if (!objects.TryGetValue(id, out var child))
+                        throw new Unsupported("cannot display a nested object in a workflow history");
+                    if (payloadIds == null || child.Static) return child.Show(model);
+                    payloadIds.TryAdd(id, payloadIds.Count + 1);
+                    return $"{child.Show(model)}#{payloadIds[id]}";
+                };
             }
             return model => Shown(StateValue(model, symbol), slot);
         }
@@ -317,7 +384,10 @@ sealed partial class Proof
         {
             if (displays.TryGetValue((region, depth), out var display)) return display;
             var layout = _regions[region].RequireLayout();
-            var fields = layout.Fields.Where(f => f.Name != "_tag")
+            if (depth > 0 && _staticObjects.Contains(region) && FSharpUnion(layout.Type) is { } union &&
+                DataNames(union).Singletons.TryGetValue(region, out string? label))
+                return displays[(region, depth)] = _ => label;
+            var fields = layout.Fields.Where(f => !MachineDiscriminator(layout.Type, f.Name, f.Offset))
                 .Select(f => Field(DataField(region, f.Offset, f.Slot, mem), f.Slot, depth)).ToList();
             string name = depth == 0 ? "" : TypeShort(layout.Type);
             return displays[(region, depth)] = model => fields.Count == 0 ? name :

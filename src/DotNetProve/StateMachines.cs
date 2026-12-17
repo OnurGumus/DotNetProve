@@ -23,7 +23,7 @@ sealed partial class Proof
         public MethodRef? InductiveStep;
         public MethodRef[] Invariants { get; init; } = [];
         public int InvariantChecks;
-        public Func<string, string>? Trace;
+        public Func<string, int, string>? Trace;
         public string? TraceInputs;
         public string ModelInputs => TraceInputs ?? "machineCommand machineAfter" + string.Concat(Command.Payloads.Values.Select(p => " " + p.Symbol));
         public Node Current;
@@ -83,6 +83,9 @@ sealed partial class Proof
         string command = step.Sig.ParameterTypes[1];
         bool induction = NeedsInduction(state, false) || NeedsInduction(command, true);
         var states = induction ? DataDomain(state) : StateDomain(state);
+        // nameof erases whether the source named a method or a case.
+        if (states.Members.ContainsValue(initial) && Initializers(apply, state, initial).Any())
+            throw new Unsupported($"ambiguous [StateMachine] initial state '{initial}': rename the initializer or the case");
         var commands = induction ? DataDomain(command) : DomainOf(command, command: true);
         MachineCommand Watch(string label)
         {
@@ -328,7 +331,7 @@ sealed partial class Proof
 
     string MachineWitness(Machine machine, string model, int index)
     {
-        if (machine.Trace != null) return machine.Trace(model);
+        if (machine.Trace != null) return machine.Trace(model, index);
         bool edge = machine.Edge && index >= machine.StepChecks + machine.InvariantChecks;
         WitnessPart kind = MachineRules.WitnessKind(index, machine.InitialChecks, machine.StepChecks, edge);
         if (kind == WitnessPart.Initial) return "history = []";

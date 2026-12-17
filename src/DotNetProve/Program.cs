@@ -3900,7 +3900,9 @@ sealed partial class Proof
             return;
         // A constructor may pass this object to the spec before setting
         // its readonly fields. Final values would rule out that call.
-        if (ConstructorsLetOut(m, th).Lets)
+        var copies = !m.IsFSharp && fixedFields.All(f => f) && _code.HasAttribute(_self.H, "StateMachineAttribute")
+            ? VerifiedWorkflowCopies(m, th, l) : null;
+        if (copies == null && ConstructorsLetOut(m, th).Lets)
             return;
         var ways = new List<string>();
         int ctorNo = 0;
@@ -3909,6 +3911,9 @@ sealed partial class Proof
             var md = m.R.GetMethodDefinition(mh);
             if (m.R.GetString(md.Name) != ".ctor" || (md.Attributes & MethodAttributes.Static) != 0)
                 continue;
+            // A verified field-for-field copy only reproduces a tuple
+            // already produced by one of the other constructors.
+            if (copies?.Contains(mh) == true) continue;
             ctorNo++;
             var sig = md.DecodeSignature(new TypeText(m), null);
             string key = World.Key(type, ".ctor", sig);
@@ -4885,6 +4890,8 @@ sealed partial class Proof
             return Or0(made.Id);
         if (!_texts.TryGetValue(sp.Mem, out string? text) || sp.Start.K != 0 || sp.Length.K != (ulong)text.Length)
             return null;
+        if (_machine != null && text.Length > 256)
+            throw new Unsupported("[StateMachine] cannot preserve the full text of a long string literal");
         if (_literalIds.TryGetValue(text, out Val? id))
             return Or0(id);
         StringFns();
@@ -4913,15 +4920,30 @@ sealed partial class Proof
             return known;
         if (v.Span is not { ElemBytes: 2 } sp || !_stringMem.Contains(sp.Mem))
             throw new Unsupported(v.Smt == "mixed" ? "a string field set to one of two strings" : "a string field set to something not a string");
+        // A workflow may later report the stored text as concrete evidence.
+        // Prove the bound on each store path, including reuse of a cached ID.
+        // Never assume a size limit on an input to make a proof succeed.
+        const int symbolicChars = 16;
+        if (_machine != null && sp.Length.K is not (<= 64))
+        {
+            var live = _s.And(path, _s.Not(Smt.NullOf(v)));
+            var tooLong = _s.Compare("bvugt", sp.Length, Smt.Const(symbolicChars, sp.Length.Width));
+            if (Answer(_s.And(live, tooLong)) != "unsat")
+                throw new Unsupported("[StateMachine] cannot preserve the full contents of a computed string");
+        }
         // (One string stored twice is one id; its facts said on each path.)
         if (!_madeIds.TryGetValue(sp, out var made))
         {
             StringFns();
             Val id = _s.Fresh("strmade" + _madeIds.Count, 32);
             var facts = new StringBuilder($"(not (= {id.Smt} (_ bv0 32))) (= (str_len {id.Smt}) {sp.Length.Smt})");
-            if (sp.Length.K is ulong n)
-                for (ulong k = 0, end = TextMemory.StoredBytes(n); k < end; k++)
-                    facts.Append($" (= (str_byte {id.Smt} (_ bv{k} 64)) {LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1).Smt})");
+            ulong end = sp.Length.K is ulong n ? TextMemory.StoredBytes(n) : _machine != null ? 2UL * symbolicChars : 0UL;
+            for (ulong k = 0; k < end; k++)
+            {
+                var b = LoadMem(ImmutableDictionary<int, string>.Empty, new(sp.Mem, _s.Binary("bvadd", sp.Start, Smt.Const(k, 64))), 1);
+                string same = $"(= (str_byte {id.Smt} (_ bv{k} 64)) {b.Smt})";
+                facts.Append(sp.Length.K != null ? $" {same}" : $" (=> (bvugt {sp.Length.Smt} (_ bv{k / 2} {sp.Length.Width})) {same})");
+            }
             _madeIds[sp] = made = (id, facts.ToString());
         }
         // (Not where it is null: a made string met with null at a join

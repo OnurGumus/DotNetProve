@@ -1,5 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
@@ -29,24 +31,13 @@ sealed partial class Proof
         return false;
     }
 
-    // Use the same symbolic field memory, constructor constraints, strings
-    // and nested references as [Prove]. Only the outer case is finite.
-    MachineDomain DataDomain(string type)
+    // A singleton's CLR type may be shared by several fieldless cases.
+    // Resolve the generated getters once, including for nested payloads.
+    readonly Dictionary<string, (Dictionary<string, int> Cases, Dictionary<int, string> Singletons)> _dataNames = new();
+
+    (Dictionary<string, int> Cases, Dictionary<int, string> Singletons) DataNames(string type)
     {
-        if (EnumType(type) || FSharpUnion(type) == type && !NeedsInduction(type, false)) return DomainOf(type);
-        if (StructUnion(type) || ConcreteTypes(type) is not { Count: > 0 } types || InvariantOf(type) != null)
-            throw new Unsupported($"[StateMachine] needs a closed reference type without a type invariant for {type}");
-        if (RecordState(type))
-        {
-            var (module, handle) = world.Types[type]!.Value;
-            var properties = ReadOnlyProperties(module, module.R.GetTypeDefinition(handle));
-            if (LayoutOf(type).Fields.Any(f => !f.Name.EndsWith('@') || !properties.Contains(f.Name[..^1])))
-                throw new Unsupported($"[StateMachine] needs immutable record fields for {type}");
-        }
-        var regions = new List<int>();
-        var members = new Dictionary<ulong, string>();
-        var data = new Dictionary<string, ulong>();
-        var selectors = new Dictionary<ulong, (MachineDomain Domain, string Symbol)>();
+        if (_dataNames.TryGetValue(type, out var names)) return names;
         var caseNames = new Dictionary<string, int>();
         var singletons = new Dictionary<int, string>();
         if (FSharpUnion(type) == type)
@@ -72,6 +63,29 @@ sealed partial class Proof
                 singletons.Add(region, name[4..]);
             }
         }
+        return _dataNames[type] = (caseNames, singletons);
+    }
+
+    // Use the same symbolic field memory, constructor constraints, strings
+    // and nested references as [Prove]. Only the outer case is finite.
+    MachineDomain DataDomain(string type)
+    {
+        if (EnumType(type) || FSharpUnion(type) == type && !NeedsInduction(type, false)) return DomainOf(type);
+        if (StructUnion(type) || ConcreteTypes(type) is not { Count: > 0 } types || InvariantOf(type) != null)
+            throw new Unsupported($"[StateMachine] needs a closed reference type without a type invariant for {type}");
+        if (RecordState(type))
+        {
+            var (module, handle) = world.Types[type]!.Value;
+            var properties = ReadOnlyProperties(module, module.R.GetTypeDefinition(handle));
+            if (LayoutOf(type).Fields.Any(f => !f.Name.EndsWith('@') || !properties.Contains(f.Name[..^1])))
+                throw new Unsupported($"[StateMachine] needs immutable record fields for {type}");
+        }
+        var regions = new List<int>();
+        var members = new Dictionary<ulong, string>();
+        var data = new Dictionary<string, ulong>();
+        var selectors = new Dictionary<ulong, (MachineDomain Domain, string Symbol)>();
+        var (declared, singletons) = DataNames(type);
+        var caseNames = new Dictionary<string, int>(declared);
         foreach (string concrete in types)
         {
             if (Singletons(concrete) is { } singles)
@@ -122,6 +136,23 @@ sealed partial class Proof
     // an exhausted pool to the subset already allocated.
     readonly HashSet<int> _dataInputs = new();
 
+    // Use the same storage key as ldfld. Inactive arms of an option or
+    // Result contain arbitrary bits, not additional live object references.
+    IEnumerable<(Cond Active, Slot Part, Val Value)> DataReferences(int region, int offset, Slot slot)
+    {
+        var empty = ImmutableDictionary<int, string>.Empty;
+        var field = new RefV(region, Smt.Const((ulong)offset, 64));
+        if (slot.Kind == 'o')
+            yield return (Cond.True, slot, LoadObjectReference(empty, field, slot.RequireType()));
+        else if (slot.Cases is { } cases && (cases.First?.Kind == 'o' || cases.Other.Kind == 'o'))
+        {
+            var value = CaseValue(ReadCase(DataField(region, offset, slot, empty), slot, FieldLocation(empty, field)));
+            if (cases.First is { Kind: 'o' } first)
+                yield return (_s.Not(value.Second), first, value.RequireFirst());
+            if (cases.Other.Kind == 'o') yield return (value.Second, cases.Other, value.Other);
+        }
+    }
+
     void ConstrainDataInputs(params MachineDomain[] domains)
     {
         var empty = ImmutableDictionary<int, string>.Empty;
@@ -134,32 +165,252 @@ sealed partial class Proof
             {
                 if (slot.Kind == 'a')
                     throw new Unsupported("[StateMachine] array fields need an immutable representation");
-                Cond valid;
                 if (slot.Type == "Boolean")
-                    valid = BooleanDomain().Contains(_s, DataField(r, offset, slot, empty));
-                else if (slot.Kind == 'o')
                 {
-                    string field = slot.RequireType();
+                    var valid = BooleanDomain().Contains(_s, DataField(r, offset, slot, empty));
+                    _s.Defs.Append($"(assert {valid.Smt})\n");
+                }
+                foreach (var (active, part, value) in DataReferences(r, offset, slot))
+                {
+                    string field = part.RequireType();
                     if (ConcreteTypes(field) == null || InvariantOf(field) != null)
                         throw new Unsupported($"[StateMachine] needs a closed payload without a type invariant for {field}");
-                    var value = LoadObjectReference(empty, new(r, Smt.Const((ulong)offset, 64)), field);
                     if (value.Obj?.Beyond is { } beyond) throw new Unsupported(beyond);
                     var id = ObjectId(value)!;
-                    valid = Smt.NullOf(value);
+                    var valid = _s.Or(_s.Not(active), Smt.NullOf(value));
                     foreach (int child in ObjectRegions(value))
                     {
                         valid = _s.Or(valid, _s.Compare("=", id, IdOf(child)));
                         pending.Enqueue(child);
                     }
+                    _s.Defs.Append($"(assert {valid.Smt})\n");
                 }
-                else continue;
-                _s.Defs.Append($"(assert {valid.Smt})\n");
             }
         }
     }
 
     Val DataField(int region, int offset, Slot slot, ImmutableDictionary<int, string> memory) =>
         LoadMem(memory, new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
+
+    // F# uses the same spelling for a payload named tag. Only hide the
+    // actual field read by the generated union discriminator getter.
+    bool MachineDiscriminator(string type, string field, int offset)
+    {
+        if (field != "_tag" || FSharpUnion(type) is not { } union) return false;
+        var (m, h) = world.Types[union]!.Value;
+        foreach (var handle in m.R.GetTypeDefinition(h).GetMethods())
+        {
+            var md = m.R.GetMethodDefinition(handle);
+            if (!m.R.StringComparer.Equals(md.Name, "get_Tag") || md.RelativeVirtualAddress == 0 ||
+                !IsGenerated(world.Resolve(m, handle).RequireDefinition())) continue;
+            var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+            if (il.RemainingBytes != 7 || il.ReadByte() != (byte)ILOpCode.Ldarg_0 ||
+                il.ReadByte() != (byte)ILOpCode.Ldfld) continue;
+            var tag = Field(m, il.ReadInt32());
+            if (il.ReadByte() == (byte)ILOpCode.Ret && tag.Of.Type == union && tag.Offset == offset) return true;
+        }
+        return false;
+    }
+
+    // Roslyn leaves 'this' on the stack across a conditional field assignment.
+    // The ordinary escape scan stops there. For sealed readonly scalar payloads
+    // we can check all constructors directly: no stores outside the object,
+    // no callbacks, and no reference-valued fields that can publish 'this'.
+    // A copy may be omitted from replay only if it preserves the entire tuple.
+    HashSet<MethodDefinitionHandle>? VerifiedWorkflowCopies(Module m, TypeDefinitionHandle owner, Layout layout)
+    {
+        var td = m.R.GetTypeDefinition(owner);
+        if ((td.Attributes & TypeAttributes.Sealed) == 0 || td.BaseType.IsNil ||
+            m.TypeName(td.BaseType) != "System.Object" || layout.Fields.Any(f => f.Slot.Kind != 's' || IsStruct(f.Slot)))
+            return null;
+        var fields = td.GetFields().Where(h => (m.R.GetFieldDefinition(h).Attributes & FieldAttributes.Static) == 0)
+            .Select(h => MetadataTokens.GetToken(h)).ToHashSet();
+        var copies = new HashSet<MethodDefinitionHandle>();
+        foreach (var handle in td.GetMethods())
+        {
+            var md = m.R.GetMethodDefinition(handle);
+            if (!m.R.StringComparer.Equals(md.Name, ".ctor")) continue;
+            if (md.RelativeVirtualAddress == 0) return null;
+            var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+            var method = world.Resolve(m, handle);
+            var frame = new Frame { Method = method.RequireDefinition(), Il = body.GetILReader() };
+            if (body.ExceptionRegions.Length != 0 || Instructions(frame, annotated: false) is not { } code) return null;
+            code.RemoveAll(i => i.Code == ILOpCode.Nop);
+            if (code is not [{ Code: ILOpCode.Ldarg_0 }, { Code: ILOpCode.Call } call, .., { Code: ILOpCode.Ret }] ||
+                !ObjectCtor(world.Resolve(m, MetadataTokens.EntityHandle(call.Operand)))) return null;
+            if (method.Sig.ParameterTypes is [var source] && source == layout.Type)
+            {
+                var remaining = new HashSet<int>(fields);
+                for (int i = 2; i < code.Count - 1; i += 4)
+                {
+                    if (i + 3 >= code.Count - 1 || code[i].Code != ILOpCode.Ldarg_0 || code[i + 1].Code != ILOpCode.Ldarg_1 ||
+                        code[i + 2].Code != ILOpCode.Ldfld || code[i + 3].Code != ILOpCode.Stfld ||
+                        code[i + 2].Operand != code[i + 3].Operand || !remaining.Remove(code[i + 2].Operand)) return null;
+                }
+                if (remaining.Count != 0) return null;
+                copies.Add(handle);
+                continue;
+            }
+            if (method.Sig.ParameterTypes.Any(t => !PrimitiveRules.Integral(Primitive(t)) && !EnumType(t))) return null;
+            foreach (var i in code.Skip(2))
+            {
+                if (i.Code == ILOpCode.Stfld && fields.Contains(i.Operand)) continue;
+                if (i.Argument >= 0 || i.LoadsLocal || i.StoresLocal || IlRules.DirectBranch((int)i.Code) ||
+                    i.Code is ILOpCode.Ret or ILOpCode.Dup or ILOpCode.Pop or
+                        >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8 or
+                        >= ILOpCode.Add and <= ILOpCode.Conv_u8 or
+                        >= ILOpCode.Ceq and <= ILOpCode.Clt_un) continue;
+                return null;
+            }
+        }
+        return copies;
+    }
+
+    // MakeObject deliberately overapproximates inputs for induction. A model
+    // of that approximation is not evidence that a caller can make a command.
+    // Restrict only the separate search for witnesses, never the proof.
+    Cond CommandConstruction(Val command)
+    {
+        var empty = ImmutableDictionary<int, string>.Empty;
+        var checkedObjects = new Dictionary<int, Cond>();
+        Cond Constructible(Val obj)
+        {
+            var valid = Smt.NullOf(obj);
+            foreach (int r in ObjectRegions(obj))
+            {
+                if (!checkedObjects.TryGetValue(r, out var possible))
+                {
+                    // A cyclic constructor argument cannot justify itself.
+                    checkedObjects[r] = Cond.False;
+                    var layout = _regions[r].RequireLayout();
+                    possible = _staticObjects.Contains(r) || FSharpUnion(layout.Type) != null || RecordState(layout.Type)
+                        ? Cond.True : ConstructorWitness(r, layout);
+                    foreach (var (_, offset, slot) in layout.Fields)
+                    {
+                        // Copying a struct into a positional record does not
+                        // establish that its bits can be supplied by a caller.
+                        if (IsStruct(slot) && !(slot.Type == "System.Guid" && FrameworkGuid()))
+                        {
+                            var nested = LayoutOf(slot.RequireType());
+                            var bits = DataField(r, offset, slot, empty);
+                            // default(T) is always available, even when an
+                            // explicit parameterless constructor sets fields.
+                            var structValid = _s.Not(_s.NonZero(bits));
+                            if (nested.IsValueType && nested.Fields.All(f => f.Slot.Kind == 's' && !IsStruct(f.Slot)))
+                                structValid = _s.Or(structValid, ConstructorWitness(r, nested, offset));
+                            else
+                                _unverifiedConstructor ??= TypeShort(nested.Type);
+                            possible = _s.And(possible, structValid);
+                        }
+                        foreach (var (active, _, child) in DataReferences(r, offset, slot))
+                            possible = _s.And(possible, _s.Or(_s.Not(active), Constructible(child)));
+                    }
+                    checkedObjects[r] = possible;
+                }
+                var selected = _s.Compare("=", ObjectId(obj)!, IdOf(r));
+                valid = _s.Or(valid, _s.And(selected, possible));
+            }
+            return valid;
+        }
+        return Constructible(command);
+    }
+
+    string? _unverifiedConstructor;
+
+    Cond ConstructorWitness(int region, Layout layout, int start = 0)
+    {
+        var (m, h) = world.Types[layout.Type]!.Value;
+        var td = m.R.GetTypeDefinition(h);
+        string? parent = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
+        if (CctorOf(layout.Type) != null || parent != null && CctorOf(parent) != null)
+            throw new Unsupported($"cannot validate static initialization for {TypeShort(layout.Type)} in a command history");
+        var fields = td.GetFields().Select(m.R.GetFieldDefinition)
+            .Where(f => (f.Attributes & FieldAttributes.Static) == 0).ToArray();
+        // A public, direct auto-init store can replace its own value after
+        // construction. A custom setter or one with narrower access cannot
+        // justify an arbitrary value in a concrete counterexample.
+        var writable = new HashSet<string>();
+        foreach (var handle in td.GetProperties())
+        {
+            var property = m.R.GetPropertyDefinition(handle);
+            var setter = property.GetAccessors().Setter;
+            if (setter.IsNil) continue;
+            string field = $"<{m.R.GetString(property.Name)}>k__BackingField";
+            if (world.AutoInitFields.Contains(layout.Type + "::" + field) &&
+                IsPublic(world.Resolve(m, setter).RequireDefinition()))
+                writable.Add(field);
+        }
+        var possible = Cond.False;
+        var empty = ImmutableDictionary<int, string>.Empty;
+        foreach (var handle in td.GetMethods())
+        {
+            var md = m.R.GetMethodDefinition(handle);
+            if (!m.R.StringComparer.Equals(md.Name, ".ctor")) continue;
+            var ctor = world.Resolve(m, handle);
+            var method = ctor.RequireDefinition();
+            var parameters = ctor.Sig.ParameterTypes;
+            if (!IsPublic(method))
+            {
+                if (!IsGenerated(method) || parameters is not [var source] || source != layout.Type)
+                    _unverifiedConstructor ??= TypeShort(layout.Type);
+                continue;
+            }
+            // An ordinary positional record copies each independent input
+            // once. This also handles nested references without inventing IDs.
+            var copies = new Dictionary<string, int>();
+            // A widening store (e.g. byte into int) can also compile to
+            // ldarg/stfld. It does not make every destination value possible.
+            if (!layout.IsValueType && fields.Length == layout.Fields.Count && fields.Length == parameters.Length
+                && CopiesArguments(method, parameters.Length, false, copies, parent == "System.Object" ? null : parent)
+                && copies.Values.Distinct().Count() == fields.Length
+                && fields.All(f => copies.TryGetValue(m.R.GetString(f.Name), out int arg) &&
+                    f.DecodeSignature(new TypeText(m), null) == parameters[arg - 1]))
+                return Cond.True;
+
+            // For computed fields require an actual normal constructor return
+            // with exactly these stored values. Never use a record copy
+            // constructor with an unconstrained source as a witness.
+            var slots = parameters.Select(TrySlotOf).ToArray();
+            if (slots.Any(s => s is not { Kind: 's' or 't' } ||
+                IsStruct(s) && !(s.Type == "System.Guid" && FrameworkGuid())))
+            {
+                _unverifiedConstructor ??= TypeShort(layout.Type);
+                continue;
+            }
+            int made = _regions.Count;
+            _regions.Add(new($"{layout.Type} witness", Smt.Const((ulong)layout.Size, 64),
+                IsObject: !layout.IsValueType, Logical: true, Fields: layout, Exact: true));
+            var args = new Val[slots.Length + 1];
+            args[0] = new("object", 0, null, Ref: new(made, Smt.Const(0, 64)), Null: Cond.False);
+            var entry = Cond.True;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var slot = slots[i]!;
+                string name = $"witness{made}_arg{i}";
+                args[i + 1] = slot.Kind == 't' ? StringOf(_s.Fresh(name, 32)) :
+                    _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+                if (slot.Type == "Boolean")
+                    entry = _s.And(entry, _s.Compare("bvule", args[i + 1], Smt.Const(1, slot.StackWidth)));
+            }
+            int first = _obligations.Count;
+            var returns = Run(method, args, [], entry, empty.SetItem(made, ZeroMem()));
+            var safe = DefinedExecution();
+            _obligations.RemoveRange(first, _obligations.Count - first);
+            _regions[made] = _regions[made] with { IsObject = false };
+            foreach (var ret in returns)
+            {
+                var same = _s.And(safe, ret.Path);
+                foreach (var (field, offset, slot) in layout.Fields)
+                {
+                    if (writable.Contains(field) && slot.Kind == 's' && !IsStruct(slot)) continue;
+                    same = _s.And(same, _s.Compare("=", DataField(region, start + offset, slot, empty),
+                        DataField(made, offset, slot, ret.Mem)));
+                }
+                possible = _s.Or(possible, same);
+            }
+        }
+        return possible;
+    }
 
     // Use a stable case key even if a transition allocated a fresh object.
     Val CaseKey(MachineDomain domain, Val value)

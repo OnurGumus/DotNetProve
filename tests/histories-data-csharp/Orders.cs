@@ -272,3 +272,225 @@ static class Invoices
     static bool Wrapped(State before, Command command, State after) =>
         command is not Retry || Balanced(before, command, after);
 }
+
+static class CommandConstruction
+{
+    sealed record State(int Value);
+    sealed record Set
+    {
+        public int Value { get; }
+        public Set(int x) => Value = x < 1 ? 1 : x;
+    }
+
+    static State Initial() => new(1);
+    static State Apply(State s, Set command) => new(command.Value);
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool Positive(State state) => state.Value > 0;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NeverTwo(State state) => state.Value != 2;
+}
+
+static class CommandIdentity
+{
+    sealed record Set(int Value);
+    sealed record State(Set Last);
+    static State Initial() => new(null);
+    static State Apply(State s, Set command) => new(command);
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NeverReused(State before, Set command, State after) =>
+        !ReferenceEquals(before.Last, command);
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NeverCopied(State before, Set command, State after) =>
+        before.Last == null || before.Last.Value != command.Value || ReferenceEquals(before.Last, command);
+}
+
+static class CommandFailure
+{
+    sealed record State(int Value);
+    sealed record Set(int Value);
+    static State Initial() => new(1);
+    static State Apply(State s, Set command) => new(1 / command.Value);
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool DivisionState(State state) => true;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool DivisionEdge(State before, Set command, State after) => true;
+}
+
+static class NarrowCommand
+{
+    sealed record State(int Value);
+    sealed record Set
+    {
+        public int Value { get; }
+        public Set(byte x) => Value = x;
+    }
+    sealed record Submit(Set Input);
+    static State Initial() => new(0);
+    static State Apply(State s, Submit command) => command.Input is Set set ? new(set.Value) : s;
+
+    static State Direct(State s, Set command) => new(command.Value);
+
+    [StateMachine(nameof(Direct), nameof(Initial))]
+    static bool NeverTooLarge(State state) => state.Value <= byte.MaxValue;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NeverMaximum(State state) => state.Value != byte.MaxValue;
+}
+
+static class ConstructionPaths
+{
+    sealed record State(int Value);
+    static State Initial() => new(1);
+    static bool PositiveValue(State s) => s.Value > 0;
+
+    sealed record Guarded
+    {
+        public int Value { get; }
+        public Guarded(int x) => Value = x < 1 ? 1 : x;
+        public Guarded() => Value = 2;
+    }
+
+    sealed record Submit(Guarded Amount);
+    static State Store(State s, Submit command) => command.Amount is Guarded g ? new(g.Value) : s;
+
+    [StateMachine(nameof(Store), nameof(Initial))]
+    static bool NestedPositive(State s) => PositiveValue(s);
+
+    sealed record Alternate
+    {
+        public int Value { get; }
+        public Alternate(int x) => Value = x < 1 ? 1 : x;
+        public Alternate() => Value = 0;
+    }
+
+    static State Replace(State s, Alternate command) => new(command.Value);
+
+    [StateMachine(nameof(Replace), nameof(Initial))]
+    static bool AlternateBypass(State s) => PositiveValue(s);
+
+    sealed record Editable
+    {
+        public int Value { get; init; }
+        public Editable(int x) => Value = x < 1 ? 1 : x;
+    }
+
+    static State Edit(State s, Editable command) => new(command.Value);
+
+    [StateMachine(nameof(Edit), nameof(Initial))]
+    static bool InitBypass(State s) => s.Value != 0;
+
+    sealed record CustomCopy
+    {
+        public int Value { get; }
+        public CustomCopy(int x) => Value = x < 1 ? 1 : x;
+        private CustomCopy(CustomCopy source) => Value = 0;
+    }
+
+    static State Copy(State s, CustomCopy command) => new(command.Value);
+
+    [StateMachine(nameof(Copy), nameof(Initial))]
+    static bool CopyBypass(State s) => PositiveValue(s);
+
+    sealed record Factory
+    {
+        public int Value { get; }
+        public Factory(int x) => Value = x < 1 ? 1 : x;
+        private Factory() => Value = 0;
+        public static Factory Zero() => new();
+    }
+
+    static State Create(State s, Factory command) => new(command.Value);
+
+    [StateMachine(nameof(Create), nameof(Initial))]
+    static bool FactoryBypass(State s) => PositiveValue(s);
+}
+
+static class InitialNames
+{
+    enum State { Init, Bad }
+    sealed record Cmd(int Value);
+    static State Init() => State.Bad;
+    static State Start() => State.Bad;
+    static State Apply(State s, Cmd c) => s;
+
+    [StateMachine(nameof(Apply), nameof(Init))]
+    static bool Ambiguous(State s) => s != State.Bad;
+
+    [StateMachine(nameof(Apply), nameof(Start))]
+    static bool BadSeed(State s) => s != State.Bad;
+}
+
+static class StoredText
+{
+    sealed record State(string Value);
+    sealed record Cmd(string X);
+    static State Initial() => new("p");
+    static State Apply(State s, Cmd c) => c.X != null && c.X.Length == 1 ? new("p" + c.X) : s;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool Prefix(State s) => s.Value[0] == 'p';
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NeverPp(State s) => s.Value != "pp";
+
+    static State Unbounded(State s, Cmd c) => c.X != null ? new("p" + c.X) : s;
+
+    [StateMachine(nameof(Unbounded), nameof(Initial))]
+    static bool UnboundedPrefix(State s) => Prefix(s);
+}
+
+static class StructCommand
+{
+    readonly struct Money
+    {
+        public int Value { get; }
+        public Money(int x) => Value = x < 1 ? 1 : x;
+    }
+    sealed record Cmd(Money M);
+    sealed record State(int Value);
+    static State Initial() => new(1);
+    static State Apply(State s, Cmd c) => new(c.M.Value);
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool NonNegative(State s) => s.Value >= 0;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool ExcludesDefault(State s) => s.Value != 0;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool ExcludesTwo(State s) => s.Value != 2;
+}
+
+static class NestedIdentity
+{
+    enum State { Start, Bad }
+    sealed record Child(int Value);
+    sealed record Cmd(Child A, Child B);
+    static State Shared(State s, Cmd c) =>
+        c.A?.Value == 1 && c.B?.Value == 1 && ReferenceEquals(c.A, c.B) ? State.Bad : s;
+    static State Distinct(State s, Cmd c) =>
+        c.A?.Value == 1 && c.B?.Value == 1 && !ReferenceEquals(c.A, c.B) ? State.Bad : s;
+
+    [StateMachine(nameof(Shared), nameof(State.Start))]
+    static bool NoSharing(State s) => s != State.Bad;
+
+    [StateMachine(nameof(Distinct), nameof(State.Start))]
+    static bool NoDistinct(State s) => s != State.Bad;
+
+    sealed class SetTag
+    {
+        public readonly int _tag;
+        public SetTag(int tag) => _tag = tag;
+    }
+
+    static State Tag(State s, SetTag c) => c._tag == 42 ? State.Bad : s;
+
+    [StateMachine(nameof(Tag), nameof(State.Start))]
+    static bool TagValue(State s) => s != State.Bad;
+}

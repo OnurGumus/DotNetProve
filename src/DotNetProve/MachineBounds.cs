@@ -43,7 +43,7 @@ sealed partial class Proof
             var fields = LayoutOf(owner).Fields;
             foreach (var (field, offset, slot) in fields)
             {
-                if (union && field == "_tag") continue;
+                if (MachineDiscriminator(owner, field, offset)) continue;
                 bool scalar = MachineInteger(slot) || EqualityField(slot);
                 if (!scalar && (slot.Kind != 'o' || depth == PayloadDepth)) continue;
                 string label = Label(field);

@@ -474,3 +474,65 @@ module Matching =
         match before with
         | Paid (id, code, currency, p) -> p.OrderId = id && p.Code = code && p.Currency = currency
         | _ -> true
+
+module NestedRole =
+    type Role = Admin | User
+    type State = Pending | Granted of Role
+    type Command = Issue of int * Role | Retry
+
+    let apply state command =
+        match command with
+        | Issue (42, Admin) -> Granted Admin
+        | _ -> state
+
+    [<StateMachine(nameof apply, nameof State.Pending)>]
+    let noAdmin state = match state with Granted Admin -> false | _ -> true
+
+module PackedMoney =
+    type Money = { Amount: int }
+    type State = Empty | Held of int
+    type Command = Set of Money option | Reset
+    let apply state command =
+        match command with
+        | Set (Some m) when m.Amount > 0 -> Held m.Amount
+        | _ -> state
+
+    [<StateMachine(nameof apply, nameof State.Empty)>]
+    let positive state = match state with Held n -> n > 0 | _ -> true
+
+    [<StateMachine(nameof apply, nameof State.Empty)>]
+    let neverSeven state = state <> Held 7
+
+    type Reply = Submit of Result<Money,Money>
+    let respond state (Submit result) =
+        match result with
+        | Ok m when m.Amount > 0 -> Held m.Amount
+        | Error m when m.Amount = 0 -> Held 1
+        | _ -> state
+
+    [<StateMachine(nameof respond, nameof State.Empty)>]
+    let positiveReply state = positive state
+
+    [<StateMachine(nameof respond, nameof State.Empty)>]
+    let neverOkSeven state = state <> Held 7
+
+    [<StateMachine(nameof respond, nameof State.Empty)>]
+    let noErrorZero (before: State) (Submit result) (after: State) =
+        match result with
+        | Error m when m.Amount = 0 -> after = before
+        | _ -> true
+
+module TagData =
+    type State = Start | Bad
+    type Command = SetTag of tag:int
+    let apply state (SetTag tag) = if tag = 42 then Bad else state
+
+    let seed () = State.Start
+
+    [<StateMachine(nameof apply, nameof seed)>]
+    let notFortyTwo state = state <> Bad
+
+    let Start () = Bad
+
+    [<StateMachine(nameof apply, nameof Start)>]
+    let ambiguousSeed state = state <> Bad
