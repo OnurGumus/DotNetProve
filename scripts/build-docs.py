@@ -119,6 +119,24 @@ TOOLTIP_TEXT = {
     'decimal': 'A decimal number (System.Decimal).',
     'string': 'An immutable sequence of UTF-16 code units (System.String).',
     'obj': 'The F# name for System.Object.',
+    'byte': 'An unsigned 8-bit integer (System.Byte).',
+    'System.Span`1': 'A view over a contiguous region of memory, such as part of an array.',
+    "AsSpan: int * int -> Span<'T>": (
+        'Creates a span over part of the array, from a start index for a given length.'),
+    "AsSpan: System.Collections.Generic.List<'T> -> System.Span<'T>": (
+        "Returns a span over the list's current storage. "
+        'Adding or removing items while the span is in use leaves it stale.'),
+    'Slice: int * int -> Span<int>': (
+        'Returns the part of this span that starts at an index and has a given length.'),
+    'Add: int -> unit': 'Adds an item to the end of the list.',
+    'TryAdd: int * Item -> bool': (
+        'Adds the key and value if the key is absent and returns true. '
+        'Returns false and changes nothing if the key is present.'),
+    'Push: byte array -> unit': 'Puts an item on top of the stack.',
+    'Pop: unit -> byte array': (
+        'Removes and returns the item at the top of the stack. Throws if the stack is empty.'),
+    'Exchange: byref<float> * float -> float': (
+        'Sets a variable to a new value and returns the original value, as an atomic operation.'),
     'Microsoft.FSharp.Collections.ListModule': 'Functions for working with F# lists.',
     'Microsoft.FSharp.Collections.MapModule': 'Functions for working with immutable maps of keys to values.',
     'Microsoft.FSharp.Collections.SetModule': 'Functions for working with immutable sets of distinct values.',
