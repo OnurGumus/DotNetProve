@@ -12,7 +12,7 @@ That build enables contracts and loop annotations on the
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 506 |
+| Production methods | 522 |
 | Reference functions | 5 |
 | Caller checks | 204 |
 
@@ -31,6 +31,7 @@ soundness of the whole prover or compliance by every caller.
 
 - **Calls and instructions** · [General proofs](../tests/self/CallerProofs.cs), [constant folding](../tests/self/FoldingProofs.cs), [instruction effects](../tests/self/InstructionProofs.cs), [control flow](../tests/self/ControlFlowProofs.cs)
 - **Data** · [Collections](../tests/self/TableProofs.cs), [byte ranges and initializers](../tests/self/RangeProofs.cs), [state machines](../tests/self/HistoryProofs.cs)
+- **Ownership** · [Origin bits, transfers, field moves, branch joins, mutable loans, shared projections, collection facts, item removal and return sources](../src/DotNetProve/OwnershipRules.cs)
 - **Execution** · [Evidence](../tests/self/PolicyProofs.cs), [worker scheduling](../tests/self/WorkerProofs.cs), [solver queries](../tests/self/QueryProofs.cs)
 
 ## How far do contracts reach?
@@ -517,7 +518,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 184 of the 506 production
+The current snapshot names callee contracts in 184 of the 522 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)

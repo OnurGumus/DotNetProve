@@ -9,6 +9,32 @@ the result to expect when you run it again.
 
 - [Check ownership of a copy](check-ownership.md) · C# and F#<br>
   Editing a draft changes the original quote through a shared line.
+- [Catch use after a move](../specs.md#checking-ownership-transfers) · C# and F# · experimental<br>
+  A caller keeps using a view after handing the buffer to an `[Owned]` parameter.
+- [Lend a buffer for editing](../specs.md#lend-a-buffer-for-editing) · C# and F# · experimental<br>
+  Use `[BorrowedMut]` for a temporary edit and `[return: Owned]` for a handoff.
+- [Move a buffer into a field](../specs.md#move-a-buffer-into-a-field) · C# and F# · experimental<br>
+  A view returned with `[BorrowedMutFrom]` outlives the buffer it edits.
+- [Move one field out](../specs.md#move-one-field-out) · C# and F# · experimental<br>
+  Send one buffer, keep editing its sibling and refill the empty field.
+- [Borrow array elements and slices](../specs.md#borrow-array-elements-and-slices) · C# and F# · experimental<br>
+  Edit a packet header and payload through separate spans. Catch a one-word overlap.
+- [Return a span tied to an array](../specs.md#return-a-span-tied-to-an-array) · C# and F# · experimental<br>
+  Catch a parser that reads a header after handing off the packet.
+- [Pass a span to a helper](borrow-spans.md) · C# and F# · experimental<br>
+  Return a narrower slice and check when the parent can resume editing.
+- [Keep a borrow within one iteration](iteration-borrows.md) · C# and F# · experimental<br>
+  Copy a word before the cursor advances and reuse the buffer on the next pass.
+- [Borrow a list across edits](borrow-lists.md) · C# and F# · experimental<br>
+  Catch a stale span after adding an item and choose when to take a copy.
+- [Borrow a dictionary value](borrow-dictionary-values.md) · C# and F# · experimental<br>
+  Keep a number after removing a key and reuse an item when insertion fails.
+- [Keep a HashSet cursor after a duplicate](borrow-sets.md) · C# and F# · experimental<br>
+  See which branch can keep iterating and when a merge consumes its source.
+- [Take a buffer out of a queue or stack](own-queue-items.md) · C# and F# · experimental<br>
+  Use `[OwnedElements]` to recover ownership and catch a stale peek.
+- [Borrow from F# lists, maps and sets](borrow-fsharp-collections.md) · F# · experimental<br>
+  Trace a buffer back to either half of a two-list queue.
 - [Keep the original HashSet](check-hashset.md) · C#<br>
   A calculation removes rejected applications from the audit register.
 - [Reproduce a reservation race](check-reservations.md) · C#<br>

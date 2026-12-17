@@ -16,4 +16,180 @@ FAIL boxRow (nint 32): [NoEscape] possible arena escape through the return value
 FAIL boxRow (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::boxRow IL_0025
 FAIL boxNumber (nint 32): [NoEscape] possible arena escape through the return value at RowsFs::boxNumber IL_001f
 FAIL boxNumber (nint 64): [NoEscape] possible arena escape through the return value at RowsFs::boxNumber IL_001f
+ok   view (nint 32): proved
+ok   view (nint 64): proved
+ok   consume (nint 32): proved
+ok   consume (nint 64): proved
+ok   lastUse (nint 32): proved
+ok   lastUse (nint 64): proved
+FAIL afterMove (nint 32): [Ownership] possible use after move at RowsFs::afterMove IL_000e
+FAIL afterMove (nint 64): [Ownership] possible use after move at RowsFs::afterMove IL_000e
+FAIL wrongSource (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::wrongSource IL_0001
+FAIL wrongSource (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::wrongSource IL_0001
+ok   edit (nint 32): proved
+ok   edit (nint 64): proved
+ok   handBack (nint 32): proved
+ok   handBack (nint 64): proved
+ok   editAndMove (nint 32): proved
+ok   editAndMove (nint 64): proved
+FAIL moveLoan (nint 32): [Ownership] transfer requires an owned reference at RowsFs::moveLoan IL_0001
+FAIL moveLoan (nint 64): [Ownership] transfer requires an owned reference at RowsFs::moveLoan IL_0001
+FAIL staleAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleAfterEdit IL_000e
+FAIL staleAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleAfterEdit IL_000e
+ok   payload (nint 32): proved
+ok   payload (nint 64): proved
+ok   send (nint 32): proved
+ok   send (nint 64): proved
+FAIL staleChild (nint 32): [Ownership] possible use after move at RowsFs::staleChild IL_000e
+FAIL staleChild (nint 64): [Ownership] possible use after move at RowsFs::staleChild IL_000e
+ok   crossAssembly (nint 32): proved
+ok   crossAssembly (nint 64): proved
+FAIL staleAcrossAssemblies (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleAcrossAssemblies IL_000d
+FAIL staleAcrossAssemblies (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleAcrossAssemblies IL_000d
+ok   replace (nint 32): proved
+ok   replace (nint 64): proved
+ok   editData (nint 32): proved
+ok   editData (nint 64): proved
+FAIL storedAlias (nint 32): [Ownership] possible use after move at RowsFs::storedAlias IL_0007
+FAIL storedAlias (nint 64): [Ownership] possible use after move at RowsFs::storedAlias IL_0007
+ok   editThenRead (nint 32): proved
+ok   editThenRead (nint 64): proved
+FAIL afterReplacement (nint 32): [Ownership] possible use of an ended mutable loan at RowsFs::afterReplacement IL_000f
+FAIL afterReplacement (nint 64): [Ownership] possible use of an ended mutable loan at RowsFs::afterReplacement IL_000f
+ok   editAcrossAssemblies (nint 32): proved
+ok   editAcrossAssemblies (nint 64): proved
+ok   unpack (nint 32): proved
+ok   unpack (nint 64): proved
+FAIL afterTake (nint 32): [Ownership] use of a moved or uninitialized field at RowsFs::afterTake IL_000e
+FAIL afterTake (nint 64): [Ownership] use of a moved or uninitialized field at RowsFs::afterTake IL_000e
+ok   fillAgain (nint 32): proved
+ok   fillAgain (nint 64): proved
+ok   adjacent (nint 32): proved
+ok   adjacent (nint 64): proved
+FAIL overlapping (nint 32): [Ownership] possible use of an ended mutable loan at RowsFs::overlapping IL_0012
+FAIL overlapping (nint 64): [Ownership] possible use of an ended mutable loan at RowsFs::overlapping IL_0012
+ok   firstItem (nint 32): proved
+ok   firstItem (nint 64): proved
+FAIL replaceItem (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::replaceItem IL_000f
+FAIL replaceItem (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::replaceItem IL_000f
+ok   packetHeader (nint 32): proved
+ok   packetHeader (nint 64): proved
+ok   readHeader (nint 32): proved
+ok   readHeader (nint 64): proved
+ok   editHeader (nint 32): proved
+ok   editHeader (nint 64): proved
+FAIL staleHeader (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleHeader IL_000b
+FAIL staleHeader (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::staleHeader IL_000b
+ok   crossAssemblyHeader (nint 32): proved
+ok   crossAssemblyHeader (nint 64): proved
+ok   middleWords (nint 32): proved
+ok   middleWords (nint 64): proved
+ok   inspectWords (nint 32): proved
+ok   inspectWords (nint 64): proved
+ok   nestedWords (nint 32): proved
+ok   nestedWords (nint 64): proved
+FAIL invalidatedWords (nint 32): [Ownership] possible use of an ended mutable loan at RowsFs::invalidatedWords IL_0020
+FAIL invalidatedWords (nint 64): [Ownership] possible use of an ended mutable loan at RowsFs::invalidatedWords IL_0020
+ok   crossAssemblyWords (nint 32): proved
+ok   crossAssemblyWords (nint 64): proved
+ok   markEachWord (nint 32): proved
+ok   markEachWord (nint 64): proved
+FAIL keepLastWord (nint 32): [Ownership] possible use of a borrow after its iteration ended at RowsFs::keepLastWord IL_001e
+FAIL keepLastWord (nint 64): [Ownership] possible use of a borrow after its iteration ended at RowsFs::keepLastWord IL_001e
+ok   iterateWords (nint 32): proved
+ok   iterateWords (nint 64): proved
+FAIL previousWordLength (nint 32): [Ownership] possible use of a borrow after its iteration ended at RowsFs::previousWordLength IL_0009
+FAIL previousWordLength (nint 64): [Ownership] possible use of a borrow after its iteration ended at RowsFs::previousWordLength IL_0009
+ok   appendWord (nint 32): proved
+ok   appendWord (nint 64): proved
+FAIL viewAfterAdd (nint 32): [Ownership] possible use of an ended mutable loan at RowsFs::viewAfterAdd IL_000e
+FAIL viewAfterAdd (nint 64): [Ownership] possible use of an ended mutable loan at RowsFs::viewAfterAdd IL_000e
+ok   reacquireWords (nint 32): proved
+ok   reacquireWords (nint 64): proved
+FAIL viewAfterAppend (nint 32): [Ownership] possible use of an ended mutable loan at RowsFs::viewAfterAppend IL_000e
+FAIL viewAfterAppend (nint 64): [Ownership] possible use of an ended mutable loan at RowsFs::viewAfterAppend IL_000e
+ok   lookupItem (nint 32): proved
+ok   lookupItem (nint 64): proved
+ok   readBeforeDelete (nint 32): proved
+ok   readBeforeDelete (nint 64): proved
+FAIL readAfterDelete (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::readAfterDelete IL_0010
+FAIL readAfterDelete (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::readAfterDelete IL_0010
+ok   readIfPresent (nint 32): proved
+ok   readIfPresent (nint 64): proved
+ok   keepIfFull (nint 32): proved
+ok   keepIfFull (nint 64): proved
+ok   keepDuplicate (nint 32): proved
+ok   keepDuplicate (nint 64): proved
+FAIL reuseInserted (nint 32): [Ownership] possible use after move at RowsFs::reuseInserted IL_0009
+FAIL reuseInserted (nint 64): [Ownership] possible use after move at RowsFs::reuseInserted IL_0009
+ok   hasNumber (nint 32): proved
+ok   hasNumber (nint 64): proved
+FAIL savedSetItem (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::savedSetItem IL_0013
+FAIL savedSetItem (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::savedSetItem IL_0013
+ok   resumeOnDuplicate (nint 32): proved
+ok   resumeOnDuplicate (nint 64): proved
+ok   takeTop (nint 32): proved
+ok   takeTop (nint 64): proved
+ok   stackRoundTrip (nint 32): proved
+ok   stackRoundTrip (nint 64): proved
+FAIL reusePushed (nint 32): [Ownership] possible use after move at RowsFs::reusePushed IL_000d
+FAIL reusePushed (nint 64): [Ownership] possible use after move at RowsFs::reusePushed IL_000d
+ok   editDequeued (nint 32): proved
+ok   editDequeued (nint 64): proved
+FAIL queuePeekAfterTake (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::queuePeekAfterTake IL_001b
+FAIL queuePeekAfterTake (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::queuePeekAfterTake IL_001b
+ok   stackHead (nint 32): proved
+ok   stackHead (nint 64): proved
+ok   stackTail (nint 32): proved
+ok   stackTail (nint 64): proved
+ok   readTop (nint 32): proved
+ok   readTop (nint 64): proved
+FAIL writeTop (nint 32): [Ownership] write through a shared borrow at RowsFs::writeTop IL_0015
+FAIL writeTop (nint 64): [Ownership] write through a shared borrow at RowsFs::writeTop IL_0015
+ok   oldest (nint 32): proved
+ok   oldest (nint 64): proved
+FAIL savedAfterMove (nint 32): [Ownership] possible use after move at RowsFs::savedAfterMove IL_0013
+FAIL savedAfterMove (nint 64): [Ownership] possible use after move at RowsFs::savedAfterMove IL_0013
+ok   pushAndRead (nint 32): proved
+ok   pushAndRead (nint 64): proved
+ok   nextBuffer (nint 32): proved
+ok   nextBuffer (nint 64): proved
+FAIL missingRear (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::missingRear IL_001e
+FAIL missingRear (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::missingRear IL_001e
+FAIL cannotOwnHead (nint 32): [Ownership] [return: Owned] requires a live owner on every path at RowsFs::cannotOwnHead IL_0008
+FAIL cannotOwnHead (nint 64): [Ownership] [return: Owned] requires a live owner on every path at RowsFs::cannotOwnHead IL_0008
+ok   pushView (nint 32): proved
+ok   pushView (nint 64): proved
+FAIL stackAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::stackAfterEdit IL_0013
+FAIL stackAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at RowsFs::stackAfterEdit IL_0013
+ok   readFrontAndRear (nint 32): proved
+ok   readFrontAndRear (nint 64): proved
+ok   numberStack (nint 32): proved
+ok   numberStack (nint 64): proved
+ok   lookupBuffer (nint 32): proved
+ok   lookupBuffer (nint 64): proved
+ok   addBuffer (nint 32): proved
+ok   addBuffer (nint 64): proved
+FAIL writeMapValue (nint 32): [Ownership] write through a shared borrow at RowsFs::writeMapValue IL_0009
+FAIL writeMapValue (nint 64): [Ownership] write through a shared borrow at RowsFs::writeMapValue IL_0009
+FAIL mapAfterMove (nint 32): [Ownership] possible use after move at RowsFs::mapAfterMove IL_0015
+FAIL mapAfterMove (nint 64): [Ownership] possible use after move at RowsFs::mapAfterMove IL_0015
+ok   originalMap (nint 32): proved
+ok   originalMap (nint 64): proved
+ok   combineSets (nint 32): proved
+ok   combineSets (nint 64): proved
+ok   persistentIds (nint 32): proved
+ok   persistentIds (nint 64): proved
+FAIL missingAddedValue (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::missingAddedValue IL_000a
+FAIL missingAddedValue (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at RowsFs::missingAddedValue IL_000a
+ok   readUpdatedMap (nint 32): proved
+ok   readUpdatedMap (nint 64): proved
+FAIL reuseMapInput (nint 32): [Ownership] possible use after move at RowsFs::reuseMapInput IL_0010
+FAIL reuseMapInput (nint 64): [Ownership] possible use after move at RowsFs::reuseMapInput IL_0010
+FAIL reuseAfterPop (nint 32): [Ownership] possible use after move at RowsFs::reuseAfterPop IL_0014
+FAIL reuseAfterPop (nint 64): [Ownership] possible use after move at RowsFs::reuseAfterPop IL_0014
+ok   readUnmarked (nint 32): proved
+ok   readUnmarked (nint 64): proved
+FAIL viewUnmarked (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for RowsFs::view at RowsFs::viewUnmarked IL_0007
+FAIL viewUnmarked (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for RowsFs::view at RowsFs::viewUnmarked IL_0007
 exit 1

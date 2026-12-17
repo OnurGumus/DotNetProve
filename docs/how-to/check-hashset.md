@@ -18,6 +18,9 @@ ID 2 exceeds the limit. ID 3 never applied. ID 4 is on hold.
 The [F# version](check-beneficiaries.md) uses immutable sets. In C#,
 `IntersectWith` and `ExceptWith` change the set on which you call them.
 
+For ownership of buffers and cursors during an edit, see
+[Keep a HashSet cursor after a duplicate](borrow-sets.md).
+
 ## Check the result and the original separately
 
 Create a [C# proof project](index.md#set-up-a-proof-project) named

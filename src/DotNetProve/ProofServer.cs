@@ -14,6 +14,25 @@ sealed class ProofServer(string root)
         "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +
         "MustThrow requires the exact type on every allowed input. ";
 
+    const string OwnershipChecks =
+        "For experimental ownership checks mark callers with [CheckOwnership]. [Owned] moves an input or receives a move into an instance field and [return: Owned] hands ownership back. " +
+        "[BorrowedMut] lends exclusive write access for the call. [Borrowed] lends read access. " +
+        "[return: BorrowedFrom(nameof(data))] ties a shared result to an input or its child. " +
+        "[return: BorrowedMutFrom(nameof(box))] lends a mutable input or its owned field until the root is reused. " +
+        "For partial moves use Interlocked.Exchange(ref box.Data, null) on an independent [Owned] field. " +
+        "Refill it on every path before passing the whole object. " +
+        "Use AsSpan(start, count) on primitive arrays with disjoint literal ranges. Reference array stores move the item and reads borrow it shared. " +
+        "For List<T> or F# ResizeArray<T>, structural edits end CollectionsMarshal.AsSpan views, read-only wrappers and enumerators. Reacquire them after editing. " +
+        "Dictionary<TKey,TValue> lookups borrow reference values shared. Use [DefaultComparer] on inputs when justified. Replacement and removal end earlier views. " +
+        "HashSet<T>.Add moves mutable items on success. Branch directly on Add or Remove to preserve borrows on failure. Set algebra requires an exact HashSet source. " +
+        "Queue<T> and Stack<T> move items on insertion. Peek borrows. Pop and Dequeue can return owners for checked local collections or [OwnedElements] inputs. " +
+        "F# list, Map and Set updates can share inputs. Name every possible source with [BorrowedFrom]. " +
+        "For a returned array slice use [BorrowedMutFrom] on Span<T> or [BorrowedFrom] on ReadOnlySpan<T>. Check every possible source and any later move. " +
+        "Pass [BorrowedMut] Span<T> or [Borrowed] ReadOnlySpan<T> by value. For Slice(start, count), check the original array offset and reuse of the parent span. " +
+        "Use each new loop borrow within its iteration. Copy a scalar from a span enumerator before MoveNext instead of retaining a reference to Current. " +
+        "Keep F# ownership signatures visible with MethodImplOptions.NoInlining, including those in referenced F# libraries. " +
+        "A borrowed result needs a tracked source. Mark the factory of that source [return: Owned]. ";
+
     public static async Task<int> RunAsync(string[] args)
     {
         if (args is not ([] or ["--root", _]))
@@ -41,6 +60,7 @@ sealed class ProofServer(string root)
                 "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
                 "and ordered steps, plus the message for deadlock owners. Proofs assume sequential consistency. " +
                 "Use discover_rules for NoThrow or Throws suggestions. Verify with prove_project or prove_temporary. " + ExceptionChecks +
+                OwnershipChecks +
                 "For rejection, use a separate MustThrow spec restricted to invalid inputs. " +
                 "Check the requested method, status and width even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
@@ -54,7 +74,7 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a temporary C# or F# spec against a trusted public API. " + ExceptionChecks +
+    [Description("Check a temporary C# or F# spec against a trusted public API. " + ExceptionChecks + OwnershipChecks +
         "Supports DecisionTable with Prove.Rule. For StateMachine define the step and spec together in the same type or module. " +
         "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
         "Builds Release, returns counterexamples and removes temporary files. No replay.")]
@@ -68,7 +88,7 @@ sealed class ProofServer(string root)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks +
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks + OwnershipChecks +
         "Checks DecisionTable coverage and policy, plus StateMachine rules over all finite command histories and symbolic user IDs. " +
         "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(

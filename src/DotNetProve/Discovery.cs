@@ -56,7 +56,7 @@ sealed partial class Proof
                 || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute")
                 || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
-                || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute")
+                || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute") || m.HasOwnership(h)
                 || m.HasAttribute(h, "IteratorStateMachineAttribute") || m.HasAttribute(h, "AsyncStateMachineAttribute"))
                 continue;
             if (!string.IsNullOrEmpty(zeroDir) && Path.EndsInDirectorySeparator(zeroDir)
@@ -78,7 +78,7 @@ sealed partial class Proof
                 var caller = world.Resolve(m, h).RequireDefinition();
                 // Without a contract the callee is inlined. Require a complete
                 // proof of the caller, including every use of the original body.
-                if (SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
+                if (m.HasOwnership(h) || SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
                         caller.Key.Contains("::.cctor("))) return false;
                 var result = check(h, width, solver, Trial.None);
                 if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";

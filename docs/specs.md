@@ -22,6 +22,7 @@ You can combine several checks on one method.
 | [Every allowed input throws the required type](#requiring-an-exception) | `[MustThrow(typeof(T))]` | `[<MustThrow(typeof<T>)>]` |
 | [No modeled exception escapes](#checking-for-exceptions) on allowed inputs | `[NoThrow]` | `[<NoThrow>]` |
 | Integer calculations [stay in range](#checking-integer-overflow) | `[NoOverflow]` | `[<NoOverflow>]` |
+| A caller [respects moves and borrowed returns](#checking-ownership-transfers) | `[CheckOwnership]` | `[<CheckOwnership>]` |
 | The method [avoids allocations](#checking-allocations) | `[NoAlloc]` | `[<NoAlloc>]` |
 
 For example, returning a fresh array can pass a purity check and fail an allocation
@@ -1536,6 +1537,418 @@ a canceled token's `ThrowIfCancellationRequested()` can allocate an `OperationCa
 Rethrowing the same object incurs no second allocation.
 The check covers modeled IL, excluding runtime overhead,
 JIT optimizations and one-time type initialization. Unsupported code can still cause a skip.
+
+## Checking ownership transfers
+
+**Experimental · source build.** Use the prover and [C#](../annotations/Prove.cs)
+or [F#](../annotations/Prove.fs) annotations from the same checkout.
+The 0.1.7 release lacks these markers.
+
+A parser hands a buffer to another component. Can the parser still use
+a view it took earlier? Run these two callers from the repository root.
+
+```sh
+dotnet build tests/no-escape -c Release
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ReuseView
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only LastUse
+```
+
+### Move the last read before the handoff
+
+```csharp
+static int Consume([Owned] byte[] data) => data.Length;
+
+[return: BorrowedFrom(nameof(data))]
+static byte[] View([Borrowed] byte[] data) => data;
+
+static int ReuseView([Owned] byte[] data)
+{
+    var view = View(data);
+    Consume(data);
+    return view.Length; // Fails here. The view depends on data.
+}
+
+static int LastUse([Owned] byte[] data)
+{
+    int n = View(data).Length;
+    return n + Consume(data); // Proves. Only the integer survives.
+}
+```
+
+| Mark | What the checker requires |
+| --- | --- |
+| `[Owned]` on a parameter or field | Move an owner into the call or field. All old aliases become unusable. |
+| [`[OwnedElements]`](how-to/own-queue-items.md) | Require independent mutable entries on an owned or mutably borrowed queue or stack. |
+| `[return: Owned]` | Hand the caller a fresh array or a live owner on every normal return. |
+| `[Borrowed]` | Read the reference without writing through it, moving it or storing it. |
+| `[BorrowedMut]` | Lend exclusive write access for this call. The callee can lend it again, but cannot move or store it. |
+| `[return: BorrowedFrom(nameof(data))]` | Return a shared view of the named input or one of its children. A move, write or mutable loan invalidates earlier views. |
+| `[return: BorrowedMutFrom(nameof(box))]` | Return a writable view of a mutable input or its owned field. Finish using it before accessing the parent again. |
+| `[CheckOwnership]` | Check a caller whose signature has no ownership markers. A marked signature already starts a check. |
+
+**Two possible sources.** A chooser can declare
+`[return: BorrowedFrom(nameof(a), nameof(b))]` when both inputs are
+`[Borrowed]`. If either could supply the result, moving either one before
+the last read fails. See [Choose and EitherLifetime](../tests/no-escape/Transfers.cs).
+
+### Lend a buffer for editing
+
+```csharp
+public static void Edit([BorrowedMut] byte[] data) => data[0] = 1;
+
+[return: Owned]
+public static byte[] HandBack([Owned] byte[] data) => data;
+
+[CheckOwnership]
+static int Chain()
+{
+    var data = HandBack(Create());
+    Edit(data);
+    return Consume(data);
+}
+```
+
+`Create` [returns a fresh four-byte array](../tests/no-escape/Transfers.cs).
+`HandBack` moves it twice, into the method and back to the caller.
+`Edit` lends it for one call. The caller can still pass it to `Consume`.
+
+| Try this change | Result |
+| --- | --- |
+| Save `View(data)` before `Edit` and read that view afterward | Fails because the view is stale |
+| Read the view's length before `Edit` and keep only the integer | Proves |
+| Pass the same array as both a mutable and a shared input | Fails because the arguments overlap |
+| Return a mutable loan as `[return: Owned]` | Fails because the callee never owned it |
+
+### Borrow a child from its parent
+
+```csharp
+[return: BorrowedFrom(nameof(packet))]
+static byte[] Payload([Borrowed] Packet packet) => packet.Data;
+```
+
+The [packet example](../tests/no-escape/Transfers.cs) reads a reference
+field. `Payload(packet)` stays tied to `packet` through direct helpers
+and simple getters. Read the payload before sending the packet to a new
+owner. A saved payload cannot be read after the handoff, written through
+or transferred separately. Two fields can point to the same object.
+
+### Move a buffer into a field
+
+A packet editor needs temporary write access to a buffer. The box
+owns that buffer. Mark the field with `[Owned]` and give the editor a
+mutable loan tied to the box.
+
+```csharp
+public sealed class Box
+{
+    [Owned] public byte[] Data;
+}
+
+static void Replace([BorrowedMut] Box box, [Owned] byte[] data)
+    => box.Data = data;
+
+[return: BorrowedMutFrom(nameof(box))]
+public static byte[] EditData([BorrowedMut] Box box) => box.Data;
+```
+
+**The handoff.** After `Replace(box, data)`, use `box.Data` to reach
+the new buffer. Reading `data` or a saved alias fails. A shared box cannot
+accept a new owner. A borrowed buffer cannot be moved into the field.
+
+**The last use.** This [C# test](../tests/no-escape/Graphs.cs) reads an
+old view after replacing the buffer.
+
+```csharp
+static int AfterDirectReplacement([Owned] Box box)
+{
+    var old = EditData(box);
+    box.Data = new byte[8];
+    return old.Length; // Fails here. The mutable loan ended.
+}
+```
+
+Save the length before replacing the field to keep the integer. To edit
+the replacement, call `EditData(box)` again after the assignment.
+
+| Try the [graph checks](../tests/no-escape/Graphs.cs) with `--only` | Expected result |
+| --- | --- |
+| `LastLoanUse` | Proves. The last write through the view happens before the handoff. |
+| `SharedSiblings` | Fails. Both fields hold the same array. Using the second field ends the first loan. |
+| `SequentialSiblings` | Proves. The first field's last use precedes the second access. |
+| `SeparateRoots` | Proves under the entry assumption that the two boxes have exclusive access to separate graphs. |
+
+**How far does the loan reach?** A mutable view ends when the owner
+uses the whole object again or lends the same child again. Two fields
+share a lifetime until the checker can establish that they are independent.
+
+### Move one field out
+
+A sender needs the left buffer now. The editor still needs the right
+one. The [C# example](../tests/no-escape/PartialMoves.cs) gives each
+`[Owned]` field a separate array in the constructor.
+
+```csharp
+using System.Threading;
+
+[CheckOwnership]
+static int Split()
+{
+    var pair = new Buffers(new byte[4], new byte[8]);
+    var right = pair.Right;
+    var left = Interlocked.Exchange(ref pair.Left, null);
+    right[0] = 1;
+    return TakeBuffer(left) + right.Length;
+}
+```
+
+`Interlocked.Exchange` returns the old array and clears the field.
+A plain read of `pair.Left` would borrow it. After the exchange, the
+object is **partially moved**. Its aliases see the same empty field.
+
+| Next operation | Outcome |
+| --- | --- |
+| Write through `right` | Allowed. The constructor used two separate owners. |
+| Read `pair.Left` or take it again | Fails. The field is empty. |
+| Pass `pair` or an alias to `SendPair` | Fails until every path refills the field. |
+| Assign `pair.Left = new byte[2]`, then pass the pair | Allowed. A saved view of the old left buffer stays invalid. |
+
+**Try the failure and the fix** in the same source build.
+
+```sh
+dotnet build tests/no-escape -c Release
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only MaybeRefilled
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only BothRefilled
+```
+
+**When can a field leave?** The caller must own the parent. A checked
+local constructor can establish separation by copying distinct owners
+into different fields. A later handoff can establish it for the field
+being replaced. For an incoming sealed class with only scalar fields
+and one primitive array, the array has no sibling that can alias it.
+
+When a constructor shares one argument across two fields, or an incoming
+pair might already share a buffer, extraction stays unresolved. Distinct
+field names alone give no guarantee. This check covers ownership on normal
+paths. It makes no claim about concurrent access.
+
+### Borrow array elements and slices
+
+A packet has two header words followed by two payload words.
+Can you keep both spans live while editing them?
+
+```csharp
+using System;
+
+public static int Adjacent([Owned] int[] data)
+{
+    var left = data.AsSpan(0, 2);
+    var right = data.AsSpan(2, 2);
+    left[0] = 1;
+    right[0] = 2;
+    return left[0] + right[0];
+}
+```
+
+**Yes.** The second argument is a count. The left span covers indices
+0 and 1. The right span starts at 2, where the left span ends.
+
+| Change | What happens |
+| --- | --- |
+| Start the right span at 1 | Both spans cover index 1. The next use of `left` fails, even if it reads only `left[0]`. |
+| Finish using `left` before taking the second span | Overlap is allowed because the first loan has ended. |
+| Take `ref int item = ref data[1]` | It borrows one element. It overlaps the left span only. |
+| Take two overlapping `ReadOnlySpan<int>` views | Both readers can keep using their views. |
+| Hand `data` to an `[Owned]` parameter | Every saved view of the array expires. |
+
+**Try both outcomes** with the [C# fixture](../tests/no-escape/ArrayLoans.cs).
+The [F# fixture](../tests/no-escape-fsharp/Rows.fs) uses `Span<int>(data, 0, 2)`.
+
+```sh
+dotnet build tests/no-escape -c Release
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only Adjacent
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only OverlappingSlices
+```
+
+**What about an array of objects?** Storing an owned item in a tracked
+array moves it. Reading `items[0]` grants shared access. Two slots may hold
+the same object, so replacing a slot invalidates saved element views
+across the array. A helper can tie a shared result to `items` with
+`[return: BorrowedFrom(nameof(items))]`.
+
+**Scope of this check** · Use a direct primitive array and literal
+offsets and counts to show separation. An unknown range may overlap any
+nonempty range on the array. Check
+bounds and nulls separately, including empty slots in a reference array.
+
+### Return a span tied to an array
+
+A packet parser returns a view of the first two words. Can the caller
+still use that view after it sends the packet to another owner?
+
+| The caller needs | Mark the array | Mark the result |
+| --- | --- | --- |
+| A writable `Span<int>` | `[BorrowedMut]` | `[return: BorrowedMutFrom(nameof(data))]` |
+| A `ReadOnlySpan<int>` | `[Borrowed]` | `[return: BorrowedFrom(nameof(data))]` |
+
+The same markers cover whole arrays. For example, a method returning
+`ReadOnlySpan<int>` can use `return data;`. A writable result can use
+`return data.AsSpan();`. A write anywhere in the array conflicts with a
+saved view of the whole array.
+
+**C#** · The view expires when `SendPacket` takes ownership.
+
+```csharp
+[return: BorrowedMutFrom(nameof(data))]
+public static Span<int> Header([BorrowedMut] int[] data) => data.AsSpan(0, 2);
+
+static void SendPacket([Owned] int[] data) { }
+
+static int PacketAfterSend([Owned] int[] data)
+{
+    var header = Header(data);
+    SendPacket(data);
+    return header[0]; // Fails here. The array has moved.
+}
+```
+
+**Fix** · Save `int word = header[0]` before the handoff and return
+`word` afterwards. That integer is independent of the array.
+
+**F#** · A stable `let` binding can still refer to a stale view.
+This read fails after an overlapping write through the original array.
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("data")>]
+let readHeader ([<Borrowed>] data: int[]) = ReadOnlySpan<int>(data, 0, 2)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let staleHeader ([<Owned>] data: int[]) =
+    let header = readHeader data
+    data[0] <- 7
+    header[0]
+```
+
+**Run the C# failure and fix** from the repository root.
+
+```sh
+dotnet build tests/no-escape -c Release
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketAfterSend
+dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketLastRead
+```
+
+**Which views can coexist?**
+
+- [EditPacket](../tests/no-escape/SpanReturns.cs) keeps two writable
+  views live. Each helper only slices its array at fixed, disjoint indices.
+- A helper with additional operations can touch the whole input.
+  Returning a disjoint range alone cannot protect an earlier view.
+- If branches return different slices, the caller must be safe for
+  every possible slice. Name every possible input in the return marker.
+- To narrow an existing view, [pass a span to a helper](how-to/borrow-spans.md).
+  A borrowed span cannot extend a ZeroCSharp arena lifetime.
+
+### Keep F# calls visible
+
+An F# `let` keeps the binding stable. An alias can still change the array.
+Use `NoInlining` on every function with an ownership parameter or return in
+the assembly. Otherwise the compiler can erase a handoff and the checker
+skips ownership verification. See [the F# callers](../tests/no-escape-fsharp/Rows.fs).
+The same rule covers each F# library that the assembly references. A
+Release build can inline a library helper into its caller. The checker
+reads those libraries to confirm the attribute. With `--no-neighbours`,
+pass each one with `--ref`.
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("data")>]
+let view ([<Borrowed>] data: byte[]) = data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let consume ([<Owned>] data: byte[]) = data.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let lastUse ([<Owned>] data: byte[]) =
+    let size = (view data).Length
+    size + consume data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let edit ([<BorrowedMut>] data: byte[]) = data[0] <- 1uy
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let handBack ([<Owned>] data: byte[]) = data
+```
+
+Use a field for the [F# box example](../tests/no-escape-fsharp/Rows.fs).
+The `let` binding of a view can stay the same while its loan expires.
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<Sealed>]
+type OwnedBox() =
+    [<DefaultValue; Owned>]
+    val mutable Data: byte[]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedMutFrom("box")>]
+let editData ([<BorrowedMut>] box: OwnedBox) = box.Data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let unpack ([<Owned>] box: OwnedBox) =
+    System.Threading.Interlocked.Exchange<byte[]>(&box.Data, null)
+```
+
+### What a passing check covers
+
+- **Entry assumptions.** Each `[Owned]` or `[BorrowedMut]` input has
+  exclusive access on entry, including mutable children reached through
+  fields. Check callers too. Unmarked reference inputs grant no ownership.
+  External callers receive no runtime enforcement.
+- **Unmarked results.** A helper without `[return: Owned]` returns no
+  owner. A caller can read such a result. Passing it as the source of a
+  `[BorrowedFrom]` or `[BorrowedMutFrom]` result skips the check, since a
+  later write could not end that view. The same applies to an array that
+  an unmarked helper allocates for itself and to a source that might be
+  null. Mark the factory `[return: Owned]` or mark the helper's signature.
+- **Fields.** Mark the method or its signature to start a check. A field
+  marker alone does not select its callers. Moves require a directly
+  resolved local instance field. Simple local constructors can copy
+  arguments into owned fields. Extraction requires the direct
+  `Interlocked.Exchange(ref field, null)` pattern. Custom initialization,
+  indirect field addresses and ambiguous receivers can leave a check open.
+- **ZeroCSharp.** Combine `[CheckOwnership]` with [`[NoEscape]`](#checking-arena-lifetimes).
+  A borrow from an arena row expires at disposal. Moving a reference
+  cannot extend the row's lifetime. The checker conservatively rejects
+  storing a row value in an owned field, even within the same row.
+- **Lists.** [Borrow a list across edits](how-to/borrow-lists.md).
+  Take a new span or enumerator after a structural change to a
+  `List<T>` or F# `ResizeArray<T>`.
+- **Dictionaries.** [Borrow a dictionary value](how-to/borrow-dictionary-values.md).
+  Mutable values move on insertion. A direct test of `TryAdd` preserves
+  the owner on failure. Reference lookups give shared access.
+- **HashSet.** [Keep a cursor after a duplicate](how-to/borrow-sets.md).
+  Successful insertion moves a mutable object. A direct test of a failed
+  insertion or removal preserves existing borrows.
+- **Queues and stacks.** [Recover an item owner](how-to/own-queue-items.md)
+  after removal. Peeking always borrows a mutable item.
+- **F# collections.** [Trace shared references](how-to/borrow-fsharp-collections.md)
+  across persistent list, map and set updates.
+- **Loops.** [Keep new borrows within their iteration](how-to/iteration-borrows.md).
+  A reference to a span enumerator's current element expires on the next
+  `MoveNext()`. Copy the element value to keep it.
+- **Limits.** The checker follows compiled direct calls and joins possible
+  paths conservatively. Each frame supports 54 slots across arguments,
+  allocation sites, owned results, field views and array ranges. General exception handlers
+  remain outside this model. A skipped check leaves the claim open.
+  Check nullability, bounds and exceptions separately.
 
 ## Checking arena lifetimes
 

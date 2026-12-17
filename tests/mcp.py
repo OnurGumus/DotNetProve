@@ -61,6 +61,8 @@ def exercise(server, root, scratch):
     for description in (info["instructions"], tools["prove_project"]["description"],
                         tools["prove_temporary"]["description"], tools["discover_rules"]["description"]):
         assert all(marker in description for marker in ("NoThrow", "Throws", "MustThrow")), description
+    for description in (info["instructions"], tools["prove_project"]["description"], tools["prove_temporary"]["description"]):
+        assert all(marker in description for marker in ("CheckOwnership", "[Owned]", "[return: Owned]", "[Borrowed]", "[BorrowedMut]", "BorrowedFrom", "BorrowedMutFrom", "Interlocked.Exchange", "AsSpan", "ReadOnlySpan<T>", "Slice(start, count)", "MoveNext", "List<T>", "CollectionsMarshal.AsSpan", "Dictionary<TKey,TValue>", "[DefaultComparer]", "HashSet<T>.Add", "Queue<T>", "Stack<T>", "[OwnedElements]", "F# list, Map and Set")), description
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
     assert "server root" in call("prove_project", fail=True, project="../outside.csproj")
     if os.name != "nt":
@@ -89,6 +91,131 @@ static class Checks {
     static int RejectZero() => Counter.Divide(100, 0);
     [MustThrow(typeof(System.DivideByZeroException))]
     static int AcceptOne() => Counter.Divide(100, 1);
+    static int Take([Owned] byte[] data) => data.Length;
+    [return: BorrowedFrom(nameof(data))]
+    static byte[] View([Borrowed] byte[] data) => data;
+    [return: Owned] static byte[] HandBack([Owned] byte[] data) => data;
+    static void Edit([BorrowedMut] byte[] data) => data[0] = 1;
+    [CheckOwnership] static int EditThenMove() {
+        var current = HandBack(new byte[1]);
+        Edit(current);
+        return Take(current);
+    }
+    [CheckOwnership] static int ListRead() {
+        var items = new System.Collections.Generic.List<int>();
+        items.Add(7);
+        return items.AsReadOnly().Count;
+    }
+    [CheckOwnership] static int ListStale() {
+        var items = new System.Collections.Generic.List<int>();
+        var view = items.AsReadOnly();
+        items.Add(7);
+        return view.Count;
+    }
+    static int DictionaryCopy([Owned, DefaultComparer] System.Collections.Generic.Dictionary<int, byte[]> items) {
+        int n = items[0].Length;
+        items.Remove(0);
+        return n;
+    }
+    static int DictionaryStale([Owned, DefaultComparer] System.Collections.Generic.Dictionary<int, byte[]> items) {
+        var data = items[0];
+        items.Remove(0);
+        return data.Length;
+    }
+    static bool SetDuplicate([Owned, DefaultComparer] System.Collections.Generic.HashSet<int> items, int key) {
+        var cursor = items.GetEnumerator();
+        if (items.Add(key)) return false;
+        return cursor.MoveNext();
+    }
+    static int SetMoved([Owned, DefaultComparer] System.Collections.Generic.HashSet<byte[]> items, [Owned] byte[] buffer) {
+        items.Add(buffer);
+        return buffer.Length;
+    }
+    [return: Owned]
+    static byte[] DequeueOwned([BorrowedMut, OwnedElements] System.Collections.Generic.Queue<byte[]> items) => items.Dequeue();
+    static int OldPeek([Owned] System.Collections.Generic.Stack<byte[]> items) {
+        var value = items.Peek();
+        items.Pop();
+        return value.Length;
+    }
+    static int MoveLoan([BorrowedMut] byte[] data) => Take(data);
+    sealed class Box { [Owned] public byte[] Data; }
+    [return: BorrowedMutFrom(nameof(box))]
+    static byte[] EditData([BorrowedMut] Box box) => box.Data;
+    static int StoreAndRead([Owned] Box box, [Owned] byte[] data) {
+        box.Data = data;
+        var view = EditData(box);
+        view[0] = 1;
+        return box.Data.Length;
+    }
+    [return: Owned]
+    static byte[] Extract([Owned] Box box) => System.Threading.Interlocked.Exchange(ref box.Data, null);
+    static int ReuseEmpty([Owned] Box box) {
+        System.Threading.Interlocked.Exchange(ref box.Data, null);
+        return box.Data.Length;
+    }
+    static int StaleLoan([Owned] Box box, [Owned] byte[] data) {
+        var view = EditData(box);
+        box.Data = data;
+        return view.Length;
+    }
+    static int TwoSlices([Owned] int[] data) {
+        var left = System.MemoryExtensions.AsSpan(data, 0, 2);
+        var right = System.MemoryExtensions.AsSpan(data, 2, 2);
+        left[0] = 1;
+        return right[0];
+    }
+    static int Overlap([Owned] int[] data) {
+        var left = System.MemoryExtensions.AsSpan(data, 0, 2);
+        var right = System.MemoryExtensions.AsSpan(data, 1, 2);
+        left[0] = 1;
+        return right[0];
+    }
+    [return: BorrowedMutFrom(nameof(data))]
+    static System.Span<int> Header([BorrowedMut] int[] data) => System.MemoryExtensions.AsSpan(data, 0, 2);
+    [return: BorrowedFrom(nameof(data))]
+    static System.ReadOnlySpan<int> ReadHeader([Borrowed] int[] data) => new System.ReadOnlySpan<int>(data, 0, 2);
+    static int SeparateWord([Owned] int[] data) {
+        var view = Header(data);
+        data[2] = 7;
+        return view[0];
+    }
+    static int StaleHeader([Owned] int[] data) {
+        var view = ReadHeader(data);
+        data[1] = 7;
+        return view[0];
+    }
+    [return: BorrowedMutFrom(nameof(words))]
+    static System.Span<int> Middle([BorrowedMut] System.Span<int> words) => words.Slice(1, 2);
+    static int ReadMiddle([Owned] int[] data) {
+        var words = System.MemoryExtensions.AsSpan(data, 2, 4);
+        var child = Middle(words);
+        child[0] = 7;
+        return words[1];
+    }
+    static int StaleMiddle([Owned] int[] data) {
+        var words = System.MemoryExtensions.AsSpan(data, 2, 4);
+        var child = Middle(words);
+        words[1] = 7;
+        return child[0];
+    }
+    static int SumCurrent([Borrowed] System.ReadOnlySpan<int> words) {
+        var cursor = words.GetEnumerator();
+        int sum = 0;
+        while (cursor.MoveNext()) sum += cursor.Current;
+        return sum;
+    }
+    static int SavedIteration([Borrowed] System.ReadOnlySpan<int> words) {
+        var saved = words;
+        for (int i = 0; i < words.Length; i++) saved = words.Slice(i, 1);
+        return saved.Length;
+    }
+    [CheckOwnership] static int StaleView() {
+        var data = new byte[1];
+        var view = View(data);
+        Take(data);
+        return view.Length;
+    }
     [DecisionTable] static bool Complete(bool flag) {
         Prove.Rule("on", flag);
         Prove.Rule("off", !flag);
@@ -102,6 +229,30 @@ static class Checks {
     assert checks["Halve"]["status"] == checks["RejectZero"]["status"] == "proved", report
     assert checks["Unsafe"]["status"] == "refuted" and "divides by zero" in checks["Unsafe"]["message"], report
     assert checks["AcceptOne"]["status"] == "refuted" and "returns normally" in checks["AcceptOne"]["message"], report
+    assert checks["Take"]["status"] == checks["View"]["status"] == "proved", report
+    assert checks["HandBack"]["status"] == checks["Edit"]["status"] == checks["EditThenMove"]["status"] == "proved", report
+    assert checks["ListRead"]["status"] == "proved", report
+    assert checks["ListStale"]["status"] == "error" and "after a write" in checks["ListStale"]["message"], report
+    assert checks["DictionaryCopy"]["status"] == "proved", report
+    assert checks["DictionaryStale"]["status"] == "error" and "after a write" in checks["DictionaryStale"]["message"], report
+    assert checks["SetDuplicate"]["status"] == "proved", report
+    assert checks["SetMoved"]["status"] == "error" and "after move" in checks["SetMoved"]["message"], report
+    assert checks["DequeueOwned"]["status"] == "proved", report
+    assert checks["OldPeek"]["status"] == "error" and "after a write" in checks["OldPeek"]["message"], report
+    assert checks["MoveLoan"]["status"] == "error" and "requires an owned reference" in checks["MoveLoan"]["message"], report
+    assert checks["StoreAndRead"]["status"] == checks["EditData"]["status"] == "proved", report
+    assert checks["Extract"]["status"] == "proved", report
+    assert checks["ReuseEmpty"]["status"] == "error" and "moved or uninitialized field" in checks["ReuseEmpty"]["message"], report
+    assert checks["StaleLoan"]["status"] == "error" and "ended mutable loan" in checks["StaleLoan"]["message"], report
+    assert checks["TwoSlices"]["status"] == "proved", report
+    assert checks["Overlap"]["status"] == "error" and "ended mutable loan" in checks["Overlap"]["message"], report
+    assert checks["Header"]["status"] == checks["ReadHeader"]["status"] == checks["SeparateWord"]["status"] == "proved", report
+    assert checks["StaleHeader"]["status"] == "error" and "borrow after a write" in checks["StaleHeader"]["message"], report
+    assert checks["Middle"]["status"] == checks["ReadMiddle"]["status"] == "proved", report
+    assert checks["StaleMiddle"]["status"] == "error" and "ended mutable loan" in checks["StaleMiddle"]["message"], report
+    assert checks["SumCurrent"]["status"] == "proved", report
+    assert checks["SavedIteration"]["status"] == "error" and "iteration ended" in checks["SavedIteration"]["message"], report
+    assert checks["StaleView"]["status"] == "error" and "use after move" in checks["StaleView"]["message"], report
     bad = checks["Larger"]
     assert bad["concurrency"] is None and bad["problems"][0]["schedule"] is None, bad
     assert bad["status"] == "refuted" and bad["source"]["line"] == 3, bad
@@ -240,6 +391,19 @@ static class Specs {
             steps=["A enters lock #1 (Left)", "B enters lock #2 (Right)"]), problem
     for c in verify(races, "AsyncFour", "proved", "4 workers"):
         assert c["concurrency"] == dict(tasks, workers=4), c
+
+    report = call("prove_temporary", project="cases/tests/concurrency-fsharp/Specs.fsproj", spec="""module BorrowChecks
+open System.Runtime.CompilerServices
+open System.Collections.Generic
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let popBuffer ([<BorrowedMut; OwnedElements>] items: Stack<byte[]>) = items.Pop()
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let editHead ([<Borrowed>] items: byte[] list) = items.Head[0] <- 1uy
+""")
+    checks = {c["method"]: c for c in report["checks"]}
+    assert checks["popBuffer"]["status"] == "proved", report
+    assert checks["editHead"]["status"] == "error" and "shared borrow" in checks["editHead"]["message"], report
 
     # Exercise the embedded F# markers against an existing public type in another assembly.
     report = call("prove_temporary", project="cases/tests/concurrency-fsharp/Specs.fsproj", spec="""module Checks

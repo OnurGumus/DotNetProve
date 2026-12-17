@@ -87,6 +87,40 @@ sealed class EquivalentToAttribute(string reference) : Attribute
 }
 #nullable restore annotations
 
+/// <summary>Checks ownership transfers and borrows in this method and its direct helpers.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class CheckOwnershipAttribute : Attribute;
+
+/// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
+[AttributeUsage(AttributeTargets.Parameter | AttributeTargets.ReturnValue | AttributeTargets.Field)]
+sealed class OwnedAttribute : Attribute;
+
+/// <summary>Each queue or stack entry owns its mutable graph, disjoint from all other entries and the container.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+sealed class OwnedElementsAttribute : Attribute;
+
+/// <summary>Lends exclusive write access to a reference or span. The callee cannot take ownership.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+sealed class BorrowedMutAttribute : Attribute;
+
+/// <summary>Lends read access to a reference or span for the call and any declared return borrow.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+sealed class BorrowedAttribute : Attribute;
+
+/// <summary>Ties a shared reference or read-only span to the named input sources.</summary>
+[AttributeUsage(AttributeTargets.ReturnValue)]
+sealed class BorrowedFromAttribute(params string[] sources) : Attribute
+{
+    public string[] Sources { get; } = sources;
+}
+
+/// <summary>Returns an exclusive loan from a named mutable input, its owned field or a slice of an array or span.</summary>
+[AttributeUsage(AttributeTargets.ReturnValue)]
+sealed class BorrowedMutFromAttribute(params string[] sources) : Attribute
+{
+    public string[] Sources { get; } = sources;
+}
+
 /// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class NoEscapeAttribute : Attribute;

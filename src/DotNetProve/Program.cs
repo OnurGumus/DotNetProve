@@ -415,7 +415,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute")
-        && !boundaries.Contains(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
+        && !boundaries.Contains(h) && !specs.HasOwnership(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
         && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h) && !(options.Infer && Proof.CanInfer(specs, h)))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only
@@ -2141,6 +2141,9 @@ sealed partial class Proof
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
         var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
+        bool ownership = m.HasOwnership(h);
+        if (ownership && (m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "StateMachineAttribute")))
+            throw new Unsupported("check ownership separately from concurrency and state machines");
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
         {
             PrepareConcurrent(sig);
@@ -2189,12 +2192,12 @@ sealed partial class Proof
         string? captured = captures.SingleOrDefault();
         bool noThrow = trial == Trial.NoThrow || m.HasAttribute(h, "NoThrowAttribute");
         bool lifetime = trial == Trial.NoEscape || m.HasAttribute(h, "NoEscapeAttribute");
-        if (lifetime)
-            CheckObjectScopes(self, md);
+        if (lifetime || ownership)
+            CheckObjectScopes(self, md, requireScope: lifetime);
         // A subclass's interface does not constrain arbitrary base instances.
         // As for a lifetime check, retain all independent proof obligations.
         bool subclassOnly = implementations != null && interfaces == null && derived == null;
-        if ((lifetime || subclassOnly) && !noThrow && !TypedThrows && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
+        if ((lifetime || ownership || subclassOnly) && !noThrow && !TypedThrows && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
             && !m.HasAttribute(h, "DeterministicAttribute") && !m.HasAttribute(h, "NoOverflowAttribute")
             && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
             && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
@@ -5119,20 +5122,29 @@ sealed partial class Proof
 
     // Check the reference itself, even when its assembly was not supplied.
     // A local or third-party Read can store through the address it receives.
-    static bool FrameworkVolatileRead(Module m, EntityHandle h)
+    static bool FrameworkVolatileRead(Module m, EntityHandle h) =>
+        FrameworkStaticMember(m, h, "System.Threading.Volatile", "Read", "System.Threading");
+
+    static bool FrameworkStaticMember(Module m, EntityHandle h, string type, string method, string facade)
     {
         if (h.Kind == HandleKind.MethodSpecification)
             h = m.R.GetMethodSpecification((MethodSpecificationHandle)h).Method;
         if (h.Kind != HandleKind.MemberReference) return false;
         var member = m.R.GetMemberReference((MemberReferenceHandle)h);
-        if (member.Parent.Kind != HandleKind.TypeReference || !m.R.StringComparer.Equals(member.Name, "Read")
-            || m.TypeName(member.Parent) != "System.Threading.Volatile") return false;
-        var scope = m.R.GetTypeReference((TypeReferenceHandle)member.Parent).ResolutionScope;
+        if (member.Parent.Kind != HandleKind.TypeReference || !m.R.StringComparer.Equals(member.Name, method)
+            || m.TypeName(member.Parent) != type) return false;
+        return FrameworkTypeReference(m, member.Parent, facade);
+    }
+
+    static bool FrameworkTypeReference(Module m, EntityHandle scope, string facade)
+    {
+        while (scope.Kind == HandleKind.TypeReference)
+            scope = m.R.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
         if (scope.Kind != HandleKind.AssemblyReference) return false;
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
         string name = m.R.GetString(assembly.Name);
         string token = Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []);
-        return assembly.Culture.IsNil && (name == "System.Threading" ? token == "B03F5F7F11D50A3A"
+        return assembly.Culture.IsNil && (name == facade ? token == "B03F5F7F11D50A3A"
             : World.FrameworkReference(name, token));
     }
 

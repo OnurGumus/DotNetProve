@@ -264,6 +264,41 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             exit 1
         fi
         echo "ok   cross-assembly escape diagnostics and missing helpers"
+
+        # A Release build can erase the call to consume. Even --only on
+        # the caller must decline to prove that an alias remains usable.
+        dotnet build "$proj" "${build[@]}" -p:DefineConstants=ALLOW_INLINE_MOVE \
+            --artifacts-path "$work/inline-build" -o "$work/inline" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/inline/Rows.dll" --only afterMove --widths 64 \
+            --report text > "$work/inline.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'skipped: F# ownership contracts require MethodImplOptions.NoInlining on consume' "$work/inline.txt"; then
+            cat "$work/inline.txt"
+            exit 1
+        fi
+        echo "ok   missing F# ownership boundary"
+
+        # The erased helper can also live in another F# assembly. Only that
+        # assembly shows the missing attribute, so it has to be read.
+        dotnet build "$root/tests/ownership-inline/Caller" "${build[@]}" \
+            --artifacts-path "$work/library-build" -o "$work/library" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/library/Caller.dll" --widths 64 \
+            --report text > "$work/library.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'afterLibraryMove (nint 64): skipped: F# ownership contracts require MethodImplOptions.NoInlining on consume in Library' "$work/library.txt"; then
+            cat "$work/library.txt"
+            exit 1
+        fi
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/library/Caller.dll" --no-neighbours --widths 64 \
+            --report text > "$work/library-missing.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'afterLibraryMove (nint 64): skipped: F# ownership checks need Library.dll' "$work/library-missing.txt"; then
+            cat "$work/library-missing.txt"
+            exit 1
+        fi
+        echo "ok   F# ownership boundary in a referenced assembly"
     fi
     if [ "$name" = array-limits ]; then
         # No fallback to a local type with the same name when the

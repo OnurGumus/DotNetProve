@@ -11,6 +11,22 @@ allocated or a **borrowed** reference to an existing object. It follows
 references inside a copy too. You can check the effect of an edit without
 adding ownership annotations.
 
+**Checking an explicit handoff?** These experimental checks require a source build.
+
+- [Transfer an owner with `[Owned]` or return a view with `[BorrowedFrom]`](../specs.md#checking-ownership-transfers)
+- [Lend a buffer with `[BorrowedMut]`](../specs.md#lend-a-buffer-for-editing)
+- [Store a buffer and return a mutable loan](../specs.md#move-a-buffer-into-a-field)
+- [Move one field out and keep using its sibling](../specs.md#move-one-field-out)
+- [Borrow array elements and edit disjoint spans](../specs.md#borrow-array-elements-and-slices)
+- [Return a span tied to its input array](../specs.md#return-a-span-tied-to-an-array)
+- [Pass a span to a helper and borrow a smaller slice](borrow-spans.md)
+- [Borrow a list across edits](borrow-lists.md)
+- [Borrow a dictionary value](borrow-dictionary-values.md)
+- [Keep a HashSet cursor after a duplicate](borrow-sets.md)
+- [Take a buffer out of a queue or stack](own-queue-items.md)
+- [Borrow from F# lists, maps and sets](borrow-fsharp-collections.md)
+- [Check a loop or span enumerator](iteration-borrows.md)
+
 ## Make a draft
 
 Choose one language and [create a proof project](index.md#set-up-a-proof-project)
