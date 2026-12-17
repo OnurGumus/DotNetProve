@@ -66,6 +66,88 @@ match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
 
+For [immutable records across calls](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#preserving-immutable-data-across-calls),
+check the original and updated values separately. Include a case with a
+shared mutable child when testing preservation. For a
+[list of F# records](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#f-lists-options-and-results),
+check the length and compare the relevant fields at an arbitrary valid
+index. Handle the empty list separately. Use `obj.ReferenceEquals` for
+identity. Two positions can refer to the same record. Whole-list structural
+equality of records remains unsupported.
+
+For [mutable records in lists](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#mutable-records-in-lists),
+check a write at one index and a read at another. Distinct indices can
+hold the same object, even across two lists. Include a direct argument
+that aliases an element. For a contracted helper, check an untouched
+field and test a caller that would fail if it missed the write.
+
+For [F# list callbacks](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#references-in-list-callbacks),
+test repeated references and distinct inputs. Check filter membership
+before changing the field that determined it. Check writes to captured
+state in callback order. The ordered model handles known lengths up to
+64. For arbitrary lengths, a map can forward its argument or a captured
+sealed object. Report the scope of the proof.
+
+For [record filters](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#filtering-lists-of-records)
+on arbitrary-length F# list parameters or record fields, use non-null
+elements and simple field tests. Compare the saved result with a second
+filter after a write through an alias. For a mutable list field, save the
+original list with `let` and check both branches of a conditional replacement.
+Replay counterexamples that depend on how many unread
+elements passed the predicate.
+
+For [`List.forall` and `List.exists` on records](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#checking-record-list-predicates),
+use simple field tests over non-null elements. Include the empty list and
+a decisive element at an arbitrary valid index. If an alias can write,
+compare the saved Boolean with a fresh scan. A field value marked
+`at scan` describes what the predicate saw at that point in the method.
+
+For [F# record searches](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#finding-the-first-record),
+test two distinct matches and check the first with `obj.ReferenceEquals`.
+Include a repeated reference and search again after a write. Check the
+`None` path for `List.tryFind`. For `List.find`, prove a match still exists
+at the call, especially if an alias can write after an earlier guard.
+
+For an F# `let` binding or a read-only view, check whether an alias can still change the data. A string
+has stable UTF-16 contents. A read-only span over a character array can
+observe writes to that array. When testing a selected reference, include
+the case where both choices name the same object. For a captured F#
+`let mutable`, check what the closure sees after reassignment.
+
+For [inferred field writes](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#inferring-field-writes-across-calls),
+test callers with distinct and shared arguments. For a nested write like
+`holder.Account.Balance`, check whether two holders share the same account
+or another argument names it. Distinct holders can share mutable state.
+Check both sides of a conditional write. Save the guard before the call if the helper can change
+it. Check that the field stays unchanged on the path that skips the write.
+Use a postcondition when the caller needs the new value after a write.
+
+For [fresh and borrowed results](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#fresh-and-borrowed-results),
+call a factory twice and check whether changing one result affects the
+other or the input. For a borrowed result, check the original after
+writing through the alias. A stable F# `let` alone says nothing about
+exclusive access. Check both paths if the helper can return either kind.
+For a nested copy, compare child identities and write through one child.
+An F# record update can copy a mutable child reference unchanged. Test
+whether two fields of the result can share the same new child too.
+If a factory replaces a child, save the old reference and check writes
+through both references. Include the path that skips the replacement
+and a case where the receiver might belong to the caller.
+If a helper stores its result in a caller's field, compare identities
+and check that a write through the result is visible through the field.
+Keep the old child too and check whether it still shares that write.
+For a [conditional assignment](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#when-a-helper-can-skip-the-assignment),
+check that the field keeps its original reference when the helper skips
+the store. Include a case where both references already name one object.
+For [successive assignments](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#reading-between-reference-assignments),
+check the reference saved between writes as well as the final fields.
+Pass the same receiver twice to test whether the second write overwrites
+the first through another argument.
+For [reference and scalar writes](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#combining-reference-and-scalar-writes),
+check which child each write reaches before and after replacement.
+Test both shared and distinct children. Use a postcondition for the
+new scalar value when the caller needs it.
+
 For [F# computation expressions](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-computation-expressions.md),
 use the real builder. Check the result on both success and failure. A
 `Contract.Assert` after `let!` applies only when the builder runs that
@@ -76,7 +158,11 @@ For loops and recursion, distinguish an explicit input bound from induction.
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 For an unbounded claim, look for an invariant preserved by each step and a
-decreasing measure. See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
+decreasing measure. For scalar field updates in a loop, try proving
+untouched fields unchanged with just the counter invariant. Check whether
+an earlier iteration can enable a write, including through an alias.
+Specify facts about fields that can change in the invariant.
+See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
 
 ## Proof shims
 

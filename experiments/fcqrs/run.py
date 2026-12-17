@@ -1,4 +1,5 @@
 """Recheck the FCQRS document example and two deliberate faults in temporary copies."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -11,7 +12,11 @@ import tempfile
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-fcqrs = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root.parent / "FCQRS"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("fcqrs", type=Path, nargs="?", default=root.parent / "FCQRS")
+parser.add_argument("--save-model", type=Path, help="Keep the verified original assembly for benchmarking")
+args = parser.parse_args()
+fcqrs = args.fcqrs.resolve()
 sample = fcqrs / "samples/getting-started-fsharp"
 lib = sample / "bin/Release/net10.0"
 if not (lib / "FCQRS.dll").exists():
@@ -113,6 +118,9 @@ with tempfile.TemporaryDirectory() as temp:
         if set(failures) != {(name, w) for name in broken for w in (32, 64)}:
             raise RuntimeError(output)
         print(f"{len(names) - len(broken)} proved, {len(broken)} refuted at each width", flush=True)
+        if variant == "original" and args.save_model:
+            with args.save_model.open("xb") as destination:
+                destination.write((folder / "out/Specs.dll").read_bytes())
         if broken:
             history = failures[sorted(broken)[0], 32]
             for label in ("original", variant):

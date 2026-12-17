@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../annotations/Prove.fs" />
+    <Compile Include="Frames.fs" />
+    <Compile Include="Bindings.fs" />
+    <Compile Include="Effects.fs" />
+    <Compile Include="Ownership.fs" />
+    <Compile Include="ListOwnership.fs" />
+    <Compile Include="MutableLists.fs" />
+    <Compile Include="RecordFilters.fs" />
+    <Compile Include="FieldFilters.fs" />
+    <Compile Include="RecordQuantifiers.fs" />
+    <Compile Include="RecordFind.fs" />
+  </ItemGroup>
+</Project>

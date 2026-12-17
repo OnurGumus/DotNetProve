@@ -42,7 +42,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -56,6 +56,8 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         [ ${#projs[@]} -eq 1 ] && [ -f "${projs[0]}" ] || { echo "$name: needs exactly one project"; exit 2; }
         proj=${projs[0]}
     fi
+    # Match the proof server's build, including the spec's own FSharp.Core.
+    [ "$name" = immutability-fsharp ] && build+=(-p:CopyLocalLockFileAssemblies=true)
     out="$work/${name//\//_}"
     dotnet build "$proj" -o "$out" "${build[@]}" > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
@@ -66,7 +68,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = zero || "$name" = functions-fsharp || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
@@ -513,6 +515,14 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             fi
         done
         echo "ok   --only F# startup order"
+    fi
+    if [ "$name" = immutability-fsharp ]; then
+        # List.find on an empty literal has no arguments to reconstruct.
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only findLiteralEmpty --replay --report text \
+            > "$work/find-replay.txt" || { cat "$work/find-replay.txt"; exit 1; }
+        grep -Fq 'confirmed (KeyNotFoundException)' "$work/find-replay.txt" \
+            || { cat "$work/find-replay.txt"; exit 1; }
+        echo "ok   F# record search replay"
     fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"

@@ -7,7 +7,7 @@ ok   DepositUnchecked (nint 64): fails, as it must: breaks the invariant of Acco
 ok   Refill (nint 64): fails, as it must: breaks the invariant of Account before calling Account::Deposit (IL_000c) at Account::Refill IL_0021 when amount = 1 (0x1), this = { Balance = 0, Limit = 2147483391 }
 ok   DepositThenWithdraw (nint 64): proved (with the contracts of Account::.ctor, Account::Deposit, Account::Withdraw)
 ok   NeverNegative (nint 64): proved (with the contracts of Account::TryWithdraw)
-ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 2 (0x2), b = 3 (0x3)
+ok   Overdraw (nint 64): fails, as it must: breaks the Requires of Account::Withdraw at Account::Overdraw IL_0022 when a = 16 (0x10), b = 17 (0x11)
 ok   MovePaths (nint 64): proved
 ok   ValidPaths (nint 64): proved (with the contracts of ArgumentGuards::MovePaths)
 ok   NullSource (nint 64): fails, as it must: breaks the Requires of ArgumentGuards::MovePaths: System.ArgumentException::ThrowIfNullOrEmpty(source) at ArgumentGuards::NullSource IL_0006
@@ -324,6 +324,9 @@ ok   RestoreInHandler (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Validate (nint 64): proved
 ok   CannotUseEnsuresOnThrow (nint 64): fails, as it must: breaks the invariant of ExceptionExitsSummary (IL_000c) at ExceptionExitsSummary::CannotUseEnsuresOnThrow when this = { balance = 0 }
+ok   .ctor (nint 64): proved
+ok   Install (nint 64): proved
+ok   ReplaceAfterDivision (nint 64): fails, as it must: breaks the invariant of InterruptedReplacement (IL_002e) at InterruptedReplacement::ReplaceAfterDivision when divisor = 0 (0x0), this = { ledger = Ledger#1 }, Ledger#1 = { Current = Account#1, Revision = 0 }, Account#1 = { Balance = 0 }
 ok   .ctor (nint 64): proved
 ok   AllowedOverflow (nint 64): proved
 ok   RequiredOverflow (nint 64): proved

@@ -48,7 +48,7 @@ sealed partial class Proof
             "invokes a null Array.fold function" or "invokes a null List.fold function"
                 or "calls Microsoft.FSharp.Collections.ListModule::Fold on null" => nameof(NullReferenceException),
             "divides by zero" => nameof(DivideByZeroException),
-            "looks up a missing key" => nameof(KeyNotFoundException),
+            "looks up a missing key" or "List.find has no matching element" => nameof(KeyNotFoundException),
             "adds a duplicate dictionary key" => nameof(ArgumentException),
             "uses a null dictionary key" => nameof(ArgumentNullException),
             "negative collection capacity" => nameof(ArgumentOutOfRangeException),
@@ -214,7 +214,10 @@ static class CounterexampleReplay
         {
             var request = JsonSerializer.Deserialize<ReplayRequest>(Console.In.ReadToEnd());
             if (request == null) return 1;
-            var context = AssemblyLoadContext.Default;
+            // The tool can reference a different FSharp.Core version
+            // from the one beside the spec. Resolve the spec's dependencies
+            // in their own context for the lifetime of this worker.
+            var context = new AssemblyLoadContext("spec replay");
             context.Resolving += (ctx, name) =>
             {
                 foreach (string path in request.Assemblies.Skip(1))

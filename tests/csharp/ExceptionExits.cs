@@ -178,3 +178,40 @@ public sealed class ExceptionExitsSummary
         balance = 0;
     }
 }
+
+public sealed class InterruptedReplacement
+{
+    sealed class Account
+    {
+        public int Balance;
+    }
+
+    sealed class Ledger
+    {
+        public Account Current = new Account();
+        public int Revision;
+    }
+
+    readonly Ledger ledger = new Ledger();
+
+    [ContractInvariantMethod]
+    void Invariant() =>
+        Contract.Invariant(ledger != null && ledger.Current != null && ledger.Current.Balance >= 0);
+
+    [Throws(typeof(DivideByZeroException))]
+    static void Install(Ledger target, Account next, int divisor)
+    {
+        Contract.Requires(target != null && next != null && next.Balance == 0);
+        target.Revision = 1 / divisor;
+        target.Current = next;
+    }
+
+    // Only a normal return replaces the overdrawn account. On a zero
+    // divisor the ledger still points to the overdrawn account.
+    [Throws(typeof(DivideByZeroException)), ProveFails("breaks the invariant of InterruptedReplacement")]
+    public void ReplaceAfterDivision(int divisor)
+    {
+        ledger.Current.Balance = -1;
+        Install(ledger, new Account(), divisor);
+    }
+}

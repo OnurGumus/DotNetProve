@@ -1142,6 +1142,8 @@ sealed partial class World
     // Instance fields some method other than their class's constructors
     // stores to ("Type::field"): a C# init accessor sets a readonly one.
     public readonly HashSet<string> StoredOutsideCtors = new();
+    // Sole non-constructor write is the compiler's auto-init accessor.
+    public readonly HashSet<string> AutoInitFields = new();
     // Types exposed through raw pointers, Unsafe or MemoryMarshal:
     // their bytes may be written as another type's.
     public readonly HashSet<string> Reinterpreted = new();
@@ -1321,13 +1323,19 @@ sealed partial class World
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
                 foreach (string field in Proof.StoredFields(m, il))
                     if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
-                        StoredOutsideCtors.Add(field);
+                    {
+                        if (!StoredOutsideCtors.Add(field)) AutoInitFields.Remove(field);
+                        else if (Proof.AutoInitStore(m, h, md0, field)) AutoInitFields.Add(field);
+                    }
             }
         var core = Types.GetValueOrDefault("System.Object")?.M;
         foreach (Module m in modules)
         {
             var pointers = new HashSet<string>();
             var types = new TypeText(m, pointers);
+            bool fsharpCore = m != Specs && m.ShimTarget == null && m.R.IsAssembly &&
+                m.R.StringComparer.Equals(m.R.GetAssemblyDefinition().Name, "FSharp.Core") &&
+                tokens[m] == "B03F5F7F11D50A3A";
             // A pinned byref or pointer may appear only in a local signature,
             // with no ldloca. Decode each distinct signature once per module.
             var localTypes = new Dictionary<StandaloneSignatureHandle, ImmutableArray<string>>();
@@ -1336,9 +1344,18 @@ sealed partial class World
             foreach (var h in m.R.MethodDefinitions)
             {
                 var md = m.R.GetMethodDefinition(h);
-                var sig = md.DecodeSignature(types, null);
                 string owner = m.TypeName(md.GetDeclaringType());
-                string key = Key(owner, m.R.GetString(md.Name), sig);
+                string name = m.R.GetString(md.Name);
+                // These two FSharp.Core intrinsics declare an open T* even
+                // when the application never uses a pointer. Exclude only
+                // their declarations. Still inspect bodies and local types.
+                bool intrinsic = fsharpCore && owner == "Microsoft.FSharp.NativeInterop.NativePtrModule" &&
+                    name is "OfILSigPtrInlined" or "ToILSigPtrInlined" &&
+                    Key(owner, name, md.DecodeSignature(new TypeText(m), null)) is
+                        "Microsoft.FSharp.NativeInterop.NativePtrModule::OfILSigPtrInlined(!!0*)IntPtr`1" or
+                        "Microsoft.FSharp.NativeInterop.NativePtrModule::ToILSigPtrInlined(IntPtr)!!0*`1";
+                var sig = md.DecodeSignature(intrinsic ? new TypeText(m) : types, null);
+                string key = Key(owner, name, sig);
                 if (owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
                     || owner.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.AsyncTask", StringComparison.Ordinal)
@@ -1570,6 +1587,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
     public CaseStorage? Cases { get; init; }
+    public bool NonNullElements { get; init; }
 }
 
 // A struct's or a class's fields: each at its byte offset, as the slot it
@@ -1800,7 +1818,11 @@ sealed class Smt
                 int[] regions = ObjectRegions(a).Union(ObjectRegions(b)).Order().ToArray();
                 // Two paths one reference split into: that reference again.
                 Val id = a.Obj is not null && b.Obj is not null && a.Smt == b.Smt ? new(a.Smt, 32, null) : Ite(c, ia, ib);
-                return new(id.Smt, 0, id.K, Null: Compare("=", id, Const(0, 32)), Obj: new(regions, a.Obj?.Beyond ?? b.Obj?.Beyond, a.Obj?.Type is string t && t == b.Obj?.Type ? t : null));
+                // A choice of non-null objects is still non-null. Keep that
+                // fact when aliases split for a field access and meet again.
+                Cond isNull = ia.K != 0 && ib.K != 0 && NullOf(a).K == false && NullOf(b).K == false
+                    ? Cond.False : Compare("=", id, Const(0, 32));
+                return new(id.Smt, 0, id.K, Null: isNull, Obj: new(regions, a.Obj?.Beyond ?? b.Obj?.Beyond, a.Obj?.Type is string t && t == b.Obj?.Type ? t : null));
             }
             if (a.Obj is not null || b.Obj is not null)
                 throw new Unsupported("an object reference meets something that isn't one");
@@ -2248,7 +2270,10 @@ sealed partial class Proof
             }
             if (slot.Kind is 'l' or 'p' or 'V')
             {
-                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, i + (instance ? 0 : 1), slot.RequireType()));
+                int seq = i + (instance ? 0 : 1);
+                if (slot.Kind == 'l')
+                    slot = ListSlot(slot, m, m.Nullness(self.H, seq, argument: 1));
+                args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, seq, slot.RequireType()));
                 continue;
             }
             if (slot.Kind == 'D')
@@ -2706,7 +2731,7 @@ sealed partial class Proof
         }
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
-                .Select(t => TrySlotOf(Subst(t, typeArgs)) ?? new Slot(-1, -1, false, 'x') { Why = Subst(t, typeArgs) }).ToArray();
+                .Select(t => LocalSlot(Subst(t, typeArgs))).ToArray();
         var sig = md.DecodeSignature(new TypeText(m), null);
         if (f.NoOverflow)
         {
@@ -2874,13 +2899,19 @@ sealed partial class Proof
         }
     }
 
+    // Only local views of known lists are modelled. An interface input
+    // could have an arbitrary implementation of Count or the indexer.
+    Slot LocalSlot(string type) => OpenName(type) is ReadOnlyList or ReadOnlyCount or ReadOnlyWrapper
+        ? new Slot(0, 0, false, 'R') { Type = type }
+        : TrySlotOf(type) ?? new Slot(-1, -1, false, 'x') { Why = type };
+
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
-        't' or 'Q' or 'D' or 'p' or 'l' or 'u' => NullLiteral,
+        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'R' or 'C' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -3132,6 +3163,9 @@ sealed partial class Proof
 
     // ------------------------------------------------------------ lists
 
+    const string ReadOnlyList = "System.Collections.Generic.IReadOnlyList`1";
+    const string ReadOnlyCount = "System.Collections.Generic.IReadOnlyCollection`1";
+    const string ReadOnlyWrapper = "System.Collections.ObjectModel.ReadOnlyCollection`1";
     const string ListPrefix = "System.Collections.Generic.List`1<";
     // .NET's longest array: a list can't grow past it (Array.MaxLength).
     static readonly ulong MaxArrayLength = (ulong)Array.MaxLength;
@@ -3218,13 +3252,18 @@ sealed partial class Proof
         return new(region, Smt.Const(4, 64), count, bytes);
     }
 
+    bool ExactList(State st, int region) => _regions[region].Exact ||
+        _exactLists.TryGetValue(region, out var exact) && !Feasible(_s.And(st.Path, _s.Not(exact)));
+
     // The elements follow Count in the model. AccessListStorage guards
     // against aliases to the backing array that this layout cannot express.
     bool ListMember(Callee callee, string[] typeArgs, State st, Frame f, int pc, out bool dies)
     {
         dies = false;
-        if (!callee.Key.StartsWith("System.Collections.Generic.List`1::", StringComparison.Ordinal) || typeArgs.Length != 1
-            || BuilderElement(typeArgs[0]) is not string elemType || !callee.HasThis)
+        bool view = callee.Key is ReadOnlyList + "::get_Item(Int32)!0" or ReadOnlyCount + "::get_Count()Int32"
+            or ReadOnlyWrapper + "::get_Item(Int32)!0" or ReadOnlyWrapper + "::get_Count()Int32";
+        if ((!view && !callee.Key.StartsWith("System.Collections.Generic.List`1::", StringComparison.Ordinal))
+            || typeArgs.Length != 1 || BuilderElement(typeArgs[0]) is not string elemType || !callee.HasThis)
             return false;
         RequireFrameworkMember(callee);
         var stack = st.Stack;
@@ -3233,13 +3272,26 @@ sealed partial class Proof
         string name = key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
         var pts = callee.Sig.ParameterTypes;
         bool strings = elemType == "String";
+        Val self = stack[stack.Count - pts.Length - 1];
+        if (view)
+        {
+            // AsReadOnly wraps the owner. Interface dispatch on a subclass
+            // can instead run user code, so require an exact List<T>.
+            if (self is { Smt: "read-only list", Items: { } owner }) self = owner.Peek();
+            else if (key.StartsWith(ReadOnlyWrapper, StringComparison.Ordinal)) return false;
+            if (WholeArray(self) is int array)
+            {
+                if (strings || _regions[array].ArrayOf != ArrayElem(elemType)) return false;
+            }
+            else if (self.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + elemType + ">"
+                || !ExactList(st, at.Mem)) return false;
+        }
         if (strings && name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Clear" or "ToArray"))
             throw new Unsupported($"List<string>.{name}");
         Slot es = SlotOf(elemType);
         int e = strings ? 4 : es.Bits / 8;
         var args = new Val[pts.Length];
         for (int i = args.Length - 1; i >= 0; i--) { args[i] = stack[^1]; stack.RemoveAt(stack.Count - 1); }
-        Val self = stack[^1];
         stack.RemoveAt(stack.Count - 1);
         Cond isNull = Smt.NullOf(self);
         if (self.IsNullLiteral || self.Ref is { } nr && nr.Mem == EmptyRegion())
@@ -3252,6 +3304,18 @@ sealed partial class Proof
                 return dies = true;
             st.Path = _s.And(st.Path, _s.Not(isNull));
         }
+        if (view && self.Span is { } arrayView)
+        {
+            Val length = ReadArrayLength(st, self, f, pc);
+            if (name == "get_Count") stack.Add(length);
+            else
+            {
+                NumericGuard(st, _s.Compare("bvult", args[0], length), "reads an array out of range", f, pc);
+                Val offset = _s.Binary("bvmul", _s.Resize(args[0], 64, false), Smt.Const((ulong)e, 64));
+                stack.Add(Load(st, new(arrayView.Mem, offset), es, f, pc));
+            }
+            return true;
+        }
         int k;
         if (strings && self.Strings is { Length: null } list)
             k = list.Region;
@@ -3259,6 +3323,14 @@ sealed partial class Proof
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
+        if (key == "System.Collections.Generic.List`1::AsReadOnly()System.Collections.ObjectModel.ReadOnlyCollection`1<!0>")
+        {
+            if (_regions[k].Fields?.Type != ListPrefix + elemType + ">" || !ExactList(st, k))
+                throw new Unsupported("AsReadOnly requires an exact List<T>");
+            if (Allocates(st, "calls " + Short(key), f, pc)) return dies = true;
+            stack.Add(new("read-only list", 0, null) { Items = ImmutableStack<Val>.Empty.Push(self) });
+            return true;
+        }
         // String ids occupy four logical bytes, but the array stores references.
         int storageBytes = StorageLimits.StorageBytes(e, strings, nativeWidth);
         SpanV items = ListElements(st, k, e, name, storageBytes);
@@ -3668,11 +3740,16 @@ sealed partial class Proof
     // have their own entry rules, and fresh objects have no such guarantee.
     int _firstNonInput;
     ImmutableDictionary<int, string>? _entryMemory;
+    static string ObjectKey(string where, string type) => where + " " + type;
+    string FieldLocation(ImmutableDictionary<int, string> mem, RefV field) =>
+        $"{MemoryVersion(mem, field.Mem)} {field.Offset.Smt}";
+
+    Val LoadObjectReference(ImmutableDictionary<int, string> mem, RefV field, string type) =>
+        ObjectFrom(LoadMem(mem, field, 4), type, FieldLocation(mem, field));
+
     Val FieldObject(State st, RefV field, string type, string where)
     {
-        string version = st.Mem.TryGetValue(field.Mem, out string? fn) ? fn : Initial(field.Mem);
-        Val id = LoadMem(st.Mem, field, 4);
-        Val value = ObjectFrom(id, type, $"{version} {field.Offset.Smt}");
+        Val value = LoadObjectReference(st.Mem, field, type);
         // CheckFieldInputs establishes only direct object fields of
         // inputs. A field reached through another object has no such fact.
         // Havoc only versions regions already materialized. A newly
@@ -3924,7 +4001,7 @@ sealed partial class Proof
         var layout = _regions[region].RequireLayout();
         if (!layout.IsValueType && layout.Fields.Any(field => RequiredField(field.Slot, _code, layout.Type)))
             AssumesInitialized.Add(layout.Type);
-        foreach (var (_, offset, slot) in layout.Fields)
+        foreach (var (name, offset, slot) in layout.Fields)
             if (slot.Cases is { } cases)
             {
                 Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
@@ -3947,9 +4024,16 @@ sealed partial class Proof
                 if (RequiredField(slot, _code, layout.Type))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
-            // A class's string field declared never null isn't. (A struct's
-            // may be: default(T) leaves it null, and C# doesn't warn.)
-            else if (slot.Kind == 'z' && slot.Nullness == 1 && !layout.IsValueType)
+            else if (slot.Kind == 'l')
+            {
+                Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
+                    new(region, Smt.Const((ulong)offset, 64)), 8);
+                _s.Defs.Append($"(assert (bvult ((_ extract 63 32) {bits.Smt}) (_ bv{NewIds} 32)))\n");
+                if (RequiredField(slot, _code, layout.Type))
+                    _s.Defs.Append($"(assert (not (= {bits.Smt} (_ bv0 64))))\n");
+                InitialListField(region, fn, (ulong)offset, name, slot, bits);
+            }
+            else if (slot.Kind == 'z' && RequiredField(slot, _code, layout.Type) && !layout.IsValueType)
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
@@ -4016,7 +4100,7 @@ sealed partial class Proof
         // (and replay each new object's constructors in turn): it gives up.
         if (_constructing > 0)
             throw new Unsupported("a constructor that reads an object field");
-        string key = where + " " + type;
+        string key = ObjectKey(where, type);
         if (_loaded.TryGetValue(key, out Val? known))
             return known;
         var madeHere = made?.ToHashSet() ?? [];
@@ -6875,32 +6959,41 @@ sealed partial class Proof
     }
 
     // Memory after a call that writes memory: when it can reach only the
-    // objects passed to it (ReachesOnlyArguments) and none of those leads
-    // to another (an object field), only theirs is anything after; the
-    // rest is as it was (a frame condition). Otherwise, Havoc.
+    // objects passed to it (ReachesOnlyArguments), discard facts about
+    // writable arguments only. Unknown reachability still requires Havoc.
     ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
     {
         HashSet<int>? reached;
         // What can't be decided (a call Resolve refuses, a type not laid
         // out) is the old answer: every object.
-        try { reached = Reached(args, callee); }
-        catch (Unsupported) { reached = null; }
-        if (reached is null)
-            return Havoc(mem);
+        bool needsPaths;
+        try
+        {
+            reached = WritableRoots(args, callee, out needsPaths);
+            if (reached == null || !ReachesOnlyArguments(callee)) return Havoc(mem);
+        }
+        catch (Unsupported) { return Havoc(mem); }
+        if ((needsPaths || reached.Count != 0) && FieldFrame(mem, args, callee, reached) is { } fields)
+            return fields;
+        // Forgetting just the parents would miss writes to shared children.
+        if (needsPaths) return Havoc(mem);
         foreach (int k in reached)
             if (!_constantMem.ContainsKey(k))
                 mem = mem.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
         return mem;
     }
 
-    // The objects a call can write, or null for any.
-    HashSet<int>? Reached(Val[] args, MethodRef callee)
+    // With nested references these are roots only. A complete field
+    // summary must establish every path to a write before we can use them.
+    HashSet<int>? WritableRoots(Val[] args, MethodRef callee, out bool needsPaths)
     {
+        needsPaths = false;
         // A struct passed by value is its bytes (a number here): one that
         // holds an object leads to it. So does a type parameter's.
         var md = callee.M.R.GetMethodDefinition(callee.H);
         // A pointer or native int may be an address of anything.
-        foreach (string pt in md.DecodeSignature(new TypeText(callee.M), null).ParameterTypes)
+        var parameters = md.DecodeSignature(new TypeText(callee.M), null).ParameterTypes;
+        foreach (string pt in parameters)
             if (pt.Contains('!') || pt.EndsWith('*') || Primitive(pt) is "IntPtr" or "UIntPtr"
                 || SlotOf(pt) is { Kind: 's', Type: not null } ps && !world.Enums.ContainsKey(ps.Type) && HoldsObjects(ps.Type))
                 return null;
@@ -6909,10 +7002,25 @@ sealed partial class Proof
         // which ReachesOnlyArguments checks the same way.)
         bool Closed(int k) => _regions[k].IsObject && _regions[k].Fields is { } l && ListElem(l.Type) is null && NumbersOnly(l.Type);
         var reached = new HashSet<int>();
-        foreach (Val a in args)
+        for (int i = 0; i < args.Length; i++)
         {
+            Val a = args[i];
             if (a is null || a.IsNullLiteral)
                 continue;
+            if (a.List != null || a.Case != null || a.Some != null)
+            {
+                int index = i - (args.Length - parameters.Length);
+                if (index < 0 || OpenName(parameters[index]) is not (OptionType or ValueOptionType or ResultType or ListType))
+                    return null;
+                if (ImmutableGraph(parameters[index])) continue;
+                // A list has no writable region of its own. Even with no
+                // other arguments, require a complete summary of element
+                // writes or forget all writable memory, including aliases.
+                if (a.List == null || OpenName(parameters[index]) != ListType ||
+                    !ListRecord(FunctionalTypes(parameters[index])[0])) return null;
+                needsPaths = true;
+                continue;
+            }
             // A number has its bits; anything else here (one of two arrays,
             // "mixed") may be memory.
             if (a.Obj is null && a.Ref is null && a.Span is null && a.Del is null && a.Clo is null && a.Held is null)
@@ -6930,21 +7038,29 @@ sealed partial class Proof
                 return null;
             foreach (int k in ObjectRegions(a))
             {
+                // A constructor is still allowed to write its receiver.
+                if (!IsCtor(callee) && _regions[k] is { IsObject: true, Fields: { } layout }
+                    && ImmutableGraph(layout.Type))
+                    continue;
                 if (!Closed(k))
-                    return null;
+                {
+                    if (_regions[k] is not { IsObject: true, Fields: { } owner } || !IsSealed(owner.Type) ||
+                        !owner.Fields.Any(field => field.Slot.Kind == 'o')) return null;
+                    needsPaths = true;
+                }
                 reached.Add(k);
             }
         }
-        return ReachesOnlyArguments(callee) ? reached : null;
+        return reached;
     }
 
     // Can a method (and everything it calls) reach no memory but what its
     // arguments lead to, and objects it makes? Statics: only a number, or an
-    // object no one can change (Unchangeable), is read; a static constructor
+    // object no one can change (ImmutableGraph), is read; a static constructor
     // may also read and store its own type's; F#'s init@ may be set. Every
     // static constructor it may run is read too. No write through a pointer
     // or ref (stind, stobj, cpblk, initobj but a local's), no reference
-    // stored in an object, no address made from a number or read from
+    // stored outside a known fresh object, no address made from a number or read from
     // memory, no override that may run, every call's IL read. Anything not
     // read counts as no.
     readonly Dictionary<MethodRef, bool> _onlyArgs = new();
@@ -6973,6 +7089,20 @@ sealed partial class Proof
             return true;
         }
         int cutBefore = _onlyArgsCut, recursedBefore = _onlyArgsRecursed;
+        bool only = ScanArgumentAccess(method, depth);
+        _onlyArgsWorking.Remove(method);
+        // Kept when it didn't hang on a guess (a recursion's yes) or the
+        // depth limit's no.
+        if ((_onlyArgsWorking.Count == 0 || !only || _onlyArgsRecursed == recursedBefore) && _onlyArgsCut == cutBefore)
+            _onlyArgs[method] = only;
+        return only;
+    }
+
+    // A publication is checked separately, never cached as an ordinary
+    // argument-only call. The caller must apply its reference store too.
+    bool ScanArgumentAccess(MethodRef method, int depth, WriteSummary? publishing = null)
+    {
+        bool TrackedStore(int pc) => (publishing ?? FieldWrites(method, depth))?.TrackedStores.Contains(pc) == true;
         Module m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         // An [Intrinsic]'s IL isn't what runs (Interlocked's calls itself).
@@ -7018,7 +7148,7 @@ sealed partial class Proof
                             || code == ILOpCode.Ldsfld && field == "System.String::Empty"
                             || code != ILOpCode.Ldsflda && field.StartsWith("<StartupCode$", StringComparison.Ordinal) && field.EndsWith("::init@", StringComparison.Ordinal)
                                && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)])
-                            || code == ILOpCode.Ldsfld && t is not null && Unchangeable(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
+                            || code == ILOpCode.Ldsfld && t is not null && ImmutableGraph(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
                         continue;
                     }
                     // A pointer or native int read from a field may be the
@@ -7029,18 +7159,24 @@ sealed partial class Proof
                         only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr");
                         continue;
                     }
-                    // A reference stored in an object (an argument kept in
-                    // one the call makes and returns, say) leads the caller's
-                    // objects where its memory doesn't say: numbers only.
+                    // A reference store is safe only when the field analysis
+                    // accounted for this exact instruction and its receiver.
                     case ILOpCode.Stfld:
                     {
-                        string? t = FieldTypeOf(m, il.ReadInt32());
+                        int token = il.ReadInt32();
+                        if (!IsCtor(method) && world.AutoInitFields.Contains(FieldName(m, token)))
+                        {
+                            only = false;
+                            continue;
+                        }
+                        string? t = FieldTypeOf(m, token);
                         try
                         {
                             only = t is not null && !t.EndsWith('*') && Primitive(t) is not ("IntPtr" or "UIntPtr")
                                 && (world.Enums.ContainsKey(t) || Primitive(t) == "String" || SlotOf(t) is { Kind: 's' } fs && (fs.Type is null or "Boolean" || world.Enums.ContainsKey(fs.Type) || !HoldsObjects(fs.Type)));
                         }
                         catch (Unsupported) { only = false; }
+                        if (!only) only = TrackedStore(at);
                         continue;
                     }
                     case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Cpobj
@@ -7074,11 +7210,12 @@ sealed partial class Proof
                     case ILOpCode.Callvirt:
                     {
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        if (ModelledStringMember(callee))
+                        if (ModelledStringMember(callee) || ReadsFunctionalValue(callee))
                             continue;
                         // One an override may replace runs code whose
                         // object's fields the caller can't see: no.
-                        only = callee.Def is not null && !Overridable(callee.Def) && ReachesOnlyArguments(callee.Def, depth + 1)
+                        only = callee.Def is not null && !Overridable(callee.Def) &&
+                            (ReachesOnlyArguments(callee.Def, depth + 1) || TrackedStore(at))
                             && Touches(DeclaringType(callee.Def));
                         continue;
                     }
@@ -7093,9 +7230,16 @@ sealed partial class Proof
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || ReadsFunctionalValue(callee))
                             continue;
-                        only = callee.Def is not null && ReachesOnlyArguments(callee.Def, depth + 1) && Touches(DeclaringType(callee.Def));
+                        // A complete summary admits only local constructors
+                        // that copy arguments into a new object. Its links
+                        // stay accounted for even if the object is returned.
+                        if (code == ILOpCode.Newobj && (publishing != null || FieldWrites(method, depth) != null))
+                            continue;
+                        only = callee.Def is not null &&
+                            (ReachesOnlyArguments(callee.Def, depth + 1) || TrackedStore(at))
+                            && Touches(DeclaringType(callee.Def));
                         continue;
                     }
                     case ILOpCode.Switch:
@@ -7107,32 +7251,7 @@ sealed partial class Proof
                 il.Offset += OperandSize(code);
             }
         }
-        _onlyArgsWorking.Remove(method);
-        // Kept when it didn't hang on a guess (a recursion's yes) or the
-        // depth limit's no.
-        if ((_onlyArgsWorking.Count == 0 || !only || _onlyArgsRecursed == recursedBefore) && _onlyArgsCut == cutBefore)
-            _onlyArgs[method] = only;
         return only;
-    }
-
-    // A number, or a class every object of which (each concrete type) has
-    // only readonly fields of such types: reading one reaches no memory
-    // that can be written.
-    bool Unchangeable(string type, int depth = 0)
-    {
-        if (world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
-                or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double" or "String")
-            return true;
-        if (depth > 4 || ConcreteTypes(type) is not { } types)
-            return false;
-        try
-        {
-            return types.All(t => world.Types.TryGetValue(t, out var d) && d is var (m, h) && !IsValueType(m, m.R.GetTypeDefinition(h))
-                && InitOnly(t) is { } ro && ro.All(x => x)
-                && LayoutOf(t).Fields.All(f => f.Slot.Kind == 'z' || f.Slot.Kind == 's' && (f.Slot.Type is null or "Boolean" || world.Enums.ContainsKey(f.Slot.Type))
-                                              || f.Slot.Kind == 'o' && f.Slot.Type is not null && Unchangeable(f.Slot.Type, depth + 1)));
-        }
-        catch (Unsupported) { return false; }
     }
 
     // A type whose fields (its bases' too) are all numbers: an object of
@@ -7851,6 +7970,7 @@ sealed partial class Proof
                 string merged = _s.MemFn($"(ite {c.Smt} ({fa} a) ({fb} a))");
                 if (_countedByte is not null)
                     _counts[(region, merged)] = _s.Ite(c, ByteCount(region, fa), ByteCount(region, fb));
+                MergeListFields(region, merged, c, fa, fb);
                 r = r.SetItem(region, merged);
             }
             else
@@ -7932,6 +8052,7 @@ sealed partial class Proof
         string next = _s.MemFn(body);
         if (count is not null)
             _counts[(region, next)] = count;
+        CarryListFields(region, prev, next, offset, bytes);
         if (v.Number == NumberKind.Decimal && bytes == 16)
             _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
@@ -8121,6 +8242,9 @@ sealed partial class Proof
                 slot = new Slot(0, 32, false, 'a', slot.ElemBytes) { Type = "array", Elem = slot.Elem, Nullness = m.FieldNullness(fh) };
             if (!isValue && slot.Kind is 'p' or 'V')
                 slot = CaseField(slot, m, i => m.FieldNullness(fh, i));
+            else if (!isValue && slot.Kind == 'l' && RecordState(type) &&
+                (ImmutableGraph(ft) || ListRecord(FunctionalTypes(ft)[0])))
+                slot = ListSlot(slot, m, m.FieldNullness(fh, 1)) with { Bits = 64, Nullness = m.FieldNullness(fh) };
             else if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             int end = MemoryRanges.FieldEnd(size, slot.Bits);
@@ -8404,6 +8528,8 @@ sealed partial class Proof
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
         if (type == TokenType) return new Slot(0, 0, false, 'k') { Type = type };
+        if (type.StartsWith(CellType + "<", StringComparison.Ordinal))
+            return new Slot(0, 0, false, 'C') { Type = type };
         // A compiled F# unit argument is represented by null.
         if (type == "Microsoft.FSharp.Core.Unit" && _execution?.Method.M is { IsFSharp: true }
             && (!world.Types.TryGetValue(type, out var unit) || unit?.M.Name == "FSharp.Core"))
@@ -9073,7 +9199,9 @@ sealed partial class Proof
                 }
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
                 var site = Where(method, pc);
-                var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc, Result = FreshResult(returns, cargs) };
+                var reference = InferCallEffects(callee, returns, cargs, st.Mem, out var allocated, out var effects);
+                var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
+                    Result = reference ?? FreshResult(returns, cargs) };
                 if (pass.Result is null && returns != "Void")
                     throw new Unsupported($"the result of {Short(callee.Def.Key)}, which has a contract, of type {returns}");
                 // One that keeps its type's invariant: the object must hold it
@@ -9107,7 +9235,8 @@ sealed partial class Proof
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
-                var changed = AfterCall(callee.Def, cargs, pass, mem0, path);
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path, effects);
+                if (allocated.Count != 0) changed = changed.SetItems(allocated);
                 // RunSpec checks the same objects on both exits, except that
                 // a failed constructor need not establish its own invariant.
                 Cond PreservedOnExit(Cond on, ImmutableDictionary<int, string> mem, bool exceptional)
@@ -9674,6 +9803,11 @@ sealed partial class Proof
                 if (f.NoAlloc && AllocatingConstructor(callee)
                     && Allocates(st, "new " + callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)], f, pc))
                     return;
+                if (callee.Key == CellType + "::.ctor(!0)Void" && FSharpMember(callee) && callee.TypeArgs is [var item])
+                {
+                    Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
+                    Next(); return;
+                }
                 if (TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
@@ -9814,6 +9948,13 @@ sealed partial class Proof
                 if (ZeroRun(callee))
                 {
                     RunCatch(callee, methodArgs, f, st, pc, r.Offset, add);
+                    return;
+                }
+                if (callee.Key is ListMapCall or ListFilterCall && FSharpMember(callee) && !callee.HasThis &&
+                    TransformList(callee, methodArgs, st, f, pc,
+                        (target, args) => Invoke(target, args, [], out var value) ? value : null))
+                {
+                    if (st.Path.K != false) Next();
                     return;
                 }
                 if (Special(callee, typeArgs, methodArgs, st, f, pc, out bool dies))
@@ -10114,24 +10255,28 @@ sealed partial class Proof
                     }
                     Next(); return;
                 }
-                if (slot.Kind == 'z')
+                if (slot.Kind is 'z' or 'l')
                 {
-                    // A field holding a string: its id.
+                    // A string ID or an F# list descriptor, never an address.
                     if (code == ILOpCode.Ldflda)
-                        throw new Unsupported("the address of a field holding a string");
-                    OneField(field, 4, null);
+                        throw new Unsupported(slot.Kind == 'l' ? "the address of an F# list field" : "the address of a field holding a string");
+                    int size = slot.Bits / 8;
+                    OneField(field, size, null);
                     if (v is null)
                     {
-                        Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
-                        Push(StringOf(LoadMem(st.Mem, field, 4)));
+                        Oblige(st, InBounds(field, size), "reads outside its memory", method, pc);
+                        Val bits = LoadMem(st.Mem, field, size);
+                        Push(slot.Kind == 'l'
+                            ? ReadListField(bits, slot, MemoryVersion(st.Mem, field.Mem), field, fieldName)
+                            : StringOf(bits));
                     }
                     else
                     {
-                        // (Not a doubt in a constructor's replay: storing null
-                        // throws nothing, and the replay keeps no string.)
-                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored && _constructing == 0)
+                        if (RequiredField(slot, method.M, l.Type) && Smt.NullOf(v) is { K: not false } stored && _constructing == 0)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
-                        Store(st, field, StringIdToStore(v, st.Path), 4, f, pc);
+                        Store(st, field, slot.Kind == 'l' ? PackListField(v, slot) : StringIdToStore(v, st.Path), size, f, pc);
+                        if (slot.Kind == 'l' && slot.NonNullElements && v.List is { } list)
+                            StoredListField(field, st.Mem[field.Mem], slot, list);
                     }
                     Next(); return;
                 }
@@ -10231,8 +10376,8 @@ sealed partial class Proof
             any = _s.Or(any, isK);
             Fork(isK, k);
         }
-        Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
-        Fork(isNull, null);
+        Cond isNull = Smt.NullOf(o);
+        if (isNull.K != false) Fork(isNull, null);
         // Past what is modelled: a failure even where the callee's own
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
@@ -10371,6 +10516,12 @@ sealed partial class Proof
     {
         if (slot.Kind == 'k')
             return v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
+        if (slot.Kind == 'C')
+            return v.IsNullLiteral || v.Ref is { Offset.K: 0 } cell && _regions[cell.Mem].Fields?.Type == slot.Type
+                ? v : throw new Unsupported("an unknown F# reference cell");
+        if (slot.Kind == 'R')
+            return v.IsNullLiteral || v.Ref != null || WholeArray(v) != null || v.Smt == "read-only list"
+                ? v : throw new Unsupported("an unknown read-only collection");
         if (slot.Kind == 'u')
             return v.IsNullLiteral ? v : throw new Unsupported("a non-null F# unit argument");
         if (v.Row != null)
@@ -11272,6 +11423,7 @@ sealed partial class Proof
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
         string inputs = _machine != null ? _machine.ModelInputs : string.Join(" ", _inputs.Select(i => i.Name)
+            .Concat(ListReadTerms())
             .Concat(_loopValues.Select(i => i.Name))
             .Concat(_loopValues.Select(i => i.Path).Concat(_loopMemory.Select(i => i.Path))
                 .Where(path => path.K is null).Select(path => path.Smt).Distinct())
@@ -11569,7 +11721,7 @@ sealed partial class Proof
         => System.Text.RegularExpressions.Regex.Replace(inName[3..], @"\$([0-9a-f]+)\$", g => ((char)Convert.ToInt32(g.Groups[1].Value, 16)).ToString());
 
     // free (a field never read), not that one.
-    string ObjectName(BigInteger id, string type)
+    string ObjectName(BigInteger id, string type, string unknown = "an object not modelled")
     {
         if (id.IsZero)
             return "null";
@@ -11579,7 +11731,7 @@ sealed partial class Proof
                 _mentioned.Add(k);
                 return _regions[k].Name.StartsWith("in_", StringComparison.Ordinal) ? InputName(_regions[k].Name) : _regions[k].Name;
             }
-        return "an object not modelled";
+        return unknown;
     }
 
     // A region's bytes in a model, as one number (little-endian).
@@ -11701,6 +11853,7 @@ sealed partial class Proof
             }
             parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
         }
+        parts.AddRange(DescribeListReads(model, nulls));
         // Objects met in fields that the fields above name, as they were.
         var described = new HashSet<int>();
         while (_mentioned.FirstOrDefault(k => !described.Contains(k) && _poolMem.ContainsKey(k), -1) is int obj and >= 0)
@@ -11818,6 +11971,8 @@ sealed partial class Proof
             return ObjectName(v, slot.RequireType());
         if (slot.Kind == 'a')
             return ArrayName(v);
+        if (slot.Kind == 'l')
+            return v.IsZero ? "null" : $"list of length {v & int.MaxValue}";
         if (slot.Kind == 'z')
             return v.IsZero ? "null" : _stringInputIds.TryGetValue(v, out string? known) ? known
                 : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";

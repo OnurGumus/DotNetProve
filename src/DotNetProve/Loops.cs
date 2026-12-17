@@ -30,6 +30,7 @@ sealed partial class Proof
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
         public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
+        public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
         public readonly Dictionary<int, int> Invariants = new();
         public readonly Dictionary<int, int> Frames = new();
@@ -134,6 +135,7 @@ sealed partial class Proof
         _nestedLoops |= loops.Count > roots.Count;
         PredicateCaches(m, ins, loops);
         var temporaryRefs = TemporaryRefs(f, ins);
+        temporaryRefs.UnionWith(IterationBindings(f, ins, loops));
         // Validate from the inside out. Each enclosing induction must forget
         // everything its children can assign, even on paths that break out.
         for (int i = loops.Count - 1; i >= 0; i--)
@@ -195,6 +197,7 @@ sealed partial class Proof
                     || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
+                if (x.Pc < loop.Test) loop.Body.Add(x);
                 if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
                 if (x.Code == ILOpCode.Stfld && ClosureModelled(FieldOwner(FieldName(m, x.Operand))))
@@ -202,6 +205,28 @@ sealed partial class Proof
             }
         }
         return roots;
+    }
+
+    // A let inside the body can be assigned once per iteration. Its slot
+    // has no incoming value to forget if every path to a load crosses the
+    // store in this iteration. Include all uses in the method, so a read
+    // after the loop or an address taken anywhere rules out the shortcut.
+    static IEnumerable<int> IterationBindings(Frame f, List<Instruction> code, List<Loop> loops)
+    {
+        foreach (var uses in code.Where(x => x.Local >= 0).GroupBy(x => x.Local))
+        {
+            if (f.LocalSlots[uses.Key] is not { Kind: 'r', Type: not null }) continue;
+            var store = uses.First();
+            if (!store.StoresLocal || uses.Skip(1).Any(x => !x.LoadsLocal)) continue;
+            var loop = loops.LastOrDefault(l => store.Pc >= l.Measure.End && store.Pc < l.Test);
+            int last = uses.Last().Pc;
+            if (loop == null || last >= loop.Test) continue;
+            // A jump landing on the store itself is fine (if/else RHS).
+            // A jump past it from outside the live range could bypass it.
+            if (code.Any(x => x.Target > store.Pc && x.Target <= last
+                && (x.Pc < store.Pc || x.Pc > last))) continue;
+            yield return uses.Key;
+        }
     }
 
     // A tuple swap can spill an element address to a ref local. Its value
@@ -304,9 +329,9 @@ sealed partial class Proof
     {
         if (!ProofRules.LoopContext(initial.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil))
             throw new Unsupported("an annotated loop in a restricted execution context");
-        // Check initiation before forgetting anything. A fresh value for
-        // every assigned slot and arbitrary writable memory cover all
-        // iterations, including paths that never execute the body.
+        // Check initiation before forgetting anything. Fresh values for
+        // assigned slots and possibly written fields cover all iterations,
+        // including paths that never execute the body.
         // A loop frame protects entry memory, including arrays allocated
         // earlier in this method. Address-taken scalar slots stay arbitrary.
         var writes = loop.Frames.Count == 0 ? null : new WriteFrame(
@@ -318,7 +343,7 @@ sealed partial class Proof
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
         {
-            arbitrary.Mem = Havoc(initial.Mem);
+            arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? Havoc(initial.Mem);
             foreach (var frame in _frames)
                 arbitrary.Mem = RestrictWrites(frame, initial.Mem, arbitrary.Mem);
             // A loop can change only memory, including a byref local.

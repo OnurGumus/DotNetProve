@@ -1,0 +1,263 @@
+ok   Post (nint 32): proved
+ok   Post (nint 64): proved
+ok   PreservesFields (nint 32): proved (with the contracts of Effects::Post)
+ok   PreservesFields (nint 64): proved (with the contracts of Effects::Post)
+ok   SameAccount (nint 32): proved (with the contracts of Effects::Post)
+ok   SameAccount (nint 64): proved (with the contracts of Effects::Post)
+ok   OverlappingBalance (nint 32): fails, as it must: returns false at Effects::OverlappingBalance
+ok   OverlappingBalance (nint 64): fails, as it must: returns false at Effects::OverlappingBalance
+ok   OverlappingRevision (nint 32): fails, as it must: returns false at Effects::OverlappingRevision
+ok   OverlappingRevision (nint 64): fails, as it must: returns false at Effects::OverlappingRevision
+ok   Indirect (nint 32): proved
+ok   Indirect (nint 64): proved
+ok   UnknownTarget (nint 32): fails, as it must: returns false at Effects::UnknownTarget
+ok   UnknownTarget (nint 64): fails, as it must: returns false at Effects::UnknownTarget
+ok   SwappedArguments (nint 32): fails, as it must: returns false at Effects::SwappedArguments
+ok   SwappedArguments (nint 64): fails, as it must: returns false at Effects::SwappedArguments
+ok   SetBalance (nint 32): proved
+ok   SetBalance (nint 64): proved
+ok   GuardedBalance (nint 32): proved (with the contracts of GuardedEffects::SetBalance)
+ok   GuardedBalance (nint 64): proved (with the contracts of GuardedEffects::SetBalance)
+ok   OppositeCalls (nint 32): fails, as it must: returns false at GuardedEffects::OppositeCalls
+ok   OppositeCalls (nint 64): fails, as it must: returns false at GuardedEffects::OppositeCalls
+ok   SetEither (nint 32): proved
+ok   SetEither (nint 64): proved
+ok   BothArms (nint 32): fails, as it must: returns false at GuardedEffects::BothArms
+ok   BothArms (nint 64): fails, as it must: returns false at GuardedEffects::BothArms
+ok   EnableThenPost (nint 32): proved
+ok   EnableThenPost (nint 64): proved
+ok   ChangedGuard (nint 32): fails, as it must: returns false at GuardedEffects::ChangedGuard
+ok   ChangedGuard (nint 64): fails, as it must: returns false at GuardedEffects::ChangedGuard
+ok   PostThenReset (nint 32): proved
+ok   PostThenReset (nint 64): proved
+ok   GuardBeforeReset (nint 32): proved (with the contracts of GuardedEffects::PostThenReset)
+ok   GuardBeforeReset (nint 64): proved (with the contracts of GuardedEffects::PostThenReset)
+ok   ResetDoesNotUndoWrite (nint 32): fails, as it must: returns false at GuardedEffects::ResetDoesNotUndoWrite
+ok   ResetDoesNotUndoWrite (nint 64): fails, as it must: returns false at GuardedEffects::ResetDoesNotUndoWrite
+ok   LoopFields (nint 32): proved
+ok   LoopFields (nint 64): proved
+ok   LoopStableGuard (nint 32): proved
+ok   LoopStableGuard (nint 64): proved
+ok   LoopCounterChanges (nint 32): fails, as it must: returns false at LoopEffects::LoopCounterChanges when loop IL_0036 local 1 = 2 (under invariant), loop IL_0036 memory (under invariant)
+ok   LoopCounterChanges (nint 64): fails, as it must: returns false at LoopEffects::LoopCounterChanges when loop IL_0036 local 1 = 2 (under invariant), loop IL_0036 memory (under invariant)
+ok   LoopGuardAlias (nint 32): fails, as it must: returns false at LoopEffects::LoopGuardAlias when loop IL_0052 local 1 = 2 (under invariant), loop IL_0052 memory (under invariant), check = { Balance = 0, Tag = 0, Revision = 0 } (when owner is check)
+ok   LoopGuardAlias (nint 64): fails, as it must: returns false at LoopEffects::LoopGuardAlias when loop IL_0052 local 1 = 2 (under invariant), loop IL_0052 memory (under invariant), check = { Balance = 0, Tag = 0, Revision = 0 } (when owner is check)
+ok   LoopUnknownTarget (nint 32): fails, as it must: returns false at LoopEffects::LoopUnknownTarget when loop IL_003e local 1 = 2 (under invariant), loop IL_003e memory (under invariant)
+ok   LoopUnknownTarget (nint 64): fails, as it must: returns false at LoopEffects::LoopUnknownTarget when loop IL_003e local 1 = 2 (under invariant), loop IL_003e memory (under invariant)
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Update (nint 32): proved
+ok   Update (nint 64): proved
+ok   NestedFields (nint 32): proved (with the contracts of NestedEffects::Update)
+ok   NestedFields (nint 64): proved (with the contracts of NestedEffects::Update)
+ok   SharedAccount (nint 32): fails, as it must: returns false at NestedEffects::SharedAccount
+ok   SharedAccount (nint 64): fails, as it must: returns false at NestedEffects::SharedAccount
+ok   Choose (nint 32): proved
+ok   Choose (nint 64): proved
+ok   NestedChoice (nint 32): proved (with the contracts of NestedEffects::Choose)
+ok   NestedChoice (nint 64): proved (with the contracts of NestedEffects::Choose)
+ok   PostIfEnabled (nint 32): proved
+ok   PostIfEnabled (nint 64): proved
+ok   NestedGuard (nint 32): proved (with the contracts of NestedEffects::PostIfEnabled)
+ok   NestedGuard (nint 64): proved (with the contracts of NestedEffects::PostIfEnabled)
+ok   EnableAndPost (nint 32): proved (with the contracts of NestedEffects::PostIfEnabled)
+ok   EnableAndPost (nint 64): proved (with the contracts of NestedEffects::PostIfEnabled)
+ok   NestedGuardAlias (nint 32): fails, as it must: returns false at NestedEffects::NestedGuardAlias
+ok   NestedGuardAlias (nint 64): fails, as it must: returns false at NestedEffects::NestedGuardAlias
+ok   NestedDirectAlias (nint 32): fails, as it must: returns false at NestedEffects::NestedDirectAlias when holder = { Account = observer, Other = an object not modelled, Revision = 0 }, observer = { Balance = 255, Tag = 0, Revision = 0 }
+ok   NestedDirectAlias (nint 64): fails, as it must: returns false at NestedEffects::NestedDirectAlias when holder = { Account = observer, Other = an object not modelled, Revision = 0 }, observer = { Balance = 255, Tag = 0, Revision = 0 }
+ok   Replace (nint 32): proved
+ok   Replace (nint 64): proved
+ok   Retarget (nint 32): fails, as it must: returns false at NestedEffects::Retarget
+ok   Retarget (nint 64): fails, as it must: returns false at NestedEffects::Retarget
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   Post (nint 32): proved
+ok   Post (nint 64): proved
+ok   PreservesCustomer (nint 32): proved (with the contracts of Frames::Post)
+ok   PreservesCustomer (nint 64): proved (with the contracts of Frames::Post)
+ok   HonorsInitializer (nint 32): proved (with the contracts of Frames::Post)
+ok   HonorsInitializer (nint 64): proved (with the contracts of Frames::Post)
+ok   Clear (nint 32): proved
+ok   Clear (nint 64): proved
+ok   NestedMutation (nint 32): fails, as it must: returns false at Frames::NestedMutation
+ok   NestedMutation (nint 64): fails, as it must: returns false at Frames::NestedMutation
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   ArrayMutation (nint 32): fails, as it must: returns false at Frames::ArrayMutation when array #1 = 536870909 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 536870909 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   ArrayMutation (nint 64): fails, as it must: returns false at Frames::ArrayMutation when array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   StableLocal (nint 32): proved
+ok   StableLocal (nint 64): proved
+ok   NullableChoice (nint 32): fails, as it must: uses a field of null at Bindings::NullableChoice IL_0007 when right = null, pickLeft = false, left = { Posted = 0 }
+ok   NullableChoice (nint 64): fails, as it must: uses a field of null at Bindings::NullableChoice IL_0007 when right = null, pickLeft = false, left = { Posted = 0 }
+ok   PerIteration (nint 32): proved
+ok   PerIteration (nint 64): proved
+ok   Rebound (nint 32): fails, as it must: returns false at Bindings::Rebound when replace = true
+ok   Rebound (nint 64): fails, as it must: returns false at Bindings::Rebound when replace = true
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   SaveLength (nint 32): proved
+ok   SaveLength (nint 64): proved
+ok   StringCharacters (nint 32): proved (with the contracts of ReadOnlyChecks::SaveLength)
+ok   StringCharacters (nint 64): proved (with the contracts of ReadOnlyChecks::SaveLength)
+ok   SpanObservesOwner (nint 32): fails, as it must: returns false at ReadOnlyChecks::SpanObservesOwner
+ok   SpanObservesOwner (nint 64): fails, as it must: returns false at ReadOnlyChecks::SpanObservesOwner
+ok   ReadOnlyList (nint 32): proved
+ok   ReadOnlyList (nint 64): proved
+ok   WrapperObservesOwner (nint 32): fails, as it must: returns false at ReadOnlyChecks::WrapperObservesOwner
+ok   WrapperObservesOwner (nint 64): fails, as it must: returns false at ReadOnlyChecks::WrapperObservesOwner
+ok   ClearedList (nint 32): fails, as it must: indexes a list out of range at ReadOnlyChecks::ClearedList IL_0015
+ok   ClearedList (nint 64): fails, as it must: indexes a list out of range at ReadOnlyChecks::ClearedList IL_0015
+ok   ArrayView (nint 32): proved
+ok   ArrayView (nint 64): proved
+ok   GuardedList (nint 32): proved
+ok   GuardedList (nint 64): proved
+ok   Fresh (nint 32): proved
+ok   Fresh (nint 64): proved
+ok   OwnedResults (nint 32): proved (with the contracts of Ownership::Fresh)
+ok   OwnedResults (nint 64): proved (with the contracts of Ownership::Fresh)
+ok   CopyOrBorrow (nint 32): proved (with the contracts of Ownership::Fresh)
+ok   CopyOrBorrow (nint 64): proved (with the contracts of Ownership::Fresh)
+ok   MixedResult (nint 32): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   MixedResult (nint 64): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   MixedCanAlias (nint 32): fails, as it must: returns false at Ownership::MixedCanAlias
+ok   MixedCanAlias (nint 64): fails, as it must: returns false at Ownership::MixedCanAlias
+ok   SetTag (nint 32): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   SetTag (nint 64): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   MixedFrame (nint 32): proved (with the contracts of Ownership::SetTag)
+ok   MixedFrame (nint 64): proved (with the contracts of Ownership::SetTag)
+ok   MixedWrite (nint 32): fails, as it must: returns false at Ownership::MixedWrite
+ok   MixedWrite (nint 64): fails, as it must: returns false at Ownership::MixedWrite
+ok   Borrow (nint 32): proved
+ok   Borrow (nint 64): proved
+ok   BorrowedFields (nint 32): proved (with the contracts of Ownership::Borrow)
+ok   BorrowedFields (nint 64): proved (with the contracts of Ownership::Borrow)
+ok   BorrowedOverlap (nint 32): fails, as it must: returns false at Ownership::BorrowedOverlap
+ok   BorrowedOverlap (nint 64): fails, as it must: returns false at Ownership::BorrowedOverlap
+ok   ByFlag (nint 32): proved
+ok   ByFlag (nint 64): proved
+ok   EitherOrigin (nint 32): proved (with the contracts of Ownership::ByFlag)
+ok   EitherOrigin (nint 64): proved (with the contracts of Ownership::ByFlag)
+ok   MayReturnFirst (nint 32): fails, as it must: returns false at Ownership::MayReturnFirst
+ok   MayReturnFirst (nint 64): fails, as it must: returns false at Ownership::MayReturnFirst
+ok   MayReturnSecond (nint 32): fails, as it must: returns false at Ownership::MayReturnSecond
+ok   MayReturnSecond (nint 64): fails, as it must: returns false at Ownership::MayReturnSecond
+ok   MaybeFresh (nint 32): proved
+ok   MaybeFresh (nint 64): proved
+ok   CanReturnNull (nint 32): fails, as it must: returns false at Ownership::CanReturnNull
+ok   CanReturnNull (nint 64): fails, as it must: returns false at Ownership::CanReturnNull
+ok   FreshHasContents (nint 32): fails, as it must: returns false at Ownership::FreshHasContents
+ok   FreshHasContents (nint 64): fails, as it must: returns false at Ownership::FreshHasContents
+ok   MakePair (nint 32): proved (with the contracts of Ownership::Fresh)
+ok   MakePair (nint 64): proved (with the contracts of Ownership::Fresh)
+ok   ChildIdentity (nint 32): proved (with the contracts of Ownership::MakePair)
+ok   ChildIdentity (nint 64): proved (with the contracts of Ownership::MakePair)
+ok   SharedFreshChild (nint 32): fails, as it must: returns false at Ownership::SharedFreshChild
+ok   SharedFreshChild (nint 64): fails, as it must: returns false at Ownership::SharedFreshChild
+ok   Wrap (nint 32): proved
+ok   Wrap (nint 64): proved
+ok   BorrowedChildren (nint 32): proved (with the contracts of Ownership::Wrap)
+ok   BorrowedChildren (nint 64): proved (with the contracts of Ownership::Wrap)
+ok   SharedInputs (nint 32): fails, as it must: returns false at Ownership::SharedInputs
+ok   SharedInputs (nint 64): fails, as it must: returns false at Ownership::SharedInputs
+ok   ReplaceChild (nint 32): proved (with the contracts of Ownership::Wrap)
+ok   ReplaceChild (nint 64): proved (with the contracts of Ownership::Wrap)
+ok   Relink (nint 32): proved
+ok   Relink (nint 64): proved
+ok   ReplacedInsideFactory (nint 32): fails, as it must: returns false at Ownership::ReplacedInsideFactory
+ok   ReplacedInsideFactory (nint 64): fails, as it must: returns false at Ownership::ReplacedInsideFactory
+ok   OwnedRelink (nint 32): proved (with the contracts of Ownership::Relink)
+ok   OwnedRelink (nint 64): proved (with the contracts of Ownership::Relink)
+ok   RelinkAndWrite (nint 32): proved
+ok   RelinkAndWrite (nint 64): proved
+ok   OwnedLinksFrame (nint 32): proved (with the contracts of Ownership::RelinkAndWrite)
+ok   OwnedLinksFrame (nint 64): proved (with the contracts of Ownership::RelinkAndWrite)
+ok   OwnedLinksWrite (nint 32): fails, as it must: returns false at Ownership::OwnedLinksWrite
+ok   OwnedLinksWrite (nint 64): fails, as it must: returns false at Ownership::OwnedLinksWrite
+ok   OwnedPreviousWrite (nint 32): fails, as it must: returns false at Ownership::OwnedPreviousWrite
+ok   OwnedPreviousWrite (nint 64): fails, as it must: returns false at Ownership::OwnedPreviousWrite
+ok   MaybeRelink (nint 32): proved (with the contracts of Ownership::Wrap)
+ok   MaybeRelink (nint 64): proved (with the contracts of Ownership::Wrap)
+ok   OwnedBranches (nint 32): proved (with the contracts of Ownership::MaybeRelink)
+ok   OwnedBranches (nint 64): proved (with the contracts of Ownership::MaybeRelink)
+ok   Publish (nint 32): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   Publish (nint 64): proved (with the contracts of Ownership::CopyOrBorrow)
+ok   PublishedChoice (nint 32): proved (with the contracts of Ownership::Publish)
+ok   PublishedChoice (nint 64): proved (with the contracts of Ownership::Publish)
+ok   PublishedBorrow (nint 32): fails, as it must: returns false at Ownership::PublishedBorrow
+ok   PublishedBorrow (nint 64): fails, as it must: returns false at Ownership::PublishedBorrow
+ok   MaybePublish (nint 32): proved
+ok   MaybePublish (nint 64): proved
+ok   SkippedPublication (nint 32): fails, as it must: returns false at Ownership::SkippedPublication
+ok   SkippedPublication (nint 64): fails, as it must: returns false at Ownership::SkippedPublication
+ok   PublishAndWrite (nint 32): proved
+ok   PublishAndWrite (nint 64): proved
+ok   PublishedWrite (nint 32): fails, as it must: returns false at Ownership::PublishedWrite
+ok   PublishedWrite (nint 64): fails, as it must: returns false at Ownership::PublishedWrite
+ok   ConditionalIdentity (nint 32): proved (with the contracts of Ownership::MaybePublish)
+ok   ConditionalIdentity (nint 64): proved (with the contracts of Ownership::MaybePublish)
+ok   PublishPositive (nint 32): proved
+ok   PublishPositive (nint 64): proved
+ok   ConditionalGuard (nint 32): proved (with the contracts of Ownership::PublishPositive)
+ok   ConditionalGuard (nint 64): proved (with the contracts of Ownership::PublishPositive)
+ok   PublishCompared (nint 32): proved (with the contracts of Ownership::MaybePublish)
+ok   PublishCompared (nint 64): proved (with the contracts of Ownership::MaybePublish)
+ok   ConditionalComparison (nint 32): proved (with the contracts of Ownership::PublishCompared)
+ok   ConditionalComparison (nint 64): proved (with the contracts of Ownership::PublishCompared)
+ok   PublishByFlag (nint 32): proved
+ok   PublishByFlag (nint 64): proved
+ok   ConditionalUnknown (nint 32): proved (with the contracts of Ownership::PublishByFlag)
+ok   ConditionalUnknown (nint 64): proved (with the contracts of Ownership::PublishByFlag)
+ok   ConditionalCanSkip (nint 32): fails, as it must: returns false at Ownership::ConditionalCanSkip
+ok   ConditionalCanSkip (nint 64): fails, as it must: returns false at Ownership::ConditionalCanSkip
+ok   ConditionalCanStore (nint 32): fails, as it must: returns false at Ownership::ConditionalCanStore
+ok   ConditionalCanStore (nint 64): fails, as it must: returns false at Ownership::ConditionalCanStore
+ok   Transfer (nint 32): proved
+ok   Transfer (nint 64): proved
+ok   LinksAliased (nint 32): proved (with the contracts of Ownership::Transfer)
+ok   LinksAliased (nint 64): proved (with the contracts of Ownership::Transfer)
+ok   LinksReadAlias (nint 32): fails, as it must: returns false at Ownership::LinksReadAlias
+ok   LinksReadAlias (nint 64): fails, as it must: returns false at Ownership::LinksReadAlias
+ok   LinksLastWrite (nint 32): fails, as it must: returns false at Ownership::LinksLastWrite
+ok   LinksLastWrite (nint 64): fails, as it must: returns false at Ownership::LinksLastWrite
+ok   TransferLocal (nint 32): proved (with the contracts of Ownership::Transfer)
+ok   TransferLocal (nint 64): proved (with the contracts of Ownership::Transfer)
+ok   LinksLocalAlias (nint 32): proved (with the contracts of Ownership::TransferLocal)
+ok   LinksLocalAlias (nint 64): proved (with the contracts of Ownership::TransferLocal)
+ok   ForwardTransfer (nint 32): proved (with the contracts of Ownership::Transfer)
+ok   ForwardTransfer (nint 64): proved (with the contracts of Ownership::Transfer)
+ok   LinksForwarded (nint 32): proved (with the contracts of Ownership::ForwardTransfer)
+ok   LinksForwarded (nint 64): proved (with the contracts of Ownership::ForwardTransfer)
+ok   CopyLinks (nint 32): proved
+ok   CopyLinks (nint 64): proved
+ok   LinksThroughGetter (nint 32): proved (with the contracts of Ownership::CopyLinks)
+ok   LinksThroughGetter (nint 64): proved (with the contracts of Ownership::CopyLinks)
+ok   MixedPublishedFrame (nint 32): proved (with the contracts of Ownership::PublishAndWrite)
+ok   MixedPublishedFrame (nint 64): proved (with the contracts of Ownership::PublishAndWrite)
+ok   MoveAndPost (nint 32): proved
+ok   MoveAndPost (nint 64): proved
+ok   MixedParent (nint 32): proved (with the contracts of Ownership::MoveAndPost)
+ok   MixedParent (nint 64): proved (with the contracts of Ownership::MoveAndPost)
+ok   MixedParentWrite (nint 32): fails, as it must: returns false at Ownership::MixedParentWrite
+ok   MixedParentWrite (nint 64): fails, as it must: returns false at Ownership::MixedParentWrite
+ok   ForwardPost (nint 32): proved (with the contracts of Ownership::PublishAndWrite)
+ok   ForwardPost (nint 64): proved (with the contracts of Ownership::PublishAndWrite)
+ok   MixedForwardedWrite (nint 32): fails, as it must: returns false at Ownership::MixedForwardedWrite
+ok   MixedForwardedWrite (nint 64): fails, as it must: returns false at Ownership::MixedForwardedWrite
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+exit 0

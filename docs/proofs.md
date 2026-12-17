@@ -893,9 +893,39 @@ must be nonnegative. Every path back to the test, including `continue`, must
 preserve the invariants and strictly decrease the measure. A false condition,
 `break` or `return` carries its own facts to the code that follows.
 
-Assigned scalar locals and arguments up to 64 bits get fresh values. If the method can
-write memory, the prover forgets writable memory at the loop head. You can limit
-this with `Prove.Modifies`. State facts about the writable part as invariants. A failure marked
+A reference chosen before the loop keeps its identity across iterations
+when the method leaves its binding alone. A reference chosen **inside**
+the body can be a fresh choice on every iteration. In the
+[F#](../tests/immutability-fsharp/Bindings.fs) and
+[C#](../tests/immutability/Frames.cs) examples, the loop selects a ledger
+by the parity of the index and checks a write through the selected alias.
+The prover looks for one store to the local in the compiled body. Every
+read must follow that store on every path in the iteration. Taking the
+local's address or reading it after the loop prevents this inference.
+Reassigning a reference and carrying it into the next iteration remains
+unsupported.
+
+Assigned scalar locals and arguments up to 64 bits get fresh values.
+For a loop with no inner loop, the prover can often infer which object
+fields may change, including writes through direct helpers. In
+[`repeatCredit`](../tests/immutability-fsharp/Effects.fs), a single
+`let` selects an account before the loop. Each iteration calls
+`applyCredit`. The selected account keeps its tag, and a distinct
+unchosen account keeps its balance. An inactive customer also leaves
+the selected balance unchanged because the loop never changes
+`customer.Active`. The only explicit invariant bounds the loop counter.
+
+A condition can rule out a write across iterations only if it stays
+valid. In `repeatActivation`, the first iteration activates the customer
+and the second changes the balance. Even a write through a different
+parameter can change a guard if both refer to the same object. See
+[`LoopGuardAlias`](../tests/immutability/Effects.cs).
+
+When the prover cannot account for all writes, it forgets writable
+memory at the loop head. This can happen with an unknown receiver,
+an address taken in the method, or a nested loop. For arrays, use
+[`Prove.Modifies`](#array-frame-conditions) to limit the writable range.
+State facts about the writable part as invariants. A failure marked
 `under invariant` can describe an unreachable state allowed by a weak invariant.
 When a report says `memory (under invariant)`, the array or object contents
 shown are the original inputs. The loop may see different contents allowed
@@ -907,8 +937,8 @@ compiler stores its condition in a Boolean local used only for the immediate
 branch back to the body. A condition such as `i++ < n` still changes program
 state and is skipped. These checks apply to sequential and nested loops.
 
-The prover skips switches in the same method and assignments to captured
-variables. Keep conditions and annotations read-only.
+The prover skips switches in the same method and direct assignments to
+closure fields inside the loop. Keep conditions and annotations read-only.
 The arguments to `Prove` markers can still be evaluated at runtime.
 
 ## Nested loops

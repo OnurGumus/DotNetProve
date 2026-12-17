@@ -112,7 +112,7 @@ sealed partial class Proof
     }
 
     ImmutableDictionary<int, string> AfterCall(MethodRef method, Val[] args, Pass pass,
-        ImmutableDictionary<int, string> mem, Cond path)
+        ImmutableDictionary<int, string> mem, Cond path, PublishedEffects? effects)
     {
         if (!WritesMemory(method)) return mem;
         // Invoke already put the callee in Relies. A failed or skipped
@@ -139,6 +139,8 @@ sealed partial class Proof
         {
             if (_frames.Count != 0)
                 throw new Unsupported($"a writing call to {Short(method.Key)} without Prove.Modifies inside a frame");
+            // A validated set covers every caller-visible store.
+            if (effects != null) return ApplyPublications(mem, method, args, effects);
             return HavocReached(mem, args, method);
         }
         var changed = mem;
