@@ -1,0 +1,573 @@
+"""Exercise the public CLI with weak, complete, vacuous and missing specs."""
+from collections import Counter
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+tool = Path(sys.argv[1]).resolve()
+tests = Path(__file__).parent
+
+
+def run(assembly, *args, code=1, mode='--mutate', timeout=90):
+    proc = subprocess.run(['dotnet', tool, assembly, mode, *args],
+                          text=True, capture_output=True, timeout=timeout)
+    if proc.returncode != code:
+        sys.exit(f'Unexpected exit {proc.returncode} for {args}: {proc.stdout} {proc.stderr}')
+    return proc.stdout
+
+
+def report(assembly, *args, code=1, contracts=False, timeout=90):
+    mode = '--mutate-contracts' if contracts else '--mutate'
+    result = json.loads(run(assembly, '--report', 'json', '--widths', '32,64', *args,
+                            code=code, mode=mode, timeout=timeout))
+    assert result['expectationsMet'] == (code == 0), result
+    assert Counter(r['status'] for r in result['contracts' if contracts else 'mutations']) == result['counts']
+    return result
+
+
+def check(assembly, fs):
+    original = assembly.read_bytes()
+    result = report(assembly)
+    summary = report(assembly, contracts=True)
+    assert not summary['errors'], summary
+    assert not result['errors'], result
+    for width in (32, 64):
+        def rows(name, contracts=False):
+            source = summary['contracts'] if contracts else result['mutations']
+            return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
+
+        weak_discount = 'discount' if fs else 'Discount'
+        exact_discount = 'exactDiscount' if fs else 'ExactDiscount'
+        assert {r['status'] for r in rows(weak_discount)} == {'survived'}
+        exact_edits = rows(exact_discount)
+        # The literal 10 also appears in the postcondition. Only the body changes.
+        assert Counter(r['change'] for r in exact_edits) == Counter(['10 -> 9', '10 -> 11', '10 -> 20'])
+        assert all(r['status'] == 'killed' and 'breaks its Ensures' in r['failure'] for r in exact_edits)
+        weak_clause, = rows(weak_discount, contracts=True)
+        assert weak_clause['status'] == 'required' and all(c['status'] == 'required' for c in weak_clause['callers'])
+        assert {r['status'] for r in rows(exact_discount, contracts=True)} == {'uncovered'}
+
+        weak = rows('eligible' if fs else 'Eligible')
+        assert Counter(r['status'] for r in weak) == {'survived': 2, 'killed': 2}, weak
+        boundary, = [r for r in weak if r['change'] == 'decimal <= -> <']
+        assert boundary['status'] == 'survived' and boundary['counterexample'] == ['income = 10000'], boundary
+        assert boundary['source']['line'] > 0 and boundary['site'].startswith('IL_'), boundary
+        assert 'original returned true, mutant returned false' in boundary['message']
+        assert any(r['change'] == '10000 -> 9999' and r['status'] == 'survived' for r in weak)
+        strong = rows('exact' if fs else 'Exact')
+        assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
+                                        and 'returns false' in r['failure'] for r in strong), strong
+        if fs:
+            continue
+        clauses = rows('TwoGuarantees', contracts=True)
+        assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
+        assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)
+        assert {r['status'] for r in rows('ZeroDomain')} == {'equivalent'}
+        for target in ['UnsafeCaller', 'BadOriginal']:
+            assert {r['status'] for r in rows(target)} == {'inconclusive'}
+            assert {r['status'] for r in rows(target, contracts=True)} == {'inconclusive'}
+        assert {r['status'] for r in rows('ExtraSpec', contracts=True)} == {'inconclusive'}
+        assert {r['detectedBy'] for r in rows('ExtraSpec')} == {'Discounts::CheckBody(Int32)Boolean'}
+        assert {r['status'] for r in rows('HalfDiscount', contracts=True)} == {'required'}
+        # The second iteration depends on StepSize. The odd-index failure
+        # exists only in an arbitrary state allowed by a weak invariant.
+        step, = rows('StepSize', contracts=True)
+        odd, = rows('AtOddIndex', contracts=True)
+        assert step['status'] == 'required' and '(under invariant)' not in step['callers'][0]['message'], step
+        assert odd['status'] == 'inconclusive' and '(under invariant)' in odd['callers'][0]['message'], odd
+        for target in ['Membership', 'Single']:
+            guarantee, = rows(target, contracts=True)
+            assert guarantee['status'] == 'required', guarantee
+        assert {r['change']: r['status'] for r in rows('Cancel')} == {'Sub -> Add': 'killed', 'Add -> Sub': 'equivalent'}
+        assert {r['status'] for r in rows('Max')} == {'equivalent', 'killed'}
+        same, = rows('Equal')
+        assert len(same['specs']) == 2 and 'Reflexive' in same['detectedBy'], same
+        assert {r['status'] for r in rows('Adjust')} == {'survived'}
+        assert {r['status'] for r in rows('Uncovered')} == {'uncovered'}
+        assert any(r['status'] == 'killed' and 'divides by zero' in r['failure'] for r in rows('Divide'))
+        byte_edits = rows('WholeBytes')
+        assert Counter(r['change'] for r in byte_edits) == Counter(['8 -> 7', '8 -> 9', '8 -> 16']), byte_edits
+        assert all(r['status'] == 'killed' and 'CountsBytes' in r['detectedBy'] for r in byte_edits), byte_edits
+        for name, issue in [('Broken', 'returns false'), ('Vacuous', 'contradictory preconditions')]:
+            failed = rows(name)
+            assert failed and all(r['status'] == 'inconclusive' and issue in r['message'] for r in failed), failed
+
+    exact = report(assembly, '--only', 'exact' if fs else 'Exact', code=0)
+    required = report(assembly, '--only', 'discount' if fs else 'Discount', code=0, contracts=True)
+    assert required['counts'] == {'required': 2}
+    assert exact['mutations'] and set(exact['counts']) == {'killed'}
+    if not fs:
+        for name in ['Missing', 'Wrapper', 'Cutoff']:
+            bad = report(assembly, '--only', name)
+            assert bad['errors'] and not bad['mutations'], bad
+        unsupported = report(assembly, '--only', 'Eligible', contracts=True)
+        assert unsupported['errors'] and not unsupported['contracts']
+        for flag in ['--infer', '--replay', '--suggest', '--fsharp-purity', '--mutate-contracts']:
+            run(assembly, flag, code=2)
+        run(assembly, '--report', 'msbuild', code=2)
+    else:
+        text = run(assembly, '--only', 'eligible', '--widths', '64')
+        assert '4 mutations' in text and 'income = 10000' in text and '2 survived' in text, text
+    assert assembly.read_bytes() == original
+
+
+with tempfile.TemporaryDirectory() as work:
+    for name in ['mutation', 'mutation-fsharp']:
+        out = Path(work) / name
+        subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
+        check(out / 'Mutation.dll', name == 'mutation-fsharp')
+        print(f'ok   {name} at both widths')
+
+
+# Check the intended caller, even if another caller already needed that
+# clause.
+if len(sys.argv) == 3:
+    # A redundancy warning only tests for possible and impossible. Combining
+    # another alias case also requires a valid intermediate enum value.
+    union = report(sys.argv[2], '--only', 'InputCases::Union', code=0, contracts=True)
+    for width in (32, 64):
+        for caller, expected in [('AliasCoverage', ['required'] * 3),
+                                 ('AliasGuard', ['required', 'required', 'preserved'])]:
+            effects = [c['status'] for row in union['contracts'] if row['width'] == width
+                       for c in row['callers'] if c['caller'].startswith(f'CallerProofs::{caller}(')]
+            assert effects == expected, (caller, width, effects)
+    print('ok   alias coverage and guard redundancy use the expected guarantees at both widths')
+
+    # The exact capacity implies the separate Int32 upper bound.
+    capacity = report(sys.argv[2], '--only', 'TableRules::Capacity', contracts=True)
+    for width in (32, 64):
+        effects = [c['status'] for row in capacity['contracts'] if row['width'] == width
+                   for c in row['callers'] if c['caller'].startswith('TableRules::CountLimit(')]
+        assert effects == ['required', 'preserved'], capacity
+    print('ok   CountLimit needs the exact key capacity at both widths')
+
+    # For these first passes, a nonzero remainder is already nonnegative.
+    retry = report(sys.argv[2], '--only', 'QueryPlan::RetryBudget', contracts=True)
+    for width in (32, 64):
+        for caller in ('ObligationRetry', 'CoverageRetry'):
+            effects = [c['status'] for row in retry['contracts'] if row['width'] == width
+                       for c in row['callers'] if c['caller'].startswith(f'CallerProofs::{caller}(')]
+            assert effects == ['preserved', 'required', 'required'], retry
+    print('ok   both retry paths need eligibility and exact remaining time at both widths')
+
+    # TryReuse tests for zero (miss) and two (promote). Other values
+    # all mean a hit without inserting a key.
+    reuse = report(sys.argv[2], '--only', 'QueryPlan::Reuse', contracts=True)
+    for width in (32, 64):
+        effects = [c['status'] for row in reuse['contracts'] if row['width'] == width
+                   for c in row['callers'] if c['caller'].startswith('CallerProofs::CacheLookup(')]
+        assert effects == ['required', 'required', 'preserved'], reuse
+    print('ok   cache lookup needs the miss and promotion rules at both widths')
+
+    incomplete = report(sys.argv[2], '--only', 'ResultPolicy::Inconclusive', contracts=True)
+    for width in (32, 64):
+        effects = [c['status'] for row in incomplete['contracts'] if row['width'] == width
+                   for c in row['callers'] if c['caller'].startswith('CallerProofs::ObligationOutcome(')]
+        assert effects == ['required', 'required', 'preserved'], incomplete
+    print('ok   obligation outcome needs both skip rules at both widths')
+
+    # Knowing the exact merged bound already implies the separate upper limits.
+    bounds = report(sys.argv[2], '--only', 'ResultPolicy::Bound', contracts=True)
+    for width in (32, 64):
+        effects = [c['status'] for row in bounds['contracts'] if row['width'] == width
+                   for c in row['callers'] if c['caller'].startswith('CallerProofs::CaseBounds(')]
+        assert effects == ['required', 'preserved'], bounds
+    print('ok   merging alias cases needs the exact bound at both widths')
+
+    # The exact byte count for short constructed strings implies the 128-byte cap.
+    stored = report(sys.argv[2], '--only', 'TextMemory::StoredBytes', contracts=True)
+    for width in (32, 64):
+        effects = [c['status'] for row in stored['contracts'] if row['width'] == width
+                   for c in row['callers'] if c['caller'].startswith('CallerProofs::ConstructedStringBytes(')]
+        assert effects == ['required', 'preserved'], stored
+    print('ok   constructed strings need the exact byte count at both widths')
+
+    # LoadWidth states the exact stack width in two independent ways.
+    # Removing either alone leaves the other, which also implies the lower bound.
+    mixed = {}
+    for target, callers, expected in [
+        # The general quotient and remainder rule already covers division by one.
+        ('WordOperations::UnsignedDivision', ['DivideByOneOrTwo'], ['required', 'preserved']),
+        # The exact argument count also bounds it, including a missing module receiver.
+        ('TableRules::ArgumentCount', ['TableReceiver'], ['preserved', 'required']),
+        # Either the midpoint formula or the right child's length fixes the split.
+        ('ByteRanges::Middle', ['InitializerLookup'], ['preserved'] * 3),
+        # A low word or an identity for stride one cannot size a general region.
+        ('WordOperations::Product', ['ScaledRegion'], ['preserved', 'required', 'preserved']),
+        ('ScalarLayout::LoadWidth', ['IntegerLoad', 'StoreFootprint'], ['preserved'] * 3),
+        ('ScalarLayout::Size', ['IntegerSlot'], ['required', 'preserved']),
+        ('ScalarLayout::IntegerBits', ['IntegerSlot'], ['required', 'preserved']),
+        ('OverflowMath::ArithmeticViews', ['ArithmeticChecks'], ['preserved', 'required']),
+        ('OverflowMath::ComparisonBits', ['ComparisonWidth'], ['required', 'preserved', 'required']),
+        # The exact masks and powers imply the sign-bit and range guarantees.
+        ('NumericCalls::FloatMask', ['FloatSign'], ['required', 'preserved']),
+        ('NumericModel::PackedPower', ['WitnessScale'], ['preserved', 'required']),
+        # The switch and fixed readers use different end calculations.
+        ('InstructionStream::Next', ['SwitchTable'], ['preserved', 'required', 'preserved']),
+        ('InstructionStream::Next', ['OperandSpan'], ['preserved', 'preserved', 'required']),
+        ('InstructionStream::Operand', ['OperandSpan', 'LoopLocal'], ['required', 'preserved']),
+        ('InstructionStream::Jump', ['LoopJump'], ['required', 'required', 'preserved']),
+        ('InstructionStream::Argument', ['LoopArgument'], ['required', 'preserved']),
+        ('InstructionStream::Local', ['LoopLocal'], ['required', 'preserved']),
+        ('InstructionStream::BadSlot', ['DeclaredSlot'], ['required', 'preserved']),
+        ('InstructionStream::ArgumentCount', ['ParameterSlot'], ['required', 'preserved']),
+        ('ExecutionRules::ParameterIndex', ['ParameterSlot'], ['required', 'preserved']),
+        ('InstructionStream::ArgumentWindow', ['CallInputs'], ['preserved', 'required']),
+        ('InstructionStream::Receiver', ['CallInputs'], ['preserved', 'required', 'preserved']),
+        ('InstructionStream::Receiver', ['StackReceiver'], ['preserved', 'preserved', 'required']),
+        ('InstructionStream::ImplicitInt', ['MutationLiteral'], ['required', 'preserved']),
+        # The two exact parts of the result already clear bits above target.
+        ('ConstantBits::ResizeWord', ['WordResize'], ['preserved', 'required', 'required']),
+        # The exact backwards stack effect already implies the bounds.
+        ('ControlFlow::PreviousDepth', ['OperandDepth'], ['required', 'preserved']),
+        # Exact member bits, coverage placement and transition count
+        # already imply the respective secondary guarantees.
+        ('HistoryChecks::Member', ['HistoryMember'], ['required', 'preserved']),
+        ('HistoryChecks::SourceCover', ['HistoryCover'], ['required', 'preserved']),
+        ('HistoryChecks::TransitionChecks', ['HistoryWitness'], ['required', 'preserved']),
+        # The exact budgets and magnitudes imply the corresponding bounds.
+        ('QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
+        ('QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
+        ('QueryPlan::ReplaySeconds', ['SearchBudget'], ['preserved', 'preserved', 'required']),
+        ('QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
+        ('QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
+        # The exact choices imply the redundant index and mask bounds.
+        ('ScheduleSteps::FirstLocal', ['LocalPriority'], ['preserved', 'required']),
+        ('WaitGraph::Enter', ['MonitorOwner'], ['required', 'preserved']),
+        ('WaitGraph::GateIndex', ['MonitorStack'], ['required', 'preserved']),
+        ('WorkerDispatch::AtomicField', ['AtomicOperands'], ['required', 'required', 'preserved']),
+        ('WorkerDispatch::Candidates', ['RunnableSibling'], ['required', 'preserved', 'required']),
+        ('WorkerDispatch::Defer', ['WakeConflict'], ['required', 'preserved']),
+    ]:
+        if target not in mixed:
+            mixed[target] = report(sys.argv[2], '--only', target, contracts=True)
+        result = mixed[target]
+        for width in (32, 64):
+            for caller in callers:
+                effects = [c['status'] for row in result['contracts'] if row['width'] == width
+                           for c in row['callers'] if c['caller'].startswith(f'CallerProofs::{caller}(')]
+                assert effects == expected, (target, caller, width, effects)
+        print(f'ok   {target} has the expected effect on each caller at both widths')
+
+    for target, caller, clauses in [
+        ('ScalarLayout::AbsoluteInteger', 'CallerProofs::AbsoluteMagnitude', 1),
+        ('ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
+        ('ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),
+        ('InstructionSemantics::ShiftOperator', 'CallerProofs::ShiftBit', 1),
+        ('InstructionSemantics::BinaryOperator', 'CallerProofs::ZeroOperand', 1),
+        ('InstructionSemantics::BinaryOperator', 'CallerProofs::BitwiseInstruction', 1),
+        ('InstructionSemantics::BinaryOperator', 'CallerProofs::DivisionGuards', 1),
+        ('InstructionSemantics::DivisionChecks', 'CallerProofs::DivisionGuards', 1),
+        ('InstructionSemantics::CheckedOperator', 'CallerProofs::CheckedInstruction', 1),
+        ('InstructionSemantics::CheckedSigned', 'CallerProofs::CheckedInstruction', 1),
+        ('InstructionSemantics::ComparisonOperator', 'CallerProofs::ComparisonInstruction', 1),
+        ('WordOperations::Bitwise', 'CallerProofs::BitwiseInstruction', 1),
+        ('WordOperations::DivideWords', 'CallerProofs::ZeroDividend', 1),
+        ('TableRules::CountLimit', 'CallerProofs::MissingKeyBudget', 1),
+        ('TableRules::SupportedSlot', 'CallerProofs::TableSlots', 1),
+        ('TableRules::ValidSignature', 'CallerProofs::TableReceiver', 1),
+        ('TableRules::KeyOperation', 'CallerProofs::TableOperands', 1),
+        ('TableRules::KeyOperation', 'CallerProofs::TableAllocation', 1),
+        ('TableRules::MayAllocate', 'CallerProofs::TableAllocation', 1),
+        ('TableRules::ReportsChange', 'CallerProofs::TableWrite', 1),
+        ('ByteRanges::InitializerToken', 'CallerProofs::InitializerHandles', 1),
+        ('ByteRanges::StaticData', 'CallerProofs::InitializerStorage', 1),
+        ('ByteRanges::Blob', 'CallerProofs::InitializerBlob', 1),
+        ('ByteRanges::CanRead', 'CallerProofs::InitializerWindow', 1),
+        ('ByteRanges::InBounds', 'CallerProofs::InitializerWindow', 1),
+        ('ByteRanges::InBounds', 'CallerProofs::MemoryWindow', 1),
+        ('ByteRanges::KnownBytes', 'CallerProofs::ScaledRegion', 2),
+        ('WordOperations::Compare', 'CallerProofs::MemoryWindow', 1),
+        ('MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
+        ('StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
+        ('StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
+        ('ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
+        ('ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
+        ('ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
+        ('ProofRules::LoopContext', 'CallerProofs::InductionEntry', 1),
+        ('ProofRules::Redundant', 'CallerProofs::RedundantGuard', 1),
+        ('ProofRules::ErrorDiagnostic', 'CallerProofs::CoverageSeverity', 1),
+        ('ProofRules::WorkerCount', 'CallerProofs::ProofWave', 2),
+        ('EvidenceRules::SmallInputs', 'CallerProofs::SmallWitness', 1),
+        ('EvidenceRules::SimpleWord', 'CallerProofs::SmallWitness', 1),
+        ('EvidenceRules::PreferSmall', 'CallerProofs::SmallWitness', 1),
+        ('EvidenceRules::Duplicate', 'CallerProofs::RepeatedFailure', 1),
+        ('EvidenceRules::Explain', 'CallerProofs::RepeatedFailure', 1),
+        ('CandidateRules::Target', 'CallerProofs::MethodCandidate', 1),
+        ('CandidateRules::InputType', 'CallerProofs::CandidateSignature', 1),
+        ('CandidateRules::ResultType', 'CallerProofs::CandidateSignature', 1),
+        ('CandidateRules::ObserveArithmetic', 'CallerProofs::ArithmeticCandidate', 1),
+        ('ExecutionRules::CheckMeasure', 'CallerProofs::InductionEntry', 1),
+        ('ExecutionRules::ObserveConstant', 'CallerProofs::EntryConstants', 1),
+        ('ExecutionRules::TraceArithmetic', 'CallerProofs::ArithmeticCandidate', 1),
+        ('ExecutionRules::TraceComparison', 'CallerProofs::ComparisonTrace', 1),
+        ('ExecutionRules::NullReference', 'CallerProofs::ReferenceOperands', 1),
+        ('ExecutionRules::ReferenceCollection', 'CallerProofs::ReferenceOperands', 1),
+        ('ExecutionRules::ExactArithmeticWidth', 'CallerProofs::ProductPrecision', 1),
+        ('ExecutionRules::UnsignedFloatWidth', 'CallerProofs::UnsignedPrecision', 1),
+        ('ExecutionRules::KeepStackAddress', 'CallerProofs::NativeStackBase', 1),
+        ('WaitGraph::CycleStart', 'CallerProofs::DeadlockTrace', 3),
+        ('WaitGraph::CanCycle', 'CallerProofs::CycleSearch', 1),
+        ('WaitGraph::BlockingOwner', 'CallerProofs::MonitorOwner', 1),
+        ('WorkerDispatch::Independent', 'CallerProofs::SharedBytes', 1),
+        ('ScheduleSteps::LocalInstruction', 'CallerProofs::LocalPriority', 1),
+        ('ScheduleSteps::CrossesEntry', 'CallerProofs::WorkerEntry', 1),
+        ('ScheduleSteps::ForkSetup', 'CallerProofs::WorkerEntry', 1),
+        ('WorkerDispatch::ExitRegion', 'CallerProofs::ReleaseOnLeave', 1),
+        ('WorkerDispatch::Updated', 'CallerProofs::AtomicResult', 1),
+        ('WorkerRules::SpecSignature', 'CallerProofs::WorkerSignature', 1),
+        ('WorkerDispatch::Synchronization', 'CallerProofs::WorkerSignature', 1),
+        ('WorkerRules::InlineWorker', 'CallerProofs::WorkerBody', 1),
+        ('WorkerRules::WorkerCall', 'CallerProofs::WorkerBody', 1),
+        ('WorkerDispatch::WorkerResult', 'CallerProofs::WorkerBody', 1),
+        ('WorkerDispatch::WorkerResult', 'CallerProofs::WorkerJoin', 1),
+        ('ScheduleSteps::CopyResults', 'CallerProofs::WorkerJoin', 1),
+        ('ScheduleSteps::BuilderReady', 'CallerProofs::BuilderAction', 1),
+        ('WorkerRules::Complete', 'CallerProofs::ScheduleEvidence', 1),
+        ('WorkerRules::ConcreteExecution', 'CallerProofs::ScheduleEvidence', 1),
+        ('QueryPlan::KeepLocal', 'CallerProofs::PartialEvidence', 1),
+        ('QueryPlan::ModelStep', 'CallerProofs::ModelBoundary', 2),
+        ('QueryPlan::ReadCache', 'CallerProofs::CacheRecords', 1),
+        ('QueryPlan::Recheck', 'CallerProofs::PartialEvidence', 1),
+        ('QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
+        ('QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
+        ('QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
+        ('SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
+        ('SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
+        ('SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
+        ('SolverProtocol::MissingModelAllowed', 'CallerProofs::ModelRequest', 1),
+        ('SolverProtocol::MissingWitness', 'CallerProofs::ModelRequest', 1),
+        ('SolverProtocol::ModelLine', 'CallerProofs::ModelContinuation', 1),
+        ('SolverProtocol::ProtocolError', 'CallerProofs::ModelContinuation', 1),
+        ('SolverProtocol::ReadModel', 'CallerProofs::ModelRequest', 1),
+        ('SolverRules::CleanExit', 'CallerProofs::SolverExit', 2),
+        ('SolverRules::LocalInstances', 'CallerProofs::LocalEligibility', 1),
+        ('InstructionEffects::ContractWrite', 'CallerProofs::ClauseMemory', 1),
+        ('InstructionEffects::ContractWrite', 'CallerProofs::ReadOnlyExpression', 1),
+        ('InstructionEffects::DroppedOrThrown', 'CallerProofs::ClauseExit', 1),
+        ('InstructionEffects::DroppedOrThrown', 'CallerProofs::ReadOnlyExpression', 1),
+        ('InstructionEffects::InstanceField', 'CallerProofs::FieldAccess', 1),
+        ('InstructionEffects::InstanceField', 'CallerProofs::CaptureReceiver', 1),
+        ('InstructionEffects::InstanceField', 'CallerProofs::ClauseMemory', 1),
+        ('InstructionEffects::MethodPointer', 'CallerProofs::MethodOperands', 1),
+        ('InstructionEffects::ReferencesMethod', 'CallerProofs::MethodOperands', 1),
+        ('IlRules::CallPushes', 'CallerProofs::StatementResult', 1),
+        ('InstructionEffects::InteriorAddress', 'CallerProofs::FieldAccess', 1),
+        ('InstructionEffects::FieldMutation', 'CallerProofs::FieldAccess', 1),
+        ('InstructionEffects::RecoversCapture', 'CallerProofs::CaptureReceiver', 1),
+        ('IlRules::ConsumesReceiver', 'CallerProofs::CaptureReceiver', 1),
+        ('InstructionEffects::ReadsThroughPointer', 'CallerProofs::ClauseMemory', 1),
+        ('InstructionEffects::FinallyTransfer', 'CallerProofs::ClauseExit', 1),
+        ('InstructionEffects::MayUseComparer', 'CallerProofs::ComparerAccess', 1),
+        ('IlRules::AnnotationInstruction', 'CallerProofs::ReadOnlyExpression', 1),
+        ('IlRules::OldValueInstruction', 'CallerProofs::ReadOnlyExpression', 1),
+        ('IlRules::PredicateInstruction', 'CallerProofs::ReadOnlyExpression', 1),
+        ('InstructionEffects::FoldControl', 'CallerProofs::FoldOperations', 1),
+        ('IlRules::CheckedArithmetic', 'CallerProofs::FoldOperations', 1),
+        ('IlRules::InductionInstruction', 'CallerProofs::FoldOperations', 1),
+        ('InstructionEffects::AsyncSetup', 'CallerProofs::AwaitSlots', 1),
+        ('InstructionEffects::AwaitSpill', 'CallerProofs::AwaitSlots', 1),
+        ('ScheduleSteps::AwaiterAddress', 'CallerProofs::AwaitAddresses', 1),
+        ('ScheduleSteps::SpillTarget', 'CallerProofs::AwaitAddresses', 1),
+        ('MachineRules::Spec', 'CallerProofs::HistorySignature', 1),
+        ('MachineRules::AttributeShape', 'CallerProofs::HistorySignature', 1),
+        ('HistoryChecks::Predicate', 'CallerProofs::HistorySignature', 1),
+        ('MachineRules::CandidateTransition', 'CallerProofs::HistoryMethods', 1),
+        ('MachineRules::Transition', 'CallerProofs::HistoryMethods', 1),
+        ('MachineRules::Initializer', 'CallerProofs::HistoryMethods', 1),
+        ('HistoryChecks::CompatibleContracts', 'CallerProofs::HistoryContracts', 1),
+        ('MachineRules::ImmutableRecord', 'CallerProofs::HistoryRecord', 1),
+        ('MachineRules::NeedsMembership', 'CallerProofs::HistoryRecord', 1),
+        ('HistoryChecks::FieldAllowed', 'CallerProofs::HistorySlice', 1),
+        ('HistoryChecks::FieldLow', 'CallerProofs::HistorySlice', 1),
+        ('HistoryChecks::ValidInitial', 'CallerProofs::HistoryInitial', 1),
+        ('HistoryChecks::Successor', 'CallerProofs::HistoryInitial', 3),
+        ('HistoryChecks::IncludeCommand', 'CallerProofs::HistoryWitness', 1),
+        ('MachineRules::MatchesCommand', 'CallerProofs::HistoryObserved', 1),
+        ('MachineRules::SeenAfter', 'CallerProofs::HistoryObserved', 1),
+        ('MachineRules::RelevantPath', 'CallerProofs::HistoryPath', 1),
+        ('MachineRules::CheckPartition', 'CallerProofs::HistoryCover', 1),
+        ('HistoryChecks::CanRefine', 'CallerProofs::HistoryRefinement', 1),
+        ('HistoryChecks::RefinementProgress', 'CallerProofs::HistoryRefinement', 1),
+        ('BlockRules::Ends', 'CallerProofs::ContractStatement', 1),
+        ('BlockRules::Statement', 'CallerProofs::ContractStatement', 1),
+        ('BlockRules::TailCandidate', 'CallerProofs::ContractReturn', 1),
+        ('ControlFlow::ReturnsToContract', 'CallerProofs::ContractReturn', 1),
+        ('ControlFlow::CrossesClause', 'CallerProofs::ClauseJump', 1),
+        ('BlockRules::LocalAccess', 'CallerProofs::ClauseLocal', 1),
+        ('ControlFlow::EscapesClause', 'CallerProofs::ClauseLocal', 1),
+        ('ControlFlow::BranchInOperand', 'CallerProofs::OldValueEdges', 1),
+        ('ControlFlow::SkipsEvaluation', 'CallerProofs::OldValueEdges', 1),
+        ('BlockRules::Resume', 'CallerProofs::ResumeClause', 2),
+        ('BlockRules::Cut', 'CallerProofs::LoopCut', 1),
+        ('BlockRules::RangeEntry', 'CallerProofs::LoopCut', 1),
+        ('BlockRules::SeparateTest', 'CallerProofs::LoopCut', 1),
+        ('BlockRules::Inside', 'CallerProofs::NestedBody', 1),
+        ('ControlFlow::OverlapsParent', 'CallerProofs::NestedBody', 1),
+        ('ControlFlow::EntersLoop', 'CallerProofs::LoopEntry', 1),
+        ('ControlFlow::BypassesTest', 'CallerProofs::LoopEntry', 1),
+        ('ControlFlow::CrossesAnnotation', 'CallerProofs::AnnotationEdge', 1),
+        ('ControlFlow::LoopBackEdge', 'CallerProofs::LoopClosure', 1),
+        ('ControlFlow::ExtraBackEdge', 'CallerProofs::LoopClosure', 1),
+        ('BlockRules::LocalSlot', 'CallerProofs::TestWindow', 1),
+        ('BlockRules::Window', 'CallerProofs::TestWindow', 1),
+        ('BlockRules::TestEdge', 'CallerProofs::TestWindow', 1),
+        ('ControlFlow::ObservesTestLocal', 'CallerProofs::TestLocal', 1),
+        ('BlockRules::CacheWindow', 'CallerProofs::PredicateWindow', 1),
+        ('ControlFlow::ScanBackEdge', 'CallerProofs::ScanEdge', 1),
+        ('ControlFlow::InvalidContinuation', 'CallerProofs::ScanContinuation', 1),
+        ('ControlFlow::OverwritesScan', 'CallerProofs::ScanStore', 1),
+        ('BlockRules::BranchTest', 'CallerProofs::BranchOperands', 3),
+        ('SymbolicRules::FoldOr', 'CallerProofs::OrValue', 4),
+        ('SymbolicRules::JoinViews', 'CallerProofs::JoinedViews', 3),
+        ('SymbolicRules::JoinStringIds', 'CallerProofs::StringIdentity', 1),
+        ('SymbolicRules::JoinObjectIds', 'CallerProofs::ObjectIdentity', 1),
+        ('SymbolicRules::CompareById', 'CallerProofs::IdentityComparison', 1),
+        ('SymbolicRules::ReuseScalar', 'CallerProofs::ScalarReuse', 1),
+        ('ExecutionRules::ScalarComparison', 'CallerProofs::ScalarOperands', 1),
+        ('SymbolicRules::ComparableLocations', 'CallerProofs::LocationComparison', 1),
+        ('SymbolicRules::LogicalOrdering', 'CallerProofs::LocationComparison', 1),
+        ('SymbolicRules::PointerArithmetic', 'CallerProofs::PointerOperands', 5),
+        ('WordOperations::AddOrSubtract', 'CallerProofs::OffsetRoundTrip', 1),
+        ('WordOperations::WrapOffset', 'CallerProofs::OffsetRoundTrip', 1),
+        ('SymbolicRules::NarrowPlan', 'CallerProofs::ConversionPlan', 3),
+        ('SymbolicRules::CanResizeWord', 'CallerProofs::WordResize', 1),
+        ('InstructionStream::TableEnd', 'CallerProofs::SwitchTable', 2),
+        ('InstructionStream::MissingEnd', 'CallerProofs::MethodEnd', 1),
+        ('DecodeRules::FallsOffEnd', 'CallerProofs::MethodEnd', 1),
+        ('InstructionStream::FoldTarget', 'CallerProofs::FoldEdge', 1),
+        ('InstructionStream::ValidTarget', 'CallerProofs::FoldEdge', 1),
+        ('InstructionStream::LocalBytes', 'CallerProofs::LoopLocal', 1),
+        ('InstructionStream::LocalAction', 'CallerProofs::LoopLocal', 3),
+        ('InstructionEffects::SlotAddress', 'CallerProofs::LoopLocal', 1),
+        ('InstructionEffects::ChangesArgument', 'CallerProofs::LoopArgument', 1),
+        ('IlRules::PlainLoad', 'CallerProofs::LoopArgument', 1),
+        ('DecodeRules::SignatureMatches', 'CallerProofs::ParameterSlot', 1),
+        ('InstructionEffects::CallSite', 'CallerProofs::CallInputs', 1),
+        ('InstructionEffects::IntegerLiteral', 'CallerProofs::MutationLiteral', 1),
+        ('NumericCalls::DecimalInput', 'CallerProofs::DecimalSource', 3),
+        ('NumericCalls::ConvertDecimal', 'CallerProofs::DecimalSource', 1),
+        ('NumericCalls::DecimalMaximum', 'CallerProofs::IntegerEndpoints', 1),
+        ('NumericCalls::FloatLimit', 'CallerProofs::FloatCastRange', 1),
+        ('NumericCalls::ConversionWidth', 'CallerProofs::FloatCastRange', 1),
+        ('NumericCalls::RoundOverload', 'CallerProofs::RoundDigits', 1),
+        ('NumericModel::DecimalPower', 'CallerProofs::RoundDigits', 2),
+        ('NumericCalls::NumericType', 'CallerProofs::MathOperands', 1),
+        ('NumericCalls::MathTarget', 'CallerProofs::MathOperands', 1),
+        ('NumericCalls::Arguments', 'CallerProofs::MathOperands', 1),
+        ('NumericCalls::DecimalTest', 'CallerProofs::NumericPredicates', 1),
+        ('NumericCalls::FloatTest', 'CallerProofs::NumericPredicates', 1),
+        ('NumericCalls::FloatWidth', 'CallerProofs::FloatOperands', 1),
+        ('NumericCalls::Promote', 'CallerProofs::FloatOperands', 1),
+        ('FloatRules::ValidOperands', 'CallerProofs::FloatOperands', 1),
+        ('FloatRules::ConversionOperator', 'CallerProofs::HalfConversion', 1),
+        ('FloatRules::ConversionOpcode', 'CallerProofs::HalfConversion', 2),
+        ('NumericModel::QuietNaNMask', 'CallerProofs::FloatSign', 1),
+        ('NumericCalls::FloatBinary', 'CallerProofs::BinaryDispatch', 1),
+        ('NumericCalls::Arithmetic', 'CallerProofs::BinaryDispatch', 1),
+        ('NumericModel::DecimalDivisor', 'CallerProofs::BinaryDispatch', 1),
+        ('NumericModel::FloatRelation', 'CallerProofs::UnorderedPair', 1),
+        ('NumericCalls::NegateRelation', 'CallerProofs::UnorderedPair', 1),
+        ('PrimitiveRules::Scalar', 'CallerProofs::IntegerSlot', 1),
+        ('IlRules::SignedLoad', 'CallerProofs::IntegerLoad', 1),
+        ('IlRules::TypedLoad', 'CallerProofs::IntegerLoad', 1),
+        ('IlRules::StoreBytes', 'CallerProofs::StoreFootprint', 1),
+        ('OverflowMath::StackView', 'CallerProofs::IntegerLoad', 2),
+        ('ScalarLayout::CompatibleStore', 'CallerProofs::StoreEvidence', 1),
+        ('OverflowMath::StoreView', 'CallerProofs::StoreEvidence', 3),
+        ('ScalarLayout::ViewOf', 'CallerProofs::ArithmeticChecks', 1),
+        ('IntegerConversions::CheckedUnsignedSource', 'CallerProofs::CheckedCastPair', 1),
+        ('IntegerConversions::SignedTarget', 'CallerProofs::CheckedCastPair', 1),
+        ('IntegerConversions::StackBits', 'CallerProofs::CheckedCastPair', 1),
+        ('SymbolicRules::CheckTruncation', 'CallerProofs::NarrowingCheck', 1),
+        ('StorageLayout::RowBytes', 'CallerProofs::RecordStorage', 1),
+        ('StorageLayout::SequenceStride', 'CallerProofs::RecordStorage', 1),
+        ('NumericModel::PackedArray', 'CallerProofs::PackedRows', 1),
+        ('StorageLayout::ArrayLimit', 'CallerProofs::ArrayCapacity', 3),
+        ('StorageLayout::InputGrowthLimit', 'CallerProofs::ReferenceGrowth', 4),
+        ('StorageLayout::TrackAllocation', 'CallerProofs::ArrayTracking', 1),
+        ('StorageLayout::SharedEmpty', 'CallerProofs::ArrayTracking', 1),
+        ('StorageLayout::TrackUse', 'CallerProofs::LiveRead', 1),
+        ('StorageLayout::LaterAllocation', 'CallerProofs::LiveRead', 1),
+        ('StorageLayout::ArrayCopyElement', 'CallerProofs::ScalarCopy', 1),
+        ('StorageLayout::CopyFits', 'CallerProofs::IntegerInitializer', 1),
+        ('InitializerRules::IntegerBytes', 'CallerProofs::IntegerInitializer', 1),
+        ('InitializerRules::DataField', 'CallerProofs::BlobInitializer', 1),
+        ('InitializerRules::PackedSize', 'CallerProofs::BlobInitializer', 1),
+        ('TextMemory::Octet', 'CallerProofs::LiteralUnit', 1),
+        ('TextMemory::Decode', 'CallerProofs::LiteralUnit', 1),
+        ('TextMemory::Offset', 'CallerProofs::LiteralPosition', 1),
+        ('TextMemory::Prefix', 'CallerProofs::WitnessPrefix', 2),
+        ('TextMemory::DisplayBytes', 'CallerProofs::CharSpanPreview', 1),
+        ('TextMemory::UserString', 'CallerProofs::LiteralHandle', 1),
+        ('NumericModel::StoreWidth', 'CallerProofs::StoreByteFits', 2),
+        ('StorageLayout::ByteHigh', 'CallerProofs::StoreByteFits', 1),
+        ('StorageLayout::ReferenceBytes', 'StorageLayout::SequenceStride', 1),
+        ('StorageLimits::GrowthLimit', 'StorageLimits::GrowthCount', 3),
+        ('StorageLimits::GrowthCount', 'StorageLayout::InputGrowthLimit', 3),
+        ('StorageLayout::GrowthCheck', 'StorageLayout::InputGrowthLimit', 1),
+        ('StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
+        ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 8),
+        ('ResultPolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
+        ('ResultPolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
+        ('ResultPolicy::Expected', 'CallerProofs::FailureExpectation', 1),
+        ('ResultPolicy::ReasonMatches', 'CallerProofs::FailureExpectation', 1),
+        ('ResultPolicy::Missing', 'CallerProofs::RunOutcome', 1),
+        ('ResultPolicy::Success', 'CallerProofs::RunOutcome', 1),
+        ('ResultPolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
+        ('ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
+        ('ResultPolicy::Explain', 'CallerProofs::InferenceMode', 1),
+        ('ResultPolicy::Infer', 'CallerProofs::InferenceMode', 1),
+        ('SuggestionRules::Eligible', 'CallerProofs::InferencePaths', 1),
+        ('SuggestionRules::SimpleTheory', 'CallerProofs::InferencePaths', 1),
+        ('SuggestionRules::CanPost', 'CallerProofs::ResultExpression', 1),
+        ('SuggestionRules::Reserved', 'CallerProofs::ResultExpression', 1),
+        ('SuggestionRules::LengthThreshold', 'CallerProofs::LengthGuard', 1),
+        ('SuggestionRules::SignedConstant', 'CallerProofs::LengthGuard', 1),
+        ('SuggestionRules::ArithmeticSymbol', 'CallerProofs::WidenedExpression', 1),
+        ('SuggestionRules::WideGuard', 'CallerProofs::WidenedExpression', 1),
+        ('SuggestionRules::GuardSet', 'CallerProofs::MinimizedGuard', 1),
+        ('SuggestionRules::ValidDomain', 'CallerProofs::MinimizedGuard', 1),
+        ('SuggestionRules::PostIndex', 'CallerProofs::CandidateAnswers', 1),
+        ('SuggestionRules::ExcludedCaller', 'CallerProofs::GuardCaller', 1),
+        ('SuggestionRules::Verified', 'CallerProofs::GuardCaller', 1),
+        ('SuggestionRules::WithholdGuard', 'CallerProofs::GuardCaller', 1),
+        ('SuggestionRules::NeedsHints', 'CallerProofs::FinalWidth', 1),
+        ('SuggestionRules::SameSuggestion', 'CallerProofs::FinalWidth', 1),
+        ('SuggestionRules::Change', 'CallerProofs::SuggestionReport', 1),
+        ('SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
+        ('ResultPolicy::Status', 'CallerProofs::ReportedOutcome', 8),
+        ('ResultPolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
+        ('ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
+        ('MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
+        ('SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
+        ('QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
+        ('QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
+        ('SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
+    ]:
+        result = report(sys.argv[2], '--only', target, code=0, contracts=True)
+        rows = result['contracts']
+        assert Counter(r['width'] for r in rows) == {32: clauses, 64: clauses}, rows
+        for row in rows:
+            assert any(c['caller'].startswith(caller + '(') and c['status'] == 'required'
+                       for c in row['callers']), row
+        print(f'ok   {caller} needs every guarantee of {target} at both widths')
+
+    # Parser trials recheck quantified invariants over strings and arrays.
+    for target, code, callers in [
+        ('World::GenericArgsAt', 0, {'OpenTypeBoundary': ['required', 'required']}),
+        ('World::StartsName', 0, {'GenericArgsAt': ['required']}),
+        ('World::SplitArgs', 1, {'TypeArgumentSlots': ['preserved', 'required']}),
+        ('World::ArgumentEnd', 0, {'ArgumentBoundary': ['required'] * 3,
+                                   'SplitArgs': ['required', 'preserved', 'preserved']}),
+    ]:
+        result = report(sys.argv[2], '--only', target, code=code, contracts=True, timeout=300)
+        for width in (32, 64):
+            for name, expected in callers.items():
+                effects = [c for row in result['contracts'] if row['width'] == width
+                           for c in row['callers'] if c['caller'].startswith(f'World::{name}(')]
+                assert [c['status'] for c in effects] == expected, (target, width, effects)
+                assert all('(under invariant)' not in c['message'] for c in effects), effects
+        print(f'ok   {target} has the expected effect on parser callers at both widths')

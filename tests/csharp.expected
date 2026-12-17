@@ -271,6 +271,10 @@ ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
 ok   TryAdd (nint 64): proved
+ok   DictionaryCount (nint 64): proved
+ok   TryAddCount (nint 64): proved
+ok   ReplacementNeedsSpace (nint 64): fails, as it must: returns false at CollectionChecks::ReplacementNeedsSpace when d.Count = 2147483647
+ok   RemoveValue (nint 64): proved
 ok   Branch (nint 64): proved
 ok   Mutate (nint 64): proved
 ok   Input (nint 64): proved
@@ -289,17 +293,26 @@ ok   ExplicitComparer (nint 64): skipped, as it must: a collection constructor w
 ok   FloatKeys (nint 64): skipped, as it must: collection key of type Double
 ok   Kept (nint 64): proved
 ok   Replace (nint 64): proved
-ok   UnexpectedWrite (nint 64): fails, as it must: writes outside Prove.Modifies at CollectionChecks::UnexpectedWrite IL_001c when d.Count = 0, a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   UnexpectedWrite (nint 64): fails, as it must: writes outside Prove.Modifies at CollectionChecks::UnexpectedWrite IL_001c when d.Count = 1073741823, a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   OverwriteOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at CollectionChecks::OverwriteOutsideFrame IL_0037 when d.Count = 1, a = 0 items []
+ok   RejectedInsertPreservesFrame (nint 64): proved
 ok   FreshAllowed (nint 64): proved
 ok   NoWrite (nint 64): proved
 ok   ByteKeys (nint 64): proved
 ok   BoolKeys (nint 64): proved
+ok   BooleanTableNeverFull (nint 64): fails, as it must: returns false at CollectionChecks::BooleanTableNeverFull when d.Count = 2
+ok   TwoMissingBytes (nint 64): proved
+ok   SameMissingByte (nint 64): fails, as it must: returns false at CollectionChecks::SameMissingByte when s.Count = 255, a = 0 (0x0), b = 0 (0x0)
+ok   NoOtherStringKey (nint 64): fails, as it must: returns false at CollectionChecks::NoOtherStringKey when d.Count = 1
 ok   BranchKeys (nint 64): proved
 ok   HalfValue (nint 64): proved
 ok   SingleValue (nint 64): proved
 ok   DoubleValue (nint 64): proved
+ok   ChooseSnapshot (nint 64): proved
+ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
+ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
+ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
 ok   UndefinedPostcondition (nint 64): fails, as it must: divides by zero at ExceptionExits::UndefinedPostcondition IL_0006
-       breaks its Ensures (IL_000a) at ExceptionExits::UndefinedPostcondition
 ok   UsesUndefinedPostcondition (nint 64): fails, as it must: relies on the contract of ExceptionExits::UndefinedPostcondition, which is not proved
 ok   GuardBeforeEnsures (nint 64): proved
 ok   UsesGuardBeforeEnsures (nint 64): proved (with the contracts of ExceptionExits::GuardBeforeEnsures)
@@ -374,6 +387,34 @@ ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
 ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
+ok   OnlyEligible (nint 64): proved
+ok   UnionMember (nint 64): proved
+ok   UnionCount (nint 64): proved
+ok   ToggleCount (nint 64): proved
+ok   WideComparison (nint 64): fails, as it must: returns false at HashSetChecks::WideComparison when a.Count = 1100000000, b.Count = 1100000000
+ok   ExceptMember (nint 64): proved
+ok   ToggleMember (nint 64): proved
+ok   Relations (nint 64): proved
+ok   OwnOperand (nint 64): proved
+ok   CopiesDoNotAlias (nint 64): proved
+ok   DuplicateInput (nint 64): proved
+ok   ListInput (nint 64): proved
+ok   JoinedSet (nint 64): proved
+ok   StringKeys (nint 64): proved
+ok   WrongUnion (nint 64): fails, as it must: returns false at HashSetChecks::WrongUnion
+ok   WrongToggle (nint 64): fails, as it must: returns false at HashSetChecks::WrongToggle
+ok   NullSource (nint 64): fails, as it must: passes null to a HashSet operation at HashSetChecks::NullSource IL_0006
+ok   NullReceiver (nint 64): fails, as it must: calls UnionWith of null at HashSetChecks::NullReceiver IL_0006
+ok   PossibleSubclass (nint 64): skipped, as it must: HashSet algebra requires an exact HashSet<T> source to rule out custom enumeration
+ok   BoundedArray (nint 64): proved
+ok   UnboundedArray (nint 64): skipped, as it must: HashSet array or list source needs a proven length of at most 8
+ok   AliasOrSeparate (nint 64): proved
+ok   WrongAlias (nint 64): fails, as it must: returns false at HashSetChecks::WrongAlias when a.Count = 0 (when b is a)
+ok   IntersectionKeepsAll (nint 64): proved
+ok   ToggleTwice (nint 64): proved
+ok   EmptyRelations (nint 64): proved
+ok   NoSetMutation (nint 64): proved
+ok   SameCountStillWrites (nint 64): fails, as it must: writes outside Prove.Modifies at HashSetChecks::SameCountStillWrites IL_0042 when a.Count = 1, output = 0 items []
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -416,6 +457,7 @@ ok   WriteNegative (nint 64): fails, as it must: indexes a list out of range at 
 ok   OfNull (nint 64): fails, as it must: calls List.get_Count on null at ListSpecs::OfNull IL_0001 when l = null
 ok   NegativeListCapacity (nint 64): fails, as it must: makes a list of negative capacity at ListSpecs::NegativeListCapacity IL_0001
 ok   SetGet (nint 64): proved
+ok   NarrowListWrites (nint 64): proved
 ok   InsertShifts (nint 64): proved
 ok   InsertPast (nint 64): fails, as it must: inserts into a list out of range at ListSpecs::InsertPast IL_000a when l = { Count = 4065 }
 ok   RemoveShifts (nint 64): proved
@@ -827,7 +869,7 @@ ok   PopCountAtMost32 (nint 64): proved
 ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)
-       returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1256194048 (0xB5200000)
+       returns false at Properties::Ratio when a = -2147483648 (0x80000000), b = -1251278848 (0xB56B0000)
 ok   .ctor (nint 64): proved
 ok   get_Current (nint 64): proved
 ok   ReadAndIncrement (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PureCounter::ReadAndIncrement IL_000b when this = { Count = 0 }
@@ -848,7 +890,7 @@ ok   Restore (nint 64): fails, as it must: violates [Pure]: writes to pre-existi
 ok   AliasedWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::AliasedWrite IL_0018 when a = 1 items [00 00 00 00] (when b is a)
 ok   UnreachableWrite (nint 64): proved
 ok   SpanWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::SpanWrite IL_0014 when span = 1 items [00 00 00 00]
-ok   MutateSet (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::MutateSet IL_0005 when set.Count = 0
+ok   MutateSet (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at PurityChecks::MutateSet IL_0005 when set.Count = 1073741823
 ok   AlreadyPresent (nint 64): proved
 ok   Temporary (nint 64): proved
 ok   ByContract (nint 64): proved (with the contracts of PurityChecks::Temporary)
@@ -942,6 +984,7 @@ ok   EmptyIsEmpty (nint 64): proved
 ok   FillOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at SpanMemberSpecs::FillOutsideFrame IL_001c when a = 1073741793 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   FillInsideFrame (nint 64): proved
 ok   FailedCopyPreservesFrame (nint 64): proved
+ok   StoreAndFillAllBytes (nint 64): proved
 ok   FillPart (nint 64): proved
 ok   FillPastIt (nint 64): fails, as it must: returns false at SpanMemberSpecs::FillPastIt when a = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   ClearBytes (nint 64): proved
@@ -996,6 +1039,7 @@ ok   EqLitChar (nint 64): proved
 ok   RefNotContent (nint 64): fails, as it must: returns false at StringSpecs2::RefNotContent when a = "" (0 chars), b = "" (0 chars)
 ok   RefImpliesContent (nint 64): proved
 ok   LenSameNotEq (nint 64): fails, as it must: returns false at StringSpecs2::LenSameNotEq when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), b = "\u8000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   EqualSlices (nint 64): fails, as it must: returns false at StringSpecs2::EqualSlices
 ok   ConcatLen (nint 64): proved
 ok   ConcatNull (nint 64): proved
 ok   ConcatChar (nint 64): proved

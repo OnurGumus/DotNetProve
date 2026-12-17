@@ -294,14 +294,14 @@ ok   identityAt (nint 32): proved
 ok   identityAt (nint 64): proved
 ok   capturedAt (nint 32): proved
 ok   capturedAt (nint 64): proved
-ok   capturedAtAlias (nint 32): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs.Length = 1073741824 (0x40000000)
-ok   capturedAtAlias (nint 64): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs.Length = 1073741824 (0x40000000)
-ok   unknownVisits (nint 32): skipped, as it must: list member Map
-ok   unknownVisits (nint 64): skipped, as it must: list member Map
+ok   capturedAtAlias (nint 32): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs = [0; 0]
+ok   capturedAtAlias (nint 64): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs = [0; 0]
+ok   unknownVisits (nint 32): skipped, as it must: List.map requires a read-only element function
+ok   unknownVisits (nint 64): skipped, as it must: List.map requires a read-only element function
 ok   impureMap (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when a = { Balance = 0, Tag = 0 }
 ok   impureMap (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when a = { Balance = 0, Tag = 0 }
-ok   mappedListAllocates (nint 32): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs.Length = 1 (0x1)
-ok   mappedListAllocates (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs.Length = 1 (0x1)
+ok   mappedListAllocates (nint 32): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs = [0]
+ok   mappedListAllocates (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs = [0]
 ok   freshAccount (nint 32): proved
 ok   freshAccount (nint 64): proved
 ok   ownedCopy (nint 32): proved (with the contracts of Ownership::freshAccount)

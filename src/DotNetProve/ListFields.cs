@@ -7,9 +7,9 @@ sealed partial class Proof
     // A list preserves its reference at each position. This says nothing
     // about the object's fields. Only ImmutableGraph can exempt a list
     // from the effects of a writing call.
-    bool ListRecord(string type)
+    bool ReferenceListElement(string type)
     {
-        if (!RecordState(type) || !IsSealed(type)) return false;
+        if (!RecordState(type) || !IsSealed(type) || UsesListRows(type)) return false;
         var (m, h) = world.Types[type]!.Value;
         var td = m.R.GetTypeDefinition(h);
         return !td.BaseType.IsNil && m.TypeName(td.BaseType) == "System.Object" &&
@@ -32,7 +32,7 @@ sealed partial class Proof
     {
         if (!slot.NonNullElements || value.IsNullLiteral) return;
         string item = FunctionalTypes(slot.RequireType())[0];
-        if (!ListRecord(item)) return;
+        if (!ReferenceListElement(item)) return;
         var list = Indexed(value.List);
         if (list.Length.K == 0 || list.Records?.Type == item) return;
         var index = list.Length.K == 1 ? ZeroIndex : _s.Fresh($"listCheck{_listChecks++}", 32);
@@ -106,7 +106,7 @@ sealed partial class Proof
         {
             // An empty replacement has no elements that could be null.
             string item = FunctionalTypes(slot.RequireType())[0];
-            if (ListRecord(item)) list = list with { Records = new(item) };
+            if (ReferenceListElement(item)) list = list with { Records = new(item) };
         }
         RememberListField(field.Mem, version, offset, slot.RequireType(), list);
     }
@@ -152,10 +152,10 @@ sealed partial class Proof
         // Snapshot the alternatives now. A later store of this very list
         // must never become an alternative inside its own index function.
         int count = initial ? 0 : _storedLists.Count;
-        var reads = initial && slot.NonNullElements && ListRecord(item) ? new RecordReads(item) : null;
+        var reads = initial && slot.NonNullElements && ReferenceListElement(item) ? new RecordReads(item) : null;
         Val At(Val index)
         {
-            bool record = ListRecord(item);
+            bool record = ReferenceListElement(item);
             Slot? scalar = record ? null : FunctionalScalar(item);
             int width = scalar?.Type == "Boolean" ? 1 : scalar?.Bits ?? 32;
             if (!_listFunctions.TryGetValue(item, out var function))

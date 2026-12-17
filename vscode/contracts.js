@@ -84,7 +84,7 @@ async function indexContracts(result, snapshots, signal) {
         }
         if (!clauses.length) continue;
         const callee = { signature: signature(proof.method, parameters), target, width: proof.width, clauses,
-            status: labels[proofKind(proof.ok, outcome)] };
+            status: labels[proofKind(proof, outcome)] };
         for (const { at, caller, pc } of locations) {
             const position = locate(span(files.get(at.file), at), at, name, parameters.length === 1);
             if (!position) continue;

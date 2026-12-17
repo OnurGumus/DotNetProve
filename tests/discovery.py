@@ -23,7 +23,8 @@ def run(assembly, *args, expected=0, directory=out, widths="32,64"):
     return p.stdout
 
 for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
-    assert 'no spec named' in run(project, '--only', 'divide' if fs else 'Divide', expected=1)
+    method = 'divide' if fs else 'Divide'
+    assert f'error PROVE003: No spec named {method}' in run(project, '--only', method, expected=1)
     structured = json.loads(run(project, '--suggest', '--report', 'json'))
     assert structured['expectationsMet'] and len(structured['checks']) == 2
     assert all(c['method'].lower() == 'checkname' and c['status'] == 'proved' for c in structured['checks'])

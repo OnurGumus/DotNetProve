@@ -1,5 +1,6 @@
 """Bind two proof models to unchanged consumer IL. No third-party packages required."""
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -29,8 +30,9 @@ def build(name, source, refs=(), assembly=None, version="1.0.0.0"):
     return folder / "bin/Release/net10.0" / f"{assembly or name}.dll"
 
 
-def run(*args, code=0):
-    p = subprocess.run(["dotnet", tool, specs, *args], capture_output=True, text=True, timeout=90)
+def run(*args, code=0, editor=False):
+    env = dict(os.environ, DOTNETPROVE_EDITOR="1") if editor else None
+    p = subprocess.run(["dotnet", tool, specs, *args], env=env, capture_output=True, text=True, timeout=90)
     assert p.returncode == code, (args, p.stdout, p.stderr)
     return p.stderr if code == 2 else p.stdout
 
@@ -85,7 +87,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert c["status"] == ("refuted" if c["method"] == "Wrong" else "conditional"), c
         assert "assuming Supplier" in c["message"] and "Tax 1.0.0.0" in c["message"]
     assert "proved (assuming" in run(*both, "--only", "Exact")
-    assert "warning PROVE010" in run(*both, "--only", "Exact", "--report", "msbuild")
+    output = run(*both, "--only", "Exact", "--report", "msbuild", editor=True)
+    assert "warning PROVE010" in output
+    badge, = [json.loads(line.removeprefix("PROVE_EDITOR ")) for line in output.splitlines()
+              if line.startswith("PROVE_EDITOR ")]
+    assert badge["name"] == "Exact" and badge["ok"] and not badge["proved"], badge
     assert "assuming Supplier" in run(*first, "--only", "Exact", code=1)
     explicit = ("--no-neighbours", "--ref", specs.parent / "App.dll", "--ref", specs.parent / "Tax.dll")
     assert "proved (assuming" in run(*explicit, "--ref", real, *both, "--only", "Exact")

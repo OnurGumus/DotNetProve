@@ -167,7 +167,7 @@ let capturedAtAlias (xs: int list) =
         result.Head.Balance <- 7
         result.[1].Balance = 1
 
-[<ProveFails("skipped: list member Map")>]
+[<ProveFails("skipped: List.map requires a read-only element function")>]
 let unknownVisits (xs: int list) (a: Account) =
     let tag = a.Tag
     xs |> List.map (fun _ -> a.Tag <- 7; a) |> ignore

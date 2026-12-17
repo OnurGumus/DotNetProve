@@ -11,6 +11,922 @@ references = {
     "IlDecoder::EncodedSize(Int32)Int32",
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
+callers = {
+    "CallerProofs::ZeroOperand(Int32,Boolean,Boolean)Boolean": {
+        "ConstantBits::FoldZero(String,Boolean,Boolean)ZeroFold",
+        "InstructionSemantics::BinaryOperator(Int32)String",
+    },
+    "CallerProofs::ShiftBit(Int32,UInt64,UInt64,Int32,Int32)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "ConstantBits::SignExtend(UInt64,Int32)Int64",
+        "ConstantEvaluator::Shift(UInt64,UInt64,Int32,String)UInt64",
+        "InstructionSemantics::ShiftOperator(Int32)String",
+    },
+    "CallerProofs::BitwiseInstruction(Int32,UInt64,UInt64)Boolean": {
+        "InstructionSemantics::BinaryOperator(Int32)String",
+        "WordOperations::Bitwise(UInt64,UInt64,String)UInt64",
+    },
+    "CallerProofs::DivisionGuards(Int32)Boolean": {
+        "InstructionSemantics::BinaryOperator(Int32)String",
+        "InstructionSemantics::DivisionChecks(Int32)Int32",
+    },
+    "CallerProofs::ZeroDividend(UInt64,Int32,Boolean)Boolean": {
+        "ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean",
+        "ConstantBits::Mask(Int32)UInt64",
+        "WordOperations::DivideWords(UInt64,UInt64,Int32,Boolean)UInt64",
+    },
+    "CallerProofs::DivideByOneOrTwo(UInt64,Boolean,Boolean)Boolean": {
+        "WordOperations::UnsignedDivision(UInt64,UInt64,Boolean)UInt64",
+    },
+    "CallerProofs::CheckedInstruction(Int32)Boolean": {
+        "InstructionSemantics::CheckedOperator(Int32)String",
+        "InstructionSemantics::CheckedSigned(Int32)Boolean",
+    },
+    "CallerProofs::ComparisonInstruction(Int32)Boolean": {
+        "InstructionSemantics::BranchOperator(Int32)String",
+        "InstructionSemantics::ComparisonOperator(Int32)String",
+    },
+    "CallerProofs::MissingKeyBudget(Boolean,Boolean,Int32,Boolean)Boolean": {
+        "TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
+        "TableRules::EntryBits(Boolean,Int32)Int32",
+    },
+    "CallerProofs::TableSlots(Boolean,Boolean,Int32,Boolean,Boolean)Boolean": {
+        "TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::TableReceiver(Int32,Boolean,Boolean,Boolean,Int32,Boolean)Boolean": {
+        "IlRules::CallPops(Int32,Boolean,Int32)Int32",
+        "TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
+        "TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::TableOperands(String,Boolean,Int32)Boolean": {
+        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "TableRules::ReadsValue(String,Int32)Boolean",
+    },
+    "CallerProofs::TableAllocation(String)Boolean": {
+        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "TableRules::MayAllocate(String,Boolean)Boolean",
+        "TableRules::ReadsValue(String,Int32)Boolean",
+    },
+    "CallerProofs::TableWrite(Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "IlRules::CallPushes(Boolean,Int32)Int32",
+        "TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::InitializerHandles(Int32,Int32)Boolean": {
+        "ByteRanges::InitializerToken(Int32,Int32)Boolean",
+    },
+    "CallerProofs::InitializerStorage(Int32,Int32,Boolean,Boolean)Boolean": {
+        "ByteRanges::StaticData(Int32,Int32,Boolean)Boolean",
+        "InitializerRules::DataField(Int32,Boolean)Boolean",
+        "InitializerRules::StaticStorage(Int32,Int32)Boolean",
+    },
+    "CallerProofs::InitializerBlob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "ByteRanges::Blob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean",
+        "InitializerRules::BlobLayout(Int32)Boolean",
+    },
+    "CallerProofs::InitializerWindow(Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "ByteRanges::CanRead(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
+    },
+    "CallerProofs::InitializerLookup(Int32,Int32,Int32)Boolean": {
+        "ByteRanges::Middle(Int32,Int32)Int32",
+        "StorageLayout::RightHalf(Int32,Int32)Int32",
+    },
+    "CallerProofs::MemoryWindow(UInt64,Int32,UInt64)Boolean": {
+        "ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
+        "WordOperations::Compare(String,UInt64,UInt64,Int32)Boolean",
+        "WordOperations::ComparisonKind(String)Int32",
+    },
+    "CallerProofs::ScaledRegion(UInt64,Int32)Boolean": {
+        "ByteRanges::KnownBytes(UInt64,Int32)Int64",
+        "WordOperations::FitsOffset(UInt64,Int32)Boolean",
+        "WordOperations::Product(UInt64,UInt64)UInt64",
+    },
+    "CallerProofs::DecimalStore(UInt64,UInt64,Int32)Boolean": {
+        "MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
+    },
+    "CallerProofs::TextSlice(Int32,Int32,UInt64,UInt64,Int32,Int32)Boolean": {
+        "StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
+        "TextMemory::Bytes(Int32)UInt64",
+    },
+    "CallerProofs::ConcatCapacity(Int32,Int32,Int32)Boolean": {
+        "StorageLimits::ConcatLimit(Int32)UInt64",
+        "TextMemory::Bytes(Int32)UInt64",
+        "WordOperations::WrapOffset(UInt64,Int32)UInt64",
+    },
+    "CallerProofs::InlineChecks(Boolean,Boolean,Int32,Int32)Boolean": {
+        "ProofRules::ChecksAt(BodyChecks,Int32,Int32)BodyChecks",
+    },
+    "CallerProofs::PendingObligation(Boolean,Boolean,Int32)Boolean": {
+        "ProofRules::Obligation(Boolean,Boolean,Int32)ObligationAction",
+    },
+    "CallerProofs::ConcreteTrace(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean": {
+        "ProofRules::AbstractComparison(Boolean,Int32,Int32,Int32)Boolean",
+        "ProofRules::ConcreteMachine(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::InductionEntry(Int32,Int32,Int32,Int32,Boolean,Boolean)Boolean": {
+        "ExecutionRules::CheckMeasure(Boolean,Boolean,Int32,Boolean)Boolean",
+        "ProofRules::LoopContext(Int32,Int32,Int32,Int32,Boolean)Boolean",
+    },
+    "CallerProofs::AliasCoverage(String,String,String)Boolean": {
+        "InputCases::Union(Reachability,Reachability)Reachability",
+        "SolverProtocol::Coverage(String)Reachability",
+    },
+    "CallerProofs::AliasGuard(String,String,String,String)Boolean": {
+        "InputCases::Union(Reachability,Reachability)Reachability",
+        "ProofRules::Redundant(Reachability,Reachability)Boolean",
+        "SolverProtocol::Coverage(String)Reachability",
+    },
+    "CallerProofs::RedundantGuard(String,String)Boolean": {
+        "ProofRules::Redundant(Reachability,Reachability)Boolean",
+        "SolverProtocol::Coverage(String)Reachability",
+    },
+    "CallerProofs::CoverageSeverity(String,Boolean)Boolean": {
+        "ProofRules::ErrorDiagnostic(String)Boolean",
+        "SolverProtocol::Coverage(String)Reachability",
+    },
+    "CallerProofs::ProofWave(Int32,Int32,Boolean)Boolean": {
+        "ProofRules::WorkerCount(Int32,Int32,Boolean)Int32",
+    },
+    "CallerProofs::SmallWitness(Boolean,Boolean,Boolean,Boolean,Boolean,Int32,Boolean,Int32,Boolean,Boolean,Int32)Boolean": {
+        "EvidenceRules::PreferSmall(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "EvidenceRules::SimpleWord(Boolean,Boolean,Int32)Boolean",
+        "EvidenceRules::SmallInputs(Boolean,Int32,Boolean,Int32)Boolean",
+    },
+    "CallerProofs::RepeatedFailure(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "EvidenceRules::Duplicate(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "EvidenceRules::Explain(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::MethodCandidate(Int32,Int32,Int32,Int32)Boolean": {
+        "CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
+        "CandidateRules::Target(Int32,Int32,Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::CandidateSignature(String,Boolean)Boolean": {
+        "CandidateRules::InputType(String,Boolean)Boolean",
+        "CandidateRules::ResultType(String,Boolean)Boolean",
+        "CandidateRules::Scalar(String)Boolean",
+    },
+    "CallerProofs::ArithmeticCandidate(Int32,Int32,Int32,String)Boolean": {
+        "CandidateRules::ObserveArithmetic(Int32,Int32,Int32,String)Boolean",
+        "ExecutionRules::CanWrap(String)Boolean",
+        "ExecutionRules::ObserveConstant(Int32,Boolean,Boolean,Boolean,Int32)Boolean",
+        "ExecutionRules::TraceArithmetic(String)Boolean",
+    },
+    "CallerProofs::EntryConstants(Int32,Boolean,Boolean,Boolean,Int32)Boolean": {
+        "ExecutionRules::ObserveConstant(Int32,Boolean,Boolean,Boolean,Int32)Boolean",
+    },
+    "CallerProofs::ComparisonTrace(Boolean,String)Boolean": {
+        "ExecutionRules::TraceArithmetic(String)Boolean",
+        "ExecutionRules::TraceComparison(Boolean,String)Boolean",
+    },
+    "CallerProofs::ReferenceOperands(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "ExecutionRules::NullReference(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "ExecutionRules::ReferenceCollection(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ProductPrecision(Int32)Boolean": {
+        "ExecutionRules::ExactArithmeticWidth(Int32)Int32",
+        "OverflowMath::ArithmeticBits(Int32,Boolean)Int32",
+    },
+    "CallerProofs::UnsignedPrecision(Int32)Boolean": {
+        "ExecutionRules::UnsignedFloatWidth(Int32)Int32",
+    },
+    "CallerProofs::NativeStackBase(Int32,Boolean,Boolean,Boolean)Boolean": {
+        "ExecutionRules::KeepStackAddress(Int32,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::DeadlockTrace(Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32",
+        "WaitGraph::Owner(Int32,Int32,Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::CycleSearch(Int32,Int32)Boolean": {
+        "ScheduleReduction::ValidWorkers(Int32,Boolean)Boolean",
+        "WaitGraph::CanCycle(Int32,Int32)Boolean",
+    },
+    "CallerProofs::MonitorStack(Int32,Boolean)Boolean": {
+        "WaitGraph::GateIndex(Int32,Boolean)Int32",
+        "WorkerRules::ArgumentStart(Int32,Int32)Int32",
+    },
+    "CallerProofs::MonitorOwner(Int32,Int32,Int32)Boolean": {
+        "WaitGraph::BlockingOwner(Int32,Int32)Int32",
+        "WaitGraph::Enter(Int32,Int32,Int32)Int32",
+        "WaitGraph::Release(Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::RunnableSibling(Int32,Int32,Int32,Int32,Boolean)Boolean": {
+        "WorkerDispatch::Candidates(Int32,Int32,Int32,Boolean)Int32",
+        "WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+    },
+    "CallerProofs::WakeConflict(Int32,Int32,Int32,Boolean)Boolean": {
+        "WorkerDispatch::Defer(Int32,Int32,Boolean,Int32)Int32",
+        "WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+    },
+    "CallerProofs::SharedBytes(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean": {
+        "ScheduleReduction::Independent(Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+        "WorkerDispatch::Independent(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+    },
+    "CallerProofs::LocalPriority(Int32,Boolean,Int32,Int32)Boolean": {
+        "IlRules::DirectBranch(Int32)Boolean",
+        "IlRules::WorkerInstruction(Int32)Boolean",
+        "ScheduleSteps::FirstLocal(Int32,Int32)Int32",
+        "ScheduleSteps::LocalInstruction(Int32,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::WorkerEntry(Int32,Boolean,Int32,Int32,Int32)Boolean": {
+        "IlRules::DirectBranch(Int32)Boolean",
+        "ScheduleSteps::CrossesEntry(Int32,Int32,Int32)Boolean",
+        "ScheduleSteps::ForkSetup(Boolean,Boolean,Int32)Boolean",
+    },
+    "CallerProofs::ReleaseOnLeave(Boolean,Int32,Int32,Int32,Int32)Boolean": {
+        "WorkerDispatch::ExitRegion(Boolean,Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::AtomicOperands(String,Int32,Int32)Boolean": {
+        "ScheduleSteps::AtomicArity(String)Int32",
+        "WorkerDispatch::AtomicField(String,Int32,Int32)Int32",
+    },
+    "CallerProofs::AtomicResult(String)Boolean": {
+        "ScheduleSteps::AtomicArity(String)Int32",
+        "WorkerDispatch::Updated(String)Boolean",
+        "WorkerRules::AtomicOperation(String)String",
+    },
+    "CallerProofs::WorkerSignature(Boolean,Int32,Int32,Boolean,String)Boolean": {
+        "PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+        "WorkerDispatch::Synchronization(Boolean,Int32,Int32,String)Boolean",
+        "WorkerRules::SpecSignature(Boolean,Int32,Int32,Boolean)Boolean",
+    },
+    "CallerProofs::WorkerBody(Int32,Int32,Boolean,Boolean,Boolean,String,Boolean)Boolean": {
+        "WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
+        "WorkerRules::InlineWorker(Int32,Int32,Boolean,String,Boolean)Boolean",
+        "WorkerRules::WorkerCall(Int32,Int32,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::WorkerJoin(String,Boolean)Boolean": {
+        "ScheduleSteps::CopyResults(String,String)Boolean",
+        "WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::BuilderAction(Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "ScheduleSteps::BuilderReady(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ScheduleEvidence(Int32,Int32,Int32,Int32,Int32,Boolean,Int32,Int32,Int32)Boolean": {
+        "WorkerRules::Complete(Int32,Int32,Int32)Boolean",
+        "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::LocalBudget(Int32)Boolean": {
+        "QueryPlan::LocalSeconds(Int32)Int32",
+        "SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
+    },
+    "CallerProofs::SearchBudget(Boolean,Int32)Boolean": {
+        "QueryPlan::MillisecondBudget(Boolean,Int32)Int32",
+        "QueryPlan::ReplaySeconds(Boolean,Int32)Int32",
+    },
+    "CallerProofs::DecimalTrial(Int32,Boolean,Int32)Boolean": {
+        "QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
+        "QueryRules::TrialBudget(Int32,Boolean,Int32)Int32",
+    },
+    "CallerProofs::PartialEvidence(String,Boolean,Boolean,Boolean)Boolean": {
+        "QueryPlan::KeepLocal(String)Boolean",
+        "QueryPlan::Recheck(String,Boolean,Boolean)Boolean",
+        "QueryRules::CanRefine(String,Boolean)Boolean",
+        "QueryRules::TrialWitness(String)Boolean",
+    },
+    "CallerProofs::LocalEligibility(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
+        "SolverRules::LocalInstances(Boolean,Boolean,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::CacheRecords(Int64,Int32)Boolean": {
+        "QueryPlan::ReadCache(Int64,Int32)Boolean",
+    },
+    "CallerProofs::CacheModes(Boolean,Boolean,Boolean,Boolean,Int32)Boolean": {
+        "SolverProtocol::CanPersist(Boolean,Boolean,Boolean)Boolean",
+        "SolverProtocol::CanRemember(Boolean,Boolean,Int32)Boolean",
+        "SolverProtocol::InMemory(Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ModelRequest(Boolean,Boolean,SolverAnswer,Int32)Boolean": {
+        "SolverProtocol::MissingModelAllowed(Boolean,Boolean,SolverAnswer)Boolean",
+        "SolverProtocol::MissingWitness(Boolean,SolverAnswer,Int32)Boolean",
+        "SolverProtocol::ReadModel(Boolean,SolverAnswer,Boolean)Boolean",
+    },
+    "CallerProofs::ModelContinuation(String,Boolean,Boolean)Boolean": {
+        "SolverProtocol::ModelLine(String,Boolean)Boolean",
+        "SolverProtocol::ProtocolError(Boolean,Boolean,Boolean)Boolean",
+        "SolverRules::ParseAnswer(String)SolverAnswer",
+    },
+    "CallerProofs::ModelBoundary(Int32,Char,Int32,Int32)Boolean": {
+        "QueryPlan::ModelStep(Int32,Char,Int32,Int32)Int32",
+    },
+    "CallerProofs::SolverExit(Int32,Boolean,Boolean,Boolean)Boolean": {
+        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+        "SolverRules::CleanExit(Int32,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::SmallInterval(Int32,Int32)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "QueryRules::Magnitude(UInt64,Int32)UInt64",
+        "QueryRules::NegativeBound(Int32,Int32)UInt64",
+    },
+    "CallerProofs::MethodOperands(UInt16)Boolean": {
+        "IlDecoder::FixedOperandSize(Int32)Int32",
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "InstructionEffects::CallSite(Int32)Boolean",
+        "InstructionEffects::MethodPointer(Int32)Boolean",
+        "InstructionEffects::ReferencesMethod(Int32)Boolean",
+        "InstructionStream::Operand(UInt16)Int32",
+    },
+    "CallerProofs::StatementResult(Int32,Boolean,Boolean)Boolean": {
+        "BlockRules::Statement(Int32,Boolean,Boolean)Boolean",
+        "IlRules::CallPushes(Boolean,Int32)Int32",
+        "InstructionEffects::CallSite(Int32)Boolean",
+    },
+    "CallerProofs::FieldAccess(Int32)Boolean": {
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "InstructionEffects::FieldMutation(Int32)Boolean",
+        "InstructionEffects::InstanceField(Int32)Boolean",
+        "InstructionEffects::InteriorAddress(Int32)Boolean",
+    },
+    "CallerProofs::CaptureReceiver(Int32)Boolean": {
+        "IlRules::ConsumesReceiver(Int32)Boolean",
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "InstructionEffects::InstanceField(Int32)Boolean",
+        "InstructionEffects::RecoversCapture(Int32)Boolean",
+    },
+    "CallerProofs::ClauseMemory(UInt16)Boolean": {
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "IlRules::StoreBytes(Int32,Int32,Int32)Int32",
+        "InstructionEffects::ChangesArgument(Int32)Boolean",
+        "InstructionEffects::ContractWrite(Int32)Boolean",
+        "InstructionEffects::InstanceField(Int32)Boolean",
+        "InstructionEffects::ReadsThroughPointer(Int32)Boolean",
+        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "InstructionStream::IsArgument(UInt16)Boolean",
+    },
+    "CallerProofs::ClauseExit(Int32)Boolean": {
+        "IlRules::DirectBranch(Int32)Boolean",
+        "IlRules::FallsThrough(Int32)Boolean",
+        "InstructionEffects::DroppedOrThrown(Int32)Boolean",
+        "InstructionEffects::FinallyTransfer(Int32)Boolean",
+    },
+    "CallerProofs::ComparerAccess(UInt16)Boolean": {
+        "InstructionEffects::ChangesArgument(Int32)Boolean",
+        "InstructionEffects::MayUseComparer(Int32)Boolean",
+        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "InstructionStream::Argument(UInt16,Int32)Int32",
+        "InstructionStream::IsArgument(UInt16)Boolean",
+    },
+    "CallerProofs::ReadOnlyExpression(Int32)Boolean": {
+        "IlRules::AnnotationInstruction(Int32)Boolean",
+        "IlRules::OldValueInstruction(Int32)Boolean",
+        "IlRules::PredicateInstruction(Int32)Boolean",
+        "InstructionEffects::ContractWrite(Int32)Boolean",
+        "InstructionEffects::DroppedOrThrown(Int32)Boolean",
+    },
+    "CallerProofs::FoldOperations(Int32)Boolean": {
+        "IlRules::CheckedArithmetic(Int32)Boolean",
+        "IlRules::InductionInstruction(Int32)Boolean",
+        "InstructionEffects::ChangesArgument(Int32)Boolean",
+        "InstructionEffects::FoldControl(Int32)Boolean",
+        "InstructionEffects::SlotAddress(Int32)Boolean",
+    },
+    "CallerProofs::AwaitSlots(UInt16,UInt16,Int32)Boolean": {
+        "InstructionEffects::AsyncSetup(Int32,Int32,Int32)Boolean",
+        "InstructionEffects::AwaitSpill(Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "InstructionStream::Argument(UInt16,Int32)Int32",
+        "InstructionStream::ImplicitInt(Int32)Int32",
+        "InstructionStream::Local(UInt16,Int32)Int32",
+        "InstructionStream::LocalAction(UInt16)Int32",
+    },
+    "CallerProofs::AwaitAddresses(UInt16,UInt16,Int32,Boolean)Boolean": {
+        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "InstructionStream::Argument(UInt16,Int32)Int32",
+        "InstructionStream::Local(UInt16,Int32)Int32",
+        "ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean",
+        "ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::HistorySignature(Int32,Boolean,Int32,Boolean,Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
+        "HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
+        "MachineRules::AttributeShape(Int32,Boolean)Boolean",
+        "MachineRules::Spec(Boolean,Int32,Int32,Boolean,Int32)Boolean",
+    },
+    "CallerProofs::HistoryMethods(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean": {
+        "MachineRules::CandidateTransition(Boolean,Int32,Boolean)Boolean",
+        "MachineRules::Initializer(Boolean,Int32,Int32,Boolean)Boolean",
+        "MachineRules::Transition(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryContracts(Boolean,Boolean)Boolean": {
+        "HistoryChecks::CompatibleContracts(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryRecord(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean": {
+        "MachineRules::ImmutableRecord(Boolean,Boolean,Int32,Boolean)Boolean",
+        "MachineRules::NeedsMembership(Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistorySlice(Int32,Int32,Int32,Int32)Boolean": {
+        "HistoryChecks::FieldAllowed(Int32,Int32,Int32,Int32)Boolean",
+        "HistoryChecks::FieldEnd(Int32,Int32,Int32)Int32",
+        "HistoryChecks::FieldLow(Int32,Int32)Int32",
+        "HistoryChecks::RecordWidth(Int32)Int32",
+    },
+    "CallerProofs::HistoryMember(UInt64,Int32)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "HistoryChecks::Member(UInt64,Int32)UInt64",
+    },
+    "CallerProofs::HistoryInitial(String,Boolean)Boolean": {
+        "HistoryChecks::Successor(String)Int32",
+        "HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryWitness(Int32,Int32,Int32,Boolean)Boolean": {
+        "HistoryChecks::IncludeCommand(WitnessPart)Boolean",
+        "HistoryChecks::TransitionChecks(Int32,Int32)Int32",
+        "MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart",
+    },
+    "CallerProofs::HistoryObserved(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64,Boolean,Boolean)Boolean": {
+        "MachineRules::MatchesCommand(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64)Boolean",
+        "MachineRules::SeenAfter(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryPath(Boolean,Boolean,Boolean)Boolean": {
+        "MachineRules::RelevantPath(Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryCover(String,Boolean,Boolean)Boolean": {
+        "HistoryChecks::SourceCover(Boolean,Boolean)Boolean",
+        "MachineRules::CheckPartition(String,Boolean)Boolean",
+        "MachineRules::FinalCover(Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::HistoryRefinement(Int32,Int32,Boolean,Boolean)Boolean": {
+        "HistoryChecks::CanRefine(Int32,Int32)Boolean",
+        "HistoryChecks::RefinementProgress(Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ContractStatement(String,Int32,Boolean,Boolean)Boolean": {
+        "BlockRules::Ends(String)Boolean",
+        "BlockRules::Entry(String)Boolean",
+        "BlockRules::Statement(Int32,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ContractReturn(Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "BlockRules::TailCandidate(Int32,Int32,Int32,Int32)Boolean",
+        "ControlFlow::ReturnsToContract(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ClauseJump(Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "ControlFlow::CrossesClause(Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ClauseLocal(UInt16,Boolean,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "BlockRules::LocalAccess(Int32,Boolean)Int32",
+        "ControlFlow::EscapesClause(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "IlDecoder::StoresLocal(Int32)Boolean",
+    },
+    "CallerProofs::OperandDepth(Int64,Int32,Int32)Boolean": {
+        "ControlFlow::PreviousDepth(Int64,Int32,Int32)Int64",
+    },
+    "CallerProofs::OldValueEdges(Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "ControlFlow::BranchInOperand(Int32,Int32,Int32,Int32)Boolean",
+        "ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ResumeClause(Int32,Int32,Int32)Boolean": {
+        "BlockRules::Resume(Int32,Int32)Int32",
+    },
+    "CallerProofs::LoopCut(Int32,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Cut(Int32,Int32,Int32)Int32",
+        "BlockRules::RangeEntry(Int32,Int32,Int32,Int32)Boolean",
+        "BlockRules::SeparateTest(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::NestedBody(Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "ControlFlow::OverlapsParent(Int32,Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::LoopEntry(Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "ControlFlow::BypassesTest(Int32,Int32,Int32,Int32)Boolean",
+        "ControlFlow::EntersLoop(Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::AnnotationEdge(Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "ControlFlow::CrossesAnnotation(Int32,Int32,Int32,Int32)Boolean",
+        "ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::LoopClosure(Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "ControlFlow::ExtraBackEdge(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "ControlFlow::LoopBackEdge(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::TestWindow(Int32,Int32,Int32,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::BranchKind(Int32)Int32",
+        "BlockRules::LocalSlot(Int32,Int32)Boolean",
+        "BlockRules::TestEdge(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "BlockRules::Window(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::TestLocal(Int32,Int32,Int32,Int32,Int32,Boolean)Boolean": {
+        "ControlFlow::ObservesTestLocal(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::PredicateWindow(Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::CacheWindow(Int32,Int32,Int32,Int32)Boolean",
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "BlockRules::Window(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ScanEdge(Int32,Int32,Int32)Boolean": {
+        "BlockRules::BranchKind(Int32)Int32",
+        "ControlFlow::ScanBackEdge(Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ScanContinuation(Int32,Int32,Int32,Int32)Boolean": {
+        "BlockRules::Inside(Int32,Int32,Int32)Boolean",
+        "ControlFlow::InvalidContinuation(Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ScanStore(Int32,Int32,Int32,Int32)Boolean": {
+        "ControlFlow::OverwritesScan(Int32,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::BranchOperands(Int32)Boolean": {
+        "BlockRules::BranchKind(Int32)Int32",
+        "BlockRules::BranchTest(Int32)String",
+        "WordOperations::ComparisonKind(String)Int32",
+    },
+    "CallerProofs::OrValue(Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "SymbolicRules::FoldOr(Boolean,Boolean,Boolean,Boolean)BooleanFold",
+    },
+    "CallerProofs::JoinedViews(IntegerView,IntegerView,IntegerView)Boolean": {
+        "OverflowMath::Views(IntegerView,IntegerView,IntegerView)IntegerView",
+        "SymbolicRules::JoinViews(IntegerView,IntegerView)IntegerView",
+    },
+    "CallerProofs::StringIdentity(Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
+        "SymbolicRules::JoinStringIds(Boolean,Boolean,Int32,Int32,Boolean)Boolean",
+    },
+    "CallerProofs::ObjectIdentity(Boolean,Boolean,Boolean,Boolean,Int32,Int32)Boolean": {
+        "SymbolicRules::JoinObjectIds(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::IdentityComparison(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "SymbolicRules::CompareById(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ScalarReuse(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ScalarOperands(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "ExecutionRules::ScalarComparison(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::LocationComparison(Int32,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "SymbolicRules::ComparableLocations(Int32,Int32,Boolean,Boolean)Boolean",
+        "SymbolicRules::LogicalOrdering(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::PointerOperands(String,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
+        "SymbolicRules::PointerArithmetic(String,Boolean,Boolean,Int32,Int32,Boolean)PointerOp",
+    },
+    "CallerProofs::OffsetRoundTrip(UInt64,UInt64,Int32)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "WordOperations::AddOrSubtract(UInt64,UInt64,Boolean)UInt64",
+        "WordOperations::WrapOffset(UInt64,Int32)UInt64",
+    },
+    "CallerProofs::ConversionPlan(Int32,Int32,Int32)Boolean": {
+        "SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
+        "SymbolicRules::NarrowPlan(Int32,Int32,Int32)Narrowing",
+    },
+    "CallerProofs::WordResize(UInt64,Int32,Int32,Boolean)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "ConstantBits::ResizeWord(UInt64,Int32,Int32,Boolean)UInt64",
+        "SymbolicRules::CanResizeWord(Int32,Int32)Boolean",
+    },
+    "CallerProofs::SwitchTable(Int32,UInt32,Int32)Boolean": {
+        "InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
+        "InstructionStream::TableEnd(Int32,UInt32,Int32)Int32",
+    },
+    "CallerProofs::OperandSpan(UInt16,Int32,Int32)Boolean": {
+        "DecodeRules::FixedEnd(Int32,Int32,Int32)Int32",
+        "IlDecoder::FixedOperandSize(Int32)Int32",
+        "InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
+        "InstructionStream::Operand(UInt16)Int32",
+    },
+    "CallerProofs::MethodEnd(Int32,UInt16)Boolean": {
+        "DecodeRules::FallsOffEnd(Int32,Int32,Int32)Boolean",
+        "IlRules::FallsThrough(Int32)Boolean",
+        "IlRules::Prefix(Int32)Boolean",
+        "InstructionStream::MissingEnd(Int32,Boolean)Boolean",
+    },
+    "CallerProofs::LoopJump(UInt16,Int32,Int32,Int32)Boolean": {
+        "IlRules::DirectBranch(Int32)Boolean",
+        "InstructionSemantics::ShortBranch(Int32)Boolean",
+        "InstructionStream::Jump(Int32,Int32,Int32,Int32)Int32",
+        "InstructionStream::Target(Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::FoldEdge(Int32,Int32,Int32)Boolean": {
+        "InstructionStream::FoldTarget(Int32,Int32,Int32)Int32",
+        "InstructionStream::Target(Int32,Int32,Int32)Int32",
+        "InstructionStream::ValidTarget(Int32,Int32)Boolean",
+    },
+    "CallerProofs::LoopLocal(UInt16,Int32)Boolean": {
+        "IlDecoder::FixedOperandSize(Int32)Int32",
+        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "InstructionStream::Local(UInt16,Int32)Int32",
+        "InstructionStream::LocalAction(UInt16)Int32",
+        "InstructionStream::LocalBytes(Int32)Int32",
+        "InstructionStream::Operand(UInt16)Int32",
+    },
+    "CallerProofs::LoopArgument(UInt16,Int32)Boolean": {
+        "IlRules::PlainLoad(Int32)Boolean",
+        "InstructionEffects::ChangesArgument(Int32)Boolean",
+        "InstructionStream::Argument(UInt16,Int32)Int32",
+        "InstructionStream::IsArgument(UInt16)Boolean",
+    },
+    "CallerProofs::DeclaredSlot(UInt16,UInt16,Int32,Int32)Boolean": {
+        "DecodeRules::InvalidArgument(Int32,Int32,Int32)Int32",
+        "DecodeRules::InvalidLocal(Int32,Int32,Int32)Int32",
+        "IlDecoder::ArgumentIndex(Int32,Int32)Int32",
+        "IlDecoder::LocalIndex(Int32,Int32)Int32",
+        "InstructionStream::BadSlot(UInt16,UInt16,Int32,Int32)Int32",
+        "InstructionStream::IsArgument(UInt16)Boolean",
+    },
+    "CallerProofs::ParameterSlot(Boolean,Boolean,Boolean,Int32,Int32)Boolean": {
+        "DecodeRules::SignatureMatches(Boolean,Boolean,Boolean)Boolean",
+        "ExecutionRules::ParameterIndex(Int32,Boolean,Int32)Int32",
+        "InstructionStream::ArgumentCount(Int32,Boolean)Int32",
+    },
+    "CallerProofs::CallInputs(Int32,Int32,Boolean,Int32)Boolean": {
+        "ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "InstructionEffects::CallSite(Int32)Boolean",
+        "InstructionStream::ArgumentWindow(Int32,Boolean,Int32,Int32)Int32",
+        "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::StackReceiver(Int32,Int32,Int32)Boolean": {
+        "ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
+        "IlRules::ReceiverDepth(Int32)Int32",
+        "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::MutationLiteral(Int32,Int32)Boolean": {
+        "InstructionEffects::IntegerLiteral(Int32,Int32)Int32",
+        "InstructionStream::ImplicitInt(Int32)Int32",
+    },
+    "CallerProofs::DecimalSource(String,Boolean,Boolean)Boolean": {
+        "NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean",
+        "NumericCalls::DecimalBits(String)Int32",
+        "NumericCalls::DecimalInput(String)Int32",
+        "PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+        "PrimitiveRules::Signed(String)Boolean",
+    },
+    "CallerProofs::IntegerEndpoints(String)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "NumericCalls::DecimalBits(String)Int32",
+        "NumericCalls::DecimalMaximum(String)UInt64",
+        "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
+        "PrimitiveRules::Signed(String)Boolean",
+    },
+    "CallerProofs::FloatCastRange(Int32,Boolean,Boolean)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "IntegerConversions::Maximum(Int32,Boolean)UInt64",
+        "NumericCalls::ConversionWidth(Int32,Boolean)Int32",
+        "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
+    },
+    "CallerProofs::RoundDigits(String,Boolean,String,UInt64)Boolean": {
+        "NumericCalls::RoundOverload(String,Boolean,String)Boolean",
+        "NumericModel::DecimalPower(UInt64)Int32",
+    },
+    "CallerProofs::WitnessScale(UInt32)Boolean": {
+        "NumericModel::DecimalPower(UInt64)Int32",
+        "NumericModel::PackedPower(UInt32)Int32",
+    },
+    "CallerProofs::AbsoluteMagnitude(String,String,Int64)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "NumericModel::SignMask(Int32)UInt64",
+        "PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+        "ScalarLayout::AbsoluteInteger(String,String)Boolean",
+    },
+    "CallerProofs::MathOperands(String,String,Int32,Boolean,Boolean)Boolean": {
+        "NumericCalls::Arguments(Int32,Boolean,Boolean)Boolean",
+        "NumericCalls::MathTarget(String,String)String",
+        "NumericCalls::NumericType(String)Boolean",
+    },
+    "CallerProofs::NumericPredicates(String,String,Boolean,Boolean,Boolean,Boolean,String)Boolean": {
+        "FloatRules::PredicateName(String)Boolean",
+        "NumericCalls::DecimalTest(Boolean,String,Boolean,Boolean,String)Boolean",
+        "NumericCalls::FloatTest(Boolean,String,Boolean,String)Boolean",
+        "ScalarLayout::DecimalOperator(String)Boolean",
+    },
+    "CallerProofs::FloatOperands(String,String)Boolean": {
+        "FloatRules::ValidOperands(Boolean,Int32,Boolean,Boolean,Int32)Boolean",
+        "NumericCalls::FloatWidth(String)Int32",
+        "NumericCalls::Promote(Int32)Int32",
+    },
+    "CallerProofs::HalfConversion(String,Boolean)Boolean": {
+        "FloatRules::ConversionOpcode(Boolean,Boolean)String",
+        "FloatRules::ConversionOperator(String)Boolean",
+    },
+    "CallerProofs::FloatSign(Int32,UInt64)Boolean": {
+        "ConstantBits::Mask(Int32)UInt64",
+        "NumericCalls::FloatMask(Int32,Boolean)UInt64",
+        "NumericModel::QuietNaNMask(Int32)UInt64",
+    },
+    "CallerProofs::BinaryDispatch(String)Boolean": {
+        "FloatRules::OrderOperator(String)String",
+        "NumericCalls::Arithmetic(String)Boolean",
+        "NumericCalls::FloatBinary(String)String",
+        "NumericModel::DecimalDivisor(String)Boolean",
+    },
+    "CallerProofs::UnorderedPair(Boolean,Boolean)Boolean": {
+        "NumericCalls::NegateRelation(String,String)Boolean",
+        "NumericModel::FloatRelation(String)String",
+    },
+    "CallerProofs::IntegerSlot(String,Int32)Boolean": {
+        "PrimitiveRules::FixedBytes(String)Int32",
+        "PrimitiveRules::Scalar(String)Boolean",
+        "ScalarLayout::IntegerBits(String,Boolean,Int32)Int32",
+        "ScalarLayout::Native(String,Boolean)Boolean",
+        "ScalarLayout::Size(String,Boolean,Boolean,Int32)Int32",
+        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+    },
+    "CallerProofs::IntegerLoad(Int32,Boolean,Int32)Boolean": {
+        "IlRules::LoadBits(Int32,Int32)Int32",
+        "IlRules::SignedLoad(Int32)Boolean",
+        "IlRules::TypedLoad(Int32)Boolean",
+        "OverflowMath::StackView(Int32,Int32,Boolean)IntegerView",
+        "ScalarLayout::LoadWidth(Int32,Int32)Int32",
+        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+    },
+    "CallerProofs::StoreFootprint(Int32,Boolean,Int32)Boolean": {
+        "IlRules::LoadBits(Int32,Int32)Int32",
+        "IlRules::StoreBytes(Int32,Int32,Int32)Int32",
+        "ScalarLayout::LoadWidth(Int32,Int32)Int32",
+        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+    },
+    "CallerProofs::StoreEvidence(Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
+        "OverflowMath::StoreView(Boolean,Int32,Boolean)IntegerView",
+        "ScalarLayout::CompatibleStore(Boolean,Boolean,Int32,Int32)Boolean",
+        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "ScalarLayout::ViewOf(Boolean)IntegerView",
+    },
+    "CallerProofs::ArithmeticChecks(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "OverflowMath::ArithmeticViews(Boolean,IntegerView,Boolean,IntegerView,Boolean,IntegerView)IntegerView",
+        "ScalarLayout::ViewOf(Boolean)IntegerView",
+    },
+    "CallerProofs::CheckedCastPair(Int32,Boolean,Int32)Boolean": {
+        "IntegerConversions::CheckedUnsignedSource(Int32)Boolean",
+        "IntegerConversions::SignedTarget(Int32)Boolean",
+        "IntegerConversions::StackBits(Int32,Int32)Int32",
+        "IntegerConversions::TargetBits(Int32,Int32)Int32",
+        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+    },
+    "CallerProofs::ComparisonWidth(Int32,Int32)Boolean": {
+        "OverflowMath::ComparisonBits(Int32,Int32)Int32",
+    },
+    "CallerProofs::NarrowingCheck(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
+        "IntegerConversions::StackBits(Int32,Int32)Int32",
+        "IntegerConversions::TargetBits(Int32,Int32)Int32",
+        "SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::RecordStorage(Int32,Boolean,Int32)Boolean": {
+        "StorageLayout::Bits(Int32)Int32",
+        "StorageLayout::RowBytes(Int32,Boolean)Int32",
+        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+    },
+    "CallerProofs::PackedRows(Boolean,Int32,Boolean,Int32,Boolean)Boolean": {
+        "NumericModel::PackedArray(Boolean,Int32,Boolean,Int32,Boolean)Boolean",
+        "StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ArrayCapacity(Int32,Boolean,Int32,Int32,Boolean,Int32)Boolean": {
+        "StorageLayout::ArrayLimit(Int32,Boolean,UInt64,Int32)UInt64",
+        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+    },
+    "CallerProofs::ReferenceGrowth(Int32,Boolean,Int32,Int32)Boolean": {
+        "StorageLayout::InputGrowthLimit(Int32,Boolean,Int32,UInt64)UInt64",
+        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+    },
+    "CallerProofs::ArrayTracking(Int32,Boolean,Boolean,UInt64)Boolean": {
+        "StorageLayout::SharedEmpty(Boolean,Boolean,UInt64)Boolean",
+        "StorageLayout::TrackAllocation(Int32,Boolean)Boolean",
+    },
+    "CallerProofs::LiveRead(Int32,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
+        "StorageLayout::LaterAllocation(Int32,Int32,Boolean)Boolean",
+        "StorageLayout::TrackUse(Int32,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::ScalarCopy(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
+        "StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
+        "StorageLayout::Bits(Int32)Int32",
+        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+    },
+    "CallerProofs::IntegerInitializer(Byte,Int32,Int32,Int32)Boolean": {
+        "InitializerRules::IntegerBytes(Byte,Int32)Int32",
+        "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
+    },
+    "CallerProofs::BlobInitializer(Int32,Boolean,Int32,Int32,Int32)Boolean": {
+        "InitializerRules::DataField(Int32,Boolean)Boolean",
+        "InitializerRules::PackedSize(Int32,Int32)Int32",
+        "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
+    },
+    "CallerProofs::LiteralUnit(Char)Boolean": {
+        "TextMemory::Decode(Byte,Byte)Char",
+        "TextMemory::Octet(Char,Boolean)Byte",
+    },
+    "CallerProofs::LiteralPosition(Int32,Int32)Boolean": {
+        "TextMemory::Bytes(Int32)UInt64",
+        "TextMemory::Offset(Int32,Boolean)UInt32",
+    },
+    "CallerProofs::WitnessPrefix(Int32,Int32)Boolean": {
+        "TextMemory::Prefix(Int32,Int32)Int32",
+    },
+    "CallerProofs::ConstructedStringBytes(UInt64)Boolean": {
+        "TextMemory::Offset(Int32,Boolean)UInt32",
+        "TextMemory::StoredBytes(UInt64)UInt64",
+    },
+    "CallerProofs::CharSpanPreview(Int32)Boolean": {
+        "TextMemory::DisplayBytes(Int32,Int32)Int64",
+        "TextMemory::Prefix(Int32,Int32)Int32",
+    },
+    "CallerProofs::LiteralHandle(Int32)Boolean": {
+        "TextMemory::UserString(Int32)Int32",
+    },
+    "CallerProofs::RecursiveEvidence(String,Boolean,Boolean,Int32)Boolean": {
+        "ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
+        "ResultPolicy::ChangedDependencies(String,Boolean,Boolean)Boolean",
+        "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
+    },
+    "CallerProofs::CaseBounds(Int32,Int32)Boolean": {
+        "ResultPolicy::Bound(Int32,Boolean,Int32)Int32",
+    },
+    "CallerProofs::InferenceMode(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,String,Boolean,Boolean)Boolean": {
+        "ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
+        "ResultPolicy::Explain(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "ResultPolicy::Infer(Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::InferencePaths(Int32,Boolean,Int32,Int32,Int32,Boolean,Int32,Int32)Boolean": {
+        "SuggestionRules::Eligible(Int32,Boolean,Int32,Int32)Boolean",
+        "SuggestionRules::SimpleTheory(Int32,Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ResultExpression(String,Boolean,Boolean,String)Boolean": {
+        "SuggestionRules::CanPost(Boolean,String)Boolean",
+        "SuggestionRules::Reserved(String,Boolean)Boolean",
+    },
+    "CallerProofs::LengthGuard(Int64)Boolean": {
+        "SuggestionRules::LengthThreshold(Int64)Boolean",
+        "SuggestionRules::SignedConstant(Int64,Int32)Boolean",
+    },
+    "CallerProofs::WidenedExpression(String,Boolean,Boolean,Int32)Boolean": {
+        "SuggestionRules::ArithmeticSymbol(String)String",
+        "SuggestionRules::WideGuard(Boolean,Boolean,Int32)Boolean",
+    },
+    "CallerProofs::MinimizedGuard(Int32,Int32,Boolean,Boolean,String,String)Boolean": {
+        "SuggestionRules::GuardSet(Int32,Boolean,Boolean,Boolean)Boolean",
+        "SuggestionRules::ValidDomain(String,String)Boolean",
+    },
+    "CallerProofs::CandidateAnswers(Int32,Int32,Int32)Boolean": {
+        "SuggestionRules::PostIndex(Int32,Int32)Int32",
+    },
+    "CallerProofs::GuardCaller(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,String,Int32,Int32,Int32)Boolean": {
+        "SuggestionRules::ExcludedCaller(Boolean,Boolean,Boolean)Boolean",
+        "SuggestionRules::Verified(String,Int32,Int32,Int32)Boolean",
+        "SuggestionRules::WithholdGuard(Boolean,Boolean,Boolean,Int32,Boolean)Boolean",
+    },
+    "CallerProofs::FinalWidth(Boolean,Boolean,Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean": {
+        "SuggestionRules::NeedsHints(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
+        "SuggestionRules::SameSuggestion(Boolean,Int32,Int32,Boolean)Boolean",
+    },
+    "CallerProofs::SuggestionReport(Boolean,Int32,Int32,Boolean)Boolean": {
+        "SuggestionRules::Change(Int32,Boolean)Boolean",
+        "SuggestionRules::ReportMethod(Boolean,Int32,Int32)Boolean",
+    },
+    "CallerProofs::RunOutcome(Int32,Boolean,Int32,Boolean,Int32)Boolean": {
+        "ResultPolicy::Missing(Int32,Boolean,Int32,Boolean)Boolean",
+        "ResultPolicy::Success(Boolean,Int32)Boolean",
+    },
+    "CallerProofs::FailureExpectation(Boolean,Boolean,Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean": {
+        "ResultPolicy::Expected(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "ResultPolicy::ReasonMatches(Int32,Boolean)Boolean",
+    },
+    "CallerProofs::ObligationOutcome(Int32,Boolean,Boolean,Int32,Int32,Int32)Boolean": {
+        "ResultPolicy::Inconclusive(Int32,Boolean,Boolean)Int32",
+        "ResultPolicy::UncertainComparison(Boolean,Int32,Int32,Int32)Boolean",
+    },
+    "CallerProofs::ReportedOutcome(String,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "ResultPolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+        "ResultPolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
+    },
+    "CallerProofs::DependencyEvidence(Int32,Int32,String,Boolean,Boolean)Boolean": {
+        "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
+        "ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
+    "CallerProofs::KnownWitnessPart(Int32,Int32,Int32,Boolean)Boolean":
+        {"MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
+    "CallerProofs::KnownReachability(String)Boolean": {"SolverProtocol::Coverage(String)Reachability"},
+    "CallerProofs::BatchDisposition(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
+        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+    },
+    "CallerProofs::CacheEvidence(String,String,Int32,Int32,Boolean)Boolean": {
+        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+        "QueryPlan::Match(String,SolverAnswer)Boolean",
+        "QueryPlan::TryMemory(String,Boolean)Boolean",
+        "SolverRules::CacheMatch(SolverAnswer,SolverAnswer)Boolean",
+        "SolverRules::ParseAnswer(String)SolverAnswer",
+    },
+    "CallerProofs::CacheLookup(Boolean,Boolean,Int32,Int32)Boolean": {
+        "QueryPlan::Reuse(Boolean,Boolean,Int32,Int32)Int32",
+    },
+    "CallerProofs::ObligationRetry(String,Int32,Int32)Boolean": {
+        "SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
+        "QueryPlan::RetryBudget(String,Int32,Int32)Int32",
+        "SolverTimeout::Milliseconds(Int32)Int32",
+    },
+    "CallerProofs::CoverageRetry(String,Int32,Boolean,Boolean)Boolean": {
+        "QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
+        "QueryPlan::RetryBudget(String,Int32,Int32)Int32",
+    },
+    "CallerProofs::StoreByteFits(Int32,Int32,Int32)Boolean": {
+        "NumericModel::StoreWidth(Int32,Int32)Int32",
+        "ByteRanges::ByteLow(Int32)Int32",
+        "StorageLayout::ByteHigh(Int32)Int32",
+    },
+    "World::OpenTypeBoundary(String,Int32)Boolean": {
+        "World::GenericArgsAt(String)Int32",
+        "World::StartsName(Char)Boolean",
+    },
+    "World::TypeArgumentSlots(String)Boolean": {"World::SplitArgs(String)String[]"},
+    "World::ArgumentBoundary(String,Int32)Boolean": {"World::ArgumentEnd(String,Int32)Int32"},
+}
 with open(sys.argv[1], encoding="utf-8") as source:
     try:
         report = json.load(source)
@@ -31,6 +947,9 @@ for check in report["checks"]:
             or check["problems"] or width not in seen or signature in seen[width]):
         sys.exit(f"Unexpected self-check: {check}")
     seen[width].add(signature)
+    missing = callers.get(signature, set()) - set(check["dependencies"])
+    if missing:
+        sys.exit(f"{signature} no longer checks {missing} at {width} bits")
     print(f"ok   {check['method']} (nint {width}): {check['message']}")
 if seen[32] != seen[64]:
     sys.exit(f"Missing width for {seen[32] ^ seen[64]}")
@@ -43,8 +962,11 @@ for check in report["checks"]:
 missing_references = references - seen[32]
 if missing_references:
     sys.exit(f"Missing self-proof references: {missing_references}")
-production = seen[32] - references
-if len(production) < 500:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 500")
-print(f"ok   {len(production)} production methods and {len(references)} references proved at 32 and 64 bits",
-      file=sys.stderr)
+missing_callers = callers.keys() - seen[32]
+if missing_callers:
+    sys.exit(f"Missing self-proof callers: {missing_callers}")
+production = seen[32] - references - callers.keys()
+if len(production) < 506:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 506")
+print(f"ok   {len(production)} production methods, {len(references)} references and "
+      f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

@@ -22,9 +22,8 @@ static class Specs
         return checked((int)f);
     }
 
-    // .NET never reaches the second failure. A different failure with
-    // the same input must not confirm it.
-    [ProveFails("divides by zero|returns false")]
+    // The division throws before the false return can execute.
+    [ProveFails("divides by zero")]
     static bool EarlierFailure(int x)
     {
         Prove.Assume(x == 0);
@@ -42,6 +41,14 @@ static class Specs
 
     [ProveFails("returns false")]
     static bool Text(string s) => s != "a\0\u03bb";
+
+    // The last two code units form one supplementary character. Moving it
+    // one position later leaves only half of the pair in the preview.
+    [ProveFails("returns false")]
+    static bool FullText(string s) => s != "12345678901234\U0001F600";
+
+    [ProveFails("returns false")]
+    static bool PartialText(string s) => s != "123456789012345\U0001F600";
 
     [ProveFails("of null")]
     static int Null(string s) => s.Length;

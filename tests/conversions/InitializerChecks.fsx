@@ -105,6 +105,16 @@ let fixtures (source: string) (output: string) =
     longer[start] <- byte ILOpCode.Ldc_i4_4
     File.WriteAllBytes(Path.Combine(output, "wrong-length.dll"), longer)
 
+    // The field still describes three Int32s, but only eleven bytes
+    // remain in the section. The reader must reject the entire copy.
+    let sectionIndex = pe.PEHeaders.GetContainingSectionIndex(field.GetRelativeVirtualAddress())
+    let section = pe.PEHeaders.SectionHeaders[sectionIndex]
+    let last = section.VirtualAddress + min section.VirtualSize section.SizeOfRawData
+    let truncated = Array.copy bytes
+    let fieldRva = rowFor pe md bytes TableIndex.FieldRva 4 row
+    BitConverter.GetBytes(last - 11).CopyTo(truncated, fieldRva)
+    File.WriteAllBytes(Path.Combine(output, "truncated-data.dll"), truncated)
+
 // F# emits mutable data fields. In temporary copies, replace initializedBytes
 // with a method that clears the integer data or a smaller field overlapping it.
 let writers (source: string) (output: string) =

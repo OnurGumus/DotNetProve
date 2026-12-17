@@ -147,7 +147,30 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   Zero WebAssembly callback return, recovery, cancellation and task suspension"
     fi
     if [ "$name" = self ]; then
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
+            --only StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
+            || { cat "$work/storage-guarantee.txt"; exit 1; }
+        if [ "$(grep -c 'required  StorageLayout::ReferenceBytes(' "$work/storage-guarantee.txt")" != 2 ]; then
+            cat "$work/storage-guarantee.txt"
+            exit 1
+        fi
+        echo "ok   ReferenceBytes needs the StorageBytes guarantee at both widths"
         dotnet run --project "$dir" -c Release -- "$work/invalid.dll"
+        # Isolate the mapping test from new caller proofs. Keep contracts
+        # but omit SELF_PROOF, so only Release has the CheckInputGrowth call.
+        dotnet build "$proj" -c Release -v quiet -p:SelfProof=true -p:DefineConstants=CONTRACTS_FULL \
+            --artifacts-path "$work/map-build" -o "$work/map-base" > "$work/map-build.log" 2>&1 \
+            || { cat "$work/map-build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.dll" --mutate-contracts \
+            --only StorageLayout::InputGrowthLimit --widths 32,64 --report json > "$work/growth.json" || code=$?
+        dotnet run --project "$dir" -c Release --no-build -- --references \
+            "$work/tool/DotNetProve.dll" "$work/growth.json" > "$work/growth.csv"
+        if [ "$code" != 1 ] || [ "$(grep -c '"32,64",1,1,"Proof::CheckInputGrowth .* Call LiveStorage.cs:' "$work/growth.csv")" != 4 ]; then
+            cat "$work/growth.csv"
+            exit 1
+        fi
+        echo "ok   mapped all four InputGrowthLimit clauses without caller proofs at both widths"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
         if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then
@@ -180,16 +203,29 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.loops.dll" --no-neighbours \
             --widths 32,64 --report text > "$work/loops.txt" || code=$?
         for width in 32 64; do
-            if [ "$code" -ne 1 ] || ! grep -Fq "ok   Isolated (nint $width): proved" "$work/loops.txt"; then
+            if [ "$code" -ne 1 ]; then
                 cat "$work/loops.txt"
                 exit 1
             fi
+            for spec in Isolated Continue Break; do
+                grep -Fq "ok   $spec (nint $width): proved" "$work/loops.txt" \
+                    || { cat "$work/loops.txt"; exit 1; }
+            done
             for spec in Read Store Address IntoLoad IntoBranch; do
                 grep -Fq "FAIL $spec (nint $width): skipped: a loop condition must be read-only (Stloc_0 " "$work/loops.txt" \
                     || { cat "$work/loops.txt"; exit 1; }
             done
+            for spec in IntoBody PastTest RepeatBody PastInvariant; do
+                case "$spec" in
+                    IntoBody) reason='a branch into an annotated loop' ;;
+                    PastTest|RepeatBody) reason='an additional back edge or jump into the loop test' ;;
+                    PastInvariant) reason='a branch across loop annotations' ;;
+                esac
+                grep -Fq "FAIL $spec (nint $width): skipped: $reason" "$work/loops.txt" \
+                    || { cat "$work/loops.txt"; exit 1; }
+            done
         done
-        echo "ok   isolated loop condition temporaries"
+        echo "ok   loop entry, test, back edges and isolated condition temporaries"
         python3 "$root/tests/usage/compare.py" "$work"
         if [ "$mode" = "--self" ]; then break; fi
     fi
@@ -275,21 +311,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             done
         done
         echo "ok   unsigned framework namesake"
-        narrow=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Exceeds16BitPayload \
-            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
-        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Exceeds16BitPayload (nint 16): makes an array too large for the target address space" "$work/narrow.txt"; then
-            cat "$work/narrow.txt"
-            exit 1
-        fi
-        echo "ok   16-bit array payload"
-        narrow=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Combined16BitPayload \
-            --widths 16 --report text > "$work/narrow.txt" || narrow=$?
-        if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL Combined16BitPayload (nint 16): keeps arrays live beyond the target address space" "$work/narrow.txt"; then
-            cat "$work/narrow.txt"
-            exit 1
-        fi
+        for spec in Exceeds16BitPayload StringCapacityTooLarge IntCapacityTooLarge Combined16BitPayload ExtraReferencePair; do
+            case "$spec" in
+                Combined16BitPayload|ExtraReferencePair) reason="keeps arrays live beyond the target address space" ;;
+                *) reason="makes an array too large for the target address space" ;;
+            esac
+            narrow=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
+                --widths 16 --report text > "$work/narrow.txt" || narrow=$?
+            if [ "$narrow" -ne 1 ] || ! grep -Fq "FAIL $spec (nint 16): $reason" "$work/narrow.txt"; then
+                cat "$work/narrow.txt"
+                exit 1
+            fi
+        done
+        echo "ok   16-bit array and list payloads"
         echo "ok   16-bit simultaneous payloads"
         for spec in NegativeArrayLength MissingLongInput MissingLongAlias; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
@@ -306,7 +341,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
                 exit 1
             fi
         done
-        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences; do
+        for spec in EmptyNullSpan ImplicitNullSpan AtSignedLimit NativeSpanCanBeLong CopyStringReferences StringCapacityFits MissingStringInput LastReferencePair; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" \
                 --widths 16 --report text > "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 16):" "$work/length.txt" || { cat "$work/length.txt"; exit 1; }
@@ -367,6 +402,20 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/RecordRuntime.fsx"
+        echo "ok   F# record fold and null comparisons at runtime"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only subtractsFreelance --replay \
+            --report text > "$work/record-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/record-witness.txt"
+        echo "ok   F# record counterexample and replay"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only losesOldBoundary --replay \
+            --report text > "$work/cutoff-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/cutoff-witness.txt"
+        echo "ok   F# subsequence counterexample and replay"
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only wrongRaise --replay \
+            --report text > "$work/mapped-witness.txt"
+        grep -Fq 'replay #1 confirmed (returned false)' "$work/mapped-witness.txt"
+        echo "ok   F# mapped salary counterexample and replay"
         # Debug can retain calls to Option.isSome and Result.isOk instead
         # of lowering the tests to null checks and tag reads.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-cases" -v quiet -nologo \
@@ -379,11 +428,12 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         done
         echo "ok   F# Debug option and result tests"
         dotnet fsi --exec "$root/tests/conversions/InitializerChecks.fsx" "$work"
-        for test in missing-flag wrong-length interface-storage invalid-packing \
+        for test in missing-flag wrong-length truncated-data interface-storage invalid-packing \
                     inline-storage byref-storage direct-writer alias-writer; do
             spec=ConstantPredicateStops
             case "$test" in
                 missing-flag) reason='invalid array initializer field' ;;
+                truncated-data) reason='truncated array initializer data' ;;
                 interface-storage|invalid-packing|inline-storage|byref-storage) reason='invalid array initializer storage type' ;;
                 direct-writer|alias-writer)
                     spec=initializedIntegers
@@ -501,6 +551,46 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         bash "$dir/boundaries.sh" "$work"
     fi
     if [ "$name" = broken-fsharp ]; then
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only underLimit --replay \
+            --report json > "$work/list-witness.json" || code=$?
+        [ "$code" = 1 ] || { cat "$work/list-witness.json"; exit 1; }
+        python3 - "$work/list-witness.json" <<'CHECK'
+import json, sys
+check, = json.load(open(sys.argv[1]))["checks"]
+assert check["status"] == "refuted"
+assert check["replays"] == ["replay #1 confirmed (returned false)"]
+explanation, = check["explanations"]
+assert explanation["testableSpec"]
+person, = explanation["arguments"][0]["tree"]["items"]
+name, incomes = person["items"]
+assert name["value"] == "Ada"
+assert [(i["value"], i["items"][0]["value"]) for i in incomes["items"]] == [
+    ("ListExample/Income/Salary", "7000"), ("ListExample/Income/Freelancer", "3000.01")]
+CHECK
+        echo "ok   F# list counterexample and replay"
+        for spec in sharedNames distinctNames literalName sharedArgument; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --replay \
+                --report json > "$work/$spec.json" || code=$?
+            [ "$code" = 1 ] || { cat "$work/$spec.json"; exit 1; }
+        done
+        python3 - "$work" <<'CHECK'
+import json, pathlib, sys
+for spec in ("sharedNames", "distinctNames", "literalName", "sharedArgument"):
+    check, = json.loads((pathlib.Path(sys.argv[1]) / (spec + ".json")).read_text())["checks"]
+    assert check["status"] == "refuted" and check["replays"] == ["replay #1 confirmed (returned false)"], check
+    explanation, = check["explanations"]
+    assert not explanation["testableSpec"]
+    if spec == "sharedArgument":
+        continue  # Top-level strings aren't Unquote arguments.
+    names = [p["items"][0] for p in explanation["arguments"][0]["tree"]["items"]]
+    if spec == "literalName":
+        assert names[0]["intern"]
+    else:
+        assert (names[0]["stringId"] == names[1]["stringId"]) == (spec == "sharedNames")
+CHECK
+        echo "ok   F# string identity across list records, literals and arguments"
         # The final static values agree. Only the file initializer reveals
         # that the invariant reads a field before it has been initialized.
         code=0
@@ -548,11 +638,21 @@ if not counts or max(counts) > 32:
 PYTHON
         echo "ok   repeated list stores keep queries small"
     fi
+    if [ "$name" = conversions ]; then
+        for spec in WidenAfterAbs UnguardedAbs64; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --replay \
+                > "$work/abs-replay.txt" || { cat "$work/abs-replay.txt"; exit 1; }
+            grep -Fq "replay #1 confirmed (OverflowException)" "$work/abs-replay.txt" \
+                || { cat "$work/abs-replay.txt"; exit 1; }
+        done
+        echo "ok   Math.Abs overflow replay for Int32 and Int64"
+    fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"
     fi
 done
 if [ "$mode" != "--self" ]; then
+    python3 "$root/tests/mutations.py" "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll"
     python3 "$root/tests/concurrency-enumeration.py" "$work"
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"

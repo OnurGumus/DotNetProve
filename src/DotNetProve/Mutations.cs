@@ -1,0 +1,349 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+using System.Text.Json;
+using static System.Reflection.Metadata.ILOpCode;
+
+sealed partial class Proof
+{
+    // Edits belong to a single symbolic run. Neither metadata nor the shared
+    // IL reader changes. Every invocation of the target sees the same edit.
+    sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
+        int? Constant = null, string? Test = null, string? DecimalOperator = null, bool Negate = false);
+    Mutation? _mutation;
+    MethodRef? _inlineMutationTarget;
+    bool _compareMutation, _mutationApplied;
+
+    static string? DecimalSymbol(string name) => name switch
+    {
+        "op_LessThan" => "<", "op_LessThanOrEqual" => "<=",
+        "op_GreaterThan" => ">", "op_GreaterThanOrEqual" => ">=",
+        "op_Equality" => "==", "op_Inequality" => "!=", _ => null
+    };
+
+    IEnumerable<Mutation> Edits(MethodRef method, List<Instruction> body)
+    {
+        for (int index = 0; index < body.Count; index++)
+        {
+            var ins = body[index];
+            int pc = ins.Pc;
+            var code = ins.Code;
+            if (code is Add or Sub or Mul)
+            {
+                var replacement = code == Add ? Sub : Add;
+                yield return new(method, pc, $"{code} -> {replacement}", Opcode: replacement);
+            }
+            if (code is >= Ldc_i4_2 and <= Ldc_i4)
+            {
+                int n = code switch
+                {
+                    Ldc_i4 => ins.Operand, Ldc_i4_s => unchecked((sbyte)ins.Operand),
+                    _ => InstructionStream.ImplicitInt((int)code)
+                };
+                // Avoid Boolean encodings and the zero operands of decimal constructors.
+                if (n is >= -1 and <= 1) continue;
+                if (n > int.MinValue) yield return new(method, pc, $"{n} -> {n - 1}", Constant: n - 1);
+                if (n < int.MaxValue) yield return new(method, pc, $"{n} -> {n + 1}", Constant: n + 1);
+                if (index + 1 < body.Count && body[index + 1].Code is Div or Div_un
+                    && n is >= int.MinValue / 2 and <= int.MaxValue / 2)
+                    yield return new(method, pc, $"{n} -> {2 * n}", Constant: 2 * n);
+            }
+            if (code == Call)
+            {
+                var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(ins.Operand));
+                if (!DecimalComparison(callee)) continue;
+                string name = MethodName(callee.Key);
+                string[] alternatives = name switch
+                {
+                    "op_LessThanOrEqual" => ["op_LessThan", "op_GreaterThanOrEqual"],
+                    "op_GreaterThanOrEqual" => ["op_GreaterThan", "op_LessThanOrEqual"],
+                    "op_LessThan" => ["op_LessThanOrEqual", "op_GreaterThan"],
+                    "op_GreaterThan" => ["op_GreaterThanOrEqual", "op_LessThan"],
+                    "op_Equality" => ["op_Inequality"], "op_Inequality" => ["op_Equality"], _ => []
+                };
+                foreach (string other in alternatives)
+                    yield return new(method, pc, $"decimal {DecimalSymbol(name)} -> {DecimalSymbol(other)}", DecimalOperator: other);
+            }
+
+            if (code is Ceq or Beq or Beq_s or Bne_un or Bne_un_s or Brtrue or Brtrue_s or Brfalse or Brfalse_s)
+                yield return new(method, pc, $"negate {code}", Negate: true);
+            string test = code switch
+            {
+                >= Cgt and <= Clt_un => InstructionSemantics.ComparisonOperator((int)code),
+                >= Beq_s and <= Blt_un_s or >= Beq and <= Blt_un => InstructionSemantics.BranchOperator((int)code),
+                _ => ""
+            };
+            if (test is "" or "=") continue;
+            // Keep the signed or unsigned interpretation of the original comparison.
+            string prefix = test[..3];
+            var (boundary, reverse) = test[3..] switch
+            {
+                "lt" => ("le", "gt"), "gt" => ("ge", "lt"),
+                "le" => ("lt", "ge"), "ge" => ("gt", "le"),
+                _ => throw new Unsupported("unknown comparison " + test)
+            };
+            static string Symbol(string op) => op switch { "lt" => "<", "gt" => ">", "le" => "<=", _ => ">=" };
+            foreach (var other in new[] { boundary, reverse })
+                yield return new(method, pc, $"{code}: {Symbol(test[3..])} -> {Symbol(other)}", Test: prefix + other);
+        }
+    }
+
+    List<Instruction> MutationBody(MethodRef method, bool scanOnly)
+    {
+        var md = method.M.R.GetMethodDefinition(method.H);
+        if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body");
+        var body = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        var frame = new Frame { Method = method, Il = body.GetILReader() };
+        return Instructions(frame, annotated: false, scanOnly: scanOnly)
+            ?? throw new Unsupported("switch in mutation target");
+    }
+
+    bool MutationSignature(MethodRef method, bool spec, bool contracts = false)
+    {
+        var m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        var sig = md.DecodeSignature(new TypeText(m), null);
+        // Omission uses the existing contract summary. Only body edits
+        // require the bit-vector result comparator.
+        bool Supported(string type) => PrimitiveRules.Integral(type)
+            || contracts && (type is "String" or "System.Decimal" || world.Enums.ContainsKey(type));
+        return !sig.Header.IsInstance && sig.GenericParameterCount == 0
+            && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count == 0
+            && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType) || contracts && sig.ReturnType is "Void" or "String[]")
+            && sig.ParameterTypes.All(p => Supported(p) || p == "System.Decimal");
+    }
+
+    List<Mutation> MutationSites(MethodRef method)
+    {
+        var m = method.M;
+        if (!MutationSignature(method, false) || DeclaringType(method) == "Prove"
+            || m.HasAttribute(method.H, "ProveAttribute") || m.HasAttribute(method.H, "ProveFailsAttribute")
+            || m.HasAttribute(method.H, "EquivalentToAttribute") || m.HasAttribute(method.H, "DeterministicAttribute")
+            || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
+            || m.HasAttribute(method.H, "DecisionTableAttribute") || m.HasAttribute(method.H, "NoOverflowAttribute")
+            || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute"))
+            throw new Unsupported("expected a static scalar implementation without proof markers");
+
+        // Restrict edits to ordinary leaf bodies. In particular an edit must
+        // never alter an assumption, a contract or the loop induction domain.
+        var body = MutationBody(method, false);
+        var contract = Contracts(method);
+        if (contract.GuardEnd != 0 || contract.Has && contract.BlockEnd == 0)
+            throw new Unsupported("mutation requires explicit Requires and Ensures");
+        foreach (var ins in body)
+        {
+            if (ins.Target >= 0 && ins.Target <= ins.Pc)
+                throw new Unsupported("loop in mutation target");
+            if (ins.Code is Call or Newobj)
+            {
+                var c = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
+                if (ins.Pc < contract.BlockEnd && Short(c.Key) is ContractType + "Requires" or ContractType + "Ensures"
+                    or ContractType + "Result" or ContractType + "OldValue" or ContractType + "EndContractBlock")
+                    continue;
+                if (c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal) || ConvertsIntegerToDecimal(c))
+                    continue;
+                throw new Unsupported("non-decimal call in target: " + c.Key);
+            }
+            if (ins.Code == Ldsfld && DecimalConstant(FieldName(m, ins.Operand)) != null) continue;
+            if (ins.Code is Callvirt or Calli or Jmp or Ldsfld or Ldsflda or Stsfld or Ldfld or Stfld
+                or Ldftn or Ldvirtftn or Ldc_r4 or Ldc_r8 or Conv_r4 or Conv_r8 or Conv_r_un)
+                throw new Unsupported("unsupported mutation instruction " + ins.Code);
+        }
+        return Edits(method, body.Where(i => i.Pc >= contract.BlockEnd).ToList()).ToList();
+    }
+
+    sealed record TrialResult(string Message, Finding? Failure = null)
+    {
+        public bool Proved => Message == "proved";
+    }
+
+    // Only used in a fresh, failure-only trial of a weakened contract.
+    HashSet<(MethodRef Method, int Pc, string? What)>? _loopPrefixSites;
+
+    TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
+        bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null)
+    {
+        try
+        {
+            bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
+            if (!MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
+                || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
+                return new("requires a supported static contract or Boolean spec");
+            var proof = new Proof(world, width)
+            {
+                _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
+                _loopPrefixSites = loopPrefixSites
+            };
+            proof.RunSpec(method.M, method.H, solver);
+            // For a body difference we need concrete results. For a caller
+            // proof, induction is valid and each summary is checked below.
+            if (proof.Bound != null || proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
+                || proof.AssumesInitialized.Count != 0 || proof.AssumesInvariant.Count != 0
+                || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
+                return new("bounded proof, abstraction or unchecked dependencies");
+            if ((edit != null || omit != null) && !proof._mutationApplied)
+                return new("mutation site was not executed symbolically");
+            if (options.MutateContracts)
+                foreach (var dependency in proof.Relies)
+                {
+                    var verified = ContractBaseline(options, solver, dependency, width);
+                    if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
+                }
+            string result = proof.Check(options);
+            var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
+            // A loop invariant can admit unreachable states. Look for a failure
+            // from the entry state in a fresh trial. A successful prefix can
+            // never establish that a clause is dispensable.
+            if (loopPrefixSites != null) return new("loop prefix only", failure);
+            if (omit != null && !proof._nestedLoops && failure == null && proof.Found.Count != 0)
+            {
+                var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
+                    .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
+                if (sites.Count != 0)
+                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites).Failure;
+            }
+            if (result == "proved")
+            {
+                var coverage = new ProofCoverage();
+                proof.CheckCoverage(coverage, -1);
+                if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
+                    return new(issue.Message);
+            }
+            return new(result, failure);
+        }
+        catch (Exception e) when (e is Unsupported or PossibleEscape)
+        {
+            return new("skipped: " + e.Message);
+        }
+    }
+
+    sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
+        string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null);
+
+    IEnumerable<MutationRow> AnalyzeTarget(Options options, Solver solver, MethodRef method, int width,
+        List<Mutation> edits, List<MethodRef> callers)
+    {
+        var inline = Contracts(method).Has ? method : null;
+        var names = callers.Select(s => s.Key).ToArray();
+        var baseline = MutationTrial(options, solver, method, width);
+        foreach (var spec in callers)
+        {
+            if (!baseline.Proved) break;
+            var check = MutationTrial(options, solver, spec, width, inline: inline);
+            if (!check.Proved) baseline = new(spec.Key + " " + check.Message);
+        }
+        foreach (var edit in edits)
+        {
+            MutationRow Row(string status, string detail, Finding? witness = null, MethodRef? detector = null, string? failure = null)
+                => new(method.Key, width, $"IL_{edit.Pc:x4}", method.M.SpanAt(method.H, edit.Pc), edit.Change, status, detail,
+                    witness?.Inputs, names, detector?.Key, failure);
+            if (!baseline.Proved)
+            {
+                yield return Row("inconclusive", "original failed: " + baseline.Message);
+                continue;
+            }
+            var comparison = MutationTrial(options, solver, method, width, edit, compare: true);
+            if (comparison.Proved)
+            {
+                yield return Row("equivalent", "same result for every input");
+                continue;
+            }
+            if (comparison.Failure is not { } witness)
+            {
+                yield return Row("inconclusive", comparison.Message);
+                continue;
+            }
+            if (inline != null)
+            {
+                var own = MutationTrial(options, solver, method, width, edit);
+                if (!own.Proved)
+                {
+                    yield return own.Failure is { } violation
+                        ? Row("killed", witness.Text, witness, method, violation.Text)
+                        : Row("inconclusive", witness.Text, witness, failure: own.Message);
+                    continue;
+                }
+            }
+            MutationRow outcome = Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
+            foreach (var spec in callers)
+            {
+                var check = MutationTrial(options, solver, spec, width, edit, inline: inline);
+                if (check.Failure is { } failure)
+                {
+                    outcome = Row("killed", witness.Text, witness, spec, failure.Text);
+                    break;
+                }
+                if (!check.Proved)
+                    outcome = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
+            }
+            yield return outcome;
+        }
+    }
+
+    public int AnalyzeMutations(Options options)
+    {
+        var m = world.Specs;
+        var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
+        var callers = new Dictionary<MethodRef, List<MethodRef>>();
+        List<string> errors = [];
+        foreach (var spec in methods)
+        {
+            try
+            {
+                if (!m.HasAttribute(spec.H, "ProveAttribute") && !(options.MutateContracts && Contracts(spec).Has))
+                    continue;
+                foreach (var target in MutationBody(spec, true).Where(i => i.Code == Call)
+                    .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def).Distinct())
+                {
+                    if (target == null || target.M != m) continue;
+                    if (!callers.TryGetValue(target, out var list)) callers[target] = list = [];
+                    list.Add(spec);
+                }
+            }
+            catch (Unsupported e) { errors.Add($"Could not scan {spec.Key}: {e.Message}"); }
+        }
+        using var solver = new Solver(options.Z3);
+        if (options.MutateContracts)
+            return AnalyzeContractMutations(options, solver, methods, callers, errors);
+        List<MutationRow> rows = [];
+        foreach (var method in methods)
+        {
+            if (options.Only is { } only && only != MethodName(method.Key) && only != Short(method.Key) && only != method.Key)
+                continue;
+            List<Mutation> edits;
+            try { edits = MutationSites(method); }
+            catch (Unsupported e)
+            {
+                if (options.Only != null) errors.Add(method.Key + ": " + e.Message);
+                continue;
+            }
+            if (edits.Count == 0 && options.Only != null) errors.Add(method.Key + ": no supported edits");
+            if (edits.Count == 0) continue;
+            foreach (int width in options.Widths.Distinct())
+                rows.AddRange(AnalyzeTarget(options, solver, method, width, edits, callers.GetValueOrDefault(method) ?? []));
+        }
+        if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
+        bool ok = errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent");
+        var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
+        if (options.Json)
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, errors, counts, mutations = rows }));
+        else
+        {
+            foreach (string error in errors) Console.WriteLine(error);
+            foreach (var r in rows)
+            {
+                Console.WriteLine($"{r.status}  {r.method} (nint {r.width}) {r.site} {r.change}");
+                if (r.source is { } src) Console.WriteLine($"    {src.file}({src.line},{src.column})");
+                Console.WriteLine("    " + r.message);
+                if (r.status == "survived") Console.WriteLine("    still proved: " +
+                    (r.specs.Length == 0 ? "the method's own contract" : string.Join(", ", r.specs)));
+                if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
+                if (r.failure != null) Console.WriteLine("    " + r.failure);
+                if (r.status == "uncovered") Console.WriteLine("    no direct [Prove] callers in this assembly");
+            }
+            Console.WriteLine($"{rows.Count} mutations: " + string.Join(", ", counts.Select(c => $"{c.Value} {c.Key}")));
+        }
+        return ok ? 0 : 1;
+    }
+}

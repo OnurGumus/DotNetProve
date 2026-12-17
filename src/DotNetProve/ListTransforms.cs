@@ -7,7 +7,7 @@ readonly record struct ListEntry(Val Item, Cond Present);
 sealed partial class Proof
 {
     const int MaxListEntries = 64;
-    const string ListMapCall = ListModule + "::Map(" + FunctionType + "<!!0,!!1>," + ListType + "<!!0>)" + ListType + "<!!1>`2";
+    const string ListMapSignature = ListModule + "::Map(" + FunctionType + "<!!0,!!1>," + ListType + "<!!0>)" + ListType + "<!!1>`2";
     const string ListFilterCall = ListModule + "::Filter(" + FunctionType + "<!!0,Boolean>," + ListType + "<!!0>)" + ListType + "<!!0>`1";
 
     // The only unbounded maps summarized here are total, effect-free
@@ -39,6 +39,10 @@ sealed partial class Proof
         bool filter = call.Key == ListFilterCall;
         if (types.Length != (filter ? 1 : 2) || _indices.Count != 0 ||
             st.Stack[^1].List is not { Keep: null } list) return false;
+        // Nested rows and decimal unions use the value model, including
+        // ordered filtering and the aggregate attached to a mapped list.
+        if (types.Any(t => RecordState(t) && UsesListRows(t) || FSharpUnion(t) == t))
+            return false;
         var entries = list.Entries;
         Val? forwarded = null;
         if (entries == null && list.Length.K is not (<= MaxListEntries))

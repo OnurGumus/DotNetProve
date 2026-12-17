@@ -310,7 +310,15 @@ If the action is missing, check these conditions.
 - Use a public module function with a single-line `let` declaration and
   named arguments. Declare the module explicitly and keep its source and
   compiled names identical. Simple curried parameters and a single tuple work.
-  Supported types are `bool`, `int`, `uint32`, `int64` and `uint64`.
+  Supported scalar arguments are `bool`, `int`, `uint32`, `int64` and `uint64`.
+  The action can also rebuild [short F# lists](../docs/cli.md#f-list-counterexamples)
+  with supported scalar or decimal values, records, string fields and nested
+  lists of decimal union cases. Records with list fields and their union
+  cases can be separate arguments. The action requires the complete structured input
+  from the prover. A length alone cannot produce a regression test.
+  When a list example compares strings by reference, use `--replay` on
+  trusted code. A draft built from string literals could change which
+  references are shared, so the editor omits it.
 - The proof must be independent of runtime contract rewriting and other
   methods' contract summaries. Choose **Zero dotnet** for a Zero project.
   Native Zero targets can display symbolic paths without F# quotations.
@@ -327,7 +335,7 @@ Hover uses the latest background check, including unsaved previews, and launches
 
 The **Prove** status bar item shows how many checks proved, failed or were skipped in the latest checks. Each method or specification counts once per project, target framework and native integer width, even if it produces several diagnostics. Click **Prove** for the original output.
 
-A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check.
+A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
 
 ## Where to look
 

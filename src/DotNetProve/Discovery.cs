@@ -12,14 +12,14 @@ sealed partial class Proof
     // proof run intact, including checks outside the editor selection.
     sealed record DiscoveryScope(string[] Files, int First, int Last);
 
-    public int Discover(Module m, Options options, bool editor, string? zeroDir,
+    public (int Examined, bool FoundName) Discover(Module m, Options options, bool editor, string? zeroDir,
         Func<MethodDefinitionHandle, int, Solver, Trial, ProofResult> check, DiscoveryReport? report = null)
     {
         var callers = new Dictionary<string, HashSet<MethodDefinitionHandle>>();
         var candidates = new List<(MethodRef Method, bool Scope, int Calls, int Size)>();
         var selection = editor && Environment.GetEnvironmentVariable("DOTNETPROVE_DISCOVERY_SCOPE") is { Length: > 0 } json
             ? JsonSerializer.Deserialize<DiscoveryScope>(json) : null;
-        int matched = 0;
+        bool foundName = false;
         foreach (var h in m.R.MethodDefinitions)
         {
             var md = m.R.GetMethodDefinition(h);
@@ -40,7 +40,9 @@ sealed partial class Proof
             }
             string name = m.R.GetString(md.Name);
             if (!string.IsNullOrEmpty(options.Only) && options.Only != name) continue;
-            matched++;
+            // An excluded method helps diagnose the filter but cannot
+            // count as examined. Annotated methods are checked separately.
+            foundName = true;
             if (world.Implementations.ContainsKey(method)) continue;
             // The editor includes both original and remapped preview paths.
             if (selection != null && (m.SourceAt(h, 0) is not { } point ||
@@ -150,7 +152,7 @@ sealed partial class Proof
                         {
                             var r = check(h, width, solver, Trial.Contracts);
                             incomplete |= r.Result.Contains("calls nest too deep") || r.Result.Contains("a loop still runs")
-                                || r.Result.Contains("z3 says unknown");
+                                || r.HasUnknown;
                             if (r.Refuted) witness = $"Unguarded execution (nint {width}): {r.Result.Split('\n')[0]}";
                             if (Proved(r)) verifiedWidths++;
                             dependsOnContract |= r.Relies.Count != 0;
@@ -267,13 +269,12 @@ sealed partial class Proof
             if (editor)
                 Console.WriteLine("PROVE_SUGGEST " + JsonSerializer.Serialize(Entry()));
         }
-        if (report != null)
+        if (report != null) report.examined = candidates.Count;
+        else
         {
-            report.examined = candidates.Count;
-            return matched;
+            Console.WriteLine($"Contract discovery examined {candidates.Count} method(s) and suggested changes for {offered}.");
+            if (notes > 0) Console.WriteLine($"Additional review notes for {notes} method(s).");
         }
-        Console.WriteLine($"Contract discovery examined {candidates.Count} method(s) and suggested changes for {offered}.");
-        if (notes > 0) Console.WriteLine($"Additional review notes for {notes} method(s).");
-        return matched;
+        return (candidates.Count, foundName);
     }
 }

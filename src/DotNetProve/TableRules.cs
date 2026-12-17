@@ -23,6 +23,17 @@ static class TableRules
         return scalar && width < 31 ? 1UL << width : 0;
     }
 
+    // Before looking at individual keys, the only limit for a wide or
+    // non-scalar key space is the nonnegative Int32 count itself.
+    public static int CountLimit(bool scalar, bool boolean, int bits)
+    {
+        Contract.Requires(bits >= 0);
+        Contract.Ensures(Contract.Result<int>() ==
+            (!scalar ? int.MaxValue : boolean ? 2 : bits >= 31 ? int.MaxValue : 1 << bits));
+        ulong capacity = Capacity(scalar, boolean, bits);
+        return capacity == 0 ? int.MaxValue : checked((int)capacity);
+    }
+
     public static bool SupportedSlot(bool scalar, bool structure, int bits, bool pointer, bool key, bool integer)
     {
         Contract.Ensures(Contract.Result<bool>() == !(structure || !scalar || bits > 64 || pointer || key && !integer));

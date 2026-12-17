@@ -88,4 +88,5 @@ FAIL ThreeCycle (nint 64): deadlock: A waits for lock #2 (Two) held by B, B wait
 FAIL FourCycle (nint 64): deadlock: A waits for lock #2 (Two) held by B, B waits for lock #3 (Three) held by C, C waits for lock #4 (Four) held by D, D waits for lock #1 (One) held by A at Gates::Take IL_0013 (A) and Gates::Take IL_0013 (B) and Gates::Take IL_0013 (C) and Gates::Take IL_0013 (D) when schedule = [A enters lock #1 (One), B enters lock #2 (Two), C enters lock #3 (Three), D enters lock #4 (Four)]
 ok   FourOrdered (nint 64): proved (all interleavings, 4 workers, sequential consistency)
 FAIL PartialCycle (nint 64): deadlock: B waits for lock #2 (Two) held by C, C waits for lock #1 (One) held by B at Gates::Take IL_0013 (B) and Gates::Take IL_0013 (C) when reverse = true, schedule = [B enters lock #1 (One), C enters lock #2 (Two)]
+FAIL WaitingPrefix (nint 64): deadlock: B waits for lock #2 (Two) held by C, C waits for lock #1 (One) held by B at WaitingGates::Forward IL_0025 (B) and WaitingGates::Reverse IL_001d (C) when schedule = [B enters lock #1 (One), B reads done = false, C enters lock #2 (Two)]
 exit 1

@@ -4,12 +4,17 @@ using System.Reflection.Metadata.Ecma335;
 
 // Length and element at an arbitrary index describe the whole immutable
 // list. Keep selects a subsequence for predicates without reindexing it.
-sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null)
+sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
+    DecimalList? Amounts = null, ListV? ConsTail = null, bool TestsIdentity = false, ListV? MappedFrom = null)
 {
     public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
+}
+sealed record DecimalList(string Field, Val Owner)
+{
+    public string Total => Field + "_sum";
 }
 sealed record CaseV(Cond Second, Val? First, Val Other)
 {
@@ -34,7 +39,7 @@ sealed partial class Proof
         return slot;
     }
 
-    Val FunctionalInput(Slot slot, string name, bool required)
+    Val FunctionalInput(Slot slot, string name, bool required, bool nonNullElements)
     {
         // Keep the three-character prefix used by InputName, but never
         // share SMT names with the in_ symbols of independent parameters.
@@ -55,7 +60,7 @@ sealed partial class Proof
             return ReadScalar(v, s);
         }
         if (slot.Kind == 'l')
-            return SymbolicList(slot, name, input: true, required);
+            return SymbolicList(slot, name, input: true, required, nonNullElements);
         if (slot.Kind == 'p')
             return new Val("option", 0, null, Null: NullInput(name)) { Some = Input("Value", types[0]) };
 
@@ -65,21 +70,25 @@ sealed partial class Proof
             : Case(second, Input("Ok", types[0]), Input("Error", types[1]));
     }
 
-    Val SymbolicList(Slot slot, string name, bool input, bool required)
+    Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
     {
         string item = FunctionalTypes(slot.RequireType())[0];
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
-        bool record = ListRecord(item) && (input || ImmutableGraph(item));
-        Slot? element = record ? null : FunctionalScalar(item);
-        var reads = input && record && slot.NonNullElements ? new RecordReads(item) : null;
-        int bits = element?.Type == "Boolean" ? 1 : element?.Bits ?? 32;
-        _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec {bits}))\n");
+        if (!ReferenceListElement(item))
+        {
+            var list = new ListV(length, ListElement(item, name, nonNullElements));
+            if (input) _listInputs[name] = (list, item);
+            return ListValue(list) with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
+        }
+        if (!input && !ImmutableGraph(item))
+            throw new Unsupported("a contracted list result with mutable records");
+        var reads = input && slot.NonNullElements ? new RecordReads(item) : null;
+        _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
         Val At(Val i)
         {
-            Val raw = _s.Name($"({name}_at {i.Smt})", bits);
-            if (element != null) return ReadScalar(raw, element);
+            Val raw = _s.Name($"({name}_at {i.Smt})", 32);
             // A fresh wrapper may reference a caller allocation. The pool
             // only supplies pre-call children. Length alone is still safe.
             if (!input && !NumbersOnly(item))
@@ -96,6 +105,8 @@ sealed partial class Proof
     static Val Case(Cond second, Val? first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
 
     Val CaseZero(string type) => CasePayload(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral;
+
+    Val ListDefault(string type) => SlotOf(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral;
 
     Val DefaultCase(string type)
     {
@@ -126,11 +137,12 @@ sealed partial class Proof
         Val At(Val i)
         {
             var first = _s.And(present, _s.Not(_s.NonZero(i)));
-            if (first.K == true) return head;
+            if (first.K == true || tail.Length.K == 0 && present.K == true) return head;
             var index = _s.Binary("bvsub", i, _s.FromCond(present));
             return _s.Ite(first, head, tail.At(index));
         }
-        return new(length, At) { Prefix = (head, tail, present) };
+        return new(length, At, ConsTail: present.K == true && tail.Amounts != null ? tail : null)
+            { Prefix = (head, tail, present) };
     }
 
     ListV JoinListViews(Cond c, ListV a, ListV b)
@@ -246,7 +258,20 @@ sealed partial class Proof
             else stack.Add(slot.Kind == 'o' ? FieldObject(st, at, cellItem, Where(f.Method, pc)) : Load(st, at, slot, f, pc));
             return true;
         }
-        if (TryCollectionQuantifier(callee, st, f, pc)) return true;
+        if (!callee.HasThis && callee.Key == IsSubsequenceOf)
+        {
+            if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
+            if (f.NoAlloc) throw new Unsupported("allocation in IsSubsequenceOf");
+            CheckFilterEquality(methodArgs[0], "IsSubsequenceOf");
+            Val result = Pop(), required = Pop();
+            Guard(_s.Not(Smt.NullOf(required)), "IsSubsequenceOf with a null required list");
+            Guard(_s.Not(Smt.NullOf(result)), "IsSubsequenceOf with a null result");
+            if (st.Path.K != false)
+                PushBool(Subsequence(required.List ?? throw new Unsupported("unknown required list"),
+                    result.List ?? throw new Unsupported("unknown result list"), st, f));
+            return true;
+        }
+        if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")
         {
             stack.Add(new("generic equality", 0, null));
@@ -348,12 +373,18 @@ sealed partial class Proof
         ListV? ReadList(Val value)
         {
             Guard(_s.Not(Smt.NullOf(value)), "reads a null list");
-            return st.Path.K == false ? null : Indexed(value.List);
+            if (st.Path.K == false) return null;
+            if (op is "Reverse" or "Append" && value.List is { Keep: not null } filtered)
+            {
+                if (f.NoAlloc) throw new Unsupported("allocation on a filtered list");
+                return filtered;
+            }
+            return Indexed(value.List);
         }
         if (op is "get_Empty" or "Empty")
         {
             string elem = (owner == ListModule ? methodArgs : typeArgs)[0];
-            stack.Add(ListValue(new(ZeroIndex, _ => CaseZero(elem)), ImmutableStack<Val>.Empty));
+            stack.Add(ListValue(new(ZeroIndex, _ => ListDefault(elem)), ImmutableStack<Val>.Empty));
         }
         else if (op == "Cons")
         {
@@ -371,8 +402,16 @@ sealed partial class Proof
             if (xs == null) return true;
             if (f.NoAlloc)
                 Allocates(st, "calls " + key, f, pc, _s.Not(_s.And(_s.NonZero(xs.Length), _s.NonZero(ys.Length))));
+            bool filtered = xs.Keep != null || ys.Keep != null;
+            // The backing length may exceed the number of retained values.
+            // Only join index spaces when their sum is representable.
+            if (filtered && Feasible(_s.And(st.Path, _s.Compare("bvslt", _s.Binary("bvadd", xs.Length, ys.Length), ZeroIndex))))
+                throw new Unsupported("combined filtered source lengths may exceed Int32");
+            Cond Left(Val i) => _s.Compare("bvult", i, xs.Length);
+            Val RightIndex(Val i) => _s.Binary("bvsub", i, xs.Length);
+            Cond Keep(Val i) => _s.Or(SelectedAt(xs, i), _s.And(_s.Not(Left(i)), SelectedAt(ys, RightIndex(i))));
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
-                _s.Ite(_s.Compare("bvult", i, xs.Length), xs.At(i), ys.At(_s.Binary("bvsub", i, xs.Length))))));
+                _s.Ite(Left(i), xs.At(i), ys.At(RightIndex(i))), filtered ? Keep : null)));
         }
         else
         {
@@ -391,7 +430,9 @@ sealed partial class Proof
                 case "Reverse":
                     if (f.NoAlloc)
                         Allocates(st, "calls " + key, f, pc, _s.Compare("bvule", xs.Length, OneIndex));
-                    stack.Add(ListValue(new(xs.Length, i => xs.At(_s.Binary("bvsub", Last(), i)))));
+                    Val Mirror(Val i) => _s.Binary("bvsub", Last(), i);
+                    stack.Add(ListValue(new(xs.Length, i => xs.At(Mirror(i)),
+                        xs.Keep == null ? null : i => xs.Keep(Mirror(i)))));
                     break;
                 case "Item": case "get_Item":
                     index ??= Pop();
@@ -410,13 +451,23 @@ sealed partial class Proof
                     if (st.Path.K != false)
                     {
                         Val head = xs.At(ZeroIndex);
-                        stack.Add(op == "get_HeadOrDefault" ? _s.Ite(nonempty, head, CaseZero(typeArgs[0])) : head);
+                        stack.Add(op == "get_HeadOrDefault" ? _s.Ite(nonempty, head, ListDefault(typeArgs[0])) : head);
                     }
                     break;
             }
         }
         return true;
     }
+
+    static bool ListRead(Callee c) => c.ReferencedAssembly == "FSharp.Core" && c.HasThis
+        && Short(c.Key) is ListType + "::get_TailOrNull" or ListType + "::get_HeadOrDefault"
+            or ListType + "::get_Length" or ListType + "::get_Item";
+
+    static bool DecimalExpression(Callee c, ILOpCode op) =>
+        c.ReferencedAssembly is "System.Runtime" or "netstandard" or "System.Private.CoreLib"
+        && (op == ILOpCode.Newobj && c.Key.StartsWith("System.Decimal::.ctor(", StringComparison.Ordinal)
+            || c.Key is "System.Decimal::op_Addition(System.Decimal,System.Decimal)System.Decimal"
+                or "System.Decimal::op_UnaryNegation(System.Decimal)System.Decimal");
 
     // In optimized F# the list predicates are often emitted as local loops.
     // Accept only the exact empty-case and tail step, with a pure expression
@@ -436,7 +487,7 @@ sealed partial class Proof
         bool find = c.Sig.ReturnType != "Boolean";
         if (find)
         {
-            if (c.Sig.ReturnType != item || !ListRecord(item)) return false;
+            if (c.Sig.ReturnType != item || !ReferenceListElement(item)) return false;
             recordType = item;
         }
         Module m = fn.M;
@@ -528,6 +579,26 @@ sealed partial class Proof
                     recordLoop = new(start, end, head, jumpToStep == exists, find);
                 return true;
             }
+            // fsc may spill the inner list just before calling its forall loop.
+            if (op == ILOpCode.Stloc_3 && Op(ILOpCode.Ldloc_3)) continue;
+            if (recordType == null && op is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj or ILOpCode.Ldfld)
+            {
+                if (il.RemainingBytes < 4) return false;
+                int token = il.ReadInt32();
+                if (op == ILOpCode.Ldfld) continue;
+                var call = world.Resolve(m, MetadataTokens.EntityHandle(token));
+                if (DecimalExpression(call, op) || DecimalComparison(call) || ListRead(call)) continue;
+                // A record's string length is a read-only predicate input.
+                // Keep the ordinary null obligation on the selected head.
+                if (op is ILOpCode.Call or ILOpCode.Callvirt && call.Key == "System.String::get_Length()Int32")
+                {
+                    RequireFrameworkMember(call);
+                    continue;
+                }
+                if (op != ILOpCode.Call || call.HasThis || call.Def is not { } target || WritesMemory(target))
+                    return false;
+                continue;
+            }
             // Recognize the loop boundary even for a boxed null check or
             // setter. RecordTest validates the body before any summary.
             if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op)
@@ -552,21 +623,30 @@ sealed partial class Proof
         throw new Unsupported("a collection predicate not made here");
     }
 
-    // A derived List<T> can reimplement IEnumerable<T>. Recognize the
-    // runtime guard xs.GetType() == typeof(List<T>) and its negation.
-    // The result belongs to the object, but only paths establishing
-    // equality can use the backing storage for LINQ.
-    readonly Dictionary<int, Cond> _exactLists = new();
+    // A derived List<T> or HashSet<T> can reimplement IEnumerable<T>.
+    // Recognize xs.GetType() == typeof(...) and its negation. The test
+    // belongs to the object and only constrains paths that establish it.
+    readonly Dictionary<int, Cond> _exactCollections = new();
 
-    bool ListTypeTest(Module m, Val value, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Cond? result)
+    bool CollectionTypeTest(Module m, Val value, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Cond? result)
     {
         result = null;
         var r = rest;
-        if (value.Ref is not { Offset.K: 0 } at || r.RemainingBytes < 15
-            || r.ReadByte() != (byte)ILOpCode.Ldtoken) return false;
-        string type = m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32()));
-        var region = _regions[at.Mem];
-        if (region.Fields?.Type != type || ListElem(type) == null || r.ReadByte() != (byte)ILOpCode.Call)
+        int id;
+        string expected;
+        if (value.Table is { Region: >= 0, HashSetKey: { } key } set)
+        {
+            id = set.Region;
+            expected = HashSetType + "<" + key + ">";
+        }
+        else if (value.Ref is { Offset.K: 0 } at && _regions[at.Mem].Fields?.Type is string list && ListElem(list) != null)
+        {
+            id = at.Mem;
+            expected = list;
+        }
+        else return false;
+        if (r.RemainingBytes < 15 || r.ReadByte() != (byte)ILOpCode.Ldtoken ||
+            m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())) != expected || r.ReadByte() != (byte)ILOpCode.Call)
             return false;
         var fromHandle = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
         if (fromHandle.HasThis || fromHandle.Key != "System.Type::GetTypeFromHandle(System.RuntimeTypeHandle)System.Type"
@@ -577,24 +657,31 @@ sealed partial class Proof
             return false;
         RequireFrameworkMember(fromHandle);
         RequireFrameworkMember(compare);
-        if (region.Exact) result = Cond.True;
-        else if (!_exactLists.TryGetValue(at.Mem, out result))
-            _exactLists[at.Mem] = result = _s.FreshBool($"exact_list{at.Mem}");
+        if (_regions[id].Exact) result = Cond.True;
+        else if (!_exactCollections.TryGetValue(id, out result))
+            _exactCollections[id] = result = _s.FreshBool(value.Table != null ? $"exact_set{id}" : $"exact_list{id}");
         if (!equal) result = _s.Not(result);
         rest.Offset = r.Offset;
         return true;
     }
+
+    bool ExactCollection(State st, int region) => _regions[region].Exact ||
+        _exactCollections.TryGetValue(region, out var exact) && !Feasible(_s.And(st.Path, _s.Not(exact)));
 
     ListV MutableListItems(State st, Val source, string type, string member)
     {
         Slot element = FunctionalScalar(type);
         if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
             throw new Unsupported("LINQ on an unknown sequence");
-        if (!ExactList(st, at.Mem))
+        if (!ExactCollection(st, at.Mem))
             throw new Unsupported("LINQ requires an exact List<T> to rule out custom enumeration");
         SpanV items = ListElements(st, at.Mem, element.Bits / 8, member);
         return new(items.Length, i => ReadScalar(ElementOf(st, items, i), element));
     }
+
+    const string IsSubsequenceOf = "Prove::IsSubsequenceOf(" + ListType + "<!!0>," + ListType + "<!!0>)Boolean`1";
+    const string IsFilterOf = "Prove::IsFilterOf(" + ListType + "<!!0>," + ListType +
+        "<!!0>," + FunctionType + "<!!0,Boolean>)Boolean`1";
 
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
     {
@@ -609,17 +696,21 @@ sealed partial class Proof
             if (sequence.List == null && !(sequence.Ref is { Offset.K: 0 } at
                 && _regions[at.Mem].Fields?.Type.StartsWith(ListPrefix, StringComparison.Ordinal) == true)) return false;
         }
-        bool filter = key == ListModule + "::Filter";
+        bool exact = c.Key == IsFilterOf && !c.HasThis;
+        bool filter = exact || key == ListModule + "::Filter";
+        if (exact) CheckFilterEquality(Subst(c.MethodArgs[0], f.TypeArgs), "IsFilterOf");
         bool find = recordLoop?.Find == true || c.Key is ListFindCall or ListTryFindCall &&
-            FSharpMember(c) && !c.HasThis && c.MethodArgs is [var element] && ListRecord(element);
-        if (!loop && !linq && !find && !(c.ReferencedAssembly == "FSharp.Core" &&
+            FSharpMember(c) && !c.HasThis && c.MethodArgs is [var element] && ReferenceListElement(element);
+        if (!loop && !linq && !exact && !find && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
-        if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
+        if (_indices.Count != 0 && !(_indices.Count == 1 && loop && !exists
+            && st.Stack[^1].List is { Amounts: not null, Keep: null }))
+            throw new Unsupported("nested collection predicates");
         var stack = st.Stack;
         int n = c.Sig.ParameterTypes.Length;
         var args = stack.GetRange(stack.Count - n, n).ToArray();
         stack.RemoveRange(stack.Count - n, n);
-        Val source = linq ? args[0] : args[^1];
+        Val source = linq || exact ? args[0] : args[^1];
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "enumerates a null collection", f, pc);
         if (st.Path.K == false) return true;
         ListV list;
@@ -648,7 +739,20 @@ sealed partial class Proof
             NumericGuard(st, Cond.False, "calls " + key + " with a null predicate", f, pc);
             return true;
         }
-        DelegateV? d = loop ? null : PredicateDelegate(linq ? args[1] : args[0]);
+        // No callback runs on an empty F# list. In particular, the default
+        // value of a reference element may not be a valid predicate input.
+        if (!linq && !find && list.Length.K == 0)
+        {
+            if (exact) stack.Add(_s.FromCond(FilterEqual(list, Cond.False, args[1], st, f)));
+            else if (filter) stack.Add(source);
+            else
+            {
+                bool any = loop ? exists : key == ListModule + "::Exists";
+                stack.Add(_s.FromCond(any ? Cond.False : Cond.True));
+            }
+            return true;
+        }
+        DelegateV? d = loop ? null : PredicateDelegate(exact ? args[2] : linq ? args[1] : args[0]);
         if (!loop)
         {
             exists = find || filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
@@ -678,25 +782,58 @@ sealed partial class Proof
             return true;
         }
         string? selector = null;
+        int identityBefore = _stringIdentityTests;
         Cond result = Quantify(ZeroIndex, list.Length, st, f, exists, !filter, (i, range) =>
         {
             selector = "each_" + i.Smt;
             Cond selected = list.Keep?.Invoke(i) ?? Cond.True;
-            Val item = list.At(i);
             var active = _s.And(range, selected);
-            Cond holds;
-            if (loop)
+            Cond Test(Val item, Cond path)
             {
+                if (!loop) return Predicate(d!, item, path, st, f);
                 var inputs = (Val[])args.Clone();
                 inputs[^1] = ListValue(new(OneIndex, _ => item));
-                holds = PredicateResult(Run(c.RequireDefinition(), inputs, [], active, st.Mem, checks: f.ChecksAt(pc)));
+                return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc)));
             }
-            else holds = Predicate(d!, item, active, st, f);
+            // Literal records can carry different list lengths and case
+            // objects. Dispatch the callback at the selected source index
+            // instead of joining those references into a synthetic object.
+            Cond holds;
+            if (list.Length.K is > 1 and <= ExactItems && list.At(ZeroIndex).Row?.Members != null)
+            {
+                holds = Cond.False;
+                for (ulong k = 0; k < list.Length.K; k++)
+                {
+                    Val at = Smt.Const(k, 32);
+                    holds = _s.Or(holds, Test(list.At(at), _s.And(active, _s.Compare("=", i, at))));
+                }
+            }
+            else holds = Test(list.At(i), active);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
         }, filter: filter);
         // each_q includes the old selection and the predicate, evaluated
         // with the memory at the filter call, even if the result is unused.
-        stack.Add(filter ? ListValue(list with { Keep = i => _s.Name($"({selector} {i.Smt})") }) : _s.FromCond(result));
+        // Filtering one item preserves its index if retained. This also
+        // supports the TailOrNull test emitted for List.isEmpty.
+        if (!filter) stack.Add(_s.FromCond(result));
+        else
+        {
+            var selected = list with
+            {
+                Keep = i => _s.Name($"({selector} {i.Smt})"),
+                TestsIdentity = list.TestsIdentity || _stringIdentityTests != identityBefore
+            };
+            if (exact)
+            {
+                Cond same = FilterEqual(selected, result, args[1], st, f);
+                if (same.K == null && args[1].List is { } actual &&
+                    (actual.Length.K == 0 || SameFilterSource(selected, actual)))
+                    _filterChecks[same.Smt] = (selected, actual, false);
+                stack.Add(_s.FromCond(same));
+            }
+            else if (list.Length.K == 1) stack.Add(ListValue(new(_s.Ite(result, OneIndex, ZeroIndex), list.At)));
+            else stack.Add(ListValue(selected));
+        }
         return true;
     }
 }

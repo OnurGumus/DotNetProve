@@ -119,9 +119,8 @@ sealed partial class Proof
     // for callers whose list actually had spare capacity.
     void CheckInputGrowth(State st, Val count, int stride, MethodRef method, int pc)
     {
-        if (!StorageLayout.GrowthCheck(nativeWidth, nativeWidth == 32 && UsesZeroCore())) return;
-        ulong limit = StorageLimits.GrowthCount(stride, MaxArrayLength);
-        if (limit >= MaxArrayLength) return;
+        ulong limit = StorageLayout.InputGrowthLimit(nativeWidth, nativeWidth == 32 && UsesZeroCore(), stride, MaxArrayLength);
+        if (limit == MaxArrayLength) return;
         Oblige(st, _s.Compare("bvule", count, Smt.Const(limit, 32)),
             "may need list growth buffers larger than the target address space", method, pc);
     }

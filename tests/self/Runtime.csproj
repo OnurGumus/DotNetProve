@@ -2,6 +2,11 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
   </PropertyGroup>
   <Import Project="../../src/DotNetProve/SelfProof.props" />
+  <ItemGroup>
+    <Compile Include="../../src/DotNetProve/SolverCache.cs" />
+  </ItemGroup>
 </Project>

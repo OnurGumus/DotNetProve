@@ -106,3 +106,10 @@ let matchWholeCommand (state: Status) seen = state <> Approved || seen
 
 [<StateMachine(nameof direct, nameof Status.Draft)>]
 let neverApproved (state: Status) = state <> Approved
+
+// A false payload is a specific value. Only the bare case matches either value.
+[<StateMachine(nameof grant, nameof Status.Draft, "Allow(false)")>]
+let requiresDenial (state: Status) seen = state <> Approved || seen
+
+[<StateMachine(nameof grant, nameof Status.Draft, nameof Access.Allow)>]
+let requiresDecision (state: Status) seen = state <> Approved || seen

@@ -135,7 +135,7 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 ```
@@ -149,7 +149,9 @@ dotnet prove skill
 | `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
 | `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
 | `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
-| `--only name` | Check one method and the contracts it relies on. |
+| `--mutate` | [Check spec strength](specs.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
+| `--mutate-contracts` | [Check caller dependencies](specs.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
+| `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
@@ -231,12 +233,63 @@ Replay numbers follow the problems listed for each method. A confirmation means 
 the exact throw site. A mismatch shows what happened instead. The proof verdict, exit code and
 MSBuild errors stay the same. A timeout or a worker failure is reported as inconclusive.
 
+For example, replay confirms `OverflowException` for `Math.Abs(int.MinValue)`
+and `Math.Abs(long.MinValue)`. See [why the position of a cast matters](self-verification.md#when-is-widening-too-late).
+
 Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
 Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
 strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.
-Longer inputs have only a prefix in the model. Replay skips those, unsupported signatures and
-methods that need runtime contract rewriting. It also skips states introduced by loop induction,
-since the input alone may never reach the state allowed by the invariant.
+Longer strings and arrays have only a prefix in the model. Replay skips those,
+unsupported signatures and methods that need runtime contract rewriting.
+It also skips states introduced by loop induction, since the input alone
+may never reach the state allowed by the invariant.
+
+### F# list counterexamples
+
+Follow [the income cutoff guide](how-to/check-income.md) to produce a
+failing list, replay it, and check the corrected implementation.
+
+After finding a failure, the prover asks for a short input that triggers
+the same failure. It can show records, nested lists and both cases of a
+[decimal income union](proofs.md#filtering-records-by-a-total). For example,
+raising the cutoff to 10,001 can produce this report.
+
+```text
+people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
+people[0] Incomes total = 10001m, expected excluded, actual included
+```
+
+For a directly returned `Prove.IsFilterOf` check over the same source,
+the index identifies the first input where the selection differs. The
+report can include the total when the prover summarized the decimal sum.
+For a directly returned [`Prove.IsSubsequenceOf`](proofs.md#raising-a-filter-cutoff)
+over two filters of the same source, the report identifies the first lost
+match and skips extra matches allowed by the new filter.
+The [mixed-income example](../tests/broken-fsharp/ListExample.fs) also
+exercises both union tags and a fractional amount.
+
+A spec can also take the record or a matching union case directly. For
+example, a sum that subtracts freelance income can fail with
+`p = { Name = ""; Incomes = [Freelancer 1m] }`.
+
+The search for a displayable example covers up to four arguments of
+these types combined, eight items per list and 16 UTF-16 code units
+per string field. These limits apply only after the proof has failed.
+If the solver cannot supply a complete example within the budget, the
+report keeps any available lengths and skips replay of those inputs.
+
+Use `--replay` on trusted code to reconstruct the values in the worker.
+Two names displayed as `"Ada"` can be the same string object or two different
+objects. Replay uses the model's string IDs across records and arguments,
+including references to interned literals. It skips distinct empty string
+identities that the runtime cannot reconstruct. For list examples that
+compare string references, use replay. The editor suppresses Unquote
+drafts because writing each name as a literal can change the result.
+
+Library builds can supply the matching FSharp.Core through the assembly's
+`.deps.json` and the local NuGet cache. For a public Boolean spec, VS Code
+can [draft an Unquote regression test](../vscode/README.md#generate-an-unquote-regression-test)
+from a complete supported counterexample.
 
 ## Proof shims
 
@@ -327,16 +380,19 @@ See the [MCP example](mcp.md#check-a-race-and-its-fix) for both outcomes.
 
 Only `proved` establishes the full claim under the stated assumptions and
 supported model. `expectationsMet` follows the CLI exit code, so it can be
-true for an expected refutation or skip. No matching checks gives an empty
-`checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
+true for an expected refutation or skip. In a proof run, no matching checks
+gives an empty `checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
 errors still go to stderr with exit 2.
 
 With `--suggest`, read `discovery.widths`, `discovery.examined` and
 `discovery.methods`. Each method with findings lists suggestions, the number
 of direct callers, any reason a precondition was withheld and labeled
 [advice](specs.md#reading-a-discovery-result). Add `--suggest-specs` to
-include available draft specs. A discovery run can succeed with zero proof
-checks or no findings. Neither establishes a policy.
+include available draft specs. An unfiltered discovery run can succeed with
+zero checks and zero candidates. With `--suggest --only name`, at least one
+proof must run or discovery must examine a matching method. An excluded
+helper or generic method alone gives exit 1. An examined method may yield
+no suggestions. A failed proof expectation still gives exit 1.
 
 ## Build diagnostics
 
@@ -375,7 +431,45 @@ If the requested minor version is missing, the prover tries the lowest higher mi
 major. For .NET Standard or a missing runtime it uses the tool's own CoreLib and reports this
 on stderr. Use `--corelib` to override this choice. The prover ignores `rollForward` settings.
 
+## Mutation reports
+
+Run `dotnet prove Rules.dll --mutate --only eligible --widths 32,64 --report json`.
+This separate analysis runs serially. Run the ordinary proof command too
+to check the rest of the assembly. Mutation analysis accepts text and JSON
+output and cannot be combined with shims, replay, inference, discovery or
+`--fsharp-purity`.
+
+Read `mutations` in this report. Each entry gives the method signature,
+native width, IL site, source span when available, change, status and direct
+specs. The `counterexample` inputs distinguish the two implementations.
+For a killed change, `detectedBy` and `failure` identify a failing spec and
+its own witness. The two witnesses can differ. The report also includes
+`counts` by status, `errors` and `expectationsMet`.
+
+Exit 0 requires at least one mutation, no errors and every change killed
+or equivalent at each requested width. Surviving, uncovered or inconclusive
+changes and empty selections return 1. Invalid options return 2.
+
+Run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`
+separately. Build with `CONTRACTS_FULL`. Read `contracts` for one entry per
+clause and width, including `site`, `source`, `status` and the individual
+`callers` with their proof results. A failure under a weakened contract
+describes what that contract allows. The real implementation may never
+produce that behavior.
+
+This mode returns 0 when every selected clause is required by at least
+one direct caller and all analyses completed. It returns 1 for preserved,
+uncovered or inconclusive clauses, errors or empty selections. An API can
+intentionally promise more than its current callers need.
+
 ## Exit codes
 
 The prover exits with 0 when all checks meet their expectations. An unexpected failure or skip
 returns 1. See [expected failures](specs.md) for how `[ProveFails]` changes the expected outcome.
+
+For CI that requires a proof, run without `--suggest` and check the
+[JSON report](#json-reports) for the intended signature, each required width
+and status `proved`. A blank `--only` value or a repeated `--only` option
+gives exit 2. The command-line name overrides `PROVE_ONLY`, which also
+requires a nonblank name when used. See the
+[worked examples](self-verification.md#when-can-a-run-with-no-checks-succeed).

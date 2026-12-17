@@ -114,7 +114,7 @@ function proofApi({ enabled, source, busy, index, results, dirty }) {
                 const { proof, target, line, result: detail } = method;
                 methods.push({
                     project, target, width: proof.width, method: proof.method,
-                    line: (lines.get(proof) ?? line) + 1, status: proofKind(proof.ok, detail), detail
+                    line: (lines.get(proof) ?? line) + 1, status: proofKind(proof, detail), detail
                 });
             }
         }

@@ -21,6 +21,22 @@ static class ConstantArrays
         return a[i] == (i == 0 ? 0x12345678 : i == 1 ? -1 : int.MinValue);
     }
 
+    // Seven distinct bytes exercise both sides of the uneven split.
+    [Prove]
+    static bool OddInitializer(int i)
+    {
+        var bytes = new byte[] { 1, 2, 3, 4, 5, 6, 7 };
+        Prove.Assume(i >= 0 && i < bytes.Length);
+        return bytes[i] == i + 1;
+    }
+
+    [ProveFails("returns false")]
+    static bool RepeatedLastByte()
+    {
+        var bytes = new byte[] { 1, 2, 3, 4, 5, 6, 7 };
+        return bytes[6] == bytes[5];
+    }
+
     [Prove]
     static bool ConstantBytes()
     {

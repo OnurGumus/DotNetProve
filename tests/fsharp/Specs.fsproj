@@ -32,6 +32,8 @@
     <Compile Include="Collections.fs" />
     <Compile Include="NoAlloc.fs" />
     <Compile Include="Functional.fs" />
+    <Compile Include="IncomeLists.fs" />
+    <Compile Include="FilterChecks.fs" />
     <Compile Include="Manager.fs" />
     <Compile Include="Induction.fs" />
     <Compile Include="NoOverflow.fs" />

@@ -6,6 +6,8 @@ sealed record StringSequence(int Region, Val? Length);
 sealed partial class Proof
 {
     const string StringList = ListPrefix + "String>";
+    const int StringIdBytes = sizeof(int);
+    int StringStride => StorageLayout.SequenceStride(nativeWidth, 't', StringIdBytes);
 
     // Every slot after the count holds a string id, as in a field. Keeping
     // the same offsets lets ToArray snapshot the current memory function
@@ -13,20 +15,20 @@ sealed partial class Proof
     Val NewStrings(State st, Val? length, string memory)
     {
         int region = _regions.Count;
-        if (length is not null) StartArray(st, region, length, StorageLayout.ReferenceBytes(nativeWidth));
-        Val size = length is null ? Smt.Const(4 + 4 * MaxArrayLength, 64) : StringOffset(length);
+        if (length is not null) StartArray(st, region, length, StringStride);
+        Val size = length is null ? Smt.Const(4 + StringIdBytes * MaxArrayLength, 64) : StringOffset(length);
         _regions.Add(new(length is null ? "new List<string>" : "new string[]", size, Logical: true));
         st.Mem = st.Mem.SetItem(region, memory);
         return new Val("strings", 0, null) { Strings = new(region, length) };
     }
 
     Val StringOffset(Val index) => _s.Binary("bvadd", Smt.Const(4, 64),
-        _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(4, 64)));
+        _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(StringIdBytes, 64)));
 
     Val UnknownStringArray(string name, Cond? nil)
     {
         Val length = _s.Fresh(name + "_len", 32);
-        BoundArrayLength(length, StorageLayout.ReferenceBytes(nativeWidth));
+        BoundArrayLength(length, StringStride);
         return new Val("strings", 0, null, Null: nil) { Strings = new(-1, length) };
     }
 
@@ -63,12 +65,12 @@ sealed partial class Proof
         if (value is null)
         {
             var mem = f.OldSites?.Contains(pc) == true ? f.LambdaEntry ?? throw new Unsupported("missing entry memory") : st.Mem;
-            st.Stack.Add(StringOf(LoadMem(mem, new(seq.Region, offset), 4)));
+            st.Stack.Add(StringOf(LoadMem(mem, new(seq.Region, offset), StringIdBytes)));
         }
         else
         {
-            CheckWrite(st, seq.Region, offset, _s.Binary("bvadd", offset, Smt.Const(4, 64)), f.Method, pc);
-            st.Mem = StoreMem(st.Mem, seq.Region, offset, SequenceStringId(value, st, f), 4);
+            CheckWrite(st, seq.Region, offset, _s.Binary("bvadd", offset, Smt.Const(StringIdBytes, 64)), f.Method, pc);
+            st.Mem = StoreMem(st.Mem, seq.Region, offset, SequenceStringId(value, st, f), StringIdBytes);
         }
     }
 }
