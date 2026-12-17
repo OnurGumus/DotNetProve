@@ -26,6 +26,19 @@ Expect two entries for the named method. The width controls native integers.
 An ordinary C# `int` stays 32 bits. [Read each status](../concepts/proof-results.md)
 even if the run met expectations.
 
+## Check whether a proof catches the wrong cutoff
+
+Try the [mutation examples](../mcp.md#check-specification-strength) in a trusted
+DotNetProve checkout.
+
+> In tests/mutation-fsharp/Mutation.fsproj, prove rejectsHighIncome with
+> prove_project. Then use mutate_project on eligible at widths 32 and 64.
+> Would the spec catch rejecting someone at exactly 10,000? Show the input
+> for any surviving boundary change. Compare with exact in the same project.
+
+> In tests/mutation/Mutation.csproj, use mutate_contracts on TwoGuarantees.
+> Show which guarantee Receipt and Limit each rely on. Leave the contracts intact.
+
 ## Investigate an approval workflow
 
 In a trusted DotNetProve checkout, try the [F# expense workflow](../business-rules.md).

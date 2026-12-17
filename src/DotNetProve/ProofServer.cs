@@ -33,6 +33,9 @@ sealed class ProofServer(string root)
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
             ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
                 "then prove_project on the named spec to verify policy. " +
+                "For optional mutation testing after proof, use mutate_project on the implementation " +
+                "or mutate_contracts on the callee. Check errors and inspect mutations[] or contracts[].callers at each width. " +
+                "Survivors can expose weak specs. Preserved caller proofs alone do not justify removing a guarantee. " +
                 "For races and deadlocks use prove_project or prove_temporary " +
                 "with a synchronous Boolean [ConcurrentProve] spec. Call Prove.Concurrent or Prove.ConcurrentAsync once with 2-4 delegates " +
                 "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
@@ -42,7 +45,8 @@ sealed class ProofServer(string root)
                 "Check the requested method, status and width even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project),
-                McpServerTool.Create(tools.Discover)]
+                McpServerTool.Create(tools.Discover), McpServerTool.Create(tools.MutateProject),
+                McpServerTool.Create(tools.MutateContracts)]
         };
         await using var server = McpServer.Create(new StdioServerTransport(options), options);
         await server.RunAsync();
@@ -61,7 +65,7 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, null, spec ?? "", language, framework, widths, null, cancellationToken);
+        => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language);
 
     [McpServerTool(Name = "prove_project")]
     [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks +
@@ -73,7 +77,31 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, null, null, framework, widths, null, cancellationToken);
+        => Check(project, method, framework, widths, cancellationToken);
+
+    [McpServerTool(Name = "mutate_project")]
+    [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
+        "Select the implementation method. Inspect mutations[] for surviving changes and distinguishing inputs. " +
+        "Run prove_project separately. Does not edit source or assemblies.")]
+    public Task<CallToolResult> MutateProject(
+        [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
+        [Description("Exact implementation name or signature, e.g. eligible. Omit to scan all supported methods.")] string? method = null,
+        [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
+        [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        CancellationToken cancellationToken = default)
+        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Body);
+
+    [McpServerTool(Name = "mutate_contracts")]
+    [Description("Check which Ensures clauses direct callers need in a trusted C# or F# project built with CONTRACTS_FULL. " +
+        "Withholds one guarantee at a time while retaining Requires. Inspect contracts[].callers for required or preserved proofs. " +
+        "A failure under a weakened contract may be impossible for the real implementation. Does not edit source or assemblies.")]
+    public Task<CallToolResult> MutateContracts(
+        [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
+        [Description("Exact callee name or signature, e.g. Discount. Omit to scan all supported guarantees.")] string? method = null,
+        [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
+        [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        CancellationToken cancellationToken = default)
+        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Contracts);
 
     [McpServerTool(Name = "discover_rules")]
     [Description("Discover business invariants, witnesses and draft specs for an unannotated C# or F# workflow step (State, Command) -> State, " +
@@ -89,9 +117,10 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Per-method discovery budget in milliseconds.")] int budgetMs = 15000,
         CancellationToken cancellationToken = default)
-        => Check(project, method ?? "", null, null, framework, widths, new(initial, budgetMs), cancellationToken);
+        => Check(project, method ?? "", framework, widths, cancellationToken, discovery: new(initial, budgetMs));
 
     sealed record Discovery(string? Initial, int BudgetMs);
+    enum MutationMode { Body, Contracts }
 
     string ResolveProject(string project)
     {
@@ -166,8 +195,9 @@ sealed class ProofServer(string root)
         return (dll, properties.GetProperty("TargetFramework").GetString()!);
     }
 
-    async Task<CallToolResult> Check(string project, string? method, string? spec, string? language, string? framework,
-        int[]? widths, Discovery? discovery, CancellationToken token)
+    async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
+        CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
+        MutationMode? mutation = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
@@ -214,6 +244,8 @@ sealed class ProofServer(string root)
                     prove.ArgumentList.Add("--widths");
                     prove.ArgumentList.Add(string.Join(",", widths.Distinct()));
                 }
+                if (mutation != null)
+                    prove.ArgumentList.Add(mutation == MutationMode.Body ? "--mutate" : "--mutate-contracts");
                 if (discovery != null)
                 {
                     prove.ArgumentList.Add("--suggest");

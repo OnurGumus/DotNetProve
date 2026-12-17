@@ -79,6 +79,8 @@ The VS Code extension offers its own server and chat skill in trusted workspaces
 The [MCP server](docs/mcp.md) lets agents check a temporary C# or F# spec
 against your project and discard it afterwards. It can also run existing
 proofs and return counterexamples with source locations. Use [`discover_rules`](docs/mcp.md#discover-and-verify-a-workflow) to find workflow invariants and draft specs.
+After a proof, try [mutation testing](docs/mcp.md#check-specification-strength)
+with `mutate_project` to find gaps in a spec or `mutate_contracts` to see which guarantees callers use.
 
 Try asking *“Can this discount calculation overflow for any nonnegative
 total? Show me a counterexample or prove it safe.”* The

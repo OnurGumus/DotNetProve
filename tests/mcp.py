@@ -45,9 +45,15 @@ def exercise(server, root, scratch):
     assert "tools" in info["capabilities"]
     send("notifications/initialized", {})
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
-    assert {"prove_project", "prove_temporary", "discover_rules"} <= tools.keys()
-    assert all("widths" in tools[t]["inputSchema"]["properties"]
-               for t in ("prove_project", "prove_temporary", "discover_rules"))
+    expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts"}
+    assert expected_tools <= tools.keys()
+    assert all("widths" in tools[t]["inputSchema"]["properties"] for t in expected_tools)
+    for name in ("mutate_project", "mutate_contracts"):
+        schema = tools[name]["inputSchema"]
+        assert schema["required"] == ["project"] and name in info["instructions"], schema
+        assert {"method", "framework", "widths"} <= schema["properties"].keys()
+        assert "server root" in call(name, fail=True, project="../outside.csproj")
+        assert "widths" in call(name, fail=True, project="Counter.fsproj", widths=[24])
     assert "method" in tools["discover_rules"]["inputSchema"]["required"]
     assert "problems[].schedule" in info["instructions"]
     for name in ("prove_project", "prove_temporary"):
@@ -176,6 +182,42 @@ static class Specs {
                 assert c["problems"][0]["counterexample"], c
         return report["checks"]
 
+    # A proved one-sided spec misses the exact cutoff. Exit 1 still carries
+    # a usable report, including the distinguishing input at both widths.
+    rules = "cases/tests/mutation-fsharp/Mutation.fsproj"
+    verify(rules, "rejectsHighIncome", "proved", "proved")
+    report = call("mutate_project", project=rules, method="eligible", framework="net10.0", widths=[32, 64])
+    assert not report["expectationsMet"] and not report["errors"], report
+    assert report["counts"] == {"killed": 4, "survived": 4}, report
+    assert all(r["method"].startswith("Rules::eligible(") for r in report["mutations"]), report
+    boundary = [r for r in report["mutations"] if r["change"] == "decimal <= -> <"]
+    assert [r["width"] for r in boundary] == [32, 64], report
+    assert all(r["status"] == "survived" and r["counterexample"] == ["income = 10000"] for r in boundary), report
+    report = call("mutate_project", project=rules, method="exact", widths=[32, 64])
+    assert report["expectationsMet"] and report["counts"] == {"killed": 8}, report
+    assert all("cutoff" in r["detectedBy"] for r in report["mutations"]), report
+    report = call("mutate_project", project=rules)
+    assert {r["method"].split("(")[0] for r in report["mutations"]} >= {"Rules::eligible", "Rules::exact"}, report
+
+    discounts = "cases/tests/mutation/Mutation.csproj"
+    report = call("mutate_contracts", project=discounts, method="Discounts::TwoGuarantees", widths=[32, 64])
+    assert not report["expectationsMet"] and not report["errors"], report
+    assert report["counts"] == {"required": 2, "preserved": 2}, report
+    for width in (32, 64):
+        rows = [r for r in report["contracts"] if r["width"] == width]
+        assert [r["status"] for r in rows] == ["preserved", "required"], rows
+        for row in rows:
+            assert {c["caller"].split("(")[0] for c in row["callers"]} == {"Discounts::Receipt", "Discounts::Limit"}
+            assert all(c["status"] == row["status"] for c in row["callers"]), row
+    report = call("mutate_contracts", project=rules, method="discount")
+    assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
+    report = call("mutate_contracts", project=rules)
+    assert report["counts"] == {"required": 1, "uncovered": 1}, report
+    report = call("mutate_contracts", project=rules, method="eligible")
+    assert not report["expectationsMet"] and not report["contracts"] and "CONTRACTS_FULL" in report["errors"][0], report
+    report = call("mutate_project", project=rules, method="Missing")
+    assert not report["expectationsMet"] and not report["mutations"] and report["errors"], report
+
     races = "cases/tests/concurrency/Specs.csproj"
     tasks = dict(marker="Prove.ConcurrentAsync", workers=2, memoryModel="sequential consistency")
     for c in verify(races, "AsyncLostUpdate", "refuted", "returns false"):
@@ -262,6 +304,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / "TemporaryChecks.csproj").write_text(library.format('<Compile Remove="consumer/**/*.cs;cases/**/*.cs" />'))
     repo = Path(__file__).resolve().parents[1]
     for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
+                 "tests/mutation/Mutation.csproj", "tests/mutation/Discounts.cs", "tests/mutation/Rules.cs",
+                 "tests/mutation-fsharp/Mutation.fsproj", "tests/mutation-fsharp/Specs.fs",
                  "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs",
                  "tests/concurrency/Specs.csproj", "tests/concurrency/Async.cs", "tests/concurrency/Symbolic.cs",
                  "tests/concurrency/Synchronization.cs", "tests/concurrency-fsharp/Specs.fsproj", "tests/concurrency-fsharp/Races.fs"):
@@ -326,4 +370,4 @@ public static class Checks {
             server.stdin.close()
             server.wait(timeout=15)
         assert server.returncode == 0
-print("ok   MCP temporary and project proofs, decision tables, workflow histories, concurrent schedules, discovery and cleanup")
+print("ok   MCP temporary and project proofs, mutations, contract dependencies, decision tables, workflow histories, concurrent schedules, discovery and cleanup")

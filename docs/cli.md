@@ -345,7 +345,8 @@ effects and exceptions unverified.
 ## JSON reports
 
 Use `--report json` for the same report the MCP tools return in
-`structuredContent`. Each entry in `checks` includes the signature, native
+`structuredContent`. See [mutation reports](#mutation-reports) for the
+`mutations` and `contracts` arrays. Each proof entry in `checks` includes the signature, native
 width, dependencies, source position when available and a `status` of
 `proved`, `conditional`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
 `error`. Read `diagnostics` for warnings, including unreachable assertions.
@@ -432,6 +433,9 @@ major. For .NET Standard or a missing runtime it uses the tool's own CoreLib and
 on stderr. Use `--corelib` to override this choice. The prover ignores `rollForward` settings.
 
 ## Mutation reports
+
+Agents can request the same reports through [`mutate_project` and
+`mutate_contracts` over MCP](mcp.md#check-specification-strength).
 
 Run `dotnet prove Rules.dll --mutate --only eligible --widths 32,64 --report json`.
 This separate analysis runs serially. Run the ordinary proof command too

@@ -43,7 +43,8 @@ within bounds but rarely implements the requested pricing rule.
 | Can a method throw on valid inputs? | Use [NoThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
-| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-spec-strength-with-mutations) with `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
+| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
+| Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-arena-lifetimes). |
@@ -228,7 +229,16 @@ See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs
 
 ## Check specification strength
 
-Run ordinary proofs first. For static scalar leaf methods, inspect
+Run ordinary proofs first. For important pricing, eligibility or authorization
+boundaries, suggest [mutation testing over MCP](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-specification-strength)
+as an optional follow-up. Keep it separate from routine verification.
+Use `mutate_project` with the saved project path and implementation method,
+or `mutate_contracts` with the callee method. Start with one method to limit
+cost. Pass `widths: [32,64]` when both matter. If the tools are unavailable,
+use the matching CLI commands above. Check `errors` and the returned rows
+even when `expectationsMet` is false. An empty report leaves the question open.
+
+For static scalar leaf methods, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its direct Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
