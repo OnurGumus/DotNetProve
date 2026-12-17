@@ -10,16 +10,13 @@ FAIL unknownRole (nint 64): skipped: unknown or ambiguous [StateMachine] command
 tests/histories-payload/Orders.fs(42,48): error PROVE001: unknownRole (nint 64): skipped: unknown or ambiguous [StateMachine] command 'Approve(Director)' for Approvals/Command
 FAIL seniorOnly (nint 64): state invariant fails at Approvals::seniorOnly when history = [Sign(42)], state = Approved, Sign(Senior) seen = false
 tests/histories-payload/Orders.fs(54,39): error PROVE001: seniorOnly (nint 64): state invariant fails at Approvals::seniorOnly when history = [Sign(42)], state = Approved, Sign(Senior) seen = false
-FAIL unsupported (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union payload for Approvals/Message.Send
-tests/histories-payload/Orders.fs(60,35): error PROVE001: unsupported (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union payload for Approvals/Message.Send
+ok   stringCommand (nint 64): proved (all finite histories)
 FAIL cannotFinish (nint 64): state invariant fails at Approvals::cannotFinish when history = [Approve(Clerk), Approve(Manager)], state = Approved
 tests/histories-payload/Orders.fs(69,36): error PROVE001: cannotFinish (nint 64): state invariant fails at Approvals::cannotFinish when history = [Approve(Clerk), Approve(Manager)], state = Approved
 ok   needsFirstSignature (nint 64): proved (all finite histories)
 ok   explicitConsent (nint 64): proved (all finite histories)
-FAIL multipleFields (nint 64): skipped: [StateMachine] needs at most one field per command case for Approvals/Joint
-tests/histories-payload/Orders.fs(88,38): error PROVE001: multipleFields (nint 64): skipped: [StateMachine] needs at most one field per command case for Approvals/Joint
-FAIL payloadState (nint 64): skipped: [StateMachine] needs fieldless union cases for Approvals/Command
-tests/histories-payload/Orders.fs(93,37): error PROVE001: payloadState (nint 64): skipped: [StateMachine] needs fieldless union cases for Approvals/Command
+ok   multipleFields (nint 64): proved (all finite histories)
+ok   payloadState (nint 64): proved (all finite histories)
 FAIL invalidEdge (nint 64): transition rule fails at Approvals::invalidEdge when history = [Submit(Invoice), Approve(Clerk)], state = Pending -> Approved
 tests/histories-payload/Orders.fs(97,5): error PROVE001: invalidEdge (nint 64): transition rule fails at Approvals::invalidEdge when history = [Submit(Invoice), Approve(Clerk)], state = Pending -> Approved
 ok   matchWholeCommand (nint 64): proved (all finite histories)

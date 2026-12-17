@@ -57,7 +57,7 @@ type Message = Send of string | Clear
 let send (state: Status) (cmd: Message) = state
 
 [<StateMachine(nameof send, nameof Status.Draft)>]
-let unsupported (state: Status) = true
+let stringCommand (state: Status) = true
 
 let countersign state command =
     match state, command with

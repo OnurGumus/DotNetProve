@@ -714,10 +714,9 @@ Mark a static Boolean spec with `StateMachine`. Supply the transition
 method name, initial state name and, optionally, one command name to track.
 The checker reads the compiled step function in the same type or module.
 Use a pure, non-generic function with signature `State × Command → State`.
-A state can be a CLR enum, a fieldless F# reference union or an
-[immutable F# record](#record-states). A command can be a CLR enum or
-an F# reference union. Each command case can have
-[one supported field](#commands-with-payloads). You can mix enum states
+Use CLR enums, F# reference unions, [immutable F# records](#record-states)
+or closed C# record hierarchies. Both states and commands can
+[carry data](#guards-and-data-carrying-states). You can mix enum states
 with union commands or vice versa. No array or loop is required.
 
 | Spec arguments | What must hold |
@@ -835,6 +834,335 @@ dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only requir
 dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only bypass
 ```
 
+### Guards and data-carrying states
+
+Use DotNetProve 0.1.8 or newer with the matching annotations for the
+examples in this section, including checked invariants and inference.
+
+A shipping rule that only checks for a previous `Pay` accepts an attempted
+payment of zero. To check acceptance, give the command an amount and a
+confirmation flag. Keep the accepted amount in the state. The
+[F# example](../tests/histories-data-fsharp/Orders.fs) checks the guard,
+the amount carried into shipment and the command history separately.
+
+```fsharp
+type Status = Pending | Paid of amount:int | Shipped of amount:int | Cancelled
+type Command = Pay of amount:int * confirmed:bool | Ship | Cancel | Retry
+
+let apply state command =
+    match state, command with
+    | Pending, Pay (amount, true) when amount > 0 -> Paid amount
+    | Pending, Cancel -> Cancelled
+    | Paid amount, Ship -> Shipped amount
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Pending)>]
+let positiveAmount state =
+    match state with
+    | Paid amount | Shipped amount -> amount > 0
+    | _ -> true
+```
+
+The invariant includes `Paid` because that is where `Ship` gets its amount.
+It covers every signed `int`, including rejected negative amounts and zero.
+A transition that ignores every payment would also satisfy this invariant.
+The separate edge rule `acceptsExactlyConfirmedPositivePayments` checks
+both acceptance and rejection, including the value stored on success.
+
+In [C#](../tests/histories-data-csharp/Orders.cs), use a closed hierarchy
+such as a private abstract record with sealed cases. Name a pure static
+initializer returning the state type. Use the concrete command name, such
+as `nameof(Pay)`, to observe all instances of that case.
+
+```csharp
+static Status Initial() => new Pending();
+
+static Status Apply(Status state, Command command) => (state, command) switch
+{
+    (Pending, Pay p) when p.Confirmed && p.Amount > 0 => new Paid(p.Amount),
+    (Paid p, Ship) => new Shipped(p.Amount),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool PaymentGuard(Status before, Command command, Status after) =>
+    before is not Pending || command is not Pay p ||
+    (p.Confirmed && p.Amount > 0 ? after is Paid paid && paid.Amount == p.Amount : after is Pending);
+```
+
+Both examples include a faulty variant with `>= 0`. The prover finds
+`history = [Pay(0, true), Ship], state = Shipped(0)`. The last check in
+each pair deliberately exits with code 1.
+
+```sh
+dotnet build tests/histories-data-fsharp -c Release
+dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only positiveAmount
+dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only zeroShipment
+dotnet build tests/histories-data-csharp -c Release
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only PaymentGuard
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only ZeroShipment
+```
+
+Use a fieldless F# case as the seed or supply a pure, parameterless
+initializer such as `let initial () = Paid 42`. State and command objects
+are non-null. Fields use the prover's [ordinary data model](support.md).
+Examples include multiple fields, integers, decimals, strings, nested
+reference unions, immutable records and options. Use explicit pattern
+matches for complex values. The operations used in a guard must also be
+supported. Open hierarchies, array fields, overlapping state and command
+object types and exhausted object pools can leave the proof unresolved.
+
+For these workflows the checker uses induction. It checks the initial
+state, then considers arbitrary field values within each reachable case
+and observed flag combination. A state predicate must hold initially and
+be preserved by every step. An edge predicate must hold for every step
+from the covered cases. The checker also verifies that all successors
+stay within the cover. A proof covers **all finite histories**.
+
+### Automatic bounds for workflow states
+
+A case can include values that no command produces. In the
+[F# storage workflow](../tests/histories-data-fsharp/Orders.fs), only a
+positive `Save` can create a `Stored` state. The edge rule below needs that
+fact about its predecessor.
+
+```fsharp
+type Status = Empty | Stored of int | Released
+type Command = Save of int | Release of int | Retry
+
+let apply state command =
+    match state, command with
+    | Empty, Save value when value > 0 -> Stored value
+    | Stored value, Release key when value = key -> Released
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Empty)>]
+let withoutInvariant before (_: Command) (_: Status) =
+    match before with
+    | Stored -1 -> false
+    | _ -> true
+```
+
+The result includes `inferred and proved Stored.item > 0`. The checker
+still considers `Save -1` and `Save 0`. In the C# shipping example,
+`InferredPayment` checks only shipments. The prover derives
+`Paid.Amount > 0` to show that shipping copies a positive amount.
+
+### Comparing fields and nested payloads
+
+A withdrawal may have a different limit on every command. A fixed upper
+bound cannot express the rule that each approved payment fits **its own
+limit**. The [F# withdrawal example](../tests/histories-data-fsharp/Orders.fs)
+stores a payment record and a limit together in the `Approved` case.
+
+```fsharp
+type Payment = { Amount: int }
+type Status = Empty | Held of amount:int * balance:int | Approved of payment:Payment * limit:int64
+type Command = Hold of int * int | Approve of Payment * int64 | Reset
+
+let apply state command =
+    match command with
+    | Hold (amount, balance) when amount > 0 && amount <= balance ->
+        Held (amount, balance)
+    | Approve (payment, limit) when payment.Amount > 0 && int64 payment.Amount <= limit ->
+        Approved (payment, limit)
+    | Reset -> Empty
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof Status.Empty)>]
+let approvedWithinLimit before (_: Command) (_: Status) =
+    match before with
+    | Approved (payment, limit) -> payment.Amount > 0 && int64 payment.Amount <= limit
+    | _ -> true
+```
+
+This rule checks the state **before** the next command. The prover has to
+show that the earlier approval established both `Approved.payment.Amount > 0`
+and `Approved.payment.Amount <= Approved.limit`. It also proves
+`Held.amount <= Held.balance` for the separate `heldWithinBalance` rule.
+
+The [C# example](../tests/histories-data-csharp/Orders.cs) constructs a
+new `Payment` when accepting the command. The rule requires an actual
+payment in every approved state.
+
+```csharp
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool ApprovedWithinLimit(State before, Command command, State after) =>
+    before is not Approved a || a.Payment is { Amount: > 0 } && a.Payment.Amount <= a.Limit;
+```
+
+The prover checks `Approved.Payment != null` separately. When a transition
+can store null, `OptionalPayment` proves only `Approved.Payment.Amount > 0
+when Approved.Payment != null`. The stronger `MissingPayment` rule fails on
+`[Approve(0, 10), Reset]`. The faulty `OverLimit` transition accepts an
+amount of 11 against a limit of 10. Its history is `[Approve(11, 10), Reset]`.
+
+When the first induction fails, the checker tries integer bounds against
+zero, constants from the transition and other fields of the same state
+case. It compares signed and unsigned values at a common width that
+preserves both values. It follows up to three nested object references,
+considers up to 24 fields per case and tries up to eight thresholds and
+96 candidate facts. These limits affect inference. A successful proof
+still covers all allowed values and all finite histories.
+
+The checker rejects candidates that fail initially or after a step and
+rechecks the remaining facts together. Only a conjunction proved
+independently of the requested property and its helpers can strengthen
+the induction. The report omits extra facts when it can recheck a
+smaller set. Write an explicit `[StateMachine]` spec for these checks.
+Automatic [workflow discovery](specs.md#discovering-business-invariants)
+still requires a finite graph.
+
+### Identity, retries and balances
+
+Two rules that sound similar can fail independently. An owner and an
+approver must be different people. A retry must also keep the original
+owner. Swapping the two people satisfies the first rule and breaks the
+second. The [C# account workflow](../tests/histories-data-csharp/Orders.cs)
+checks both along with the transaction ID.
+
+```csharp
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool KeepsIdentity(State before, Command command, State after) =>
+    before is not Active a || after is Active b && a.OwnerId == b.OwnerId &&
+    a.TransactionId == b.TransactionId && b.OwnerId != b.ApproverId;
+```
+
+On a retry the transition reconstructs the transaction ID from the receipt.
+The checker infers and proves `Active.TransactionId = Active.ReceiptId` and
+`Active.OwnerId != Active.ApproverId`. On the faulty transition,
+`StillDistinct` proves, but `ReplacedOwner` fails after
+`[Start(1, 2, 3), Retry]`.
+
+The equality and inequality checks include integer values, Booleans,
+CLR enums of the same type, fieldless F# unions with one singleton per
+case and standard equality, strings and framework GUIDs. String comparisons
+use ordinal contents and account for nulls. GUID comparisons use all 128
+bits. The [F# payment workflow](../tests/histories-data-fsharp/Orders.fs)
+checks the order ID, code and currency against the nested payment record.
+This support covers value comparisons. Other operations such as generating
+a fresh GUID can still leave a proof unresolved.
+
+To see which values survive an update, run the CLI with `--infer` on a
+proved data-carrying workflow. It checks the same field path on the
+successor whenever the predecessor has that field. Dropping the field
+also breaks preservation. It first tries every command together, then
+individual named commands for the remaining fields. For example,
+`sameOrder` reports that `Retry` preserves `Paid.orderId`. A new `Pay` can
+replace the order. The analysis considers up to 24 source fields and
+eight named commands for individual checks. A missing result leaves
+preservation open. Write an explicit edge rule for required guarantees.
+
+```sh
+dotnet build tests/histories-data-fsharp -c Release
+dotnet build tests/histories-data-csharp -c Release
+dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only sameOrder --infer --widths 32,64
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only KeepsIdentity --infer --widths 32,64
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only ReplacedOwner --widths 32,64
+```
+
+For balances, the checker tries equations of the form `total = paid + remaining`
+on three distinct integer fields in the same case. This also expresses
+`remaining = total - paid`. It widens the values before adding them so
+a wrapped result cannot establish the mathematical equation. The code
+under test retains its own .NET arithmetic semantics. Widen the operands
+in the spec too when checking a mathematical total.
+
+```fsharp
+type State = Open | Partial of total:int * paid:int * remaining:int
+type Command = Charge of int * int | Retry
+
+let apply state command =
+    match command with
+    | Charge (total, paid) when paid >= 0 && paid <= total ->
+        Partial (total, paid, total - paid)
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof State.Open)>]
+let balanced before (_: Command) (_: State) =
+    match before with
+    | Partial (total, paid, remaining) -> int64 remaining = int64 total - int64 paid
+    | _ -> true
+```
+
+In the F# example, `wrongChange` fails after `[Charge(10, 4), Retry]`
+because the stored remainder is 7. In the C# example, `Wrapped` fails
+when subtracting 1 from `int.MinValue` produces `int.MaxValue`.
+
+### Strengthening a workflow with a checked invariant
+
+If induction still fails, the checker searches from the initial state
+through six commands. A real failure includes a command history. If the
+search finds none, the result stays `skipped`. A **hypothetical predecessor**
+shows where induction got stuck. Its reachability remains open.
+
+The [search depth example](../tests/histories-data-fsharp/Orders.fs)
+illustrates why this matters. Starting at `Count 0`, six advances and
+one `Finish` reach `Failed`. The prover reports `Count(6)` as hypothetical.
+Starting at `Count 1`, it can show the full six-command failure.
+
+The storage rule `needsParity` reports `hypothetical predecessor Stored(3)`.
+Here `saveEven` accepts only even values. Integer bounds cannot express
+parity. Attach a pure Boolean predicate of one state in the same module.
+
+```fsharp
+type Status = Empty | Stored of int | Released
+type Command = Save of int | Release of int | Retry
+
+let saveEven state command =
+    match command with
+    | Save value when value % 2 = 0 -> Stored value
+    | _ -> state
+
+[<StateMachine(nameof saveEven, nameof Status.Empty)>]
+let needsParity before (_: Command) (_: Status) =
+    match before with
+    | Stored 3 -> false
+    | _ -> true
+
+let isEven = function Stored value -> value % 2 = 0 | _ -> true
+
+[<StateMachine(nameof saveEven, nameof Status.Empty); Invariant(nameof isEven)>]
+let checkedParity before command after = needsParity before command after
+```
+
+The checker proves `isEven Empty` and verifies that every command
+preserves `isEven`. It then uses that fact to prove `checkedParity` for
+all finite histories.
+
+A helper also works with state predicates and observed commands. In the
+[C# shipping example](../tests/histories-data-csharp/Orders.cs), the helper
+states a fact about `Paid` that the shipping rule needs.
+
+```csharp
+static bool ValidPayment(Status state) => state is not Paid p || p.Amount > 0;
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+[Invariant(nameof(ValidPayment))]
+static bool ShipsPositiveAmount(Status state) => state is not Shipped s || s.Amount > 0;
+```
+
+Repeat the attribute to supply several helpers. The checker proves them
+together with the state predicate. For finite graphs, it checks each
+helper at every reachable state, including the initial state. A false
+helper fails the annotated check and the diagnostic names the helper.
+An unresolved helper leaves the proof open. Missing methods, invalid
+signatures, contract blocks and `Prove.Assume` cannot establish a helper.
+
+Build the examples from the repository root. The last command deliberately
+checks a faulty transition that accepts a payment of zero. It reports
+`[Invariant] 'ValidPayment' fails` after `Pay(0, true)`.
+
+```sh
+dotnet build tests/histories-data-fsharp -c Release
+dotnet build tests/histories-data-csharp -c Release
+dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only withoutInvariant
+dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only checkedParity
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only InferredPayment
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only ShipsPositiveAmount
+dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only InvalidPayment
+```
+
 ### Record states
 
 Can the person who submitted a request approve it? The answer depends
@@ -877,9 +1205,10 @@ unchanged record or allocating a copy with identical fields reaches the
 same combination. A transition spec can inspect the actual before and
 after objects.
 
-Use an immutable F# reference record with Boolean, [uint64 identity](#symbolic-identities),
-CLR enum or fieldless F# reference union fields. Mutable fields, nested records, struct records
-and type invariants on the state are unsupported. A null record or a null
+For graph exploration use an immutable F# reference record with Boolean,
+[uint64 identity](#symbolic-identities), CLR enum or fieldless F# reference
+union fields. Other supported fields use [induction](#guards-and-data-carrying-states).
+Mutable fields, struct records and type invariants on the state are unsupported. A null record or a null
 union field fails the check.
 
 ```sh
@@ -994,7 +1323,10 @@ inputs and the behavior of the actual journal open.
 
 ### How history checks work
 
-The prover starts with the initial state and an empty history. For each
+The prover starts with the initial state and an empty history. The following
+graph algorithm applies to enums, fieldless union states and the record
+and command domains described below. For [richer data](#guards-and-data-carrying-states)
+the checker uses induction instead. For each
 reachable state and flag combination it checks the property and transition
 safety for every command. Enum commands include every bit pattern, even
 unnamed values. Union commands range over all declared cases. Each case
@@ -1013,9 +1345,7 @@ ships.
 The checker skips exploration beyond 256 distinct state and flag combinations.
 This limits the size of the reachable set. There is no command-count bound.
 A timeout or undecided query also leaves the proof open. Put the complete
-workflow state in the enum value, union case or record. Struct unions,
-union states with payloads, multiple fields on a command, nested payloads and arbitrary data
-such as strings are unsupported. Keep data that affects later decisions in
+workflow state in the enum value, union case or record. Struct unions are unsupported. Keep data that affects later decisions in
 the model. Removing it can change the property being checked.
 Mutable static inputs, contract summaries,
 quantifiers, loop summaries, explicit bounds and `Prove.Assume` are unsupported.

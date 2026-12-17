@@ -368,7 +368,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     }
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
-            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown);
+            proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
+        { InferredBounds = proof.InferredBounds };
 }
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 var (examined, foundName) = options.Suggest
@@ -411,6 +412,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
         && !specs.HasAttribute(h, "DecisionTableAttribute") && !specs.HasAttribute(h, "StateMachineAttribute")
+        && !specs.HasAttribute(h, "InvariantAttribute")
         && !specs.HasAttribute(h, "ConcurrentProveAttribute") && !specs.HasAttribute(h, "NoThrowAttribute")
         && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
@@ -538,7 +540,10 @@ for (int di = 0; di < done.Count; di++)
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DecisionTableAttribute"))
         result += " (decision table)";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "StateMachineAttribute"))
+    {
         result += " (all finite histories)";
+        if (d.InferredBounds != null) result += " (inferred and proved " + d.InferredBounds + ")";
+    }
     if (result.StartsWith("proved") && d.Concurrency is { } concurrency)
     {
         var reader = d.Ref.M.R;
@@ -667,6 +672,7 @@ sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, 
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
+    public string? InferredBounds { get; init; }
 }
 
 sealed class Unsupported(string message) : Exception(message);
@@ -2137,6 +2143,9 @@ sealed partial class Proof
         string where = m.TypeName(md.GetDeclaringType()) + "::" + m.R.GetString(md.Name);
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        if (m.HasAttribute(h, "InvariantAttribute") &&
+            (!m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute")))
+            throw new Unsupported("[Invariant] requires a [StateMachine] spec");
         if (trial == Trial.Throws) _throwPaths = new(StringComparer.Ordinal);
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
@@ -3855,7 +3864,7 @@ sealed partial class Proof
     // An object there before the spec ran, in memory of its own: its fields
     // anything, but a field holding an object holds one of those. Its first
     // memory is every state's until one writes it.
-    int MakeObject(string name, string type, bool exact)
+    int MakeObject(string name, string type, bool exact, bool replayConstructor = true)
     {
         Layout l = LayoutOf(type);
         _regions.Add(new(name, Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: exact, PreExisting: true));
@@ -3863,7 +3872,7 @@ sealed partial class Proof
         string fn = _s.FreshMem($"obj{region}_mem");
         _poolMem[region] = fn;
         FirstIds(region, fn);
-        if (exact)
+        if (exact && replayConstructor)
             Constructed(region, fn);
         _shownObjects.Add(region);
         return region;
@@ -8814,6 +8823,9 @@ sealed partial class Proof
         }
         void Push(Val v)
         {
+            if (_machineLiterals is { Count: < 8 } literals && code is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8
+                && v.K is ulong literal)
+                literals.Add(ConstantBits.SignExtend(literal, v.Width));
             if (_inference is { } data && v is { K: ulong k, Number: NumberKind.Bits }
                 && ExecutionRules.ObserveConstant(data.Constants.Count, f.Root, data.Discovery,
                     f.Pass is { CallSite: not null, After: false }, v.Width))
@@ -9480,6 +9492,11 @@ sealed partial class Proof
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
+                if (_machine != null && EmptyGuid(m, token))
+                {
+                    Push(Smt.Const(0, 128));
+                    Next(); return;
+                }
                 if (CachedDelegate(method, pc, token, ref r, out Val? predicate))
                 {
                     // The initializer constructs a delegate on the first call.
@@ -10037,6 +10054,16 @@ sealed partial class Proof
                 }
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (_machine != null && GuidComparison(callee, methodArgs))
+                {
+                    Val b = Pop();
+                    Val a = callee.HasThis ? Load(st, PopRef(), SlotOf("System.Guid"), f, pc) : Pop();
+                    if (a.Width != 128 || b.Width != 128)
+                        throw new Unsupported("unexpected Guid operands");
+                    var same = _s.Compare("=", a, b);
+                    Push(_s.FromCond(MethodName(callee.Key) == "op_Inequality" ? _s.Not(same) : same));
+                    Next(); return;
+                }
                 if (code == ILOpCode.Callvirt && callee.Key == "System.Object::GetType()System.Type" && callee.HasThis
                     && CollectionTypeTest(m, stack[^1], ref r, out var exactType))
                 {
@@ -10445,8 +10472,10 @@ sealed partial class Proof
                     }
                     else
                     {
-                        // Readers take a field declared never null as so.
-                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored)
+                        // Induction also relies on the non-null F# fields
+                        // assumed by FirstIds for the following step.
+                        if ((slot.Nullness == 1 || _machine?.InductiveStep != null && RequiredField(slot, method.M, l.Type))
+                            && Smt.NullOf(v) is { K: not false } stored)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))
                             if (!_regions[k].PreExisting)

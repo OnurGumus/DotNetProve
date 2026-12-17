@@ -349,6 +349,8 @@ form `State × Command → State`. Each type can be a CLR enum or an
 with fieldless state cases. States can also be [immutable F# records](proofs.md#record-states).
 Command cases can carry one Boolean, `uint64`, CLR
 enum or fieldless F# reference union. The method needs no proof annotations.
+For data-carrying state cases, multiple command fields and closed C# record
+hierarchies, write an [explicit workflow spec](proofs.md#guards-and-data-carrying-states).
 Choose the actual starting state with `--suggest-initial` when possible.
 Discovery otherwise reports its assumption and starts at the named zero
 enum value or the first declared union case. If the enum has no named

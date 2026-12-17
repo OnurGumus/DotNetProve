@@ -349,8 +349,16 @@ allowlist in the client configuration.
   target's public API. The language defaults to the project's language
   (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
   then compiles the spec for the same framework against the resulting DLLs.
-  Define a temporary `StateMachine` spec and its step in the same type or
-  module. Specify a framework for multi-targeted projects.
+  Define a temporary `StateMachine` spec, its step and any
+  [checked invariant helpers](proofs.md#strengthening-a-workflow-with-a-checked-invariant)
+  in the same type or module. Specify a framework for multi-targeted projects.
+  For both proof tools, `checks[].message` includes any [inferred bounds](proofs.md#automatic-bounds-for-workflow-states)
+  used in a proof, including [comparisons between fields](proofs.md#comparing-fields-and-nested-payloads).
+  Check whether a comparison requires a non-null payload. Write an edge
+  spec for [identity preservation](proofs.md#identity-retries-and-balances).
+  The extra `--infer` report is available through the CLI.
+  A hypothetical predecessor on a `skipped` check leaves
+  the rule unresolved. Look for a history on a `refuted` check.
 - `prove_project(project, method?, framework?, widths?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.

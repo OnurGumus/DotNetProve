@@ -15,10 +15,10 @@ sealed class DecisionTableAttribute : Attribute;
 
 /// <summary>Checks an invariant or transition from a named initial state.</summary>
 /// <remarks>
-/// Use an enum member, a fieldless F# union case, or the name of a pure
-/// zero-argument function returning an immutable F# record. Command cases may
-/// carry one bool, uint64, enum or fieldless union. Record fields and command
-/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// Start from an enum member, a fieldless F# union case or a pure zero-argument
+/// initializer. F# unions and closed C# record hierarchies can carry data
+/// in both states and commands. Guarded transitions can inspect multiple fields.
+/// "Approve(Manager)" watches one value of a single named payload.
 /// A third name tracks whether that command has occurred in the history.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method)]
@@ -26,6 +26,15 @@ sealed class StateMachineAttribute : Attribute
 {
     public StateMachineAttribute(string transition, string initial) { }
     public StateMachineAttribute(string transition, string initial, string observed) { }
+}
+
+/// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
+/// <remarks>Name a pure static bool method taking the state in the same type.
+/// The prover checks every named predicate initially and after each step.</remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+sealed class InvariantAttribute : Attribute
+{
+    public InvariantAttribute(string predicate) { }
 }
 
 /// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>

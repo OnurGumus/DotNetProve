@@ -22,16 +22,22 @@ type DecisionTableAttribute() = inherit Attribute()
 
 /// <summary>Checks an invariant or transition from a named initial state.</summary>
 /// <remarks>
-/// Use an enum member, a fieldless F# union case, or the name of a pure
-/// zero-argument function returning an immutable F# record. Command cases may
-/// carry one bool, uint64, enum or fieldless union. Record fields and command
-/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// Start from an enum member, a fieldless F# union case or a pure zero-argument
+/// initializer. F# unions and closed C# record hierarchies can carry data
+/// in both states and commands. Guarded transitions can inspect multiple fields.
+/// "Approve(Manager)" watches one value of a single named payload.
 /// A third name tracks whether that command has occurred in the history.
 /// </remarks>
 [<AttributeUsage(AttributeTargets.Method)>]
 type StateMachineAttribute(transition: string, initial: string, observed: string | null) =
     inherit Attribute()
     new(transition, initial) = StateMachineAttribute(transition, initial, null)
+
+/// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
+/// <remarks>Name a pure function from state to bool in the same module.
+/// The prover checks every named predicate initially and after each step.</remarks>
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]
+type InvariantAttribute(predicate: string) = inherit Attribute()
 
 /// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
 /// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one

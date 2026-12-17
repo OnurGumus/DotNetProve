@@ -148,7 +148,7 @@ dotnet prove skill
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
 | `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
-| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
+| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). On proved data-carrying workflows, also check [which fields commands preserve](proofs.md#identity-retries-and-balances). Off by default. |
 | `--mutate` | [Check spec strength](specs.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
 | `--mutate-contracts` | [Check caller dependencies](specs.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |

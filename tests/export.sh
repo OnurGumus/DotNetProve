@@ -74,6 +74,7 @@ static class Specs
         Prove.Rule("approve", !own);
     }
     [StateMachine("Apply", "Pending")]
+    [Invariant("ValidState")]
     static bool Order(System.DayOfWeek state) => state != System.DayOfWeek.Sunday;
 
     [ConcurrentProve]
@@ -218,7 +219,7 @@ let branched flag =
     if flag then (Prove.Rule("yes", true))
     else Prove.Rule("no", true)
 
-[<StateMachine("Apply", "Pending")>]
+[<StateMachine("Apply", "Pending"); Invariant("validState")>]
 let order (state: System.DayOfWeek) = state <> System.DayOfWeek.Sunday
 
 [<ConcurrentProve>]
