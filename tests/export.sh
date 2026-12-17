@@ -269,17 +269,19 @@ grep -q 'conditional F# source' "$work/error.log"
 
 # A branch that copied the previous release's annotations still exports
 # cleanly, including the explicit F# compile entry. Pin the original bytes.
-git switch -qc legacy-input main
-cp "$root"/tests/export-templates/0.1.2/Prove.{cs,fs} .
-sed '/<Compile Include="Demo.fs"/i\
+for version in 0.1.2 0.1.7; do
+    git switch -qc "legacy-input-$version" main
+    cp "$root"/tests/export-templates/$version/Prove.{cs,fs} .
+    sed '/<Compile Include="Demo.fs"/i\
     <Compile Include="Prove.fs" />
 ' Demo.fsproj > temp && mv temp Demo.fsproj
-echo 'let answer = 42' >> Demo.fs
-record "Use the 0.1.2 annotation templates"
-export_branch --branch legacy --no-verify
-test "$(git ls-tree --name-only legacy)" = "$(git ls-tree --name-only main)"
-test "$(git rev-parse legacy:Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
-git show legacy:Demo.fs | grep -q 'let answer = 42'
+    echo 'let answer = 42' >> Demo.fs
+    record "Use the $version annotation templates"
+    export_branch --branch "legacy-$version" --no-verify
+    test "$(git ls-tree --name-only "legacy-$version")" = "$(git ls-tree --name-only main)"
+    test "$(git rev-parse "legacy-$version":Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
+    git show "legacy-$version":Demo.fs | grep -q 'let answer = 42'
+done
 
 # Regression cases for distinguishing application code from proof annotations.
 # Squash each preview to inspect just the latest fixture.
