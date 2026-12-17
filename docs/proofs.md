@@ -3,7 +3,14 @@
 Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
-[Recursion](#recursion) · [List induction](#f-list-induction) · [Quantifiers](#quantifiers) · [Array predicates](#array-predicates) · [Invoice totals](#invoice-totals) · [Array folds](#folds-over-arrays) · [List folds](#folds-over-lists) · [Record accumulators](#record-accumulators) · [Order state machines](#order-state-machines) · [Loops](#loop-invariants-and-termination) · [Nested loops](#nested-loops) · [Array writes](#array-frame-conditions) · [Permutations](#permutations-of-byte-arrays)
+| What do you need to prove? | Start here |
+| --- | --- |
+| A function eventually returns | [Recursion](#recursion) or [F# list induction](#f-list-induction) |
+| Every element meets a rule | [Quantifiers](#quantifiers) and [array predicates](#array-predicates) |
+| A running total stays valid | [Invoice totals](#invoice-totals), [array folds](#folds-over-arrays), [list folds](#folds-over-lists) or [record accumulators](#record-accumulators) |
+| A sequence of commands obeys policy | [Order state machines](#order-state-machines) |
+| Each iteration makes progress | [Loop invariants](#loop-invariants-and-termination) and [nested loops](#nested-loops) |
+| An update preserves other elements | [Array writes](#array-frame-conditions) and [permutations](#permutations-of-byte-arrays) |
 
 The C# and F# examples assume [nullable checking](specs.md#nullable-annotations)
 is enabled with `<Nullable>enable</Nullable>` in the project file.
@@ -106,6 +113,8 @@ public static bool Sorted(int[] a, int from)
 a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
 [`tests/csharp/ForAll.cs`](../tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](../tests/fsharp/ForAll.fs).
 
+### Quantifiers in postconditions
+
 In an `Ensures`, use `Contract.OldValue(a[i])` inside `ForAll` or `Exists` to read the element
 as it was on entry to this call. For example, clearing a suffix can leave the prefix untouched:
 
@@ -125,6 +134,8 @@ public static void ClearFramed(int[] a, int from)
 The recursive call starts **after** the write. Its first postcondition preserves the zero
 at `from`, so the caller can prove the entire suffix is zero. Without that postcondition,
 the recursive call could change the element again.
+
+### Index expressions and bounds
 
 The index can be an expression, as in `Contract.OldValue(a[hi - 1 - (i - lo)])` in the
 [reversal proof](../tests/csharp/ForAll.cs). Keep the operand to array reads, arguments,
@@ -322,6 +333,8 @@ under those bounds. Subtracting an accepted payment preserves both bounds,
 and rejecting a payment leaves the balance unchanged. Induction extends
 that argument to every prefix of the array.
 
+### Bounds and supported accumulators
+
 For arrays proved to have at most eight elements, the prover executes
 each step symbolically. This can give a concrete counterexample. For
 example, always subtracting payments of 4 and 7 from a balance of 10
@@ -451,6 +464,8 @@ Use a range the application actually guarantees. Removing the assumption
 exposes overflow before the comparison, for example with
 `[Salary System.Decimal.MaxValue; Freelancer 1m]`.
 
+#### What the filter must preserve
+
 `Prove.IsFilterOf(source, result, predicate)` checks that the result contains
 every matching input in order, once per occurrence. A `List.forall` check
 on the result alone would pass if the implementation always returned `[]`.
@@ -464,6 +479,8 @@ specs check concrete amounts from both cases independently.
 You can also check the helper itself with a single record as input. Use
 a named predicate such as `inRange` so the optimized `List.forall` loop
 has a simple body.
+
+#### Bounds on individual payments
 
 `nonnegativeTotal` and `boundedTotal` cover empty lists and every
 supported length. Only `monotoneTotal` needs room for one more element. Adding a valid income can
@@ -480,6 +497,8 @@ The running total starts at zero. If its magnitude after `k` items is at
 most `k * C`, adding the next amount keeps it within `(k + 1) * C`.
 The endpoints are representable whole numbers, so decimal rounding
 preserves the bound. This proves safety by induction.
+
+#### How the prover models totals
 
 The prover then tries zero and whole-number literals as tighter bounds.
 It checks each candidate on an arbitrary element under the assumptions.
@@ -932,6 +951,8 @@ dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --only sel
 history = [Submit(UserA), Reject(UserB), Reopen(UserC), Approve(UserA)]
 ```
 
+#### Comparing identities
+
 A label has the same numeric ID throughout one report. The report includes
 the actual IDs so you can run the commands again. The [test replay](../tests/histories-identities/Replay.fsx)
 does this against both implementations.
@@ -1092,6 +1113,8 @@ Here the invariants describe the state **before the condition is tested**, even 
 empty array. The first one includes `i == a.Length` because that is how the loop
 exits. The second says the prefix already visited is zero.
 
+### F# loop annotations
+
 F# also supports inclusive integer ranges with `to` and `downto`. This example
 counts the iterations, including the case where `n` is zero.
 
@@ -1113,11 +1136,15 @@ iteration can exit even if the index wraps at an integer limit. Optimized
 ranges such as `for i in 0 .. a.Length - 1 do` can instead use the same
 pre-test form as the C# example, so include the exit index in the invariant.
 
+### What must hold after one iteration?
+
 The prover checks the invariants on entry, then considers an arbitrary loop
 head satisfying them. When the condition holds, the signed 64-bit measure
 must be nonnegative. Every path back to the test, including `continue`, must
 preserve the invariants and strictly decrease the measure. A false condition,
 `break` or `return` carries its own facts to the code that follows.
+
+### Shared references in loops
 
 A reference chosen before the loop keeps its identity across iterations
 when the method leaves its binding alone. A reference chosen **inside**
@@ -1141,6 +1168,8 @@ unchosen account keeps its balance. An inactive customer also leaves
 the selected balance unchanged because the loop never changes
 `customer.Active`. The only explicit invariant bounds the loop counter.
 
+### Conditional writes
+
 A condition can rule out a write across iterations only if it stays
 valid. In `repeatActivation`, the first iteration activates the customer
 and the second changes the balance. Even a write through a different
@@ -1157,6 +1186,8 @@ When a report says `memory (under invariant)`, the array or object contents
 shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](../tests/csharp/Loops.cs). The
 [F# tests](../tests/fsharp/Loops.fs) include the same array proof with a mutable index.
+
+### Compiler settings and limits
 
 Prefer Release builds. The prover also recognizes a C# Debug loop when the
 compiler stores its condition in a Boolean local used only for the immediate

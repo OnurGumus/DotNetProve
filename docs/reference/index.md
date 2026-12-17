@@ -8,5 +8,6 @@
 | [Reports](../cli.md#json-reports) | Status values, counterexamples and [build diagnostics](../cli.md#build-diagnostics) |
 | [Proof annotations](../specs.md) | [C# definitions](../../annotations/Prove.cs), [F# definitions](../../annotations/Prove.fs) and [compiler rules](../specs.md#f-compiler-and-type-rules) |
 | [MCP tools](../mcp.md#tools) | Project checks, temporary specs and rule discovery |
+| [Ownership and aliases](../how-to/check-ownership.md) | [Immutable data](../support.md#preserving-immutable-data-across-calls), [field writes](../support.md#inferring-field-writes-across-calls), [borrowed results](../support.md#fresh-and-borrowed-results) and [records in lists](../support.md#mutable-records-in-lists) |
 | [Supported code](../support.md) | Types, library methods, arithmetic and limits |
 | [Concurrency](../concurrency.md#what-the-proof-covers) | Worker counts, [synchronization](../concurrency.md#supported-synchronization) and [async coverage](../concurrency.md#async-coverage) |

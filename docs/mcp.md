@@ -331,6 +331,8 @@ allowlist in the client configuration.
 
 ## Tools
 
+### Rule discovery
+
 - `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
   runs [discovery](specs.md#discovering-business-invariants) on the named
   method. For [exception discovery](#check-exception-contracts), look for `NoThrow` or a complete
@@ -338,6 +340,9 @@ allowlist in the client configuration.
   Choose a workflow start by enum member, union case or initializer
   name. The default budget is 15,000 ms per method. Review and compile
   accepted drafts before calling `prove_project`. An empty result is inconclusive.
+
+### Temporary and saved specs
+
 - `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
@@ -350,6 +355,9 @@ allowlist in the client configuration.
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
+
+### Mutation checks
+
 - `mutate_project(project, method?, framework?, widths?)` tests symbolic edits
   to an implementation against its contracts and direct specs. Read `mutations`.
 - `mutate_contracts(project, method?, framework?, widths?)` withholds one
@@ -360,6 +368,8 @@ For either mutation tool, start with an exact method name, qualified name
 such as `Discounts::Discount` or full signature. Omitting `method` scans
 the assembly for supported targets and may exceed the call deadline.
 
+### Build settings and time limits
+
 All five tools build Release in a fresh temporary artifacts directory.
 The host native width is the default. Pass an array such as `[32, 64]` to
 select widths. Each solver query has 15 seconds and a call has two minutes.
@@ -367,6 +377,8 @@ They delete the temporary project and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
 editor buffers are outside the proof. To keep a spec, add it to a specs project
 and use `prove_project`.
+
+### Results and trust boundaries
 
 The tools return the [CLI JSON report](cli.md#json-reports) or the corresponding
 [mutation report](cli.md#mutation-reports). A refutation

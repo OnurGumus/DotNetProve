@@ -39,7 +39,9 @@ guides in place. The build stages them alongside the new pages and the VS Code
 README in `.livedocs/content/`, then regenerates `output/`.
 
 For a task guide with a runnable fix, put the complete starting file in
-one C# or F# block and a single replacement in a `diff` block. Register
+one C# or F# block and a single replacement in a `diff` block per language.
+For a bilingual guide, use the same spec names and make each replacement
+match only its own language. Register
 the guide's `--only` methods in [the snippet checker](scripts/check-doc-snippets.py).
 Give each method a fragment of the expected failure or `None` if it should
 already prove. Every listed method must prove after the replacement.

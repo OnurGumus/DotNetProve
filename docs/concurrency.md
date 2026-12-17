@@ -462,6 +462,8 @@ Two workers with ten shared events each have 184,756 possible interleavings.
 The scheduler uses two optimizations automatically for every supported
 worker count. Both preserve the claim under sequential consistency.
 
+### Independent events
+
 **Partial-order reduction** avoids repeating independent events in every
 order. Two reads commute. So do accesses to disjoint fields or objects,
 including supported atomic updates. The checker compares resolved object
@@ -472,6 +474,8 @@ An independent pair can still lead to a race later. In
 increments `Y` and then writes `X`. A's read commutes with both accesses
 to `Y`. A sleep set lets B advance past those accesses while deferring A.
 The checker still finds the schedule where B writes `X = 1` before A reads it.
+
+### Repeated states
 
 **Exact state merging** lets the checker reuse the remaining work when
 two schedules reach the same state. The symbolic memory, path condition,
@@ -504,6 +508,9 @@ also compare the two modes against independently enumerated outcomes.
 - Leading assumptions define the input domain. Contradictory preconditions
   are an error. Assumptions in workers or after the call are unsupported
   because they could hide a failing schedule.
+
+### Execution model
+
 - The model assumes **sequential consistency**. Each compiled read or write
   of an instance `int` or `bool` field is one atomic event. Each worker's
   events stay in program order. A read sees the most recent write in that
@@ -514,6 +521,9 @@ also compare the two modes against independently enumerated outcomes.
   interleaving for the exact worker count and setup in the spec.
   It does not establish the absence of conflicting accesses, safety on
   weaker memory models, or safety with additional callers.
+
+### Limits on worker code
+
 - Keep worker code small. Shared statics, writes to captured locals, loops,
   recursion and contract summaries are outside this model.
   Reference fields used as gates must have a fixed identity during the run.

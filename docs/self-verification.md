@@ -1,30 +1,37 @@
 # Proving parts of DotNetProve
 
-Run `tests/run.sh --self` with Z3 on PATH. The normal tool reads a separate Release
-build with `SelfProof=true`, which enables contracts and loop annotations on the
-[production helpers](../src/DotNetProve/SelfProof.props) shared with the runtime checks. The
-[expected report](../tests/self.expected) covers 506 production methods,
-five reference functions and 204 caller checks across
-[general proofs](../tests/self/CallerProofs.cs),
-[constant folding and instructions](../tests/self/FoldingProofs.cs),
-[sets, maps and dictionaries](../tests/self/TableProofs.cs),
-[byte ranges and initializers](../tests/self/RangeProofs.cs),
-[proof decisions and evidence](../tests/self/PolicyProofs.cs),
-[worker scheduling](../tests/self/WorkerProofs.cs),
-[solver queries](../tests/self/QueryProofs.cs),
-[instruction effects](../tests/self/InstructionProofs.cs),
-[control flow](../tests/self/ControlFlowProofs.cs) and
-[state machines](../tests/self/HistoryProofs.cs).
-The [coverage check](../tests/self-coverage.py) counts the proof-only functions
-separately. It requires a proved verdict for each signature at 32 and 64 bits,
-checks that each caller check uses its intended callees and verifies that each
-dependency is proved at the same width. A skipped, bounded, missing or duplicate
-result fails the check. The [runtime checks](../tests/self/Program.cs)
-compile the same production helpers without the annotations.
+Run the prover on its own production helpers with Z3 on your path.
 
-These are local guarantees under the stated preconditions. They depend on the IL
-interpreter, its models and Z3. They do not establish that the whole prover is
-sound or that all its callers satisfy the preconditions.
+```sh
+tests/run.sh --self
+```
+
+The normal tool checks a separate Release build with `SelfProof=true`.
+That build enables contracts and loop annotations on the
+[production helpers](../src/DotNetProve/SelfProof.props).
+
+| Checks in the [expected report](../tests/self.expected) | Count |
+| --- | ---: |
+| Production methods | 506 |
+| Reference functions | 5 |
+| Caller checks | 204 |
+
+**What counts as a pass?** The [coverage check](../tests/self-coverage.py)
+requires one proved result per signature at each width, 32 and 64 bits.
+Each caller must use its intended callees. Each dependency must prove
+at the same width. Skipped, bounded, missing and duplicate results fail
+coverage. The [runtime tests](../tests/self/Program.cs) compile the same
+helpers without annotations.
+
+**How far does this reach?** Each guarantee depends on its preconditions,
+the IL interpreter, the models and Z3. These checks cannot establish the
+soundness of the whole prover or compliance by every caller.
+
+### Find a proof by topic
+
+- **Calls and instructions** · [General proofs](../tests/self/CallerProofs.cs), [constant folding](../tests/self/FoldingProofs.cs), [instruction effects](../tests/self/InstructionProofs.cs), [control flow](../tests/self/ControlFlowProofs.cs)
+- **Data** · [Collections](../tests/self/TableProofs.cs), [byte ranges and initializers](../tests/self/RangeProofs.cs), [state machines](../tests/self/HistoryProofs.cs)
+- **Execution** · [Evidence](../tests/self/PolicyProofs.cs), [worker scheduling](../tests/self/WorkerProofs.cs), [solver queries](../tests/self/QueryProofs.cs)
 
 ## How far do contracts reach?
 
@@ -211,6 +218,8 @@ All three guarantees are `preserved` at each width. Why? The exact
 midpoint gives the split directly. The right child's length and the
 original end also determine that split. Either route puts the midpoint
 strictly inside the range. The command removes **one clause at a time**.
+
+#### Try a faulty implementation
 
 In a temporary build we moved the split one byte left for even lengths
 above two and weakened the contract to allow that change. The helper
@@ -479,6 +488,8 @@ The underlying `--mutate-contracts` command still exits with code 1 because
 some guarantees are [preserved](#can-three-preserved-guarantees-still-protect-a-proof).
 Two clauses can each be dispensable as long as the other remains.
 
+#### Read the caller report
+
 Each CSV row identifies an uncovered postcondition and the widths at which
 it was uncovered. The [reader](../tests/self/ProductionCallers.cs) looks up
 the helper in the normal Release assembly. It lists the methods that
@@ -522,6 +533,8 @@ size, but their postconditions allowed either answer. Using `8L` in
 [`PrimitiveRules`](../src/DotNetProve/PrimitiveRules.cs) proved both callers.
 Restoring only the old postconditions refuted both callers at both widths.
 
+### Checks in the production build
+
 `tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
 running CLI, including calls from methods outside the self-proof assembly.
 The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
@@ -542,6 +555,8 @@ the symbolic location of a stack slot. The interpreter now keeps that
 location for [supported accesses](support.md#stack-addresses). Two separate
 checks require a skip for numeric address use and for passing the pointer
 to another method. Neither skip contributes to the proof count.
+
+### Caller tests and target widths
 
 [Caller tests](../tests/self/CallerTests.cs) check storage limits against
 `BigInteger` and round-trip every UTF-16 code unit. In the self-proof build,
@@ -564,6 +579,8 @@ alternative for each problem, including when two problems occur in one method.
 The checker reads the constructor signature to distinguish an omitted
 reason from an explicit empty string. A parameterless attribute can still
 have named arguments.
+
+### Scheduling and fault injection
 
 [WaitGraph](../src/DotNetProve/WaitGraph.cs) follows monitor owners.
 With at most four workers, a chain that survives four edges must repeat.
@@ -1504,6 +1521,8 @@ or −1 if none exists. An opening bracket at the beginning or immediately after
 out any earlier eligible bracket. Changing the first acceptable index from 1 to 2
 broke that invariant on both widths.
 
+#### Finding the outer brackets
+
 [`OpenTypeBoundary`](../tests/self/CallerProofs.cs) checks the selected
 bracket against an arbitrary candidate. If the candidate can open a type
 argument list, the chosen bracket must exist and come no later. A parser
@@ -1520,6 +1539,8 @@ Two counters in the proof build count opening and closing brackets separately, i
 The loop checks that depth is their difference and that it stops at a comma exactly
 when the counts match. Changing the split depth from zero to one broke the assertions
 on both widths. Unbalanced input can have negative depth, as in the original parser.
+
+#### Checking each slice
 
 The `SplitArgs` proof uses the contract of `ArgumentEnd`. It checks that the
 array is non-null and has between one and `list.Length + 1` entries. After each
@@ -1538,6 +1559,8 @@ Overwriting an earlier list entry broke the loop invariant. Changing the first
 entry after `ToArray` broke the snapshot check at 32 bits. For that mutation the
 64-bit solver timed out at 60 seconds per query and found a counterexample
 when restricted to the empty input. The unmodified proof has no such restriction.
+
+#### Testing the parser at runtime
 
 An additional run with `--widths 16` proved 504 helpers and refuted `SplitArgs`.
 For a 32,767-character input the verification array alone would need 32,768
@@ -1664,6 +1687,8 @@ the instruction as their base, including the entire table for a switch. The last
 three helpers return −1 for invalid results and use wider arithmetic in their
 contracts to catch overflow.
 
+#### Faults caught by the tests
+
 In temporary copies, both widths rejected a four-byte operand for `ldc.i8`,
 rejection of the largest representable switch, rejection of an exact fit at the
 end of a body and acceptance of a jump to the first byte past the body.
@@ -1674,6 +1699,8 @@ destinations. Before scanning each method for side effects, the CLI checks the
 stream and requires explicit jumps to land on instruction starts, including the
 first prefix of a chain. This scan is runtime-tested. The first four proofs cover its
 arithmetic. They leave metadata tokens, stack effects and prefix legality unchecked.
+
+#### Bounds before analysis
 
 Five more contracts cover the slots used by array scans, loop recognition and
 F# tail-call induction. `ArgumentLoad` recognizes a direct read. `ArgumentIndex`

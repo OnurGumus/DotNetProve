@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 300" role="img" aria-labelledby="title desc">
+  <title id="title">Editing a quote from one to seven units</title>
+  <desc id="desc">A shallow copy shares a single line. A separate line lets the draft change while the original keeps one unit.</desc>
+  <defs>
+    <marker id="tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="10" refX="8" refY="5">
+      <path d="M0 0 9 5 0 10Z" fill="#626a82"/>
+    </marker>
+    <g id="quotes" text-anchor="middle" fill="#20283e">
+      <rect width="130" height="36" rx="7" fill="#fff" stroke="#b7bed1"/>
+      <rect y="48" width="130" height="36" rx="7" fill="#fff" stroke="#b7bed1"/>
+      <text x="65" y="24">Original</text>
+      <text x="65" y="72">Draft</text>
+    </g>
+  </defs>
+  <rect width="530" height="300" rx="14" fill="#f6f7fc"/>
+  <path d="M20 150H510" stroke="#d9dfea"/>
+  <g font-family="system-ui, sans-serif" font-size="17" fill="#20283e">
+    <g font-weight="700">
+      <text x="30" y="32">Shared line</text>
+      <text x="30" y="181">Separate lines</text>
+    </g>
+    <use href="#quotes" x="30" y="48"/>
+    <use href="#quotes" x="30" y="197"/>
+    <g stroke="#626a82" stroke-width="2" fill="none" marker-end="url(#tip)">
+      <path d="M160 66H210L278 90H313"/>
+      <path d="M160 114H210L278 90"/>
+      <path d="M160 215H313"/>
+      <path d="M160 263H313"/>
+    </g>
+    <g text-anchor="middle" font-weight="600">
+      <rect x="316" y="71" width="184" height="38" rx="7" fill="#ffe2db"/>
+      <text x="408" y="96" fill="#92321c">7 units</text>
+      <rect x="316" y="196" width="184" height="38" rx="7" fill="#d7f5ec"/>
+      <text x="408" y="221" fill="#086150">1 unit</text>
+      <rect x="316" y="244" width="184" height="38" rx="7" fill="#e7e1ff"/>
+      <text x="408" y="269" fill="#50269c">7 units</text>
+    </g>
+  </g>
+</svg>

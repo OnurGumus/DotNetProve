@@ -16,6 +16,17 @@ A discount of zero always stays within the total. Look for an independent
 [rounding check](../how-to/check-rounding.md) that would reject zero on a
 39-cent purchase. The correct discount is 7 cents.
 
+## Check who can change a quote
+
+> Use prove_project on Specs/Specs.fsproj to check NewDraft and
+> IsolatedEdit at 32 and 64 bits. Explain how two distinct quotes can
+> share a line. Show a quantity that changes on the original when I edit
+> the draft. After the fix, verify both checks and their dependencies.
+
+Try this with the [C# or F# ownership guide](../how-to/check-ownership.md).
+For C#, use `Specs/Specs.csproj`. Saving the old quantity lets the agent
+compare values before and after the edit even when the line is shared.
+
 ## Run an existing proof after a change
 
 > Run prove_project for DiscountRoundsDown in Specs/Specs.csproj at native

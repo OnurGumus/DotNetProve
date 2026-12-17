@@ -13,7 +13,7 @@ Builds can execute project targets. Only check projects
 and temporary specs you trust.
 
 Try `/dotnet-prove Can two calls lose an update across an await? Show the failing schedule.`
-The extension includes the chat skill, [MCP server](https://github.com/OnurGumus/DotNetProve/blob/v0.1.7/docs/mcp.md)
+The extension includes the chat skill, [MCP server](https://onurgumus.github.io/DotNetProve/reference/mcp.html)
 and solver. These integrations require VS Code with MCP provider and chat skill support.
 
 ## Get started
@@ -127,7 +127,7 @@ check functions by convention. A record instance counts as an input, so this inc
 queries like `meter.Current()` and computed properties. Use `[<Impure>]` from Prove.fs
 to opt out of an inferred check. Other parameterless methods, functions taking `unit`, and functions
 returning `unit`, `Task`, `ValueTask` or `Async` are excluded. An explicit `[<Pure>]` still
-requests a check. See [purity examples](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-purity).
+requests a check. See [purity examples](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-purity).
 
 ### Check determinism
 
@@ -150,19 +150,19 @@ DotNetProve checks the reference on every input allowed by the annotated method.
 Use `[NoThrow]` or `[<NoThrow>]` to check whether a modeled exception can
 escape on an allowed input. For example, integer division can fail even
 with a nonzero divisor when `int.MinValue` is divided by `-1`. See the
-[exception guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-exceptions)
+[exception guide](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-exceptions)
 for entry guards and helper contracts. On .NET, discovery follows supported
 C# `catch` and F# `with` handlers and lists only escaping exceptions.
 Native Zero skips ordinary catch handlers, so these checks stay unresolved
-on native targets. For [Zero Catch.Run](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#recovering-with-zero-catchrun),
+on native targets. For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/how-to/specs.html#recovering-with-zero-catch.run),
 check both the returned error and the fallback value. The extension checks
 known synchronous callbacks for each selected runtime. For
-[Zero Catch.RunAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#awaiting-zero-catchrunasync),
+[Zero Catch.RunAsync](https://onurgumus.github.io/DotNetProve/how-to/specs.html#awaiting-zero-catch.runasync),
 await the result directly in a static Boolean task spec. WebAssembly
 can consume a completed task. Suspension fails the check. Recovering a
 throw requires a core library that advertises WebAssembly exception
 handling and a host with `try_table` support.
-For [cancellation](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-cancellation),
+For [cancellation](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-cancellation),
 check both states of a fixed token. Returning a canceled task lets
 `Catch.RunAsync` read the error on WebAssembly. Awaiting it inside the
 callback throws `TaskCanceledException` and requires recovery support.
@@ -173,7 +173,7 @@ Add the project’s C# or F# proof annotations, then mark a method with
 `[NoOverflow]` or `[<NoOverflow>]`. For example, `(n + 1) / 2` can wrap at
 `int.MaxValue`. The diagnostic points to the addition even though the final
 quotient fits. For supported scalar inputs, the proof details show the exact
-calculation and the wrapped value. See the [integer overflow guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow)
+calculation and the wrapped value. See the [integer overflow guide](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-integer-overflow)
 for the limits of signedness inference in compiled IL.
 
 ### Check for vacuous proofs
@@ -197,7 +197,7 @@ could pass null or an empty string. The library needs no extra package or annota
 The checker also recognizes `ArgumentNullException.ThrowIfNull` on objects and
 `ArgumentOutOfRangeException.ThrowIfNegative` and `ThrowIfZero` on supported integers.
 Use consecutive checks on parameters at method entry. A guard later in the body must
-be safe at that point. See the [examples and limits](https://github.com/OnurGumus/DotNetProve/blob/v0.1.1/docs/specs.md#argument-guards).
+be safe at that point. See the [examples and limits](https://onurgumus.github.io/DotNetProve/how-to/specs.html#argument-guards).
 
 ## Zero C# apps and libraries
 
@@ -245,7 +245,7 @@ Use a direct `using` or `use` binding. Returning a row string or storing it in a
 a diagnostic, even through a helper. Return its length instead, or use `scope.CopyOut(value)` if the previous
 allocator outlives the row.
 
-This experimental check covers normal execution under [specific API assumptions](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/docs/specs.md#checking-arena-lifetimes).
+This experimental check covers normal execution under [specific API assumptions](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes).
 Keep the required unsafe blocks and runtime guards. A skipped check leaves the lifetime unverified.
 
 ## See proof results above a method
@@ -301,7 +301,7 @@ It calls the original spec with the counterexample. Add the file to a managed
 F# xUnit test project that references the spec assembly and
 [Unquote](https://www.nuget.org/packages/Unquote). Run `dotnet test` on trusted
 code before and after the fix. Check the proof again to cover the other inputs.
-The [withdrawal walkthrough](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-withdrawals.md#keep-the-counterexample-as-a-regression-test)
+The [withdrawal walkthrough](https://onurgumus.github.io/DotNetProve/how-to/check-withdrawals.html#keep-the-counterexample-as-a-regression-test)
 shows the project setup and expected results.
 
 If the action is missing, check these conditions.
@@ -312,7 +312,7 @@ If the action is missing, check these conditions.
   named arguments. Declare the module explicitly and keep its source and
   compiled names identical. Simple curried parameters and a single tuple work.
   Supported scalar arguments are `bool`, `int`, `uint32`, `int64` and `uint64`.
-  The action can also rebuild [short F# lists](../docs/cli.md#f-list-counterexamples)
+  The action can also rebuild [short F# lists](https://onurgumus.github.io/DotNetProve/reference/cli.html#f-list-counterexamples)
   with supported scalar or decimal values, records, string fields and nested
   lists of decimal union cases. Records with list fields and their union
   cases can be separate arguments. The action requires the complete structured input
