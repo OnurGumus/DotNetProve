@@ -24,7 +24,8 @@ SECTIONS = {
         'how-to/index', 'how-to/cli-cookbook', 'how-to/troubleshooting',
         'how-to/check-rounding', 'how-to/check-withdrawals',
         'how-to/check-income', 'how-to/check-raise', 'how-to/check-beneficiaries',
-        'how-to/check-hashset', 'how-to/check-managers', 'how-to/check-computation-expressions',
+        'how-to/check-hashset', 'how-to/check-ownership',
+        'how-to/check-managers', 'how-to/check-computation-expressions',
         'how-to/check-substitution', 'how-to/check-order-history', 'how-to/check-reservations',
         'how-to/prove-a-loop', 'how-to/preserve-duplicates',
         'specs', 'business-rules', 'concurrency', 'examples',
@@ -46,6 +47,10 @@ def prepare():
             source = (DOCS / (name + '.md')).resolve()
             slug = 'vscode' if name == '../vscode/README' else source.stem
             pages[source] = (section, slug, number, order)
+    missing = {p.resolve() for p in DOCS.rglob('*.md')} - pages.keys()
+    if missing:
+        names = ', '.join(sorted(str(p.relative_to(DOCS)) for p in missing))
+        raise SystemExit(f'Add these guides to SECTIONS before publishing: {names}')
     if CONTENT.exists():
         shutil.rmtree(CONTENT)
     expected = []
@@ -105,7 +110,8 @@ def finish(expected):
                           rf"\g<1>{item['label']}\g<2>", text)
         text = text.replace('</head>', f'<link rel="icon" href="{up}images/icon.png"></head>')
         text = text.replace('</body>', f'<script src="{up}content/highlight.min.js" defer></script>'
-                                       f'<script src="{up}content/csharp.js" defer></script></body>')
+                                       f'<script src="{up}content/csharp.js" defer></script>'
+                                       f'<script src="{up}content/tables.js" defer></script></body>')
         text = text.replace(' md:prose-lg', '')
         text = text.replace('<main ', '<main data-pagefind-body ', 1)
         path.write_text(text, encoding='utf-8')

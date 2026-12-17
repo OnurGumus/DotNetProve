@@ -1,24 +1,16 @@
 # Write a spec
 
-[Argument guards](#argument-guards) · [C# example](#c-example) · [F# example](#f-example) · [Concurrent calls](concurrency.md) · [Inference](#inferring-contracts) · [Vacuous proofs](#checking-for-vacuous-proofs) · [Purity](#checking-purity) · [Determinism](#checking-determinism) · [Equivalence](#comparing-two-implementations) · [NoThrow](#checking-for-exceptions) · [Throws](#allowing-specific-exceptions) · [MustThrow](#requiring-an-exception) · [Integer overflow](#checking-integer-overflow) · [Allocations](#checking-allocations) · [Arena lifetimes](#checking-arena-lifetimes) · [Interface contracts](#interface-contracts) · [Object invariants](#object-invariants) · [Nullability](#nullable-annotations)
+A spec is a static Boolean method marked `[Prove]`. It must return true
+for every input allowed by `Prove.Assume`. Try the [C#](#c-example) or
+[F#](#f-example) example first.
 
-A spec is a static method marked `[Prove]` that returns `bool`. It must hold for every input
-allowed by `Prove.Assume`. Use `[ProveFails]` to test that the checker finds a counterexample.
-A reason such as `[ProveFails("overflows | returns false")]` requires every
-reported problem to match at least one alternative. The checker trims spaces
-around each alternative and ignores empty alternatives. An empty reason
-cannot match a failure. Omit the reason to accept any counterexample.
+- **Set the input domain.** Use [argument guards](#argument-guards) or [preconditions](#set-up-contracts). Check for [vacuous proofs](#checking-for-vacuous-proofs).
+- **Work with existing code.** [Infer contracts](#inferring-contracts) or check [interface contracts](#interface-contracts), [invariants](#object-invariants) and [nullability](#nullable-annotations).
+- **Track effects.** Check [ownership](how-to/check-ownership.md), [arena lifetimes](#checking-arena-lifetimes) or [concurrent calls](concurrency.md).
 
-Each ordinary alternative is a case-sensitive substring of the failure
-description. Method locations and displayed inputs cannot supply that text.
-To check a specific input, spell out the assignment, as in
-`[ProveFails("n = 5")]`. It matches `n = 5 (0x5)` and rejects `n = 50`.
-An `unknown` solver answer leaves the test failing even if another obligation
-has a matching counterexample. With `[ProveFails("skipped: ...")]`, the
-checker must skip the spec for the stated reason. See the
-[worked examples](self-verification.md#what-makes-an-expected-failure-pass).
+## Choose a check
 
-Choose the promise you need. You can combine these checks on one method.
+You can combine several checks on one method.
 
 | What must hold? | C# | F# |
 | --- | --- | --- |
@@ -34,6 +26,26 @@ Choose the promise you need. You can combine these checks on one method.
 
 For example, returning a fresh array can pass a purity check and fail an allocation
 check. Updating a caller's counter in place can do the reverse.
+
+## Test an expected failure
+
+Use `[ProveFails]` for a spec that should produce a counterexample.
+Choose how specific the test should be.
+
+| Reason | What the checker accepts |
+| --- | --- |
+| Omitted | Any counterexample |
+| `"overflows"` | A case-sensitive match in the failure description |
+| `"n = 5"` | The displayed assignment `n = 5 (0x5)`, excluding `n = 50` |
+| `"skipped: ..."` | A skip for the specified reason |
+
+In `[ProveFails("overflows | returns false")]`, every problem must match
+at least one alternative. The checker trims spaces and ignores empty
+alternatives. An empty reason never matches. Ordinary text matches exclude
+method locations and displayed inputs.
+
+An `unknown` answer fails the test even if another obligation produced
+a matching counterexample. See the [worked examples](self-verification.md#what-makes-an-expected-failure-pass).
 
 ## Argument guards
 
@@ -368,6 +380,8 @@ retry can move an unpaid order there. Discovery shows a concrete alternative.
 Witness  Shipped is reachable without Pay via [Cancel, Retry, Ship].
 ```
 
+#### Which states are reachable?
+
 Discovery explores every state-changing edge from reachable states, including
 edges taken by unnamed commands. For enum and union states it reports
 unreachable named states, reachable
@@ -378,6 +392,8 @@ avoids it. An idempotent command leaves the same state after one or two
 successive applications. Commands that never change a reachable state are
 omitted from the idempotence list. A command being present does not establish
 that its requested operation succeeded.
+
+#### Records and identities
 
 For [record states](proofs.md#record-states), discovery explores complete
 records before looking for relationships between their fields. It checks
@@ -410,6 +426,8 @@ dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --suggest 
 dotnet prove tests/histories-identities/bin/Release/net10.0/Specs.dll --suggest --only broken --suggest-initial start --suggest-budget 30000
 ```
 
+#### Commands with payloads
+
 For [commands with payloads](proofs.md#commands-with-payloads), discovery
 checks both the case and individual named payloads. A requirement for
 `Approve` permits any role. A requirement for `Approve(Manager)` is stronger.
@@ -421,6 +439,8 @@ dotnet build tests/histories-payload -c Release
 dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only apply --suggest --suggest-specs
 dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only broken --suggest
 ```
+
+#### Generate a spec
 
 Use `--suggest-specs` to print [StateMachine](proofs.md#order-state-machines)
 specs for selected findings. The [F# example](../tests/histories-fsharp/Orders.fs)
@@ -459,6 +479,8 @@ qualification as needed, rebuild and run without discovery. The printed source
 is a draft. Unions with `NoEquality` or `CustomEquality` can still yield
 workflow facts. Discovery omits drafts that rely on standard equality for
 these types. Write a pattern match to check the case directly.
+
+#### Incomplete searches and permissions
 
 The checker withholds workflow claims if it cannot finish exploring
 the graph at any requested width. Only common findings survive a multi-width
@@ -609,6 +631,9 @@ If the solver cannot establish whether any input is allowed, the proof is
   the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
   the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
   the prover would try to prove it.
+
+### F# classes and records
+
 - **Classes and invariants** work with F# primary and explicit constructors.
   In [Account.fs](../tests/fsharp/Account.fs), `type Account(limit: int)` starts with
   `do Contract.Requires(limit >= 0)`. The prover runs the compiler's direct argument
@@ -634,6 +659,9 @@ If the solver cannot establish whether any input is allowed, the proof is
   `Create` needs no `Ensures` for that. The method is checked for it: one that returns
   `Unchecked.defaultof<Range>` is reported. A public record (`{ Lo: int; Hi: int }`) can't keep an invariant:
   anyone can write `{ Lo = 1; Hi = 0 }`.
+
+### F# union cases
+
 - **Unions work.** Each case is a class of a closed hierarchy, so a `match` is proved case by case,
   with the case's fields as inputs:
 
@@ -948,7 +976,9 @@ dotnet prove out/discounts/Mutation.dll --mutate --only Discount
 dotnet prove out/discounts/Mutation.dll --mutate-contracts --only Discount
 ```
 
-**Change the implementation.** The first command keeps all contract
+### Changing the implementation
+
+The first command keeps all contract
 expressions fixed and changes operations after the contract block.
 At a price of 100, changing `/ 10` to `/ 20` gives 5 instead of 10.
 Both satisfy the guarantee and the spec, so this mutation survives.
@@ -963,7 +993,9 @@ at each call. This lets a spec detect differences that a weak contract
 would hide. Run ordinary proofs separately to check that the published
 contract alone is enough for callers.
 
-**Change what callers know.** The second command leaves the implementation
+### Changing a guarantee
+
+The second command leaves the implementation
 alone. It verifies original proofs first, then withholds one entire
 `Ensures` clause from each call to the selected method. All other
 guarantees and all `Requires` stay in force. Without the nonnegative
@@ -982,6 +1014,8 @@ Withholding the upper bound breaks both the `Receipt` contract and the
 | `preserved` | The direct callers still prove without this clause. Other clauses may imply it. |
 | `uncovered` | No direct checked caller was found in the assembly. |
 | `inconclusive` | A baseline, dependency or changed proof could not be settled. Inspect individual caller results. |
+
+### Limits of contract mutation
 
 This mode considers direct calls in static, non-generic Boolean specs and
 methods with contracts in the same assembly. It supports integer, Boolean,
@@ -1669,6 +1703,8 @@ type ExactPrice() =
         member _.Quote amount = amount
 ```
 
+### Check each implementation
+
 Run `dotnet prove Specs.dll --only Quote`. This also selects implementations
 with qualified names such as `Hierarchy.IPrice.Quote`. Changing the body to
 `if amount = 5 then 0 else amount` produces a counterexample at `5`.
@@ -1751,7 +1787,7 @@ public sealed class Account
 }
 ```
 
-What the prover does with an invariant:
+### Who must establish the invariant?
 
 - **The constructor must establish it.** A method that isn't private and changes the object assumes
   it on entry and must leave it true on every return. A method that forgets the limit fails with
@@ -1773,7 +1809,7 @@ What the prover does with an invariant:
   If a call may change arbitrary memory, a field first read afterward can require an explicit
   guarantee from that call. The prover also makes no such assumption for deeper field chains.
 
-Two things change once a class has an invariant:
+### What callers know after a call
 
 - **Callers see only contracts.** Each method that isn't private and changes the object is proved on
   its own, and its callers no longer read its code. They learn only its `Ensures` and the invariant.
@@ -1783,6 +1819,8 @@ Two things change once a class has an invariant:
 - **Only the class changes its fields.** The prover assumes, as Code Contracts did, that no other code
   writes the fields. Use private setters or private fields. An inline helper can still work on a
   half-updated `this` before its caller restores the invariant.
+
+### Calls that can re-enter the object
 
 A callback can change an object long after its creator returns. The prover checks
 the receiver on return from a method used as a delegate or a lambda that captures
@@ -1869,6 +1907,8 @@ and a spec needs no `Prove.Assume(x is not null)`:
   the non-null fields that method may rely on. The prover also checks individual
   stores for null.
 
+### Elements and fields
+
 For [arrays of records and sealed classes](support.md#arrays-and-spans),
 the array and its elements have separate annotations.
 
@@ -1884,6 +1924,8 @@ contents at calls and on normal return. This includes the original array
 passed in, even if a write went through another reference. You can fill
 a new array one slot at a time. Passing it as `Line[]` with any slot still
 null fails the check. See the [invoice example](proofs.md#invoice-lines-as-records).
+
+### Compiler settings
 
 When you select a proof with `--only`, the prover includes the constructors it
 relies on in the same assembly. Code outside the proof can still violate an

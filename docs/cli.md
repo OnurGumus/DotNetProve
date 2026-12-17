@@ -259,6 +259,8 @@ people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
 people[0] Incomes total = 10001m, expected excluded, actual included
 ```
 
+#### What the witness includes
+
 For a directly returned `Prove.IsFilterOf` check over the same source,
 the index identifies the first input where the selection differs. The
 report can include the total when the prover summarized the decimal sum.
@@ -277,6 +279,8 @@ these types combined, eight items per list and 16 UTF-16 code units
 per string field. These limits apply only after the proof has failed.
 If the solver cannot supply a complete example within the budget, the
 report keeps any available lengths and skips replay of those inputs.
+
+#### Replaying a list
 
 Use `--replay` on trusted code to reconstruct the values in the worker.
 Two names displayed as `"Ada"` can be the same string object or two different
@@ -357,6 +361,8 @@ its `version` and the absolute `model` path. A full success becomes
 unresolved checks retain their statuses under the same assumptions.
 A witness marked `underInvariant` may describe an unreachable loop state.
 
+### Counterexamples and source locations
+
 For supported counterexamples, `checks[].explanations` describes a symbolic
 path without executing the assembly. Each entry pairs the displayed `input`
 with its own `steps`. A step can include a scalar `binding` and a one-based
@@ -378,6 +384,8 @@ spec parameters to integers and Booleans. Its `steps` lists events in order.
 The `message` names the failure and includes wait sites and lock owners
 for a deadlock. A check can have concurrency metadata and still be skipped.
 See the [MCP example](mcp.md#check-a-race-and-its-fix) for both outcomes.
+
+### Interpreting the verdict
 
 Only `proved` establishes the full claim under the stated assumptions and
 supported model. `expectationsMet` follows the CLI exit code, so it can be

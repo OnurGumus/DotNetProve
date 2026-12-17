@@ -47,11 +47,17 @@ def verify(base, name, method, expected, evidence='', *, only=False):
         args.extend(['--only', method])
     run = subprocess.run(args, cwd=base, stdout=subprocess.PIPE, text=True)
     checks = json.loads(run.stdout)['checks']
-    if (len(checks) != 1 or checks[0]['method'] != method
-            or checks[0]['status'] != expected or run.returncode != int(expected == 'refuted')
-            or evidence not in str(checks[0]['problems'])):
+    # A contracted helper and its constructor can also appear under --only.
+    targets = [c for c in checks if c['method'] == method]
+    if len(targets) != 1:
+        raise SystemExit(f'{method}: expected one matching check, got {run.stdout}')
+    target, = targets
+    if (target['status'] != expected or run.returncode != int(expected == 'refuted')
+            or evidence not in str(target['problems'])
+            or any(c is not target and (c['status'] != 'proved' or c['signature'] not in target['dependencies'])
+                   for c in checks)):
         raise SystemExit(f'{method}: expected {expected} {evidence}, got {run.stdout}')
-    print(f"{method} (nint {checks[0]['width']}) {expected}", flush=True)
+    print(f"{method} (nint {target['width']}) {expected}", flush=True)
 
 
 def check(language, fence, filename, method):
@@ -84,11 +90,16 @@ def check_guides(language, fence, filename, guides):
         create_project(base, language, 'Specs', settings)
         for page, failures in guides.items():
             broken, = snippets(page, fence, GUIDES)
-            patch, = snippets(page, 'diff', GUIDES)
-            old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
-                        for sign in '-+']
-            if not old or not new or broken.count(old) != 1:
-                raise SystemExit(f'{page}: expected one matching replacement')
+            # Match the patch for this language on bilingual pages.
+            replacements = []
+            for patch in snippets(page, 'diff', GUIDES):
+                old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
+                            for sign in '-+']
+                if old and new and broken.count(old) == 1:
+                    replacements.append((old, new))
+            if len(replacements) != 1:
+                raise SystemExit(f'{page}: expected one matching replacement for {language}')
+            old, new = replacements[0]
             commands = '\n'.join(snippets(page, 'sh', GUIDES))
             methods = set(re.findall(r'--only (\w+)', commands))
             if methods != failures.keys():
@@ -109,6 +120,7 @@ if __name__ == '__main__':
     check_guides('C#', 'csharp', 'Class1.cs', {
         'check-substitution': {'SetCount': 'requires more than IStockFeed::SetCount'},
         'check-rounding': {'DiscountRoundsDown': 'returns false'},
+        'check-ownership': {'NewDraft': None, 'IsolatedEdit': 'returns false'},
         'check-hashset': {
             'RightPeople': None,
             'KeepEveryApplication': 'returns false',
@@ -136,6 +148,7 @@ if __name__ == '__main__':
             'rightPeople': 'returns false',
         },
         'check-computation-expressions': {'importPolicy': 'fails a Contract.Assert'},
+        'check-ownership': {'NewDraft': None, 'IsolatedEdit': 'returns false'},
         'check-managers': {'assignmentPolicy': 'returns false'},
         'check-order-history': {
             'onlyPaidCanShip': None,

@@ -1,6 +1,12 @@
 # Supported code and limitations
 
-[Objects](#objects-and-types) · [Arrays](#arrays-and-spans) · [Lists](#lists) · [F# lists, options and results](#f-lists-options-and-results) · [Strings](#strings) · [Floating point and decimal](#floating-point-and-decimal) · [Collections](#dictionaries-maps-and-sets) · [Other limits](#other-limits)
+| I need to check | Where to look |
+| --- | --- |
+| What a call can change | [Ownership](how-to/check-ownership.md), [immutable data](#preserving-immutable-data-across-calls), [field writes](#inferring-field-writes-across-calls) |
+| Which objects can be shared | [Objects](#objects-and-types), [borrowed results](#fresh-and-borrowed-results), [object limits](#following-object-references) |
+| Collection operations | [Arrays and spans](#arrays-and-spans), [lists](#lists), [dictionaries, maps and sets](#dictionaries-maps-and-sets) |
+| F# data and functions | [Functions](#f-functions-and-computation-expressions), [lists, options and results](#f-lists-options-and-results) |
+| Values and limits | [Strings](#strings), [floating point and decimal](#floating-point-and-decimal), [other limits](#other-limits) |
 
 ## How proofs work
 
@@ -20,95 +26,96 @@ before interpreting a passing check as evidence about a race.
 
 ## Objects and types
 
-Integers, bools, chars, enums, spans and arrays of numbers, structs and classes (C# and F# records too)
-whose fields hold those or other objects, C# and F# unions, null, contracts and object invariants,
-closed class hierarchies (C# 15's `closed class` too), bounded loops and loops proved by induction.
+DotNetProve models scalars, enums, spans, arrays, structs, classes,
+C# and F# records and unions, nulls and closed class hierarchies
+(including C# 15 `closed class`). It supports contracts, object invariants,
+bounded loops and [loops proved by induction](proofs.md#loop-invariants-and-termination).
 
-Only the specs assembly's own code is proved. A type with an invariant (or an F# union with private
-cases) defined in another assembly that is read is taken on trust: the factories and constructors there
-that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
-prove their assembly on its own.
+**Check the assembly that defines the type.** The prover checks constructors
+and factories in the specs assembly. It trusts invariants and private F#
+union cases in referenced assemblies. Prove those assemblies separately.
 
 ### Preserving immutable data across calls
 
-In F#, `let selected = if flag then left else right` fixes the binding.
-It still allows `selected.Posted <- 7` if the field is mutable. Reassigning
-`selected` requires `let mutable`. An ordinary C# local allows reassignment.
-The prover follows the stores in the compiled IL. In the Release build of
-[these F# examples](../tests/immutability-fsharp/Frames.fs), `fixedBinding`
-and `neverRebound` have identical IL. Both keep the selected reference,
-and both see writes through an alias.
+**Can another reference change the value you saved?** Suppose a helper
+edits a draft quote. If the draft and original share a line, both see the
+edit. [Run the ownership example in C# or F#](how-to/check-ownership.md).
 
-When both arms choose a non-null object, the prover keeps that fact at
-the join. The two inputs can still name the same object. In
-[`branchAliases`](../tests/immutability-fsharp/Bindings.fs), writes through
-`alias` and `selected` accumulate on the same ledger for every combination
-of flags. A nullable arm still needs a guard before dereference. See also
-[bindings inside loops](proofs.md#loop-invariants-and-termination).
+| What you have | What stays fixed | What can still change |
+| --- | --- | --- |
+| F# `let selected = ledger` | Which ledger `selected` names | A mutable field such as `selected.Posted` |
+| C# `readonly` reference field | The reference after initialization | The object it points to |
+| `IReadOnlyList<T>` over an array | The interface offers reads only | The owner can replace an element |
+| `ReadOnlySpan<char>` over a `char[]` | The span gives read access to a range | A write to the array can change a character |
+| `string` | Every UTF-16 code unit | A variable can be reassigned if its binding allows it |
 
-A helper can update a ledger and leave the original request intact. When
-the prover uses the helper's contract, it checks which objects the helper
-could write. If it can account for all the writes, the caller keeps facts
-about deeply immutable arguments. No annotation is needed. See the
-[C# invoice](../tests/immutability/Frames.cs), [F# request](../tests/fsharp/Records.fs)
-and [F# customer history](../tests/immutability-fsharp/Frames.fs) examples.
+For a string, `text.AsSpan()[i]` and `text[i]` agree for every valid index.
 
-The check follows instance fields and all cases of supported F# reference
-unions. It recognizes sealed, non-generic reference records and classes
-derived directly from `object`, including C# records with compiler-generated
-`init` accessors. The backing fields must be read-only after initialization.
-Calling an initializer still counts as a write. Supported leaves include
-primitive values, strings and enums. F# options, value options, results and
-lists need immutable payloads too.
+#### When a caller can keep a fact
 
-A string has stable UTF-16 code units. Within bounds, `text.AsSpan()[i]`
-reads the same character as `text[i]`. A `ReadOnlySpan<char>` over a
-`char[]` sees writes to the array. A read-only interface likewise gives
-no guarantee about writes through the owner.
+A helper can update a ledger while the original request keeps its
+amount. The prover needs to account for the helper's writes and verify
+that the request is **deeply immutable**. It checks three things.
 
-An array, a writable field, an unknown implementation or an unaccounted
-write prevents this inference. Copying a record may still share mutable
-children. Recursive types have no fixed depth cutoff for this check. The
-prover visits each type once per traversal and checks all branches before
-accepting a cycle. The [object limit](#following-object-references) still
-applies to the actual references a method follows.
+1. **Type.** A reference record or class must be sealed, non-generic
+   and derived directly from `object`. The prover checks all cases of
+   supported F# reference unions.
+2. **Fields.** Every instance field must be read-only after initialization.
+   Compiler-generated C# `init` accessors qualify. Calling an initializer
+   still counts as a write.
+3. **Contents.** Primitive values, strings and enums qualify. For F#
+   options, value options, results and lists, the payloads must qualify
+   too. An array, writable field or unknown implementation blocks inference.
+
+The prover visits recursive types once per traversal and checks every
+branch before accepting a cycle. The [object limit](#following-object-references)
+applies to the references a method follows.
+
+Examples in the test suite include a [C# invoice](../tests/immutability/Frames.cs),
+an [F# request](../tests/fsharp/Records.fs) and an [F# customer history](../tests/immutability-fsharp/Frames.fs).
+
+#### When two branches pick the same object
+
+`let selected = if flag then left else right` can select the same ledger
+on both paths. If both choices are non-null, the result is non-null.
+Guard a nullable choice before reading a field.
+
+- **Reassignment.** F# requires `let mutable` to reassign a local. An
+  ordinary C# local allows reassignment. The prover follows stores in
+  the compiled IL. In Release, [`fixedBinding` and `neverRebound`](../tests/immutability-fsharp/Frames.fs)
+  compile to identical IL.
+- **Mutation.** In [`branchAliases`](../tests/immutability-fsharp/Bindings.fs),
+  writes through `alias` and `selected` accumulate on the same ledger.
+  See also [bindings inside loops](proofs.md#loop-invariants-and-termination).
 
 ### Inferring field writes across calls
 
-A contracted helper can accept two mutable objects and update just one
-field. In [`applyCredit`](../tests/immutability-fsharp/Effects.fs), the
-customer supplies the credit amount and the ledger receives it. The
-caller can prove that the customer's fields and the ledger tag stay the
-same, even though the contract says nothing about those fields.
+To predict which fields keep their values, follow each write back to the
+object the caller passed. The prover tracks direct calls, setters, locals
+and possible targets on each branch.
 
-The prover follows direct calls, including property setters, to find
-scalar field writes on argument objects. It tracks references copied into
-locals and unions the possible targets at branches. At each call it maps
-the fields back to the actual objects. If two arguments name one account,
-writes through either name count. In [`Post`](../tests/immutability/Effects.cs)
-the source revision and destination balance can both change on that account,
-while its tag stays the same.
+| Example | What can change? | What the caller keeps |
+| --- | --- | --- |
+| [Credit a ledger](../tests/immutability-fsharp/Effects.fs) | The ledger balance | The ledger tag and the customer's fields |
+| [Post to the same account](../tests/immutability/Effects.cs) | Both the source revision and destination balance | The account tag |
+| [Write through a holder](../tests/immutability-fsharp/Effects.fs) | `branch.Holder.Account.Balance` | The account reference and its tag |
 
-A write can also follow a chain of reference fields or simple property
-getters on sealed classes and F# records. In
-[`nestedChain`](../tests/immutability-fsharp/Effects.fs), the helper writes
-`branch.Holder.Account.Balance`. The caller keeps the same account
-reference and its original tag. No annotation on the account is needed.
+#### Check the object that receives the write
 
-Two distinct holders can still share an account. To prove that crediting
-one holder leaves the other's balance unchanged, check whether their
-**accounts** are distinct. In [`nestedAlias`](../tests/immutability-fsharp/Effects.fs)
-the counterexample names the same account in both holders. A separate
-account argument can also refer to that object, as in
-[`NestedDirectAlias`](../tests/immutability/Effects.cs).
+Two distinct holders can share an account. Compare their **accounts**
+when checking that a credit leaves the other balance alone. The prover
+follows reference fields and simple getters on sealed classes and F# records.
 
-The prover can also infer **when** a field may change. In
-[`inactivePreservesBalance`](../tests/immutability-fsharp/Effects.fs),
-the only write to `Balance` requires `customer.Active` on entry. An
-inactive customer therefore keeps the old balance without an extra
-postcondition. For an active customer, use a postcondition to specify
-the new balance. If the helper picks one of two accounts, the other
-account keeps its balance when the accounts are distinct.
+- [`nestedAlias`](../tests/immutability-fsharp/Effects.fs) shows two holders sharing an account.
+- [`NestedDirectAlias`](../tests/immutability/Effects.cs) passes that account as a separate argument too.
+
+#### Check when the write runs
+
+In [`inactivePreservesBalance`](../tests/immutability-fsharp/Effects.fs),
+only an active customer can change the balance. An inactive customer
+keeps the old value. Use a postcondition to specify the new balance on
+the active path. If the helper chooses between two distinct accounts,
+the other account keeps its balance.
 
 Supported conditions include direct Boolean tests and 32-bit integer
 comparisons against arguments, constants and scalar fields, including
@@ -129,6 +136,9 @@ forget whole objects or all writable memory. Existing `Pure` and
 [`Prove.Modifies`](proofs.md#array-frame-conditions) checks still apply.
 
 ### Fresh and borrowed results
+
+[Check ownership of a copy in C# and F#](how-to/check-ownership.md)
+walks through a draft that shares a mutable line with the original quote.
 
 A stable F# `let` binding can hold a new record or a reference to someone
 else's record. The difference matters when the caller writes through it.
@@ -393,6 +403,8 @@ other. Two array arguments may be one array, even in a spec that only reads (`xs
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
 
+### Array literals
+
 C# and F# can store an array literal's bytes in the assembly and copy them
 into a fresh array with `RuntimeHelpers.InitializeArray`. The prover follows
 that copy for fixed-width integers, `bool`, `char`, `float` and `double`.
@@ -407,6 +419,8 @@ branches into the initializer, or the element type or layout is unsupported.
 General field handles and ZeroCore initializers remain unsupported.
 See the [C# cases](../tests/conversions/ConstantArrays.cs) and
 [F# cases](../tests/fsharp/ArrayPredicates.fs).
+
+### Allocation limits
 
 A fresh array must fit the prover's `Array.MaxLength` limit. On 32-bit .NET the
 prover also checks that the payload leaves at least 12 bytes for the object
@@ -433,6 +447,8 @@ buffers. A span's stored length can be read without its array. The check can mis
 arrays retained through other calls, fields or inputs. Proofs still assume
 sufficient heap space, including alignment and other allocator overhead.
 
+#### ZeroCore inputs
+
 ZeroCore inputs may have any nonnegative Int32 count that fits the modeled
 payload limit. The 32-bit ZeroCore and 16-bit checks count payload bytes alone.
 The prover cannot infer a target allocator's count limit from ZeroCore metadata.
@@ -447,6 +463,8 @@ each element by its fields. On 16- and 32-bit targets, the prover skips new none
 struct arrays when padding or layout makes the physical stride uncertain.
 It keeps the element-count limit for such inputs.
 
+### Array predicates and invariants
+
 Numeric arrays and [arrays of records](proofs.md#invoice-lines-as-records) support [element predicates](proofs.md#array-predicates),
 [integer and decimal sums](proofs.md#invoice-totals) and
 [seeded folds](proofs.md#folds-over-arrays) in C# and F#. Decimal sums
@@ -456,6 +474,8 @@ over enum commands.
 
 Object invariants can use an array's length. Reading its elements in an invariant is unsupported
 because another reference can change them without calling a method on the owner.
+
+### Aliases and input limits
 
 - A spec that only reads more than 4 arrays takes them as separate (every way they could be one is
   too many to run), and comparing two of them by reference is skipped.
@@ -467,6 +487,9 @@ because another reference can change them without calling a method on the owner.
   and reads an array field is skipped unless it is marked `[SeparateInputs]`.
 - If the prover replays a constructor to learn a `readonly` field and the constructor reads an
   array field, the prover leaves the value unconstrained. This can produce false failures.
+
+### Records in array slots
+
 - One-dimensional arrays can contain flat structs or sealed classes derived directly
   from `object`, including C# and F# records. Use scalar fields such as integers,
   enums, booleans or decimals. The prover supports field reads and simple getters.
@@ -480,6 +503,8 @@ because another reference can change them without calling a method on the owner.
 - Arrays of strings, nested records, classes with object invariants and record
   arrays held in fields are unsupported. Record arrays have a logical layout.
   Raw byte access, span views and replay of record array inputs are unsupported.
+
+### Span operations
 
 Spans of numbers are modelled with their members as .NET defines them: the indexer, `Length`,
 `Slice` and ranges, `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` (of arrays and
@@ -505,6 +530,8 @@ be a CLR enum or contain one. For [order state machines](proofs.md#order-state-m
 the prover can relate an enum state to a Boolean field tracking a past event.
 Unnamed enum values remain possible unless the proof rules them out.
 
+### Numeric lists
+
 For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
 empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
 `RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
@@ -519,6 +546,9 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   `IReadOnlyList<T>` throws `ArgumentOutOfRangeException`. Direct array
   indexing throws `IndexOutOfRangeException`. See the
   [view examples](../tests/immutability/Frames.cs).
+
+#### Capacity and growth
+
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
 - On 32-bit .NET an input list may be full. The prover checks whether its
@@ -527,6 +557,9 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   a list of 402,653,184 integers can need 1.5 GiB plus 3 GiB while copying.
   The model does not track spare capacity, so it can warn when a particular
   list already has room. Locally created lists retain the minimum-size check.
+
+#### Aggregation and search
+
 - [Seeded LINQ `Aggregate`](proofs.md#folds-over-lists) supports integral or enum
   elements and a read-only folder. For `Aggregate`, `All` and `Any`, use a list
   constructed locally or establish its exact type with a runtime check such as
@@ -535,6 +568,9 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
   count of at most 64. Otherwise a reported index must hold the element, but the
   prover may miss a match or report a later one.
+
+#### Sharing and invariants
+
 - An input list may share its backing array with a shallow copy or with an array retained
   by a custom collection during construction. The prover skips element accesses when
   other list or array inputs or fields of the same element width could share that storage.
@@ -542,6 +578,8 @@ either reference changes what both observe and must respect `Prove.Modifies`.
 - The prover skips list reads in object invariants because an alias can change the
   list. It also skips `foreach`, other interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.
+
+### Lists of strings
 
 For a locally constructed `List<string>`, the prover supports empty and capacity
 constructors, `Count`, indexing, `Add`, `Clear` and `ToArray`. An alias sees changes
@@ -564,6 +602,8 @@ closure and its caller share the cell. The prover models construction and
 Booleans, supported enums and sealed F# reference records. The cell
 allocation counts for `NoAlloc`. A cell supplied as a spec input is
 unsupported. Compare [`captureAlias`, `staleCapture` and `writeInClosure`](../tests/immutability-fsharp/Bindings.fs).
+
+### Closures and builders
 
 - Supported call shapes include single-argument functions, `unit -> 'T`
   thunks and optimized two-argument functions. The compiler must supply
@@ -602,6 +642,8 @@ let filteredPositive (xs: int list) =
     xs |> List.filter (fun x -> x > 0) |> List.forall (fun x -> x > 0)
 ```
 
+### List element types
+
 - List inputs support integral elements through 64 bits, enums, chars and bools.
   Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
   `List.tryHead` and `List.rev`. Guard partial operations. When adding elements,
@@ -613,6 +655,9 @@ let filteredPositive (xs: int list) =
   [`historyAt`](../tests/immutability-fsharp/Frames.fs) proves that a copy
   retains the same address and city at any valid index, even after a helper
   updates a ledger. List fields also support the integral elements above.
+
+#### Shared records
+
 - Different positions can hold the same record. An element can also be a
   separate argument or, for `(Rate | null) list`, null. In a counterexample,
   `rates[0] = rate` means the first element is the argument named `rate`.
@@ -633,6 +678,9 @@ let filteredPositive (xs: int list) =
   Use non-null records, lists and cases. Read the fields and match
   the cases explicitly. This model compares field values. It does not track
   the identities of records containing these nested lists. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
+
+### Options and results in fields
+
 - `option`, `voption` and `Result` support integral payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
@@ -651,6 +699,9 @@ let filteredPositive (xs: int list) =
   compare employee IDs. A direct reference can point back to the employee.
   Following a chain can exhaust the prover's [object pool](#following-object-references). A report that
   more objects are needed leaves the claim open.
+
+### Predicates, maps and folds
+
 - `List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays and
   `List<T>` use quantified checks. Use pure predicates. The checks stop at the
   first decisive element. Filters visit every element. For optimized F# loops,
@@ -673,6 +724,9 @@ let filteredPositive (xs: int list) =
   lengths and indexing are unsupported. [Replay](cli.md#f-list-counterexamples)
   can reconstruct complete short F# lists including records with nested
   decimal unions. Other non-null functional inputs remain unsupported.
+
+### Filtering and induction
+
 - [Prove.IsFilterOf](proofs.md#checking-an-exact-filter) checks the complete
   F# result, including order and duplicates.
   [Prove.IsSubsequenceOf](proofs.md#raising-a-filter-cutoff) allows extra
@@ -875,12 +929,18 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   and read lengths and characters. A variable-length substring or concatenation
   stored in one of these collections retains its characters. See the
   [string sequence tests](../tests/csharp/StringSequences.cs).
+
+### Comparing text
+
 - Two strings compare char by char when one has a known length of at most 64 (a literal, say).
 - Otherwise two whole strings (inputs, fields, literals, contracted results, a made string once
   stored) are equal exactly when their texts are: equal ones have the same length and chars,
   equality is symmetric and transitive, and unequal ones differ somewhere. Two strings made by `+`
   or `Substring` that were never stored compare only by length, so a spec that needs more about them
   fails rather than proves.
+
+### Substrings and concatenation
+
 - `Substring` and `Concat` give a new string, but where the code shows the result is the whole
   string (`s.Substring(0)`) or empty: then .NET's (`s` itself, or `""`), as .NET does. `s.Substring(k)`
   with `k` 0 at run time is a new string here, though .NET returns `s` (false failures only).
@@ -892,6 +952,9 @@ Strings are values that never change: inputs, fields, literals, `string.Empty`, 
   strings is skipped. Comparing two whole stored strings selected by a predicate
   index checks length and contents. This can require a nested quantifier over
   the bytes of each pair.
+
+### Literals and length limits
+
 - Literals with one text are one string, and `""` is `string.Empty`: CoreCLR and NativeAOT intern
   literals, though ECMA doesn't promise it (`CompilationRelaxations.NoStringInterning`).
 - A literal longer than 256 chars is known by its first 256 when compared with or joined to a string

@@ -11,14 +11,14 @@ description: >-
   separation of duties, retry safety, MCP, contract inference, determinism,
   race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
   equivalence after optimization, mutation testing, contract dependencies and specification strength, purity,
-  allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
+  ownership inference, shared mutable references, allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
 # Verify a .NET property
 
 ## Choose a claim
 
-For [business rules](https://github.com/OnurGumus/DotNetProve/blob/main/docs/business-rules.md), distinguish a decision on
+For [business rules](https://onurgumus.github.io/DotNetProve/how-to/business-rules.html), distinguish a decision on
 one input, a property of every reachable history, and the effects of a command.
 For discovery, start with the real transition and initial state. For a stated
 requirement, write an independent check even when discovery omits it.
@@ -32,22 +32,22 @@ within bounds but rarely implements the requested pricing rule.
 | Question | Check |
 | --- | --- |
 | Does a business rule always hold? | A static boolean spec marked `[Prove]` or `[<Prove>]` calling the actual implementation. Use `Prove.Assume` for justified input constraints. |
-| Does a workflow rule hold for every finite command history? | Use [StateMachine](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. For [immutable F# record states](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#record-states), name a pure initializer such as `nameof initial`. Keep each persistent fact in a Boolean, `uint64`, enum or fieldless F# reference union field. Single enum and fieldless union states also work. F# [command cases](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#commands-with-payloads) can carry a Boolean, `uint64`, enum or fieldless reference union. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
-| Does every input match exactly one rule? | Use a [decision table](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
-| Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
-| Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md) on a static Boolean spec. Use [symbolic inputs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#three-and-four-workers), and check the results and final fields. |
+| Does a workflow rule hold for every finite command history? | Use [StateMachine](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. For [immutable F# record states](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#record-states), name a pure initializer such as `nameof initial`. Keep each persistent fact in a Boolean, `uint64`, enum or fieldless F# reference union field. Single enum and fieldless union states also work. F# [command cases](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#commands-with-payloads) can carry a Boolean, `uint64`, enum or fieldless reference union. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
+| Does every input match exactly one rule? | Use a [decision table](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
+| Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
+| Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html) on a static Boolean spec. Use [symbolic inputs](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#three-and-four-workers), and check the results and final fields. |
 | What do callers owe and what does the method guarantee? | `Contract.Requires` and `Contract.Ensures`. Check affected callers too. |
-| Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
-| Which exceptions may escape? | Use [Throws](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#allowing-specific-exceptions) once per permitted exact type. Normal returns are allowed. Check that a helper used by contract has a matching or narrower list or `NoThrow`. |
-| Does every invalid input throw the expected exception? | Use [MustThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#requiring-an-exception) on a separate spec calling the validator. Restrict inputs to the invalid domain and check the exact exception type. A normal return, FailFast or a different exception fails the claim. |
-| Can a method throw on valid inputs? | Use [NoThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
-| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-integer-overflow) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
-| Does an optimization preserve results? | Use [EquivalentTo](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
-| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
+| Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://onurgumus.github.io/DotNetProve/how-to/specs.html#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
+| Which exceptions may escape? | Use [Throws](https://onurgumus.github.io/DotNetProve/how-to/specs.html#allowing-specific-exceptions) once per permitted exact type. Normal returns are allowed. Check that a helper used by contract has a matching or narrower list or `NoThrow`. |
+| Does every invalid input throw the expected exception? | Use [MustThrow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#requiring-an-exception) on a separate spec calling the validator. Restrict inputs to the invalid domain and check the exact exception type. A normal return, FailFast or a different exception fails the claim. |
+| Can a method throw on valid inputs? | Use [NoThrow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
+| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-integer-overflow) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
+| Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/how-to/specs.html#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
-| Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-determinism). Check writes separately. |
+| Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
-| Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-arena-lifetimes). |
+| Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes). |
 
 Check the matching annotation file before using a specialized attribute.
 When a marker is missing, use an explicit spec if it expresses the same claim.
@@ -59,20 +59,20 @@ for annotation setup and a worked proof. For contracts and `Pure`, append
 `CONTRACTS_FULL` to the proof build's `DefineConstants` so the compiler emits
 the checks. Avoid changing production build behavior just to run a proof.
 
-For arrays of records with [nullable checking](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#nullable-annotations)
+For arrays of records with [nullable checking](https://onurgumus.github.io/DotNetProve/how-to/specs.html#nullable-annotations)
 enabled, use `Line[]` for inputs with every slot filled. Use `Line?[]` in C#
 or `(Line | null)[]` in F# when missing lines are allowed. Check callers and
 writes through aliases. A new reference array starts with null slots.
 
-For [F# records with option or Result fields](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-managers.md),
+For [F# records with option or Result fields](https://onurgumus.github.io/DotNetProve/how-to/check-managers.html),
 match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
 
-For [immutable records across calls](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#preserving-immutable-data-across-calls),
+For [immutable records across calls](https://onurgumus.github.io/DotNetProve/reference/support.html#preserving-immutable-data-across-calls),
 check the original and updated values separately. Include a case with a
 shared mutable child when testing preservation. For a
-[list of F# records](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#f-lists-options-and-results),
+[list of F# records](https://onurgumus.github.io/DotNetProve/reference/support.html#f-lists-options-and-results),
 check the length and compare the relevant fields at an arbitrary valid
 index. Handle the empty list separately. Use `obj.ReferenceEquals` for
 identity. Two positions can refer to the same record. Check non-null
@@ -81,20 +81,20 @@ or storing it in a field. A fresh list element can share a caller's child.
 A skipped result leaves that identity question open. Whole-list structural
 equality of records remains unsupported.
 
-For [mutable records in lists](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#mutable-records-in-lists),
+For [mutable records in lists](https://onurgumus.github.io/DotNetProve/reference/support.html#mutable-records-in-lists),
 check a write at one index and a read at another. Distinct indices can
 hold the same object, even across two lists. Include a direct argument
 that aliases an element. For a contracted helper, check an untouched
 field and test a caller that would fail if it missed the write.
 
-For [F# list callbacks](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#references-in-list-callbacks),
+For [F# list callbacks](https://onurgumus.github.io/DotNetProve/reference/support.html#references-in-list-callbacks),
 test repeated references and distinct inputs. Check filter membership
 before changing the field that determined it. Check writes to captured
 state in callback order. The ordered model handles known lengths up to
 64. For arbitrary lengths, a map can forward its argument or a captured
 sealed object. Report the scope of the proof.
 
-For [record filters](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#filtering-lists-of-records)
+For [record filters](https://onurgumus.github.io/DotNetProve/reference/support.html#filtering-lists-of-records)
 on arbitrary-length F# list parameters or record fields, use non-null
 elements and simple field tests. Compare the saved result with a second
 filter after a write through an alias. For a mutable list field, save the
@@ -102,13 +102,13 @@ original list with `let` and check both branches of a conditional replacement.
 Replay counterexamples that depend on how many unread
 elements passed the predicate.
 
-For [`List.forall` and `List.exists` on records](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#checking-record-list-predicates),
+For [`List.forall` and `List.exists` on records](https://onurgumus.github.io/DotNetProve/reference/support.html#checking-record-list-predicates),
 use simple field tests over non-null elements. Include the empty list and
 a decisive element at an arbitrary valid index. If an alias can write,
 compare the saved Boolean with a fresh scan. A field value marked
 `at scan` describes what the predicate saw at that point in the method.
 
-For [F# record searches](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#finding-the-first-record),
+For [F# record searches](https://onurgumus.github.io/DotNetProve/reference/support.html#finding-the-first-record),
 test two distinct matches and check the first with `obj.ReferenceEquals`.
 Include a repeated reference and search again after a write. Check the
 `None` path for `List.tryFind`. For `List.find`, prove a match still exists
@@ -123,7 +123,7 @@ throws `IndexOutOfRangeException`. When testing a selected reference, include
 the case where both choices name the same object. For a captured F#
 `let mutable`, check what the closure sees after reassignment.
 
-For [inferred field writes](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#inferring-field-writes-across-calls),
+For [inferred field writes](https://onurgumus.github.io/DotNetProve/reference/support.html#inferring-field-writes-across-calls),
 test callers with distinct and shared arguments. For a nested write like
 `holder.Account.Balance`, check whether two holders share the same account
 or another argument names it. Distinct holders can share mutable state.
@@ -131,7 +131,11 @@ Check both sides of a conditional write. Save the guard before the call if the h
 it. Check that the field stays unchanged on the path that skips the write.
 Use a postcondition when the caller needs the new value after a write.
 
-For [fresh and borrowed results](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#fresh-and-borrowed-results),
+Use the [ownership guide](https://onurgumus.github.io/DotNetProve/how-to/check-ownership.html)
+to check a copy in C# or F#. Save the original field value before editing
+the copy. A saved reference can observe the same edit.
+
+For [fresh and borrowed results](https://onurgumus.github.io/DotNetProve/reference/support.html#fresh-and-borrowed-results),
 call a factory twice and check whether changing one result affects the
 other or the input. For a borrowed result, check the original after
 writing through the alias. A stable F# `let` alone says nothing about
@@ -145,30 +149,30 @@ and a case where the receiver might belong to the caller.
 If a helper stores its result in a caller's field, compare identities
 and check that a write through the result is visible through the field.
 Keep the old child too and check whether it still shares that write.
-For a [conditional assignment](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#when-a-helper-can-skip-the-assignment),
+For a [conditional assignment](https://onurgumus.github.io/DotNetProve/reference/support.html#when-a-helper-can-skip-the-assignment),
 check that the field keeps its original reference when the helper skips
 the store. Include a case where both references already name one object.
-For [successive assignments](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#reading-between-reference-assignments),
+For [successive assignments](https://onurgumus.github.io/DotNetProve/reference/support.html#reading-between-reference-assignments),
 check the reference saved between writes as well as the final fields.
 Pass the same receiver twice to test whether the second write overwrites
 the first through another argument.
-For [reference and scalar writes](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#combining-reference-and-scalar-writes),
+For [reference and scalar writes](https://onurgumus.github.io/DotNetProve/reference/support.html#combining-reference-and-scalar-writes),
 check which child each write reaches before and after replacement.
 Test both shared and distinct children. Use a postcondition for the
 new scalar value when the caller needs it.
 
-For [exact F# filters](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#checking-an-exact-filter),
+For [exact F# filters](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
 `annotations/Prove.fs`. State the expected rule independently with a
 pure predicate. Check a missing match, a duplicate and a changed cutoff.
-For [filter monotonicity](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#raising-a-filter-cutoff),
+For [filter monotonicity](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#raising-a-filter-cutoff),
 use `Prove.IsSubsequenceOf(earlier, later)` to allow new matches while
 preserving order and duplicates. Include equal cutoffs and test a strict
 boundary. Check exact eligibility separately. Use the same input list and
 predicates that give equal answers for equal values. Separate lists or
 string identity tests need a proven length of at most eight on each side.
 
-For [F# lists of records with decimal totals](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#filtering-records-by-a-total),
+For [F# lists of records with decimal totals](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#filtering-records-by-a-total),
 check overflow before the cutoff and test inclusion at the boundary separately.
 A filter returning no rows passes `List.forall`. If the application guarantees
 a safe range for each amount, use a named predicate with `List.forall`.
@@ -181,13 +185,13 @@ A proven inner length of at most eight also allows exact evaluation.
 Use only bounds justified by the application. An inconclusive fold leaves
 the claim open.
 
-For [C# dictionaries](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#dictionaries-maps-and-sets),
+For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/support.html#dictionaries-maps-and-sets),
 use `[DefaultComparer]` on inputs only when justified. Check the old value
 as well as the count when distinguishing replacement from a rejected
 `TryAdd`. Count bounds apply on successful return. A symbolic count
 alone does not show that a dictionary of that size can be allocated.
 
-For [C# HashSet algebra](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#hashset-algebra),
+For [C# HashSet algebra](https://onurgumus.github.io/DotNetProve/reference/support.html#hashset-algebra),
 use `[DefaultComparer]` only when justified. For an input passed as the
 source of a set operation or copy, establish the exact runtime type
 to exclude custom enumeration. Record membership at an arbitrary key
@@ -196,7 +200,7 @@ Use `SetEquals` for contents and `==` for identity. A subset check alone
 allows losing every member. Reproduce a failure with local sets when
 the reported counts alone do not identify the keys.
 
-For [F# set algebra](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#f-set-algebra),
+For [F# set algebra](https://onurgumus.github.io/DotNetProve/reference/support.html#f-set-algebra),
 use stable keys. Check `Set.isSubset after before` to rule out new members.
 For an exact rule, compare `Set.contains` at an arbitrary key with an
 independent condition. Equal counts can hide a replacement. Include
@@ -204,14 +208,14 @@ overlap and empty inputs. Algebra supports up to ten input sets per key
 type. Replay a concrete failure with sets built from literals when a
 reported input count leaves the keys unknown.
 
-For [F# list transformations](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#comparing-a-list-before-and-after-a-map),
+For [F# list transformations](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#comparing-a-list-before-and-after-a-map),
 use a read-only `List.map` and compare the original and updated lists with
 `List.forall2` in an optimized build. Check preserved fields and the intended
 change separately. A nondecreasing total can hide a missing update.
 Mapping evaluates every element. A pair predicate can return false before
 it reaches a length mismatch. Check a faulty update and any overflow.
 
-For [F# computation expressions](https://github.com/OnurGumus/DotNetProve/blob/main/docs/how-to/check-computation-expressions.md),
+For [F# computation expressions](https://onurgumus.github.io/DotNetProve/how-to/check-computation-expressions.html),
 use the real builder. Check the result on both success and failure. A
 `Contract.Assert` after `let!` applies only when the builder runs that
 continuation. A failure in a generated `Invoke` can point to this assertion.
@@ -225,12 +229,12 @@ decreasing measure. For scalar field updates in a loop, try proving
 untouched fields unchanged with just the counter invariant. Check whether
 an earlier iteration can enable a write, including through an alias.
 Specify facts about fields that can change in the invariant.
-See the [proof patterns](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md).
+See the [proof patterns](https://onurgumus.github.io/DotNetProve/concepts/proofs.html).
 
 ## Check specification strength
 
 Run ordinary proofs first. For important pricing, eligibility or authorization
-boundaries, suggest [mutation testing over MCP](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-specification-strength)
+boundaries, suggest [mutation testing over MCP](https://onurgumus.github.io/DotNetProve/reference/mcp.html#check-specification-strength)
 as an optional follow-up. Keep it separate from routine verification.
 Use `mutate_project` with the saved project path and implementation method,
 or `mutate_contracts` with the callee method. Start with one method to limit
@@ -248,7 +252,7 @@ inconclusive results separately. Check that the compiled assembly contains a
 direct `[Prove]` call, especially with F# inlining. Killing every generated
 change leaves untested operations and indirect callers open.
 
-For [contract dependencies](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#which-guarantees-do-callers-need),
+For [contract dependencies](https://onurgumus.github.io/DotNetProve/how-to/specs.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
 unchanged contracts and direct specs. Use `--mutate-contracts --only Discount
 --report json` to omit individual `Ensures` clauses in callers. Inspect
@@ -264,7 +268,7 @@ Keep `Requires` and the intended public guarantees intact.
 ## Proof shims
 
 When a dependency blocks a proof and a model is justified, use the
-[CLI shim option](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md#proof-shims) with the real application
+[CLI shim option](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-shims) with the real application
 and original dependency available. Keep the model separate. Identify any
 omitted effects and test a faulty example. Report the `shims` list and
 `conditional` status explicitly. Counterexamples also depend on the model.
@@ -280,11 +284,11 @@ A successful model run leaves the real library behavior unverified.
    spec. Construct the shared receiver once. Pass two to four delegates
    to one `Prove.Concurrent` or `Prove.ConcurrentAsync` call. Use real worker
    methods. Put justified assumptions on `int` and `bool` inputs at entry.
-   Check [supported synchronization](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#supported-synchronization)
-   and [async coverage](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#async-coverage). A delay,
+   Check [supported synchronization](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#supported-synchronization)
+   and [async coverage](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#async-coverage). A delay,
    external I/O or overlapping child tasks cannot be modeled by silently
    replacing them with `Task.Yield()`.
-3. Follow the [MCP race walkthrough](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-a-race-and-its-fix).
+3. Follow the [MCP race walkthrough](https://onurgumus.github.io/DotNetProve/reference/mcp.html#check-a-race-and-its-fix).
    Call `prove_project` with the **spec name** or `prove_temporary` with a
    complete source file against a public API. With the CLI, select the spec via `--only` and use
    `--report json` for the same fields.
@@ -298,12 +302,12 @@ A successful model run leaves the real library behavior unverified.
 5. When asked to fix the code, rerun with the same shared objects, worker
    count, domain and postcondition. A proof covers those interleavings
    under sequential consistency. Weak memory and extra callers remain
-   outside the claim. Unsupported operations and [exploration limits](https://github.com/OnurGumus/DotNetProve/blob/main/docs/concurrency.md#what-the-proof-covers)
+   outside the claim. Unsupported operations and [exploration limits](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#what-the-proof-covers)
    leave it unresolved.
 
 ## Build and check
 
-If the [DotNetProve MCP server](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md) is available and the project
+If the [DotNetProve MCP server](https://onurgumus.github.io/DotNetProve/reference/mcp.html) is available and the project
 and spec are trusted, use `prove_temporary` for a throwaway check of a public
 API. Send a complete C# file or F# module with a spec. Annotations are supplied.
 Use `prove_project` for existing checks. Both build saved files in Release.
@@ -311,7 +315,7 @@ Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
 
-For [exception contracts over MCP](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-exception-contracts),
+For [exception contracts over MCP](https://onurgumus.github.io/DotNetProve/reference/mcp.html#check-exception-contracts),
 check that the server advertises `NoThrow`, `Throws` and `MustThrow`.
 Read `discover_rules` suggestions in `discovery.methods[].suggestions`.
 Keep the complete `Throws` list. Verify rejection with a separate
@@ -328,7 +332,7 @@ method, width and individual statuses even when `expectationsMet` is true.
 If a marker is missing or the server returns “No spec named”, confirm the
 project and spelling, then use the matching checkout CLI. Use the CLI for
 discovery or multiple widths when those options are absent from MCP.
-See the [expense workflow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#discover-and-verify-a-workflow).
+See the [expense workflow](https://onurgumus.github.io/DotNetProve/reference/mcp.html#discover-and-verify-a-workflow).
 
 Use the repository's tool and SDK when available. The prover reads compiled
 IL. Rebuild after each edit and use the actual output DLL containing the specs.
@@ -343,12 +347,12 @@ dotnet prove bin/Release/net10.0/Specs.dll
 
 - `--only` matches the exact, case-sensitive method name. Run the relevant
   assembly without the filter before claiming the whole suite passed.
-- Use [`--infer`](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#inferring-contracts)
+- Use [`--infer`](https://onurgumus.github.io/DotNetProve/how-to/specs.html#inferring-contracts)
   with `--only` to suggest preconditions and postconditions. A proposed guard
   can narrow the domain. Check it against the intended inputs and callers,
   then rebuild and prove the edited code without `--infer`.
 - If a check needs more objects than modelled, retry with a larger
-  [`--object-limit`](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#following-object-references).
+  [`--object-limit`](https://onurgumus.github.io/DotNetProve/reference/support.html#following-object-references).
   The default allows four additional objects per type. Exhaustion leaves
   the claim open.
 - Native integers default to the host width. Use `--widths 32,64` when both matter.
@@ -357,31 +361,31 @@ dotnet prove bin/Release/net10.0/Specs.dll
   Use the .NET 10 SDK or newer and Z3 on PATH, in `Z3`, or via `--z3`.
 - Prefer the checkout matching the prover for `annotations/` and `docs/`.
   When using a symlinked skill, resolve its directory and look two levels up
-  for the checkout. The online [CLI](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md)
-  and [spec guide](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md)
+  for the checkout. The online [CLI](https://onurgumus.github.io/DotNetProve/reference/cli.html)
+  and [spec guide](https://onurgumus.github.io/DotNetProve/how-to/specs.html)
   describe the main branch.
 
 ## Discover contracts
 
-For [typed exception checks](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
+For [typed exception checks](https://onurgumus.github.io/DotNetProve/how-to/specs.html#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
 
-For [.NET exception handlers](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved. Native Zero does not run ordinary catch handlers.
+For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved. Native Zero does not run ordinary catch handlers.
 
-For [Zero Catch.Run](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#recovering-with-zero-catchrun), check each target with its own core library and SDK references. Test the error and the result together. On failure, `out` gets the default value and `ref` keeps earlier writes. On WebAssembly, check the selected core for recovery support and the host for `try_table`. SDK 0.25.0 and earlier terminate on a throw. Leave unsupported callbacks and uncertain processor fault recovery open.
+For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/how-to/specs.html#recovering-with-zero-catch.run), check each target with its own core library and SDK references. Test the error and the result together. On failure, `out` gets the default value and `ref` keeps earlier writes. On WebAssembly, check the selected core for recovery support and the host for `try_table`. SDK 0.25.0 and earlier terminate on a throw. Leave unsupported callbacks and uncertain processor fault recovery open.
 
-For [Zero Catch.RunAsync](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#awaiting-zero-catchrunasync), await the call directly in a static `Task<bool>` spec. Check a factory throw and a fault after `Task.Yield()` separately. WebAssembly can consume a completed task but cannot suspend. Use a synchronous wrapper to check a rethrow with exception attributes. A sequential proof leaves scheduling open.
+For [Zero Catch.RunAsync](https://onurgumus.github.io/DotNetProve/how-to/specs.html#awaiting-zero-catch.runasync), await the call directly in a static `Task<bool>` spec. Check a factory throw and a fault after `Task.Yield()` separately. WebAssembly can consume a completed task but cannot suspend. Use a synchronous wrapper to check a rethrow with exception attributes. A sequential proof leaves scheduling open.
 
-For [cancellation](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-cancellation), use a Boolean input to check both fixed token states. Zero can inspect a returned `Task.FromCanceled` on WebAssembly. Awaiting it inside the callback throws `TaskCanceledException`, and a requested token's `ThrowIfCancellationRequested()` throws `OperationCanceledException`. Both require recovery support on WebAssembly. Use the exact escaping type for `Throws` and `MustThrow`. Leave live sources, timers and registrations open.
+For [cancellation](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-cancellation), use a Boolean input to check both fixed token states. Zero can inspect a returned `Task.FromCanceled` on WebAssembly. Awaiting it inside the callback throws `TaskCanceledException`, and a requested token's `ThrowIfCancellationRequested()` throws `OperationCanceledException`. Both require recovery support on WebAssembly. Use the exact escaping type for `Throws` and `MustThrow`. Leave live sources, timers and registrations open.
 
-To infer [Throws or NoThrow](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-contracts), use `--suggest` with the relevant widths. Review the full list as one declaration. It covers the existing domain, including failures of recognized argument guards when inferring exception types. A list cannot establish `MustThrow`. Rebuild and rerun discovery after accepting a precondition. Discovery withholds suggestions that depend on a separate contract proof.
+To infer [Throws or NoThrow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#discovering-contracts), use `--suggest` with the relevant widths. Review the full list as one declaration. It covers the existing domain, including failures of recognized argument guards when inferring exception types. A list cannot establish `MustThrow`. Rebuild and rerun discovery after accepting a precondition. Discovery withholds suggestions that depend on a separate contract proof.
 
-For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
+For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://onurgumus.github.io/DotNetProve/how-to/specs.html#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
 
-For [business invariant discovery](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#discovering-business-invariants), run `--suggest --only Apply --suggest-initial Pending` on a workflow, using its actual method and initial state. If you omit the start, confirm the named zero enum value, first declared F# union case or record returned by `initial ()`. For record workflows, inspect the starting fields and review inferred relationships such as requester and approver being different. Review **Invariant** findings and **Witness** paths against the intended policy. Use `--suggest-specs` for copy-only candidates, then compile and prove accepted specs without discovery. For Boolean decisions, check the positive case separately from necessary conditions. An incomplete graph establishes no workflow rules.
+For [business invariant discovery](https://onurgumus.github.io/DotNetProve/how-to/specs.html#discovering-business-invariants), run `--suggest --only Apply --suggest-initial Pending` on a workflow, using its actual method and initial state. If you omit the start, confirm the named zero enum value, first declared F# union case or record returned by `initial ()`. For record workflows, inspect the starting fields and review inferred relationships such as requester and approver being different. Review **Invariant** findings and **Witness** paths against the intended policy. Use `--suggest-specs` for copy-only candidates, then compile and prove accepted specs without discovery. For Boolean decisions, check the positive case separately from necessary conditions. An incomplete graph establishes no workflow rules.
 
 Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
 
-Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
+Read the [evidence labels](https://onurgumus.github.io/DotNetProve/how-to/specs.html#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
 
 ## Interpret and iterate
 
@@ -389,7 +393,7 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are
   symbolic. For managed F# Boolean specs, VS Code can [draft an Unquote test](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#generate-an-unquote-regression-test)
-  for a concrete false return. A [short F# list witness](https://github.com/OnurGumus/DotNetProve/blob/main/docs/cli.md#f-list-counterexamples)
+  for a concrete false return. A [short F# list witness](https://onurgumus.github.io/DotNetProve/reference/cli.html#f-list-counterexamples)
   can include record fields, union tags and exact decimal amounts. Check the
   first differing input position for an exact filter or the first lost
   match for filter monotonicity. A length alone leaves
@@ -400,26 +404,26 @@ Read the [evidence labels](https://github.com/OnurGumus/DotNetProve/blob/main/do
   For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
-- **[Symbolic IDs](https://github.com/OnurGumus/DotNetProve/blob/main/docs/proofs.md#symbolic-identities)** — Use `uint64` or an F# type abbreviation for arbitrary unsigned 64-bit IDs. For separation of duties check both the inequality and preservation of the original requester. Match user labels to their numeric IDs within each history. Incomplete identity coverage leaves the rule unresolved.
+- **[Symbolic IDs](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#symbolic-identities)** — Use `uint64` or an F# type abbreviation for arbitrary unsigned 64-bit IDs. For separation of duties check both the inequality and preservation of the original requester. Match user labels to their numeric IDs within each history. Incomplete identity coverage leaves the rule unresolved.
 - **State machines** — Inspect the command history including an empty prefix. A seen command may have been ignored. The 256 reachable combination limit, unsupported code and unknown answers leave the claim unresolved. A safety proof gives no eventual progress guarantee.
 - **Event-sourced workflows** — A retry can preserve state and still request a duplicate write. Track the actual decision to persist in the step result and check it against the prior state. For a [finite model extracted from an aggregate](https://github.com/OnurGumus/DotNetProve/blob/main/experiments/fcqrs/README.md), list the sampled inputs and excluded effects. Replay a failing history through the real decision and fold functions when trusted. Keep the model proof separate from claims about arbitrary inputs or journal delivery.
 - **Decision tables** — Review gap and overlap inputs, then rerun to check row reachability. An unreachable row is an error. A solver timeout leaves reachability unresolved. Keep distinct rules independent unless the policy explicitly gives them priority.
-- **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://github.com/OnurGumus/DotNetProve/blob/main/docs/specs.md#checking-for-vacuous-proofs).
+- **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-vacuous-proofs).
   Contradictory preconditions fail the proof. Redundant preconditions and
   unreachable assertions produce warnings. Check that representative legal inputs reach
   the claim. Never exclude a counterexample solely to make a proof pass.
 - **Skipped, timed out or no checks found** — Report the claim as unresolved.
   Check the DLL, filter, markers and build constants. For unsupported code,
-  consult the [supported model](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md).
+  consult the [supported model](https://onurgumus.github.io/DotNetProve/reference/support.html).
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were
   met. For a CI proof, run without `--suggest` and require `proved` for the
-  requested signature at every required width. A [discovery scan](https://github.com/OnurGumus/DotNetProve/blob/main/docs/self-verification.md#when-can-a-run-with-no-checks-succeed)
+  requested signature at every required width. A [discovery scan](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#when-can-a-run-with-no-checks-succeed)
   can succeed with no proof checks. A `ProveFails` check can succeed by finding an expected failure or skip.
   Reserve it for testing the checker. When a reason is given, every problem
   must match a nonempty alternative separated by `|`. Use a failure description
   or a specific assignment such as `n = 5`. A solver `unknown` alongside a
-  counterexample still fails the test. See the [examples](https://github.com/OnurGumus/DotNetProve/blob/main/docs/self-verification.md#what-makes-an-expected-failure-pass).
+  counterexample still fails the test. See the [examples](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#what-makes-an-expected-failure-pass).
   Keep warnings visible.
 
 Report the command, property, domain, relevant widths, and any counterexample
