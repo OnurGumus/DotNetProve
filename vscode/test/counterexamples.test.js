@@ -150,3 +150,53 @@ test('C# aliases, multiline writes and deconstruction never reuse stale inputs',
         assert.match(text, /Compare +L\d +2 < 2 → false/);
     }
 });
+
+test('Unquote renders a direct record and parenthesizes a union argument', () => {
+    const row = { name: 'add', target: 'net10.0', result: 'returns false',
+        proof: { ok: false, method: 'Payroll::add(Payroll/Person,Payroll/Income)Boolean' } };
+    const person = { kind: 'record', value: 'Payroll/Person', fields: ['Incomes'],
+        items: [{ kind: 'list', value: 'Payroll/Income', items: [] }] };
+    const income = { kind: 'case', value: 'Payroll/Income/Freelancer', items: [{ kind: 'Decimal', value: '1' }] };
+    const call = () => testCall('let add (p: Person) (i: Income) =', row, { testableSpec: true, arguments: [
+        { name: 'p', type: 'Payroll/Person', tree: person }, { name: 'i', type: 'Payroll/Income', tree: income }
+    ] }, 'Payroll');
+    assert.equal(call(), 'global.Payroll.add ({ ``Incomes`` = [] } : global.``Payroll``.``Person``) (global.``Payroll``.``Income``.``Freelancer`` 1m)');
+    income.value = 'Payroll/Other/Freelancer';
+    assert.equal(call(), undefined);
+});
+
+test('Unquote escapes F# keywords in qualified names and record fields', () => {
+    const type = 'Payroll.match/type';
+    const row = { name: 'valid', target: 'net10.0', result: 'returns false',
+        proof: { ok: false, method: 'Payroll::valid(' + type + ')Boolean' } };
+    const tree = { kind: 'record', value: type, fields: ['let'], items: [{ kind: 'Boolean', value: 'true' }] };
+    const call = testCall('let valid p =', row, { testableSpec: true, arguments: [{ name: 'p', type, tree }] }, 'Payroll');
+    assert.equal(call, 'global.Payroll.valid ({ ``let`` = true } : global.``Payroll``.``match``.``type``)');
+});
+
+test('Unquote builds nested F# lists from typed data and ignores display text', () => {
+    const type = 'Microsoft.FSharp.Collections.FSharpList`1<Payroll/Person>';
+    const row = { name: 'eligible', target: 'net10.0', result: 'returns false',
+        proof: { ok: false, method: 'Payroll::eligible(' + type + ')Boolean' } };
+    const income = { kind: 'case', value: 'Payroll/Income/Salary', items: [{ kind: 'Decimal', value: '-7000.01' }] };
+    const person = { kind: 'record', value: 'Payroll/Person', fields: ['Name', 'Incomes'], items: [
+        { kind: 'String', value: 'A"\\\n' }, { kind: 'list', value: 'Payroll/Income', items: [income] }
+    ] };
+    const tree = { kind: 'list', value: 'Payroll/Person', items: [person] };
+    const call = () => testCall('let eligible (people: Person list) =', row, { testableSpec: true,
+        arguments: [{ name: 'people', type, value: 'ignored()', tree }] }, 'Payroll');
+    assert.equal(call(), 'global.Payroll.eligible [({ ``Name`` = "A\\u0022\\u005c\\u000a"; ``Incomes`` = [global.``Payroll``.``Income``.``Salary`` (-7000.01m)] } : global.``Payroll``.``Person``)]');
+    income.items[0].value = '79228162514264337593543950336';
+    assert.equal(call(), undefined);
+    income.items[0].value = '1; run()';
+    assert.equal(call(), undefined);
+    income.items[0].value = '1';
+    person.fields[1] = 'Incomes; run()';
+    assert.equal(call(), undefined);
+    person.fields.pop();
+    assert.equal(call(), undefined);
+    tree.items = [];
+    assert.equal(call(), 'global.Payroll.eligible []');
+    delete tree.items;
+    assert.equal(call(), undefined);
+});

@@ -19,6 +19,7 @@ static class WorkerProbe
         {
             case "timeout.pid": Thread.Sleep(TimeSpan.FromSeconds(30)); break;
             case "exit.pid": Environment.Exit(23); break;
+            case "mismatch.pid": throw new InvalidOperationException("Test module initialization failed");
         }
     }
 }

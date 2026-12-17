@@ -51,6 +51,8 @@ static class CompositionChecks
             long expected = end <= length ? end : -1;
             Check(DecodeRules.SwitchEnd(5, count, length) == expected, "switch operand size");
             Check(DecodeRules.SwitchInstructionEnd(0, count, length) == expected, "switch length");
+            Check(InstructionStream.TableEnd(5, count, length) == expected, "switch table reader");
+            Check(InstructionStream.Next(0, 0x45, count, length) == expected, "switch validator");
         }
         for (int operand = 0; operand <= 255; operand++)
         {
@@ -74,11 +76,52 @@ static class CompositionChecks
                 (selectable ? expected : -1), "sleep set");
             Check(WorkerRules.SuccessorCandidates(runnable, asleep, worker, false) ==
                 (selectable ? 0 : -1), "unreduced schedule");
+            int candidates = WorkerDispatch.Candidates(runnable, asleep, worker, true);
+            Check(candidates == (selectable ? expected : -1), "dispatch candidates");
+            Check(WorkerDispatch.Candidates(runnable, asleep, worker, false) ==
+                (selectable ? 0 : -1), "unreduced dispatch");
+            if (!selectable) continue;
+
+            // Vary which pending operations commute with this step.
+            // A conflict wakes a previously sleeping worker too.
+            for (int independent = 0; independent < 16; independent++)
+            {
+                int next = 0;
+                for (int i = 0; i < 4; i++)
+                    if (WorkerRules.ContainsWorker(candidates, i))
+                        next = WorkerDispatch.Defer(next, i, (independent & (1 << i)) != 0, candidates);
+                Check(next == (expected & independent), "deferred workers after a shared step");
+            }
         }
 
         Check(WorkerRules.AcquireDepth(1, 1, 2) == 3 && WorkerRules.AcquireDepth(1, 0, 2) == -1, "reentrancy");
         Check(!MachineRules.MatchesCommand(0, 0, false, false, 0, 0), "absent payload");
         Check(MachineRules.MatchesCommand(0, 0, true, true, 0, 42), "command wildcard");
+        // Watch for Allow(false) in every three-command history. The
+        // other cases are Allow(true) and Block (no payload).
+        for (int history = 0; history < 27; history++)
+        {
+            int[] commands = [history % 3, history / 3 % 3, history / 9];
+            bool seen = false;
+            foreach (int command in commands)
+            {
+                bool matches = MachineRules.MatchesCommand(0, command == 2 ? 1UL : 0UL,
+                    false, command != 2, 0, command == 1 ? 1UL : 0UL);
+                seen = MachineRules.SeenAfter(seen, true, matches);
+            }
+            Check(seen == Array.Exists(commands, command => command == 0), "observed false payload");
+        }
+        foreach (string answer in new[] { "sat", "unsat", "unknown", "", "timeout" })
+        {
+            int successor = HistoryChecks.Successor(answer);
+            Check(successor == (answer switch { "sat" => 1, "unsat" => 0, _ => -1 }), "successor disposition");
+            foreach (bool excluding in new[] { false, true })
+            {
+                Check(!HistoryChecks.ValidInitial(true, answer, excluding), "failed initialization query");
+                Check(HistoryChecks.ValidInitial(false, answer, excluding) ==
+                    (excluding ? successor == 0 : successor == 1), "unique initial state");
+            }
+        }
         Check(SolverProtocol.AfterTrial(0) == 0 && SolverProtocol.AfterTrial(251) == 101, "trial budget");
         Check(SolverProtocol.Coverage("unknown") == Reachability.Unknown, "unknown reachability");
         Check(SolverProtocol.Batch(1, 1, 1, true, true) == BatchResult.Reject, "unexpected solver output");

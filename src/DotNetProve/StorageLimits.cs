@@ -81,6 +81,8 @@ static class StorageLimits
     {
         Contract.Requires(stride > 0);
         Contract.Requires(maximum <= int.MaxValue);
+        // The two sums below can wrap. Bound the count itself as well.
+        Contract.Ensures(Contract.Result<ulong>() <= 4294967271U / (uint)stride);
         Contract.Ensures(Contract.Result<ulong>() + Math.Min(2 * Contract.Result<ulong>(), maximum) <= 4294967271U / (uint)stride);
         Contract.Ensures(Contract.Result<ulong>() + 1 + Math.Min(2 * (Contract.Result<ulong>() + 1), maximum) > 4294967271U / (uint)stride);
         return GrowthLimit(BufferRoom(stride), maximum);

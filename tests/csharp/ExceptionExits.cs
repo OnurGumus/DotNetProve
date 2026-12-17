@@ -5,7 +5,8 @@ using System.Threading;
 
 static class ExceptionExits
 {
-    [Throws(typeof(DivideByZeroException)), ProveFails("divides by zero | breaks its Ensures")]
+    // The division throws before the equality can evaluate to false.
+    [Throws(typeof(DivideByZeroException)), ProveFails("divides by zero")]
     static int UndefinedPostcondition()
     {
         Contract.Ensures(4 / Contract.Result<int>() == 4);

@@ -136,6 +136,14 @@ public static class ListSpecs
         l[0] = -5;
         return l[0] == -5;
     }
+    [Prove] static bool NarrowListWrites(short first, short second)
+    {
+        var items = new List<short> { first };
+        items.Insert(0, second);
+        if (items[0] != second || items[1] != first) return false;
+        items[1] = -1;
+        return items[0] == second && items[1] == -1;
+    }
     [Prove] static bool InsertShifts()
     {
         var l = new List<int> { 1, 3 };

@@ -41,6 +41,9 @@ public static class StringSpecs2
     [ProveFails("returns false")] static bool RefNotContent(string a, string b) => a != b || (object)a == (object)b;
     [Prove] static bool RefImpliesContent(string a, string b) => (object)a != (object)b || a == b;
     [ProveFails("returns false")] static bool LenSameNotEq(string a, string b) => a.Length != b.Length || a == b;
+    // The starts and lengths are identical expressions, but the backing strings differ.
+    [ProveFails("returns false")]
+    static bool EqualSlices() => "east".Substring(1, 2) == "west".Substring(1, 2);
     [Prove] static bool ConcatLen(string a, string b) { Prove.Assume(a.Length < 1000 && b.Length < 1000); return (a + b).Length == a.Length + b.Length; }
     [Prove] static bool ConcatNull(string? a) { Prove.Assume(a == null || a.Length < 1000); return (a + "x").Length >= 1; }
     [Prove] static bool ConcatChar(string a) { Prove.Assume(a.Length < 1000); return (a + "!")[a.Length] == '!'; }

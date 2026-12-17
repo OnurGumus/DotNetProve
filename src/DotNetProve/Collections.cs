@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 // Immutable maps and sets carry their version directly. A mutable table's
 // aliases all consult the same region in the current path's memory.
-sealed record TableRef(string Version, int Region = -1);
+sealed record TableRef(string Version, int Region = -1, string? HashSetKey = null);
 
 sealed partial class Proof
 {
@@ -41,8 +41,17 @@ sealed partial class Proof
         : throw new Unsupported("a mutable collection after a call or loop that may change it");
 
     string JoinTables(Cond c, string a, string b)
-        => a == b ? a : c.K is bool pick ? (pick ? a : b)
-            : TableVersion(_s.Ite(c, TableCount(a), TableCount(b)), $"(ite {c.Smt} ({a} k) ({b} k))");
+    {
+        if (a == b || c.K == true) return a;
+        if (c.K == false) return b;
+        Val x = TableCount(a), y = TableCount(b);
+        int width = Math.Max(x.Width, y.Width);
+        Val count = _s.Ite(c, _s.Resize(x, width, false), _s.Resize(y, width, false));
+        var version = TableVersion(count, $"(ite {c.Smt} ({a} k) ({b} k))");
+        if (_setRemainders.ContainsKey(a) || _setRemainders.ContainsKey(b))
+            _setRemainders[version] = mask => _s.Or(_s.And(c, Remainder(a, mask)), _s.And(_s.Not(c), Remainder(b, mask)));
+        return version;
+    }
 
     Val JoinCollections(Cond c, Val a, Val b)
     {
@@ -64,7 +73,8 @@ sealed partial class Proof
         throw new Unsupported("different mutable collection references meet");
     }
 
-    Val MakeTable(string version, bool mutable, ref ImmutableDictionary<int, string> mem)
+    Val MakeTable(string version, bool mutable, ref ImmutableDictionary<int, string> mem,
+        string? hashSetKey = null, bool exact = false)
     {
         int region = -1;
         if (mutable)
@@ -72,11 +82,11 @@ sealed partial class Proof
             region = _regions.Count;
             // One logical byte for the whole table in Prove.Modifies. No
             // array segment can grant permission to mutate this region.
-            _regions.Add(new("collection", Smt.Const(1, 64), Logical: true));
+            _regions.Add(new("collection", Smt.Const(1, 64), Logical: true, Exact: exact));
             _tableRegions.Add(region);
             mem = mem.SetItem(region, version);
         }
-        return new Val("collection", 0, null) { Table = new(version, region) };
+        return new Val("collection", 0, null) { Table = new(version, region, hashSetKey) };
     }
 
     Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem)
@@ -92,7 +102,10 @@ sealed partial class Proof
         // overapproximate the possible contents of an input collection.
         string version = TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} ({entries} k))");
         _tableInputs.Add(count.Smt, (name, version, types[0]));
-        return MakeTable(version, MutableTable(type), ref mem) with { Null = nil };
+        bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
+        if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
+            RegisterSetInput(types[0], version);
+        return MakeTable(version, MutableTable(type), ref mem, hashSet ? types[0] : null) with { Null = nil };
     }
 
     // Each distinct observed key present on entry accounts for one item.
@@ -100,13 +113,19 @@ sealed partial class Proof
     // An unobserved key may account for the rest of the count.
     void ConstrainTableCounts()
     {
-        foreach (var group in _tableInputs.Values.GroupBy(t => t.KeyType))
+        var inputs = _tableInputs.Values.ToLookup(t => t.KeyType);
+        foreach (string key in inputs.Select(g => g.Key).Union(_setDomains.Keys))
         {
-            var keys = _observedKeys.Where(k => k.Key.Type == group.Key).Select(k => k.Value).ToArray();
-            Slot slot = SlotOf(group.Key);
-            ulong capacity = TableRules.Capacity(slot.Kind == 's', slot.Type == "Boolean", slot.Bits);
-            bool finite = capacity != 0;
-            if (!finite && keys.Length < 2) continue;
+            var keys = _observedKeys.Where(k => k.Key.Type == key).Select(k => k.Value).ToArray();
+            Slot slot = SlotOf(key);
+            int bits = TableRules.EntryBits(slot.Type == "Boolean", slot.Bits);
+            int limit = TableRules.CountLimit(slot.Kind == 's', slot.Type == "Boolean", slot.Bits);
+            // Only a key-space bound can be reduced by missing keys. The
+            // signed count limit still permits other, unobserved keys.
+            Val? keyLimit = limit < int.MaxValue ? Smt.Const((ulong)limit, 32) : null;
+            _setDomains.TryGetValue(key, out var sets);
+            if (sets?.Results.Count == 0) sets = null;
+            if (sets == null && keyLimit == null && keys.Length < 2) continue;
             var first = new Cond[keys.Length];
             for (int i = 0; i < keys.Length; i++)
             {
@@ -114,21 +133,22 @@ sealed partial class Proof
                 for (int j = 0; j < i; j++)
                     first[i] = _s.And(first[i], _s.Not(_s.Compare("=", keys[i], keys[j])));
             }
-            foreach (var (_, version, _) in group)
+            if (sets != null) ConstrainSetSizes(sets, keys, first, slot.Kind == 's' ? bits : 64);
+            foreach (var (_, version, _) in inputs[key])
             {
+                if (sets?.Inputs.Contains(version) == true) continue;
                 Val count = TableCount(version);
                 Val seen = Smt.Const(0, 32);
-                Val available = Smt.Const(capacity, 32);
+                Val? available = keyLimit;
                 for (int i = 0; i < keys.Length; i++)
                 {
                     Cond present = ContainsEntry($"({version} {keys[i].Smt})");
                     seen = _s.Binary("bvadd", seen, _s.FromCond(_s.And(first[i], present)));
-                    // Every distinct missing key reduces the maximum possible count.
-                    if (finite)
+                    if (available != null)
                         available = _s.Binary("bvsub", available, _s.FromCond(_s.And(first[i], _s.Not(present))));
                 }
                 _s.Defs.Append($"(assert (bvule {seen.Smt} {count.Smt}))\n");
-                if (finite)
+                if (available != null)
                     _s.Defs.Append($"(assert (bvule {count.Smt} {available.Smt}))\n");
             }
         }
@@ -163,7 +183,20 @@ sealed partial class Proof
             return true;
         }
         if (member is not (DictionaryType + "::.ctor" or HashSetType + "::.ctor")) return false;
-        CheckTableTypes(callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray());
+        RequireFrameworkMember(callee);
+        var types = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+        CheckTableTypes(types);
+        if (member == HashSetType + "::.ctor" && callee.Sig.ParameterTypes is ["System.Collections.Generic.IEnumerable`1<!0>"])
+        {
+            Val source = PopNumber(st);
+            NumericGuard(st, _s.Not(Smt.NullOf(source)), "passes null to a HashSet operation", f, pc);
+            if (st.Path.K != false)
+            {
+                var version = HashSetSource(st, f, pc, types[0], source);
+                st.Stack.Add(MakeTable(version, true, ref st.Mem, types[0], exact: true));
+            }
+            return true;
+        }
         if (callee.Sig.ParameterTypes is ["Int32"])
         {
             Val capacity = PopNumber(st);
@@ -171,7 +204,8 @@ sealed partial class Proof
         }
         else if (callee.Sig.ParameterTypes.Length != 0)
             throw new Unsupported("a collection constructor with a comparer or source");
-        st.Stack.Add(MakeTable(TableVersion(Smt.Const(0, 32), Absent), true, ref st.Mem));
+        st.Stack.Add(MakeTable(TableVersion(Smt.Const(0, 32), Absent), true, ref st.Mem,
+            member == HashSetType + "::.ctor" ? types[0] : null, exact: true));
         return true;
     }
 
@@ -207,9 +241,11 @@ sealed partial class Proof
             updated = $"(concat #b1 {_s.Resize(value, 64, false).Smt})";
             if (tryAdd) updated = $"(ite {found.Smt} ({version} {k.Smt}) {updated})";
         }
-        Val nextCount = value == null ? _s.Binary("bvsub", count, _s.FromCond(found))
-            : _s.Binary("bvadd", count, _s.FromCond(_s.Not(found)));
-        return TableVersion(nextCount, $"(ite (= k {k.Smt}) {updated} ({version} k))");
+        Val delta = _s.Resize(_s.FromCond(value == null ? found : _s.Not(found)), count.Width, false);
+        Val nextCount = _s.Binary(value == null ? "bvsub" : "bvadd", count, delta);
+        var next = TableVersion(nextCount, $"(ite (= k {k.Smt}) {updated} ({version} k))");
+        if (_setRemainders.TryGetValue(version, out var remainder)) _setRemainders[next] = remainder;
+        return next;
     }
 
     // F# emits a list of Tuple<K,V> for Map.ofList and may inline
@@ -226,6 +262,7 @@ sealed partial class Proof
             bool map = types.Length == 2;
             if (map && (item.Smt != "pair" || item.Items == null)) throw new Unsupported("a map entry other than a pair");
             Val k = TableKey(map ? item.Items!.Peek() : item, types[0], st);
+            if (!map) _observedKeys.TryAdd((types[0], k.Smt), k);
             Val value = map ? TableValue(item.Items!.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
             version = ChangeTable(version, k, ContainsEntry($"({version} {k.Smt})"), value);
         }
@@ -238,11 +275,12 @@ sealed partial class Proof
         int at = key.IndexOf("::", StringComparison.Ordinal);
         if (at < 0) return false;
         string owner = key[..at];
+        string op = key[(at + 2)..];
+        if (FSharpSetAlgebra(callee, owner, op, typeArgs, methodArgs, st, f, pc)) return true;
         if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule))
             return false;
         if (_indices.Count != 0)
             throw new Unsupported("a collection call inside a quantified predicate");
-        string op = key[(at + 2)..];
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
         if (f.NoAlloc && TableRules.MayAllocate(op, owner is MapType or SetType or MapModule or SetModule))
@@ -282,6 +320,11 @@ sealed partial class Proof
         if (mutable != (table.Region >= 0)) throw new Unsupported("incompatible collection types");
         void WriteTable(string next, Cond writes)
         {
+            // A successful Dictionary or HashSet write must leave a representable
+            // Count. Bound the result on this path so replacements at the limit
+            // remain possible and intermediate set expressions can stay wide.
+            Val size = TableCount(next);
+            st.Path = _s.And(st.Path, _s.Compare("bvule", size, Smt.Const(int.MaxValue, size.Width)));
             if (_frames.Count != 0)
             {
                 Val zeroOffset = Smt.Const(0, 64);
@@ -291,9 +334,16 @@ sealed partial class Proof
         }
         string version = mutable ? st.Mem[table.Region] : table.Version;
         Val count = TableCount(version);
+        if (owner == HashSetType && callee.Sig.ParameterTypes is ["System.Collections.Generic.IEnumerable`1<!0>"])
+        {
+            RequireFrameworkMember(callee);
+            if (table.HashSetKey != types[0]) throw new Unsupported("unknown HashSet element type");
+            HashSetAlgebra(st, f, pc, types[0], op, version, args[0], WriteTable);
+            return true;
+        }
         if (op is "get_Count" or "Count" or "get_IsEmpty" or "IsEmpty")
         {
-            stack.Add(op is "get_Count" or "Count" ? count : _s.FromCond(_s.Compare("=", count, zero)));
+            stack.Add(op is "get_Count" or "Count" ? _s.Resize(count, 32, false) : _s.FromCond(_s.Not(_s.NonZero(count))));
             return true;
         }
         if (op == "Clear" && mutable)

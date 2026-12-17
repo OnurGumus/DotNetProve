@@ -7,7 +7,7 @@ sealed partial class Proof
 {
     MethodRef? _equivalentTo;
     Slot? _comparisonType;
-    enum Comparison { Equivalent, Deterministic }
+    enum Comparison { Equivalent, Deterministic, Mutation }
     Dictionary<int, Comparison>? _comparisons;
 
     static void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, string attribute)
@@ -69,6 +69,7 @@ sealed partial class Proof
     void CompareReturns(List<Return> actual, List<Return> expected, string resultType, Comparison kind, Cond defined)
     {
         string difference = kind == Comparison.Deterministic ? "different results for the same arguments"
+            : kind == Comparison.Mutation ? "differs from original"
             : $"differs from {Short(_equivalentTo!.Key)}";
         _comparisonType = ScalarSlot(resultType) with { Type = resultType };
         int bits = _comparisonType.Bits;
@@ -102,7 +103,9 @@ sealed partial class Proof
             return m.Success && Literal(m.Groups[1].Value) is BigInteger value ? Shown(value, _comparisonType!) : null;
         }
         if (Value("actual") is not string a || Value("reference") is not string b) return "";
-        return _comparisons![index] == Comparison.Deterministic
+        if (_comparisons![index] == Comparison.Mutation)
+            return $" (original returned {b}, mutant returned {a})";
+        return _comparisons[index] == Comparison.Deterministic
             ? $" (first call returned {a}, second call returned {b})"
             : $" (returned {a}, reference returned {b})";
     }

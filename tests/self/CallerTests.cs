@@ -1,4 +1,5 @@
 using System;
+using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection.Metadata;
 
@@ -13,28 +14,89 @@ static class CallerTests
 
     public static void Run()
     {
+        ProofPolicy();
+
+        // Get the overloads from the runtime, including the floating-point
+        // and smaller signed overloads that cannot use this integer model.
+        foreach (var method in typeof(Math).GetMethods())
+        {
+            if (method.Name != nameof(Math.Abs)) continue;
+            var operand = method.GetParameters()[0].ParameterType;
+            static string TypeName(Type type) => type.IsPrimitive ? type.Name : type.FullName!;
+            string key = $"System.Math::Abs({TypeName(operand)}){TypeName(method.ReturnType)}";
+            bool modeled = operand == typeof(int) || operand == typeof(long);
+            Check(ScalarLayout.AbsoluteInteger(key, method.Module.Assembly.GetName().Name!) == modeled, key);
+            Check(!ScalarLayout.AbsoluteInteger(key, "Application"), "non-framework " + key);
+        }
+
+        // Combine evidence from both paths even if the stored number is
+        // the same. Unknown contributes no evidence until arithmetic.
+        foreach (IntegerView left in Enum.GetValues<IntegerView>())
+        foreach (IntegerView right in Enum.GetValues<IntegerView>())
+        {
+            bool signed = left.HasFlag(IntegerView.Signed) || right.HasFlag(IntegerView.Signed);
+            bool unsigned = left.HasFlag(IntegerView.Unsigned) || right.HasFlag(IntegerView.Unsigned);
+            var expected = signed ? (unsigned ? IntegerView.Both : IntegerView.Signed) :
+                unsigned ? IntegerView.Unsigned : IntegerView.Unknown;
+            Check(SymbolicRules.JoinViews(left, right) == expected, "signedness after a branch");
+        }
+
         foreach (int width in new[] { 16, 32, 64 })
         {
             int bytes = width / 8;
             Check(StorageLayout.ReferenceBytes(width) == bytes, "reference stride");
+            Check(StorageLayout.SequenceStride(width, 't', sizeof(int)) == bytes, "string reference stride");
+            foreach (int size in new[] { 1, 2, 4, 8, 16 })
+            {
+                int row = StorageLayout.RowBytes(size, false);
+                Check(StorageLayout.SequenceStride(width, 'r', row) == bytes, "class reference stride");
+                Check(StorageLayout.SequenceStride(width, 's', size) == size, "inline value stride");
+            }
             Check(ScalarLayout.Size("IntPtr", false, false, width) == bytes, "native stride");
             Check(ScalarLayout.Size("Double", false, false, width) == sizeof(double), "double stride");
             Check(ScalarLayout.Size("Decimal", true, false, width) == sizeof(decimal), "decimal stride");
             Check(ScalarLayout.LoadWidth((int)ILOpCode.Ldind_i, width) == width, "native load");
             Check(ScalarLayout.LoadWidth((int)ILOpCode.Ldelem_u2, width) == 32, "ushort promotion");
             Check(WordOperations.WrapOffset(ulong.MaxValue, width) == (BigInteger.One << width) - 1, "offset wrap");
+            // Compute the new address in unbounded arithmetic. Include
+            // negative deltas and carries across the host word boundary.
+            BigInteger modulus = BigInteger.One << width;
+            foreach (ulong address in new[] { 0UL, 1UL, (ulong)(modulus - 1), ulong.MaxValue })
+            foreach (long delta in new[] { long.MinValue, -1L, 0L, 1L, long.MaxValue })
+            {
+                ulong sum = WordOperations.AddOrSubtract(address, unchecked((ulong)delta), false);
+                BigInteger expected = ((BigInteger)address + delta) & (modulus - 1);
+                Check(WordOperations.WrapOffset(sum, width) == expected, "native address addition");
+            }
             foreach (bool zero in new[] { false, true })
             foreach (int stride in new[] { 1, 2, 3, 4, 8, 16, int.MaxValue })
             {
                 BigInteger available = (BigInteger.One << width) - 1 - (width == 32 && !zero ? 12 : 0);
                 ulong limit = StorageLayout.ArrayLimit(width, zero, int.MaxValue, stride);
                 Check(limit == BigInteger.Min(int.MaxValue, available / stride), "allocation bound");
+                foreach (ulong maximum in new ulong[] { 0, 1, 2, 100, (ulong)Array.MaxLength, int.MaxValue })
+                {
+                    ulong last = StorageLayout.InputGrowthLimit(width, zero, stride, maximum);
+                    // Account for both headers and both buffers in bytes, without
+                    // using the production division or its closed-form solution.
+                    bool Fits(BigInteger n) => 24 + (n + BigInteger.Min(2 * n, maximum)) * stride <= uint.MaxValue;
+                    if (width == 32 && !zero)
+                    {
+                        Check(last <= maximum && Fits(last), "growth fits");
+                        Check(last == maximum || !Fits(last + 1), "last growth count");
+                    }
+                    else Check(last == maximum, "no extra growth bound");
+                }
             }
         }
+        // A swapped writer and reader could still pass a round trip.
+        Span<byte> unit = stackalloc byte[sizeof(char)];
         for (int i = 0; i <= ushort.MaxValue; ++i)
         {
             char c = (char)i;
-            Check(TextMemory.Decode(TextMemory.Octet(c, false), TextMemory.Octet(c, true)) == c, "UTF-16");
+            BinaryPrimitives.WriteUInt16LittleEndian(unit, c);
+            Check(TextMemory.Octet(c, false) == unit[0] && TextMemory.Octet(c, true) == unit[1], "UTF-16 write");
+            Check(TextMemory.Decode(unit[0], unit[1]) == c, "UTF-16 read");
         }
         Check(TextMemory.Offset(int.MaxValue, true) == uint.MaxValue, "last UTF-16 byte");
         Check(!BlockRules.Window(int.MaxValue - 1, int.MaxValue, 3), "instruction window overflow");
@@ -69,5 +131,60 @@ static class CallerTests
             Check(exit == (owner == worker ? 1 : -1), "monitor exit");
         }
         Console.WriteLine("ok   storage, UTF-16, division, discovery, witnesses and monitor callers");
+    }
+
+    static void ProofPolicy()
+    {
+        foreach (var flags in new[] { BodyChecks.NoAlloc, BodyChecks.NoOverflow, BodyChecks.NoAlloc | BodyChecks.NoOverflow })
+        {
+            var entry = ProofRules.ChecksAt(flags, 9, 10);
+            Check(entry == (flags | BodyChecks.Preconditions), "call in the last entry instruction");
+            Check(ProofRules.ChecksAt(entry, 20, 0) == entry, "nested call inside a precondition");
+            Check(ProofRules.ChecksAt(flags, 10, 10) == flags, "call in the first body instruction");
+        }
+
+        foreach (int depth in new[] { 0, 1, int.MaxValue })
+        {
+            Check(ProofRules.Obligation(true, false, depth) == ObligationAction.Discard, "known obligation");
+            Check(ProofRules.Obligation(false, true, depth) == ObligationAction.Discard, "unreachable obligation");
+            var pending = depth == 0 ? ObligationAction.Record : ObligationAction.Doubt;
+            Check(ProofRules.Obligation(false, false, depth) == pending, "live obligation");
+        }
+
+        // Enumerate concrete entry values. A redundant guard keeps a
+        // nonempty set unchanged, including when just one value remains.
+        for (int inputs = 0; inputs < 16; inputs++)
+        for (int guard = 0; guard < 16; guard++)
+        {
+            var reject = SolverProtocol.Coverage((inputs & ~guard) == 0 ? "unsat" : "sat");
+            var accept = SolverProtocol.Coverage((inputs & guard) == 0 ? "unsat" : "sat");
+            bool unchanged = inputs != 0 && (inputs & guard) == inputs;
+            Check(ProofRules.Redundant(reject, accept) == unchanged, "redundant precondition");
+            Check(!ProofRules.Redundant(reject, Reachability.Unknown), "unknown accepted inputs");
+            Check(!ProofRules.Redundant(Reachability.Unknown, accept), "unknown rejected inputs");
+        }
+
+        // The guard must keep the combined domain even if only one alias
+        // arrangement has an input. Unknown rejections prevent a warning.
+        string[] answers = ["sat", "unsat", "unknown"];
+        foreach (string a in answers)
+        foreach (string b in answers)
+        foreach (string c in answers)
+        foreach (string d in answers)
+        {
+            var reject = InputCases.Union(SolverProtocol.Coverage(a), SolverProtocol.Coverage(b));
+            var accept = InputCases.Union(SolverProtocol.Coverage(c), SolverProtocol.Coverage(d));
+            bool unchanged = a == "unsat" && b == "unsat" && (c == "sat" || d == "sat");
+            Check(ProofRules.Redundant(reject, accept) == unchanged, "alias guard");
+        }
+
+        for (int bits = 1; bits <= 64; bits++)
+        {
+            BigInteger max = (BigInteger.One << bits) - 1;
+            int wide = ExecutionRules.ExactArithmeticWidth(bits);
+            Check((max * max).GetBitLength() <= wide, "full unsigned product");
+            BigInteger min = -(BigInteger.One << (bits - 1));
+            Check((min * min).GetBitLength() + 1 == wide, "signed product including the sign bit");
+        }
     }
 }

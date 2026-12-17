@@ -25,6 +25,9 @@ tests/histories-payload/Orders.fs(97,5): error PROVE001: invalidEdge (nint 64): 
 ok   matchWholeCommand (nint 64): proved (all finite histories)
 FAIL neverApproved (nint 64): state invariant fails at Approvals::neverApproved when history = [Approve(Manager)], state = Approved
 tests/histories-payload/Orders.fs(108,37): error PROVE001: neverApproved (nint 64): state invariant fails at Approvals::neverApproved when history = [Approve(Manager)], state = Approved
+FAIL requiresDenial (nint 64): state invariant fails at Approvals::requiresDenial when history = [Allow(true)], state = Approved, Allow(false) seen = false
+tests/histories-payload/Orders.fs(112,43): error PROVE001: requiresDenial (nint 64): state invariant fails at Approvals::requiresDenial when history = [Allow(true)], state = Approved, Allow(false) seen = false
+ok   requiresDecision (nint 64): proved (all finite histories)
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved

@@ -4,7 +4,12 @@ using System.Reflection.Metadata.Ecma335;
 
 // A reference element carries the scalar fields observed at the time of
 // the read. Its null flag is separate. It has no invented object identity.
-sealed record RowV(Layout Layout, Val Fields);
+sealed record RowV(Layout Layout, Val? Payload, ImmutableDictionary<string, Val>? Members = null, ListCase? Union = null)
+{
+    // Named list fields have no packed representation until explicitly
+    // converted. A consumer that needs one must never see a dummy value.
+    public Val Fields => Payload ?? throw new Unsupported("a list record without packed fields");
+}
 
 sealed partial class Proof
 {
@@ -134,7 +139,7 @@ sealed partial class Proof
     int? ArrayStorageBytes(Slot array)
     {
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
-        if (!layout.IsValueType) return StorageLayout.ReferenceBytes(nativeWidth);
+        if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;

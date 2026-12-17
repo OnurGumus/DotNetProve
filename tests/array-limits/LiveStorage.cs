@@ -197,6 +197,31 @@ public static class LiveStorage
         return rows.Length + refs.Length;
     }
 
+    // The 16-bit model has room for 32,767 references. Logical string
+    // IDs take four bytes and LargeRow has two longs plus a presence byte.
+    [Prove] static bool StringCapacityFits() => new List<string>(32767).Count == 0;
+    [Prove] static bool StringCapacityTooLarge() => new List<string>(32768).Count == 0;
+    [Prove] static bool IntCapacityTooLarge() => new List<int>(16384).Count == 0;
+
+    [ProveFails("returns false")]
+    static bool MissingStringInput(string[] items) => items.Length != 32767;
+
+    [Prove]
+    static int LastReferencePair()
+    {
+        var rows = new ArrayAllocationLimits.LargeRow[16383];
+        var strings = new string[16384];
+        return rows.Length + strings.Length;
+    }
+
+    [Prove]
+    static int ExtraReferencePair()
+    {
+        var rows = new ArrayAllocationLimits.LargeRow[16384];
+        var strings = new string[16384];
+        return rows.Length + strings.Length;
+    }
+
     [Prove]
     static int TwoReferenceArrays()
     {

@@ -36,6 +36,12 @@ ok   EmptyPaddedRows (nint 32): proved
 ok   EmptyPaddedRows (nint 64): proved
 ok   CopyRowLength (nint 32): proved
 ok   CopyRowLength (nint 64): proved
+ok   LastRowInput (nint 32): fails, as it must: returns false at ArrayAllocationLimits::LastRowInput when rows = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LastRowInput (nint 64): fails, as it must: returns false at ArrayAllocationLimits::LastRowInput when rows = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LastRowAllocation (nint 32): proved
+ok   LastRowAllocation (nint 64): proved
+FAIL NextRowAllocation (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::NextRowAllocation IL_0005
+ok   NextRowAllocation (nint 64): proved
 ok   LongRowInput (nint 32): fails, as it must: returns false at ArrayAllocationLimits::LongRowInput when rows = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   LongRowInput (nint 64): fails, as it must: returns false at ArrayAllocationLimits::LongRowInput when rows = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   LongRowAlias (nint 32): fails, as it must: returns false at ArrayAllocationLimits::LongRowAlias when left = 268435456 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when right is left)
@@ -142,6 +148,18 @@ ok   Combined16BitPayload (nint 32): proved
 ok   Combined16BitPayload (nint 64): proved
 ok   ReferenceArrayWidths (nint 32): proved
 ok   ReferenceArrayWidths (nint 64): proved
+ok   StringCapacityFits (nint 32): proved
+ok   StringCapacityFits (nint 64): proved
+ok   StringCapacityTooLarge (nint 32): proved
+ok   StringCapacityTooLarge (nint 64): proved
+ok   IntCapacityTooLarge (nint 32): proved
+ok   IntCapacityTooLarge (nint 64): proved
+ok   MissingStringInput (nint 32): fails, as it must: returns false at LiveStorage::MissingStringInput when items.Length = 32767
+ok   MissingStringInput (nint 64): fails, as it must: returns false at LiveStorage::MissingStringInput when items.Length = 32767
+ok   LastReferencePair (nint 32): proved
+ok   LastReferencePair (nint 64): proved
+ok   ExtraReferencePair (nint 32): proved
+ok   ExtraReferencePair (nint 64): proved
 FAIL TwoReferenceArrays (nint 32): keeps arrays live beyond the target address space at LiveStorage::TwoReferenceArrays IL_0015
 ok   TwoReferenceArrays (nint 64): proved
 FAIL GrowInput (nint 32): may need list growth buffers larger than the target address space at LiveStorage::GrowInput IL_000f when items = { Count = 402653184 }

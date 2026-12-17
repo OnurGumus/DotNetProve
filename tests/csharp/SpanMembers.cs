@@ -44,6 +44,14 @@ public static class SpanMemberSpecs
     }
 
     // Fill and Clear write the span, and only it.
+    [Prove] static bool StoreAndFillAllBytes(ulong value)
+    {
+        var a = new ulong[3];
+        a[0] = value;
+        a.AsSpan(1, 2).Fill(~value);
+        return a[0] == value && a[1] == ~value && a[2] == ~value;
+    }
+
     [Prove] static bool FillPart(int[] a)
     {
         if (a.Length < 3) return true;

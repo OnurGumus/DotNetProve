@@ -18,7 +18,8 @@ sealed class ProofPath(ProofPath? previous, PathStep? step = null, Cond? selecto
 sealed record PathStep(int Pc, string Kind, Val? Value = null, Val? Left = null, Val? Right = null,
     int Index = -1, Slot? Type = null, Cond? Comparison = null);
 // Keep scalar values as strings. A JavaScript client cannot round-trip every Int64.
-sealed record ExplanationArgument(string name, string type, string value);
+sealed record ExplanationArgument(string name, string type, string value,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ListValueModel? tree = null);
 sealed record Explanation(string input, List<ExplanationStep> steps, List<ExplanationArgument>? arguments, bool testableSpec);
 sealed record ExplanationBinding(string name, string value);
 sealed record ExplanationStep(string kind, int? line, string detail, int? column, int? endLine, int? endColumn,
@@ -120,6 +121,12 @@ sealed partial class Proof
         for (int i = 0; i < types.Length; i++)
         {
             string type = types[i];
+            if (_parameters.Slots[i].Kind is 'l' or 'R' && _listExample != null &&
+                _listExample.Inputs.TryGetValue("fs_" + _parameters.Names[i][3..], out var list))
+            {
+                args.Add(new(names[i], type, ListText(list), list));
+                continue;
+            }
             if (type is not ("Int32" or "UInt32" or "Int64" or "UInt64" or "Boolean")
                 || !values.TryGetValue(_parameters.Names[i], out string? literal)
                 || Literal(literal) is not BigInteger raw) return null;
@@ -158,7 +165,7 @@ sealed partial class Proof
         }
 
         var path = new Stack<PathStep>();
-        for (var node = o.Trace; node != null;)
+        for (var node = _listExample == null ? o.Trace : null; node != null;)
         {
             if (node.Step != null) path.Push(node.Step);
             if (node.Selector == null) node = node.Previous;
@@ -241,7 +248,10 @@ sealed partial class Proof
         steps.Add(new(kind, failure?.line, kind == "Failure" ? o.What : "false",
             failure?.column, failure?.endLine, failure?.endColumn));
         var arguments = ScalarArguments(values);
+        // Unquote emits string literals, so it cannot reproduce arbitrary
+        // sharing of equal text across fields. The replay worker can.
         bool testableSpec = o.What == "returns false" && arguments is { Count: > 0 }
+            && (_listExample == null || _stringIdentityTests == 0)
             && !_requiresRewriter && Relies.Count == 0 && _rules == null
             && _code.HasAttribute(_self.H, "ProveAttribute") && IsPublic(_self)
             && (_code.R.GetTypeDefinition(_code.R.GetMethodDefinition(_self.H).GetDeclaringType()).Attributes

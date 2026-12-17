@@ -36,6 +36,47 @@ public static class CollectionChecks
         return d.TryAdd(k, x) && !d.TryAdd(k, y) && d[k] == x;
     }
 
+    // A successful insertion cannot wrap Count. Use long for the expected
+    // count so a wrapped result cannot agree with a wrapped expectation.
+    [Prove]
+    static bool DictionaryCount([DefaultComparer] Dictionary<int, int> d, int k, int value)
+    {
+        Prove.Assume(d != null);
+        long before = d.Count;
+        bool present = d.ContainsKey(k);
+        d[k] = value;
+        return d.Count == before + (present ? 0 : 1) && d[k] == value;
+    }
+
+    [Prove]
+    static bool TryAddCount([DefaultComparer] Dictionary<int, int> d, int k, int value)
+    {
+        Prove.Assume(d != null);
+        long before = d.Count;
+        bool present = d.TryGetValue(k, out int old);
+        bool added = d.TryAdd(k, value);
+        return added != present && d.Count == before + (added ? 1 : 0) && d[k] == (added ? value : old);
+    }
+
+    // Test the symbolic boundary without allocating a maximum-size table.
+    // A bound on the input instead of the result would hide this case.
+    [ProveFails("returns false")]
+    static bool ReplacementNeedsSpace([DefaultComparer] Dictionary<int, int> d)
+    {
+        Prove.Assume(d != null && d.ContainsKey(0));
+        d[0] = 1;
+        return d.Count < int.MaxValue;
+    }
+
+    [Prove, NoAlloc]
+    static bool RemoveValue([DefaultComparer] Dictionary<int, int> d, int k)
+    {
+        Prove.Assume(d != null);
+        bool found = d.TryGetValue(k, out int old);
+        bool removed = d.Remove(k, out int value);
+        return removed == found && value == old && !d.ContainsKey(k);
+    }
+
     [Prove]
     static bool Branch(bool insert, int k)
     {
@@ -157,6 +198,24 @@ public static class CollectionChecks
         d[0] = 1;
     }
 
+    // Both calls keep Count unchanged. Only the setter changes the entry.
+    [ProveFails("writes outside Prove.Modifies")]
+    static void OverwriteOutsideFrame([DefaultComparer] Dictionary<int, int> d, int[] a)
+    {
+        Contract.Requires(a != null && d != null && a.Length == 0 && d.Count == 1 && d.ContainsKey(0));
+        Prove.Modifies(a, 0, a.Length);
+        d[0] = d[0] + 1;
+    }
+
+    [Prove]
+    static bool RejectedInsertPreservesFrame([DefaultComparer] Dictionary<int, int> d, int[] a)
+    {
+        Contract.Requires(a != null && d != null && d.ContainsKey(0));
+        Prove.Modifies(a, 0, a.Length);
+        int old = d[0];
+        return !d.TryAdd(0, old + 1) && d[0] == old;
+    }
+
     [Prove]
     static void FreshAllowed(int[] a)
     {
@@ -188,6 +247,36 @@ public static class CollectionChecks
     {
         Prove.Assume(s != null);
         return s.Count == (s.Contains(true) ? 1 : 0) + (s.Contains(false) ? 1 : 0);
+    }
+
+    // A bound must admit a full table as well as exclude impossible counts.
+    [ProveFails("returns false")]
+    static bool BooleanTableNeverFull([DefaultComparer] Dictionary<bool, int> d)
+    {
+        Prove.Assume(d != null);
+        return d.Count < 2;
+    }
+
+    [Prove]
+    static bool TwoMissingBytes([DefaultComparer] HashSet<byte> s, byte a, byte b)
+    {
+        Prove.Assume(s != null && a != b);
+        return s.Contains(a) || s.Contains(b) || s.Count <= 254;
+    }
+
+    // Two expressions for the same absent key remove just one possibility.
+    [ProveFails("returns false")]
+    static bool SameMissingByte([DefaultComparer] HashSet<byte> s, byte a, byte b)
+    {
+        Prove.Assume(s != null && a == b && a == 0);
+        return s.Contains(a) || s.Contains(b) || s.Count < 255;
+    }
+
+    [ProveFails("returns false")]
+    static bool NoOtherStringKey([DefaultComparer] Dictionary<string, int> d)
+    {
+        Prove.Assume(d != null);
+        return d.ContainsKey("a") || d.ContainsKey("b") || d.Count != 1;
     }
 
     [Prove]

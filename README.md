@@ -134,6 +134,8 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | Can several callers deadlock? | [Monitor lock ordering and atomic updates](docs/concurrency.md#detecting-deadlocks) |
 | Can two callers reserve the last item? | [Experimental concurrency checks](docs/concurrency.md) |
 | Can a discount exceed the order total? | [C# and F# contracts](docs/specs.md) |
+| Can an income filter miss the person exactly at the cutoff? | [F# lists of incomes](docs/how-to/check-income.md) and [salary updates](docs/how-to/check-raise.md) |
+| Can a correct payment list hide a change to the original applications? | [F# set membership](docs/how-to/check-beneficiaries.md) and [C# HashSet mutation](docs/how-to/check-hashset.md) |
 | Can a sequence of payments overdraw an account? | [Array folds](docs/proofs.md#folds-over-arrays) and [list folds](docs/proofs.md#folds-over-lists) in C# and F# |
 | Can a batch debit the account safely and count every payment once? | [C# and F# record accumulators](docs/proofs.md#record-accumulators) |
 | Can two approval rules match the same request? Can a request fall through? | [Decision tables](docs/specs.md#checking-decision-tables) |
@@ -151,6 +153,8 @@ following guidance to its `AGENTS.md` or `CLAUDE.md`.
 | What inputs make a division safe, and what does it return? | [Inferred preconditions and postconditions](docs/specs.md#inferring-contracts) |
 | Can a change in a static field alter the result for the same arguments? | [`Deterministic` in C# and F#](docs/specs.md#checking-determinism) |
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](docs/specs.md#comparing-two-implementations) |
+| Would my specs catch a wrong cutoff? | [Find surviving mutations](docs/specs.md#checking-spec-strength-with-mutations) with `--mutate` |
+| Which guarantees do my callers need? | [Omit one postcondition at a time](docs/specs.md#which-guarantees-do-callers-need) with `--mutate-contracts` |
 | Can only the listed exception types escape? | [`Throws` in C# and F#](docs/specs.md#allowing-specific-exceptions) |
 | Does every invalid input throw the expected exception? | [`MustThrow` in C# and F#](docs/specs.md#requiring-an-exception) |
 | Does a handler cover every failure? | [C# and F# exception handlers on .NET](docs/specs.md#catching-exceptions) |

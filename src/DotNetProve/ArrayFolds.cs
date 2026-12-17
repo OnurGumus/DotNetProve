@@ -72,9 +72,10 @@ sealed partial class Proof
         return true;
     }
 
-    DelegateV? OptimizedFolder(Val fn, string state, string input)
+    DelegateV? OptimizedFolder(Val fn, string state, string input, string? result = null)
     {
-        string signature = $"({state},{input}){state}";
+        result ??= state;
+        string signature = $"({state},{input}){result}";
         DelegateV? d = null;
         if (fn.Clo is { } closure && world.ByKey($"{closure.Type}::Invoke{signature}") is { } invoke)
         {
@@ -82,7 +83,7 @@ sealed partial class Proof
             // An unrelated overload named Invoke is not its implementation.
             var md = invoke.M.R.GetMethodDefinition(invoke.H);
             var owner = invoke.M.R.GetTypeDefinition(md.GetDeclaringType());
-            if (invoke.M.TypeName(owner.BaseType) == $"Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3<{state},{input},{state}>"
+            if (invoke.M.TypeName(owner.BaseType) == $"Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3<{state},{input},{result}>"
                 && (md.Attributes & (System.Reflection.MethodAttributes.Virtual | System.Reflection.MethodAttributes.NewSlot))
                     == System.Reflection.MethodAttributes.Virtual)
                 d = new(fn, invoke);
@@ -92,13 +93,23 @@ sealed partial class Proof
 
     // A filter retains the source indices. Only selected elements can
     // run the folder, including its overflow and division checks.
-    Val FoldItems(State st, ListV items, Slot slot, Val seed, Func<Val, Val, Cond, Val> step) =>
-        Fold(st, items.Length, slot, seed, (acc, i, path) =>
+    Val FoldItems(State st, ListV items, Slot slot, Val seed, Func<Val, Val, Cond, Val> step, Frame? loop = null, bool addProjection = false)
+    {
+        Val Update(Val acc, Val i, Cond path)
         {
             Cond keep = items.Keep?.Invoke(i) ?? Cond.True;
             Val next = step(acc, items.At(i), _s.And(path, keep));
             return _s.Ite(keep, next, acc);
-        });
+        }
+        if (_indices.Count == 1 && loop != null && slot.Number == NumberKind.Decimal)
+            return NestedDecimalFold(st, loop, items, seed, Update, addProjection);
+        if (_indices.Count == 0 && loop != null && slot.Number == NumberKind.Decimal && seed.Smt == "0"
+            && _quiet == 0 && items.Keep == null && (addProjection || items.Amounts != null)
+            && !ShortReduction(st, items.Length)
+            && DecimalListFold(st, loop, items, slot, seed, step, addProjection) is { } sum)
+            return sum;
+        return Fold(st, items.Length, slot, seed, Update);
+    }
 
     readonly List<string> _foldNames = new();
 
@@ -122,7 +133,8 @@ sealed partial class Proof
     bool ShortReduction(State st, Val length) =>
         !Feasible(_s.And(st.Path, _s.Compare("bvult", Smt.Const(ExactItems, 32), length)));
 
-    Val ReduceInOrder(State st, Val length, Val seed, Func<Val, Val, Cond, Val> step)
+    Val ReduceInOrder(State st, Val length, Val seed, Func<Val, Val, Cond, Val> step,
+        Func<Cond, bool>? absent = null)
     {
         Val result = seed;
         for (int k = 0; k < ExactItems; k++)
@@ -133,7 +145,7 @@ sealed partial class Proof
             Cond path = _s.And(st.Path, present);
             // A constant length already decides membership. For symbolic
             // lengths only prune lines the solver proves absent.
-            if (present.K is null && Answer(path, limitMs: 150) == "unsat") break;
+            if (present.K is null && (absent?.Invoke(path) ?? Answer(path, limitMs: 150) == "unsat")) break;
             result = _s.Ite(present, step(result, index, path), result);
         }
         return result;

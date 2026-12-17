@@ -75,6 +75,7 @@ sealed partial class World
 #if SELF_PROOF
         Contract.Ensures(Contract.Result<int>() >= start && Contract.Result<int>() <= list.Length);
         Contract.Ensures(Contract.Result<int>() == list.Length || list[Contract.Result<int>()] == ',');
+        Contract.Ensures(start == list.Length || list[start] != ',' || Contract.Result<int>() == start);
         int opens = 0, closes = 0;
 #endif
         int depth = 0;
@@ -82,6 +83,7 @@ sealed partial class World
         {
 #if SELF_PROOF
             Prove.Invariant(start <= i && i <= list.Length);
+            Prove.Invariant(i == start || list[start] != ',');
             Prove.Invariant(0 <= opens && opens <= i - start);
             Prove.Invariant(0 <= closes && closes <= i - start);
             Prove.Invariant(depth == opens - closes);

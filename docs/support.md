@@ -284,9 +284,9 @@ objects. Changes to those objects are visible to the caller.
 ## F# lists, options and results
 
 An immutable list input has a symbolic length and an element at each index.
-To prove structural equality the prover checks equal lengths and equal values at
-every valid index. This covers all input lengths representable by a nonnegative
-`Int32`, without choosing an unrolling limit.
+For lists of integral values, structural equality checks equal lengths and equal
+values at every valid index. This covers all input lengths representable
+by a nonnegative `Int32`, without choosing an unrolling limit.
 
 ```fsharp
 [<Prove>]
@@ -302,7 +302,15 @@ let filteredPositive (xs: int list) =
   Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
   `List.tryHead` and `List.rev`. Guard partial operations. When adding elements,
   ensure the resulting length fits in `Int32`.
-- `option`, `voption` and `Result` support the same input payloads and strings.
+- F# list inputs also support decimals, two-case reference unions with one
+  decimal per case, and immutable reference records with scalar, string or
+  list fields. Each list field can contain integral values, decimals or those
+  unions. A static F# proof can also take such a record with a list field
+  directly, along with a union value of the list's element type.
+  Use non-null records, lists and cases. Read the fields and match
+  the cases explicitly. Object identity and structural equality of these
+  elements are unsupported. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
+- `option`, `voption` and `Result` support integral payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
 - These cases can also appear in fields of reference records and classes.
@@ -325,12 +333,41 @@ let filteredPositive (xs: int list) =
   first decisive element. Filters visit every element. For optimized F# loops,
   the prover recognizes simple comparisons on the head followed by a step to
   the tail with the other arguments unchanged.
+- [`List.map` and `List.forall2`](proofs.md#comparing-a-list-before-and-after-a-map)
+  support position-by-position checks on unfiltered F# lists at any
+  supported length. A read-only map can use arithmetic, immutable record
+  copies and nested updates to decimal union cases. The prover checks the
+  entire map, including exceptions. A pair predicate stops at the first
+  false pair and can encounter a length mismatch. Use simple inline
+  predicates with optimized F# builds. Unrecognized compiler loops,
+  callbacks with writes and nested pair predicates can be skipped.
 - [List.fold](proofs.md#folds-over-lists) accepts a read-only folder and an
   explicit seed. Use a lambda directly. The prover skips some compiler-generated
   adapters, including a null function stored in a local by SDK 11.
-  A filtered list can feed a fold, another filter or a predicate.
-  Its length and indexing are unsupported. Nested collection predicates and
-  replay of non-null functional inputs are outside this model.
+  A filtered list can feed a fold, another filter, a predicate or a reversal.
+  Appending filtered lists requires their combined source lengths to fit
+  in `Int32`. A filtered singleton supports `List.isEmpty`. General filtered
+  lengths and indexing are unsupported. [Replay](cli.md#f-list-counterexamples)
+  can reconstruct complete short F# lists including records with nested
+  decimal unions. Other non-null functional inputs remain unsupported.
+- [Prove.IsFilterOf](proofs.md#checking-an-exact-filter) checks the complete
+  F# result, including order and duplicates.
+  [Prove.IsSubsequenceOf](proofs.md#raising-a-filter-cutoff) allows extra
+  elements while preserving the order and multiplicity of required values.
+  Use pure predicates and standard structural equality. Filters of the same
+  input support every length when equal values give the same decisions.
+  Separate lists and predicates testing string identity require underlying
+  lengths of at most eight and supported element comparisons. Custom equality,
+  reference equality on records and floating-point fields are unsupported.
+- An optimized nested `List.forall` can bound the decimal amounts in a
+  record's list field. For the [income filter](proofs.md#filtering-records-by-a-total),
+  a safe per-item bound lets the prover check optimized `List.sumBy` and
+  additive `List.fold` loops with a zero seed at every list length. It
+  can infer nonnegativity and bounds proportional to the length from
+  whole-number limits. Prepending one safe nonnegative amount to a record's
+  list preserves or increases its total if the new length fits in `Int32`.
+  Up to eight items can be evaluated exactly. Other nested collection
+  predicates are unsupported.
 - [List induction](proofs.md#f-list-induction) supports recursive contracts,
   including list-valued results. A single list can supply the termination measure.
 
@@ -449,14 +486,23 @@ let tryFind (m: Map<int,int>) k =
 | Collection | Supported operations |
 | --- | --- |
 | Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
-| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear` |
+| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear`, [set algebra and comparisons](#hashset-algebra) |
 | F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
-| F# Set | count, isEmpty, contains, add and remove |
+| F# Set | count, isEmpty, contains, add, remove, union, intersect, difference, subset and superset checks, structural equality |
 
 Keys can be integers through 64 bits, enums, bools, chars or strings. Values can also be
 `Half`, `float` or `double`. Dictionary `out` parameters require scalar values. Duplicate
 dictionary adds, missing indexer keys, null dictionary keys and negative capacities fail
 the proof. A dictionary indexer assignment replaces an existing value.
+For the same key, `TryAdd` returns `false` and leaves that value alone.
+An unchanged count therefore does not establish that the dictionary was
+untouched. Use `Prove.Modifies` to check which writes are allowed.
+
+On successful return, the resulting `Dictionary` or `HashSet` count must
+fit in a nonnegative `Int32`. The prover checks the result of each update.
+A new key needs room for another entry, while replacement can keep the
+same count. The model omits backing storage and resizing. A proof does
+not guarantee that enough memory is available for the operation.
 
 For collection parameters, the count covers at least the distinct keys found on entry.
 For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum count.
@@ -465,6 +511,110 @@ to reconstruct a counterexample. Replay skips non-null collection parameters. Sp
 build their own collections can be replayed.
 Custom comparers, iteration and collection operations inside quantified predicates are
 unsupported. See the [C#](../tests/csharp/Collections.cs) and [F#](../tests/fsharp/Collections.fs) tests.
+
+### HashSet algebra
+
+For a worked example with two references to the same object, follow
+[the application register guide](how-to/check-hashset.md).
+
+Use `IntersectWith` when applicants must also be eligible. Save the
+expected membership before changing the set. An arbitrary ID checks that
+every qualifying applicant stays and everyone else leaves.
+
+```csharp
+[Prove]
+static bool EligibleApplicants(
+    [DefaultComparer] HashSet<int> eligible,
+    [DefaultComparer] HashSet<int> applicants,
+    int id)
+{
+    Prove.Assume(eligible != null && applicants != null);
+    Prove.Assume(eligible.GetType() == typeof(HashSet<int>));
+
+    bool qualifies = applicants.Contains(id) && eligible.Contains(id);
+    applicants.IntersectWith(eligible);
+    return applicants.IsSubsetOf(eligible)
+        && applicants.Contains(id) == qualifies;
+}
+```
+
+A subset check alone would allow clearing the entire set. Replacing
+`IntersectWith` with `UnionWith` also breaks the rule. For eligible IDs
+`{1, 2}` and applicants `{2, 3}`, the union keeps ineligible applicant 3.
+
+- `UnionWith`, `IntersectWith`, `ExceptWith` and `SymmetricExceptWith` update
+  the receiver. Aliases see the update. Both `s.ExceptWith(s)` and
+  `s.SymmetricExceptWith(s)` empty the set. Use `new HashSet<int>(s)`
+  for an independent copy.
+- `IsSubsetOf`, `IsProperSubsetOf`, `IsSupersetOf`, `IsProperSupersetOf`,
+  `Overlaps` and `SetEquals` compare contents. Use `==` for reference identity.
+- The argument and copy source can be an exact `HashSet<T>`. A subclass
+  can change enumeration or the count exposed through an interface, even
+  with the default comparer. For an input used as a source, establish its
+  runtime type as above when the application guarantees it. A set made
+  with `new HashSet<T>` already has the exact type. No element count
+  bound is needed for a set source.
+- Integral arrays and exact numeric lists with supported integral keys
+  can also supply the elements when their length is proven to be at most
+  eight. Duplicates count once, even in a symmetric difference. General
+  `IEnumerable<T>` sources and custom comparers are unsupported.
+
+The model checks set contents and logical writes on successful return.
+A materialized `HashSet<T>` must fit in a nonnegative `Int32` count.
+Intermediate sizes used by comparisons such as `SetEquals` can be larger.
+A proof does not guarantee that a large allocation succeeds. The model omits capacity
+and resizing and conservatively treats algebra calls as potential
+allocations under `NoAlloc`. Set algebra supports up to ten independent
+input sets per key type. The separate limit of 64 possible alias
+arrangements can apply sooner for mutable inputs. See the
+[HashSet tests](../tests/csharp/HashSetChecks.cs).
+
+### F# set algebra
+
+Try the [beneficiary selection guide](how-to/check-beneficiaries.md)
+to trace one batch and find a missing eligibility check.
+
+Suppose an applicant must be eligible and must be absent from the exclusion
+list. Represent people by stable IDs. The following proof checks both
+directions of the rule for any ID, including one absent from every set.
+
+```fsharp
+let beneficiaries (eligible: Set<int>) applied excluded =
+    Set.difference (Set.intersect eligible applied) excluded
+
+[<Prove>]
+let exactBeneficiaries eligible applied excluded id =
+    let paid = beneficiaries eligible applied excluded
+    let qualifies =
+        Set.contains id eligible && Set.contains id applied &&
+        not (Set.contains id excluded)
+    Set.contains id paid = qualifies
+
+[<Prove>]
+let noNewBeneficiaries eligible applied excluded extra =
+    let before = beneficiaries eligible applied excluded
+    let after = beneficiaries eligible applied (Set.union excluded extra)
+    Set.isSubset after before
+```
+
+The second check allows exclusions to grow without adding beneficiaries.
+An empty result would pass that check alone. Replacing the intersection in
+`beneficiaries` with a union breaks `exactBeneficiaries`. For example, with
+eligible IDs `{1, 2}`, applicants `{2, 3}` and no exclusions, ID 3 would
+receive a benefit without being eligible.
+
+Use `Set.isSubset` or `Set.isSuperset` when equality is allowed. The
+`isProperSubset` and `isProperSuperset` variants require a difference.
+The corresponding instance methods, `+` for union, `-` for difference and
+F# structural `=` and `<>` work too. Equal counts alone do not imply equal sets.
+
+The prover tracks each named key and counts the remaining keys by which
+inputs contain them. For two sets this accounts separately for keys in
+both inputs and keys unique to each one. Each additional independent
+input doubles the number of combinations. Algebra supports up to ten
+input sets per key type in a proof. This limit counts input sets, not
+elements. Intermediate results can be reused and combined. Conversion
+with `Set.ofList` still requires a list literal.
 
 ## Other limits
 

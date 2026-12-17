@@ -43,6 +43,17 @@ static class EngineChecks
         }
         if (graphs != 698) throw new Exception($"Missing wait graphs, checked {graphs}");
 
+        foreach (bool parsed in new[] { false, true })
+        foreach (int seconds in new[] { int.MinValue, -1, 0, 1, 4, 5, 6, 59, 60, 61,
+            int.MaxValue / 1000, int.MaxValue / 1000 + 1, int.MaxValue })
+        {
+            int budget = parsed && seconds >= 0 ? seconds : 300;
+            if (QueryPlan.LocalSeconds(budget) != Math.Min(5, budget) ||
+                QueryPlan.ReplaySeconds(parsed, seconds) != Math.Min(60, budget) ||
+                QueryPlan.MillisecondBudget(parsed, seconds) != Math.Min(int.MaxValue, 1000L * budget))
+                throw new Exception($"Wrong solver allocation for parsed={parsed}, seconds={seconds}");
+        }
+
         foreach (int budget in new[] { 0, 1, 250, 251, 1000, 1001, int.MaxValue })
         foreach (int spent in new[] { -1, 0, 1, 150, 1000, budget - 1, budget })
         foreach (string answer in new[] { "sat", "unsat", "unknown", "" })
@@ -57,6 +68,21 @@ static class EngineChecks
         foreach (ulong size in new[] { 0UL, 1UL, 16UL, ulong.MaxValue })
             if (ByteRanges.InBounds(offset, bytes, size) != (bytes >= 0 && (BigInteger)offset + bytes <= size))
                 throw new Exception("Invalid concrete memory window");
+
+        // Check the last byte of even the largest legal word without
+        // allocating its payload or iterating over the whole store.
+        foreach (int valueBits in new[] { 0, 1, 8, 31, 32, 64, 128, int.MaxValue })
+        foreach (int bytes in new[] { 0, 1, 2, 3, 4, 8, 16, int.MaxValue / 8 })
+        {
+            int width = NumericModel.StoreWidth(valueBits, bytes);
+            long end = 8L * bytes;
+            if (width != Math.Max(valueBits, end)) throw new Exception("Incorrect store width");
+            if (bytes == 0) continue;
+            int low = ByteRanges.ByteLow(bytes - 1);
+            int high = StorageLayout.ByteHigh(bytes - 1);
+            if (low != end - 8 || high != end - 1 || high >= width)
+                throw new Exception("Incorrect final byte of a store");
+        }
 
         foreach (int op in new[] { 0x2b, 0x37, 0xde })
         for (int b = 0; b <= byte.MaxValue; b++)
