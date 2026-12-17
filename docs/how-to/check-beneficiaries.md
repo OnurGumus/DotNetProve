@@ -75,10 +75,11 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only rightPeople
 ```
 
-The first two checks prove. No payment goes to a held ID and extra
-holds can only shrink the result. Yet `rightPeople` fails. In the sample
-batch the function pays `{1, 2}`. Ben applied and has no hold, but he
-exceeds the income limit.
+`noHeldPayments` proves that nobody on hold gets paid. `moreHolds`
+proves that adding holds cannot add recipients. Neither spec checks
+income eligibility. `rightPeople` fails because `beneficiaries` ignores
+the `eligible` set. In the sample batch, Ben (ID 2) gets paid even
+though he exceeds the income limit.
 
 For symbolic set inputs the report can show counts without the keys.
 Two singleton sets can contain different people. To reproduce a failure
@@ -93,10 +94,10 @@ include a replayable mistake in `wrongBeneficiaries`.
 +    Set.difference (Set.intersect eligible applied) holds
 ```
 
-Rebuild and repeat the checks. All three should prove. The fix prevents
-Ben from being paid. It also keeps Cem out even though he qualifies by
-income. Returning an empty set would pass the first two checks and
-break the third for Ada.
+Rebuild and repeat the checks. All three should prove. The intersection
+excludes Ben because he exceeds the income limit and Cem because he
+never applied. Returning an empty set would pass `noHeldPayments` and
+`moreHolds`, but `rightPeople` would catch the missing payment to Ada.
 
 ## Choose the direction of the comparison
 

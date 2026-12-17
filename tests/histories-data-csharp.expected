@@ -1,0 +1,101 @@
+ok   ShipmentRequiresPayment (nint 32): proved (all finite histories)
+ok   ShipmentRequiresPayment (nint 64): proved (all finite histories)
+ok   PositiveAmount (nint 32): proved (all finite histories)
+ok   PositiveAmount (nint 64): proved (all finite histories)
+ok   OnlyPaidCanShip (nint 32): proved (all finite histories)
+ok   OnlyPaidCanShip (nint 64): proved (all finite histories)
+ok   PaymentGuard (nint 32): proved (all finite histories)
+ok   PaymentGuard (nint 64): proved (all finite histories)
+FAIL ZeroShipment (nint 32): state invariant fails at Sales::ZeroShipment when history = [Pay(0, true), Ship], state = Shipped(0)
+FAIL ZeroShipment (nint 64): state invariant fails at Sales::ZeroShipment when history = [Pay(0, true), Ship], state = Shipped(0)
+ok   InferredPayment (nint 32): proved (all finite histories) (inferred and proved Paid.Amount > 0)
+ok   InferredPayment (nint 64): proved (all finite histories) (inferred and proved Paid.Amount > 0)
+ok   PreviousShipment (nint 32): proved (all finite histories) (inferred and proved Paid.Amount > 0, Shipped.Amount > 0)
+ok   PreviousShipment (nint 64): proved (all finite histories) (inferred and proved Paid.Amount > 0, Shipped.Amount > 0)
+ok   ShipsPositiveAmount (nint 32): proved (all finite histories)
+ok   ShipsPositiveAmount (nint 64): proved (all finite histories)
+FAIL InvalidPayment (nint 32): [Invariant] 'ValidPayment' fails at Sales::ValidPayment when history = [Pay(0, true)], state = Pending -> Paid(0)
+FAIL InvalidPayment (nint 64): [Invariant] 'ValidPayment' fails at Sales::ValidPayment when history = [Pay(0, true)], state = Pending -> Paid(0)
+FAIL BadHelperSignature (nint 32): skipped: [Invariant] needs a unique static bool 'Apply(Status)' in the same type or module
+FAIL BadHelperSignature (nint 64): skipped: [Invariant] needs a unique static bool 'Apply(Status)' in the same type or module
+FAIL MissingMachine (nint 32): skipped: [Invariant] requires a [StateMachine] spec
+FAIL MissingMachine (nint 64): skipped: [Invariant] requires a [StateMachine] spec
+FAIL CheckEachState (nint 32): [Invariant] 'StartsOnly' fails at Finite::StartsOnly when history = [Finish], state = Done
+FAIL CheckEachState (nint 64): [Invariant] 'StartsOnly' fails at Finite::StartsOnly when history = [Finish], state = Done
+ok   UnsignedLimit (nint 32): proved (all finite histories) (inferred and proved Stored.Amount >= 3000000000)
+ok   UnsignedLimit (nint 64): proved (all finite histories) (inferred and proved Stored.Amount >= 3000000000)
+ok   HeldBelowBalance (nint 32): proved (all finite histories) (inferred and proved Held.Amount < Held.Balance)
+ok   HeldBelowBalance (nint 64): proved (all finite histories) (inferred and proved Held.Amount < Held.Balance)
+ok   ApprovedWithinLimit (nint 32): proved (all finite histories) (inferred and proved Approved.Payment != null, Approved.Payment.Amount > 0, Approved.Payment.Amount <= Approved.Limit)
+ok   ApprovedWithinLimit (nint 64): proved (all finite histories) (inferred and proved Approved.Payment != null, Approved.Payment.Amount > 0, Approved.Payment.Amount <= Approved.Limit)
+FAIL OverLimit (nint 32): transition rule fails at Withdrawals::OverLimit when history = [Approve(11, 10), Reset], state = Approved(Payment(11), 10) -> Empty
+FAIL OverLimit (nint 64): transition rule fails at Withdrawals::OverLimit when history = [Approve(11, 10), Reset], state = Approved(Payment(11), 10) -> Empty
+ok   OptionalPayment (nint 32): proved (all finite histories) (inferred and proved Approved.Payment.Amount > 0 when Approved.Payment != null)
+ok   OptionalPayment (nint 64): proved (all finite histories) (inferred and proved Approved.Payment.Amount > 0 when Approved.Payment != null)
+FAIL MissingPayment (nint 32): transition rule fails at Withdrawals::MissingPayment when history = [Approve(0, 10), Reset], state = Approved(null, 10) -> Empty
+FAIL MissingPayment (nint 64): transition rule fails at Withdrawals::MissingPayment when history = [Approve(0, 10), Reset], state = Approved(null, 10) -> Empty
+ok   Fits (nint 32): proved (all finite histories) (inferred and proved Accepted.Amount <= Accepted.Balance)
+ok   Fits (nint 64): proved (all finite histories) (inferred and proved Accepted.Amount <= Accepted.Balance)
+ok   SameOrder (nint 32): proved (all finite histories) (inferred and proved Paid.OrderId = Paid.PaymentOrderId, Paid.Code = Paid.PaymentCode, Paid.Currency = Paid.PaymentCurrency)
+ok   SameOrder (nint 64): proved (all finite histories) (inferred and proved Paid.OrderId = Paid.PaymentOrderId, Paid.Code = Paid.PaymentCode, Paid.Currency = Paid.PaymentCurrency)
+FAIL WrongOrder (nint 32): transition rule fails at Payments::WrongOrder when history = [Pay(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0)), Retry], state = Paid(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0)) -> Paid(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0))
+FAIL WrongOrder (nint 64): transition rule fails at Payments::WrongOrder when history = [Pay(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0)), Retry], state = Paid(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0)) -> Paid(00000000-0000-0000-0000-000000000000, 00000001-0000-0000-0000-000000000000, "invoice", "invoice", EUR (0), EUR (0))
+ok   KeepsIdentity (nint 32): proved (all finite histories) (inferred and proved Active.OwnerId != Active.ApproverId, Active.TransactionId = Active.ReceiptId)
+ok   KeepsIdentity (nint 64): proved (all finite histories) (inferred and proved Active.OwnerId != Active.ApproverId, Active.TransactionId = Active.ReceiptId)
+FAIL ReplacedOwner (nint 32): transition rule fails at Accounts::ReplacedOwner when history = [Start(1, 2, 3), Retry], state = Active(1, 2, 3, 3) -> Active(2, 1, 3, 3)
+FAIL ReplacedOwner (nint 64): transition rule fails at Accounts::ReplacedOwner when history = [Start(1, 2, 3), Retry], state = Active(1, 2, 3, 3) -> Active(2, 1, 3, 3)
+ok   StillDistinct (nint 32): proved (all finite histories) (inferred and proved Active.OwnerId != Active.ApproverId)
+ok   StillDistinct (nint 64): proved (all finite histories) (inferred and proved Active.OwnerId != Active.ApproverId)
+ok   Balanced (nint 32): proved (all finite histories) (inferred and proved Partial.Total = Partial.Paid + Partial.Remaining)
+ok   Balanced (nint 64): proved (all finite histories) (inferred and proved Partial.Total = Partial.Paid + Partial.Remaining)
+FAIL Wrapped (nint 32): transition rule fails at Invoices::Wrapped when history = [Charge(-2147483648, 1), Retry], state = Partial(-2147483648, 1, 2147483647) -> Partial(-2147483648, 1, 2147483647)
+FAIL Wrapped (nint 64): transition rule fails at Invoices::Wrapped when history = [Charge(-2147483648, 1), Retry], state = Partial(-2147483648, 1, 2147483647) -> Partial(-2147483648, 1, 2147483647)
+ok   Positive (nint 32): proved (all finite histories)
+ok   Positive (nint 64): proved (all finite histories)
+FAIL NeverTwo (nint 32): state invariant fails at CommandConstruction::NeverTwo when history = [Set(2)], state = State(2)
+FAIL NeverTwo (nint 64): state invariant fails at CommandConstruction::NeverTwo when history = [Set(2)], state = State(2)
+FAIL NeverReused (nint 32): transition rule fails at CommandIdentity::NeverReused when history = [Set(0), Set(0)], command 2 reuses command 1, state = State(Set(0)) -> State(Set(0))
+FAIL NeverReused (nint 64): transition rule fails at CommandIdentity::NeverReused when history = [Set(0), Set(0)], command 2 reuses command 1, state = State(Set(0)) -> State(Set(0))
+FAIL NeverCopied (nint 32): transition rule fails at CommandIdentity::NeverCopied when history = [Set(0), Set(0)], state = State(Set(0)) -> State(Set(0))
+FAIL NeverCopied (nint 64): transition rule fails at CommandIdentity::NeverCopied when history = [Set(0), Set(0)], state = State(Set(0)) -> State(Set(0))
+FAIL DivisionState (nint 32): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionState (nint 64): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionEdge (nint 32): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+FAIL DivisionEdge (nint 64): divides by zero at CommandFailure::Apply IL_0007 when history = [Set(0)], prior state = State(1)
+ok   NeverTooLarge (nint 32): proved (all finite histories)
+ok   NeverTooLarge (nint 64): proved (all finite histories)
+FAIL NeverMaximum (nint 32): state invariant fails at NarrowCommand::NeverMaximum when history = [Submit(Set(255)#1)], state = State(255)
+FAIL NeverMaximum (nint 64): state invariant fails at NarrowCommand::NeverMaximum when history = [Submit(Set(255)#1)], state = State(255)
+ok   NestedPositive (nint 32): proved (all finite histories)
+ok   NestedPositive (nint 64): proved (all finite histories)
+FAIL AlternateBypass (nint 32): state invariant fails at ConstructionPaths::AlternateBypass when history = [Alternate(0)], state = State(0)
+FAIL AlternateBypass (nint 64): state invariant fails at ConstructionPaths::AlternateBypass when history = [Alternate(0)], state = State(0)
+FAIL InitBypass (nint 32): state invariant fails at ConstructionPaths::InitBypass when history = [Editable(0)], state = State(0)
+FAIL InitBypass (nint 64): state invariant fails at ConstructionPaths::InitBypass when history = [Editable(0)], state = State(0)
+FAIL CopyBypass (nint 32): skipped: workflow induction inconclusive, could not validate every construction path for CustomCopy
+FAIL CopyBypass (nint 64): skipped: workflow induction inconclusive, could not validate every construction path for CustomCopy
+FAIL FactoryBypass (nint 32): skipped: workflow induction inconclusive, could not validate every construction path for Factory
+FAIL FactoryBypass (nint 64): skipped: workflow induction inconclusive, could not validate every construction path for Factory
+FAIL Ambiguous (nint 32): skipped: ambiguous [StateMachine] initial state 'Init': rename the initializer or the case
+FAIL Ambiguous (nint 64): skipped: ambiguous [StateMachine] initial state 'Init': rename the initializer or the case
+FAIL BadSeed (nint 32): state invariant fails at InitialNames::BadSeed when history = [], state = Bad
+FAIL BadSeed (nint 64): state invariant fails at InitialNames::BadSeed when history = [], state = Bad
+ok   Prefix (nint 32): proved (all finite histories)
+ok   Prefix (nint 64): proved (all finite histories)
+FAIL NeverPp (nint 32): state invariant fails at StoredText::NeverPp when history = [Cmd("p")], state = State("pp")
+FAIL NeverPp (nint 64): state invariant fails at StoredText::NeverPp when history = [Cmd("p")], state = State("pp")
+FAIL UnboundedPrefix (nint 32): skipped: [StateMachine] cannot preserve the full contents of a computed string
+FAIL UnboundedPrefix (nint 64): skipped: [StateMachine] cannot preserve the full contents of a computed string
+FAIL NonNegative (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor State(0), no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL NonNegative (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor State(0), no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL ExcludesDefault (nint 32): state invariant fails at StructCommand::ExcludesDefault when history = [Cmd({ Value = 0 })], state = State(0)
+FAIL ExcludesDefault (nint 64): state invariant fails at StructCommand::ExcludesDefault when history = [Cmd({ Value = 0 })], state = State(0)
+FAIL ExcludesTwo (nint 32): state invariant fails at StructCommand::ExcludesTwo when history = [Cmd({ Value = 2 })], state = State(2)
+FAIL ExcludesTwo (nint 64): state invariant fails at StructCommand::ExcludesTwo when history = [Cmd({ Value = 2 })], state = State(2)
+FAIL NoSharing (nint 32): state invariant fails at NestedIdentity::NoSharing when history = [Cmd(Child(1)#1, Child(1)#1)], state = Bad
+FAIL NoSharing (nint 64): state invariant fails at NestedIdentity::NoSharing when history = [Cmd(Child(1)#1, Child(1)#1)], state = Bad
+FAIL NoDistinct (nint 32): state invariant fails at NestedIdentity::NoDistinct when history = [Cmd(Child(1)#1, Child(1)#2)], state = Bad
+FAIL NoDistinct (nint 64): state invariant fails at NestedIdentity::NoDistinct when history = [Cmd(Child(1)#1, Child(1)#2)], state = Bad
+FAIL TagValue (nint 32): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
+FAIL TagValue (nint 64): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
+exit 1

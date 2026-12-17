@@ -41,9 +41,12 @@ for a 64-bit value.
 
 ## Would adding two pass?
 
-Try changing the last line to add two. The contract still holds. The
-requirement that a counter advance by exactly one needs a stronger
-postcondition. Replace the `Ensures` line with the one below.
+Change only the calculation in `Next` or `next`. Use `return (long)n + 2;`
+in C# or `int64 n + 2L` in F#. Rebuild and check again. The proof still
+passes because adding two also gives a result greater than `n`.
+
+Keep the calculation that adds two. Replace only the `Ensures` line
+so the contract requires an increment of exactly one.
 
 ```csharp
 Contract.Ensures(Contract.Result<long>() == (long)n + 1);
@@ -55,9 +58,10 @@ Contract.Ensures(Contract.Result<long>() == (long)n + 1);
 Contract.Ensures(Contract.Result<int64>() = int64 n + 1L)
 ```
 
-Check the version that adds two. Even zero breaks the new promise.
-Restore the increment of one and check again. Now the exact result is
-proved for the same range of inputs.
+Rebuild and run the prover. At `n = 0`, the method returns 2 and the
+contract requires 1. Restore `+ 1` in C# or `+ 1L` in F# and keep the
+equality in `Ensures`. Rebuild and check again. DotNetProve now proves
+the exact result for every nonnegative 32-bit input.
 
 Next, [read a proof result](../concepts/proof-results.md) or
 [write a spec for a discount calculation](../specs.md).

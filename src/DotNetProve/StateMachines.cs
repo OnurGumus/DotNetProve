@@ -20,7 +20,12 @@ sealed partial class Proof
         public bool Uses(string type) => State.Slot.Type == type || Command.Slot.Type == type ||
             State.Record?.Fields.Any(f => f.Domain.Slot.Type == type) == true ||
             Command.Payloads.Values.Any(p => p.Domain.Slot.Type == type);
-        public string ModelInputs => "machineCommand machineAfter" + string.Concat(Command.Payloads.Values.Select(p => " " + p.Symbol));
+        public MethodRef? InductiveStep;
+        public MethodRef[] Invariants { get; init; } = [];
+        public int InvariantChecks;
+        public Func<string, int, string>? Trace;
+        public string? TraceInputs;
+        public string ModelInputs => TraceInputs ?? "machineCommand machineAfter" + string.Concat(Command.Payloads.Values.Select(p => " " + p.Symbol));
         public Node Current;
         public MachineCommand[] History = [];
         public int StepChecks;
@@ -55,7 +60,7 @@ sealed partial class Proof
 
         string state = parameters[0];
         bool edge = parameters.Length == 3;
-        if (!HistoryChecks.Predicate(MachineType(state) || RecordState(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
+        if (!HistoryChecks.Predicate(MachineType(state) || RecordState(state) || DataClass(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
                 edge && parameters[2] == state))
             throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
 
@@ -68,7 +73,7 @@ sealed partial class Proof
             var args = fn.Sig.ParameterTypes;
             if (!MachineRules.Transition(fn.HasThis, fn.Sig.GenericParameterCount, args.Length, fn.Sig.ReturnType == state,
                 args.Length == 2 && args[0] == state, !edge || args.Length == 2 && args[1] == parameters[1])
-                || !MachineType(args[1])) continue;
+                || !(MachineType(args[1]) || RecordState(args[1]) || DataClass(args[1]))) continue;
             if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
             step = fn;
         }
@@ -76,8 +81,12 @@ sealed partial class Proof
             throw new Unsupported($"[StateMachine] needs a static '{transition}(State, Command)' returning State in the same type");
         var apply = step.RequireDefinition();
         string command = step.Sig.ParameterTypes[1];
-        var states = StateDomain(state);
-        var commands = DomainOf(command, command: true);
+        bool induction = NeedsInduction(state, false) || NeedsInduction(command, true);
+        var states = induction ? DataDomain(state) : StateDomain(state);
+        // nameof erases whether the source named a method or a case.
+        if (states.Members.ContainsValue(initial) && Initializers(apply, state, initial).Any())
+            throw new Unsupported($"ambiguous [StateMachine] initial state '{initial}': rename the initializer or the case");
+        var commands = induction ? DataDomain(command) : DomainOf(command, command: true);
         MachineCommand Watch(string label)
         {
             if (commands.Payloads.Count == 0) return new(commands.Named(label));
@@ -85,8 +94,38 @@ sealed partial class Proof
             return matches is [var match] ? match :
                 throw new Unsupported($"unknown or ambiguous [StateMachine] command '{label}' for {command}");
         }
-        _machine = new(states, commands, initial, observed == null ? null : Watch(observed), edge);
-        BuildTransition(apply, _machine, checkSpec: true);
+        _machine = new(states, commands, initial, observed == null ? null : Watch(observed), edge)
+        {
+            Invariants = MachineInvariants(md, owner, state).ToArray()
+        };
+        if (induction) _machine.InductiveStep = apply;
+        else BuildTransition(apply, _machine, checkSpec: true);
+    }
+
+    IEnumerable<MethodRef> MachineInvariants(MethodDefinition spec, TypeDefinition owner, string state)
+    {
+        foreach (var handle in spec.GetCustomAttributes())
+        {
+            var attr = _code.R.GetCustomAttribute(handle);
+            if (!_code.MatchesAttribute(attr, "InvariantAttribute")) continue;
+            var blob = _code.R.GetBlobReader(attr.Value);
+            if (world.Resolve(_code, attr.Constructor).Sig.ParameterTypes is not ["String"] ||
+                blob.ReadUInt16() != 1 || blob.ReadSerializedString() is not { Length: > 0 } name ||
+                blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
+                throw new Unsupported("[Invariant] needs one nonempty predicate name");
+
+            var matches = owner.GetMethods()
+                .Where(h => _code.R.StringComparer.Equals(_code.R.GetMethodDefinition(h).Name, name))
+                .Select(h => world.Resolve(_code, h))
+                .Where(fn => !fn.HasThis && fn.Sig.GenericParameterCount == 0 && fn.Sig.ReturnType == "Boolean" &&
+                    fn.Sig.ParameterTypes is [var parameter] && parameter == state).ToArray();
+            if (matches is not [var predicate])
+                throw new Unsupported($"[Invariant] needs a unique static bool '{name}({TypeShort(state)})' in the same type or module");
+            var method = predicate.RequireDefinition();
+            if (Contracts(method).Has)
+                throw new Unsupported($"[Invariant] needs a predicate without contract blocks for '{name}'");
+            yield return method;
+        }
     }
 
     // Discovery and explicit proofs must use the same symbolic step, including
@@ -131,6 +170,10 @@ sealed partial class Proof
 
         if (checkSpec)
         {
+            // The graph visits the actual initial node and every successor.
+            // Check the helpers at those nodes without pruning any edge.
+            CheckMachineInvariants(machine, new(Cond.True, before, memory));
+            machine.InvariantChecks = _obligations.Count - machine.StepChecks;
             Cond holds = Cond.False;
             void Predicate(Val[] inputs, Cond path, ImmutableDictionary<int, string> mem)
             {
@@ -151,6 +194,11 @@ sealed partial class Proof
         _frames.Pop();
         // An overapproximation may invent an edge. Never use such an edge
         // as part of a concrete history.
+        RequireConcreteMachine();
+    }
+
+    void RequireConcreteMachine()
+    {
         if (!ProofRules.ConcreteMachine(_staticInputs.Count, Relies.Count, Bound != null,
             _s.Quantifiers.Count, _loopValues.Count, _loopMemory.Count))
             throw new Unsupported("[StateMachine] needs inline code without mutable static inputs, summaries, bounds or quantifiers");
@@ -162,6 +210,8 @@ sealed partial class Proof
     string CheckMachine(Machine machine, Options options, TransitionGraph? graph = null)
     {
         int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
+        if (machine.InductiveStep is { } apply)
+            return CheckInduction(machine, apply, options, budget);
         if (machine.State.Record != null)
         {
             // Check the empty-history constructor before conditioning any
@@ -281,7 +331,9 @@ sealed partial class Proof
 
     string MachineWitness(Machine machine, string model, int index)
     {
-        WitnessPart kind = MachineRules.WitnessKind(index, machine.InitialChecks, machine.StepChecks, machine.Edge);
+        if (machine.Trace != null) return machine.Trace(model, index);
+        bool edge = machine.Edge && index >= machine.StepChecks + machine.InvariantChecks;
+        WitnessPart kind = MachineRules.WitnessKind(index, machine.InitialChecks, machine.StepChecks, edge);
         if (kind == WitnessPart.Initial) return "history = []";
         var names = new IdentityNames();
         var commands = machine.History;

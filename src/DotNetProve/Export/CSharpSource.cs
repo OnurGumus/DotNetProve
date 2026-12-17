@@ -102,7 +102,7 @@ static class CSharpSource
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
                         else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ConcurrentProve" or "ContractInvariantMethod"
-                            or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs")))
+                            or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
                         {

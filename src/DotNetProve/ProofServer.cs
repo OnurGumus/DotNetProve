@@ -55,7 +55,7 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "prove_temporary")]
     [Description("Check a temporary C# or F# spec against a trusted public API. " + ExceptionChecks +
-        "Supports DecisionTable with Prove.Rule. For StateMachine define the step and spec together in the same type or module. " +
+        "Supports DecisionTable with Prove.Rule. For StateMachine define the step, spec and optional [Invariant] state predicates in the same type or module. " +
         "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
         "Builds Release, returns counterexamples and removes temporary files. No replay.")]
     public Task<CallToolResult> Temporary(
@@ -69,7 +69,7 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "prove_project")]
     [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks +
-        "Checks DecisionTable coverage and policy, plus StateMachine rules over all finite command histories and symbolic user IDs. " +
+        "Checks DecisionTable coverage and policy, plus StateMachine rules and their [Invariant] predicates over all finite command histories and symbolic user IDs. " +
         "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,

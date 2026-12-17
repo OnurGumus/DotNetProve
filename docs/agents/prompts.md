@@ -44,8 +44,9 @@ DotNetProve checkout.
 
 > In tests/mutation-fsharp/Mutation.fsproj, prove rejectsHighIncome with
 > prove_project. Then use mutate_project on eligible at widths 32 and 64.
-> Would the spec catch rejecting someone at exactly 10,000? Show the input
-> for any surviving boundary change. Compare with exact in the same project.
+> When eligible uses < instead of <=, does rejectsHighIncome catch the
+> rejection at 10,000? Show how the spec evaluates at that income.
+> Repeat mutate_project on exact and explain why cutoff catches the bug.
 
 > In tests/mutation/Mutation.csproj, use mutate_contracts on TwoGuarantees.
 > Show which guarantee Receipt and Limit each rely on. Leave the contracts intact.
@@ -59,8 +60,9 @@ In a trusted DotNetProve checkout, try the [F# expense workflow](../business-rul
 > after a colleague reopens it? Check separation and preservesRequester
 > with prove_project. Then run selfApproval and show who sent each command.
 
-The first two specs should prove. In the faulty version, the original requester
-can approve after someone else reopens the expense. Ask for the
+`separation` and `preservesRequester` should prove for `apply`.
+`selfApproval` checks `broken`, which lets the requester approve an
+expense after someone else reopens it. Ask for the
 [command history](../mcp.md#discover-and-verify-a-workflow) if the reply
 only lists the discovered rules.
 

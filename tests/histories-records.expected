@@ -21,8 +21,7 @@ FAIL badStart (nint 64): skipped: [StateMachine] needs a pure 'unknown()' return
 tests/histories-records/Orders.fs(80,33): error PROVE001: badStart (nint 64): skipped: [StateMachine] needs a pure 'unknown()' returning Request in the same module
 FAIL mutableState (nint 64): skipped: [StateMachine] needs immutable record fields for Requests/Mutable
 tests/histories-records/Orders.fs(87,37): error PROVE001: mutableState (nint 64): skipped: [StateMachine] needs immutable record fields for Requests/Mutable
-FAIL stringState (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union for Requests/Description.Name
-tests/histories-records/Orders.fs(94,40): error PROVE001: stringState (nint 64): skipped: [StateMachine] needs a Boolean, uint64, enum or fieldless union for Requests/Description.Name
+ok   stringState (nint 64): proved (all finite histories)
 FAIL knownPhases (nint 64): state invariant fails at Requests::knownPhases when history = [42], state = { Phase = 42, Ready = false }
 tests/histories-records/Orders.fs(107,33): error PROVE001: knownPhases (nint 64): state invariant fails at Requests::knownPhases when history = [42], state = { Phase = 42, Ready = false }
 ok   readyRequiresGo (nint 64): proved (all finite histories)

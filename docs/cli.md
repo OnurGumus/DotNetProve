@@ -1,6 +1,6 @@
 # Install and run DotNetProve
 
-[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
+[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Mutation reports](#mutation-reports) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
 
 ## Install as a .NET tool
 
@@ -148,7 +148,7 @@ dotnet prove skill
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
 | `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
-| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). Off by default. |
+| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). On proved data-carrying workflows, also check [which fields commands preserve](proofs.md#identity-retries-and-balances). Off by default. |
 | `--mutate` | [Check spec strength](specs.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
 | `--mutate-contracts` | [Check caller dependencies](specs.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
@@ -446,16 +446,19 @@ Agents can request the same reports through [`mutate_project` and
 `mutate_contracts` over MCP](mcp.md#check-specification-strength).
 
 Run `dotnet prove Rules.dll --mutate --only eligible --widths 32,64 --report json`.
-This separate analysis runs serially. Run the ordinary proof command too
+In the [income example](specs.md#checking-spec-strength-with-mutations),
+`--only eligible` tells DotNetProve to try edits inside `eligible` while
+keeping `rejectsHighIncome` fixed. This analysis runs serially. Run the ordinary proof command too
 to check the rest of the assembly. Mutation analysis accepts text and JSON
 output and cannot be combined with shims, replay, inference, discovery or
 `--fsharp-purity`.
 
 Read `mutations` in this report. Each entry gives the method signature,
 native width, IL site, source span when available, change, status and direct
-specs. The `counterexample` inputs distinguish the two implementations.
-For a killed change, `detectedBy` and `failure` identify a failing spec and
-its own witness. The two witnesses can differ. The report also includes
+specs. The `counterexample` inputs show where the original and modified
+methods return different results. For a killed mutation, `detectedBy` and
+`failure` identify the check that failed and explain why. The input that
+breaks a spec can differ from the input in `counterexample`. The report also includes
 `counts` by status, `errors` and `expectationsMet`.
 
 Exit 0 requires at least one mutation, no errors and every change killed
@@ -463,7 +466,9 @@ or equivalent at each requested width. Surviving, uncovered or inconclusive
 changes and empty selections return 1. Invalid options return 2.
 
 Run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`
-separately. Build with `CONTRACTS_FULL`. Read `contracts` for one entry per
+separately. Build with `CONTRACTS_FULL`. DotNetProve keeps the body of
+`Discount` intact and withholds one of its `Ensures` clauses at a time
+when checking callers. Read `contracts` for one entry per
 clause and width, including `site`, `source`, `status` and the individual
 `callers` with their proof results. A failure under a weakened contract
 describes what that contract allows. The real implementation may never

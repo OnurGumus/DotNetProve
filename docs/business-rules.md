@@ -9,6 +9,9 @@ workflow must also remember who submitted the expense.
 | Can two policies apply, or can a request fall through? | [Decision tables](specs.md#checking-decision-tables) check coverage, overlap and reachable rows. Return a Boolean comparing the actual answer to policy to check the outcome too. |
 | Which rules does the implementation enforce today? | [Discover invariants](specs.md#discovering-business-invariants) on the transition method. Review the starting state, proposed rules and witnesses. |
 | Can any sequence violate a stated policy? | [StateMachine](proofs.md#order-state-machines) checks a state, a transition or whether a command has occurred. |
+| Can a retry replace the owner or lose track of the balance? | Check [identity preservation and balance equations](proofs.md#identity-retries-and-balances). Verify that a retry keeps the original ID even if other users remain distinct. |
+| Can each payment be checked against its own limit? | [Compare state fields](proofs.md#comparing-fields-and-nested-payloads) including amounts in nested records. Check whether a missing payment is allowed. |
+| Does induction consider a state the workflow can never reach? | Check the [automatically proved bounds](proofs.md#automatic-bounds-for-workflow-states). If the check still reports a hypothetical predecessor, supply a [checked state predicate](proofs.md#strengthening-a-workflow-with-a-checked-invariant) with `[Invariant]`. |
 | Does approval require a particular role or a different person? | Use [command payloads](proofs.md#commands-with-payloads) for roles and [symbolic identities](proofs.md#symbolic-identities) for arbitrary `uint64` users. |
 | Can retrying a command cause a second write? | [Track the decision to persist](proofs.md#retries-and-persisted-events). Identical final states can hide duplicate events. |
 
@@ -26,18 +29,20 @@ dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 \
 ```
 
 Look for `When Status = Approved, Requester <> Approver.` Discovery describes
-the implementation. Decide whether the rule expresses the intended policy.
-An implementation could replace the requester on reopening and still pass
-that comparison. The example includes a second check that preserves the
-original requester after submission. Verify both specs without discovery.
+what `apply` does today. The spec `separation` checks that approved expenses
+have different requester and approver IDs. If reopening an expense replaced
+the requester, the original requester could approve it and still pass that
+comparison. The spec `preservesRequester` checks that the requester ID
+stays the same after submission. Verify both specs without discovery.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only separation
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only preservesRequester
 ```
 
-Both should report `proved (all finite histories)`. Now check the broken
-version. This command intentionally exits with code 1.
+Both specs should report `proved (all finite histories)` for `apply`.
+Now run `selfApproval`. It checks the function named `broken` in the same
+file. Expect exit code 1.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only selfApproval

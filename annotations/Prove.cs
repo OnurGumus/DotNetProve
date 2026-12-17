@@ -13,19 +13,27 @@ sealed class ProveAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class DecisionTableAttribute : Attribute;
 
-/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <summary>Checks a rule for every possible sequence of commands.</summary>
 /// <remarks>
-/// Use an enum member, a fieldless F# union case, or the name of a pure
-/// zero-argument function returning an immutable F# record. Command cases may
-/// carry one bool, uint64, enum or fieldless union. Record fields and command
-/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
-/// A third name tracks whether that command has occurred in the history.
+/// The first argument names the function that applies one command.
+/// The second names the starting state or the function that creates it.
+/// If you name a command in the third argument, the spec also receives
+/// a Boolean that tells it whether that command has occurred.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class StateMachineAttribute : Attribute
 {
     public StateMachineAttribute(string transition, string initial) { }
     public StateMachineAttribute(string transition, string initial, string observed) { }
+}
+
+/// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
+/// <remarks>Name a pure static bool method taking the state in the same type.
+/// The prover checks every named predicate initially and after each step.</remarks>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+sealed class InvariantAttribute : Attribute
+{
+    public InvariantAttribute(string predicate) { }
 }
 
 /// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
@@ -135,11 +143,8 @@ static class Prove
     public static void ConcurrentAsync(Func<Task> first, Func<Task> second, Func<Task> third, Func<Task> fourth) =>
         throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
 
-    /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
-    /// <remarks>
-    /// The prover takes this condition as true when checking the current method.
-    /// If it appears in the method's contract block, checked callers must establish it.
-    /// </remarks>
+    /// <summary>DotNetProve considers only paths where this condition is true.</summary>
+    /// <remarks>If the assumption appears in the contract block, callers must establish it.</remarks>
     public static void Assume(bool c) { }
 
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
@@ -160,15 +165,15 @@ static class Prove
     /// </remarks>
     public static void Decreases(long measure) { }
 
-    /// <summary>Permits a method or loop to write elements of <paramref name="array"/> in the specified range.</summary>
+    /// <summary>Allows a method or loop to write to a range of array elements.</summary>
     /// <remarks>
-    /// The range includes <paramref name="fromInclusive"/> and excludes <paramref name="toExclusive"/>.
+    /// The range includes <c>fromInclusive</c> and excludes <c>toExclusive</c>.
     /// Equal bounds permit no writes. Define <c>CONTRACTS_FULL</c> to retain this call.
     /// </remarks>
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void Modifies<T>(T[] array, int fromInclusive, int toExclusive) { }
 
-    /// <summary>Requires every byte value to occur as often in <paramref name="a"/> on return as it did on entry.</summary>
+    /// <summary>Each byte value must occur just as often in the array after the call as before it.</summary>
     /// <remarks>
     /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.
     /// </remarks>

@@ -74,7 +74,7 @@ hide mistakes in the rejection rule.
 ## Predict which checks will fail
 
 From `Specs`, [run the checkout's prover](../cli.md#run-from-source) with
-Z3 on your path. Run the commands individually. The last one should fail.
+Z3 on your path. Run the commands individually. Expect `exactSelection` to fail.
 Use `--replay` only for code you trust, since it runs the compiled spec.
 
 ```sh
@@ -110,7 +110,7 @@ particular mistake after future edits.
 
 ## Fix the boundary and check the order
 
-Change one comparison in the implementation. Leave the three specs intact.
+In `eligibleAt`, replace `<` with `<=`. Leave all three specs intact.
 
 ```diff
 -    List.filter (fun p -> total p < limit) people

@@ -68,7 +68,7 @@ multiplication by 20 exceeds `int.MaxValue`. Reduce the fraction 20/100 to
 +    public static int Discount(int total) => total / 5;
 ```
 
-Rebuild and rerun the first two commands. Expect `DiscountRoundsDown` to
+Rebuild and rerun `dotnet prove bin/Release/net10.0/Specs.dll --only DiscountRoundsDown`. Expect the spec to
 report `proved`. The spec still covers zero, partial dollars and
 `int.MaxValue`. Adding an assumption that totals are multiples of 100
 would have hidden the original mistake.

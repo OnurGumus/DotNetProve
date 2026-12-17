@@ -182,7 +182,7 @@ module FSharpSource =
                         | _ when not invariant && ((flags |> Option.exists _.IsInstance) || (not boolean && not table)) ->
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
-                        | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a ||
+                        | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a || a = "Invariant" || a = "InvariantAttribute" ||
                              List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "NoThrow"; "NoThrowAttribute"; "MustThrow"; "MustThrowAttribute"; "Throws"; "ThrowsAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
                         | _ when invariant && not (onlyInvariants body) -> "invariant contains other statements"

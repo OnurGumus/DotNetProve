@@ -159,13 +159,14 @@ sealed partial class Proof
         return _s.Name($"(concat {other.Smt} {first}{tag.Smt})", cases.Bits);
     }
 
-    string ShowCase(BigInteger bits, char kind, CaseStorage cases)
+    string ShowCase(BigInteger bits, char kind, CaseStorage cases, Func<bool, string>? showPayload = null)
     {
         bool second = (bits & 255) != 0;
         if (!second && cases.First == null) return kind == 'p' ? "None" : "ValueNone";
+        string label = cases.First != null ? second ? "Error" : "Ok" : kind == 'p' ? "Some" : "ValueSome";
+        if (showPayload != null) return label + " " + showPayload(second);
         var part = second ? cases.Other : cases.First!;
         var value = (bits >> (second ? cases.OtherAt : 8)) & ((BigInteger.One << part.Bits) - 1);
-        string label = cases.First != null ? second ? "Error" : "Ok" : kind == 'p' ? "Some" : "ValueSome";
         return label + " " + Shown(value, part);
     }
 }
