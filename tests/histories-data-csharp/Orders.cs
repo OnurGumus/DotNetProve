@@ -494,3 +494,17 @@ static class NestedIdentity
     [StateMachine(nameof(Tag), nameof(State.Start))]
     static bool TagValue(State s) => s != State.Bad;
 }
+
+static class FiniteInitial
+{
+    enum State { Open, Closed }
+    enum Command { Close, Retry }
+    static State Initial() => State.Closed;
+    static State Apply(State s, Command c) => c == Command.Close ? State.Closed : s;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool StaysClosed(State s) => s == State.Closed;
+
+    [StateMachine(nameof(Apply), nameof(Initial))]
+    static bool StartsOpen(State s) => s == State.Open;
+}

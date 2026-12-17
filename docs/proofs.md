@@ -1371,13 +1371,16 @@ inputs and the behavior of the actual journal open.
 
 ### How history checks work
 
-The prover starts with the initial state and an empty history. The following
-graph algorithm applies to enums, fieldless union states and the record
-and command domains described below. For [richer data](#guards-and-data-carrying-states)
-the checker uses induction instead. For each
-reachable state and flag combination it checks the property and transition
-safety for every command. Enum commands include every bit pattern, even
-unnamed values. Union commands range over all declared cases. Each case
+The prover starts with the initial state and an empty history. It uses
+induction for [richer data](#guards-and-data-carrying-states) and when a
+pure initializer returns an enum or a fieldless union. Naming an enum
+member or a fieldless case directly keeps the graph algorithm for finite
+commands. The finite record model also uses that algorithm with a pure
+initializer.
+
+For each reachable state and flag combination, the graph algorithm checks
+the property and transition safety for every command. Enum commands
+include every bit pattern, even unnamed values. Union commands range over all declared cases. Each case
 can have one Boolean, `uint64`, CLR enum or fieldless F# reference union payload.
 Each step can use a different value, even when repeating the same case.
 Enum payloads include unnamed values as well.
