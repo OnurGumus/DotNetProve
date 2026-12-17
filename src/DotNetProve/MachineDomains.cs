@@ -13,7 +13,7 @@ sealed partial class Proof
         var call = world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32()));
         if (call.Def is not { } fn || !call.HasThis || !IsGenerated(fn) || Overridable(fn) ||
             call.Sig.ParameterTypes is not [var type, "System.Collections.IEqualityComparer"] ||
-            _machine == null || !_machine.Uses(type) ||
+            _machine == null || !_machine.Uses(type) && !SingletonUnion(type) ||
             (FSharpUnion(type) != type && !RecordState(type)) || DeclaringType(fn) != type) return false;
         var md = fn.M.R.GetMethodDefinition(fn.H);
         if (!fn.M.R.StringComparer.Equals(md.Name, "Equals") || md.RelativeVirtualAddress == 0) return false;
@@ -85,6 +85,8 @@ sealed partial class Proof
             }
         }
 
+        // Non-singleton case objects are identified by their runtime type.
+        public Dictionary<string, ulong> DataCases { get; init; } = new();
         public RecordShape? Record { get; init; }
         public bool IsIdentity => Slot.Type == "UInt64";
         public bool IsUnion => Regions != null;

@@ -107,6 +107,8 @@ sealed partial class Proof
 
     List<Advice> WorkflowFacts(string stateType, string commandType, Options options)
     {
+        if (NeedsInduction(stateType, false) || NeedsInduction(commandType, true))
+            throw new Unsupported("Data-carrying workflows require an explicit [StateMachine] spec for induction.");
         var stateDomain = StateDomain(stateType);
         var commandDomain = DomainOf(commandType, command: true);
         var states = stateDomain.Members;

@@ -285,6 +285,53 @@ type Command = Finish | Wait
 let apply phase command = if command = Finish then Done else phase
 [<StateMachine(nameof apply, nameof Phase.Pending, nameof Command.Finish)>]
 let required (phase: Phase) seen = phase <> Done || seen
+type State = Empty | Stored of int
+type Input = Save of int | Retry
+let store state input =
+    match input with
+    | Save n when n > 0 -> Stored n
+    | _ -> state
+let positive = function Empty -> true | Stored n -> n > 0
+[<StateMachine(nameof store, nameof State.Empty); Invariant(nameof positive)>]
+let validBefore before (_: Input) (_: State) = before <> Stored -1
+[<StateMachine(nameof store, nameof State.Empty)>]
+let inferred before command after = validBefore before command after
+let storeEven state input =
+    match input with
+    | Save n when n % 2 = 0 -> Stored n
+    | _ -> state
+[<StateMachine(nameof storeEven, nameof State.Empty)>]
+let needsParity before (_: Input) (_: State) = before <> Stored 3
+let noStorage state = state = Empty
+[<StateMachine(nameof store, nameof State.Empty); Invariant(nameof noStorage)>]
+let invalidHelper (_: State) = true
+type Payment = { Amount: int }
+type Status = Open | Approved of payment:Payment * limit:int
+type Action = Approve of int * int | Reset
+let approve state command =
+    match command with
+    | Approve (amount, limit) when amount > 0 && amount <= limit ->
+        Approved ({ Amount = amount }, limit)
+    | Reset -> Open
+    | _ -> state
+[<StateMachine(nameof approve, nameof Status.Open)>]
+let withinLimit before (_: Action) (_: Status) =
+    match before with
+    | Approved (p, limit) -> p.Amount > 0 && p.Amount <= limit
+    | _ -> true
+type Bill = Draft | Posted of total:int * paid:int * due:int * owner:string * reviewer:string
+type Update = Post of int * int * string * string | Repeat
+let post state command =
+    match command with
+    | Post (total, paid, owner, reviewer) when paid >= 0 && total >= paid && owner <> reviewer ->
+        Posted (total, paid, total - paid, owner, reviewer)
+    | _ -> state
+[<StateMachine(nameof post, nameof Bill.Draft)>]
+let consistentBill before (_: Update) (_: Bill) =
+    match before with
+    | Posted (total, paid, due, owner, reviewer) ->
+        int64 total = int64 paid + int64 due && owner <> reviewer
+    | Draft -> true
 """)
     checks = {c["method"]: c for c in report["checks"]}
     assert not report["expectationsMet"] and checks["matches"]["status"] == "proved", report
@@ -295,6 +342,17 @@ let required (phase: Phase) seen = phase <> Done || seen
     assert checks["acceptOne"]["status"] == "refuted" and "returns normally" in checks["acceptOne"]["message"], report
     assert checks["larger"]["status"] == "refuted" and "2147483647" in checks["larger"]["message"], report
     assert checks["required"]["status"] == "proved" and "all finite histories" in checks["required"]["message"], report
+    assert checks["validBefore"]["status"] == "proved" and "all finite histories" in checks["validBefore"]["message"], report
+    assert checks["inferred"]["status"] == "proved" and "inferred and proved Stored.item > 0" in checks["inferred"]["message"], report
+    limit = checks["withinLimit"]
+    assert limit["status"] == "proved" and not limit["problems"], report
+    assert "Approved.payment.Amount > 0" in limit["message"] and "Approved.payment.Amount <= Approved.limit" in limit["message"], report
+    bill = checks["consistentBill"]
+    assert bill["status"] == "proved" and "Posted.owner != Posted.reviewer" in bill["message"], report
+    assert "Posted.total = Posted.paid + Posted.due" in bill["message"], report
+    gap = checks["needsParity"]
+    assert gap["status"] == "skipped" and not gap["problems"] and "hypothetical predecessor Stored(3)" in gap["message"], report
+    assert checks["invalidHelper"]["status"] == "refuted" and "[Invariant] 'noStorage' fails" in checks["invalidHelper"]["message"], report
     report = call("prove_project", project="TemporaryChecks.csproj", method="Expected")
     check, = report["checks"]
     assert report["expectationsMet"] and check["expectedFailure"] and check["status"] == "refuted", report

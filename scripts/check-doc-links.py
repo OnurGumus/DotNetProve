@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check local HTML links, assets, and fragments in the generated documentation."""
+"""Check local links, assets, fragments and code tooltips in the generated docs."""
 import re
 import sys
 from html.parser import HTMLParser
@@ -14,6 +14,8 @@ class Page(HTMLParser):
         super().__init__()
         self.ids = set()
         self.links = []
+        self.in_tooltip = False
+        self.broken_tips = set()
         self.redirect = False
         self.feed(path.read_text(encoding='utf-8'))
 
@@ -23,6 +25,10 @@ class Page(HTMLParser):
             self.ids.add(attrs['id'])
         if tag == 'a' and 'name' in attrs:
             self.ids.add(attrs['name'])
+        if attrs.get('data-fsdocs-tip'):
+            self.links.append('#' + attrs['data-fsdocs-tip'])
+        if attrs.get('role') == 'tooltip':
+            self.in_tooltip = True
         for name in ('href', 'src'):
             if attrs.get(name):
                 self.links.append(attrs[name])
@@ -32,6 +38,15 @@ class Page(HTMLParser):
             if target:
                 self.links.append(target[1].strip())
 
+    def handle_endtag(self, tag):
+        if tag == 'div':
+            self.in_tooltip = False
+
+    def handle_data(self, data):
+        # Catch dropped XML references and generated snippet names in hover text.
+        if self.in_tooltip and re.search(r'\.md_fsharp-\d+\.|where holds\b| [.,;](?:\s|$)', data):
+            self.broken_tips.add(data[:100])
+
 
 def main():
     pages = {path.resolve(): Page(path) for path in ROOT.rglob('*.html')}
@@ -39,6 +54,8 @@ def main():
         raise SystemExit('No generated documentation; run scripts/build-docs.py first.')
     errors = set()
     for path, page in pages.items():
+        for tip in page.broken_tips:
+            errors.add(f'{path.relative_to(ROOT)}: incomplete tooltip {tip!r}')
         for link in page.links:
             url = urlsplit(link)
             if url.scheme or url.netloc:

@@ -43,13 +43,19 @@ let importPolicy (count: int) =
     else actual = Ok count
 ```
 
-The compiler passes the code after `let!` to `Bind` as the function
-`next`. This function is called a continuation. In this builder the
-`Error` branch returns immediately. The assertion runs only when
-`validate` returns `Ok`.
+`Contract.Assert(accepted >= 0)` asks DotNetProve to check that **every
+count that gets past validation is nonnegative**. The assertion runs
+only when `validate` returns `Ok`.
 
-The outer check covers both branches. It also catches a builder that
-rejects every count, even though that builder never reaches the assertion.
+| Input | What `validate` returns | What happens at the assertion |
+| --- | --- | --- |
+| `-2` | `Error "negative"` | `Bind` returns the error before reaching the assertion. |
+| `-1` | `Ok -1` | The assertion fails because `-1 >= 0` is false. |
+| `0` | `Ok 0` | The assertion passes and `importCount` returns `Ok 0`. |
+
+The spec `importPolicy` also checks what `importCount` returns to its
+caller. If `validate` rejected every count, the assertion would never
+run. `importPolicy` would still catch the rejection of zero.
 
 ## Find the bad count
 
@@ -60,10 +66,13 @@ dotnet build -c Release
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only importPolicy
 ```
 
-Look for `fails a Contract.Assert` and `count = -1`. The failure may point
-to a generated method named `Invoke`. That is where F# put the continuation.
-For this input, `validate` returns `Ok -1`, so `Bind` calls `next -1`.
-The assertion catches the negative count.
+Look for `fails a Contract.Assert` and `count = -1`. The comparison
+`-1 < -1` is false, so `validate` accepts the count.
+
+Why might the report name `Invoke`? F# compiles the code after `let!`
+into a function called a continuation. The builder receives that function
+as `next`. When `Bind` sees `Ok -1`, it calls `next -1`. The assertion
+fails inside the generated function's `Invoke` method.
 
 ## Repair the validation rule
 

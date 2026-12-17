@@ -90,16 +90,26 @@ sealed partial class Proof
         return bits;
     }
 
-    void BuildInitial(Machine machine, MethodRef apply, RecordShape record)
+    IEnumerable<Callee> Initializers(MethodRef apply, string type, string name)
     {
         var m = apply.M;
         var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(apply.H).GetDeclaringType());
-        var matches = owner.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, machine.Start))
+        return owner.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, name))
             .Select(h => world.Resolve(m, h)).Where(fn => MachineRules.Initializer(fn.HasThis,
-                fn.Sig.GenericParameterCount, fn.Sig.ParameterTypes.Length, fn.Sig.ReturnType == record.Layout.Type)).ToArray();
+                fn.Sig.GenericParameterCount, fn.Sig.ParameterTypes.Length, fn.Sig.ReturnType == type));
+    }
+
+    MethodRef Initializer(Machine machine, MethodRef apply, string type)
+    {
+        var matches = Initializers(apply, type, machine.Start).ToArray();
         if (matches is not [var init] || Contracts(init.RequireDefinition()).Has)
-            throw new Unsupported($"[StateMachine] needs a pure '{machine.Start}()' returning {TypeShort(record.Layout.Type)} in the same module");
-        var method = init.RequireDefinition();
+            throw new Unsupported($"[StateMachine] needs a pure '{machine.Start}()' returning {TypeShort(type)} in the same module");
+        return init.RequireDefinition();
+    }
+
+    void BuildInitial(Machine machine, MethodRef apply, RecordShape record)
+    {
+        var method = Initializer(machine, apply, record.Layout.Type);
         var returns = Run(method, [], [], Cond.True, ImmutableDictionary<int, string>.Empty);
         var initial = Smt.Const(0, machine.State.Bits);
         var returned = Cond.False;

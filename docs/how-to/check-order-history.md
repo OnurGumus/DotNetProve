@@ -35,11 +35,25 @@ let shipmentRequiresPayment (state: Status) (paymentSeen: bool) =
     state <> Shipped || paymentSeen
 ```
 
-The first check inspects each transition. It allows a shipped order to
-stay shipped when later commands do nothing. The second check runs on
-the initial state and after every command. The third attribute argument
-tells the prover to remember whether `Pay` has appeared, even if two
-different paths end in the same state.
+## Read the StateMachine arguments
+
+Think of `StateMachine` as instructions to DotNetProve for trying every
+possible sequence of order commands. F#'s `nameof` supplies a name
+without calling the function or sending a command.
+
+| Argument | What DotNetProve does |
+| --- | --- |
+| `nameof apply` | Calls `apply` with the current state and the next command to get the next state. |
+| `nameof Status.Pending` | Starts each order in `Pending`. |
+| `nameof Command.Pay` | Starts `paymentSeen` at `false` and sets it to `true` the first time `Pay` appears. |
+
+`onlyPaidCanShip` uses two arguments in the attribute. The spec checks
+one step at a time. When an order enters `Shipped`, was it in `Paid`
+just before `Ship`?
+
+`shipmentRequiresPayment` adds the third argument. The spec can now ask
+whether any `Pay` command occurred before the order shipped. A `Paid`
+status alone cannot answer that question.
 
 ## Compare the verdicts
 
@@ -49,8 +63,8 @@ dotnet prove bin/Release/net10.0/Specs.dll --only onlyPaidCanShip
 dotnet prove bin/Release/net10.0/Specs.dll --only shipmentRequiresPayment
 ```
 
-Expect the first check to prove and the second to fail. Follow the
-reported history from the empty prefix.
+Expect `onlyPaidCanShip` to prove and `shipmentRequiresPayment` to fail.
+Trace the reported order history from creation.
 
 | Command | State afterward | Pay seen |
 | --- | --- | --- |
@@ -59,8 +73,8 @@ reported history from the empty prefix.
 | Retry | Paid | false |
 | Ship | Shipped | false |
 
-The last step satisfies the local rule. The first unjustified change
-happens one step earlier, when `Retry` creates a paid order.
+`Ship` starts from `Paid`, so `onlyPaidCanShip` passes. The bug is in
+`Retry`, which moves the order from `Cancelled` to `Paid` without a payment.
 
 ## Repair the transition
 
@@ -69,10 +83,9 @@ happens one step earlier, when `Retry` creates a paid order.
 +    | Cancelled, Retry -> Pending
 ```
 
-Run all three commands again. Both checks should say
-`proved (all finite histories)`. The same three commands in the failing
-history now leave the order pending. Adding `Pay` followed by `Ship`
-still lets it ship.
+Rebuild and run both specs again. Expect `proved (all finite histories)`
+for each. Now `Cancel, Retry, Ship` leaves the order pending. Adding
+`Pay` followed by `Ship` still lets it ship.
 
 ## Decide what counts as payment
 

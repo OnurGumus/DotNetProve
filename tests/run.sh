@@ -42,7 +42,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -72,6 +72,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
+        histories-data-fsharp|histories-data-csharp) options+=(--widths 32,64) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = replay ] && options+=(--replay)
@@ -98,6 +99,9 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     else
         echo "FAIL $name"
         status=1
+    fi
+    if [[ "$name" = histories-data-* ]]; then
+        python3 "$root/tests/workflow-preservation.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$name"
     fi
     if [ "$name" = zero ]; then
         # The same callback can return normally on WASI, but a throw terminates it.
@@ -703,6 +707,7 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"
     bash "$root/tests/discovery-budget.sh" "$work"
+    python3 "$root/tests/workflow-exhaustive.py" "$work"
     python3 "$root/tests/workflow-discovery.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     bash "$root/tests/solver.sh" "$work"

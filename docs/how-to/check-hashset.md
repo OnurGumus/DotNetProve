@@ -110,9 +110,10 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only SampleBatch --replay
 ```
 
-`RightPeople` proves. The other two checks fail. The symbolic report
-can show counts without telling you the IDs. In `SampleBatch` you
-can follow every ID through the same bug.
+`RightPeople` proves that payroll selected the right recipients.
+`KeepEveryApplication` and `SampleBatch` fail because `SelectRecipients`
+also removed IDs from `applied`. The report for `KeepEveryApplication`
+may show only counts. Use `SampleBatch` to follow each ID.
 
 | After this line | `paid` | `applied` | `original` |
 | --- | --- | --- | --- |

@@ -1170,7 +1170,7 @@ let noNewBeneficiaries eligible applied excluded extra =
     Set.isSubset after before
 ```
 
-The second check allows exclusions to grow without adding beneficiaries.
+`noNewBeneficiaries` checks that adding exclusions cannot add beneficiaries.
 An empty result would pass that check alone. Replacing the intersection in
 `beneficiaries` with a union breaks `exactBeneficiaries`. For example, with
 eligible IDs `{1, 2}`, applicants `{2, 3}` and no exclusions, ID 3 would

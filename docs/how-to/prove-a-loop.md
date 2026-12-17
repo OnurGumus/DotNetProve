@@ -35,9 +35,10 @@ public static class Buffers
 }
 ```
 
-The first invariant permits the exit index. The second describes the
-cleared prefix. The measure counts the slots remaining. Keep these calls
-at the top of the body, before the write and increment.
+The bounds `0 <= i && i <= buffer.Length` allow `i` to reach the end of
+the array. `Contract.ForAll(0, i, ...)` says every slot before `i` is
+already zero. `Prove.Decreases` counts the slots remaining. Keep all
+three calls before the write and increment.
 
 ## Locate the failed obligation
 
@@ -49,7 +50,7 @@ dotnet prove bin/Release/net10.0/Specs.dll --only Clear
 Expect the postcondition to fail. Both invariants can hold while the
 guard is false at `i == buffer.Length - 1`. That leaves one slot outside
 the cleared prefix. Check a concrete input by hand. With `[7]`, the first
-test is `0 < 0`, so the method returns `[7]`.
+test is `0 < 0`, so `Clear` skips the loop and leaves the buffer at `[7]`.
 
 A report marked `under invariant` describes a state the annotations allow.
 It may be unreachable from the reported input. Work from the failed
@@ -70,8 +71,8 @@ obligation before deciding whether the code or the invariant needs to change.
 ```
 
 Rebuild and check `Clear` again. Expect `proved`. At normal exit the
-guard gives `i >= buffer.Length` and the first invariant gives the reverse
-inequality. Now the cleared prefix covers the entire array. Each iteration
+guard gives `i >= buffer.Length` and the bounds on `i` give `i <= buffer.Length`.
+So `i == buffer.Length` and the cleared prefix covers the entire array. Each iteration
 reduces the measure by one, and an empty array needs no iterations.
 
 For a loop that only clears a slice, start the prefix at `lo`, end it at

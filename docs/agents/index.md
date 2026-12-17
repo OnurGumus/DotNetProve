@@ -28,7 +28,7 @@ installing the skill. The walkthrough below uses both the skill and MCP.
 | --- | --- |
 | Check a public API without keeping a spec | The agent sends the project path and spec to `prove_temporary`. |
 | Run checks already in the project | `prove_project` builds saved files and checks the whole project or a named method. |
-| Check whether a spec catches a wrong cutoff | [`mutate_project`](../mcp.md#check-specification-strength) changes one operation at a time in the symbolic execution. |
+| Check whether a spec catches a wrong cutoff | [`mutate_project`](../mcp.md#check-specification-strength) tries changes in the selected implementation and reruns the unchanged specs that call it directly. |
 | Find which guarantees a caller needs | [`mutate_contracts`](../mcp.md#which-guarantees-do-callers-use) withholds one `Ensures` clause at a time. |
 | Explore rules in an existing workflow | `discover_rules` examines the transition from a starting state. Review the candidates and verify the intended rule separately. |
 | Replay a failing input or change the solver timeout | The agent can use the [CLI](../how-to/cli-cookbook.md) in a terminal with access to the compiled DLL. |

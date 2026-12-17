@@ -155,9 +155,10 @@ dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
     --mutate-contracts --only ProofRules::Obligation --widths 32,64
 ```
 
-The first check exits with status 1 and shows `n = 1` at all three widths.
-The second succeeds. It withholds each guarantee separately and reports
-all three as `required` by [`PendingObligation`](../tests/self/PolicyProofs.cs).
+`ReachableFailure` exits with status 1 and shows `n = 1` at all three widths.
+With `--mutate-contracts`, DotNetProve withholds each guarantee of
+`ProofRules::Obligation` separately. It reports all three as `required`
+by [`PendingObligation`](../tests/self/PolicyProofs.cs) and exits with status 0.
 That caller asks what happens to the same assertion in two contexts.
 A speculative pass must flag doubt about an unresolved assertion. The
 ordinary pass must record it for the solver. Both passes may drop an
@@ -450,7 +451,7 @@ dotnet run -c Release --project src/DotNetProve -- out/csharp/Specs.dll \
     --only ReplacementNeedsSpace --widths 16,32,64
 ```
 
-The first method proves at all three widths. The second expects a
+`DictionaryCount` proves at all three widths. `ReplacementNeedsSpace` expects a
 counterexample at the symbolic count limit. Both commands exit successfully.
 
 ### When does an unchanged count hide a write?
@@ -473,8 +474,8 @@ out parameter passes the same allocation check.
 ### Where do uncovered helpers run?
 
 Run the [caller map](../scripts/map-self-callers.sh) with Z3 on PATH.
-The first command maps one helper. The second scans the entire self-proof
-assembly and can take several minutes.
+Pass `StorageLayout::SameSpan` to check one helper. Without a method name
+the script scans the entire self-proof assembly, which can take several minutes.
 
 ```sh
 scripts/map-self-callers.sh StorageLayout::SameSpan
@@ -693,8 +694,8 @@ bodies. Their postconditions put the choice in different places.
 | `ChooseInsideSnapshot` | `Contract.OldValue(first ? pair[0] : pair[1])` | Skipped |
 
 The reader walks backwards from each `OldValue` call to find the instructions
-that produced its argument. In the first method each call has a single
-straight-line operand. In the second, one path jumps straight to the call
+that produced its argument. In `ChooseSnapshot` each call has a single
+straight-line operand. In `ChooseInsideSnapshot`, one path jumps straight to the call
 with its value already on the stack. Following just the preceding instructions
 would miss that path. A skip leaves the claim open.
 
@@ -706,7 +707,8 @@ dotnet run -c Release --project src/DotNetProve -- out/csharp/Specs.dll \
     --only ChooseInsideSnapshot --widths 16,32,64
 ```
 
-Look at the verdict for each method. The second command succeeds because
+`ChooseSnapshot` proves. DotNetProve skips `ChooseInsideSnapshot` because
+the argument to `OldValue` contains a branch. The command succeeds because
 the test expects that specific skip. In a temporary build, allowing a jump
 directly to the call produced a spurious postcondition failure. The
 [`OldValueEdges` proof](../tests/self/ControlFlowProofs.cs) caught the
@@ -812,7 +814,7 @@ failed with `failed = false` and `answer = "sat"` at 16, 32 and 64 bits.
 Removing each of the three original guarantees individually also breaks
 that caller proof.
 
-Run the example with the normal tool. The first check below intentionally
+Run the example with the normal tool. The spec `neverApproved` intentionally
 fails with `history = [Approve(Manager)], state = Approved`.
 
 ```sh
@@ -823,7 +825,7 @@ dotnet run -c Release --project src/DotNetProve -- out/approvals/Specs.dll --onl
 
 ### Which commands count as observed?
 
-The second check uses a different transition, `grant`. Only `Allow true`
+The spec `requiresDecision` checks the transition `grant`. Only `Allow true`
 can approve a draft. Both predicates below ask whether an approved state
 has seen the named command.
 
@@ -832,7 +834,7 @@ has seen the named command.
 | `requiresDecision` | `Allow` | Proved for every finite history |
 | `requiresDenial` | `Allow(false)` | Refuted by `[Allow(true)]` |
 
-Try `--only requiresDenial` in the last command. A bare case matches
+Replace `--only requiresDecision` with `--only requiresDenial`. A bare case matches
 either payload. An explicit `false` must match the stored value, even
 though its encoding is zero. `HistoryObserved` also checks that a later
 command cannot erase a match.
@@ -888,7 +890,7 @@ different results. That leaves the question open.
 | `ConcreteComparison` | `refuted` | The two calls can read different values of the mutable field `Offset`. |
 | `MixedComparison` | `refuted` | In `Weak(n) + 1 / n`, the division fails at `n = 0` regardless of the return value. |
 
-Try the mixed case. The second command exits with status 1 and reports
+Run `MixedComparison`. DotNetProve exits with status 1 and reports
 one division by zero at each width.
 
 ```sh
@@ -1315,7 +1317,7 @@ dotnet run -c Release --project src/DotNetProve -- out/conversions/Specs.dll \
     --only WidenAfterAbs --replay
 ```
 
-The first check proves. The second expects a failure at `int.MinValue`,
+`WidenBeforeAbs` proves. `WidenAfterAbs` expects a failure at `int.MinValue`,
 and replay confirms `OverflowException`. The same exception occurs for
 `Math.Abs(long.MinValue)`. In a temporary build that dropped the 64-bit
 overload from both the helper and its contract, the helper passed,
@@ -1638,7 +1640,7 @@ Two independent checks expose that mistake.
   right by 3. For 45 bits both give 5. The faulty build divided by 7 and
   got 6, so the spec failed before mutation testing even began.
 
-Try the ordinary proof first, then change the divisor through mutation testing.
+Prove `CountsBytes`, then ask DotNetProve to try other divisors in `WholeBytes`.
 
 ```sh
 dotnet build tests/mutation -c Release -o out/mutation
@@ -1648,9 +1650,11 @@ dotnet run -c Release --project src/DotNetProve -- out/mutation/Mutation.dll \
     --mutate --only WholeBytes --widths 16,32,64
 ```
 
-The normal build proves the original spec and reports all three changes
-as killed at each width. Divisors 7, 9 and 16 each disagree with the shift
-for at least one input.
+The normal build proves `CountsBytes` with divisor 8. During mutation
+testing DotNetProve replaces 8 with 7, 9 and 16 in separate runs.
+The shift in `CountsBytes` stays at 3. Each modified calculation disagrees
+with the shift for at least one input, so all three mutations are
+`killed` at each width.
 
 ### Where does a switch jump?
 

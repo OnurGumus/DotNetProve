@@ -5,6 +5,7 @@ for every input allowed by `Prove.Assume`. Try the [C#](#c-example) or
 [F#](#f-example) example first.
 
 - **Set the input domain.** Use [argument guards](#argument-guards) or [preconditions](#set-up-contracts). Check for [vacuous proofs](#checking-for-vacuous-proofs).
+- **Test the spec.** Use [mutation testing](#checking-spec-strength-with-mutations) to find mistakes a passing spec misses or [check which guarantees callers need](#which-guarantees-do-callers-need).
 - **Work with existing code.** [Infer contracts](#inferring-contracts) or check [interface contracts](#interface-contracts), [invariants](#object-invariants) and [nullability](#nullable-annotations).
 - **Track effects.** Check [ownership](how-to/check-ownership.md), [arena lifetimes](#checking-arena-lifetimes) or [concurrent calls](concurrency.md).
 
@@ -221,9 +222,13 @@ dotnet build -c Release
 dotnet prove bin/Release/net10.0/Specs.dll
 ```
 
-The discount stays within the order total for every allowed input. The second spec omits
-the assumption that the total is nonnegative, so the prover finds a call that violates
-the precondition. Both checks should report `ok` because the second one expects that failure.
+Both specs report `ok`, for different reasons.
+
+- `DiscountNeverExceedsTotal` (F# `discountNeverExceedsTotal`) proves that the
+  discount never exceeds a nonnegative order total.
+- `NegativeTotal` (F# `negativeTotal`) allows negative totals. DotNetProve
+  finds a call that violates the discount method's precondition. The
+  `ProveFails` attribute says to expect that failure, so the test passes.
 
 ## Checking decision tables
 
@@ -350,6 +355,8 @@ form `State × Command → State`. Each type can be a CLR enum or an
 with fieldless state cases. States can also be [immutable F# records](proofs.md#record-states).
 Command cases can carry one Boolean, `uint64`, CLR
 enum or fieldless F# reference union. The method needs no proof annotations.
+For data-carrying state cases, multiple command fields and closed C# record
+hierarchies, write an [explicit workflow spec](proofs.md#guards-and-data-carrying-states).
 Choose the actual starting state with `--suggest-initial` when possible.
 Discovery otherwise reports its assumption and starts at the named zero
 enum value or the first declared union case. If the enum has no named
@@ -593,8 +600,8 @@ static int Next(int n)
 }
 ```
 
-No integer satisfies both requirements. The proof fails at the second one with
-`PROVE004`. Changing the upper bound to `n < 150` admits inputs from 101 through
+No integer satisfies both requirements. DotNetProve reports `PROVE004` at
+`Contract.Requires(n < 50)`. Changing the upper bound to `n < 150` admits inputs from 101 through
 149 and proves the postcondition. An empty input set supplies no counterexample
 for `[ProveFails]`.
 
@@ -851,9 +858,13 @@ can settle it.
 
 ## Checking spec strength with mutations
 
-Suppose applicants qualify when income is at most 10,000. This F# spec
-checks that nobody above the cutoff qualifies. Can it detect an applicant
-wrongly rejected at exactly 10,000?
+The policy accepts everyone earning at most 10,000 and rejects everyone
+earning more. Would the spec catch a bug that rejects someone earning
+exactly 10,000?
+
+In this F# example, `eligible` decides who qualifies. The spec
+`rejectsHighIncome` checks only that applicants earning **more than**
+10,000 are rejected.
 
 ```fsharp
 [<NoCompilerInlining>]
@@ -864,30 +875,53 @@ let rejectsHighIncome (income: decimal) =
     income <= 10000m || not (eligible income)
 ```
 
-The spec proves. Now try a small change to the rule. From the repository
-root, build the [F# example](../tests/mutation-fsharp/Specs.fs) and select
-the implementation by name.
+### Prove the spec, then test what it catches
+
+From the repository root, build the [F# example](../tests/mutation-fsharp/Specs.fs)
+and check `rejectsHighIncome`. Expect `proved`.
 
 ```sh
 dotnet build tests/mutation-fsharp -c Release -o out/rules
+dotnet prove out/rules/Mutation.dll --only rejectsHighIncome
+```
+
+Now select `eligible` for mutation testing. Leave the source as written.
+
+```sh
 dotnet prove out/rules/Mutation.dll --mutate --only eligible
 ```
 
-DotNetProve checks the original first. It changes one operation in the
-symbolic interpreter and compares the two versions on the same inputs.
-It leaves the source and DLL untouched. For each difference it checks
-the direct Boolean specs again with the change active on every call.
+Look for `decimal <= -> <` in the output. Both functions contain `<=`.
+For this mutation, **DotNetProve changes only the comparison inside
+`eligible`**. During symbolic execution it tries `income < 10000m` in
+place of `income <= 10000m`. The spec, source files and DLL stay unchanged.
 
-| Change | Result | Why |
+### Why the bug survives at 10,000
+
+1. DotNetProve compares the two versions of `eligible` at the same income.
+   At 10,000 the original returns `true` and the version with `<` returns `false`.
+2. DotNetProve checks `rejectsHighIncome` again with the modified `eligible`.
+   At 10,000 the left side of `||` is already `true`. F# skips the right
+   side, so the spec never calls `eligible` for that applicant.
+3. Above 10,000 the spec does call `eligible`, but both versions reject
+   those applicants. The spec still passes for every income. DotNetProve
+   reports `survived`.
+
+DotNetProve tries each of these expressions separately in `eligible`.
+Expect `4 mutations: 2 survived, 2 killed` and exit code 1.
+
+| Expression in `eligible` | Example of a wrong decision | Does `rejectsHighIncome` catch it? |
 | --- | --- | --- |
-| `<=` to `<` | survived | At 10,000 the original returns true and the changed rule returns false. The first part of the spec already returned true. |
-| 10,000 to 9,999 | survived | The spec allows every rejection below the cutoff. |
-| 10,000 to 10,001 | killed | An income of 10,001 qualifies even though it exceeds the limit. |
-| `<=` to `>=` | killed | The reversed rule accepts incomes above the cutoff. |
+| `income < 10000m` | Rejects 10,000 | No (`survived`) |
+| `income <= 9999m` | Rejects 9,999.50 | No (`survived`) |
+| `income <= 10001m` | Accepts 10,001 | Yes (`killed`) |
+| `income >= 10000m` | Accepts 10,001 | Yes (`killed`) |
 
-Add the missing direction by comparing the decision with the full policy.
-The second implementation in the example uses the same rule with a
-stronger spec.
+### Require the spec to catch wrongful rejections
+
+The same file already contains `exact`, a copy of `eligible` with a
+different spec. `cutoff` compares the decision with the policy for
+every income, including incomes at or below 10,000.
 
 ```fsharp
 [<NoCompilerInlining>]
@@ -898,9 +932,17 @@ let cutoff (income: decimal) =
     exact income = (income <= 10000m)
 ```
 
-Run `dotnet prove out/rules/Mutation.dll --mutate --only exact`. All four
-changes are killed. The [C# examples](../tests/mutation/Rules.cs) use the
-same command with `--only Eligible` or `--only Exact`.
+```sh
+dotnet prove out/rules/Mutation.dll --only cutoff
+dotnet prove out/rules/Mutation.dll --mutate --only exact
+```
+
+`cutoff` proves with the original `exact`. When DotNetProve tries `<`
+inside `exact`, the spec compares `false` with `true` at 10,000 and fails.
+Expect `4 mutations: 4 killed` and exit code 0.
+
+For the [C# examples](../tests/mutation/Rules.cs), build `tests/mutation`
+and select `Eligible` or `Exact` in that project's `Mutation.dll`.
 
 ### Reading a mutation result
 
@@ -916,9 +958,14 @@ same command with `--only Eligible` or `--only Exact`.
   found in the compiled assembly. F# can inline a small function into its
   spec. Keep the call visible with `[<NoCompilerInlining>]`.
 - **inconclusive** means the run could not settle the comparison or a
-  required check. Fix a failing original or contradictory assumptions first.
+  required check. Check whether a spec already fails before mutation or
+  whether its assumptions contradict each other.
 
 ### Scope
+
+DotNetProve checks the original implementation and its direct specs
+before trying any mutations. For each mutation, every call to the
+selected method in a spec uses the same modified body.
 
 Without `--only`, the command scans eligible implementations in the input
 assembly. Use the method name, `Type::Method` or a full IL signature to
@@ -968,8 +1015,9 @@ static class Discounts
 ```
 
 Build with `CONTRACTS_FULL` so the compiler emits the contract calls.
-The [C# project](../tests/mutation/Discounts.cs) and [F# project](../tests/mutation-fsharp/Specs.fs)
-already set it. Run the two analyses separately.
+The [C# project](../tests/mutation/Discounts.cs) already sets this flag.
+Run each command separately from the repository root. Expect `--mutate`
+to exit with code 1 and `--mutate-contracts` to exit with code 0.
 
 ```sh
 dotnet build tests/mutation -c Release -o out/discounts
@@ -979,13 +1027,16 @@ dotnet prove out/discounts/Mutation.dll --mutate-contracts --only Discount
 
 ### Changing the implementation
 
-The first command keeps all contract
-expressions fixed and changes operations after the contract block.
-At a price of 100, changing `/ 10` to `/ 20` gives 5 instead of 10.
-Both satisfy the guarantee and the spec, so this mutation survives.
-Try `--mutate --only ExactDiscount` in the same project. Its guarantee
-`Contract.Ensures(Contract.Result<int>() == price / 10)` catches the change.
-The divisor in that guarantee stays at 10.
+`--mutate --only Discount` changes the calculation inside `Discount`.
+For example, DotNetProve tries `return price / 20;` in place of
+`return price / 10;`. At a price of 100 the customer gets 5 off instead
+of 10. Both the `Ensures` clause and `Nonnegative` require only that the
+discount be at least zero. Both accept 5, so this mutation survives.
+
+Try `--mutate --only ExactDiscount` in the C# project. DotNetProve
+changes the divisor in the return statement to 20 and leaves the divisor
+in `Contract.Ensures(Contract.Result<int>() == price / 10)` at 10.
+Returning 5 now breaks the guarantee.
 
 For this analysis, comparison uses the original `Requires` domain.
 DotNetProve checks the changed method against its own contract, then
@@ -996,18 +1047,19 @@ contract alone is enough for callers.
 
 ### Changing a guarantee
 
-The second command leaves the implementation
-alone. It verifies original proofs first, then withholds one entire
-`Ensures` clause from each call to the selected method. All other
-guarantees and all `Requires` stay in force. Without the nonnegative
-guarantee, the caller must allow a negative result. Its proof fails.
-This illustrates how a guarantee can be useful even when it fails to
-specify the exact discount.
+`--mutate-contracts --only Discount` keeps `return price / 10;` intact.
+DotNetProve first proves `Nonnegative` using the full contract of
+`Discount`. Then it checks `Nonnegative` again without letting the caller
+assume `Contract.Result<int>() >= 0`. The remaining `Requires` clause
+restricts the price but says nothing about the result. The proof fails
+because the weaker contract allows a negative discount. DotNetProve
+reports the omitted clause as `required`.
 
-Try `--mutate-contracts --only TwoGuarantees`. Its callers check only the
-upper bound. They still prove when the nonnegative guarantee is withheld.
-Withholding the upper bound breaks both the `Receipt` contract and the
-`Limit` spec.
+Try `--mutate-contracts --only TwoGuarantees` in the C# project.
+DotNetProve withholds one clause at a time. Both `Receipt` and `Limit`
+still prove without the guarantee that the discount is nonnegative.
+Both lose their proof without the guarantee that the discount is at
+most the price.
 
 | Status | Interpretation |
 | --- | --- |
@@ -2077,7 +2129,8 @@ review the runtime assumptions.
 
 Try the [C# fixtures](../tests/no-escape/Rows.cs) with a build of this branch.
 The fixture declares the arena signatures so it needs no database or ZeroCSharp
-installation. The second check intentionally fails.
+installation. `Count` should prove. `ReturnRow` should fail because it
+returns a string allocated inside the arena scope.
 
 ```sh
 dotnet build tests/no-escape -c Release
