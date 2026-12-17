@@ -182,18 +182,33 @@ sealed partial class Proof
     // already checked. An inconclusive reduction keeps the proven set.
     string ExplainBounds(List<MachineBound> bounds, Cond returned, Cond hypothesis, string coverFailure, int budget)
     {
-        string prefix = MachinePrefix(budget == 0 ? 250 : Math.Min(budget, 250));
-        foreach (var omit in bounds.OrderBy(b => b.Kind is Fact.Sum or Fact.Equal or Fact.Different).Take(12).ToArray())
+        bool Sufficient(IEnumerable<MachineBound> rest, string prefix)
         {
-            if (bounds.Count == 1) break;
-            var rest = bounds.Where(b => b != omit).ToArray();
             string pre = string.Join(" ", rest.Select(b => b.Before.Smt));
             string post = string.Join(" ", rest.Select(b => b.After.Smt));
             string script = prefix + $"(assert (and {pre} (or (and {returned.Smt} (not (and {post}))) " +
                 $"(and {hypothesis.Smt} {coverFailure}))))\n(echo \"#0\")\n(check-sat)\n";
             var answers = Solve(script, [0], "unsat", out string? failure);
-            if (failure != null || answers[0].Answer != "unsat") continue;
-            bounds.Remove(omit);
+            return failure == null && answers[0].Answer == "unsat";
+        }
+
+        // A single relation often explains the whole rule. Check it directly
+        // with the combined reduction budget instead of repeatedly proving
+        // the same arithmetic while dropping one incidental bound at a time.
+        static bool Relation(MachineBound b) => b.Kind is Fact.Sum or Fact.Equal or Fact.Different;
+        const int trials = 12, perTrial = 250;
+        int Limit(int ms) => budget == 0 ? ms : Math.Min(budget, ms);
+        var relations = bounds.Where(Relation).ToList();
+        if (bounds.Count > 1 && relations.Count == 1 && Sufficient(relations, MachinePrefix(Limit(trials * perTrial))))
+            bounds = relations;
+        else
+        {
+            string prefix = MachinePrefix(Limit(perTrial));
+            foreach (var omit in bounds.OrderBy(Relation).Take(trials).ToArray())
+            {
+                if (bounds.Count == 1) break;
+                if (Sufficient(bounds.Where(b => b != omit), prefix)) bounds.Remove(omit);
+            }
         }
         // A nullable reference may itself have been proved non-null.
         // Otherwise make the conditional scope of a comparison explicit.
