@@ -7,8 +7,9 @@ DotNetProve uses the [Z3 theorem prover](https://github.com/Z3Prover/z3) to chec
 ## Use with an agent
 
 In a trusted local workspace, open **MCP: List Servers** and select the DotNetProve
-server for your folder. Start it to make `prove_project`, `prove_temporary` and
-`discover_rules` available. Builds can execute project targets. Only check projects
+server for your folder. Start it to make `prove_project`, `prove_temporary`,
+`discover_rules`, `mutate_project` and `mutate_contracts` available.
+Builds can execute project targets. Only check projects
 and temporary specs you trust.
 
 Try `/dotnet-prove Can two calls lose an update across an await? Show the failing schedule.`

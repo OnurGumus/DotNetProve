@@ -6,7 +6,59 @@ proof](agents/index.md), or follow the setup for [Codex](agents/codex.md)
 or [Claude Code](agents/claude-code.md). Use only trusted projects and spec
 source. Builds can execute code with your permissions.
 
-[Connect a client](#connect-a-client) · [Temporary specs](#check-a-temporary-spec) · [Workflows](#discover-and-verify-a-workflow) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+[Connect a client](#connect-a-client) · [Temporary specs](#check-a-temporary-spec) · [Mutation testing](#check-specification-strength) · [Workflows](#discover-and-verify-a-workflow) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+
+## Check specification strength
+
+An applicant qualifies with income **at most 10,000**. Would the spec
+catch a change from `<=` to `<`? With this checkout as the server root,
+call `prove_project` on the [F# spec](../tests/mutation-fsharp/Specs.fs).
+
+```json
+{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"rejectsHighIncome","widths":[32,64]}
+```
+
+The spec proves at both widths. It checks that everyone above the cutoff
+is rejected, but says nothing about who must qualify. To test its strength, call
+`mutate_project` on the **implementation**.
+
+```json
+{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"eligible","widths":[32,64]}
+```
+
+Find `decimal <= -> <` in `mutations`. The change **survived** at both
+widths. The `counterexample` gives `income = 10000`, where the changed
+rule rejects an eligible applicant. Now try `exact` in the same project.
+Its `cutoff` spec checks both acceptance and rejection, killing all four
+generated changes per width. [See the two specs side by side](specs.md#checking-spec-strength-with-mutations).
+
+### Which guarantees do callers use?
+
+Call `mutate_contracts` on the [C# callee](../tests/mutation/Discounts.cs).
+The project enables `CONTRACTS_FULL` so the compiled assembly retains the
+contracts.
+
+```json
+{"project":"tests/mutation/Mutation.csproj","method":"Discounts::TwoGuarantees","widths":[32,64]}
+```
+
+Read `contracts[].callers` for each omitted `Ensures` clause. Both
+`Receipt` and `Limit` check that the discount is at most the price.
+
+| Guarantee withheld | Effect on the two caller proofs |
+| --- | --- |
+| Discount is nonnegative | `preserved` at both widths. These callers only use the upper bound. |
+| Discount is at most the price | `required` at both widths. The remaining contract permits a larger discount. |
+
+Other callers may rely on nonnegativity. Keep the public guarantees intact.
+A failure under the weaker contract does not establish a bug in the
+[actual calculation](specs.md#which-guarantees-do-callers-need).
+
+Both analyses are opt-in. They change what the prover evaluates symbolically
+and leave source and assemblies untouched. Inspect `errors`, `counts` and
+the individual rows even when `expectationsMet` is false. A surviving
+change or preserved proof is a normal [mutation result](cli.md#mutation-reports).
+Missing, uncovered or inconclusive results leave the question open.
 
 ## Discover and verify a workflow
 
@@ -181,7 +233,7 @@ with your trusted repository.
       "type": "stdio",
       "command": "dotnet",
       "args": ["prove", "mcp", "--root", "/path/to/trusted/repo"],
-      "tools": ["discover_rules", "prove_project", "prove_temporary"]
+      "tools": ["discover_rules", "prove_project", "prove_temporary", "mutate_project", "mutate_contracts"]
     }
   }
 }
@@ -193,7 +245,7 @@ From source, run `dotnet build src/DotNetProve -c Release` once. Replace
 the server through PATH or an absolute `Z3` path. Other stdio clients can
 launch the same command with an absolute root.
 
-After upgrading, reconnect the client and check `tools/list` for all three
+After upgrading, reconnect the client and check `tools/list` for all five
 tools and their `widths` arguments. A client can cache the older tool list.
 If necessary, start a new session and check the executable path and tool
 allowlist in the client configuration.
@@ -219,8 +271,17 @@ allowlist in the client configuration.
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
+- `mutate_project(project, method?, framework?, widths?)` tests symbolic edits
+  to an implementation against its contracts and direct specs. Read `mutations`.
+- `mutate_contracts(project, method?, framework?, widths?)` withholds one
+  callee guarantee at a time from direct checked callers. It keeps all
+  `Requires` in force. Build with `CONTRACTS_FULL` and read `contracts`.
 
-All three tools build Release in a fresh temporary artifacts directory.
+For either mutation tool, start with an exact method name, qualified name
+such as `Discounts::Discount` or full signature. Omitting `method` scans
+the assembly for supported targets and may exceed the call deadline.
+
+All five tools build Release in a fresh temporary artifacts directory.
 The host native width is the default. Pass an array such as `[32, 64]` to
 select widths. Each solver query has 15 seconds and a call has two minutes.
 They delete the temporary project and build outputs after the call. Source
@@ -228,7 +289,8 @@ locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
 editor buffers are outside the proof. To keep a spec, add it to a specs project
 and use `prove_project`.
 
-The tools return the [CLI JSON report](cli.md#json-reports). A refutation
+The tools return the [CLI JSON report](cli.md#json-reports) or the corresponding
+[mutation report](cli.md#mutation-reports). A refutation
 is a proof result. Build and setup failures return an MCP tool error.
 
 **Use only with trusted projects, dependencies and spec source.** The server
