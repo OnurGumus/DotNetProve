@@ -192,4 +192,8 @@ ok   readUnmarked (nint 32): proved
 ok   readUnmarked (nint 64): proved
 FAIL viewUnmarked (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for RowsFs::view at RowsFs::viewUnmarked IL_0007
 FAIL viewUnmarked (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for RowsFs::view at RowsFs::viewUnmarked IL_0007
+FAIL listOfUnmarked (nint 32): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::listOfUnmarked IL_000c
+FAIL listOfUnmarked (nint 64): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::listOfUnmarked IL_000c
+FAIL mapOfUnmarked (nint 32): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::mapOfUnmarked IL_0009
+FAIL mapOfUnmarked (nint 64): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::mapOfUnmarked IL_0009
 exit 1

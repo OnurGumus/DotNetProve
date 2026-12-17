@@ -26,7 +26,14 @@ static class CSharpSource
         return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^9] : name;
     }
 
-    static bool IsMark(AttributeSyntax a) => AttributeName(a) is "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs" or "DefaultComparer";
+    static bool IsMark(AttributeSyntax a) => AttributeName(a) switch
+    {
+        "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs" or "DefaultComparer" => true,
+        "CheckOwnership" or "OwnedElements" or "Borrowed" or "BorrowedMut" or "BorrowedFrom" or "BorrowedMutFrom" => true,
+        // An ORM uses the same name to mark an entity class.
+        "Owned" => a.Parent?.Parent is not BaseTypeDeclarationSyntax,
+        _ => false
+    };
 
     static string Call(InvocationExpressionSyntax call)
     {

@@ -500,11 +500,15 @@ sealed partial class Proof
 
             void ApplyPersistentCall()
             {
-                var (effect, count) = PersistentOperation(m, i);
+                var (effect, count, element) = PersistentOperation(m, i);
                 Lifetime source = Lifetime.None;
-                for (int n = 0; n < count; n++)
+                for (int n = count - 1; n >= 0; n--)
                 {
                     var operand = Pop();
+                    // The collection becomes a view of each mutable item. A
+                    // write could not end the view of an item without a name.
+                    if (n == element && ((operand & Origins) == 0 || (operand & Lifetime.Outer) != 0))
+                        throw Stop("an F# collection requires a tracked source for a mutable item");
                     Whole(operand);
                     source |= operand;
                 }

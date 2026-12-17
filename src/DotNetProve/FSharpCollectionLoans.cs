@@ -27,7 +27,8 @@ sealed partial class Proof
         return PrimitiveRules.Scalar(types[^1]) || BoxPreservesReference(types[^1]);
     }
 
-    (PersistentEffect Effect, int Arity) PersistentOperation(Module m, Instruction op)
+    // Element is the operand that adds a mutable reference, or -1.
+    (PersistentEffect Effect, int Arity, int Element) PersistentOperation(Module m, Instruction op)
     {
         var callee = world.Resolve(m, MetadataTokens.EntityHandle(op.Operand));
         string key = Short(callee.Key);
@@ -59,6 +60,13 @@ sealed partial class Proof
                 (SetModule, "IsSubset" or "IsSuperset" or "IsProperSubset" or "IsProperSuperset", 2) => PersistentEffect.Scalar,
             _ => throw new Unsupported("unmodelled F# collection operation " + key)
         };
-        return (effect, count);
+        int element = PrimitiveRules.Scalar(types[^1]) || types[^1] == "String" ? -1 : (owner, key[(split + 2)..], count) switch
+        {
+            (ListType, "Cons", 2) => 0,
+            (MapModule, "Add", 3) => 1,
+            (MapType, "Add", 3) => 2,
+            _ => -1
+        };
+        return (effect, count, element);
     }
 }

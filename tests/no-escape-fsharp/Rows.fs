@@ -548,3 +548,20 @@ let viewUnmarked () =
     let old = view data
     data[0] <- 7uy
     int old[0]
+
+// A saved collection is a view of each mutable item. An item without an
+// owner has no name that a later write could end the view through.
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let listOfUnmarked () =
+    let data = Transfers.Unmarked()
+    let saved = [ data ]
+    data[0] <- 7uy
+    int saved.Head[0]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let mapOfUnmarked ([<Borrowed>] items: Map<int, byte[]>) =
+    let data = Transfers.Unmarked()
+    let saved = Map.add 1 data items
+    data[0] <- 7uy
+    int saved[1].[0]

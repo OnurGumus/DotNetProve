@@ -29,15 +29,20 @@ sealed partial class Module
 
     // F# inlines only from F# assemblies. The framework and FSharp.Core
     // declare no ownership contracts, so they need no reading for this.
+    // Any library can take a System name. Only the framework's keys vouch for one.
     public string? UnreadFSharpDependency(List<Module> loaded)
     {
         if (!R.IsAssembly || !IsFSharp) return null;
         foreach (var h in R.AssemblyReferences)
         {
-            string name = R.GetString(R.GetAssemblyReference(h).Name);
-            if (name is "FSharp.Core" or "mscorlib" or "netstandard" or "System" ||
-                name.StartsWith("System.", StringComparison.Ordinal)) continue;
-            if (!loaded.Any(x => x.AssemblyName == name)) return name;
+            var reference = R.GetAssemblyReference(h);
+            string name = R.GetString(reference.Name);
+            string token = Convert.ToHexString(reference.GetAssemblyName().GetPublicKeyToken() ?? []);
+            bool framework = reference.Culture.IsNil &&
+                token is "B03F5F7F11D50A3A" or "CC7B13FFCD2DDD51" or "B77A5C561934E089" or "7CEC85D7BEA7798E" &&
+                (name is "FSharp.Core" or "mscorlib" or "netstandard" or "System" ||
+                 name.StartsWith("System.", StringComparison.Ordinal));
+            if (!framework && !loaded.Any(x => x.AssemblyName == name)) return name;
         }
         return null;
     }

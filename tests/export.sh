@@ -57,6 +57,28 @@ public static class Pricing
     }
 }
 CS
+cat > Buffers.cs <<'CS'
+using System.Collections.Generic;
+namespace Orm { [System.AttributeUsage(System.AttributeTargets.Class)] public sealed class OwnedAttribute : System.Attribute { } }
+namespace Shop
+{
+    using Orm;
+    [Owned] public sealed class Address { }
+}
+public sealed class Box { [Owned] public byte[] Data; }
+public static class Buffers
+{
+    public static int Consume([Owned] byte[] data) => data.Length;
+    [return: BorrowedFrom(nameof(data))]
+    public static byte[] View([Borrowed] byte[] data) => data;
+    public static void Edit([BorrowedMut] byte[] data) => data[0] = 1;
+    [return: Owned]
+    public static byte[] Create() => new byte[4];
+    [CheckOwnership]
+    public static int Local() => Consume(Create());
+    public static int Drain([Owned, OwnedElements] Queue<byte[]> items) => items.Count;
+}
+CS
 record "Implement pricing"
 cat > Specs.cs <<'CS'
 static class Specs
@@ -117,6 +139,12 @@ test "$(git rev-parse review:Demo.csproj)" = "$(git rev-parse main:Demo.csproj)"
 test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
+# Ownership marks leave with the annotation file. An ORM's class marker stays.
+git show review:Buffers.cs | grep -q '    \[Owned\] public sealed class Address { }'
+git show review:Buffers.cs | grep -q 'public sealed class Box { public byte\[\] Data; }'
+git show review:Buffers.cs | grep -q 'public static int Consume(byte\[\] data) => data.Length;'
+git show review:Buffers.cs | grep -q 'public static int Drain(Queue<byte\[\]> items) => items.Count;'
+test "$(git show review:Buffers.cs | grep -Ec 'Owned|Borrowed|CheckOwnership')" = 2
 for rev in $(git rev-list main..review); do
     if git grep -E '(Prove\.|ProveAttribute|StateMachine|DecisionTable|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Contract.Ensures|CONTRACTS_FULL)' "$rev" --; then exit 1; fi
 done
@@ -245,6 +273,21 @@ record "Add counter"
 export_branch --branch counter --no-verify
 git show counter:Demo.fs | grep -q 'i <- i + 1'
 if git show counter:Demo.fs | grep -q 'Prove'; then exit 1; fi
+cat >> Demo.fs <<'FS'
+
+type Packet = { [<Owned>] Data: byte[] }
+
+[<return: BorrowedFrom("data")>]
+let view ([<Borrowed>] data: byte[]) = data
+
+[<CheckOwnership>]
+let consume ([<Owned>] data: byte[]) = data.Length
+FS
+record "Add ownership"
+export_branch --branch owned
+git show owned:Demo.fs | grep -q 'type Packet = { Data: byte\[\] }'
+git show owned:Demo.fs | grep -q 'let view (data: byte\[\]) = data'
+if git show owned:Demo.fs | grep -Eq 'Owned|Borrowed|CheckOwnership'; then exit 1; fi
 cat >> Demo.fs <<'FS'
 
 let unsafeProof (n: int) =

@@ -1917,7 +1917,8 @@ let unpack ([<Owned>] box: OwnedBox) =
   `[BorrowedFrom]` or `[BorrowedMutFrom]` result skips the check, since a
   later write could not end that view. The same applies to an array that
   an unmarked helper allocates for itself and to a source that might be
-  null. Mark the factory `[return: Owned]` or mark the helper's signature.
+  null. Adding such a mutable item to an F# list or map skips the check
+  too. Mark the factory `[return: Owned]` or mark the helper's signature.
 - **Fields.** Mark the method or its signature to start a check. A field
   marker alone does not select its callers. Moves require a directly
   resolved local instance field. Simple local constructors can copy

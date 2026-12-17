@@ -298,6 +298,17 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             cat "$work/library-missing.txt"
             exit 1
         fi
+        # A name alone does not make a library part of the framework.
+        dotnet build "$root/tests/ownership-inline/Caller" "${build[@]}" -p:LibraryName=System.Library \
+            --artifacts-path "$work/named-build" -o "$work/named" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/named/Caller.dll" --no-neighbours --widths 64 \
+            --report text > "$work/named.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq 'afterLibraryMove (nint 64): skipped: F# ownership checks need System.Library.dll' "$work/named.txt"; then
+            cat "$work/named.txt"
+            exit 1
+        fi
         echo "ok   F# ownership boundary in a referenced assembly"
     fi
     if [ "$name" = array-limits ]; then
