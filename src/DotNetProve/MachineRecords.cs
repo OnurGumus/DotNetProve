@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using System.Reflection.Metadata;
 
 sealed partial class Proof
 {
@@ -15,14 +16,17 @@ sealed partial class Proof
     bool RecordState(string type) => world.Types.GetValueOrDefault(type) is { } def && def.M.IsFSharp &&
         def.M.HasFSharpKind(def.M.R.GetTypeDefinition(def.H), Module.FSharpKind.RecordType);
 
+    static HashSet<string> ReadOnlyProperties(Module m, TypeDefinition td) =>
+        td.GetProperties().Select(m.R.GetPropertyDefinition)
+            .Where(p => p.GetAccessors().Setter.IsNil).Select(p => m.R.GetString(p.Name)).ToHashSet();
+
     MachineDomain StateDomain(string type)
     {
         if (!RecordState(type)) return DomainOf(type);
         var layout = LayoutOf(type);
         var (m, h) = world.Types[type]!.Value;
         var td = m.R.GetTypeDefinition(h);
-        var properties = td.GetProperties().Select(m.R.GetPropertyDefinition)
-            .Where(p => p.GetAccessors().Setter.IsNil).Select(p => m.R.GetString(p.Name)).ToHashSet();
+        var properties = ReadOnlyProperties(m, td);
         if (!MachineRules.ImmutableRecord(layout.IsValueType, IsSealed(type), layout.Fields.Count, InvariantOf(type) != null))
             throw new Unsupported($"[StateMachine] needs an immutable reference record without a type invariant for {type}");
         var identityFields = td.GetFields().Select(m.R.GetFieldDefinition)

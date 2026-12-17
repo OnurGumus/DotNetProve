@@ -122,7 +122,7 @@ sealed partial class Proof
 
     // Object itself or a local class like Val whose constructor only
     // copies arguments into this and calls the framework Object constructor.
-    bool PlainSentinelCtor(Module m, Callee callee)
+    bool PlainSentinelCtor(Module m, Callee callee, Dictionary<int, int>? copies = null)
     {
         if (ObjectCtor(callee)) return true;
         if (callee.Def is not { } ctor || ctor.M != m || callee.LocalOwner != m
@@ -135,12 +135,13 @@ sealed partial class Proof
             || InvariantOf(m.TypeName(owner)) != null
             || td.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
             return false;
-        return CopiesArguments(ctor, callee.Sig.ParameterTypes.Length, valueType: false);
+        return CopiesArguments(ctor, callee.Sig.ParameterTypes.Length, valueType: false, links: copies);
     }
 
     // Used for both static sentinels and read-only fold steps. A struct
     // writes its own fields without invoking the Object constructor.
-    bool CopiesArguments(MethodRef ctor, int parameters, bool valueType, Dictionary<string, int>? copies = null, string? unionBase = null)
+    bool CopiesArguments(MethodRef ctor, int parameters, bool valueType, Dictionary<string, int>? copies = null, string? unionBase = null,
+        Dictionary<int, int>? links = null)
     {
         var m = ctor.M;
         var md = m.R.GetMethodDefinition(ctor.H);
@@ -180,6 +181,8 @@ sealed partial class Proof
             if (copies != null && !copies.TryAdd(m.R.GetString(field.Name), arg)) return false;
             if (field.GetDeclaringType() != owner || (field.Attributes & FieldAttributes.Static) != 0)
                 return false;
+            // The final assignment to a field determines its outgoing link.
+            if (links != null) links[MetadataTokens.GetToken(token)] = arg - 1;
         }
         return false;
     }

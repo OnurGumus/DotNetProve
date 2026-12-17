@@ -29,6 +29,294 @@ cases) defined in another assembly that is read is taken on trust: the factories
 that make its objects aren't checked. Put the types whose invariants matter in the specs assembly, or
 prove their assembly on its own.
 
+### Preserving immutable data across calls
+
+In F#, `let selected = if flag then left else right` fixes the binding.
+It still allows `selected.Posted <- 7` if the field is mutable. Reassigning
+`selected` requires `let mutable`. An ordinary C# local allows reassignment.
+The prover follows the stores in the compiled IL. In the Release build of
+[these F# examples](../tests/immutability-fsharp/Frames.fs), `fixedBinding`
+and `neverRebound` have identical IL. Both keep the selected reference,
+and both see writes through an alias.
+
+When both arms choose a non-null object, the prover keeps that fact at
+the join. The two inputs can still name the same object. In
+[`branchAliases`](../tests/immutability-fsharp/Bindings.fs), writes through
+`alias` and `selected` accumulate on the same ledger for every combination
+of flags. A nullable arm still needs a guard before dereference. See also
+[bindings inside loops](proofs.md#loop-invariants-and-termination).
+
+A helper can update a ledger and leave the original request intact. When
+the prover uses the helper's contract, it checks which objects the helper
+could write. If it can account for all the writes, the caller keeps facts
+about deeply immutable arguments. No annotation is needed. See the
+[C# invoice](../tests/immutability/Frames.cs), [F# request](../tests/fsharp/Records.fs)
+and [F# customer history](../tests/immutability-fsharp/Frames.fs) examples.
+
+The check follows instance fields and all cases of supported F# reference
+unions. It recognizes sealed, non-generic reference records and classes
+derived directly from `object`, including C# records with compiler-generated
+`init` accessors. The backing fields must be read-only after initialization.
+Calling an initializer still counts as a write. Supported leaves include
+primitive values, strings and enums. F# options, value options, results and
+lists need immutable payloads too.
+
+A string has stable UTF-16 code units. Within bounds, `text.AsSpan()[i]`
+reads the same character as `text[i]`. A `ReadOnlySpan<char>` over a
+`char[]` sees writes to the array. A read-only interface likewise gives
+no guarantee about writes through the owner.
+
+An array, a writable field, an unknown implementation or an unaccounted
+write prevents this inference. Copying a record may still share mutable
+children. Recursive types have no fixed depth cutoff for this check. The
+prover visits each type once per traversal and checks all branches before
+accepting a cycle. The [object limit](#following-object-references) still
+applies to the actual references a method follows.
+
+### Inferring field writes across calls
+
+A contracted helper can accept two mutable objects and update just one
+field. In [`applyCredit`](../tests/immutability-fsharp/Effects.fs), the
+customer supplies the credit amount and the ledger receives it. The
+caller can prove that the customer's fields and the ledger tag stay the
+same, even though the contract says nothing about those fields.
+
+The prover follows direct calls, including property setters, to find
+scalar field writes on argument objects. It tracks references copied into
+locals and unions the possible targets at branches. At each call it maps
+the fields back to the actual objects. If two arguments name one account,
+writes through either name count. In [`Post`](../tests/immutability/Effects.cs)
+the source revision and destination balance can both change on that account,
+while its tag stays the same.
+
+A write can also follow a chain of reference fields or simple property
+getters on sealed classes and F# records. In
+[`nestedChain`](../tests/immutability-fsharp/Effects.fs), the helper writes
+`branch.Holder.Account.Balance`. The caller keeps the same account
+reference and its original tag. No annotation on the account is needed.
+
+Two distinct holders can still share an account. To prove that crediting
+one holder leaves the other's balance unchanged, check whether their
+**accounts** are distinct. In [`nestedAlias`](../tests/immutability-fsharp/Effects.fs)
+the counterexample names the same account in both holders. A separate
+account argument can also refer to that object, as in
+[`NestedDirectAlias`](../tests/immutability/Effects.cs).
+
+The prover can also infer **when** a field may change. In
+[`inactivePreservesBalance`](../tests/immutability-fsharp/Effects.fs),
+the only write to `Balance` requires `customer.Active` on entry. An
+inactive customer therefore keeps the old balance without an extra
+postcondition. For an active customer, use a postcondition to specify
+the new balance. If the helper picks one of two accounts, the other
+account keeps its balance when the accounts are distinct.
+
+Supported conditions include direct Boolean tests and 32-bit integer
+comparisons against arguments, constants and scalar fields, including
+simple getters. The prover follows these conditions through direct helper
+calls. It keeps a condition only when every path to the write requires
+it. If an earlier store could have changed a field through an alias,
+a later test of that field cannot rely on its entry value. In
+[`NestedGuardAlias`](../tests/immutability/Effects.cs), changing
+`control.Tag` enables a write guarded by `holder.Account.Tag` when
+`control` is that account.
+
+An unrecognized condition leaves the write possible. The same analysis
+can preserve fields across [annotated loop iterations](proofs.md#loop-invariants-and-termination)
+when the guard stays stable. Replacing a reference along the path, an
+unknown receiver, open dispatch, an indirect write, a loop inside a
+helper or a recursive call can force the prover to
+forget whole objects or all writable memory. Existing `Pure` and
+[`Prove.Modifies`](proofs.md#array-frame-conditions) checks still apply.
+
+### Fresh and borrowed results
+
+A stable F# `let` binding can hold a new record or a reference to someone
+else's record. The difference matters when the caller writes through it.
+In this example the two local bindings have the same type.
+
+```fsharp
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+type Account = { mutable Balance: int; Tag: int }
+type Holder = { Account: Account }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let freshAccount (source: Account) =
+    Contract.Ensures(Contract.Result<Account>().Balance = source.Balance)
+    { source with Tag = 1 }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let borrowAccount (holder: Holder) =
+    Contract.Requires(true)
+    holder.Account
+
+[<Prove>]
+let update (holder: Holder) =
+    let before = holder.Account.Balance
+    let copy = freshAccount holder.Account
+    let alias = borrowAccount holder
+    copy.Balance <- 0
+    let preserved = holder.Account.Balance = before
+    alias.Balance <- 7
+    preserved && holder.Account.Balance = 7 && copy.Balance = 0
+```
+
+Here `NoInlining` keeps both contracts in their own methods in a Release build.
+Writing `copy.Balance` leaves the original balance alone. Writing
+`alias.Balance` changes `holder.Account.Balance`. The prover infers these
+identities from the helpers' compiled bodies even when their contracts
+say nothing about identity. In [the F# tests](../tests/immutability-fsharp/Ownership.fs),
+`ownedCopy` also checks that two calls produce independent records.
+Use a postcondition to specify which values a new record contains.
+
+The same helper can return a new object on one branch and an argument
+on another. In [the C# example](../tests/immutability/Ownership.cs),
+`CopyOrBorrow(account, copy)` returns the original exactly when `copy` is
+false. If the prover cannot interpret a test, it keeps all possible
+origins. Two different arguments or fields can still share one object.
+
+#### Copies that share a child
+
+A fresh outer record can still share a mutable child. In
+[`deactivate`](../tests/immutability-fsharp/Ownership.fs),
+`{ source with Active = false }` creates a distinct holder and copies the
+reference to `source.Account`. Writing `copy.Account.Balance <- 7` changes
+the original account. The `shallowSharesChild` counterexample starts with
+a balance of 1 and shows why expecting it to stay 1 is wrong.
+
+In the same file, `copyHolder` chooses between the original account and a
+fresh account. The caller proves that the balance stays unchanged on the
+deep-copy path. The prover also follows the account through another
+record in `twoLevels`. In [the C# tests](../tests/immutability/Ownership.cs),
+`MakePair` can put the **same new account** in two fields. Updating the
+left account then changes the right one, while a separate call to
+`MakePair` produces independent accounts.
+
+#### Replacing a child before returning
+
+In [`makeWallet`](../tests/immutability-fsharp/Ownership.fs), both
+`Current` and `Original` initially refer to the caller's account.
+A second `let` binding names the same new wallet. When `separate` is
+true, the factory replaces `Current` through that alias. Writing
+`wallet.Current.Tag` then leaves the original account alone. When
+`separate` is false, the same write changes both views of the account.
+The prover follows this choice through another call in `ownedWalletFrame`.
+
+A reference saved before a replacement still names the old child. In
+[`RelinkAndWrite`](../tests/immutability/Ownership.cs), the saved
+reference receives a tag update and the new child receives a balance
+update. Those writes can still reach the same account if the caller
+passes it twice.
+
+This inference covers direct contracted calls returning sealed classes
+or records without an object invariant. A borrowed result can come from
+an argument or a stable field path. A fresh object can contain scalar
+fields and references to other sealed objects. Its simple local constructor
+must initialize every reference field directly from a parameter. The
+factory can replace a reference by a direct field assignment or a simple
+setter when the receiver resolves to one fresh allocation.
+
+#### Storing a reference in a caller's object
+
+A fresh account can become shared before the factory returns. In
+[`publishCopy`](../tests/immutability-fsharp/Ownership.fs), the factory
+creates an account, calls `install wallet copy` to store it in
+`wallet.Current`, then returns `copy`. Both paths lead to the same account.
+Writing `copy.Tag <- 7` changes `wallet.Current.Tag` to 7. The old account
+keeps its tag, even if both wallet fields originally pointed to it.
+
+The destination matters. In `buildLocal`, the same `install` call updates
+a wallet that the factory just created. The caller first sees that wallet
+through the return value. In `refresh`, the helper returns nothing and
+the caller gets the new account through the field alone. Each call to
+`refresh` puts a different account in the wallet.
+
+#### When a helper can skip the assignment
+
+In [`offerCopy`](../tests/immutability-fsharp/Ownership.fs), the helper
+always returns a new account. It calls `installIf wallet copy enabled`,
+which stores the copy in the wallet only when `enabled` is true.
+The caller in `conditionalEscape` saves the old account, calls the helper
+and writes through the result.
+
+| `enabled` | What `wallet.Current` names after the call | Effect of writing `copy.Tag` |
+| --- | --- | --- |
+| `true` | The returned copy | The new tag is visible through the wallet. |
+| `false` | The original account | The wallet still shows the original tag. |
+
+The prover follows the decision through direct calls. In
+[`ConditionalGuard`](../tests/immutability/Ownership.cs), an early return
+keeps the old account when its tag is zero or negative. In
+`ConditionalComparison`, the helper saves a comparison in a Boolean local
+and passes that decision to another helper. When the prover cannot
+resolve a condition, it keeps both possible references. For example,
+`ConditionalUnknown` proves that the field names either the old account
+or the proposed replacement, even though the prover cannot interpret
+the bit test that selects between them.
+
+#### Reading between reference assignments
+
+In [`replaceTwice`](../tests/immutability-fsharp/Ownership.fs), the
+helper installs a fresh account, saves `wallet.Current` in a local and
+then conditionally installs a different account. The local still names
+the first account. In `linksBetweenWrites`, writing through that local
+changes the wallet's current tag only when the second assignment was
+skipped.
+
+The same rule lets [`swap`](../tests/immutability-fsharp/Ownership.fs)
+exchange two fields. It saves the first account, assigns the second
+account to the first field, then puts the saved account in the second
+field. Both original references survive the swap.
+
+Two arguments can name the same object. In
+[`Transfer`](../tests/immutability/Ownership.cs), the helper assigns
+`next` to `first.Left`, reads `second.Left`, then assigns `first.Right`
+to `second.Left`. It returns the reference it read between the writes.
+
+| Arguments | Returned reference | Final `first.Left` | Final `second.Left` |
+| --- | --- | --- | --- |
+| Same object | `next` | `first.Right` | `first.Right` |
+| Distinct objects | Original `second.Left` | `next` | `first.Right` |
+
+The prover follows reference assignments on known argument objects and
+local allocations through direct helpers, branches and simple property
+accessors. Each assignment needs a single identifiable receiver in the
+helper. Unknown reference origins or analysis limits can force the
+prover back to the ordinary contract model. This inference does not
+enforce exclusive access or restrict the lifetime of an alias.
+
+#### Combining reference and scalar writes
+
+A helper can replace a child and update fields on both the old and
+new children. In [`postReplacement`](../tests/immutability-fsharp/Ownership.fs),
+the helper saves `wallet.Current`, writes the saved account's tag,
+optionally installs `next` and then writes `wallet.Current.Balance`.
+
+| Accounts on entry | Replace? | Whose tag can change? | Whose balance can change? |
+| --- | --- | --- | --- |
+| Distinct | Yes | Original | `next` |
+| Distinct | No | Original | Original |
+| Same account | Either | Shared account | Shared account |
+
+The caller can prove that the other fields keep their values. To prove
+the new balance is 7, it uses the helper's postcondition
+`Contract.Ensures(wallet.Current.Balance = 7)`. The write analysis
+identifies which fields may change. It supplies no value for a changed
+scalar field.
+
+In [`MoveAndPost`](../tests/immutability/Ownership.cs), the helper
+also increments the parent's revision. Its caller can still prove
+that the parent's other reference stays the same. If that reference
+points to `next`, it sees the new balance too.
+
+A helper can throw before it replaces a reference. In
+[`ReplaceAfterDivision`](../tests/csharp/ExceptionExits.cs), a zero
+divisor leaves the ledger pointing to the overdrawn account. The caller
+breaks its invariant on that path. The prover skips reference inference
+for helpers marked `[Throws]` or `[MustThrow]` because a normal return
+can describe a different set of writes.
+
 ### Following object references
 
 The prover can model four additional objects of each type by default.
@@ -222,6 +510,15 @@ empty and capacity constructors, collection initializers, `Count`, indexing, `Ad
 `RemoveAt`, `Clear` and `ToArray`. Two references can point to the same list. A write through
 either reference changes what both observe and must respect `Prove.Modifies`.
 
+- The prover follows `Count` and indexed reads through local
+  `IReadOnlyCollection<T>` and `IReadOnlyList<T>` views of whole numeric
+  arrays or exact numeric lists, including `char`. It also handles the
+  `ReadOnlyCollection<T>` returned by `List<T>.AsReadOnly()`. Construct
+  the list locally or establish its exact type as below. Reads use the
+  current contents and bounds. For an array, an invalid index through
+  `IReadOnlyList<T>` throws `ArgumentOutOfRangeException`. Direct array
+  indexing throws `IndexOutOfRangeException`. See the
+  [view examples](../tests/immutability/Frames.cs).
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
 - On 32-bit .NET an input list may be full. The prover checks whether its
@@ -243,7 +540,7 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   other list or array inputs or fields of the same element width could share that storage.
   It also skips writes when a span input could view list storage, even through a union.
 - The prover skips list reads in object invariants because an alias can change the
-  list. It also skips `foreach`, interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
+  list. It also skips `foreach`, other interface calls, `Capacity`, `Sort`, `CollectionsMarshal`
   and classes derived from `List<T>`.
 
 For a locally constructed `List<string>`, the prover supports empty and capacity
@@ -260,6 +557,13 @@ compiled builder and follows calls to known F# closures. The builder
 decides whether to invoke the continuation, how often and with which
 arguments. A closure can capture values, including references to mutable
 objects. Changes to those objects are visible to the caller.
+
+When F# lowers a captured `let mutable` to a local `FSharpRef` cell, the
+closure and its caller share the cell. The prover models construction and
+`get_contents` and `set_contents` for integral values up to 64 bits,
+Booleans, supported enums and sealed F# reference records. The cell
+allocation counts for `NoAlloc`. A cell supplied as a spec input is
+unsupported. Compare [`captureAlias`, `staleCapture` and `writeInClosure`](../tests/immutability-fsharp/Bindings.fs).
 
 - Supported call shapes include single-argument functions, `unit -> 'T`
   thunks and optimized two-argument functions. The compiler must supply
@@ -302,14 +606,33 @@ let filteredPositive (xs: int list) =
   Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
   `List.tryHead` and `List.rev`. Guard partial operations. When adding elements,
   ensure the resulting length fits in `Int32`.
+- For a list of supported F# reference records, a read at a valid index
+  yields a reference to the record at that position. This works for list
+  inputs and list fields of F# reference records, including
+  [mutable records](#mutable-records-in-lists). For example,
+  [`historyAt`](../tests/immutability-fsharp/Frames.fs) proves that a copy
+  retains the same address and city at any valid index, even after a helper
+  updates a ledger. List fields also support the integral elements above.
+- Different positions can hold the same record. An element can also be a
+  separate argument or, for `(Rate | null) list`, null. In a counterexample,
+  `rates[0] = rate` means the first element is the argument named `rate`.
+  The [object limit](#following-object-references) applies to records
+  followed during the proof. It does not bound the input list length.
+- For lists of records, compare the fields you need at an arbitrary valid
+  index or use [`List.forall` and `List.exists`](#checking-record-list-predicates).
+  To return the first matching record, use
+  [`List.tryFind` or `List.find`](#finding-the-first-record).
+  Whole-list structural equality remains unsupported.
+  For other immutable payloads such as
+  nested lists, a record field can still supply its length and emptiness.
 - F# list inputs also support decimals, two-case reference unions with one
-  decimal per case, and immutable reference records with scalar, string or
-  list fields. Each list field can contain integral values, decimals or those
+  decimal per case, and immutable reference records with a list field
+  alongside scalar or string fields. Each list field can contain integral values, decimals or those
   unions. A static F# proof can also take such a record with a list field
   directly, along with a union value of the list's element type.
   Use non-null records, lists and cases. Read the fields and match
-  the cases explicitly. Object identity and structural equality of these
-  elements are unsupported. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
+  the cases explicitly. This model compares field values. It does not track
+  the identities of records containing these nested lists. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
 - `option`, `voption` and `Result` support integral payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
@@ -372,6 +695,166 @@ let filteredPositive (xs: int list) =
   including list-valued results. A single list can supply the termination measure.
 
 See the [F# cases](../tests/fsharp/Functional.fs) and [LINQ cases](../tests/csharp/Quantifiers.cs).
+
+### Mutable records in lists
+
+An F# list fixes which reference each position holds. You can still
+change a mutable field through that reference. For example, after
+`accounts.[i].Balance <- 7`, the balance at `j` is also 7 whenever
+`obj.ReferenceEquals(accounts.[i], accounts.[j])` holds. The indices can
+be different. In [`positionsAlias`](../tests/immutability-fsharp/MutableLists.fs),
+the counterexample shows `accounts[1] = Account#1` and
+`accounts[0] = Account#1`.
+
+The same account can appear in two lists or as a separate argument.
+[`listUpdate` and `otherList`](../tests/immutability-fsharp/MutableLists.fs)
+check arbitrary valid indices. The prover follows only the references
+the proof reads. The list length can be symbolic and the 64-element
+limit for ordered callbacks does not apply to these reads and writes.
+
+For a contracted helper, the prover can follow a returned element or
+a scalar write through the head, a constant index or an integer argument.
+In [`listFrame`](../tests/immutability-fsharp/MutableLists.fs), the caller
+knows that `postAt` keeps the tag unchanged even though the contract only
+specifies the new balance. A computed index such as `accounts.Length - 1`
+can force the caller to forget which fields were preserved. The helper's
+own proof still checks the access and its bounds.
+
+Mutable elements must be sealed, non-generic F# reference records with
+supported fields and no object invariant. The input support does not
+extend to arbitrary list-valued contract results containing mutable
+records. Handle empty lists and nullable elements explicitly.
+
+When a contracted helper expects a list of non-null records, the caller
+must establish that every element is non-null. The same check applies
+when storing a list in a field with that element type. In
+[`nullTail`](../tests/immutability-fsharp/ListBoundaries.fs), the helper
+reads only the head, but the second element violates its input assumption.
+Use `(Leaf | null) list` when null elements are valid.
+
+A contract can specify the length of a returned list without describing
+the identities of its elements. In
+[`wrappedLength` and `sharedChild`](../tests/immutability-fsharp/ListBoundaries.fs),
+the caller proves the length is one. The prover skips reading a record
+with nested object references from that symbolic result. A fresh wrapper
+can still hold the very child the caller passed in.
+
+### References in list callbacks
+
+For a list with a known length of up to 64, the prover runs the compiled
+F# callback once per element in order. The values and their identities can
+still be symbolic. In [`mappedCopies`](../tests/immutability-fsharp/ListOwnership.fs),
+`[a; a] |> List.map freshAccount` produces two independent accounts.
+With `List.map id`, both positions still refer to `a`. Writing through the
+first result changes what the second one sees.
+
+`List.filter` remembers which elements passed when the predicate ran.
+Changing an account's tag later can change the value you read through
+a retained reference. It cannot remove that account from the result.
+The prover can check the filtered length, index the result and run
+another map or filter on the retained elements. In
+[`guardedMap`](../tests/immutability-fsharp/ListOwnership.fs), filtering
+out a zero tag prevents both a division by zero and a write to that account.
+
+For arbitrary input lengths, the prover recognizes a compiled map
+callback that simply returns its argument or a captured sealed object.
+In [`capturedAt`](../tests/immutability-fsharp/ListOwnership.fs), every
+valid index names the same account. This shortcut excludes callbacks
+with writes or additional operations. Other maps need a known list
+length within the limit. The prover never truncates a longer list.
+For integral lists of arbitrary length, a supported read-only filter
+uses a quantified predicate. Its result cannot be indexed or measured.
+
+### Filtering lists of records
+
+The prover can check `List.filter` at any input length for a list
+parameter or an F# reference record field such as `portfolio.Accounts`.
+The elements must be non-null F# records. You can check `Length`, guard
+`Head` with `IsEmpty`, read a valid index or filter the result again.
+The result keeps the original order, including repeated references.
+
+In [`filterAgain`](../tests/immutability-fsharp/RecordFilters.fs),
+`List.filter (fun x -> x.Tag > 0) accounts` runs before the only account's
+tag is set to zero. If its original tag was positive, the first result
+still contains that account and reading its tag yields zero. Running the
+same filter again gives an empty list.
+
+A `let` binding keeps the list it read, even if a mutable field later
+holds a different list. In [`portfolioBranch`](../tests/immutability-fsharp/FieldFilters.fs),
+the original account has a positive tag and its replacement has a zero
+tag. Filtering the field for positive tags gives an empty list exactly
+when the caller replaces the field. The saved list still holds the
+original account.
+
+You can assign an input list, another tracked field, a supported filter
+result or `[]` to the field. In [`savedFilter`](../tests/immutability-fsharp/FieldFilters.fs),
+writing the result back to the field keeps the first matching account.
+Changing that account through an earlier reference affects the next
+filter. If a call can replace the list with an unknown value, the prover
+can skip the filter.
+
+Use a direct Boolean field or a comparison of a 32-bit integer field
+with a constant or captured threshold. A captured Boolean can also
+select all or none of the input. The prover checks the compiled callback.
+This support excludes nullable elements, writes, calls and arithmetic
+that could throw.
+
+The prover counts matches up to each position the proof reads. It bounds
+the number of matches between those positions by the size of the gap.
+This can produce a counterexample that depends on unexamined elements.
+Replay such a case with a concrete list before treating it as a bug.
+
+### Checking record list predicates
+
+Use `List.forall` to check every record or `List.exists` to look for a
+match. Both work on arbitrary-length F# list parameters, record fields
+and [filtered lists](#filtering-lists-of-records). On an empty list
+`List.forall` returns true and `List.exists` returns false.
+
+In [`recordAllAt`](../tests/immutability-fsharp/RecordQuantifiers.fs),
+`List.forall (fun x -> x.Tag >= minimum) accounts` establishes the bound
+for any valid index. Conversely, reading one account above the threshold
+is enough to prove `List.exists (fun x -> x.Tag > minimum) accounts`.
+Filtering with the same test yields a nonempty list exactly when
+`List.exists` returns true.
+
+A saved Boolean describes the fields when the scan ran. In
+[`recordAllBeforeWrite`](../tests/immutability-fsharp/RecordQuantifiers.fs),
+the original result still describes the old tag after a write sets it
+to zero. A new scan sees zero and rejects the list. For a failing check,
+`accounts[0].Tag at scan = 0` identifies the field value the predicate saw.
+
+Use non-null record elements and a direct Boolean field or simple
+comparisons of 32-bit integer fields, constants and captured values.
+The prover recognizes both direct F# calls and the compiler's optimized
+loop over the head and tail. Predicates that write or can throw are
+outside this model. The prover checks a matching position for a true
+`List.exists` and a violating position for a false `List.forall`.
+The [object limit](#following-object-references) still applies to
+records followed in the proof.
+
+### Finding the first record
+
+`List.tryFind` returns `Some` with the first matching reference or
+`None` if there is no match. `List.find` returns the same reference
+and throws `KeyNotFoundException` if nothing matches. Use
+[`List.exists` with the same predicate](../tests/immutability-fsharp/RecordFind.fs)
+to establish that a match exists, provided the list and relevant fields
+stay unchanged until the search.
+
+In [`findAgain`](../tests/immutability-fsharp/RecordFind.fs), both entries
+start with a tag of 1. The first search selects the head. After the caller
+sets its tag to zero, the saved reference sees zero. A new search for a
+tag of 1 selects the second account if it is distinct. If both positions
+refer to the same account, the new search returns `None`.
+
+The [same predicate restrictions](#checking-record-list-predicates) apply
+to searches over arbitrary-length inputs, record fields and filtered
+lists. For literals and locally constructed lists with up to 64 known
+positions, the prover checks candidates in order. Ignoring the result of
+`List.find` still leaves the exception to handle. A caller can catch
+`KeyNotFoundException`, allow it with `Throws`, or use `MustThrow` to
+[check that a search always fails](../tests/immutability-fsharp/ListBoundaries.fs).
 
 ## Strings
 

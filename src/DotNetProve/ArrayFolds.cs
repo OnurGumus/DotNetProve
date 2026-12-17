@@ -155,7 +155,7 @@ sealed partial class Proof
     {
         if (_indices.Count != 0)
             throw new Unsupported("a fold inside a quantified predicate");
-        seed = FoldState(seed, slot, st.Mem);
+        seed = FoldSeed(st, seed, slot);
         if (ShortReduction(st, n))
             return ReduceInOrder(st, n, seed, step);
         return InductFold(st, n, slot, seed, step);

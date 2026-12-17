@@ -78,6 +78,31 @@ sealed partial class Proof
 
     readonly HashSet<int> _foldObjects = new();
 
+    // An immutable list element can be any of several heap objects. Resolve
+    // its identity as Split would, then snapshot the selected scalar fields.
+    Val FoldSeed(State st, Val seed, Slot slot)
+    {
+        if (slot.Kind != 'r' || seed is not { Ref: null, Obj: { Beyond: null } obj }
+            || slot.Type != obj.Type || !ImmutableGraph(slot.RequireType())
+            || AccumulatorLayout(slot) is not { } layout)
+            return FoldState(seed, slot, st.Mem);
+        if (Feasible(_s.And(st.Path, Smt.NullOf(seed))))
+            throw new Unsupported("a possibly null fold accumulator");
+        Cond any = Cond.False;
+        Val? data = null;
+        foreach (int k in obj.Regions)
+        {
+            if (_regions[k].Fields?.Type != layout.Type)
+                throw new Unsupported("incompatible fold seed");
+            Cond selected = _s.Compare("=", new Val(seed.Smt, 32, seed.K), IdOf(k));
+            any = _s.Or(any, selected);
+            Val bits = LoadMem(st.Mem, new(k, Smt.Const(0, 64)), layout.Size);
+            data = data == null ? bits : _s.Ite(selected, bits, data);
+        }
+        st.Path = _s.And(st.Path, any);
+        return new Val("row", 0, null) { Row = new(layout, data ?? throw new Unsupported("missing fold seed")) };
+    }
+
     Val FoldState(Val value, Slot slot, ImmutableDictionary<int, string> memory)
     {
         Val state = StoreTo(value, slot);

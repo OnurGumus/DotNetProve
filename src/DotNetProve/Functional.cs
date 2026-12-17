@@ -5,7 +5,13 @@ using System.Reflection.Metadata.Ecma335;
 // Length and element at an arbitrary index describe the whole immutable
 // list. Keep selects a subsequence for predicates without reindexing it.
 sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
-    DecimalList? Amounts = null, ListV? ConsTail = null, bool TestsIdentity = false, ListV? MappedFrom = null);
+    DecimalList? Amounts = null, ListV? ConsTail = null, bool TestsIdentity = false, ListV? MappedFrom = null)
+{
+    public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
+    public (Val Key, bool NonNullElements)? Field { get; init; }
+    public IReadOnlyList<ListEntry>? Entries { get; init; }
+    public RecordReads? Records { get; init; }
+}
 sealed record DecimalList(string Field, Val Owner)
 {
     public string Total => Field + "_sum";
@@ -66,13 +72,34 @@ sealed partial class Proof
 
     Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
     {
-        string element = FunctionalTypes(slot.RequireType())[0];
+        string item = FunctionalTypes(slot.RequireType())[0];
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
-        var list = new ListV(length, ListElement(element, name, nonNullElements));
-        if (input) _listInputs[name] = (list, element);
-        return ListValue(list) with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
+        if (!ReferenceListElement(item))
+        {
+            var list = new ListV(length, ListElement(item, name, nonNullElements));
+            if (input) _listInputs[name] = (list, item);
+            return ListValue(list) with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
+        }
+        if (!input && !ImmutableGraph(item))
+            throw new Unsupported("a contracted list result with mutable records");
+        var reads = input && slot.NonNullElements ? new RecordReads(item) : null;
+        _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
+        Val At(Val i)
+        {
+            Val raw = _s.Name($"({name}_at {i.Smt})", 32);
+            // A fresh wrapper may reference a caller allocation. The pool
+            // only supplies pre-call children. Length alone is still safe.
+            if (!input && !NumbersOnly(item))
+                throw new Unsupported("a contracted list result with reference fields");
+            Val record = RecordAt(raw, item, $"{name} {i.Smt}", input ? Cond.True : Cond.False, slot.NonNullElements);
+            if (input) NoteListRead(name, "", item, length, i, record);
+            reads?.Observe(i, record);
+            return record;
+        }
+        return ListValue(new(length, At) { Records = reads }) with
+            { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
     }
 
     static Val Case(Cond second, Val? first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
@@ -102,7 +129,46 @@ sealed partial class Proof
     {
         Indexed(a);
         Indexed(b);
-        return ListValue(new(_s.Ite(c, a.Length, b.Length), i => _s.Ite(c, a.At(i), b.At(i))));
+        return ListValue(JoinListViews(c, a, b));
+    }
+
+    ListV Prepend(Val length, Val head, ListV tail, Cond present)
+    {
+        Val At(Val i)
+        {
+            var first = _s.And(present, _s.Not(_s.NonZero(i)));
+            if (first.K == true || tail.Length.K == 0 && present.K == true) return head;
+            var index = _s.Binary("bvsub", i, _s.FromCond(present));
+            return _s.Ite(first, head, tail.At(index));
+        }
+        return new(length, At, ConsTail: present.K == true && tail.Amounts != null ? tail : null)
+            { Prefix = (head, tail, present) };
+    }
+
+    ListV JoinListViews(Cond c, ListV a, ListV b)
+    {
+        if (ReferenceEquals(a, b)) return a;
+        // An optional cons has one shared tail. Select the offset before
+        // reading it, otherwise each join doubles the earlier reads.
+        var length = _s.Ite(c, a.Length, b.Length);
+        if (a.Prefix is { } x && ReferenceEquals(x.Tail, b))
+            return Prepend(length, x.Head, b, _s.And(c, x.Present));
+        if (b.Prefix is { } y && ReferenceEquals(y.Tail, a))
+            return Prepend(length, y.Head, a, _s.And(_s.Not(c), y.Present));
+        RecordReads? reads = null;
+        if (a.Records is { } left && b.Records is { } right && left.Type == right.Type)
+        {
+            // Only observations from the chosen list constrain a later filter.
+            if (ReferenceEquals(left, right)) reads = left;
+            else
+            {
+                reads = new(left.Type);
+                var other = _s.Not(c);
+                left.Subscribe((i, x, present) => reads.Observe(i, x, _s.And(c, present)));
+                right.Subscribe((i, x, present) => reads.Observe(i, x, _s.And(other, present)));
+            }
+        }
+        return new(length, i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
     }
 
     Cond FunctionalEqual(Val a, Val b, State st, Frame f)
@@ -138,6 +204,35 @@ sealed partial class Proof
         return _s.Or(bothNull, _s.And(both, equal));
     }
 
+    // A captured let mutable is a stable reference to a shared cell.
+    // Keep its contents in path memory, so updates from either side of
+    // a branch (or from inside a closure) reach every reader of the cell.
+    const string CellType = "Microsoft.FSharp.Core.FSharpRef`1";
+    Val NewCell(State st, string type, Val initial, Frame f, int pc)
+    {
+        Slot item = SlotOf(type) is { Kind: 'r', Type: not null } && IsSealed(type) && RecordState(type)
+            ? new Slot(0, 32, false, 'o') { Type = type } : FunctionalScalar(type);
+        int size = item.Bits / 8;
+        var layout = new Layout(CellType + "<" + type + ">", size, false, [("contents", 0, item)]);
+        var at = new RefV(_regions.Count, Smt.Const(0, 64));
+        _regions.Add(new($"cell at {Where(f.Method, pc)}", Smt.Const((ulong)size, 64),
+            IsObject: true, Logical: true, Fields: layout, Exact: true));
+        st.Mem = st.Mem.SetItem(at.Mem, ZeroMem());
+        WriteCell(st, at, item, initial, f, pc);
+        return new("cell", 0, null, Ref: at);
+    }
+
+    void WriteCell(State st, RefV at, Slot item, Val value, Frame f, int pc)
+    {
+        if (item.Kind == 'o')
+        {
+            foreach (int region in ObjectRegions(value)) _escaped.Add(region);
+            value = ObjectId(value) ?? throw new Unsupported("a cell holding an unknown object");
+        }
+        else value = StoreTo(value, item);
+        Store(st, at, value, item.Bits / 8, f, pc, item);
+    }
+
     bool FunctionalMember(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc)
     {
         string key = Short(callee.Key);
@@ -150,6 +245,19 @@ sealed partial class Proof
         }
         void Guard(Cond ok, string message) => NumericGuard(st, ok, message, f, pc);
         void PushBool(Cond c) => stack.Add(_s.FromCond(c));
+        if (callee.HasThis && callee.Key is CellType + "::get_contents()!0" or CellType + "::set_contents(!0)Void"
+            && FSharpMember(callee) && typeArgs is [var cellItem])
+        {
+            Val? value = key == CellType + "::set_contents" ? Pop() : null;
+            Val cell = Pop();
+            if (cell.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields is not { } layout
+                || layout.Type != CellType + "<" + cellItem + ">" || Smt.NullOf(cell).K != false)
+                throw new Unsupported("an unknown F# reference cell");
+            Slot slot = layout.Fields[0].Slot;
+            if (value != null) WriteCell(st, at, slot, value, f, pc);
+            else stack.Add(slot.Kind == 'o' ? FieldObject(st, at, cellItem, Where(f.Method, pc)) : Load(st, at, slot, f, pc));
+            return true;
+        }
         if (!callee.HasThis && callee.Key == IsSubsequenceOf)
         {
             if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
@@ -284,9 +392,7 @@ sealed partial class Proof
             Val tail = Pop(), head = Pop();
             var xs = ReadList(tail);
             if (xs == null) return true;
-            stack.Add(ListValue(new(Length(xs.Length, OneIndex), i => xs.Length.K == 0 || i.K == 0 ? head :
-                _s.Ite(_s.NonZero(i), xs.At(_s.Binary("bvsub", i, OneIndex)), head),
-                ConsTail: xs.Amounts == null ? null : xs), tail.Items?.Push(head)));
+            stack.Add(ListValue(Prepend(Length(xs.Length, OneIndex), head, xs, Cond.True), tail.Items?.Push(head)));
         }
         else if (op == "Append")
         {
@@ -365,16 +471,25 @@ sealed partial class Proof
 
     // In optimized F# the list predicates are often emitted as local loops.
     // Accept only the exact empty-case and tail step, with a pure expression
-    // on the head and unchanged scalar arguments. On a singleton this loop
-    // computes the predicate. Its empty result selects conjunction or disjunction.
-    bool ListPredicateLoop(Callee c, out bool exists)
+    // on the head and unchanged scalar arguments. The empty arm returns
+    // a Boolean for forall/exists or calls indexNotFound for List.find.
+    bool ListPredicateLoop(Callee c, string? recordType, out bool exists, out RecordLoop? recordLoop)
     {
+        recordLoop = null;
         exists = false;
-        if (c.Def is not { M.IsFSharp: true } fn || c.HasThis || c.Sig.ReturnType != "Boolean"
+        if (c.Def is not { M.IsFSharp: true } fn || c.HasThis
             || !MethodName(c.Key).StartsWith("loop@", StringComparison.Ordinal)) return false;
         int last = c.Sig.ParameterTypes.Length - 1;
         if (last is < 0 or > 3 || !c.Sig.ParameterTypes[last].StartsWith(ListType + "<", StringComparison.Ordinal))
             return false;
+        string item = FunctionalTypes(c.Sig.ParameterTypes[last])[0];
+        if (recordType != null && item != recordType) return false;
+        bool find = c.Sig.ReturnType != "Boolean";
+        if (find)
+        {
+            if (c.Sig.ReturnType != item || !ReferenceListElement(item)) return false;
+            recordType = item;
+        }
         Module m = fn.M;
         var md = m.R.GetMethodDefinition(fn.H);
         if (md.RelativeVirtualAddress == 0) return false;
@@ -385,18 +500,55 @@ sealed partial class Proof
         {
             if (!Op(ILOpCode.Call) || il.RemainingBytes < 4) return false;
             var call = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-            return call.ReferencedAssembly == "FSharp.Core" && Short(call.Key) == ListType + "::" + name;
+            return FSharpMember(call) && call.HasThis && Short(call.Key) == ListType + "::" + name;
         }
         int arg = (int)ILOpCode.Ldarg_0;
         if (!Byte(arg + last) || !Call("get_TailOrNull") || !Op(ILOpCode.Brfalse_s) || !Byte(2)
-            || !Op(ILOpCode.Br_s) || !Byte(2)) return false;
-        if (il.RemainingBytes == 0) return false;
-        var initial = (ILOpCode)il.ReadByte();
-        if (initial is not (ILOpCode.Ldc_i4_0 or ILOpCode.Ldc_i4_1)) return false;
-        exists = initial == ILOpCode.Ldc_i4_0;
-        if (!Op(ILOpCode.Ret) || !Byte(arg + last) || !Op(ILOpCode.Stloc_0) || !Op(ILOpCode.Ldloc_0)
-            || !Call("get_TailOrNull") || !Op(ILOpCode.Stloc_1) || !Op(ILOpCode.Ldloc_0)
-            || !Call("get_HeadOrDefault") || !Op(ILOpCode.Stloc_2)) return false;
+            || !Op(ILOpCode.Br_s) || !Byte(find ? 8 : 2)) return false;
+        if (find)
+        {
+            if (!Byte(0xfe) || !Byte((int)ILOpCode.Tail & 0xff) || !Op(ILOpCode.Call) || il.RemainingBytes < 4)
+                return false;
+            var missing = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+            if (!FSharpMember(missing) || missing.HasThis || missing.Key != ListModule + "::indexNotFound()!!0`1"
+                || missing.MethodArgs is not [var result] || result != item) return false;
+            exists = true;
+        }
+        else
+        {
+            if (il.RemainingBytes == 0) return false;
+            var initial = (ILOpCode)il.ReadByte();
+            if (initial is not (ILOpCode.Ldc_i4_0 or ILOpCode.Ldc_i4_1)) return false;
+            exists = initial == ILOpCode.Ldc_i4_0;
+        }
+        if (!Op(ILOpCode.Ret) || !Byte(arg + last)) return false;
+        // A constant predicate can eliminate the conditional entirely.
+        // Accept just the direct head return or the unconditional tail step.
+        if (find && last == 0 && il.RemainingBytes == 6)
+        {
+            if (!Call("get_HeadOrDefault") || !Op(ILOpCode.Ret)) return false;
+            recordLoop = RecordLoop.ConstantFind(true);
+            return true;
+        }
+        if (!Op(ILOpCode.Stloc_0) || !Op(ILOpCode.Ldloc_0) || !Call("get_TailOrNull")) return false;
+        if (find && last == 0 && il.RemainingBytes == 4)
+        {
+            if (!Op(ILOpCode.Starg_s) || !Byte(0) || !Op(ILOpCode.Br_s) || il.ReadSByte() + il.Offset != 0)
+                return false;
+            recordLoop = RecordLoop.ConstantFind(false);
+            return true;
+        }
+        if (!Op(ILOpCode.Stloc_1)) return false;
+        // F# drops the head load when the predicate only uses a capture.
+        int start = il.Offset;
+        bool head = Op(ILOpCode.Ldloc_0);
+        if (head)
+        {
+            if (!Call("get_HeadOrDefault") || !Op(ILOpCode.Stloc_2)) return false;
+            start = il.Offset;
+        }
+        else if (recordType == null || find) return false;
+        else il.Offset = start;
         // There must be one conditional branch to the other of two exits:
         // return the absorbing value, or recur on just the tail.
         while (il.RemainingBytes > 0)
@@ -408,8 +560,8 @@ sealed partial class Proof
             {
                 if (il.RemainingBytes < 2) return false;
                 int dest = il.ReadSByte() + il.Offset;
-                bool absorbing = exists;
-                bool ReturnValue() => Op(absorbing ? ILOpCode.Ldc_i4_1 : ILOpCode.Ldc_i4_0) && Op(ILOpCode.Ret);
+                var exit = find ? ILOpCode.Ldloc_2 : exists ? ILOpCode.Ldc_i4_1 : ILOpCode.Ldc_i4_0;
+                bool ReturnValue() => Op(exit) && Op(ILOpCode.Ret);
                 bool Step()
                 {
                     for (int i = 0; i < last; i++)
@@ -419,12 +571,17 @@ sealed partial class Proof
                         if (!Op(ILOpCode.Starg_s) || !Byte(i)) return false;
                     return Op(ILOpCode.Br_s) && il.RemainingBytes > 0 && il.ReadSByte() + il.Offset == 0;
                 }
-                return (dest == il.Offset + 2 ? ReturnValue() && Step() : Step() && dest == il.Offset && ReturnValue())
-                    && il.RemainingBytes == 0;
+                int end = il.Offset;
+                bool jumpToStep = dest == end + 2;
+                if (!(jumpToStep ? ReturnValue() && Step() : Step() && dest == il.Offset && ReturnValue())
+                    || il.RemainingBytes != 0) return false;
+                if (recordType != null)
+                    recordLoop = new(start, end, head, jumpToStep == exists, find);
+                return true;
             }
             // fsc may spill the inner list just before calling its forall loop.
             if (op == ILOpCode.Stloc_3 && Op(ILOpCode.Ldloc_3)) continue;
-            if (op is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj or ILOpCode.Ldfld)
+            if (recordType == null && op is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj or ILOpCode.Ldfld)
             {
                 if (il.RemainingBytes < 4) return false;
                 int token = il.ReadInt32();
@@ -442,7 +599,11 @@ sealed partial class Proof
                     return false;
                 continue;
             }
-            if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op))) return false;
+            // Recognize the loop boundary even for a boxed null check or
+            // setter. RecordTest validates the body before any summary.
+            if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op)
+                || recordType != null && op is ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Call
+                || op == ILOpCode.Box && RecordState(item))) return false;
             if (OperandSize(op) > il.RemainingBytes) return false;
             il.Offset += OperandSize(op);
         }
@@ -525,7 +686,8 @@ sealed partial class Proof
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
     {
         string key = Short(c.Key);
-        bool loop = ListPredicateLoop(c, out bool exists);
+        string? recordType = st.Stack.Count == 0 ? null : st.Stack[^1].List?.Records?.Type;
+        bool loop = ListPredicateLoop(c, recordType, out bool exists, out var recordLoop);
         bool linq = LinqPredicate(c) || c.ReferencedAssembly == "System.Linq" && c.Key == Linq + "Any(" + LinqSource + ")Boolean`1";
         if (linq)
         {
@@ -537,7 +699,9 @@ sealed partial class Proof
         bool exact = c.Key == IsFilterOf && !c.HasThis;
         bool filter = exact || key == ListModule + "::Filter";
         if (exact) CheckFilterEquality(Subst(c.MethodArgs[0], f.TypeArgs), "IsFilterOf");
-        if (!loop && !linq && !exact && !(c.ReferencedAssembly == "FSharp.Core" &&
+        bool find = recordLoop?.Find == true || c.Key is ListFindCall or ListTryFindCall &&
+            FSharpMember(c) && !c.HasThis && c.MethodArgs is [var element] && ReferenceListElement(element);
+        if (!loop && !linq && !exact && !find && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
         if (_indices.Count != 0 && !(_indices.Count == 1 && loop && !exists
             && st.Stack[^1].List is { Amounts: not null, Keep: null }))
@@ -577,7 +741,7 @@ sealed partial class Proof
         }
         // No callback runs on an empty F# list. In particular, the default
         // value of a reference element may not be a valid predicate input.
-        if (!linq && list.Length.K == 0)
+        if (!linq && !find && list.Length.K == 0)
         {
             if (exact) stack.Add(_s.FromCond(FilterEqual(list, Cond.False, args[1], st, f)));
             else if (filter) stack.Add(source);
@@ -591,8 +755,31 @@ sealed partial class Proof
         DelegateV? d = loop ? null : PredicateDelegate(exact ? args[2] : linq ? args[1] : args[0]);
         if (!loop)
         {
-            exists = filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
+            exists = find || filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
             RequireReadOnlyPredicate(d!.Fn, "a collection predicate that writes memory");
+        }
+        if (find || list is { Records: not null, Keep: null } && !filter && !linq &&
+            (recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
+        {
+            string type = find ? (loop ? c.Sig.ReturnType : c.MethodArgs[0]) : list.Records!.Type;
+            var target = loop ? c : FunctionTarget(args[0], [type, "Boolean"]);
+            var test = RecordTest(target, type, st.Mem, args, recordLoop, out bool readsRecord)
+                ?? throw new Unsupported("an unsupported F# record list predicate");
+            var (found, item) = ScanRecords(Indexed(list), type, exists ? test : x => _s.Not(test(x)),
+                readsRecord, find, st, f, pc);
+            if (!find) stack.Add(_s.FromCond(exists ? found : _s.Not(found)));
+            else if (c.Key == ListTryFindCall)
+            {
+                Allocates(st, "calls " + key, f, pc, _s.Not(found));
+                stack.Add(new Val("option", 0, null, Null: _s.Not(found)) { Some = item });
+            }
+            else
+            {
+                NumericGuard(st, found, "List.find has no matching element", f, pc,
+                    "System.Collections.Generic.KeyNotFoundException");
+                if (st.Path.K != false) stack.Add(item);
+            }
+            return true;
         }
         string? selector = null;
         int identityBefore = _stringIdentityTests;

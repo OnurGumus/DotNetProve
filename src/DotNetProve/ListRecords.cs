@@ -12,6 +12,30 @@ sealed partial class Proof
     // and one for the element. Declare all functions outside the predicate.
     readonly Dictionary<string, Layout> _listRecords = new();
 
+    // The row model represents nested lists of scalars and decimal unions.
+    // Records containing shared objects or mutable scalar lists need heap
+    // identity instead. Use the same representation at input and construction.
+    bool UsesListRows(string type)
+    {
+        var (m, h) = world.Types[type]!.Value;
+        bool nested = false;
+        foreach (var fh in m.R.GetTypeDefinition(h).GetFields())
+        {
+            var field = m.R.GetFieldDefinition(fh);
+            if ((field.Attributes & FieldAttributes.Static) != 0) continue;
+            string ft = field.DecodeSignature(new TypeText(m), null);
+            if (OpenName(ft) == ListType)
+            {
+                string item = FunctionalTypes(ft)[0];
+                if (RecordState(item)) return false;
+                if (Primitive(item) == "Decimal" || FSharpUnion(item) == item) return true;
+                nested = true;
+            }
+            else if (TrySlotOf(ft) is not { Kind: 's' or 't' }) return false;
+        }
+        return nested && ImmutableGraph(type);
+    }
+
     // Direct immutable inputs use the same field functions as one row
     // of a list. Keep ordinary reference parameters in the alias model.
     void ListRecordParameters(Slot[] slots)
@@ -20,10 +44,7 @@ sealed partial class Proof
         for (int i = 0; i < slots.Length; i++)
         {
             if (slots[i] is not { Kind: 'r', Type: { } type } || !RecordState(type)) continue;
-            var (m, h) = world.Types[type]!.Value;
-            if (!m.R.GetTypeDefinition(h).GetFields().Select(m.R.GetFieldDefinition)
-                .Any(fd => (fd.Attributes & FieldAttributes.Static) == 0 &&
-                    fd.DecodeSignature(new TypeText(m), null).StartsWith(ListType + "<", StringComparison.Ordinal))) continue;
+            if (!UsesListRows(type)) continue;
             foreach (var field in ListRecord(type).Fields)
                 if (field.Slot.Kind == 'l') elements.Add(FunctionalTypes(field.Slot.RequireType())[0]);
             slots[i] = slots[i] with { Kind = 'R' };
@@ -75,7 +96,7 @@ sealed partial class Proof
     {
         result = null!;
         if (!c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
-            || !RecordState(type) || c.Def is not { } ctor) return false;
+            || !RecordState(type) || !UsesListRows(type) || c.Def is not { } ctor) return false;
         var layout = ListRecord(type);
         var copies = new Dictionary<string, int>();
         if (!CopiesArguments(ctor, c.Sig.ParameterTypes.Length, false, copies) || copies.Count != layout.Fields.Count

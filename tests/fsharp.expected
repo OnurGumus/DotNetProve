@@ -77,7 +77,7 @@ ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Create (nint 64): proved
-ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = -897750779 (0xCA7D6905), manager = Some Staff#1, Staff#1 = { Id = -897750779, Manager = None }
+ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = -897750779 (0xCA7D6905), manager = Some Staff#1, Staff#1 = { Id = -897750779, Manager = Some Staff#2 }, Staff#2 = { Id = 0, Manager = None }
 ok   combinedFilters (nint 64): proved
 ok   alreadyFiltered (nint 64): proved
 ok   identityFilter (nint 64): proved
@@ -122,6 +122,8 @@ ok   nullRecordIds (nint 64): fails, as it must: stores null in FilterChecks/Ite
 ok   requiredName (nint 64): proved
 ok   requiredNames (nint 64): proved
 ok   optionalName (nint 64): fails, as it must: returns false at FilterChecks::optionalName when row = { Name = null; Ids = [] }
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   mixedAtLimit (nint 64): proved
 ok   mixedAboveLimit (nint 64): proved
 ok   noIncome (nint 64): proved
@@ -504,9 +506,20 @@ ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNul
 ok   fieldMayBeNull (nint 64): fails, as it must: returns false at Nullable::fieldMayBeNull when r = { B = null }
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
+ok   post (nint 64): proved
+ok   preservesRequest (nint 64): proved (with the contracts of Records::post)
+ok   changedDestination (nint 64): fails, as it must: returns false at Records::changedDestination
+ok   clear (nint 64): proved
+ok   changedThroughAlias (nint 64): fails, as it must: returns false at Records::changedThroughAlias
+ok   postCopy (nint 64): proved (with the contracts of Records::post)
+ok   clearFirst (nint 64): proved
+ok   changedArray (nint 64): fails, as it must: returns false at Records::changedArray when array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #2 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   Create (nint 64): proved
 ok   WithHi (nint 64): proved
 ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   withdrawLeavesOther (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCan (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
@@ -527,7 +540,7 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 1610612738, _h = 1073741824 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 16416, _h = 131072 }
 ok   primedNames (nint 64): proved
 ok   primedFails (nint 64): fails, as it must: returns false at Specs::primedFails when x' = 5 (0x5)
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }

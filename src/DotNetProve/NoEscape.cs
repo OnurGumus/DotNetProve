@@ -87,7 +87,7 @@ sealed partial class Proof
 
     // Resolve only a unique executable body. A reference assembly or a
     // same-named type from a different dependency cannot describe its effects.
-    bool ScopeHelper(Callee callee)
+    bool DirectHelper(Callee callee)
     {
         if (callee.Def is not { } def || ReferenceAssembly(def.M)) return false;
         var m = def.M;
@@ -336,7 +336,7 @@ sealed partial class Proof
                             var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                             if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
                                 throw Stop("open virtual dispatch to " + Short(callee.Key));
-                            if (!ScopeHelper(callee))
+                            if (!DirectHelper(callee))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                             var args = new Lifetime[count];

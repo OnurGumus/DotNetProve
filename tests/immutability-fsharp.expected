@@ -1,0 +1,619 @@
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   headPresent (nint 32): proved
+ok   headPresent (nint 64): proved
+ok   validHead (nint 32): proved (with the contracts of ListBoundaries::headPresent)
+ok   validHead (nint 64): proved (with the contracts of ListBoundaries::headPresent)
+ok   nullHead (nint 32): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullHead IL_000b
+ok   nullHead (nint 64): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullHead IL_000b
+ok   nullTail (nint 32): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullTail IL_0016
+ok   nullTail (nint 64): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullTail IL_0016
+ok   fieldHeadPresent (nint 32): proved
+ok   fieldHeadPresent (nint 64): proved
+ok   validField (nint 32): proved (with the contracts of ListBoundaries::fieldHeadPresent)
+ok   validField (nint 64): proved (with the contracts of ListBoundaries::fieldHeadPresent)
+ok   nullField (nint 32): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::.ctor IL_0008
+ok   nullField (nint 64): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::.ctor IL_0008
+ok   replaceField (nint 32): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::set_Items IL_0002 when box = { Items = list of length 1 }
+ok   replaceField (nint 64): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::set_Items IL_0002 when box = { Items = list of length 1 }
+ok   wrap (nint 32): proved
+ok   wrap (nint 64): proved
+ok   wrappedLength (nint 32): proved (with the contracts of ListBoundaries::wrap)
+ok   wrappedLength (nint 64): proved (with the contracts of ListBoundaries::wrap)
+ok   sharedChild (nint 32): skipped, as it must: a contracted list result with reference fields
+ok   sharedChild (nint 64): skipped, as it must: a contracted list result with reference fields
+ok   findEmptyThrows (nint 32): proved
+ok   findEmptyThrows (nint 64): proved
+ok   findMayMiss (nint 32): proved
+ok   findMayMiss (nint 64): proved
+ok   catchMiss (nint 32): proved
+ok   catchMiss (nint 64): proved
+ok   findNullThrows (nint 32): proved
+ok   findNullThrows (nint 64): proved
+ok   catchNullPredicate (nint 32): proved
+ok   catchNullPredicate (nint 64): proved
+ok   findStopsBeforeNull (nint 32): proved
+ok   findStopsBeforeNull (nint 64): proved
+ok   repeatedStores (nint 32): proved
+ok   repeatedStores (nint 64): proved
+ok   optionalStores (nint 32): proved
+ok   optionalStores (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   findTryAt (nint 32): proved
+ok   findTryAt (nint 64): proved
+ok   findGuarded (nint 32): proved
+ok   findGuarded (nint 64): proved
+ok   findFirst (nint 32): proved
+ok   findFirst (nint 64): proved
+ok   findSame (nint 32): proved
+ok   findSame (nint 64): proved
+ok   findEmpty (nint 32): proved
+ok   findEmpty (nint 64): proved
+ok   findMissing (nint 32): fails, as it must: List.find has no matching element at RecordFind::findMissing IL_0031 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   findMissing (nint 64): fails, as it must: List.find has no matching element at RecordFind::findMissing IL_0031 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   findLateRead (nint 32): proved
+ok   findLateRead (nint 64): proved
+ok   findWrite (nint 32): proved
+ok   findWrite (nint 64): proved
+ok   findAgain (nint 32): proved
+ok   findAgain (nint 64): proved
+ok   findFiltered (nint 32): proved
+ok   findFiltered (nint 64): proved
+ok   findFilterHead (nint 32): proved
+ok   findFilterHead (nint 64): proved
+ok   findBranch (nint 32): proved
+ok   findBranch (nint 64): proved
+ok   findConstant (nint 32): proved
+ok   findConstant (nint 64): proved
+ok   findLastInstead (nint 32): fails, as it must: returns false at RecordFind::findLastInstead when accounts.Length = 2 (0x2), accounts[0] = Account#1, accounts[1] = Account#2, Account#1 = { Balance = 0, Tag = 1 }, Account#2 = { Balance = 2, Tag = 1 }
+ok   findLastInstead (nint 64): fails, as it must: returns false at RecordFind::findLastInstead when accounts.Length = 2 (0x2), accounts[0] = Account#1, accounts[1] = Account#2, Account#1 = { Balance = 0, Tag = 1 }, Account#2 = { Balance = 2, Tag = 1 }
+ok   findShared (nint 32): fails, as it must: returns false at RecordFind::findShared when portfolio = { Accounts = list of length 1 }, other = { Balance = 0, Tag = 1 }, portfolio.Accounts[0] = other
+ok   findShared (nint 64): fails, as it must: returns false at RecordFind::findShared when portfolio = { Accounts = list of length 1 }, other = { Balance = 0, Tag = 1 }, portfolio.Accounts[0] = other
+ok   findAfterWrite (nint 32): fails, as it must: List.find has no matching element at RecordFind::findAfterWrite IL_0040 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   findAfterWrite (nint 64): fails, as it must: List.find has no matching element at RecordFind::findAfterWrite IL_0040 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   findMayThrow (nint 32): skipped, as it must: an unsupported F# record list predicate
+ok   findMayThrow (nint 64): skipped, as it must: an unsupported F# record list predicate
+ok   findWrites (nint 32): skipped, as it must: a collection predicate that writes memory
+ok   findWrites (nint 64): skipped, as it must: a collection predicate that writes memory
+ok   findLiteral (nint 32): proved
+ok   findLiteral (nint 64): proved
+ok   findLocalFilter (nint 32): proved
+ok   findLocalFilter (nint 64): proved
+ok   findLiteralEmpty (nint 32): fails, as it must: List.find has no matching element at RecordFind::findLiteralEmpty IL_0007
+ok   findLiteralEmpty (nint 64): fails, as it must: List.find has no matching element at RecordFind::findLiteralEmpty IL_0007
+ok   findNullable (nint 32): skipped, as it must: a record search without known non-null list elements
+ok   findNullable (nint 64): skipped, as it must: a record search without known non-null list elements
+ok   findAlways (nint 32): proved
+ok   findAlways (nint 64): proved
+ok   findNever (nint 32): fails, as it must: List.find has no matching element at RecordFind::findNever IL_0010 when accounts.Length = 1 (0x1)
+ok   findNever (nint 64): fails, as it must: List.find has no matching element at RecordFind::findNever IL_0010 when accounts.Length = 1 (0x1)
+ok   recordAllAt (nint 32): proved
+ok   recordAllAt (nint 64): proved
+ok   recordAnyAt (nint 32): proved
+ok   recordAnyAt (nint 64): proved
+ok   recordQuantDual (nint 32): proved
+ok   recordQuantDual (nint 64): proved
+ok   recordQuantEmpty (nint 32): proved
+ok   recordQuantEmpty (nint 64): proved
+ok   recordQuantConstant (nint 32): proved
+ok   recordQuantConstant (nint 64): proved
+ok   recordQuantBool (nint 32): proved
+ok   recordQuantBool (nint 64): proved
+ok   recordAllFiltered (nint 32): proved
+ok   recordAllFiltered (nint 64): proved
+ok   recordAnyFiltered (nint 32): proved
+ok   recordAnyFiltered (nint 64): proved
+ok   recordQuantWrite (nint 32): proved
+ok   recordQuantWrite (nint 64): proved
+ok   recordAnyBranch (nint 32): proved
+ok   recordAnyBranch (nint 64): proved
+ok   recordAllAlias (nint 32): fails, as it must: returns false at RecordQuantifiers::recordAllAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 1 }, accounts[0] = other
+ok   recordAllAlias (nint 64): fails, as it must: returns false at RecordQuantifiers::recordAllAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 1 }, accounts[0] = other
+ok   recordAnyAlias (nint 32): fails, as it must: returns false at RecordQuantifiers::recordAnyAlias when portfolio = { Accounts = list of length 2 }, portfolio.Accounts[0] = Account#1, portfolio.Accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   recordAnyAlias (nint 64): fails, as it must: returns false at RecordQuantifiers::recordAnyAlias when portfolio = { Accounts = list of length 2 }, portfolio.Accounts[0] = Account#1, portfolio.Accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   recordAnySelection (nint 32): proved
+ok   recordAnySelection (nint 64): proved
+ok   recordQuantFields (nint 32): proved
+ok   recordQuantFields (nint 64): proved
+ok   recordAllWitness (nint 32): fails, as it must: returns false at RecordQuantifiers::recordAllWitness when accounts.Length = 1 (0x1), accounts[0] = Account reference 1, accounts[0].Tag at scan = 0
+ok   recordAllWitness (nint 64): fails, as it must: returns false at RecordQuantifiers::recordAllWitness when accounts.Length = 1 (0x1), accounts[0] = Account reference 1, accounts[0].Tag at scan = 0
+ok   recordAnyEmpty (nint 32): fails, as it must: returns false at RecordQuantifiers::recordAnyEmpty when accounts.Length = 0 (0x0)
+ok   recordAnyEmpty (nint 64): fails, as it must: returns false at RecordQuantifiers::recordAnyEmpty when accounts.Length = 0 (0x0)
+ok   recordAllMayThrow (nint 32): skipped, as it must: an unsupported F# record list predicate
+ok   recordAllMayThrow (nint 64): skipped, as it must: an unsupported F# record list predicate
+ok   recordAllBeforeWrite (nint 32): proved
+ok   recordAllBeforeWrite (nint 64): proved
+ok   recordAnyBeforeFilter (nint 32): proved
+ok   recordAnyBeforeFilter (nint 64): proved
+ok   recordAnyWitness (nint 32): fails, as it must: returns false at RecordQuantifiers::recordAnyWitness when portfolio = { Accounts = list of length 1 }, portfolio.Accounts[0] = Account reference 1, portfolio.Accounts[0].Balance at scan = -1
+ok   recordAnyWitness (nint 64): fails, as it must: returns false at RecordQuantifiers::recordAnyWitness when portfolio = { Accounts = list of length 1 }, portfolio.Accounts[0] = Account reference 1, portfolio.Accounts[0].Balance at scan = -1
+ok   recordAllNullable (nint 32): skipped, as it must: quantifying over F# lists of records
+ok   recordAllNullable (nint 64): skipped, as it must: quantifying over F# lists of records
+ok   recordAnyWrites (nint 32): skipped, as it must: a collection predicate that writes memory
+ok   recordAnyWrites (nint 64): skipped, as it must: a collection predicate that writes memory
+ok   portfolioAt (nint 32): proved
+ok   portfolioAt (nint 64): proved
+ok   portfolioFirst (nint 32): proved
+ok   portfolioFirst (nint 64): proved
+ok   portfolioAgain (nint 32): proved
+ok   portfolioAgain (nint 64): proved
+ok   portfolioAlias (nint 32): fails, as it must: returns false at FieldFilters::portfolioAlias when portfolio = { Accounts = list of length 1 }, other = { Balance = 0, Tag = 1 }, portfolio.Accounts[0] = other
+ok   portfolioAlias (nint 64): fails, as it must: returns false at FieldFilters::portfolioAlias when portfolio = { Accounts = list of length 1 }, other = { Balance = 0, Tag = 1 }, portfolio.Accounts[0] = other
+ok   portfolioReplace (nint 32): proved
+ok   portfolioReplace (nint 64): proved
+ok   portfolioArchive (nint 32): proved
+ok   portfolioArchive (nint 64): proved
+ok   savedFilter (nint 32): proved
+ok   savedFilter (nint 64): proved
+ok   portfolioCopy (nint 32): proved
+ok   portfolioCopy (nint 64): proved
+ok   portfolioReplacedAlias (nint 32): fails, as it must: returns false at FieldFilters::portfolioReplacedAlias when replacement.Length = 1 (0x1), book = { Current = list of length 0, Archive = list of length 0, Revision = 0 }, replacement[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   portfolioReplacedAlias (nint 64): fails, as it must: returns false at FieldFilters::portfolioReplacedAlias when replacement.Length = 1 (0x1), book = { Current = list of length 0, Archive = list of length 0, Revision = 0 }, replacement[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   fieldFilterNullable (nint 32): skipped, as it must: quantifying over F# lists of records
+ok   fieldFilterNullable (nint 64): skipped, as it must: quantifying over F# lists of records
+ok   savedFilterRejected (nint 32): proved
+ok   savedFilterRejected (nint 64): proved
+ok   savedFilterShared (nint 32): fails, as it must: returns false at FieldFilters::savedFilterShared when book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   savedFilterShared (nint 64): fails, as it must: returns false at FieldFilters::savedFilterShared when book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   portfolioBranch (nint 32): proved
+ok   portfolioBranch (nint 64): proved
+ok   portfolioClear (nint 32): proved
+ok   portfolioClear (nint 64): proved
+ok   portfolioBranchChanged (nint 32): fails, as it must: returns false at FieldFilters::portfolioBranchChanged when replace = true, book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   portfolioBranchChanged (nint 64): fails, as it must: returns false at FieldFilters::portfolioBranchChanged when replace = true, book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   filterAt (nint 32): proved
+ok   filterAt (nint 64): proved
+ok   filterFirst (nint 32): proved
+ok   filterFirst (nint 64): proved
+ok   membershipSnapshot (nint 32): proved
+ok   membershipSnapshot (nint 64): proved
+ok   keptAlias (nint 32): proved
+ok   keptAlias (nint 64): proved
+ok   filterIsNotACopy (nint 32): fails, as it must: returns false at RecordFilters::filterIsNotACopy when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   filterIsNotACopy (nint 64): fails, as it must: returns false at RecordFilters::filterIsNotACopy when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   filterExternal (nint 32): proved
+ok   filterExternal (nint 64): proved
+ok   filteredOrder (nint 32): proved
+ok   filteredOrder (nint 64): proved
+ok   retainedBool (nint 32): proved
+ok   retainedBool (nint 64): proved
+ok   repeatedSurvivor (nint 32): fails, as it must: returns false at RecordFilters::repeatedSurvivor when accounts.Length = 2 (0x2), accounts[0] = Account#1, accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   repeatedSurvivor (nint 64): fails, as it must: returns false at RecordFilters::repeatedSurvivor when accounts.Length = 2 (0x2), accounts[0] = Account#1, accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
+ok   filterCanBeEmpty (nint 32): fails, as it must: takes the head of an empty list at RecordFilters::filterCanBeEmpty IL_0030 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   filterCanBeEmpty (nint 64): fails, as it must: takes the head of an empty list at RecordFilters::filterCanBeEmpty IL_0030 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   filterWrites (nint 32): skipped, as it must: a collection predicate that writes memory
+ok   filterWrites (nint 64): skipped, as it must: a collection predicate that writes memory
+ok   filterAgain (nint 32): proved
+ok   filterAgain (nint 64): proved
+ok   filterTwice (nint 32): proved
+ok   filterTwice (nint 64): proved
+ok   filterNoSource (nint 32): proved
+ok   filterNoSource (nint 64): proved
+ok   filteredExternalAlias (nint 32): fails, as it must: returns false at RecordFilters::filteredExternalAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 1 }, accounts[0] = other
+ok   filteredExternalAlias (nint 64): fails, as it must: returns false at RecordFilters::filteredExternalAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 1 }, accounts[0] = other
+ok   filterMayThrow (nint 32): skipped, as it must: quantifying over F# lists of records
+ok   filterMayThrow (nint 64): skipped, as it must: quantifying over F# lists of records
+ok   filterNullable (nint 32): skipped, as it must: quantifying over F# lists of records
+ok   filterNullable (nint 64): skipped, as it must: quantifying over F# lists of records
+ok   filterConstant (nint 32): proved
+ok   filterConstant (nint 64): proved
+ok   listUpdate (nint 32): proved
+ok   listUpdate (nint 64): proved
+ok   positionsAlias (nint 32): fails, as it must: returns false at MutableLists::positionsAlias when accounts.Length = 2 (0x2), accounts[1] = Account#1, accounts[0] = Account#1, Account#1 = { Balance = 8388607, Tag = 0 }
+ok   positionsAlias (nint 64): fails, as it must: returns false at MutableLists::positionsAlias when accounts.Length = 2 (0x2), accounts[1] = Account#1, accounts[0] = Account#1, Account#1 = { Balance = 8388607, Tag = 0 }
+ok   otherList (nint 32): proved
+ok   otherList (nint 64): proved
+ok   crossListAlias (nint 32): fails, as it must: returns false at MutableLists::crossListAlias when xs.Length = 1 (0x1), ys.Length = 1 (0x1), ys[0] = Account#1, xs[0] = Account#1, Account#1 = { Balance = 0, Tag = 8775935 }
+ok   crossListAlias (nint 64): fails, as it must: returns false at MutableLists::crossListAlias when xs.Length = 1 (0x1), ys.Length = 1 (0x1), ys[0] = Account#1, xs[0] = Account#1, Account#1 = { Balance = 0, Tag = 8775935 }
+ok   reverseUpdate (nint 32): proved
+ok   reverseUpdate (nint 64): proved
+ok   listExternal (nint 32): proved
+ok   listExternal (nint 64): proved
+ok   externalAlias (nint 32): fails, as it must: returns false at MutableLists::externalAlias when accounts.Length = 1 (0x1), account = { Balance = 0, Tag = 8388607 }, accounts[0] = account
+ok   externalAlias (nint 64): fails, as it must: returns false at MutableLists::externalAlias when accounts.Length = 1 (0x1), account = { Balance = 0, Tag = 8388607 }, accounts[0] = account
+ok   nullableEntry (nint 32): proved
+ok   nullableEntry (nint 64): proved
+ok   listField (nint 32): proved
+ok   listField (nint 64): proved
+ok   fieldAlias (nint 32): fails, as it must: returns false at MutableLists::fieldAlias when portfolio = { Accounts = list of length 1 }, account = { Balance = 0, Tag = 127 }, portfolio.Accounts[0] = account
+ok   fieldAlias (nint 64): fails, as it must: returns false at MutableLists::fieldAlias when portfolio = { Accounts = list of length 1 }, account = { Balance = 0, Tag = 127 }, portfolio.Accounts[0] = account
+ok   borrowAt (nint 32): proved
+ok   borrowAt (nint 64): proved
+ok   listBorrow (nint 32): proved (with the contracts of MutableLists::borrowAt)
+ok   listBorrow (nint 64): proved (with the contracts of MutableLists::borrowAt)
+ok   postAt (nint 32): proved (with the contracts of MutableLists::borrowAt)
+ok   postAt (nint 64): proved (with the contracts of MutableLists::borrowAt)
+ok   listFrame (nint 32): proved (with the contracts of MutableLists::postAt)
+ok   listFrame (nint 64): proved (with the contracts of MutableLists::postAt)
+ok   listWriteAlias (nint 32): fails, as it must: returns false at MutableLists::listWriteAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 0 }, accounts[0] = other
+ok   listWriteAlias (nint 64): fails, as it must: returns false at MutableLists::listWriteAlias when accounts.Length = 1 (0x1), other = { Balance = 0, Tag = 0 }, accounts[0] = other
+ok   postIndex (nint 32): proved (with the contracts of MutableLists::postAt)
+ok   postIndex (nint 64): proved (with the contracts of MutableLists::postAt)
+ok   otherIndex (nint 32): proved (with the contracts of MutableLists::postIndex)
+ok   otherIndex (nint 64): proved (with the contracts of MutableLists::postIndex)
+ok   remappedAlias (nint 32): fails, as it must: returns false at MutableLists::remappedAlias when accounts.Length = 2 (0x2), accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   remappedAlias (nint 64): fails, as it must: returns false at MutableLists::remappedAlias when accounts.Length = 2 (0x2), accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   postHead (nint 32): proved
+ok   postHead (nint 64): proved
+ok   listHead (nint 32): proved (with the contracts of MutableLists::postHead)
+ok   listHead (nint 64): proved (with the contracts of MutableLists::postHead)
+ok   postLast (nint 32): proved
+ok   postLast (nint 64): proved
+ok   unknownIndex (nint 32): fails, as it must: returns false at MutableLists::unknownIndex when accounts.Length = 1 (0x1), account = { Balance = 0, Tag = 0 }, accounts[0] = account
+ok   unknownIndex (nint 64): fails, as it must: returns false at MutableLists::unknownIndex when accounts.Length = 1 (0x1), account = { Balance = 0, Tag = 0 }, accounts[0] = account
+ok   impureListWrite (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   impureListWrite (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when accounts.Length = 1 (0x1), accounts[0] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   updateHolder (nint 32): proved
+ok   updateHolder (nint 64): proved
+ok   listHolder (nint 32): proved (with the contracts of MutableLists::updateHolder)
+ok   listHolder (nint 64): proved (with the contracts of MutableLists::updateHolder)
+ok   listHolderAlias (nint 32): fails, as it must: returns false at MutableLists::listHolderAlias when holders.Length = 1 (0x1), other = { Balance = 0, Tag = 0 }, holders[0] = Holder#1, Holder#1 = { Active = true, Account = other }
+ok   listHolderAlias (nint 64): fails, as it must: returns false at MutableLists::listHolderAlias when holders.Length = 1 (0x1), other = { Balance = 0, Tag = 0 }, holders[0] = Holder#1, Holder#1 = { Active = true, Account = other }
+ok   updateBothEnds (nint 32): proved
+ok   updateBothEnds (nint 64): proved
+ok   laterUnknownIndex (nint 32): fails, as it must: returns false at MutableLists::laterUnknownIndex when accounts.Length = 2 (0x2), accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   laterUnknownIndex (nint 64): fails, as it must: returns false at MutableLists::laterUnknownIndex when accounts.Length = 2 (0x2), accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
+ok   writePastEnd (nint 32): fails, as it must: indexes a list out of range at MutableLists::writePastEnd IL_0007 when accounts.Length = 0 (0x0)
+ok   writePastEnd (nint 64): fails, as it must: indexes a list out of range at MutableLists::writePastEnd IL_0007 when accounts.Length = 0 (0x0)
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   mappedBorrow (nint 32): proved
+ok   mappedBorrow (nint 64): proved
+ok   mappedCopies (nint 32): proved (with the contracts of Ownership::freshAccount)
+ok   mappedCopies (nint 64): proved (with the contracts of Ownership::freshAccount)
+ok   mappedAlias (nint 32): fails, as it must: returns false at ListOwnership::mappedAlias
+ok   mappedAlias (nint 64): fails, as it must: returns false at ListOwnership::mappedAlias
+ok   filteredBorrow (nint 32): proved
+ok   filteredBorrow (nint 64): proved
+ok   filterShares (nint 32): fails, as it must: returns false at ListOwnership::filterShares
+ok   filterShares (nint 64): fails, as it must: returns false at ListOwnership::filterShares
+ok   capturedWrites (nint 32): proved
+ok   capturedWrites (nint 64): proved
+ok   filteredMap (nint 32): proved
+ok   filteredMap (nint 64): proved
+ok   filterEffects (nint 32): proved
+ok   filterEffects (nint 64): proved
+ok   capturedAlias (nint 32): fails, as it must: returns false at ListOwnership::capturedAlias
+ok   capturedAlias (nint 64): fails, as it must: returns false at ListOwnership::capturedAlias
+ok   emptyMap (nint 32): proved
+ok   emptyMap (nint 64): proved
+ok   keptOrder (nint 32): proved
+ok   keptOrder (nint 64): proved
+ok   guardedMap (nint 32): proved
+ok   guardedMap (nint 64): proved
+ok   eagerCallback (nint 32): fails, as it must: overflows (checked conversion) at ListOwnership/eagerCallback@128::Invoke IL_0001
+ok   eagerCallback (nint 64): fails, as it must: overflows (checked conversion) at ListOwnership/eagerCallback@128::Invoke IL_0001
+ok   emptySelection (nint 32): fails, as it must: takes the head of an empty list at ListOwnership::emptySelection IL_001f
+ok   emptySelection (nint 64): fails, as it must: takes the head of an empty list at ListOwnership::emptySelection IL_001f
+ok   mutableCapture (nint 32): proved
+ok   mutableCapture (nint 64): proved
+ok   identityAt (nint 32): proved
+ok   identityAt (nint 64): proved
+ok   capturedAt (nint 32): proved
+ok   capturedAt (nint 64): proved
+ok   capturedAtAlias (nint 32): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs = [0; 0]
+ok   capturedAtAlias (nint 64): fails, as it must: returns false at ListOwnership::capturedAtAlias when xs = [0; 0]
+ok   unknownVisits (nint 32): skipped, as it must: List.map requires a read-only element function
+ok   unknownVisits (nint 64): skipped, as it must: List.map requires a read-only element function
+ok   impureMap (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when a = { Balance = 0, Tag = 0 }
+ok   impureMap (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Effects/Account::set_Tag IL_0002 when a = { Balance = 0, Tag = 0 }
+ok   mappedListAllocates (nint 32): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs = [0]
+ok   mappedListAllocates (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Map at ListOwnership::mappedListAllocates IL_0006 when xs = [0]
+ok   freshAccount (nint 32): proved
+ok   freshAccount (nint 64): proved
+ok   ownedCopy (nint 32): proved (with the contracts of Ownership::freshAccount)
+ok   ownedCopy (nint 64): proved (with the contracts of Ownership::freshAccount)
+ok   borrowAccount (nint 32): proved
+ok   borrowAccount (nint 64): proved
+ok   update (nint 32): proved (with the contracts of Ownership::borrowAccount, Ownership::freshAccount)
+ok   update (nint 64): proved (with the contracts of Ownership::borrowAccount, Ownership::freshAccount)
+ok   borrowedChild (nint 32): proved (with the contracts of Ownership::borrowAccount)
+ok   borrowedChild (nint 64): proved (with the contracts of Ownership::borrowAccount)
+ok   borrowedIsShared (nint 32): fails, as it must: returns false at Ownership::borrowedIsShared
+ok   borrowedIsShared (nint 64): fails, as it must: returns false at Ownership::borrowedIsShared
+ok   lend (nint 32): proved
+ok   lend (nint 64): proved
+ok   borrowedChoice (nint 32): proved (with the contracts of Ownership::lend)
+ok   borrowedChoice (nint 64): proved (with the contracts of Ownership::lend)
+ok   writeBorrowed (nint 32): proved (with the contracts of Ownership::borrowAccount)
+ok   writeBorrowed (nint 64): proved (with the contracts of Ownership::borrowAccount)
+ok   borrowedFrame (nint 32): proved (with the contracts of Ownership::writeBorrowed)
+ok   borrowedFrame (nint 64): proved (with the contracts of Ownership::writeBorrowed)
+ok   borrowedWrite (nint 32): fails, as it must: returns false at Ownership::borrowedWrite
+ok   borrowedWrite (nint 64): fails, as it must: returns false at Ownership::borrowedWrite
+ok   copyHolder (nint 32): proved (with the contracts of Ownership::freshAccount)
+ok   copyHolder (nint 64): proved (with the contracts of Ownership::freshAccount)
+ok   nestedCopy (nint 32): proved (with the contracts of Ownership::copyHolder)
+ok   nestedCopy (nint 64): proved (with the contracts of Ownership::copyHolder)
+ok   deactivate (nint 32): proved
+ok   deactivate (nint 64): proved
+ok   shallowCopy (nint 32): proved (with the contracts of Ownership::deactivate)
+ok   shallowCopy (nint 64): proved (with the contracts of Ownership::deactivate)
+ok   shallowSharesChild (nint 32): fails, as it must: returns false at Ownership::shallowSharesChild
+ok   shallowSharesChild (nint 64): fails, as it must: returns false at Ownership::shallowSharesChild
+ok   wrapCopy (nint 32): proved (with the contracts of Ownership::copyHolder)
+ok   wrapCopy (nint 64): proved (with the contracts of Ownership::copyHolder)
+ok   twoLevels (nint 32): proved (with the contracts of Ownership::wrapCopy)
+ok   twoLevels (nint 64): proved (with the contracts of Ownership::wrapCopy)
+ok   writeCopy (nint 32): proved (with the contracts of Ownership::copyHolder)
+ok   writeCopy (nint 64): proved (with the contracts of Ownership::copyHolder)
+ok   copyFrame (nint 32): proved (with the contracts of Ownership::writeCopy)
+ok   copyFrame (nint 64): proved (with the contracts of Ownership::writeCopy)
+ok   shallowWrite (nint 32): fails, as it must: returns false at Ownership::shallowWrite
+ok   shallowWrite (nint 64): fails, as it must: returns false at Ownership::shallowWrite
+ok   makeWallet (nint 32): proved (with the contracts of Ownership::freshAccount)
+ok   makeWallet (nint 64): proved (with the contracts of Ownership::freshAccount)
+ok   ownedWallet (nint 32): proved (with the contracts of Ownership::makeWallet)
+ok   ownedWallet (nint 64): proved (with the contracts of Ownership::makeWallet)
+ok   ownedWalletSharesOriginal (nint 32): fails, as it must: returns false at Ownership::ownedWalletSharesOriginal
+ok   ownedWalletSharesOriginal (nint 64): fails, as it must: returns false at Ownership::ownedWalletSharesOriginal
+ok   markWallet (nint 32): proved (with the contracts of Ownership::makeWallet)
+ok   markWallet (nint 64): proved (with the contracts of Ownership::makeWallet)
+ok   ownedWalletFrame (nint 32): proved (with the contracts of Ownership::markWallet)
+ok   ownedWalletFrame (nint 64): proved (with the contracts of Ownership::markWallet)
+ok   ownedWalletWrite (nint 32): fails, as it must: returns false at Ownership::ownedWalletWrite
+ok   ownedWalletWrite (nint 64): fails, as it must: returns false at Ownership::ownedWalletWrite
+ok   replaceCurrent (nint 32): proved
+ok   replaceCurrent (nint 64): proved
+ok   borrowedWalletWrite (nint 32): fails, as it must: returns false at Ownership::borrowedWalletWrite
+ok   borrowedWalletWrite (nint 64): fails, as it must: returns false at Ownership::borrowedWalletWrite
+ok   install (nint 32): proved
+ok   install (nint 64): proved
+ok   publishCopy (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   publishCopy (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   publishedIdentity (nint 32): proved (with the contracts of Ownership::publishCopy)
+ok   publishedIdentity (nint 64): proved (with the contracts of Ownership::publishCopy)
+ok   publishedIsShared (nint 32): fails, as it must: returns false at Ownership::publishedIsShared
+ok   publishedIsShared (nint 64): fails, as it must: returns false at Ownership::publishedIsShared
+ok   installLocal (nint 32): proved (with the contracts of Ownership::install)
+ok   installLocal (nint 64): proved (with the contracts of Ownership::install)
+ok   buildLocal (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   buildLocal (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   escapeThroughResult (nint 32): proved (with the contracts of Ownership::buildLocal)
+ok   escapeThroughResult (nint 64): proved (with the contracts of Ownership::buildLocal)
+ok   refresh (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   refresh (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::install)
+ok   publishedTwice (nint 32): proved (with the contracts of Ownership::refresh)
+ok   publishedTwice (nint 64): proved (with the contracts of Ownership::refresh)
+ok   installIf (nint 32): proved (with the contracts of Ownership::install)
+ok   installIf (nint 64): proved (with the contracts of Ownership::install)
+ok   offerCopy (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::installIf)
+ok   offerCopy (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::installIf)
+ok   conditionalEscape (nint 32): proved (with the contracts of Ownership::offerCopy)
+ok   conditionalEscape (nint 64): proved (with the contracts of Ownership::offerCopy)
+ok   conditionalShared (nint 32): fails, as it must: returns false at Ownership::conditionalShared
+ok   conditionalShared (nint 64): fails, as it must: returns false at Ownership::conditionalShared
+ok   conditionalPrivate (nint 32): fails, as it must: returns false at Ownership::conditionalPrivate
+ok   conditionalPrivate (nint 64): fails, as it must: returns false at Ownership::conditionalPrivate
+ok   buildConditional (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::installIf)
+ok   buildConditional (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::installIf)
+ok   conditionalLocal (nint 32): proved (with the contracts of Ownership::buildConditional)
+ok   conditionalLocal (nint 64): proved (with the contracts of Ownership::buildConditional)
+ok   replaceTwice (nint 32): proved (with the contracts of Ownership::freshAccount, Ownership::install, Ownership::installIf)
+ok   replaceTwice (nint 64): proved (with the contracts of Ownership::freshAccount, Ownership::install, Ownership::installIf)
+ok   linksBetweenWrites (nint 32): proved (with the contracts of Ownership::replaceTwice)
+ok   linksBetweenWrites (nint 64): proved (with the contracts of Ownership::replaceTwice)
+ok   linksOverwritten (nint 32): fails, as it must: returns false at Ownership::linksOverwritten
+ok   linksOverwritten (nint 64): fails, as it must: returns false at Ownership::linksOverwritten
+ok   swap (nint 32): proved
+ok   swap (nint 64): proved
+ok   swapLinks (nint 32): proved (with the contracts of Ownership::swap)
+ok   swapLinks (nint 64): proved (with the contracts of Ownership::swap)
+ok   swapOrShare (nint 32): proved (with the contracts of Ownership::swap)
+ok   swapOrShare (nint 64): proved (with the contracts of Ownership::swap)
+ok   linksAfterBranch (nint 32): proved (with the contracts of Ownership::swapOrShare)
+ok   linksAfterBranch (nint 64): proved (with the contracts of Ownership::swapOrShare)
+ok   linksShared (nint 32): fails, as it must: returns false at Ownership::linksShared
+ok   linksShared (nint 64): fails, as it must: returns false at Ownership::linksShared
+ok   postReplacement (nint 32): proved (with the contracts of Ownership::installIf)
+ok   postReplacement (nint 64): proved (with the contracts of Ownership::installIf)
+ok   mixedTargets (nint 32): proved (with the contracts of Ownership::postReplacement)
+ok   mixedTargets (nint 64): proved (with the contracts of Ownership::postReplacement)
+ok   mixedShared (nint 32): fails, as it must: returns false at Ownership::mixedShared
+ok   mixedShared (nint 64): fails, as it must: returns false at Ownership::mixedShared
+ok   mixedSavedChild (nint 32): fails, as it must: returns false at Ownership::mixedSavedChild
+ok   mixedSavedChild (nint 64): fails, as it must: returns false at Ownership::mixedSavedChild
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   applyCredit (nint 32): proved
+ok   applyCredit (nint 64): proved
+ok   preservesInputs (nint 32): proved (with the contracts of Effects::applyCredit)
+ok   preservesInputs (nint 64): proved (with the contracts of Effects::applyCredit)
+ok   postTo (nint 32): proved
+ok   postTo (nint 64): proved
+ok   preservesSource (nint 32): proved (with the contracts of Effects::postTo)
+ok   preservesSource (nint 64): proved (with the contracts of Effects::postTo)
+ok   overlappingEffect (nint 32): fails, as it must: returns false at Effects::overlappingEffect
+ok   overlappingEffect (nint 64): fails, as it must: returns false at Effects::overlappingEffect
+ok   choose (nint 32): proved
+ok   choose (nint 64): proved
+ok   preservesTags (nint 32): proved (with the contracts of Effects::choose)
+ok   preservesTags (nint 64): proved (with the contracts of Effects::choose)
+ok   secondEffect (nint 32): fails, as it must: returns false at Effects::secondEffect
+ok   secondEffect (nint 64): fails, as it must: returns false at Effects::secondEffect
+ok   inactivePreservesBalance (nint 32): proved (with the contracts of Effects::applyCredit)
+ok   inactivePreservesBalance (nint 64): proved (with the contracts of Effects::applyCredit)
+ok   activeCanWrite (nint 32): fails, as it must: returns false at Effects::activeCanWrite
+ok   activeCanWrite (nint 64): fails, as it must: returns false at Effects::activeCanWrite
+ok   unchosenAccount (nint 32): proved (with the contracts of Effects::choose)
+ok   unchosenAccount (nint 64): proved (with the contracts of Effects::choose)
+ok   sameTarget (nint 32): fails, as it must: returns false at Effects::sameTarget
+ok   sameTarget (nint 64): fails, as it must: returns false at Effects::sameTarget
+ok   guardedCredit (nint 32): proved
+ok   guardedCredit (nint 64): proved
+ok   nestedGuard (nint 32): proved (with the contracts of Effects::guardedCredit)
+ok   nestedGuard (nint 64): proved (with the contracts of Effects::guardedCredit)
+ok   repeatCredit (nint 32): proved (with the contracts of Effects::applyCredit)
+ok   repeatCredit (nint 64): proved (with the contracts of Effects::applyCredit)
+ok   repeatChoice (nint 32): proved (with the contracts of Effects::choose)
+ok   repeatChoice (nint 64): proved (with the contracts of Effects::choose)
+ok   repeatShared (nint 32): fails, as it must: returns false at Effects::repeatShared when loop IL_003b local 2 = false (under invariant), loop IL_003b local 1 = 2 (under invariant), loop IL_003b memory (under invariant)
+ok   repeatShared (nint 64): fails, as it must: returns false at Effects::repeatShared when loop IL_003b local 2 = false (under invariant), loop IL_003b local 1 = 2 (under invariant), loop IL_003b memory (under invariant)
+ok   repeatActivation (nint 32): fails, as it must: returns false at Effects::repeatActivation when loop IL_0049 local 3 = false (under invariant), loop IL_0049 local 2 = 2 (under invariant), loop IL_0049 memory (under invariant)
+ok   repeatActivation (nint 64): fails, as it must: returns false at Effects::repeatActivation when loop IL_0049 local 3 = false (under invariant), loop IL_0049 local 2 = 2 (under invariant), loop IL_0049 memory (under invariant)
+ok   creditHolder (nint 32): proved
+ok   creditHolder (nint 64): proved
+ok   nestedBalance (nint 32): proved (with the contracts of Effects::creditHolder)
+ok   nestedBalance (nint 64): proved (with the contracts of Effects::creditHolder)
+ok   nestedSibling (nint 32): proved (with the contracts of Effects::creditHolder)
+ok   nestedSibling (nint 64): proved (with the contracts of Effects::creditHolder)
+ok   sharedChild (nint 32): fails, as it must: returns false at Effects::sharedChild
+ok   sharedChild (nint 64): fails, as it must: returns false at Effects::sharedChild
+ok   creditBranch (nint 32): proved (with the contracts of Effects::creditHolder)
+ok   creditBranch (nint 64): proved (with the contracts of Effects::creditHolder)
+ok   nestedChain (nint 32): proved (with the contracts of Effects::creditBranch)
+ok   nestedChain (nint 64): proved (with the contracts of Effects::creditBranch)
+ok   nestedLoop (nint 32): proved (with the contracts of Effects::creditHolder)
+ok   nestedLoop (nint 64): proved (with the contracts of Effects::creditHolder)
+ok   nestedAlias (nint 32): fails, as it must: returns false at Effects::nestedAlias when first = { Active = true, Account = Account#1 }, second = { Active = false, Account = Account#1 }, Account#1 = { Balance = 255, Tag = 0 }
+ok   nestedAlias (nint 64): fails, as it must: returns false at Effects::nestedAlias when first = { Active = true, Account = Account#1 }, second = { Active = false, Account = Account#1 }, Account#1 = { Balance = 255, Tag = 0 }
+ok   nestedSelection (nint 32): proved (with the contracts of Effects::creditHolder)
+ok   nestedSelection (nint 64): proved (with the contracts of Effects::creditHolder)
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   branchAliases (nint 32): proved
+ok   branchAliases (nint 64): proved
+ok   overlappingInputs (nint 32): fails, as it must: returns false at Bindings::overlappingInputs when left = { Posted = 0 } (when right is left)
+ok   overlappingInputs (nint 64): fails, as it must: returns false at Bindings::overlappingInputs when left = { Posted = 0 } (when right is left)
+ok   perIteration (nint 32): proved
+ok   perIteration (nint 64): proved
+ok   perIterationBug (nint 32): fails, as it must: fails a Contract.Assert at Bindings::perIterationBug IL_0047 when loop IL_0054 local 0 = 1 (under invariant), loop IL_0054 memory (under invariant), left = { Posted = 0 } (when right is left)
+ok   perIterationBug (nint 64): fails, as it must: fails a Contract.Assert at Bindings::perIterationBug IL_0047 when loop IL_0054 local 0 = 1 (under invariant), loop IL_0054 memory (under invariant), left = { Posted = 0 } (when right is left)
+ok   loopCarried (nint 32): skipped, as it must: an annotated loop changing a non-numeric local or argument (when right is left)
+ok   loopCarried (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument (when right is left)
+ok   captureAlias (nint 32): proved
+ok   captureAlias (nint 64): proved
+ok   captureCell (nint 32): fails, as it must: returns false at Bindings::captureCell when replace = true
+ok   captureCell (nint 64): fails, as it must: returns false at Bindings::captureCell when replace = true
+ok   captureReference (nint 32): proved
+ok   captureReference (nint 64): proved
+ok   staleCapture (nint 32): fails, as it must: returns false at Bindings::staleCapture when replace = true
+ok   staleCapture (nint 64): fails, as it must: returns false at Bindings::staleCapture when replace = true
+ok   writeInClosure (nint 32): proved
+ok   writeInClosure (nint 64): proved
+ok   cellAllocates (nint 32): fails, as it must: allocates: new Microsoft.FSharp.Core.FSharpRef`1 at Bindings::cellAllocates IL_0001
+ok   cellAllocates (nint 64): fails, as it must: allocates: new Microsoft.FSharp.Core.FSharpRef`1 at Bindings::cellAllocates IL_0001
+ok   post (nint 32): proved
+ok   post (nint 64): proved
+ok   preservesCases (nint 32): proved (with the contracts of Frames::post)
+ok   preservesCases (nint 64): proved (with the contracts of Frames::post)
+ok   visit (nint 32): proved
+ok   visit (nint 64): proved
+ok   preservesCycle (nint 32): proved (with the contracts of Frames::visit)
+ok   preservesCycle (nint 64): proved (with the contracts of Frames::visit)
+ok   count (nint 32): proved
+ok   count (nint 64): proved
+ok   preservesOther (nint 32): proved (with the contracts of Frames::count)
+ok   preservesOther (nint 64): proved (with the contracts of Frames::count)
+ok   reset (nint 32): proved
+ok   reset (nint 64): proved
+ok   mutableInCycle (nint 32): fails, as it must: returns false at Frames::mutableInCycle
+ok   mutableInCycle (nint 64): fails, as it must: returns false at Frames::mutableInCycle
+ok   readDeep (nint 32): proved
+ok   readDeep (nint 64): proved
+ok   deepRecord (nint 32): proved (with the contracts of Frames::readDeep)
+ok   deepRecord (nint 64): proved (with the contracts of Frames::readDeep)
+ok   execute (nint 32): proved
+ok   execute (nint 64): proved
+ok   unionHidesWriter (nint 32): fails, as it must: returns false at Frames::unionHidesWriter
+ok   unionHidesWriter (nint 64): fails, as it must: returns false at Frames::unionHidesWriter
+ok   recordHistory (nint 32): proved
+ok   recordHistory (nint 64): proved
+ok   previousAddresses (nint 32): proved (with the contracts of Frames::recordHistory)
+ok   previousAddresses (nint 64): proved (with the contracts of Frames::recordHistory)
+ok   copyHistory (nint 32): proved
+ok   copyHistory (nint 64): proved
+ok   notAlwaysOslo (nint 32): fails, as it must: returns false at Frames::notAlwaysOslo when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, customer.PreviousAddresses[0] = Address#1, Address#1 = { City = string #1, Country = string #2 }
+ok   notAlwaysOslo (nint 64): fails, as it must: returns false at Frames::notAlwaysOslo when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, customer.PreviousAddresses[0] = Address#1, Address#1 = { City = string #1, Country = string #2 }
+ok   emptyHistory (nint 32): proved
+ok   emptyHistory (nint 64): proved
+ok   notAlwaysEmpty (nint 32): fails, as it must: returns false at Frames::notAlwaysEmpty when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1 }
+ok   notAlwaysEmpty (nint 64): fails, as it must: returns false at Frames::notAlwaysEmpty when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1 }
+ok   fixedBinding (nint 32): proved
+ok   fixedBinding (nint 64): proved
+ok   neverRebound (nint 32): proved
+ok   neverRebound (nint 64): proved
+ok   fixedBindingMutableObject (nint 32): fails, as it must: returns false at Frames::fixedBindingMutableObject
+ok   fixedBindingMutableObject (nint 64): fails, as it must: returns false at Frames::fixedBindingMutableObject
+ok   rebound (nint 32): fails, as it must: returns false at Frames::rebound when switch = true
+ok   rebound (nint 64): fails, as it must: returns false at Frames::rebound when switch = true
+ok   historyAt (nint 32): proved (with the contracts of Frames::recordHistory)
+ok   historyAt (nint 64): proved (with the contracts of Frames::recordHistory)
+ok   prependHistory (nint 32): proved
+ok   prependHistory (nint 64): proved
+ok   distinctHistories (nint 32): fails, as it must: returns false at Frames::distinctHistories when first = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, second = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, first.PreviousAddresses[0] = Address reference 1, second.PreviousAddresses[0] = Address reference 2
+ok   distinctHistories (nint 64): fails, as it must: returns false at Frames::distinctHistories when first = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, second = { Id = 0, Address = None, PreviousAddresses = list of length 1073741824 }, first.PreviousAddresses[0] = Address reference 1, second.PreviousAddresses[0] = Address reference 2
+ok   reverseRates (nint 32): proved
+ok   reverseRates (nint 64): proved
+ok   rateListHead (nint 32): proved
+ok   rateListHead (nint 64): proved
+ok   differentRates (nint 32): fails, as it must: returns false at Frames::differentRates when rates.Length = 1073741824 (0x40000000), rates[0] = Rate#1, rates[1] = Rate#2, Rate#1 = { Amount = -1 }, Rate#2 = { Amount = 0 }
+ok   differentRates (nint 64): fails, as it must: returns false at Frames::differentRates when rates.Length = 1073741824 (0x40000000), rates[0] = Rate#1, rates[1] = Rate#2, Rate#1 = { Amount = -1 }, Rate#2 = { Amount = 0 }
+ok   sharedRates (nint 32): fails, as it must: returns false at Frames::sharedRates when rates.Length = 1073741824 (0x40000000), rates[0] = Rate reference 1, rates[1] = Rate reference 1
+ok   sharedRates (nint 64): fails, as it must: returns false at Frames::sharedRates when rates.Length = 1073741824 (0x40000000), rates[0] = Rate reference 1, rates[1] = Rate reference 1
+ok   pastHistory (nint 32): fails, as it must: indexes a list out of range at Frames::pastHistory IL_000e when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1 }
+ok   pastHistory (nint 64): fails, as it must: indexes a list out of range at Frames::pastHistory IL_000e when customer = { Id = 0, Address = None, PreviousAddresses = list of length 1 }
+ok   priceHistory (nint 32): proved
+ok   priceHistory (nint 64): proved
+ok   nullableRates (nint 32): fails, as it must: returns false at Frames::nullableRates when rates.Length = 1 (0x1), rates[0] = null
+ok   nullableRates (nint 64): fails, as it must: returns false at Frames::nullableRates when rates.Length = 1 (0x1), rates[0] = null
+ok   nullableHistory (nint 32): fails, as it must: returns false at Frames::nullableHistory when history = { Rates = list of length 1 }, history.Rates[0] = null
+ok   nullableHistory (nint 64): fails, as it must: returns false at Frames::nullableHistory when history = { Rates = list of length 1 }, history.Rates[0] = null
+ok   directAlias (nint 32): fails, as it must: returns false at Frames::directAlias when rates.Length = 1 (0x1), rate = { Amount = 0 }, rates[0] = rate
+ok   directAlias (nint 64): fails, as it must: returns false at Frames::directAlias when rates.Length = 1 (0x1), rate = { Amount = 0 }, rates[0] = rate
+ok   freshHistory (nint 32): proved
+ok   freshHistory (nint 64): proved
+ok   emptyHead (nint 32): fails, as it must: takes the head of an empty list at Frames::emptyHead IL_0001 when rates.Length = 0 (0x0)
+ok   emptyHead (nint 64): fails, as it must: takes the head of an empty list at Frames::emptyHead IL_0001 when rates.Length = 0 (0x0)
+ok   mutableRecords (nint 32): fails, as it must: returns false at Frames::mutableRecords when ledgers.Length = 1 (0x1), ledgers[0] = Ledger#1, Ledger#1 = { Posted = 1 }
+ok   mutableRecords (nint 64): fails, as it must: returns false at Frames::mutableRecords when ledgers.Length = 1 (0x1), ledgers[0] = Ledger#1, Ledger#1 = { Posted = 1 }
+ok   joinedHistory (nint 32): proved
+ok   joinedHistory (nint 64): proved
+ok   structuralRates (nint 32): skipped, as it must: quantifying over F# lists of records
+ok   structuralRates (nint 64): skipped, as it must: quantifying over F# lists of records
+ok   postFirst (nint 32): proved
+ok   postFirst (nint 64): proved
+ok   preservesRates (nint 32): proved (with the contracts of Frames::postFirst)
+ok   preservesRates (nint 64): proved (with the contracts of Frames::postFirst)
+ok   postsRate (nint 32): fails, as it must: returns false at Frames::postsRate
+ok   postsRate (nint 64): fails, as it must: returns false at Frames::postsRate
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+exit 0
