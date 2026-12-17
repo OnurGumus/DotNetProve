@@ -52,6 +52,9 @@ def exercise(server, root, scratch):
     assert "problems[].schedule" in info["instructions"]
     for name in ("prove_project", "prove_temporary"):
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
+    for description in (info["instructions"], tools["prove_project"]["description"],
+                        tools["prove_temporary"]["description"], tools["discover_rules"]["description"]):
+        assert all(marker in description for marker in ("NoThrow", "Throws", "MustThrow")), description
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
     assert "server root" in call("prove_project", fail=True, project="../outside.csproj")
     if os.name != "nt":
@@ -74,6 +77,12 @@ static class Checks {
     static int CatchZero(int x, int y) {
         try { return x / y; } catch (System.DivideByZeroException) { return 0; }
     }
+    [NoThrow] static int Halve(int n) => Counter.Divide(n, 2);
+    [NoThrow] static int Unsafe(int n) => Counter.Divide(100, n);
+    [MustThrow(typeof(System.DivideByZeroException))]
+    static int RejectZero() => Counter.Divide(100, 0);
+    [MustThrow(typeof(System.DivideByZeroException))]
+    static int AcceptOne() => Counter.Divide(100, 1);
     [DecisionTable] static bool Complete(bool flag) {
         Prove.Rule("on", flag);
         Prove.Rule("off", !flag);
@@ -84,6 +93,9 @@ static class Checks {
     assert not report["expectationsMet"] and checks["Matches"]["status"] == "proved", report
     assert checks["DivideEither"]["status"] == checks["CatchZero"]["status"] == "proved", report
     assert checks["MissingZero"]["status"] == "refuted" and "y = 0" in checks["MissingZero"]["message"], report
+    assert checks["Halve"]["status"] == checks["RejectZero"]["status"] == "proved", report
+    assert checks["Unsafe"]["status"] == "refuted" and "divides by zero" in checks["Unsafe"]["message"], report
+    assert checks["AcceptOne"]["status"] == "refuted" and "returns normally" in checks["AcceptOne"]["message"], report
     bad = checks["Larger"]
     assert bad["concurrency"] is None and bad["problems"][0]["schedule"] is None, bad
     assert bad["status"] == "refuted" and bad["source"]["line"] == 3, bad
@@ -103,6 +115,14 @@ let missingZero (x: int) (y: int) = x / y
 [<Throws(typeof<System.OverflowException>)>]
 let catchZero (x: int) (y: int) =
     try x / y with :? System.DivideByZeroException -> 0
+[<NoThrow>]
+let halve (n: int) = Counter.divide n 2
+[<NoThrow>]
+let unsafeDivide (n: int) = Counter.divide 100 n
+[<MustThrow(typeof<System.DivideByZeroException>)>]
+let rejectZero () = Counter.divide 100 0
+[<MustThrow(typeof<System.DivideByZeroException>)>]
+let acceptOne () = Counter.divide 100 1
 type Phase = Pending | Done
 type Command = Finish | Wait
 let apply phase command = if command = Finish then Done else phase
@@ -113,6 +133,9 @@ let required (phase: Phase) seen = phase <> Done || seen
     assert not report["expectationsMet"] and checks["matches"]["status"] == "proved", report
     assert checks["divideEither"]["status"] == checks["catchZero"]["status"] == "proved", report
     assert checks["missingZero"]["status"] == "refuted" and "y = 0" in checks["missingZero"]["message"], report
+    assert checks["halve"]["status"] == checks["rejectZero"]["status"] == "proved", report
+    assert checks["unsafeDivide"]["status"] == "refuted" and "divides by zero" in checks["unsafeDivide"]["message"], report
+    assert checks["acceptOne"]["status"] == "refuted" and "returns normally" in checks["acceptOne"]["message"], report
     assert checks["larger"]["status"] == "refuted" and "2147483647" in checks["larger"]["message"], report
     assert checks["required"]["status"] == "proved" and "all finite histories" in checks["required"]["message"], report
     report = call("prove_project", project="TemporaryChecks.csproj", method="Expected")
@@ -129,6 +152,18 @@ static class Specs {
     report = call("prove_project", project="consumer/Consumer.csproj")
     check, = report["checks"]
     assert check["status"] == "proved" and check["method"] == "PackageCall", report
+
+    # A project can meet its expectations even when a named rejection spec is refuted.
+    for language, ext, unsafe in [("csharp", "cs", "UnsafeDivide"), ("fsharp", "fs", "nonzeroDivisor")]:
+        report = call("prove_project", project=f"cases/{language}/Exceptions.{ext}proj", widths=[32, 64])
+        assert report["expectationsMet"], report
+        results = {(c["method"].lower(), c["width"]): c for c in report["checks"]}
+        for width in (32, 64):
+            for method in ("divide", "divideeither", "rejectnegative"):
+                assert results[method, width]["status"] == "proved", report
+            for method in (unsafe.lower(), "missingoverflow", "acceptszero"):
+                failed = results[method, width]
+                assert failed["expectedFailure"] and failed["status"] == "refuted", failed
 
     def verify(project, method, status, text):
         report = call("prove_project", project=project, method=method, widths=[32, 64])
@@ -187,12 +222,15 @@ let fixedCount () =
     assert "A resumes" in checks["lost"]["problems"][0]["schedule"]["steps"], report
 
     for project, method, expected in [
+        ("TemporaryChecks.csproj", "Next", "[NoThrow]"),
+        ("Counter.fsproj", "next", "[<NoThrow>]"),
         ("TemporaryChecks.csproj", "Divide", "[Throws(typeof(global::System.DivideByZeroException)), Throws(typeof(global::System.OverflowException))]"),
         ("Counter.fsproj", "divide", "[<Throws(typeof<global.System.DivideByZeroException>); Throws(typeof<global.System.OverflowException>)>]")
     ]:
         report = call("discover_rules", project=project, method=method, widths=[32, 64])
         entry, = report["discovery"]["methods"]
         assert entry["name"] == method and expected in entry["suggestions"], report
+        assert all("MustThrow" not in s for s in entry["suggestions"]), report
 
     decisions = "cases/tests/decisions/Specs.csproj"
     expenses = "cases/tests/histories-identities/Specs.fsproj"
@@ -230,6 +268,18 @@ with tempfile.TemporaryDirectory() as tmp:
         target = root / "cases" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo / path, target)
+    # Reuse the actual exception specs and annotation sources in small saved projects.
+    for language, ext in [("csharp", "cs"), ("fsharp", "fs")]:
+        folder = root / "cases" / language
+        folder.mkdir()
+        files = [f"../annotations/Prove.{ext}"]
+        for name in ("NoThrow", "Throws", "MustThrow"):
+            source = repo / "tests" / language / f"{name}.{ext}"
+            shutil.copyfile(source, folder / source.name)
+            files.append(source.name)
+        xml = project.replace("</PropertyGroup>", "<EnableDefaultCompileItems>false</EnableDefaultCompileItems>"
+                              "<DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants></PropertyGroup>")
+        (folder / f"Exceptions.{ext}proj").write_text(xml.format("".join(f'<Compile Include="{f}" />' for f in files)))
     if os.name != "nt":
         (root / "link.csproj").symlink_to(root / "TemporaryChecks.csproj")
     (root / "Counter.cs").write_text("""

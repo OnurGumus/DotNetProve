@@ -77,6 +77,85 @@ module Checks
 let larger (n: int) = Counter.next n > n
 ```
 
+## Check exception contracts
+
+Use a server built from this checkout for these examples. The released
+0.1.6 server can omit exception checks from a project report and lacks
+the annotations for temporary specs. Check that `tools/list` describes
+all three markers on `prove_project` and `prove_temporary`.
+
+With this repository as the server root, call `discover_rules` on
+[`Examples.Divide`](../tests/discovery/Examples.cs), which returns `100 / n`.
+
+```json
+{"project":"tests/discovery/Discovery.csproj","method":"Divide","widths":[32,64]}
+```
+
+Look in `discovery.methods[].suggestions` for `Throws` with
+`DivideByZeroException`. Keep all types in a suggested list together.
+A list allows normal returns. It cannot tell you that zero must be rejected.
+
+To check the three claims separately, call `prove_temporary` with the same
+`project`, `widths: [32, 64]`, and this complete C# file as `spec`.
+
+```csharp
+using System;
+
+static class Checks
+{
+    [Throws(typeof(DivideByZeroException))]
+    static int Allowed(int n) => Examples.Divide(n);
+
+    [NoThrow]
+    static int Nonzero(int n)
+    {
+        Prove.Assume(n != 0);
+        return Examples.Divide(n);
+    }
+
+    [MustThrow(typeof(DivideByZeroException))]
+    static int RejectZero() => Examples.Divide(0);
+}
+```
+
+For F#, keep the C# target project, set `language` to `fsharp` and pass
+this module as `spec`.
+
+```fsharp no-check reason="Temporary spec compiled against the target MCP project"
+module Checks
+
+open System
+
+[<Throws(typeof<DivideByZeroException>)>]
+let allowed (n: int) = Examples.Divide(n)
+
+[<NoThrow>]
+let nonzero (n: int) =
+    Prove.Assume(n <> 0)
+    Examples.Divide(n)
+
+[<MustThrow(typeof<DivideByZeroException>)>]
+let rejectZero () = Examples.Divide(0)
+```
+
+Expect `proved` for each method at both widths in `checks[]`. Remove the
+nonzero assumption and the prover reports division by zero at `n = 0`.
+Change the rejection call to `Examples.Divide(1)` and the prover reports
+a normal return. Both typed checks require exact exception types.
+
+For a saved spec, call `prove_project` with its method name. For example,
+[`RejectNegative`](../tests/csharp/MustThrow.cs) checks every negative input.
+
+```json
+{"project":"tests/csharp/Specs.csproj","method":"RejectNegative","widths":[32,64]}
+```
+
+Check the method, width and individual `status` even when
+`expectationsMet` is true. Try `AcceptsZero` in the same project.
+Its expected failure counts as a passing test, but the claim is
+`refuted` at zero. A missing check leaves the claim open.
+See [exception contracts and their limits](specs.md#allowing-specific-exceptions).
+
 ## Check a race and its fix
 
 Try asking *“Can two callers lose an increment across an await? Show me
@@ -202,8 +281,8 @@ allowlist in the client configuration.
 
 - `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
   runs [discovery](specs.md#discovering-business-invariants) on the named
-  method. For exception discovery, look for `NoThrow` or a complete
-  `Throws` declaration in `discovery.methods[].suggestions`.
+  method. For [exception discovery](#check-exception-contracts), look for `NoThrow` or a complete
+  `Throws` declaration in `discovery.methods[].suggestions`. Check `MustThrow` explicitly.
   Choose a workflow start by enum member, union case or initializer
   name. The default budget is 15,000 ms per method. Review and compile
   accepted drafts before calling `prove_project`. An empty result is inconclusive.

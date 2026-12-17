@@ -10,6 +10,10 @@ using ModelContextProtocol.Server;
 // processes, so a cancelled solver or a bad assembly can't poison later calls.
 sealed class ProofServer(string root)
 {
+    const string ExceptionChecks =
+        "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +
+        "MustThrow requires the exact type on every allowed input. ";
+
     public static async Task<int> RunAsync(string[] args)
     {
         if (args is not ([] or ["--root", _]))
@@ -33,7 +37,9 @@ sealed class ProofServer(string root)
                 "with a synchronous Boolean [ConcurrentProve] spec. Call Prove.Concurrent or Prove.ConcurrentAsync once with 2-4 delegates " +
                 "sharing the intended state. Check results and final fields. Report checks[].concurrency, problems[].schedule inputs " +
                 "and ordered steps, plus the message for deadlock owners. Proofs assume sequential consistency. " +
-                "Check each status and width, even when expectationsMet is true. " +
+                "Use discover_rules for NoThrow or Throws suggestions. Verify with prove_project or prove_temporary. " + ExceptionChecks +
+                "For rejection, use a separate MustThrow spec restricted to invalid inputs. " +
+                "Check the requested method, status and width even when expectationsMet is true. " +
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project),
                 McpServerTool.Create(tools.Discover)]
@@ -44,8 +50,10 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a temporary C# or F# spec against a trusted public API. Supports DecisionTable with Prove.Rule. " +
-        "For StateMachine define the step and spec together in the same type or module. Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. Builds Release, returns counterexamples and removes temporary files. No replay.")]
+    [Description("Check a temporary C# or F# spec against a trusted public API. " + ExceptionChecks +
+        "Supports DecisionTable with Prove.Rule. For StateMachine define the step and spec together in the same type or module. " +
+        "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
+        "Builds Release, returns counterexamples and removes temporary files. No replay.")]
     public Task<CallToolResult> Temporary(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Complete source file. Prove annotations are supplied. Example: static class Checks { [Prove] static bool Safe(int x) => Counter.Next(x) > x; } or module Checks\n[<Prove>]\nlet safe (x:int) = Counter.next x > x")] string spec,
@@ -56,8 +64,9 @@ sealed class ProofServer(string root)
         => Check(project, null, spec ?? "", language, framework, widths, null, cancellationToken);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts, including DecisionTable coverage and policy, " +
-        "StateMachine rules over all finite command histories and symbolic user IDs. For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks +
+        "Checks DecisionTable coverage and policy, plus StateMachine rules over all finite command histories and symbolic user IDs. " +
+        "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
@@ -69,6 +78,7 @@ sealed class ProofServer(string root)
     [McpServerTool(Name = "discover_rules")]
     [Description("Discover business invariants, witnesses and draft specs for an unannotated C# or F# workflow step (State, Command) -> State, " +
         "conditions for a decision method, or NoThrow and Throws declarations in discovery.methods[].suggestions. " +
+        "Keep the full exception list together. Discovery cannot establish MustThrow. " +
         "Supports F# records, union commands and uint64 identities. Review discovery.methods[].advice and the initial state. " +
         "Empty or incomplete discovery is inconclusive. Compile and verify accepted specs with prove_project. Does not edit source.")]
     public Task<CallToolResult> Discover(
