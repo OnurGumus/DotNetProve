@@ -69,6 +69,22 @@ let catchMiss () =
         false
     with :? KeyNotFoundException -> true
 
+[<MustThrow(typeof<System.NullReferenceException>)>]
+let findNullThrows () =
+    List.find (fun (x: Leaf) -> x.Value > 0) [Unchecked.defaultof<Leaf>] |> ignore
+
+[<Prove>]
+let catchNullPredicate () =
+    try
+        List.find (fun (x: Leaf) -> x.Value > 0) [Unchecked.defaultof<Leaf>] |> ignore
+        false
+    with :? System.NullReferenceException -> true
+
+[<Prove>]
+let findStopsBeforeNull () =
+    let items = [{ Value = 1 }; Unchecked.defaultof<Leaf>]
+    (List.find (fun x -> x.Value > 0) items).Value = 1
+
 type Buffer = { mutable Items: int list }
 
 [<Prove>]

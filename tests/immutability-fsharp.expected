@@ -28,6 +28,12 @@ ok   findMayMiss (nint 32): proved
 ok   findMayMiss (nint 64): proved
 ok   catchMiss (nint 32): proved
 ok   catchMiss (nint 64): proved
+ok   findNullThrows (nint 32): proved
+ok   findNullThrows (nint 64): proved
+ok   catchNullPredicate (nint 32): proved
+ok   catchNullPredicate (nint 64): proved
+ok   findStopsBeforeNull (nint 32): proved
+ok   findStopsBeforeNull (nint 64): proved
 ok   repeatedStores (nint 32): proved
 ok   repeatedStores (nint 64): proved
 ok   optionalStores (nint 32): proved

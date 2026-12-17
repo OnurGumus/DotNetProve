@@ -175,7 +175,11 @@ sealed partial class Proof
             var visit = _s.And(entry.Present, _s.Not(found));
             if (visit.K == false) continue;
             if (readsRecord)
-                NumericGuard(st, _s.Not(_s.And(visit, Smt.NullOf(entry.Item))), "reads a field of null", f, pc);
+            {
+                NumericGuard(st, _s.Not(_s.And(visit, Smt.NullOf(entry.Item))),
+                    "reads a field of null", f, pc, "System.NullReferenceException");
+                if (st.Path.K == false) break;
+            }
             var matches = _s.And(visit, hit(entry.Item));
             result = _s.Ite(matches, entry.Item, result);
             found = _s.Or(found, matches);
