@@ -131,8 +131,8 @@ let larger (n: int) = Counter.next n > n
 
 ## Check exception contracts
 
-Use a server built from this checkout for these examples. The released
-0.1.6 server can omit exception checks from a project report and lacks
+Use DotNetProve 0.1.7 or newer for these examples. The 0.1.6 server
+can omit exception checks from a project report and lacks
 the annotations for temporary specs. Check that `tools/list` describes
 all three markers on `prove_project` and `prove_temporary`.
 

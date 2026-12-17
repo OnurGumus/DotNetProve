@@ -59,12 +59,10 @@ Here are the two sides of the boundary for a 1,000-cent limit with
 
 ## Read the failing path in VS Code
 
-Use a version of the extension that includes **Generate Unquote regression
-test**. For a feature that hasn't reached the Marketplace, see
+Install [DotNetProve for VS Code](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
+0.1.24 or newer for **Generate Unquote regression test**. You can also
 [build the extension from source](../../vscode/BUILDING.md#build-a-vsix-from-source).
-In VS Code, run **Extensions: Install from VSIX…** from the Command Palette
-and select the file in `vscode/out/`. Open the `Specs` folder and wait for
-the background check to finish.
+Open the `Specs` folder and wait for the background check to finish.
 
 Click **Failed** above `dailyLimit`. The editor may find a smaller example
 than the CLI. Here are selected lines from one run.

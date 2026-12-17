@@ -1,7 +1,10 @@
 # Release notes
 
-## Unreleased
+## 0.1.24
 
+- Bundle [DotNetProve 0.1.7](https://github.com/OnurGumus/DotNetProve/tree/v0.1.7), its MCP server and the updated agent skill. Use `mutate_project` to check whether a spec catches a wrong boundary and `mutate_contracts` to check which guarantees callers need.
+- Check which exceptions can escape C# and F# methods with `NoThrow`, `Throws` and `MustThrow`. Review suggested exception contracts in the editor.
+- Check exact F# list filters, decimal totals, F# sets and C# HashSet operations. Inspect short lists of records and union cases in counterexamples.
 - See source expressions with counterexample values in C# and F# proof details, including Zero targets.
 - Generate an optional xUnit and Unquote regression test from a failing managed F# Boolean spec.
 

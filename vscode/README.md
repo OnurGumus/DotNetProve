@@ -13,7 +13,7 @@ Builds can execute project targets. Only check projects
 and temporary specs you trust.
 
 Try `/dotnet-prove Can two calls lose an update across an await? Show the failing schedule.`
-The extension includes the chat skill, [MCP server](https://github.com/OnurGumus/DotNetProve/blob/v0.1.6/docs/mcp.md)
+The extension includes the chat skill, [MCP server](https://github.com/OnurGumus/DotNetProve/blob/v0.1.7/docs/mcp.md)
 and solver. These integrations require VS Code with MCP provider and chat skill support.
 
 ## Get started

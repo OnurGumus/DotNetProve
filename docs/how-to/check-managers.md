@@ -38,7 +38,9 @@ let assignmentPolicy (employee: Employee) (manager: Employee) =
 ## Find the duplicate employee
 
 Run these commands from `Specs` with Z3 on your path. They use the local
-prover so you can try the feature before the next release.
+prover. With [DotNetProve 0.1.7 or newer](../cli.md#install-as-a-net-tool)
+installed, you can replace `dotnet run -c Release --project ../DotNetProve/src/DotNetProve --`
+with `dotnet prove`.
 
 ```sh
 dotnet build -c Release
