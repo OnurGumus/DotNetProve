@@ -209,6 +209,14 @@ Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
 
+For [exception contracts over MCP](https://github.com/OnurGumus/DotNetProve/blob/main/docs/mcp.md#check-exception-contracts),
+check that the server advertises `NoThrow`, `Throws` and `MustThrow`.
+Read `discover_rules` suggestions in `discovery.methods[].suggestions`.
+Keep the complete `Throws` list. Verify rejection with a separate
+`MustThrow` spec on the invalid inputs using `prove_temporary` or
+`prove_project`. Confirm that each named check appears at every requested
+width. Older servers can silently omit these checks.
+
 Use `discover_rules` on an unannotated transition with the intended `initial`
 state or initializer. Review `discovery.methods[].advice` for invariants,
 witnesses, draft specs and incomplete results. Discovery alone cannot
