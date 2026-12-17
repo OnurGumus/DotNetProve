@@ -515,7 +515,10 @@ either reference changes what both observe and must respect `Prove.Modifies`.
   arrays or exact numeric lists, including `char`. It also handles the
   `ReadOnlyCollection<T>` returned by `List<T>.AsReadOnly()`. Construct
   the list locally or establish its exact type as below. Reads use the
-  current contents and bounds. See the [view examples](../tests/immutability/Frames.cs).
+  current contents and bounds. For an array, an invalid index through
+  `IReadOnlyList<T>` throws `ArgumentOutOfRangeException`. Direct array
+  indexing throws `IndexOutOfRangeException`. See the
+  [view examples](../tests/immutability/Frames.cs).
 - Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an input
   list, use a guard or a precondition that leaves room for another element.
 - On 32-bit .NET an input list may be full. The prover checks whether its
@@ -685,6 +688,20 @@ supported fields and no object invariant. The input support does not
 extend to arbitrary list-valued contract results containing mutable
 records. Handle empty lists and nullable elements explicitly.
 
+When a contracted helper expects a list of non-null records, the caller
+must establish that every element is non-null. The same check applies
+when storing a list in a field with that element type. In
+[`nullTail`](../tests/immutability-fsharp/ListBoundaries.fs), the helper
+reads only the head, but the second element violates its input assumption.
+Use `(Leaf | null) list` when null elements are valid.
+
+A contract can specify the length of a returned list without describing
+the identities of its elements. In
+[`wrappedLength` and `sharedChild`](../tests/immutability-fsharp/ListBoundaries.fs),
+the caller proves the length is one. The prover skips reading a record
+with nested object references from that symbolic result. A fresh wrapper
+can still hold the very child the caller passed in.
+
 ### References in list callbacks
 
 For a list with a known length of up to 64, the prover runs the compiled
@@ -797,8 +814,10 @@ refer to the same account, the new search returns `None`.
 The [same predicate restrictions](#checking-record-list-predicates) apply
 to searches over arbitrary-length inputs, record fields and filtered
 lists. For literals and locally constructed lists with up to 64 known
-positions, the prover checks candidates in order. A missing match is
-reported even when the caller ignores the result of `List.find`.
+positions, the prover checks candidates in order. Ignoring the result of
+`List.find` still leaves the exception to handle. A caller can catch
+`KeyNotFoundException`, allow it with `Throws`, or use `MustThrow` to
+[check that a search always fails](../tests/immutability-fsharp/ListBoundaries.fs).
 
 ## Strings
 

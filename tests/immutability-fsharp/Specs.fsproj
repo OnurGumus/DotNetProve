@@ -16,5 +16,6 @@
     <Compile Include="FieldFilters.fs" />
     <Compile Include="RecordQuantifiers.fs" />
     <Compile Include="RecordFind.fs" />
+    <Compile Include="ListBoundaries.fs" />
   </ItemGroup>
 </Project>

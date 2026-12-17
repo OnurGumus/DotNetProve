@@ -72,7 +72,10 @@ shared mutable child when testing preservation. For a
 [list of F# records](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#f-lists-options-and-results),
 check the length and compare the relevant fields at an arbitrary valid
 index. Handle the empty list separately. Use `obj.ReferenceEquals` for
-identity. Two positions can refer to the same record. Whole-list structural
+identity. Two positions can refer to the same record. Check non-null
+elements at every position when passing a list to a contracted helper
+or storing it in a field. A fresh list element can share a caller's child.
+A skipped result leaves that identity question open. Whole-list structural
 equality of records remains unsupported.
 
 For [mutable records in lists](https://github.com/OnurGumus/DotNetProve/blob/main/docs/support.md#mutable-records-in-lists),
@@ -107,10 +110,13 @@ test two distinct matches and check the first with `obj.ReferenceEquals`.
 Include a repeated reference and search again after a write. Check the
 `None` path for `List.tryFind`. For `List.find`, prove a match still exists
 at the call, especially if an alias can write after an earlier guard.
+If a miss is intended, check the `KeyNotFoundException` path.
 
 For an F# `let` binding or a read-only view, check whether an alias can still change the data. A string
 has stable UTF-16 contents. A read-only span over a character array can
-observe writes to that array. When testing a selected reference, include
+observe writes to that array. An invalid array index through
+`IReadOnlyList<T>` throws `ArgumentOutOfRangeException`. Direct indexing
+throws `IndexOutOfRangeException`. When testing a selected reference, include
 the case where both choices name the same object. For a captured F#
 `let mutable`, check what the closure sees after reassignment.
 

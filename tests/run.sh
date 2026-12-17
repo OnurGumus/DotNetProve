@@ -516,6 +516,13 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         done
         echo "ok   --only F# startup order"
     fi
+    if [ "$name" = immutability ]; then
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only ArrayViewReplay --replay --report text \
+            > "$work/view-replay.txt" || { cat "$work/view-replay.txt"; exit 1; }
+        grep -Fq 'confirmed (ArgumentOutOfRangeException)' "$work/view-replay.txt" \
+            || { cat "$work/view-replay.txt"; exit 1; }
+        echo "ok   read-only array indexer replay"
+    fi
     if [ "$name" = immutability-fsharp ]; then
         # List.find on an empty literal has no arguments to reconstruct.
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only findLiteralEmpty --replay --report text \
@@ -523,6 +530,23 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         grep -Fq 'confirmed (KeyNotFoundException)' "$work/find-replay.txt" \
             || { cat "$work/find-replay.txt"; exit 1; }
         echo "ok   F# record search replay"
+
+        # Fourteen stores used to expand two indexed reads into 32,769
+        # applications. Check the generated formulas independently of timing.
+        mkdir "$work/list-queries"
+        for spec in repeatedStores optionalStores; do
+            TMPDIR="$work/list-queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" \
+                --only "$spec" --widths 64 --report text > "$work/stores.txt" 2>&1 \
+                || { cat "$work/stores.txt"; exit 1; }
+        done
+        python3 - "$work/list-queries" <<'PYTHON'
+from pathlib import Path
+import sys
+counts = [p.read_bytes().count(b"(listAt") for p in Path(sys.argv[1]).glob("*.smt2")]
+if not counts or max(counts) > 32:
+    sys.exit(f"Unexpected list field query expansion: {counts}")
+PYTHON
+        echo "ok   repeated list stores keep queries small"
     fi
     if [ "$name" = replay ]; then
         bash "$dir/worker.sh" "$work"

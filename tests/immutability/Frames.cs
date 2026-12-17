@@ -190,4 +190,20 @@ public static class ReadOnlyChecks
         owner[0] = 7;
         return view.Count == owner.Count && view[0] == 7;
     }
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static int ArrayViewThrows() => ((IReadOnlyList<int>)new int[1])[2];
+
+    [ProveFails("indexes an array through IReadOnlyList out of range")]
+    static bool ArrayViewReplay() => ((IReadOnlyList<int>)new int[1])[2] == 0;
+
+    [Prove]
+    static bool CatchArrayView()
+    {
+        try { return ((IReadOnlyList<int>)new int[1])[-1] == 0; }
+        catch (ArgumentOutOfRangeException) { return true; }
+    }
+
+    [MustThrow(typeof(IndexOutOfRangeException))]
+    static int DirectArrayThrows() => (new int[1])[2];
 }

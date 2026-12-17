@@ -6,6 +6,7 @@ using System.Reflection.Metadata.Ecma335;
 // list. Keep selects a subsequence for predicates without reindexing it.
 sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null)
 {
+    public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
@@ -79,6 +80,10 @@ sealed partial class Proof
         {
             Val raw = _s.Name($"({name}_at {i.Smt})", bits);
             if (element != null) return ReadScalar(raw, element);
+            // A fresh wrapper may reference a caller allocation. The pool
+            // only supplies pre-call children. Length alone is still safe.
+            if (!input && !NumbersOnly(item))
+                throw new Unsupported("a contracted list result with reference fields");
             Val record = RecordAt(raw, item, $"{name} {i.Smt}", input ? Cond.True : Cond.False, slot.NonNullElements);
             if (input) NoteListRead(name, "", item, length, i, record);
             reads?.Observe(i, record);
@@ -116,9 +121,28 @@ sealed partial class Proof
         return ListValue(JoinListViews(c, a, b));
     }
 
+    ListV Prepend(Val length, Val head, ListV tail, Cond present)
+    {
+        Val At(Val i)
+        {
+            var first = _s.And(present, _s.Not(_s.NonZero(i)));
+            if (first.K == true) return head;
+            var index = _s.Binary("bvsub", i, _s.FromCond(present));
+            return _s.Ite(first, head, tail.At(index));
+        }
+        return new(length, At) { Prefix = (head, tail, present) };
+    }
+
     ListV JoinListViews(Cond c, ListV a, ListV b)
     {
         if (ReferenceEquals(a, b)) return a;
+        // An optional cons has one shared tail. Select the offset before
+        // reading it, otherwise each join doubles the earlier reads.
+        var length = _s.Ite(c, a.Length, b.Length);
+        if (a.Prefix is { } x && ReferenceEquals(x.Tail, b))
+            return Prepend(length, x.Head, b, _s.And(c, x.Present));
+        if (b.Prefix is { } y && ReferenceEquals(y.Tail, a))
+            return Prepend(length, y.Head, a, _s.And(_s.Not(c), y.Present));
         RecordReads? reads = null;
         if (a.Records is { } left && b.Records is { } right && left.Type == right.Type)
         {
@@ -132,7 +156,7 @@ sealed partial class Proof
                 right.Subscribe((i, x, present) => reads.Observe(i, x, _s.And(other, present)));
             }
         }
-        return new(_s.Ite(c, a.Length, b.Length), i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
+        return new(length, i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
     }
 
     Cond FunctionalEqual(Val a, Val b, State st, Frame f)
@@ -337,8 +361,7 @@ sealed partial class Proof
             Val tail = Pop(), head = Pop();
             var xs = ReadList(tail);
             if (xs == null) return true;
-            stack.Add(ListValue(new(Length(xs.Length, OneIndex), i =>
-                _s.Ite(_s.NonZero(i), xs.At(_s.Binary("bvsub", i, OneIndex)), head)), tail.Items?.Push(head)));
+            stack.Add(ListValue(Prepend(Length(xs.Length, OneIndex), head, xs, Cond.True), tail.Items?.Push(head)));
         }
         else if (op == "Append")
         {
@@ -648,7 +671,8 @@ sealed partial class Proof
             }
             else
             {
-                NumericGuard(st, found, "List.find has no matching element", f, pc);
+                NumericGuard(st, found, "List.find has no matching element", f, pc,
+                    "System.Collections.Generic.KeyNotFoundException");
                 if (st.Path.K != false) stack.Add(item);
             }
             return true;

@@ -1,5 +1,43 @@
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
+ok   headPresent (nint 32): proved
+ok   headPresent (nint 64): proved
+ok   validHead (nint 32): proved (with the contracts of ListBoundaries::headPresent)
+ok   validHead (nint 64): proved (with the contracts of ListBoundaries::headPresent)
+ok   nullHead (nint 32): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullHead IL_000b
+ok   nullHead (nint 64): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullHead IL_000b
+ok   nullTail (nint 32): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullTail IL_0016
+ok   nullTail (nint 64): fails, as it must: passes a list with a null element to ListBoundaries::headPresent at ListBoundaries::nullTail IL_0016
+ok   fieldHeadPresent (nint 32): proved
+ok   fieldHeadPresent (nint 64): proved
+ok   validField (nint 32): proved (with the contracts of ListBoundaries::fieldHeadPresent)
+ok   validField (nint 64): proved (with the contracts of ListBoundaries::fieldHeadPresent)
+ok   nullField (nint 32): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::.ctor IL_0008
+ok   nullField (nint 64): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::.ctor IL_0008
+ok   replaceField (nint 32): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::set_Items IL_0002 when box = { Items = list of length 1 }
+ok   replaceField (nint 64): fails, as it must: stores a list with a null element in ListBoundaries/Box::Items@ at ListBoundaries/Box::set_Items IL_0002 when box = { Items = list of length 1 }
+ok   wrap (nint 32): proved
+ok   wrap (nint 64): proved
+ok   wrappedLength (nint 32): proved (with the contracts of ListBoundaries::wrap)
+ok   wrappedLength (nint 64): proved (with the contracts of ListBoundaries::wrap)
+ok   sharedChild (nint 32): skipped, as it must: a contracted list result with reference fields
+ok   sharedChild (nint 64): skipped, as it must: a contracted list result with reference fields
+ok   findEmptyThrows (nint 32): proved
+ok   findEmptyThrows (nint 64): proved
+ok   findMayMiss (nint 32): proved
+ok   findMayMiss (nint 64): proved
+ok   catchMiss (nint 32): proved
+ok   catchMiss (nint 64): proved
+ok   repeatedStores (nint 32): proved
+ok   repeatedStores (nint 64): proved
+ok   optionalStores (nint 32): proved
+ok   optionalStores (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 ok   findTryAt (nint 32): proved
 ok   findTryAt (nint 64): proved
 ok   findGuarded (nint 32): proved

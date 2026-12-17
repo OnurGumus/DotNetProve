@@ -51,7 +51,8 @@ sealed partial class Proof
             "looks up a missing key" or "List.find has no matching element" => nameof(KeyNotFoundException),
             "adds a duplicate dictionary key" => nameof(ArgumentException),
             "uses a null dictionary key" => nameof(ArgumentNullException),
-            "negative collection capacity" => nameof(ArgumentOutOfRangeException),
+            "negative collection capacity" or "indexes an array through IReadOnlyList out of range"
+                => nameof(ArgumentOutOfRangeException),
             "divides MinValue by -1" or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
                 or "overflows (checked arithmetic)" or "overflows (checked conversion)" => nameof(OverflowException),
             "reads an array out of range" or "writes an array out of range" => nameof(IndexOutOfRangeException),

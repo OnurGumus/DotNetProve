@@ -23,6 +23,24 @@ sealed partial class Proof
             annotation == 0 && NeverNullInFSharp(m, FunctionalTypes(slot.RequireType())[0])
     };
 
+    int _listChecks;
+
+    // The callee models a non-null element at every valid position. Look
+    // for a counterexample at a fresh, unrestricted index before allowing
+    // this assumption to cross a contract or a field store.
+    void CheckListElements(State st, Val value, Slot slot, string message, MethodRef method, int pc)
+    {
+        if (!slot.NonNullElements || value.IsNullLiteral) return;
+        string item = FunctionalTypes(slot.RequireType())[0];
+        if (!ListRecord(item)) return;
+        var list = Indexed(value.List);
+        if (list.Length.K == 0 || list.Records?.Type == item) return;
+        var index = list.Length.K == 1 ? ZeroIndex : _s.Fresh($"listCheck{_listChecks++}", 32);
+        var id = ObjectId(list.At(index)) ?? throw new Unsupported("checking a record list element");
+        var present = _s.And(_s.Not(Smt.NullOf(value)), _s.Compare("bvult", index, list.Length));
+        Oblige(st, _s.Or(_s.Not(present), _s.NonZero(id)), message, method, pc);
+    }
+
     // Read a record lazily, using the same object pool as an ordinary
     // reference field. Positions can alias one another or a direct input.
     Val RecordAt(Val raw, string type, string where, Cond initial, bool required)
@@ -61,74 +79,71 @@ sealed partial class Proof
         return _s.Ite(Smt.NullOf(value), nil, bits);
     }
 
-    // Share the list's observations across repeated field loads and copies.
-    // The descriptor still supplies nullness. Only known non-null elements
-    // can use the eager filter summary, never arbitrary bytes after havoc.
-    readonly Dictionary<(int Region, string Version), ImmutableDictionary<ulong, ListV>> _recordLists = new();
+    // Keep the actual index function for every known list field. Rebuilding
+    // it from all earlier stores on each load expands repeated cons stores
+    // exponentially. Nullness still comes from the descriptor in memory.
+    readonly record struct ListField(string Type, ListV List);
+    readonly Dictionary<(int Region, string Version), ImmutableDictionary<ulong, ListField>> _listFields = new();
 
-    void RememberListField(int region, string version, ulong offset, ListV list)
+    void RememberListField(int region, string version, ulong offset, string type, ListV list)
     {
         var key = (region, version);
-        var fields = _recordLists.GetValueOrDefault(key) ?? ImmutableDictionary<ulong, ListV>.Empty;
-        _recordLists[key] = fields.SetItem(offset, list);
+        var fields = _listFields.GetValueOrDefault(key) ?? ImmutableDictionary<ulong, ListField>.Empty;
+        _listFields[key] = fields.SetItem(offset, new(type, list));
     }
 
     void InitialListField(int region, string version, ulong offset, string name, Slot slot, Val bits)
     {
-        if (!slot.NonNullElements) return;
-        string item = FunctionalTypes(slot.RequireType())[0];
-        if (!ListRecord(item)) return;
         var field = new RefV(region, Smt.Const(offset, 64));
-        RememberListField(region, version, offset, DecodeListField(bits, slot, version, field, name, new(item)));
+        var list = DecodeListField(bits, slot, version, field, name, initial: true);
+        RememberListField(region, version, offset, slot.RequireType(), list);
     }
 
     void StoredListField(RefV field, string version, Slot slot, ListV list)
     {
         if (field.Offset.K is not ulong offset) return;
-        if (list.Records == null)
+        if (slot.NonNullElements && list.Records == null && list.Length.K == 0)
         {
             // An empty replacement has no elements that could be null.
-            if (list.Length.K != 0) return;
             string item = FunctionalTypes(slot.RequireType())[0];
-            if (!ListRecord(item)) return;
-            list = list with { Records = new(item) };
+            if (ListRecord(item)) list = list with { Records = new(item) };
         }
-        RememberListField(field.Mem, version, offset, list);
+        RememberListField(field.Mem, version, offset, slot.RequireType(), list);
     }
 
     void MergeListFields(int region, string version, Cond condition, string left, string right)
     {
-        if (!_recordLists.TryGetValue((region, left), out var a) ||
-            !_recordLists.TryGetValue((region, right), out var b)) return;
+        if (!_listFields.TryGetValue((region, left), out var a) ||
+            !_listFields.TryGetValue((region, right), out var b)) return;
         foreach (var (offset, x) in a)
-            if (b.TryGetValue(offset, out var y) && x.Records?.Type == y.Records?.Type)
-                RememberListField(region, version, offset, JoinListViews(condition, x, y));
+            if (b.TryGetValue(offset, out var y) && x.Type == y.Type)
+                RememberListField(region, version, offset, x.Type, JoinListViews(condition, x.List, y.List));
     }
 
     // A write to a sibling field leaves the list intact. Unknown offsets
     // and overlapping stores lose the association in the new version.
     void CarryListFields(int region, string previous, string next, Val offset, int bytes)
     {
-        if (!_recordLists.TryGetValue((region, previous), out var fields) ||
+        if (!_listFields.TryGetValue((region, previous), out var fields) ||
             offset.K is not ulong start || start > int.MaxValue) return;
         var remaining = fields;
         foreach (ulong at in fields.Keys)
             if (start < at + 8 && at < start + (ulong)bytes)
                 remaining = remaining.Remove(at);
-        if (!remaining.IsEmpty) _recordLists[(region, next)] = remaining;
+        if (!remaining.IsEmpty) _listFields[(region, next)] = remaining;
     }
 
     Val ReadListField(Val bits, Slot slot, string version, RefV field, string fieldName)
     {
-        var list = slot.NonNullElements && field.Offset.K is ulong offset &&
-            _recordLists.TryGetValue((field.Mem, version), out var fields) &&
-            fields.TryGetValue(offset, out var known) && known.Records?.Type == FunctionalTypes(slot.RequireType())[0]
-            ? known : DecodeListField(bits, slot, version, field,
-                fieldName[(fieldName.LastIndexOf("::", StringComparison.Ordinal) + 2)..], null);
+        var list = field.Offset.K is ulong offset &&
+            _listFields.TryGetValue((field.Mem, version), out var fields) &&
+            fields.TryGetValue(offset, out var known) && known.Type == slot.RequireType()
+            ? known.List : DecodeListField(bits, slot, version, field,
+                fieldName[(fieldName.LastIndexOf("::", StringComparison.Ordinal) + 2)..], initial: false);
         return ListValue(list) with { Null = _s.Not(_s.NonZero(bits)) };
     }
 
-    ListV DecodeListField(Val bits, Slot slot, string version, RefV field, string fieldName, RecordReads? initial)
+    ListV DecodeListField(Val bits, Slot slot, string version, RefV field, string fieldName, bool initial)
     {
         string type = slot.RequireType();
         string item = FunctionalTypes(type)[0];
@@ -136,7 +151,8 @@ sealed partial class Proof
         Val key = CaseBits(bits, 32, 32);
         // Snapshot the alternatives now. A later store of this very list
         // must never become an alternative inside its own index function.
-        int count = initial == null ? _storedLists.Count : 0;
+        int count = initial ? 0 : _storedLists.Count;
+        var reads = initial && slot.NonNullElements && ListRecord(item) ? new RecordReads(item) : null;
         Val At(Val index)
         {
             bool record = ListRecord(item);
@@ -151,7 +167,7 @@ sealed partial class Proof
             Val raw = _s.Name($"({function} {key.Smt} {index.Smt})", width);
             Val value = scalar != null ? ReadScalar(raw, scalar) :
                 RecordAt(raw, item, $"{version} {field.Offset.Smt} {index.Smt}",
-                    initial != null ? Cond.True : _s.Compare("bvult", key, Smt.Const(NewIds, 32)), slot.NonNullElements);
+                    initial ? Cond.True : _s.Compare("bvult", key, Smt.Const(NewIds, 32)), slot.NonNullElements);
             for (int i = 0; i < count; i++)
                 if (_storedLists[i].Type == type)
                     value = _s.Ite(_s.Compare("=", key, Smt.Const(NewIds + (ulong)i, 32)),
@@ -159,10 +175,10 @@ sealed partial class Proof
             string owner = _regions[field.Mem].Name;
             if (record && owner.StartsWith("in_", StringComparison.Ordinal) && version == owner + "_mem")
                 NoteListRead(owner, "." + FieldShown(fieldName), item, length, index, value);
-            initial?.Observe(index, value);
+            reads?.Observe(index, value);
             return value;
         }
-        return new(length, At) { Field = (key, slot.NonNullElements), Records = initial };
+        return new(length, At) { Field = (key, slot.NonNullElements), Records = reads };
     }
 
     // Retain the accessed positions for failure reports. A lazy At can

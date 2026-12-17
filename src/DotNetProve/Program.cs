@@ -3310,7 +3310,9 @@ sealed partial class Proof
             if (name == "get_Count") stack.Add(length);
             else
             {
-                NumericGuard(st, _s.Compare("bvult", args[0], length), "reads an array out of range", f, pc);
+                NumericGuard(st, _s.Compare("bvult", args[0], length),
+                    "indexes an array through IReadOnlyList out of range", f, pc, "System.ArgumentOutOfRangeException");
+                if (st.Path.K == false) return dies = true;
                 Val offset = _s.Binary("bvmul", _s.Resize(args[0], 64, false), Smt.Const((ulong)e, 64));
                 stack.Add(Load(st, new(arrayView.Mem, offset), es, f, pc));
             }
@@ -9124,6 +9126,12 @@ sealed partial class Proof
                 {
                     string pt = Subst(callee.Sig.ParameterTypes[p], methodArgs);
                     Val arg = cargs[ExecutionRules.ParameterIndex(p, callee.HasThis, cargs.Length)];
+                    if (OpenName(pt) == ListType && TrySlotOf(pt) is { Kind: 'l' } listSlot)
+                    {
+                        var def = callee.Def;
+                        var parameter = ListSlot(listSlot, def.M, def.M.Nullness(def.H, p + 1, argument: 1));
+                        CheckListElements(st, arg, parameter, $"passes a list with a null element to {Short(def.Key)}", method, pc);
+                    }
                     if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
                         && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
                     {
@@ -10274,8 +10282,10 @@ sealed partial class Proof
                     {
                         if (RequiredField(slot, method.M, l.Type) && Smt.NullOf(v) is { K: not false } stored && _constructing == 0)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
+                        if (slot.Kind == 'l')
+                            CheckListElements(st, v, slot, $"stores a list with a null element in {Short(fieldName)}", method, pc);
                         Store(st, field, slot.Kind == 'l' ? PackListField(v, slot) : StringIdToStore(v, st.Path), size, f, pc);
-                        if (slot.Kind == 'l' && slot.NonNullElements && v.List is { } list)
+                        if (slot.Kind == 'l' && v.List is { } list)
                             StoredListField(field, st.Mem[field.Mem], slot, list);
                     }
                     Next(); return;

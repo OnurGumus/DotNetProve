@@ -126,6 +126,14 @@ ok   ArrayView (nint 32): proved
 ok   ArrayView (nint 64): proved
 ok   GuardedList (nint 32): proved
 ok   GuardedList (nint 64): proved
+ok   ArrayViewThrows (nint 32): proved
+ok   ArrayViewThrows (nint 64): proved
+ok   ArrayViewReplay (nint 32): fails, as it must: indexes an array through IReadOnlyList out of range at ReadOnlyChecks::ArrayViewReplay IL_0007
+ok   ArrayViewReplay (nint 64): fails, as it must: indexes an array through IReadOnlyList out of range at ReadOnlyChecks::ArrayViewReplay IL_0007
+ok   CatchArrayView (nint 32): proved
+ok   CatchArrayView (nint 64): proved
+ok   DirectArrayThrows (nint 32): proved
+ok   DirectArrayThrows (nint 64): proved
 ok   Fresh (nint 32): proved
 ok   Fresh (nint 64): proved
 ok   OwnedResults (nint 32): proved (with the contracts of Ownership::Fresh)
