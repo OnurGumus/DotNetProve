@@ -721,9 +721,9 @@ with union commands or vice versa. No array or loop is required.
 
 | Spec arguments | What must hold |
 | --- | --- |
-| `(State state)` | The predicate holds initially and after every prefix. |
+| `(State state)` | The rule holds in the starting state and after every command. |
 | `(State before, Command command, State after)` | Every step from a reachable state satisfies the rule, including steps that leave the state unchanged. |
-| `(State state, bool seen)` | The predicate holds initially and after every prefix, with the third attribute argument naming the command to remember. |
+| `(State state, bool seen)` | The rule holds in the starting state and after every command. The flag `seen` records whether the command named in the third attribute argument has occurred. |
 
 ```csharp
 [StateMachine(nameof(Apply), nameof(Status.Pending), nameof(Command.Pay))]
@@ -776,9 +776,10 @@ the workflow ignores it. For example, `[Cancel, Pay]` leaves the status
 `Cancelled` with `paymentSeen = true`. To check successful payment, model
 an event such as `PaymentAccepted` or encode acceptance in the state.
 
-The transition check alone can miss a bug. Suppose `Retry` takes a cancelled
-order back to `Paid`. The final shipping step still starts in `Paid`, but
-the history check finds `[Cancel, Retry, Ship]` with `Pay seen = false`.
+In the [order history guide](how-to/check-order-history.md#read-the-statemachine-arguments),
+`Retry` moves a cancelled order to `Paid`. The spec `onlyPaidCanShip`
+passes because `Ship` starts in `Paid`. The spec `shipmentRequiresPayment`
+fails on `[Cancel, Retry, Ship]` because `paymentSeen` is still false.
 
 ### Commands with payloads
 
@@ -825,8 +826,9 @@ approval check still passes. The role-specific check finds this history.
 history = [Submit(Invoice), Approve(Clerk)], state = Approved, Approve(Manager) seen = false
 ```
 
-Build and check both versions from the repository root. The second proof
-is deliberately false and exits with code 1.
+Build the example from the repository root. The spec `requiresManager`
+checks `apply` and should prove. The spec `bypass` checks `broken`, which
+lets a clerk approve an invoice. Expect exit code 1 for `bypass`.
 
 ```sh
 dotnet build tests/histories-payload -c Release
@@ -1194,8 +1196,8 @@ helper fails the annotated check and the diagnostic names the helper.
 An unresolved helper leaves the proof open. Missing methods, invalid
 signatures, contract blocks and `Prove.Assume` cannot establish a helper.
 
-Build the examples from the repository root. The last command deliberately
-checks a faulty transition that accepts a payment of zero. It reports
+Build the examples from the repository root. The C# spec `InvalidPayment`
+checks a faulty transition that accepts a payment of zero. DotNetProve reports
 `[Invariant] 'ValidPayment' fails` after `Pay(0, true)`.
 
 ```sh
@@ -1262,8 +1264,8 @@ dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --only separa
 dotnet prove tests/histories-records/bin/Release/net10.0/Specs.dll --only selfApproval
 ```
 
-The second spec checks a faulty version that lets Alice approve her own
-request. The prover reports the following counterexample and exits with code 1.
+The spec `selfApproval` checks `broken`, which lets Alice approve her own
+request. DotNetProve reports the following counterexample and exits with code 1.
 
 ```text
 history = [Submit(Alice), Approve(Alice)], state = { Status = Approved, Requester = Alice, Approver = Alice, Signed = true }
@@ -1304,15 +1306,16 @@ let preservesRequester (before: Expense) (cmd: Command) (after: Expense) =
     before.Status = Draft || before.Requester = after.Requester
 ```
 
-Check both rules. Overwriting the requester on reopening could let a
-self-approval pass the final inequality test. The edge rule checks that
-the requester stays fixed after submission. Zero in the draft is a
-placeholder and remains a legal user ID.
+The spec `separation` compares the requester and approver IDs stored on
+an approved expense. If reopening replaced the requester ID, the original
+requester could approve the expense and still pass that check.
+`preservesRequester` checks that the ID stays fixed after submission.
+Zero in the draft is a placeholder and remains a legal user ID.
 
 The [expense example](../tests/histories-identities/Orders.fs) includes
-a faulty variant that checks the approver against the person who reopened
-the expense. Run the first two checks to verify the intended rules and
-the last one to see the bug.
+the function `broken`, which checks the approver against the person who
+reopened the expense. Run `separation` and `preservesRequester` on `apply`.
+Then run `selfApproval` to see where `broken` allows self-approval.
 
 ```sh
 dotnet build tests/histories-identities -c Release

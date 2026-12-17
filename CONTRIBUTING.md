@@ -38,6 +38,12 @@ Markdown links so the guides also work on GitHub. Keep the existing top-level
 guides in place. The build stages them alongside the new pages and the VS Code
 README in `.livedocs/content/`, then regenerates `output/`.
 
+Name the method under test and the spec that checks it. When a result
+changes, show the input, the expected answer and the actual answer.
+Distinguish edits the reader makes from changes DotNetProve tries
+symbolically. In tooltips, explain what the arguments do and keep
+special cases in the guide.
+
 For a task guide with a runnable fix, put the complete starting file in
 one C# or F# block and a single replacement in a `diff` block per language.
 For a bilingual guide, use the same spec names and make each replacement

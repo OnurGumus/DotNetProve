@@ -9,6 +9,8 @@ For a complete list of switches and defaults, see the [CLI reference](../cli.md#
 | [Reproduce a failure](#reproduce-a-failure) | `--replay` on trusted code |
 | [Explore existing code](#explore-existing-code) | `--suggest` for discovery or `--infer` for contract inference |
 | [Cover both native integer sizes](#check-both-native-widths) | `--widths 32,64` |
+| [Check a spec with mutation testing](#check-a-spec-with-mutation-testing) | `--mutate` and the implementation name |
+| [Find which guarantees callers need](#find-which-guarantees-callers-need) | `--mutate-contracts` and the callee name |
 | [Investigate a limit](#investigate-a-limit) | `--timeout`, `--jobs` or `--object-limit` |
 | [Check a library call](../cli.md#proof-shims) | `--shim Name=model.dll` with a reviewed model |
 | [Check the assembly in CI](#check-the-assembly-in-ci) | `--report json` or `--report msbuild` |
@@ -32,9 +34,9 @@ overloads and proof dependencies. Rebuild after source changes.
 
 ## Reproduce a failure
 
-For a symbolic explanation, run the first command. Run the second only
-if you trust the assembly and dependencies. Replay executes the compiled
-spec in a separate process with your permissions.
+Use `--report json` for a symbolic explanation of the rounding failure.
+Run `--replay` only if you trust the assembly and dependencies. Replay
+executes the compiled spec in a separate process with your permissions.
 
 ```sh
 dotnet prove "$specs" --only DiscountRoundsDown --report json
@@ -81,6 +83,44 @@ dotnet prove "$specs" --only DiscountRoundsDown --widths 32,64
 Expect `proved` twice after the fix. The setting changes the modeled size
 of native integers such as `nint`. The discount still uses 32-bit `int`.
 Replay works only at the host width.
+
+## Check a spec with mutation testing
+
+Would `DiscountRoundsDown` catch a discount of 10% instead of 20%?
+After `DiscountRoundsDown` proves, switch `--only` to `Discount`.
+
+```sh
+dotnet prove "$specs" --mutate --only Discount
+```
+
+Look for `5 -> 10`. DotNetProve tries `total / 10` in place of `total / 5`
+inside `Discount` during symbolic execution. It leaves `DiscountRoundsDown`,
+your source and the DLL unchanged. On a 39-cent order, the modified
+`Discount` returns 3 cents. The spec requires 7. It also catches divisors
+4 and 6. Expect `3 mutations: 3 killed`.
+
+If a mutation **survived**, the behavior changed and the direct specs
+still proved. Check whether the reported input belongs to your intended
+domain. See [how a weak spec misses an income cutoff](../specs.md#checking-spec-strength-with-mutations).
+
+## Find which guarantees callers need
+
+With `--mutate-contracts`, DotNetProve keeps the calculation intact and
+rechecks callers without one `Ensures` clause at a time.
+The rounding example has no such clauses. Try this
+separate [discount example](../../tests/mutation/Discounts.cs) from the
+DotNetProve repository root. It already builds with `CONTRACTS_FULL`.
+
+```sh
+dotnet build tests/mutation -c Release -o out/discounts
+dotnet prove out/discounts/Mutation.dll --mutate-contracts --only TwoGuarantees
+```
+
+Both `Receipt` and `Limit` need the guarantee that the discount never
+exceeds the price (`required`). Both still prove without the nonnegative
+guarantee (`preserved`), so this example exits with code 1. Other callers
+may still rely on that guarantee. See [contract mutation limits](../specs.md#limits-of-contract-mutation)
+and [mutation reports and exit codes](../cli.md#mutation-reports).
 
 ## Investigate a limit
 

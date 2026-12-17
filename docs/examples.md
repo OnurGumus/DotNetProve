@@ -44,11 +44,14 @@ dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll tests/fsharp/bin/Rele
 dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll tests/csharp/bin/Release/net10.0/Specs.dll --only WrongAlias
 ```
 
-Expect `correctFilter` to prove. The other two specs deliberately use
-`ProveFails` so the test suite can check the prover. Look for
-`expected included, actual excluded` at 10,000 and `when b is a` for
-the shared set. Their commands can exit successfully because the prover
-found the expected failures. A symbolic set count alone cannot be replayed.
+- `correctFilter` should prove that the filter keeps exactly the people who qualify.
+- `dropsBoundary` rejects someone earning exactly 10,000. Look for
+  `expected included, actual excluded`.
+- `WrongAlias` fails when both arguments refer to the same set. Look for
+  `when b is a`. A symbolic set count alone cannot be replayed.
+
+`dropsBoundary` and `WrongAlias` use `ProveFails`, so their commands exit
+successfully when DotNetProve finds the expected failures.
 
 Replace the name after `--only` to explore these variations in the
 corresponding assembly.

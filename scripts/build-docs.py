@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Stage the repository guides for FsLiveDocs, then index and check the site."""
+import html
 import json
 import re
 import shutil
@@ -94,6 +95,73 @@ def prepare():
     return expected
 
 
+# FsLiveDocs 0.7.3 drops <see> references from framework XML in F# tooltips
+# and flattens examples into the description. Keep framework hover help short.
+TOOLTIP_TEXT = {
+    'Assert: bool -> unit': (
+        'This condition must be true whenever execution reaches this line. '
+        'If DotNetProve finds an input that makes it false, it reports that input.'),
+    'Ensures: bool -> unit': (
+        'The method must satisfy this condition whenever it returns normally. '
+        'Callers can rely on it.'),
+    'ReferenceEquals: obj * obj -> bool': (
+        'Returns true when both arguments refer to the same object or both are null.'),
+    'Requires: bool -> unit': 'Callers must satisfy this condition before calling the method.',
+    "Result: unit -> 'T": 'The value the method returns. Use it in an Ensures condition.',
+    'MinValue: int': 'The smallest signed 32-bit integer (−2,147,483,648).',
+    'MaxValue: int': 'The largest signed 32-bit integer (2,147,483,647).',
+    'int': 'A signed 32-bit integer (System.Int32).',
+    'int64': 'A signed 64-bit integer (System.Int64).',
+    'uint64': 'An unsigned 64-bit integer (System.UInt64).',
+    'bool': 'A Boolean value, either true or false (System.Boolean).',
+    'decimal': 'A decimal number (System.Decimal).',
+    'string': 'An immutable sequence of UTF-16 code units (System.String).',
+    'obj': 'The F# name for System.Object.',
+    'Microsoft.FSharp.Collections.ListModule': 'Functions for working with F# lists.',
+    'Microsoft.FSharp.Collections.MapModule': 'Functions for working with immutable maps of keys to values.',
+    'Microsoft.FSharp.Collections.SetModule': 'Functions for working with immutable sets of distinct values.',
+    "nameof: 'T -> string": 'Returns the name of a symbol as a string without evaluating it.',
+    'option': 'Some holds a value. None means there is no value.',
+    'Some': 'Wraps a value in an option.',
+    'None': 'An option with no value.',
+    'Ok': 'A successful result carrying the returned value.',
+    'Error': 'A failed result carrying the reason for failure.',
+    '(&&): bool -> bool -> bool': 'Both sides must be true. If the left side is false, F# skips the right side.',
+    '(||): bool -> bool -> bool': 'At least one side must be true. If the left side is true, F# skips the right side.',
+    "forall2: ('T1 -> 'T2 -> bool) -> 'T1 list -> 'T2 list -> bool": (
+        'Checks pairs at matching positions. Stops at the first false result. '
+        'Throws if one list ends before the other while checking pairs.'),
+}
+
+
+def format_tooltip(match):
+    # Isolated snippets get a synthetic module name derived from the staged page.
+    code = re.sub(r'^Dotnetprove_[\w-]+\.md_fsharp-\d+\.', '', match[1])
+    result = f'<code>{code}</code>'
+    if not match[2]:
+        return result
+    signature = html.unescape(code)
+    description = html.unescape(match[2])
+    if signature in TOOLTIP_TEXT:
+        description = TOOLTIP_TEXT[signature]
+    elif signature == 'Length: int' and 'dimensions' in description:
+        description = 'The total number of elements across all dimensions of the array.'
+    elif signature.startswith("fold: ('State -> "):
+        description = ('Starts with the supplied state, updates it once per element '
+                       'from left to right and returns the final state.')
+    elif signature.startswith(('(', '``', 'Microsoft.FSharp.')) or signature[0].islower():
+        # FSharp.Core puts the summary before parameter lists and examples.
+        # Keep the full remarks for DotNetProve attributes and proof markers.
+        description = description.splitlines()[0]
+        if len(description) > 180:
+            description = description.partition('. ')[0]
+        if not description.endswith(('.', '?', '!')):
+            description += '.'
+    elif signature.startswith(('Item:', 'ContainsKey:')):
+        description = description.splitlines()[0]
+    return result + f'<p>{html.escape(description)}</p>'
+
+
 def finish(expected):
     for name in ['content', 'fonts', 'images']:
         shutil.copytree(DOCS / name, OUTPUT / name, dirs_exist_ok=True)
@@ -103,6 +171,8 @@ def finish(expected):
         text = path.read_text(encoding='utf-8')
         if 'id="sidebar-root"' not in text:
             continue
+        text = re.sub(r'(?<=role="tooltip" popover>)<code>([^<]+)</code>(?:<p>([^<]+)</p>)?',
+                      format_tooltip, text)
         up = '../' * (len(path.relative_to(OUTPUT).parts) - 1)
         for item in CONFIG['navigation']:
             group = item['href'].split('/')[0]

@@ -72,8 +72,8 @@ visits people. Each `List.forall2` compares two lists position by
 position. In this example each original person must have the same
 name and a total at least as high in the corresponding updated row.
 
-The last check fixes the shape of one record and lets both amounts
-vary independently. It exercises both branches of `raiseSalary`.
+`bothPayments` gives Ada one salary and one freelance payment and lets
+both amounts vary independently. It exercises both branches of `raiseSalary`.
 The pattern match also checks that each payment keeps its original
 tag. If the two entries switch places, the final branch returns false.
 
@@ -89,10 +89,12 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only bothPayments
 ```
 
-The first two checks pass. The last one fails. Try Ada's original
-amounts, 7,000 and 3,000. The program returns a salary of 7,000
-where the rule expects 7,100. Her name and total have both stayed
-the same, so the earlier checks had no reason to complain.
+For Ada's salary of 7,000 and freelance payment of 3,000, `update`
+returns both amounts unchanged.
+
+- `noPayCut` passes because Ada's total stays at 10,000.
+- `keepPeople` passes because Ada's name and position stay the same.
+- `bothPayments` fails because Ada's salary should rise to 7,100.
 
 ## Apply the increase
 

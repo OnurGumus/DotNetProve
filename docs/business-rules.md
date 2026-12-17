@@ -29,18 +29,20 @@ dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 \
 ```
 
 Look for `When Status = Approved, Requester <> Approver.` Discovery describes
-the implementation. Decide whether the rule expresses the intended policy.
-An implementation could replace the requester on reopening and still pass
-that comparison. The example includes a second check that preserves the
-original requester after submission. Verify both specs without discovery.
+what `apply` does today. The spec `separation` checks that approved expenses
+have different requester and approver IDs. If reopening an expense replaced
+the requester, the original requester could approve it and still pass that
+comparison. The spec `preservesRequester` checks that the requester ID
+stays the same after submission. Verify both specs without discovery.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only separation
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only preservesRequester
 ```
 
-Both should report `proved (all finite histories)`. Now check the broken
-version. This command intentionally exits with code 1.
+Both specs should report `proved (all finite histories)` for `apply`.
+Now run `selfApproval`. It checks the function named `broken` in the same
+file. Expect exit code 1.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only selfApproval

@@ -55,10 +55,11 @@ employee = { Id = 0, Manager = None }
 manager  = { Id = 0, Manager = None }
 ```
 
-These are two objects. The reference check lets the assignment through,
-so the function returns `Ok` with a manager who has the employee's own ID.
-The final comparison in the spec fails. Comparing whole records would
-still miss copies with different manager histories.
+The records have identical fields but occupy different objects.
+`obj.ReferenceEquals` returns `false`, so `assign` accepts the manager.
+In `assignmentPolicy`, the check `m.Id <> updated.Id` becomes `0 <> 0`
+and fails. Comparing whole records would still miss copies with different
+manager histories.
 
 ## Compare employee IDs
 

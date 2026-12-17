@@ -387,7 +387,7 @@ false and `Stock` is 1.
 | `Stock = 2` then `Claimed = true` | `PublicationOrder` proves the reader sees 2 if it sees the flag. |
 | `Claimed = true` then `Stock = 2` | `EarlyPublication` finds a reader that sees the flag followed by 1. |
 
-The first proof depends on sequential consistency. It cannot justify
+The proof of `PublicationOrder` depends on sequential consistency. It cannot justify
 publishing data without synchronization on the CLR.
 
 ## F# example
@@ -441,8 +441,10 @@ dotnet run -c Release --project src/DotNetProve -- tests/concurrency/bin/Release
 dotnet run -c Release --project src/DotNetProve -- tests/concurrency-fsharp/bin/Release/net10.0/Specs.dll --only separateObjects
 ```
 
-The first check should exit 1 with the schedule above. The second should
-report `proved (all interleavings, 2 workers, sequential consistency)`.
+The C# spec `CannotOversell` shares one inventory between two workers.
+Expect a failing schedule and exit code 1. The F# spec `separateObjects`
+gives each worker a different inventory. Expect
+`proved (all interleavings, 2 workers, sequential consistency)`.
 Use `--only OppositeOrder` and `--only ConsistentOrder` on the C# assembly
 to compare a deadlock with the corrected lock order. Use
 `--only ThreeConnections` and `--only ThreeLocked` to compare the pool

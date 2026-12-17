@@ -10,27 +10,32 @@ source. Builds can execute code with your permissions.
 
 ## Check specification strength
 
-An applicant qualifies with income **at most 10,000**. Would the spec
-catch a change from `<=` to `<`? With this checkout as the server root,
-call `prove_project` on the [F# spec](../tests/mutation-fsharp/Specs.fs).
+An applicant qualifies with income **at most 10,000**. Would
+`rejectsHighIncome` catch a bug in `eligible` that rejects someone earning
+exactly 10,000? With this checkout as the server root, call
+`prove_project` on the [F# spec](../tests/mutation-fsharp/Specs.fs).
 
 ```json
 {"project":"tests/mutation-fsharp/Mutation.fsproj","method":"rejectsHighIncome","widths":[32,64]}
 ```
 
-The spec proves at both widths. It checks that everyone above the cutoff
-is rejected, but says nothing about who must qualify. To test its strength, call
-`mutate_project` on the **implementation**.
+`rejectsHighIncome` proves at both widths. Now call `mutate_project` with
+`"method":"eligible"`. DotNetProve tries changes inside `eligible` and
+rechecks the unchanged `rejectsHighIncome` spec.
 
 ```json
 {"project":"tests/mutation-fsharp/Mutation.fsproj","method":"eligible","widths":[32,64]}
 ```
 
-Find `decimal <= -> <` in `mutations`. The change **survived** at both
-widths. The `counterexample` gives `income = 10000`, where the changed
-rule rejects an eligible applicant. Now try `exact` in the same project.
-Its `cutoff` spec checks both acceptance and rejection, killing all four
-generated changes per width. [See the two specs side by side](specs.md#checking-spec-strength-with-mutations).
+Find `decimal <= -> <` in `mutations`. At `income = 10000`, the original
+`eligible` returns `true` and the version with `<` returns `false`.
+`rejectsHighIncome` returns `true` without calling `eligible` at that income.
+The mutation `survived` at both widths.
+
+Repeat the `mutate_project` request with `"method":"exact"`. The function
+`exact` makes the same decision as `eligible`, but its spec `cutoff` checks
+both acceptance and rejection. Expect four `killed` results per width.
+[Compare the two specs](specs.md#checking-spec-strength-with-mutations).
 
 ### Which guarantees do callers use?
 
@@ -81,7 +86,8 @@ starting record. Look for the `Invariant` entry
 against the policy. A `Witness` shows a concrete path. An `Incomplete`
 entry leaves part of the analysis unresolved.
 
-This project already contains the rule. Call `prove_project` with its name.
+The project already contains a spec named `separation` that checks the
+requester and approver IDs. Pass that name to `prove_project`.
 
 ```json
 {
@@ -91,10 +97,11 @@ This project already contains the rule. Call `prove_project` with its name.
 }
 ```
 
-Expect a `proved` check for each width. Also check `preservesRequester` to
-verify that reopening keeps the original requester. Change the method to
-`selfApproval` to test the deliberately faulty version. Its `refuted`
-checks include a history in `problems[0].counterexample`.
+Expect `separation` to prove at both widths. Repeat the request with
+`"method":"preservesRequester"` to verify that reopening keeps the
+original requester. Then use `"method":"selfApproval"` to check the
+faulty transition named `broken`. Look for `refuted` and a history in
+`problems[0].counterexample`.
 
 ```text
 Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
@@ -119,8 +126,9 @@ assumes a public `Counter.Next(int n)` that returns `n + 1` in an unchecked C# p
 }
 ```
 
-The result is `refuted` with `n = 2147483647`. After a change, send the same spec
-again. Each call rebuilds from disk. In F#, use a complete module.
+The result is `refuted` with `n = 2147483647`. After you [widen the result
+and convert `n` before adding one](agents/index.md#check-the-fix), send
+the same spec again. Each call rebuilds from disk. In F#, use a complete module.
 
 ```fsharp no-check reason="Temporary spec compiled against the target MCP project"
 module Checks

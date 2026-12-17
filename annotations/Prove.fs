@@ -20,13 +20,12 @@ type ProveAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type DecisionTableAttribute() = inherit Attribute()
 
-/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <summary>Checks a rule for every possible sequence of commands.</summary>
 /// <remarks>
-/// Start from an enum member, a fieldless F# union case or a pure zero-argument
-/// initializer. F# unions and closed C# record hierarchies can carry data
-/// in both states and commands. Guarded transitions can inspect multiple fields.
-/// "Approve(Manager)" watches one value of a single named payload.
-/// A third name tracks whether that command has occurred in the history.
+/// The first argument names the function that applies one command.
+/// The second names the starting state or the function that creates it.
+/// If you name a command in the third argument, the spec also receives
+/// a Boolean that tells it whether that command has occurred.
 /// </remarks>
 [<AttributeUsage(AttributeTargets.Method)>]
 type StateMachineAttribute(transition: string, initial: string, observed: string | null) =
@@ -148,11 +147,8 @@ type Prove =
     static member ConcurrentAsync(first: Func<Task>, second: Func<Task>, third: Func<Task>, fourth: Func<Task>) : unit =
         raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
 
-    /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
-    /// <remarks>
-    /// The prover takes this condition as true when checking the current method.
-    /// If it appears in the method's contract block, checked callers must establish it.
-    /// </remarks>
+    /// <summary>DotNetProve considers only paths where this condition is true.</summary>
+    /// <remarks>If the assumption appears in the contract block, callers must establish it.</remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
 
@@ -182,15 +178,15 @@ type Prove =
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Decreases(measure: int64) = ()
 
-    /// <summary>Permits a method or loop to write elements of <paramref name="array"/> in the specified range.</summary>
+    /// <summary>Allows a method or loop to write to a range of array elements.</summary>
     /// <remarks>
-    /// The range includes <paramref name="fromInclusive"/> and excludes <paramref name="toExclusive"/>.
+    /// The range includes <c>fromInclusive</c> and excludes <c>toExclusive</c>.
     /// Equal bounds permit no writes. Define <c>CONTRACTS_FULL</c> to retain this call.
     /// </remarks>
     [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
     static member Modifies(array: 'T[], fromInclusive: int, toExclusive: int) = ()
 
-    /// <summary>Requires every byte value to occur as often in <paramref name="a"/> on return as it did on entry.</summary>
+    /// <summary>Each byte value must occur just as often in the array after the call as before it.</summary>
     /// <remarks>
     /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.
     /// </remarks>

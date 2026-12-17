@@ -29,6 +29,8 @@ the result to expect when you run it again.
 
 ## Business rules and contracts
 
+- [Check a spec with mutation testing](cli-cookbook.md#check-a-spec-with-mutation-testing) · C#<br>
+  Test whether a spec catches a wrong discount and [find which guarantees callers need](cli-cookbook.md#find-which-guarantees-callers-need).
 - [Check a manager assignment](check-managers.md) · F#<br>
   A second record for the same employee allows self-management.
 - [Check a computation expression](check-computation-expressions.md) · F#<br>
@@ -104,10 +106,11 @@ module as the transition. For loop annotations, edit the loop itself.
 
 Start with the guide's `--only` command, substituting your spec's exact,
 case-sensitive name. [Read its verdict](../concepts/proof-results.md).
-Try the incorrect implementation in a scratch copy. If it still proves,
-look for an assumption that excludes the failing input or a missing
-assertion. Restore the real implementation and check the other specs
-that may depend on the change.
+In a scratch copy, introduce the mistake you identified earlier. Keep
+the spec unchanged, rebuild and rerun it. If the spec still passes,
+check whether an assumption excludes the failing input or the spec
+allows the wrong answer. Restore the implementation before checking
+the whole assembly.
 
 ```sh
 dotnet build -c Release
