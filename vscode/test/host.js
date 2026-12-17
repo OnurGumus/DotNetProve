@@ -200,7 +200,8 @@ exports.run = async function () {
         assert.match(rows.find(r => r.range.start.line === 1).command.tooltip, /items != null && index >= 0 && index < items.Length/);
         assert.match(rows.find(r => r.range.start.line === 2).command.tooltip, /n != 0/);
         const hint = rows.find(r => r.range.start.line === 3);
-        assert.match(hint.command.title, /Unverified/);
+        assert.equal(hint.command.title, 'Contracts and unverified suggestions · Review');
+        assert.match(hint.command.tooltip, /Throws\(typeof\(global::System\.DivideByZeroException\)\)/);
         assert.doesNotMatch(hint.command.tooltip, /other != null/);
         assert.match(hint.command.tooltip, /d != 0/);
         let completed = false;
