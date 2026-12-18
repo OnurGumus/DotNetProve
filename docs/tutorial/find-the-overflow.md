@@ -43,7 +43,7 @@ The two `Contract` lines are the method's **contract**:
 Try the calculation for 0 and for 42. What happens at the largest allowed
 input, `int.MaxValue`?
 
-Save the file and look above the method in VS Code, or
+Save the file and look at the `Contract.Ensures` line in VS Code, or
 [build and run the CLI](index.md#check-in-vs-code-or-in-a-terminal).
 
 ![VS Code shows a failing postcondition for n = 2147483647.](../images/counter-overflow.png)
@@ -56,10 +56,10 @@ FAIL Next (nint 64): breaks its Ensures (IL_0014) at Counter::Next when n = 2147
 
 - `FAIL` and `breaks its Ensures`: some allowed input makes the postcondition false.
 - `when n = 2147483647`: that input. An input that breaks a check is called a
-  **counterexample**. Call the method with it from a Debug build or a test, and
+  **counterexample**. Call the method with it from a Debug build or a test run in Debug, and
   you'll see the wrong result yourself.
 - `nint 64`: the check assumed a 64-bit process. Code that uses native-sized
-  integers (`nint`) can behave differently in a 32-bit one.
+  integers (`nint`, F# `nativeint`) can behave differently in a 32-bit one.
 
 C# and F# don't check `int` arithmetic for overflow unless you ask them to, so
 `2147483647 + 1` quietly wraps around to `-2147483648`, which is smaller than `n`.

@@ -12,8 +12,9 @@ check two things:
   inputs that break the code makes the proof pass and the bug stay.
 
 Each result also names a **width**, such as `nint 64`: the size of a native
-integer (`nint`) the check assumed. It's the size for the process that ran the
-check, unless you ask for [both widths](../cli.md#options) with `--widths 32,64`.
+integer (`nint`) the check assumed. On the command line it's the size for the
+process that ran the check, unless you ask for [both widths](../cli.md#options)
+with `--widths 32,64`. In VS Code it follows the project's `PlatformTarget`.
 
 ## Read each check
 
@@ -29,7 +30,7 @@ For example, a spec marked `[ProveFails]` can pass by finding a counterexample.
 | `bounded` | Proved only up to a length set with `Prove.UpTo`. Other limits, such as the number of workers or commands, still report `proved`: keep them in mind when you say what was checked. |
 | `dependency_unproved` | This method relies on another method's contract or invariant, and that method's own check didn't prove. Fix that one first. |
 | `skipped`, `unknown` | The prover couldn't decide, so the claim is unchecked. An `unknown` may still list a counterexample in `problems`. |
-| `error` | A setup problem, such as a missing Z3, or a failure without a counterexample, such as contradictory preconditions. Read the diagnostics. |
+| `error` | A failure with no counterexample to show, such as contradictory preconditions (`PROVE004`). Read the diagnostics. A setup problem, such as a missing Z3, gives no report at all: the CLI prints it and exits with code 2. |
 
 If no check appears, confirm the DLL, the method name and the
 [build settings for contracts](../specs.md#set-up-contracts).

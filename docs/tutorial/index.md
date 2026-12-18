@@ -52,7 +52,7 @@ Pick one.
 - **VS Code.** Install the
   [DotNetProve extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
   and open the `Counter` folder. The extension includes the prover. It checks
-  as you edit, and shows the result above each method.
+  as you edit, and marks the failing contract line.
 - **Terminal.** Install the [.NET tool](../cli.md#install-as-a-net-tool) once.
 
   ```sh

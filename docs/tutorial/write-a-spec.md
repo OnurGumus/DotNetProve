@@ -111,11 +111,13 @@ Check again.
 FAIL KeepsOrder (nint 64): breaks the Requires of Counter::Next at Counter::KeepsOrder IL_000a when a = -2147483522 (0x8000007E), b = 128 (0x80) [127 ms]
 ```
 
-`Next(a) < Next(b)` still holds for every pair with `a < b`. What fails is the
-call: a caller must meet the callee's precondition, and with a negative `a` the
-spec calls `Next` with a number its `Requires` doesn't allow. When a check
-breaks more than one thing, DotNetProve lists each one under the same `FAIL`.
-The numbers it picks may differ from these. Put `0 <= a` back.
+What fails is the call: a caller must meet the callee's precondition, and with
+a negative `a` the spec calls `Next` with a number its `Requires` doesn't allow.
+For those inputs DotNetProve stops there and doesn't check the claim at all, so
+fix the broken precondition before you read anything into the rest. When a check
+breaks more than one thing, it lists each one under the same `FAIL`. In F#, the
+names are lowercase and the IL offset differs; the numbers it picks may differ
+too. Put `0 <= a` back.
 
 ## Contract or spec?
 

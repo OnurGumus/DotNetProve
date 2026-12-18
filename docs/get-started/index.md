@@ -15,22 +15,24 @@ You state the claim in your code, in one of two ways.
 - A **contract** on the method: `Contract.Requires` says what callers must pass,
   `Contract.Ensures` what the method returns.
 - A **spec** beside the code: a static method marked `[Prove]` that returns
-  `true` when the claim holds, like a unit test whose parameters cover every
+  `true` when the claim holds (or, if it returns nothing, finishes without failing), like a unit test whose parameters cover every
   value. The attribute comes from a small file you copy into the project.
 
 The compiler drops contract calls unless the build defines `CONTRACTS_FULL`.
 The VS Code extension makes that build for you; on the command line you
-[set it in the project](../specs.md#set-up-contracts), as the tutorial shows.
+[set it in the project](../tutorial/index.md#set-up-a-scratch-project), as the tutorial shows.
 
 DotNetProve reads the compiled DLL and asks the
 [Z3 solver](https://github.com/Z3Prover/z3) whether any input breaks the claim.
-The proof doesn't execute your code. Building it does run the project's build
-steps, so only check projects you trust.
+Checking doesn't execute your code. The VS Code extension and the agent
+server do build your project, which runs its build steps, and replaying a
+counterexample runs the code, so use them only on projects you trust.
 
 A proof covers the inputs your contract or spec allows, and nothing outside
 them. It also covers only the C# and F# that DotNetProve can model:
 [Supported code](../support.md) lists it. When it can't decide, it says
-`skipped`, `unknown` or `error`, and the claim stays unchecked. Some results
+`skipped` or `unknown`, and the claim stays unchecked; `error` means a
+failure with no counterexample to show. Some results
 are partial, such as `bounded` (checked up to a size limit):
 [Read a proof result](../concepts/proof-results.md) lists them all.
 
@@ -38,12 +40,13 @@ are partial, such as `bounded` (checked up to a size limit):
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 or newer. Then pick where you'll check. Each comes with the prover and, on
-Windows, macOS and Linux (x64 or Arm64), with Z3. Elsewhere, put `z3` on your
+Windows, macOS and Linux (x64 or Arm64, with a
+[recent glibc](../cli.md#install-as-a-net-tool)), with Z3. Elsewhere, put `z3` on your
 `PATH`.
 
 | Where | Install |
 | --- | --- |
-| VS Code | The [DotNetProve extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove). It checks as you edit and shows the result above each method ([extension guide](../../vscode/README.md)). |
+| VS Code | The [DotNetProve extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove). It checks as you edit and marks the line that fails ([extension guide](../../vscode/README.md)). |
 | A terminal or CI | The .NET tool: `dotnet tool install -g DotNetProve`, then `dotnet prove --help` to check it. To update it later, use `dotnet tool update -g DotNetProve`. |
 | Claude Code or Codex | The .NET tool, then [set up your agent](../agents/index.md). The agent writes and runs the checks for you. |
 

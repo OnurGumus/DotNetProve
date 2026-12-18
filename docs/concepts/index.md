@@ -34,9 +34,10 @@ the callee's `Requires`. A caller can then use the callee's `Ensures` without
 looking at its code.
 
 A **spec** is a separate method marked `[Prove]`. It calls your code and returns
-`true` when the claim holds. `Prove.Assume` limits the inputs it covers. Use a
+`true` when the claim holds (a `void` spec just has to finish without failing).
+`Prove.Assume` limits the inputs it covers. Use a
 spec for a claim about several calls or values, or when you'd rather not change
-the method. The [tutorial](../tutorial/write-a-spec.md) builds one of each, and
+the method. The [tutorial](../tutorial/index.md) builds one of each, and
 [Write a spec](../specs.md) covers every kind of check.
 
 ## Words used in these docs
@@ -51,9 +52,9 @@ the method. The [tutorial](../tutorial/write-a-spec.md) builds one of each, and
 | Obligation | Something a check must establish, such as a callee's precondition at a call. |
 | Vacuous proof | A proof that would pass only because the assumptions allow no input at all. DotNetProve [fails such a check](../specs.md#checking-for-vacuous-proofs) with `PROVE004`. |
 | Unchecked arithmetic | The C# and F# default: an `int` that goes past `int.MaxValue` wraps around instead of throwing. |
-| Width | The size of a native integer (`nint`), 32 or 64 bits, that a check assumed. |
+| Width | The size of a native integer (`nint`) that a check assumed: usually 32 or 64 bits. |
 | IL | The instructions a .NET compiler writes into a DLL. DotNetProve reads these, not your source. |
-| Z3 | The solver DotNetProve asks whether any input breaks a claim. It comes with the tool and the extension on Windows, macOS and Linux (x64 and Arm64). |
+| Z3 | The solver DotNetProve asks whether any input breaks a claim. It comes with the tool and the extension on Windows, macOS and Linux (x64 and Arm64; [Linux needs a recent glibc](../cli.md#install-as-a-net-tool)). |
 | Shim | A model of a library's behavior that you supply, so calls into it can be checked. |
 | MCP server, skill | How an AI agent runs DotNetProve. See [AI agents](../agents/index.md). |
 
