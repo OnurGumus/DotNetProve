@@ -1,7 +1,31 @@
 // Record arrays reached through fields use the same storage as ordinary array inputs.
 public static class RecordFields
 {
-    public struct Unit { public int At, Hp; }
+    public struct Unit
+    {
+        public int At, Hp;
+
+        // b.Units[0].CheckReceiver(b) writes the same location twice.
+        [ProveFails("skipped: the struct receiver may be an element of an array field")]
+        public bool CheckReceiver(Board b)
+        {
+            if (b.Units.Length == 0) return true;
+            Hp = 1;
+            b.Units[0].Hp = 2;
+            return Hp == 1;
+        }
+
+        [Prove]
+        public bool FreshBoard()
+        {
+            Hp = 1;
+            var b = new Board();
+            b.Units[0].Hp = 2;
+            return Hp == 1;
+        }
+    }
+
+    public struct Other { public int At, Hp; }
     public sealed class Board
     {
         public readonly Unit[] Units = new Unit[8];
@@ -41,6 +65,23 @@ public static class RecordFields
     [ProveFails("null")]
     static int MissingArray(Board b) => b.Reserve!.Length;
 
+    [Prove]
+    static bool DifferentArrays(Board b, Other[] other) => !ReferenceEquals(b.Units, other);
+
+    [Prove]
+    static bool NullableArrays(Board b, Other[]? other) =>
+        ReferenceEquals(b.Reserve, other) == (b.Reserve == null && other == null);
+
+    [Prove]
+    static bool JoinedArrays(Board b, Roster r, bool units)
+    {
+        object selected = units ? (object)b.Units : r.People;
+        return ReferenceEquals(selected, r.People) == !units;
+    }
+
+    [ProveFails("returns false")]
+    static bool SameTypeCanAlias(Board b, Unit[] other) => !ReferenceEquals(b.Units, other);
+
     public sealed class Pilot { public int Id; }
     // A non-null element annotation on a field cannot rule out unfilled slots.
     public sealed class Roster { public Pilot[] People = new Pilot[1]; }
@@ -56,6 +97,25 @@ public static class RecordFields
 
     [ProveFails("null")]
     static int MissingPilot(Roster r) => r.People.Length == 1 ? r.People[0]!.Id : 0;
+
+    [Prove]
+    static bool EditBeforeStore(Pilot p)
+    {
+        p.Id = 3;
+        var r = new Roster();
+        r.People[0] = p;
+        return r.People[0].Id == 3;
+    }
+
+    [ProveFails("skipped: a write to an object that may appear in an array")]
+    static bool EditAfterStore(Pilot p)
+    {
+        var r = new Roster();
+        r.People[0] = p;
+        int before = p.Id;
+        p.Id = 3;
+        return r.People[0].Id == before;
+    }
 
     [ProveFails("skipped: a write to an object that may appear in an array")]
     static bool EditPilot(Roster r, Pilot p)

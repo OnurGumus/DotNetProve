@@ -182,16 +182,32 @@ ok   SharedInput (nint 32): fails, as it must: returns false at RecordFields::Sh
 ok   SharedInput (nint 64): fails, as it must: returns false at RecordFields::SharedInput when b = { Units = other, Reserve = null }, other = 1 items [00 00 00 00 00 00 00 00], array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   MissingArray (nint 32): fails, as it must: reads the length of null at RecordFields::MissingArray IL_0006 when b = { Units = an array not modelled, Reserve = null }, array #1 = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   MissingArray (nint 64): fails, as it must: reads the length of null at RecordFields::MissingArray IL_0006 when b = { Units = an array not modelled, Reserve = null }, array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   DifferentArrays (nint 32): proved
+ok   DifferentArrays (nint 64): proved
+ok   NullableArrays (nint 32): proved
+ok   NullableArrays (nint 64): proved
+ok   JoinedArrays (nint 32): proved
+ok   JoinedArrays (nint 64): proved
+ok   SameTypeCanAlias (nint 32): fails, as it must: returns false at RecordFields::SameTypeCanAlias when b = { Units = other, Reserve = null }, other = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #1 = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   SameTypeCanAlias (nint 64): fails, as it must: returns false at RecordFields::SameTypeCanAlias when b = { Units = other, Reserve = null }, other = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], array #1 = 1073741768 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   AssignPilot (nint 32): proved
 ok   AssignPilot (nint 64): proved
 ok   MissingPilot (nint 32): fails, as it must: uses a field of null at RecordFields::MissingPilot IL_0015 when r = { People = array #1 }, array #1 = 1 items [00 00 00 00 00]
 ok   MissingPilot (nint 64): fails, as it must: uses a field of null at RecordFields::MissingPilot IL_0015 when r = { People = array #1 }, array #1 = 1 items [00 00 00 00 00]
+ok   EditBeforeStore (nint 32): proved
+ok   EditBeforeStore (nint 64): proved
+ok   EditAfterStore (nint 32): skipped, as it must: a write to an object that may appear in an array
+ok   EditAfterStore (nint 64): skipped, as it must: a write to an object that may appear in an array
 ok   EditPilot (nint 32): skipped, as it must: a write to an object that may appear in an array
 ok   EditPilot (nint 64): skipped, as it must: a write to an object that may appear in an array
 ok   EditBeforeRead (nint 32): skipped, as it must: a write to an object that may appear in an array
 ok   EditBeforeRead (nint 64): skipped, as it must: a write to an object that may appear in an array
 ok   LongRoster (nint 32): fails, as it must: returns false at RecordFields::LongRoster when r = { People = array #1 }, array #1 = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   LongRoster (nint 64): fails, as it must: returns false at RecordFields::LongRoster when r = { People = array #1 }, array #1 = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   CheckReceiver (nint 32): skipped, as it must: the struct receiver may be an element of an array field
+ok   CheckReceiver (nint 64): skipped, as it must: the struct receiver may be an element of an array field
+ok   FreshBoard (nint 32): proved
+ok   FreshBoard (nint 64): proved
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 32): proved
