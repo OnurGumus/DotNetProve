@@ -179,6 +179,12 @@ Reacquire the view after structural edits. Test a stale enumerator and
 a separate numeric copy. Reference element stores move mutable objects
 and reads borrow them shared. Check bounds and exceptions separately.
 
+For [Zero collection ownership](https://onurgumus.github.io/DotNetProve/reference/support.html#zero-collection-ownership),
+supply the matching Zero core and BflatLib. Test an `ArenaList<T>` span
+after editing a copied handle, then reacquire it. Use `[BorrowedMut]` for
+writable inputs. Pair a scope-local queue with an outer queue that tries
+to retain a scoped item. Check arena resets separately.
+
 For [dictionary ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-dictionary-values.html),
 justify `[DefaultComparer]` on inputs. Test a saved reference from the
 indexer or `TryGetValue` after replacement and removal, including through

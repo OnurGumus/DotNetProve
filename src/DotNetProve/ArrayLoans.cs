@@ -95,7 +95,10 @@ sealed partial class Proof
     bool ScalarSpanOperation(Module m, Instruction op)
     {
         var callee = world.Resolve(m, MetadataTokens.EntityHandle(op.Operand));
-        RequireFrameworkMember(callee);
+        // Zero's array extensions live in BflatLib, separate from Span<T>.
+        if (!(op.Call is ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull &&
+              !callee.HasThis && ZeroLoanMember(callee, "BflatLib")))
+            RequireFrameworkMember(callee);
         var args = callee.MethodArgs.Length == 0 ? callee.TypeArgs : callee.MethodArgs;
         return args is [var element] && PrimitiveRules.Scalar(element);
     }
