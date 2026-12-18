@@ -48,7 +48,7 @@ Save the file and look above the method in VS Code, or
 
 ![VS Code shows a failing postcondition for n = 2147483647.](../images/counter-overflow.png)
 
-In a terminal, the result is one line per method:
+In a terminal, the result is one line per method (in F#, `next`; the time varies):
 
 ```text
 FAIL Next (nint 64): breaks its Ensures (IL_0014) at Counter::Next when n = 2147483647 (0x7FFFFFFF) [138 ms]
@@ -56,7 +56,8 @@ FAIL Next (nint 64): breaks its Ensures (IL_0014) at Counter::Next when n = 2147
 
 - `FAIL` and `breaks its Ensures`: some allowed input makes the postcondition false.
 - `when n = 2147483647`: that input. An input that breaks a check is called a
-  **counterexample**. You can run the method with it and see the failure yourself.
+  **counterexample**. Call the method with it from a Debug build or a test, and
+  you'll see the wrong result yourself.
 - `nint 64`: the check assumed a 64-bit process. Code that uses native-sized
   integers (`nint`) can behave differently in a 32-bit one.
 

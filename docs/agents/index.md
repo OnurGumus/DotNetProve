@@ -37,18 +37,6 @@ installing the skill. The walkthrough below uses both the skill and MCP.
 | Explore rules in an existing workflow | `discover_rules` examines the transition from a starting state. Review the candidates and verify the intended rule separately. |
 | Replay a failing input or change the solver timeout | The agent can use the [CLI](../how-to/cli-cookbook.md) in a terminal with access to the compiled DLL. |
 
-## Use it in every project
-
-To have the agent reach for DotNetProve without being asked, add this to a
-project's `AGENTS.md` or `CLAUDE.md`:
-
-> Use the dotnet-prove skill for C# or F# changes involving arithmetic
-> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
-> the intended input domain and report any checks that remain unresolved.
-
-To invoke it yourself, start a prompt with `$dotnet-prove` in Codex or
-`/dotnet-prove` in Claude Code.
-
 ## Try a temporary proof
 
 In an empty directory you trust, create a small C# library. Use this directory
@@ -103,3 +91,12 @@ The server cleans up its temporary project. To keep a check in CI, put the
 spec in a [proof project](../how-to/index.md#set-up-a-proof-project) and run
 `prove_project` or the [CLI](../how-to/cli-cookbook.md#check-the-assembly-in-ci).
 If a tool returns no matching check, [diagnose the missing result](../how-to/troubleshooting.md).
+
+## Use it by default in a project
+
+To encourage the agent to use DotNetProve without being asked, add this to a
+project's `AGENTS.md` or `CLAUDE.md`:
+
+> Use the dotnet-prove skill for C# or F# changes involving arithmetic
+> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
+> the intended input domain and report any checks that remain unresolved.

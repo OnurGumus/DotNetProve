@@ -19,21 +19,23 @@ check, unless you ask for [both widths](../cli.md#options) with `--widths 32,64`
 
 The [JSON report](../cli.md#json-reports) has one status per check.
 The process exit code tells you whether the results met expectations.
-For example, a test marked `ProveFails` can pass by finding a counterexample.
+For example, a spec marked `[ProveFails]` can pass by finding a counterexample.
 
 | Status | What to do |
 | --- | --- |
 | `proved` | No allowed input breaks the claim. Check that the allowed inputs match your requirement, and that the methods it depends on are proved too. |
 | `refuted` | An allowed input breaks the claim. Inspect the failing input, history or schedule, and which condition failed. |
-| `conditional` | Proved, but only if a [model of a library](../cli.md#proof-shims) you supplied is right. Review that model. |
-| `bounded` | Checked only up to a limit, such as a collection length. Keep the limit when you say what was checked. |
-| `dependency_unproved` | This method relies on another method's contract, and that method's own check didn't prove. Fix that one first. |
-| `skipped`, `unknown`, `error` | The prover couldn't decide. The claim is unchecked: read the diagnostics before relying on it. |
+| `conditional` | Proved in a run that used [`--shim`](../cli.md#proof-shims) models of libraries. Every check in that run depends on the models being right. |
+| `bounded` | Proved only up to a length set with `Prove.UpTo`. Other limits, such as the number of workers or commands, still report `proved`: keep them in mind when you say what was checked. |
+| `dependency_unproved` | This method relies on another method's contract or invariant, and that method's own check didn't prove. Fix that one first. |
+| `skipped`, `unknown` | The prover couldn't decide, so the claim is unchecked. An `unknown` may still list a counterexample in `problems`. |
+| `error` | A setup problem, such as a missing Z3, or a failure without a counterexample, such as contradictory preconditions. Read the diagnostics. |
 
 If no check appears, confirm the DLL, the method name and the
 [build settings for contracts](../specs.md#set-up-contracts).
-Contradictory assumptions can rule out all inputs. Look for
-[vacuity diagnostics](../specs.md#checking-for-vacuous-proofs) even on a successful run.
+Preconditions that rule out every input fail the check with `PROVE004`. A
+successful run can still carry [warnings](../specs.md#checking-for-vacuous-proofs)
+about redundant conditions or unreachable assertions: read them.
 
 If the verdict surprises you, [troubleshoot the result](../how-to/troubleshooting.md)
 before changing the implementation or narrowing the input range.

@@ -45,15 +45,15 @@ the method. The [tutorial](../tutorial/write-a-spec.md) builds one of each, and
 | --- | --- |
 | Proof | A check that no allowed input breaks a claim. |
 | Counterexample | An allowed input (or command history, or schedule of threads) that breaks a claim. |
-| Precondition | What a method needs from its caller: `Contract.Requires`, or a standard guard such as `ArgumentNullException.ThrowIfNull`. |
-| Postcondition | What a method promises to return: `Contract.Ensures`. |
+| Precondition | What a method needs from its caller: `Contract.Requires`, or a standard guard such as `ArgumentNullException.ThrowIfNull` at the start of the method. |
+| Postcondition | What a method promises when it returns: `Contract.Ensures`. |
 | Assumption | `Prove.Assume` in a spec: the inputs the spec covers. |
 | Obligation | Something a check must establish, such as a callee's precondition at a call. |
-| Vacuous proof | A proof that passes because the assumptions allow no input at all. DotNetProve [warns about these](../specs.md#checking-for-vacuous-proofs). |
+| Vacuous proof | A proof that would pass only because the assumptions allow no input at all. DotNetProve [fails such a check](../specs.md#checking-for-vacuous-proofs) with `PROVE004`. |
 | Unchecked arithmetic | The C# and F# default: an `int` that goes past `int.MaxValue` wraps around instead of throwing. |
 | Width | The size of a native integer (`nint`), 32 or 64 bits, that a check assumed. |
 | IL | The instructions a .NET compiler writes into a DLL. DotNetProve reads these, not your source. |
-| Z3 | The solver DotNetProve asks whether any input breaks a claim. It comes with the tool and the extension. |
+| Z3 | The solver DotNetProve asks whether any input breaks a claim. It comes with the tool and the extension on Windows, macOS and Linux (x64 and Arm64). |
 | Shim | A model of a library's behavior that you supply, so calls into it can be checked. |
 | MCP server, skill | How an AI agent runs DotNetProve. See [AI agents](../agents/index.md). |
 

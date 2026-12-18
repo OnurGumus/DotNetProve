@@ -30,7 +30,7 @@ just one.
 
 ```xml
 <Nullable>enable</Nullable>
-<DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+<DefineConstants Condition="'$(Configuration)' == 'Release'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 ```
 
 - **`Nullable`** turns on nullable checking. A type written without `?` then
@@ -38,7 +38,10 @@ just one.
   null, and a proof would have to rule that out at every use.
 - **`CONTRACTS_FULL`** keeps the `Contract.Requires` and `Contract.Ensures`
   calls you'll write in the compiled program. Without it, the compiler leaves them
-  out and there is nothing to check.
+  out and there is nothing to check. The `Condition` sets it only in the Release
+  build, the one DotNetProve reads: a program built with it stops at its first
+  contract call when it runs, so your Debug build and tests stay without it. The
+  VS Code extension makes its own build with it, so it only needs `Nullable`.
 
 ## Check in VS Code or in a terminal
 

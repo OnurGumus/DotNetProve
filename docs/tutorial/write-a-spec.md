@@ -13,13 +13,15 @@ but its parameters stand for every possible value rather than ones you picked.
 `[Prove]` and `Prove.Assume` come from a small file you copy into the project:
 [`annotations/Prove.cs`](../../annotations/Prove.cs) for C# or
 [`annotations/Prove.fs`](../../annotations/Prove.fs) for F#. Take it from the
-release that matches your DotNetProve, for example 0.1.8.
+release that matches your DotNetProve, for example 0.1.8. In the `Counter`
+folder, run the line for your language:
 
 ```sh
 curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.8/annotations/Prove.cs
+curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.8/annotations/Prove.fs
 ```
 
-Put the file in the `Counter` folder. C# compiles it automatically. F# compiles
+C# compiles `Prove.cs` automatically. F# compiles
 files in the order the project lists them, and `Prove.fs` has to come first, so
 in `Counter.fsproj` add its line above `Library.fs`:
 
@@ -30,7 +32,7 @@ in `Counter.fsproj` add its line above `Library.fs`:
 
 ## Write the spec
 
-Replace the file with this version. `Next` is the exact counter from the
+Replace `Class1.cs` or `Library.fs` with this version. `Next` is the exact counter from the
 [last step](fix-the-counter.md); the spec is new.
 
 ```csharp
@@ -83,8 +85,9 @@ ok   KeepsOrder (nint 64): proved (with the contracts of Counter::Next) [152 ms]
 
 `with the contracts of Counter::Next` says how: DotNetProve used `Next`'s
 contract in place of its code. The spec's proof therefore leans on `Next`'s own
-proof, and holds for any `Next` that keeps the same promise. In F#, the list also has a `.ctor` line,
-from an attribute in `Prove.fs`. It proves too.
+proof, and holds for any `Next` that keeps the same promise. F# prints the
+lowercase names (`next`, `keepsOrder`) and one more line, `.ctor`, for an
+attribute in `Prove.fs`. It proves too.
 
 ## Leave out part of the assumption
 
@@ -105,19 +108,20 @@ Drop the `0 <= a` part, so the spec covers negative numbers too.
 Check again.
 
 ```text
-FAIL KeepsOrder (nint 64): breaks the Requires of Counter::Next at Counter::KeepsOrder IL_000a when a = -2147483522 (0x8000007E), b = 128 (0x80)
+FAIL KeepsOrder (nint 64): breaks the Requires of Counter::Next at Counter::KeepsOrder IL_000a when a = -2147483522 (0x8000007E), b = 128 (0x80) [127 ms]
 ```
 
-The claim itself, `Next(a) < Next(b)`, never got checked. The spec calls `Next`,
-and a caller must meet the callee's precondition. With a negative `a`, the spec
-breaks `Next`'s `Requires`, and DotNetProve reports that first. The exact
-numbers it picks may differ from these. Put `0 <= a` back.
+`Next(a) < Next(b)` still holds for every pair with `a < b`. What fails is the
+call: a caller must meet the callee's precondition, and with a negative `a` the
+spec calls `Next` with a number its `Requires` doesn't allow. When a check
+breaks more than one thing, DotNetProve lists each one under the same `FAIL`.
+The numbers it picks may differ from these. Put `0 <= a` back.
 
 ## Contract or spec?
 
 | Use | When | Checked |
 | --- | --- | --- |
-| A **contract** on the method | The promise is part of the method: callers can rely on it | For the method, and at every call DotNetProve checks |
+| A **contract** on the method | The promise is part of the method: callers can rely on it | The method against its `Ensures`; every call DotNetProve checks against its `Requires` |
 | A **spec** beside the code | The claim spans several calls or values, or you don't want to change the method | Once, for every input it allows |
 
 Most projects use both: contracts on the methods, and specs for the rules that

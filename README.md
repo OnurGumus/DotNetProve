@@ -68,7 +68,8 @@ The .NET tool includes an MCP server and an agent skill, so Claude Code or Codex
 can write a check, run it and show you the failing input.
 [Set up Claude Code](https://onurgumus.github.io/DotNetProve/agents/claude-code.html) ·
 [Set up Codex](https://onurgumus.github.io/DotNetProve/agents/codex.html) ·
-[Prompt cookbook](https://onurgumus.github.io/DotNetProve/agents/prompts.html)
+[Prompt cookbook](https://onurgumus.github.io/DotNetProve/agents/prompts.html) ·
+[Latest skill on GitHub](https://github.com/OnurGumus/DotNetProve/tree/main/skills/dotnet-prove)
 
 Things to ask:
 

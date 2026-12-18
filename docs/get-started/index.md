@@ -14,22 +14,32 @@ You state the claim in your code, in one of two ways.
 
 - A **contract** on the method: `Contract.Requires` says what callers must pass,
   `Contract.Ensures` what the method returns.
-- A **spec** beside the code: a method marked `[Prove]` that returns `true`
-  when the claim holds, like a unit test whose parameters cover every value.
+- A **spec** beside the code: a static method marked `[Prove]` that returns
+  `true` when the claim holds, like a unit test whose parameters cover every
+  value. The attribute comes from a small file you copy into the project.
+
+The compiler drops contract calls unless the build defines `CONTRACTS_FULL`.
+The VS Code extension makes that build for you; on the command line you
+[set it in the project](../specs.md#set-up-contracts), as the tutorial shows.
 
 DotNetProve reads the compiled DLL and asks the
 [Z3 solver](https://github.com/Z3Prover/z3) whether any input breaks the claim.
-It doesn't run your code to do that.
+The proof doesn't execute your code. Building it does run the project's build
+steps, so only check projects you trust.
 
 A proof covers the inputs your contract or spec allows, and nothing outside
 them. It also covers only the C# and F# that DotNetProve can model:
 [Supported code](../support.md) lists it. When it can't decide, it says
-`skipped` or `unknown`, and the claim stays unchecked.
+`skipped`, `unknown` or `error`, and the claim stays unchecked. Some results
+are partial, such as `bounded` (checked up to a size limit):
+[Read a proof result](../concepts/proof-results.md) lists them all.
 
 ## Install
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-or newer. Then pick where you'll check. All three include the prover and Z3.
+or newer. Then pick where you'll check. Each comes with the prover and, on
+Windows, macOS and Linux (x64 or Arm64), with Z3. Elsewhere, put `z3` on your
+`PATH`.
 
 | Where | Install |
 | --- | --- |
