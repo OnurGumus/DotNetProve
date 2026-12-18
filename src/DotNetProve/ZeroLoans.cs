@@ -18,6 +18,37 @@ sealed partial class Proof
             (assembly != "System.Private.CoreLib" || world.Types["System.Object"]?.M == owner);
     }
 
+    // BflatLib supplies the array extensions. The span constructor
+    // must resolve to the selected core, with the original offsets.
+    bool ZeroArraySpan(Callee call)
+    {
+        if (call.Key is not (ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull) ||
+            call.HasThis || !ZeroLoanMember(call, "BflatLib")) return false;
+        var def = call.RequireDefinition();
+        var md = def.M.R.GetMethodDefinition(def.H);
+        var body = def.M.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        if (body.ExceptionRegions.Length != 0 ||
+            Instructions(new Frame { Method = def, Il = body.GetILReader() }, annotated: true)
+                is not [.., { Code: ILOpCode.Newobj } ctor, { Code: ILOpCode.Ret }] code ||
+            !ZeroLoanMember(world.Resolve(def.M, MetadataTokens.EntityHandle(ctor.Operand)), "System.Private.CoreLib"))
+            return false;
+
+        // The range analysis uses the caller's exact offsets. Do not accept
+        // a wrapper that adjusts the start or writes through another alias.
+        return call.Key switch
+        {
+            ArrayAsSpanFull => code is [{ Argument: 0 }, { Call: FullSpanCtor }, _],
+            ArrayAsSpan => code is [{ Argument: 0 }, { Argument: 1 }, { Argument: 2 }, { Call: ArraySpanCtor }, _],
+            // new Span<T>(array, start, (array?.Length ?? 0) - start)
+            ArrayAsSpanTail => code is [{ Argument: 0 }, { Argument: 1 }, { Argument: 0 },
+                { Code: ILOpCode.Brtrue_s } test, { Code: ILOpCode.Ldc_i4_0 }, { Code: ILOpCode.Br_s } jump,
+                { Argument: 0 } array, { Code: ILOpCode.Ldlen }, { Code: ILOpCode.Conv_i4 },
+                { Argument: 1 } start, { Code: ILOpCode.Sub }, { Call: ArraySpanCtor }, _]
+                && test.Target == array.Pc && jump.Target == start.Pc,
+            _ => false
+        };
+    }
+
     // Growth allocates through the collection's saved home. This says
     // nothing about the lifetime of an element supplied by the caller.
     bool UsesCollectionHome(Module m, Instruction operation)

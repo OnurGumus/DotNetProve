@@ -180,7 +180,9 @@ a separate numeric copy. Reference element stores move mutable objects
 and reads borrow them shared. Check bounds and exceptions separately.
 
 For [Zero collection ownership](https://onurgumus.github.io/DotNetProve/reference/support.html#zero-collection-ownership),
-supply the matching Zero core and BflatLib. Test an `ArenaList<T>` span
+supply the matching Zero core and BflatLib. For array slices, use the
+optimized forwarding overloads and check an overlapping range as well
+as adjacent slices. Test an `ArenaList<T>` span
 after editing a copied handle, then reacquire it. Use `[BorrowedMut]` for
 writable inputs. Check growth through an outer `ArenaList<T>` copy inside
 an object scope. Only a known scope-local handle can safely pass the

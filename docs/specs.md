@@ -1979,8 +1979,11 @@ let unpack ([<Owned>] box: OwnedBox) =
   indirect field addresses and ambiguous receivers can leave a check open.
 - **ZeroCSharp.** Combine `[CheckOwnership]` with [`[NoEscape]`](#checking-arena-lifetimes).
   A borrow from an arena row expires at disposal. Moving a reference
-  cannot extend the row's lifetime. The checker conservatively rejects
-  storing a row value in an owned field, even within the same row.
+  cannot extend the row's lifetime. You can move a mutable buffer into
+  a list, queue or stack created in the same row. Reading or removing
+  the buffer preserves its row lifetime. If the collection might outlive
+  the row, the checker rejects the store. Storing a row value in an
+  owned field is still rejected, even within the same row.
 - **Lists.** [Borrow a list across edits](how-to/borrow-lists.md).
   Take a new span or enumerator after a structural change to a
   `List<T>` or F# `ResizeArray<T>`.
@@ -2126,6 +2129,15 @@ It does not inspect their implementations, type initializers or native code.
 Do not apply the result to a custom reader or a redirected console that can retain the string. The checker also tracks arrays,
 boxing, `new object()` and `new string(char, int)`. Keep the `unsafe` block and
 review the runtime assumptions.
+
+For [Zero collection checks](../tests/zero/Loans.cs), supply the selected
+zerocore with `--corelib` and the implementation of `BflatLib.dll` with
+`--ref`. The checker recognizes `CollectionsMarshal.AsSpan` in zerocore
+and array `AsSpan` overloads in BflatLib that forward to a zerocore span
+constructor. It assumes Zero lists, queues and stacks with a
+saved `CollectionHome` allocate replacement storage in their original home.
+This lets an outer list grow inside a scope. Its elements still have to
+survive the scope. The checker does not verify the allocator itself.
 
 Try the [C# fixtures](../tests/no-escape/Rows.cs) with a build of this branch.
 The fixture declares the arena signatures so it needs no database or ZeroCSharp
