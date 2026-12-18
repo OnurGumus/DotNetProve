@@ -10,14 +10,25 @@ sealed partial class Proof
     readonly List<(int From, Cond Path, string Name, Slot Slot, string Label)> _loopValues = new();
     readonly List<(int From, Cond Path, int Cut)> _loopMemory = new();
 
-    sealed record Instruction(int Pc, int End, ILOpCode Code, int Operand, string? Call, int Target)
+    sealed record Instruction(int Pc, int End, ILOpCode Code, long RawOperand, string? Call, int Target)
     {
         public int[]? SwitchTargets { get; init; }
+        // Tokens, indices and branch offsets fit in 32 bits. Keep the
+        // full operand for ldc.i8, including the sign bit of long.MinValue.
+        public int Operand => unchecked((int)RawOperand);
         public int Argument => InstructionStream.Argument((ushort)Code, Operand);
         public int Local => InstructionStream.Local((ushort)Code, Operand);
         public bool LoadsLocal => InstructionStream.LocalAction((ushort)Code) == 1;
         public bool StoresLocal => InstructionStream.LocalAction((ushort)Code) == -1;
     }
+
+    static int? IntLiteral(Instruction x) => x.Code switch
+    {
+        >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8 => IlRules.SmallConstant((int)x.Code),
+        ILOpCode.Ldc_i4_s => unchecked((sbyte)x.Operand),
+        ILOpCode.Ldc_i4 => x.Operand,
+        _ => null
+    };
 
     // Release C# and F# compile a while as:
     //     br test
@@ -29,6 +40,7 @@ sealed partial class Proof
     // false test. Recognize the whole shape before cutting any back edge.
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
+        public Inference? Inferred { get; init; }
         public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
         public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
@@ -73,15 +85,16 @@ sealed partial class Proof
             }
             if (code == ILOpCode.Switch)
                 return annotated ? throw new Unsupported("a switch in a method with loop invariants") : null;
-            int operand = OperandSize(code) switch
+            long raw = OperandSize(code) switch
             {
                 0 => 0, 1 => il.ReadByte(), 2 => il.ReadUInt16(), 4 => il.ReadInt32(),
-                8 => (int)il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
+                8 => il.ReadInt64(), _ => throw new Unsupported("unknown operand in an annotated loop")
             };
+            int operand = unchecked((int)raw);
             int target = InstructionStream.Jump(op, il.Offset, operand, il.Length);
             string? call = annotated && InstructionEffects.CallSite((int)code)
                 ? world.Resolve(m, MetadataTokens.EntityHandle(operand)).Key : null;
-            ins.Add(new(at, il.Offset, code, operand, call, target));
+            ins.Add(new(at, il.Offset, code, raw, call, target));
         }
         return ins;
     }
@@ -319,6 +332,8 @@ sealed partial class Proof
             RequireFrameworkMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
             return true;
         }
+        if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && x.Call?.StartsWith(DictionaryType + "::", StringComparison.Ordinal) == true)
+            return DictionaryRead(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
         return x.Code.IsBranch() || IlRules.AnnotationInstruction((int)x.Code)
             || x.Code == ILOpCode.Call && (x.Call!.StartsWith(ContractType + "ForAll(") || x.Call!.StartsWith(ContractType + "Exists("))
             || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
@@ -334,8 +349,16 @@ sealed partial class Proof
         // including paths that never execute the body.
         // A loop frame protects entry memory, including arrays allocated
         // earlier in this method. Address-taken scalar slots stay arbitrary.
-        var writes = loop.Frames.Count == 0 ? null : new WriteFrame(
+        int? inferredDestination = loop.Inferred?.Destination;
+        var writes = loop.Frames.Count == 0 && inferredDestination == null ? null : new WriteFrame(
             initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true);
+        if (inferredDestination is int argument)
+        {
+            // Check every write against the candidate destination segment.
+            var destination = initial.Args[argument];
+            initial.Stack.AddRange([destination, Smt.Const(0, 32), destination.Span!.Length]);
+            DeclareSegment(writes!, initial, f, loop.Cut);
+        }
         bool entering = true;
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         entering = false;
@@ -351,7 +374,7 @@ sealed partial class Proof
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
         {
-            arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? Havoc(initial.Mem);
+            arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? Havoc(initial.Mem, loop: true);
             foreach (var frame in _frames)
                 arbitrary.Mem = RestrictWrites(frame, initial.Mem, arbitrary.Mem);
             // A loop can change only memory, including a byref local.
@@ -410,12 +433,23 @@ sealed partial class Proof
         void Annotations(State head, bool assume, Val? previous, int steps)
         {
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
+            if (loop.Inferred is { } inferred)
+            {
+                var facts = new LoopFacts(this, f, initial, head, loop.Cut, check);
+                Continue(head, inferred.Generate(facts));
+                return;
+            }
             Walk(head, loop.Measure.Pc, check, end =>
             {
                 if (end.Stack.Count != 1 || end.Stack[0].Width != 64)
                     throw new Unsupported("an invalid loop measure");
                 var measure = end.Stack[0];
                 end.Stack.Clear();
+                Continue(end, measure);
+            });
+
+            void Continue(State end, Val measure)
+            {
                 if (!assume)
                 {
                     if (previous is not null)
@@ -433,7 +467,7 @@ sealed partial class Proof
                         else exit(next);
                     });
                 }
-            });
+            }
         }
 
         void Iteration(State next, Val measure, int steps)

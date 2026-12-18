@@ -1618,16 +1618,19 @@ sealed class Smt
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
     public readonly List<(string Q, string Term)> WitnessIndices = new();
-    // Large collections of concrete accesses (e.g. unrolled loops) would
-    // expand every path predicate at every access. Use shared hints then.
+    // Bound the cost of expanding a path predicate at concrete accesses.
+    // Keep one extra entry to detect overflow. Even a partial set of indices
+    // can help induction, since an interior loop index may be absent from
+    // the shared witnesses and bounds.
     const int MaxAccessIndices = 16;
     readonly HashSet<string> _accessIndices = new();
     public void NoteAccess(string index)
     {
         if (_accessIndices.Count <= MaxAccessIndices) _accessIndices.Add(index);
     }
-    public bool TryLocalInstances => !MixedTheory && !Nested && Quantifiers.Count >= 4
-        && _accessIndices.Count <= MaxAccessIndices;
+    public bool TryLocalInstances(bool loop) => !MixedTheory && !Nested &&
+        (Quantifiers.Count >= 4 && _accessIndices.Count <= MaxAccessIndices ||
+         loop && Quantifiers.Count > 0 && _accessIndices.Count > 0);
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
     public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null)
@@ -1636,13 +1639,12 @@ sealed class Smt
         // being checked. Instantiate the path's predicates at these indices,
         // their neighbours (a[k+1], etc.) and actual array accesses.
         var witnesses = Quantifiers.Where(x => goals == null || goals.Contains(x.Name)).ToList();
-        if (witnesses.Count == 0) return "";
         var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList() : goals == null
             ? Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
                 .Concat(Quantifiers.Count > 1 ? WitnessIndices.Select(i => i.Term) : []).Concat(SumIndices).Concat(ArrayIndices).Distinct().ToList()
             : witnesses.Select(x => $"w_{x.Q}")
                 .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
-                .Concat(_accessIndices).Distinct().ToList();
+                .Concat(_accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
         var sb = new StringBuilder();
         foreach (var x in witnesses)
         {
@@ -2212,6 +2214,14 @@ sealed partial class Proof
             && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
             && !m.HasAttribute(h, "ProveAttribute") && (subclassOnly || !m.HasAttribute(h, "ProveFailsAttribute")))
             return;
+        // Recursive reference arrays have no flat record layout. Check the
+        // implicit non-null initialization obligation directly on the two
+        // constructors. Leave all other contracts to the regular interpreter.
+        if (instance && IsCtor(self) && sig.ParameterTypes.IsEmpty && trial == Trial.None && !infer &&
+            derived == null && !contracted && !makes && captures.Count == 0 && implementations == null &&
+            !TypedThrows && _rules == null && !m.RequiresPurity(h) && md.GetCustomAttributes().Count == 0 &&
+            ChecksInitialization(self) && InitializedTreeRoot(self))
+            return;
         if (m.Attribute(h, "EquivalentToAttribute", out string? reference))
             _equivalentTo = ResolveReference(self, reference, sig);
         _deterministic = m.HasAttribute(h, "DeterministicAttribute");
@@ -2223,6 +2233,18 @@ sealed partial class Proof
         // A spec of another type is checked only for what fails on the way.
         bool taskSpec = marked && TaskResult(sig.ReturnType) == "Boolean" && (UsesZeroCore() || world.ZeroDotnetDirectory is { Length: > 0 });
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec) && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
+        if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
+            (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
+                (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
+                sig.ParameterTypes is [_, "Int32", var childType] && childType == nodeType ||
+                sig.ParameterTypes is [_, "Int32", var otherParent, "Int32"] && otherParent == nodeType) &&
+            TryNodeSpec(self, nodeType, sig.ParameterTypes.Length >= 2 ? sig.ParameterTypes[1] : null,
+                sig.ParameterTypes.Length,
+                trial == Trial.None && !infer && !contracted && !makes &&
+                captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
+                !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
+                !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")))
+            return;
         var names = md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
         // An instance method's object (or struct) is an input too: `this`,
@@ -2232,6 +2254,8 @@ sealed partial class Proof
             names.Insert(0, "this");
         var args = new Val[sig.ParameterTypes.Length + (instance ? 1 : 0)];
         var mem = ImmutableDictionary<int, string>.Empty;
+        if (!instance && marked && sig.ParameterTypes is ["Char[][]"] && sig.ReturnType == "Boolean")
+            PrepareGrid(self);
         var slots = new Slot[args.Length];
         var inNames = new string[args.Length];
         for (int i = 0; i < args.Length; i++)
@@ -2275,6 +2299,11 @@ sealed partial class Proof
         {
             Slot slot = slots[i];
             string name = inNames[i];
+            if (slot.Kind == 'G')
+            {
+                args[i] = _grid!.Input;
+                continue;
+            }
             if (slot.Kind == 'R')
             {
                 string type = slot.RequireType(), field = "fs_" + name[3..];
@@ -2815,6 +2844,8 @@ sealed partial class Proof
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         var handlers = ReadHandlers(f);
+        if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))
+            return CheckGridTraversal(f, args, entry, mem);
 
         if (root && _mustThrow != null && f.PreconditionsEnd == 0) Admit(f, entry);
 
@@ -2837,6 +2868,8 @@ sealed partial class Proof
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
+        if (loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
+            loops = InferLoops(f, args);
         var code = handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
         var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
@@ -2934,7 +2967,8 @@ sealed partial class Proof
                 RunListFold(fold, f, st, Add);
                 return;
             }
-            if (loops is not null && loops.TryGetValue(pc, out var loop))
+            if (loops is not null && loops.TryGetValue(pc, out var loop)
+                && loop.Inferred?.Applicable?.Invoke(st) != false)
                 ProveLoop(f, loop, st, Add, rets);
             else if (handlers.Length != 0 && handlers.Any(h => h.Protects(pc)))
             {
@@ -6997,7 +7031,8 @@ sealed partial class Proof
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && !ListRead(callee) && (callee.Def is null
+                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && !ListRead(callee)
+                            && !DictionaryRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
                     }
@@ -7020,7 +7055,7 @@ sealed partial class Proof
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
                             || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
-                            || ListRead(callee) || DecimalExpression(callee, code))
+                            || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
                         continue;
@@ -7043,14 +7078,15 @@ sealed partial class Proof
 
     // Memory after a call that may have written it: anything, but literals.
     int _havocs;
-    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem)
+    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem, bool loop = false)
     {
         // Objects first met in a field too; and a field may now hold any
         // object made so far.
         _escapedAll = true;
         foreach (int region in mem.Keys.Union(_poolMem.Keys).ToList())
             if (!_constantMem.ContainsKey(region))
-                mem = mem.SetItem(region, _s.FreshMem($"havoc{_havocs++}"));
+                mem = mem.SetItem(region, loop && _numericDictionaries.Contains(region)
+                    ? LoopDictionary() : _s.FreshMem($"havoc{_havocs++}"));
         return mem;
     }
 
@@ -7567,6 +7603,8 @@ sealed partial class Proof
         // Its body runs once for every index: one that writes memory would
         // write it for all of them, which a single run can't stand for.
         RequireReadOnlyPredicate(d.Fn, "a Contract.ForAll whose lambda writes memory");
+        if (!exists && lo.K == 0 && _indices.Count == 0 && d.Target?.Clo != null && !d.Fn.M.IsFSharp)
+            _prefixPredicates.Add((hi, d));
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
@@ -8631,6 +8669,8 @@ sealed partial class Proof
 
     Slot SlotOf(string type)
     {
+        if (type == "Char[][]" && _grid != null)
+            return new(0, 0, false, 'G') { Type = type };
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
         if (type == TokenType) return new Slot(0, 0, false, 'k') { Type = type };
@@ -10706,6 +10746,8 @@ sealed partial class Proof
 
     Val StoreTo(Val v, Slot slot, string? type = null)
     {
+        if (slot.Kind == 'G')
+            return ReferenceEquals(v, _grid?.Input) ? v : throw new Unsupported("different grid inputs");
         if (slot.Kind == 'k')
             return v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
         if (slot.Kind == 'C')
@@ -10967,6 +11009,17 @@ sealed partial class Proof
             throw new Unsupported("call Prove.ConcurrentAsync directly in a [ConcurrentProve] spec");
         if (key.StartsWith("Prove::Concurrent(", StringComparison.Ordinal))
             throw new Unsupported("call Prove.Concurrent directly in a [ConcurrentProve] spec");
+        if (key is AcyclicMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
+            or ForestMarker or MoveSlotMarker or ForestNodesMarker or ChildMovedMarker
+            or DisjointTreesMarker or ChildSlotMarker or InsertSlotMarker or ChildInsertedMarker or ChildRemovedMarker
+            or ChildReplacedMarker or RecursiveRemovalMarker or ChildCollectionMarker or TreeMarker or ManyTreeMarker or PermutationMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker)
+            throw new Unsupported("node markers require a standalone spec starting with Acyclic or IsTree");
+        if (key == "Prove::PrefixSet(String,String,String,Char,Char,Int32)Void`1" && methodArgs is [var indexType])
+        {
+            CheckPrefixSet(indexType, st, f, pc);
+            return true;
+        }
+        if (_grid != null && GridMarker(key, st, f, pc)) return true;
         if (key == "Prove::Assume(Boolean)Void")
         {
             AssumeIn(st, _s.NonZero(Pop()), f, "");
@@ -11667,10 +11720,34 @@ sealed partial class Proof
         {
             // Local instances are a weaker question. Keep only unsat, and
             // retry everything else with the usual shared hints and models.
-            if (SolverRules.LocalInstances(_s.TryLocalInstances || _nestedDecimalScan != null, _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
+            bool loop = _loopValues.Count > 0 && _nestedDecimalScan == null;
+            if (SolverRules.LocalInstances(_s.TryLocalInstances(loop) || _nestedDecimalScan != null,
+                _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
             {
-                answers = Ask(defs, all, "(check-sat)", QueryPlan.LocalSeconds(seconds), inputs, out var error, dependencies);
+                int budget = QueryPlan.LocalSeconds(seconds);
+                answers = Ask(defs, all, loop ? Smt.CheckInstances : "(check-sat)", budget, inputs, out var error, dependencies);
                 if (error != null) return error;
+                // Retry open scalar checks at actual access indices. An
+                // equivalence can also need witnesses in both directions.
+                if (loop && dependencies != null)
+                {
+                    var retry = all.Where(i =>
+                    {
+                        if (QueryPlan.KeepLocal(answers[i].Answer)) return false;
+                        var o = _obligations[i];
+                        var path = dependencies(o.Path.Smt);
+                        var goals = dependencies(o.Prop.Smt);
+                        goals.ExceptWith(path);
+                        return goals.Count == 0 && path.Count > 0 ||
+                            goals.Count > 1 && goals.Count + path.Count <= MaxPairedQuantifiers;
+                    }).ToList();
+                    if (retry.Count > 0)
+                    {
+                        var instances = Ask(defs, retry, Smt.CheckInstances, budget, inputs, out error, dependencies, atAccesses: true);
+                        if (error != null) return error;
+                        foreach (var a in instances) answers[a.Key] = a.Value;
+                    }
+                }
             }
             var remaining = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer)).ToList();
             if (remaining.Count > 0)
@@ -11713,6 +11790,22 @@ sealed partial class Proof
                         if (failure is not null) return failure;
                         second[i] = isolated[i];
                     }
+                // A small counterexample can be easier to find without
+                // instantiation hints. Keep only sat from this restricted
+                // search. It can never discharge an open obligation.
+                if (_loopValues.Count != 0 && _inputArrays.Count != 0)
+                {
+                    var open = again.Where(i => second[i].Answer == "unknown").ToList();
+                    if (open.Count > 0)
+                    {
+                        string small = string.Concat(_inputArrays.Select(r =>
+                            $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"));
+                        var trial = Ask(real + small, open, "(check-sat)", 1, inputs, out failure);
+                        if (failure is not null) return failure;
+                        foreach (var (i, result) in trial)
+                            if (result.Answer == "sat") second[i] = result;
+                    }
+                }
                 // Round 2's answer is the one for these: round 1's sat may be
                 // an artifact of its weaker question (a quantifier's Boolean
                 // held only at a few indices), so it is no counterexample.
@@ -11767,6 +11860,15 @@ sealed partial class Proof
             ConcurrentSchedule? schedule = null;
             if (answer == "sat")
             {
+                // A guessed invariant can be too strong on entry or too weak
+                // for induction. Its failure alone is not a program failure.
+                if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
+                    o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
+                    o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
+                {
+                    uncertain ??= o.What + " at " + o.Where;
+                    continue;
+                }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
                 bool fold = !exactSums.Contains(index) && reachesFold?.Invoke(o) == true;
@@ -11876,11 +11978,13 @@ sealed partial class Proof
         return Uses;
     }
 
+    const int MaxPairedQuantifiers = 10;
+
     // Asks z3 each of the given obligations on these definitions: its
     // answer and, for sat, the model's values of the inputs. failure is set
     // when z3 didn't answer them all.
     Dictionary<int, (string Answer, string Model)> Ask(string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string? failure,
-        Func<string, HashSet<string>>? dependencies = null)
+        Func<string, HashSet<string>>? dependencies = null, bool atAccesses = false)
     {
         failure = null;
         var sb = new StringBuilder();
@@ -11905,8 +12009,16 @@ sealed partial class Proof
                     if (o.StopsScan is string q) sb.Append(ScanInstances(q, path));
                     tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
                 }
-                if (goals.Count > 0)
+                if (goals.Count > 0 || atAccesses)
                 {
+                    // In (forall P) == (forall Q), either side may be false.
+                    // Instantiate each at the other's witness, including any
+                    // such comparison in the path. Bound the quadratic cost.
+                    if (atAccesses && path.Count + goals.Count <= MaxPairedQuantifiers)
+                    {
+                        path.UnionWith(goals);
+                        goals = path;
+                    }
                     sb.Append(_s.QuantifierHints(path: path, goals: goals));
                     if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
