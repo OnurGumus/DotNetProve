@@ -18,6 +18,28 @@ ok   OpenImplementation (nint 32): skipped, as it must: a virtual call to IExten
 ok   OpenImplementation (nint 64): skipped, as it must: a virtual call to IExtensible::Step
 ok   BoxedImplementation (nint 32): skipped, as it must: a virtual call to IBoxed::Step
 ok   BoxedImplementation (nint 64): skipped, as it must: a virtual call to IBoxed::Step
+ok   FreshSpan (nint 32): proved
+ok   FreshSpan (nint 64): proved
+FAIL OldSpan (nint 32): [Ownership] possible use of an ended mutable loan at ZeroLoans::OldSpan IL_0013
+FAIL OldSpan (nint 64): [Ownership] possible use of an ended mutable loan at ZeroLoans::OldSpan IL_0013
+ok   WholeArray (nint 32): proved
+ok   WholeArray (nint 64): proved
+ok   Tail (nint 32): proved
+ok   Tail (nint 64): proved
+ok   Slice (nint 32): proved
+ok   Slice (nint 64): proved
+FAIL OldSlice (nint 32): [Ownership] possible use after move at ZeroLoans::OldSlice IL_0014
+FAIL OldSlice (nint 64): [Ownership] possible use after move at ZeroLoans::OldSlice IL_0014
+ok   HeapList (nint 32): proved
+ok   HeapList (nint 64): proved
+FAIL UnknownHome (nint 32): [Ownership] possible arena escape through stack storage at ZeroLoans::UnknownHome IL_0010
+FAIL UnknownHome (nint 64): [Ownership] possible arena escape through stack storage at ZeroLoans::UnknownHome IL_0010
+ok   LocalQueue (nint 32): proved
+ok   LocalQueue (nint 64): proved
+FAIL ExpiredBuffer (nint 32): [Ownership] possible use after object scope disposal at ZeroLoans::ExpiredBuffer IL_002f
+FAIL ExpiredBuffer (nint 64): [Ownership] possible use after object scope disposal at ZeroLoans::ExpiredBuffer IL_002f
+FAIL EscapeBuffer (nint 32): [Ownership] possible arena escape through a queue element store at ZeroLoans::EscapeBuffer IL_001f
+FAIL EscapeBuffer (nint 64): [Ownership] possible arena escape through a queue element store at ZeroLoans::EscapeBuffer IL_001f
 ok   Success (nint 32): proved
 ok   Success (nint 64): proved
 ok   Rejects (nint 32): proved
@@ -72,4 +94,4 @@ ok   Propagate (nint 32): proved
 ok   Propagate (nint 64): proved
 ok   WrongCancellation (nint 32): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
 ok   WrongCancellation (nint 64): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
-exit 0
+exit 1

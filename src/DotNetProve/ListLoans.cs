@@ -99,8 +99,8 @@ sealed partial class Proof
     {
         var token = MetadataTokens.EntityHandle(op.Operand);
         var callee = world.Resolve(m, token);
-        if (!FrameworkStaticMember(m, token, "System.Runtime.InteropServices.CollectionsMarshal",
-                "AsSpan", "System.Runtime.InteropServices") ||
+        if (!(ZeroCoreMember(callee) || FrameworkStaticMember(m, token,
+                "System.Runtime.InteropServices.CollectionsMarshal", "AsSpan", "System.Runtime.InteropServices")) ||
             !DefinedBy(callee, "System.Private.CoreLib") || callee.HasThis ||
             callee.MethodArgs is not [var element]) return false;
         CheckElementName(element);

@@ -419,14 +419,19 @@ sealed partial class Proof
                 UseSpan(address, write);
                 return address;
             }
-            void Attach(Lifetime target, Lifetime child, int? token = null, string destination = "an [Owned] field")
+            void Attach(Lifetime target, Lifetime child, int? token = null, string destination = "an [Owned] field",
+                bool localRow = false)
             {
                 Whole(child);
                 if (!contract.AllowsExclusive(target, move: false))
                     throw Escape(destination + " requires an exclusive receiver");
                 if (!contract.AllowsExclusive(child, move: true))
                     throw Escape(destination + " requires a live owner");
-                if (!OwnershipRules.CanAttach((ulong)origins.ToRoots(target), (ulong)child))
+                // A mixed branch loses LocalRow. Nested scopes
+                // are rejected above, so these elements die with the container.
+                // Preserve the row bit on any subsequent peek or removal.
+                var stored = localRow ? child & ~Lifetime.Row : child;
+                if (!OwnershipRules.CanAttach((ulong)origins.ToRoots(target), (ulong)stored))
                     throw Escape((child & Lifetime.Row) != 0 ? "possible arena escape through " + destination
                         : "possible cycle in " + destination);
                 Invalidate(origins.Expand(child), move: true);
@@ -543,13 +548,14 @@ sealed partial class Proof
                     if (!contract.AllowsExclusive(container, move: false))
                         throw Escape(operation.Name + " mutation requires exclusive access");
                     if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
-                        effect is QueueStackEffect.Insert or QueueStackEffect.Resize)
+                        effect is (QueueStackEffect.Insert or QueueStackEffect.Resize) && !HasCollectionHome(m, op))
                         throw Escape("possible arena escape through " + operation.Name + " storage");
                 }
 
                 int? success = attempt ? SplitSuccess(op, outputSlot) : null;
                 if (effect == QueueStackEffect.Insert && !operation.Scalar && !operation.Text)
-                    Attach(container, item, destination: "a " + operation.Name + " element store");
+                    Attach(container, item, destination: "a " + operation.Name + " element store",
+                        localRow: receiver.Sequence == KnownSequence.LocalRow);
                 else if (remove || effect is QueueStackEffect.Insert or QueueStackEffect.Clear or QueueStackEffect.Resize)
                 {
                     if (effect == QueueStackEffect.Insert && operation.Text &&
@@ -732,10 +738,11 @@ sealed partial class Proof
                 if (!contract.AllowsExclusive(list, move: false))
                     throw Escape("list mutation requires exclusive access");
                 if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
-                    effect is ListEffect.Append or ListEffect.Insert or ListEffect.Resize)
+                    effect is (ListEffect.Append or ListEffect.Insert or ListEffect.Resize) && !HasCollectionHome(m, i))
                     throw Escape("possible arena escape through a list backing array");
                 if (store && !operation.Scalar && !operation.Text)
-                    Attach(list, item, destination: "a list element store");
+                    Attach(list, item, destination: "a list element store",
+                        localRow: receiver.Sequence == KnownSequence.LocalRow);
                 else
                 {
                     if (operation.Text && store && (item & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)

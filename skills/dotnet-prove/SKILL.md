@@ -179,6 +179,12 @@ Reacquire the view after structural edits. Test a stale enumerator and
 a separate numeric copy. Reference element stores move mutable objects
 and reads borrow them shared. Check bounds and exceptions separately.
 
+For ZeroCSharp, supply zerocore with `--corelib` and BflatLib with
+`--ref`. Combine `[CheckOwnership]` and `[NoEscape]`. Check an outer list
+growing in a scope, a buffer moved through a queue in that scope and
+a use after disposal. Growth relies on Zero's collection home allocator.
+A buffer removed from a local queue still expires with the scope.
+
 For [dictionary ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-dictionary-values.html),
 justify `[DefaultComparer]` on inputs. Test a saved reference from the
 indexer or `TryGetValue` after replacement and removal, including through
