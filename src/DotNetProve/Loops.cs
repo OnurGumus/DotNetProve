@@ -350,8 +350,13 @@ sealed partial class Proof
         // A loop frame protects entry memory, including arrays allocated
         // earlier in this method. Address-taken scalar slots stay arbitrary.
         int? inferredDestination = loop.Inferred?.Destination;
-        var writes = loop.Frames.Count == 0 && inferredDestination == null ? null : new WriteFrame(
-            initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true);
+        int? dictionary = loop.Inferred?.DictionaryDestination;
+        WriteFrame? writes = null;
+        if (loop.Frames.Count != 0 || inferredDestination != null || dictionary != null)
+            writes = new WriteFrame(initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true)
+            {
+                Receiver = dictionary is int map ? initial.Locals[map].Table!.Region : -1
+            };
         if (inferredDestination is int argument)
         {
             // Check every write against the candidate destination segment.

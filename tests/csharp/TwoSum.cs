@@ -146,11 +146,36 @@ public static class IndexScans
     [Prove, NoThrow]
     static bool CountDuplicatePair() => DistinctCount(new[] { 1, 1 }) == 1;
 
+    [Prove, NoThrow]
+    static bool CountUniformScan() => DistinctCount(new int[160]) == 1;
+
+    [Prove, NoThrow]
+    static bool CountUniformInput(int[] values)
+    {
+        Prove.Assume(values != null && values.Length > 0);
+        Prove.Assume(Contract.ForAll(0, values.Length, k => values[k] == values[0]));
+        return DistinctCount(values) == 1;
+    }
+
+    [ProveFails("skipped: inferred dictionary")]
+    static bool CountTwoKeys(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 2 && values[0] == 0 && values[1] == 1);
+        return DistinctCount(values) == 2;
+    }
+
     [ProveFails("returns false")]
     static bool IncorrectDistinctCount() => DistinctCount(new[] { 1, 1 }) == 2;
 
     [ProveFails("returns false")]
     static bool ReusesIndex() => WrongSearch(new[] { 3, 3 });
+
+    [ProveFails("returns false")]
+    static bool ReusesSymbolicIndex(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 2 && values[0] == 3 && values[1] == 3);
+        return WrongSearch(values);
+    }
 
     static bool WrongSearch(int[] values)
     {

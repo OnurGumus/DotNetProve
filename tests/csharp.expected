@@ -1431,8 +1431,12 @@ ok   PriorDuplicate (nint 64): proved
 ok   XorMatch (nint 64): proved
 ok   CountDistinctPair (nint 64): proved
 ok   CountDuplicatePair (nint 64): proved
+ok   CountUniformScan (nint 64): proved
+ok   CountUniformInput (nint 64): proved
+ok   CountTwoKeys (nint 64): skipped, as it must: inferred dictionary state inconclusive: returns false at IndexScans::CountTwoKeys
 ok   IncorrectDistinctCount (nint 64): fails, as it must: returns false at IndexScans::IncorrectDistinctCount
 ok   ReusesIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesIndex
+ok   ReusesSymbolicIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesSymbolicIndex when values = 2 items [03 00 00 00 03 00 00 00]
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

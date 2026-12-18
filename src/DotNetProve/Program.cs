@@ -313,10 +313,19 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            proof.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
-            proof.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
-                r < 0 ? null : receivers![r]);
-            result = proof.Check(options);
+            string Run(Proof candidate)
+            {
+                candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
+                candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
+                    r < 0 ? null : receivers![r]);
+                return candidate.Check(options);
+            }
+            try { result = Run(proof); }
+            catch (Unsupported)
+            {
+                if (proof.ConfirmIndexFailure(Run) is not { } confirmed) throw;
+                (proof, result) = confirmed;
+            }
             if (result == "proved")
             {
                 proof.CheckCoverage(coverage, r);
@@ -11823,6 +11832,8 @@ sealed partial class Proof
             ? QuestionReach(defs, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
+        var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _inferredIndexState) : null;
         HashSet<int> exactSums = [];
         if (reachesFold != null && _decimalSums.Count == _foldNames.Count)
         {
@@ -11886,6 +11897,12 @@ sealed partial class Proof
                 }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
+                if (reachesIndexScan?.Invoke(o) == true)
+                {
+                    (_indexScanSites ??= []).Add((o.AtMethod, o.AtPc, o.What));
+                    uncertain ??= "inferred dictionary state inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
                 bool fold = !exactSums.Contains(index) && reachesFold?.Invoke(o) == true;
                 if (fold || reachesSum?.Invoke(o) == true)
                 {

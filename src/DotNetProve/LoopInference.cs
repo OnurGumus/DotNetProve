@@ -5,7 +5,8 @@ sealed partial class Proof
     // An inferred header uses the entry jump as the end of the (empty)
     // annotation block. Generate returns the candidate decreasing measure.
     // ProveLoop runs the original body and checks both induction steps.
-    sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null);
+    sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
+        int? DictionaryDestination = null);
 
     Dictionary<int, Loop>? InferLoops(Frame f, Val[] args)
     {
@@ -35,6 +36,7 @@ sealed partial class Proof
     {
         public State Entry => entry;
         public State Head => head;
+        public bool Assuming => check == null;
 
         public void Add(Cond fact)
         {

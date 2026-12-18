@@ -1613,6 +1613,15 @@ or `target ^ nums[j]`, with an `int` parameter for `target`. Other forms
 can fall back to ordinary execution. Explicit loop annotations in the
 method take precedence.
 
+For a scan that only records positions, the prover checks that the loop
+writes only to the dictionary. If all input values are equal, it can then
+prove that `Count` is zero before the first store and one thereafter.
+For other inputs the inferred bounds can allow counts that no execution
+produces. When a possible failure depends on an inferred dictionary state,
+the prover tries a short execution from loop entry. If it cannot confirm
+the failure, the check stays inconclusive. Small arrays of known length
+that fit the execution budget keep their exact keys and counts.
+
 The spec uses `Prove.Modifies(nums, 0, 0)` to protect the input array.
 The dictionary is allocated after entry, so the method may update it.
 See [dictionary operations](support.md#dictionaries-maps-and-sets) for the

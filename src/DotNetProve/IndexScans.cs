@@ -8,6 +8,28 @@ sealed partial class Proof
     sealed record IndexScan(int Array, int Cursor, int Map, bool Probe, int Operand, string? Operation);
 
     const string IndexMap = DictionaryType + "<Int32,Int32>";
+    readonly HashSet<string> _inferredIndexState = new();
+    HashSet<(MethodRef Method, int Pc, string? What)>? _indexScanSites;
+
+    // A model at an arbitrary header can contain unreachable keys or counts.
+    // Retry the same sites from entry, using the short loop prefix also used
+    // for mutation checks. Only a failure can replace the original result.
+    public (Proof Proof, string Result)? ConfirmIndexFailure(Func<Proof, string> run)
+    {
+        if (_indexScanSites == null || _nestedLoops || _machine != null || Found.Count != 0) return null;
+        var prefix = new Proof(world, nativeWidth)
+        {
+            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _indexScanSites
+        };
+        try
+        {
+            string result = run(prefix);
+            if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
+                return (prefix, result);
+        }
+        catch (Exception e) when (e is Unsupported or PossibleEscape) { }
+        return null;
+    }
 
     Dictionary<int, Loop>? IndexScans(Frame f)
     {
@@ -76,7 +98,9 @@ sealed partial class Proof
             var scan = new IndexScan(a, i, d, store > 0, operand, operation);
             var loop = new Loop(back.Target, code[h - 1], body[^4].Pc, back.End, -1)
             {
-                Inferred = new(facts => ScanFacts(scan, facts), Applicable: st => CanInfer(scan, st))
+                // Without a hit path, check that only the dictionary is written.
+                Inferred = new(facts => ScanFacts(scan, facts), Applicable: st => CanInfer(scan, st),
+                    DictionaryDestination: scan.Probe ? null : d)
             };
             if (code.Any(x => (x.Pc < loop.Header || x.Pc >= loop.Exit) &&
                 ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))) continue;
@@ -90,7 +114,7 @@ sealed partial class Proof
     bool CanInfer(IndexScan scan, State st) =>
         ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
         // The exact interpreter knows which keys coincide. An arbitrary
-        // loop table only bounds Count. Keep exact execution whenever the
+        // loop table can lose cardinality. Keep exact execution whenever the
         // known length and the final test fit the normal visit budget.
         st.Locals[scan.Cursor].K == 0 && st.Args[scan.Array].Span is { ElemBytes: 4, Length.K: null or >= Limit } &&
         WholeArray(st.Args[scan.Array]) != null && st.Locals[scan.Map].Table is { Region: var region } &&
@@ -105,6 +129,12 @@ sealed partial class Proof
         Val i = head.Locals[scan.Cursor], zero = Smt.Const(0, 32);
         string version = head.Mem[head.Locals[scan.Map].Table!.Region];
         Val count = TableCount(version);
+        if (facts.Assuming && _loopPrefixSites == null)
+        {
+            _inferredIndexState.Add(i.Smt);
+            _inferredIndexState.Add(version);
+            _inferredIndexState.Add(count.Smt);
+        }
         Val At(Val k) => ElementOf(head, array, k);
         Val Probe(Val key) => scan.Operation == null ? key : _s.Binary(scan.Operation, head.Args[scan.Operand], key);
         (Cond Found, Val Index) Lookup(Val key)
@@ -115,6 +145,14 @@ sealed partial class Proof
 
         facts.Add(_s.Compare("bvule", i, array.Length));
         facts.Add(_s.Compare("bvule", count, i));
+        if (!scan.Probe)
+        {
+            // A uniform array contributes just one key after the first store.
+            var first = At(zero);
+            var uniform = facts.All(zero, array.Length, k => _s.Compare("=", At(k), first));
+            var expected = _s.Ite(_s.NonZero(i), Smt.Const(1, 32), zero);
+            facts.Add(_s.Or(_s.Not(uniform), _s.Compare("=", count, expected)));
+        }
         facts.Add(facts.All(zero, i, k =>
         {
             Val value = At(k);

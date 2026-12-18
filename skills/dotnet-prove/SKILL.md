@@ -420,6 +420,9 @@ needing explicit facts, use `ContainsKey`, guarded
 indexer reads and `Count` in invariants. Use `Contract.ForAll` over array
 positions to relate a key to its stored index. Check that the lookup
 cannot reuse the current position when distinct indices are required.
+Treat `inferred dictionary state inconclusive` as unresolved. The inferred
+count bounds can admit unreachable states. Try a small concrete array to
+check a suspected failure.
 
 For [C# HashSet algebra](https://onurgumus.github.io/DotNetProve/reference/support.html#hashset-algebra),
 use `[DefaultComparer]` only when justified. For an input passed as the
