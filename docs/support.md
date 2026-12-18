@@ -839,9 +839,12 @@ because another reference can change them without calling a method on the owner.
   represented by their field values and a null flag. The prover skips identity
   comparisons, writes that could change a stored object's fields through an alias,
   and calls or loops that could invalidate these values.
-- Arrays of strings, nested records, classes with object invariants and record
-  arrays held in fields are unsupported. Record arrays have a logical layout.
-  Raw byte access, span views and replay of record array inputs are unsupported.
+- A field can hold a record array. Two fields, or a field and an array parameter,
+  can refer to the same array. For an array reached through a field on an input
+  object, check for null reference elements even if the field declares `Line[]`.
+- Arrays of strings, nested records and classes with object invariants are
+  unsupported. Record arrays have a logical layout. Raw byte access, span
+  views and replay of record array inputs are unsupported.
 
 ### Span operations
 
@@ -851,6 +854,8 @@ strings), `Fill`, `Clear`, `CopyTo`/`TryCopyTo` (as memmove), `ToArray`, `Revers
 `StartsWith`, `IndexOf` and `Contains` (integers and chars), and `Array.Copy` of arrays of one element
 type. Each throw .NET has (a range past the end, a destination too short, null) is reported.
 
+- On ZeroCore, supply the SDK's `BflatLib.dll` with `--ref` for numeric array
+  `AsSpan` calls. The prover follows the library code to the span constructor.
 - `SequenceEqual`/`StartsWith` compare element by element when a length is known and at most 64;
   otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
 - `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the

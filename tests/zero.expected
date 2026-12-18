@@ -72,4 +72,10 @@ ok   Propagate (nint 32): proved
 ok   Propagate (nint 64): proved
 ok   WrongCancellation (nint 32): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
 ok   WrongCancellation (nint 64): fails, as it must: throws System.Threading.Tasks.TaskCanceledException outside the [Throws] list at AsyncRecovery::Propagate IL_002e
+ok   Window (nint 32): proved
+ok   Window (nint 64): proved
+ok   Overrun (nint 32): fails, as it must: makes a span out of range at System.MemoryExtensions::AsSpan IL_0003
+ok   Overrun (nint 64): fails, as it must: makes a span out of range at System.MemoryExtensions::AsSpan IL_0003
+ok   FollowsLibraryBody (nint 32): proved
+ok   FollowsLibraryBody (nint 64): proved
 exit 0

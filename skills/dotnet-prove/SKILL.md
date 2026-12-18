@@ -197,6 +197,9 @@ For arrays of records with [nullable checking](https://onurgumus.github.io/DotNe
 enabled, use `Line[]` for inputs with every slot filled. Use `Line?[]` in C#
 or `(Line | null)[]` in F# when missing lines are allowed. Check callers and
 writes through aliases. A new reference array starts with null slots.
+For [record arrays held in fields](https://onurgumus.github.io/DotNetProve/reference/support.html#records-in-array-slots),
+check for null elements on input objects even when the field declares `Line[]`.
+Two fields can share an array with each other or with a parameter.
 
 For [F# records with option or Result fields](https://onurgumus.github.io/DotNetProve/how-to/check-managers.html),
 match every case. Compare stable IDs when distinct objects can represent

@@ -174,4 +174,26 @@ ok   GrowAfterClear (nint 32): proved
 ok   GrowAfterClear (nint 64): proved
 ok   GrowCappedBytes (nint 32): proved
 ok   GrowCappedBytes (nint 64): proved
+ok   MoveUnit (nint 32): proved
+ok   MoveUnit (nint 64): proved
+ok   FieldCopy (nint 32): proved
+ok   FieldCopy (nint 64): proved
+ok   SharedInput (nint 32): fails, as it must: returns false at RecordFields::SharedInput when b = { Units = other, Reserve = null }, other = 1 items [00 00 00 00 00 00 00 00], array #1 = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   SharedInput (nint 64): fails, as it must: returns false at RecordFields::SharedInput when b = { Units = other, Reserve = null }, other = 1 items [00 00 00 00 00 00 00 00], array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   MissingArray (nint 32): fails, as it must: reads the length of null at RecordFields::MissingArray IL_0006 when b = { Units = an array not modelled, Reserve = null }, array #1 = 268435455 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   MissingArray (nint 64): fails, as it must: reads the length of null at RecordFields::MissingArray IL_0006 when b = { Units = an array not modelled, Reserve = null }, array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   AssignPilot (nint 32): proved
+ok   AssignPilot (nint 64): proved
+ok   MissingPilot (nint 32): fails, as it must: uses a field of null at RecordFields::MissingPilot IL_0015 when r = { People = array #1 }, array #1 = 1 items [00 00 00 00 00]
+ok   MissingPilot (nint 64): fails, as it must: uses a field of null at RecordFields::MissingPilot IL_0015 when r = { People = array #1 }, array #1 = 1 items [00 00 00 00 00]
+ok   EditPilot (nint 32): skipped, as it must: a write to an object that may appear in an array
+ok   EditPilot (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   EditBeforeRead (nint 32): skipped, as it must: a write to an object that may appear in an array
+ok   EditBeforeRead (nint 64): skipped, as it must: a write to an object that may appear in an array
+ok   LongRoster (nint 32): fails, as it must: returns false at RecordFields::LongRoster when r = { People = array #1 }, array #1 = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   LongRoster (nint 64): fails, as it must: returns false at RecordFields::LongRoster when r = { People = array #1 }, array #1 = 1073741820 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 exit 1
