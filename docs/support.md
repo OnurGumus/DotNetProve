@@ -547,8 +547,8 @@ Supply the matching executable Zero libraries with `--corelib System.Private.Cor
 and `--ref BflatLib.dll`. The ownership check recognizes primitive array
 `AsSpan` overloads and `CollectionsMarshal.AsSpan` on primitive lists.
 It assumes the Zero collections with a saved `CollectionHome` use that home
-for backing storage. Growing an outer list inside an object scope is safe
-under this assumption. A reference allocated in that scope can enter a
+for backing storage. Growing an outer `List<T>` inside an object scope is
+safe under this assumption. A reference allocated in that scope can enter a
 local queue only when the queue is known to have the same lifetime.
 Removing the reference preserves its scope.
 
@@ -561,6 +561,13 @@ ends a view on a possible mutation through any copy. Use simple argument
 loads for these instance calls. The check assumes a live backing arena.
 Raw pointers, arena resets and arbitrary unmanaged element types remain
 outside this model.
+
+An `ArenaList<T>.Add` can replace the buffer in the shared header. Closing
+an object scope on the same arena can free the replacement. Inside a scope
+the checker accepts `Add` only when every path creates the list in that scope.
+It can flag a safe append when capacity is sufficient, the arenas are
+distinct or the list's origin is unknown inside a helper. Operations such as
+`Set` that keep the buffer can still use an outer handle.
 
 Run `python3 tests/zero-ownership/check.py path/to/DotNetProve.dll path/to/zero-libraries`
 with the .NET 11 SDK to check both widths against real Zero assemblies.

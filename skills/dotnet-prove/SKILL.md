@@ -182,8 +182,10 @@ and reads borrow them shared. Check bounds and exceptions separately.
 For [Zero collection ownership](https://onurgumus.github.io/DotNetProve/reference/support.html#zero-collection-ownership),
 supply the matching Zero core and BflatLib. Test an `ArenaList<T>` span
 after editing a copied handle, then reacquire it. Use `[BorrowedMut]` for
-writable inputs. Pair a scope-local queue with an outer queue that tries
-to retain a scoped item. Check arena resets separately.
+writable inputs. Check growth through an outer `ArenaList<T>` copy inside
+an object scope. Only a known scope-local handle can safely pass the
+`Add` check there. Pair a scope-local queue with an outer queue that
+tries to retain a scoped item. Check arena resets separately.
 
 For [dictionary ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-dictionary-values.html),
 justify `[DefaultComparer]` on inputs. Test a saved reference from the

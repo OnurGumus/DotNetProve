@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 stale = "possible use of an ended mutable loan"
 queue = "possible arena escape through a queue element store"
+growth = "possible arena escape through ArenaList backing storage"
 expected = {
     "ArrayViews": None, "ArrayOverlap": stale,
     "ListFresh": None, "ListStale": stale,
@@ -39,6 +40,8 @@ expected = {
     "ArenaReadStale": "possible use of a borrow after a write or mutable borrow",
     "SharedWrite": "ArenaList mutation requires exclusive access",
     "Unmarked": "mutable ArenaList span requires exclusive access",
+    "ArenaOuterGrowth": growth, "ArenaMixedGrowth": growth, "ArenaOuterHelper": growth,
+    "ArenaLocalGrowth": None, "ArenaOuterSet": None, "Append": None,
     "OuterGrowth": None, "OuterList": "possible arena escape through a list element store",
     "LocalQueue": None, "EscapingItem": "possible use after object scope disposal",
     "OuterQueue": queue, "MixedQueue": queue,

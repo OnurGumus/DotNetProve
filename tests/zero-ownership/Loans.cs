@@ -90,6 +90,75 @@ static class Loans
     static void SharedWrite([Borrowed] ArenaList<int> items) => items.Add(1);
 
     [NoEscape, CheckOwnership]
+    static int ArenaOuterGrowth(Arena arena)
+    {
+        unsafe
+        {
+            var items = ArenaList<int>.Create(arena, 4);
+            items.Add(1);
+            items.Add(2);
+            items.Add(3);
+            items.Add(4);
+            var copy = items;
+            using (arena.OpenObjectScope())
+            {
+                // Force growth to allocate a replacement buffer.
+                _ = new byte[1];
+                copy.Add(5);
+            }
+            return items.Get(0);
+        }
+    }
+
+    [NoEscape, CheckOwnership]
+    static int ArenaLocalGrowth(Arena arena)
+    {
+        unsafe
+        {
+            using var scope = arena.OpenObjectScope();
+            var items = ArenaList<int>.Create(arena);
+            var copy = items;
+            copy.Add(1);
+            return items.Get(0);
+        }
+    }
+
+    [NoEscape, CheckOwnership]
+    static void ArenaMixedGrowth(Arena arena, bool inner)
+    {
+        unsafe
+        {
+            var outer = ArenaList<int>.Create(arena);
+            using var scope = arena.OpenObjectScope();
+            var items = inner ? ArenaList<int>.Create(arena) : outer;
+            items.Add(1);
+        }
+    }
+
+    [NoEscape, CheckOwnership]
+    static int ArenaOuterSet(Arena arena)
+    {
+        unsafe
+        {
+            var items = ArenaList<int>.Create(arena);
+            items.Add(1);
+            using (arena.OpenObjectScope()) items.Set(0, 2);
+            return items.Get(0);
+        }
+    }
+
+    static void Append([BorrowedMut] ArenaList<int> items) => items.Add(1);
+
+    [NoEscape, CheckOwnership]
+    static void ArenaOuterHelper(Arena arena, [BorrowedMut] ArenaList<int> items)
+    {
+        unsafe
+        {
+            using (arena.OpenObjectScope()) Append(items);
+        }
+    }
+
+    [NoEscape, CheckOwnership]
     static int OuterGrowth(Arena arena)
     {
         unsafe
