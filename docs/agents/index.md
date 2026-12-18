@@ -12,6 +12,10 @@ The **[dotnet-prove skill](../../skills/dotnet-prove/SKILL.md)** gives the agent
 instructions for choosing a check, writing a spec and explaining the result.
 For example, it tells the agent to preserve your input range when investigating
 an overflow. `dotnet prove skill` prints the folder containing those instructions.
+The same folder is on the [release page](https://github.com/OnurGumus/DotNetProve/releases/latest)
+as `dotnet-prove-skill.zip`. In VS Code, the
+[extension](../../vscode/README.md#use-with-an-agent) brings its own server and
+chat skill for trusted workspaces.
 
 The [.NET tool](../cli.md#install-as-a-net-tool) includes two ways to run a proof.
 
@@ -87,3 +91,12 @@ The server cleans up its temporary project. To keep a check in CI, put the
 spec in a [proof project](../how-to/index.md#set-up-a-proof-project) and run
 `prove_project` or the [CLI](../how-to/cli-cookbook.md#check-the-assembly-in-ci).
 If a tool returns no matching check, [diagnose the missing result](../how-to/troubleshooting.md).
+
+## Use it by default in a project
+
+To encourage the agent to use DotNetProve without being asked, add this to a
+project's `AGENTS.md` or `CLAUDE.md`:
+
+> Use the dotnet-prove skill for C# or F# changes involving arithmetic
+> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
+> the intended input domain and report any checks that remain unresolved.

@@ -11,5 +11,5 @@ static class ZeroSpans
     static int Overrun() => System.MemoryExtensions.AsSpan(new int[8], 5, 4).Length;
 
     [Prove]
-    static bool FollowsLibraryBody() => System.MemoryExtensions.AsSpan(new int[8]).Length == 0;
+    static bool FollowsLibraryBody() => System.MemoryExtensions.AsSpan(new int[8]).Length == 8;
 }

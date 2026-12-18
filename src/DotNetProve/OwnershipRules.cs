@@ -52,11 +52,14 @@ static class OwnershipRules
 #if SELF_PROOF
     [NoThrow, NoAlloc, Deterministic]
 #endif
-    public static bool CanAttach(ulong parent, ulong child)
+    public static bool CanAttach(ulong parent, ulong child, bool sameScope)
     {
-        Contract.Ensures(Contract.Result<bool>() == ((child & (ulong)Lifetime.Row) == 0 &&
+        Contract.Ensures(Contract.Result<bool>() == (((child & (ulong)Lifetime.Row) == 0 ||
+            (sameScope && (parent & (ulong)Lifetime.Row) != 0)) &&
             ((parent >> 10) & (child >> 10)) == 0));
-        return (child & ((parent & Origins) | (ulong)Lifetime.Row)) == 0;
+        ulong forbidden = parent & Origins;
+        if (!sameScope || (parent & (ulong)Lifetime.Row) == 0) forbidden |= (ulong)Lifetime.Row;
+        return (child & forbidden) == 0;
     }
 
     // A use of the root, or a new exclusive projection, ends previous

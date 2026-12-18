@@ -207,7 +207,7 @@ sealed partial class Proof
                     if (take || edit && !type.StartsWith("System.Span`1<", StringComparison.Ordinal))
                         throw new Unsupported("only a writable Span<T> can take a mutable loan, and spans cannot take ownership");
                 }
-                else if (!(lend ? Reference(type) : ExclusiveType(type)))
+                else if (!ArenaHandle(type) && !(lend ? Reference(type) : ExclusiveType(type)))
                     throw new Unsupported("unsupported ownership parameter of type " + type);
                 if (take) owned |= id;
                 else
@@ -257,7 +257,7 @@ sealed partial class Proof
         {
             var type = sig.ParameterTypes[j];
             if (ScalarSpan(type)) spans |= Origin(j + offset);
-            else if (!OwnershipReference(type)) continue;
+            else if (!ArenaHandle(type) && !OwnershipReference(type)) continue;
             borrowed |= Origin(j + offset) & ~(owned | mutable);
         }
 

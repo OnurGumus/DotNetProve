@@ -83,6 +83,29 @@ def check(language, fence, filename, method):
             verify(base, 'Counter', method, expected, '2147483647' if code == broken else '')
 
 
+def check_spec(language, fence, filename, method):
+    """The tutorial's spec proves with its assumption and breaks Next's Requires without it."""
+    code, = snippets('write-a-spec', fence)
+    replacements = []
+    for patch in snippets('write-a-spec', 'diff'):
+        old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
+                    for sign in '-+']
+        if old and new and code.count(old) == 1:
+            replacements.append((old, new))
+    if len(replacements) != 1:
+        raise SystemExit(f'write-a-spec: expected one matching replacement for {language}')
+    old, new = replacements[0]
+    with TemporaryDirectory() as folder:
+        base = Path(folder)
+        constants, = snippets('index', 'xml')
+        # create_project adds the annotation file for a project named Specs.
+        create_project(base, language, 'Specs', constants)
+        build(base, filename, code)
+        verify(base, 'Specs', method, 'proved', only=True)
+        build(base, filename, code.replace(old, new))
+        verify(base, 'Specs', method, 'refuted', 'breaks the Requires of', only=True)
+
+
 def check_guides(language, fence, filename, guides):
     with TemporaryDirectory() as folder:
         base = Path(folder)
@@ -117,6 +140,8 @@ if __name__ == '__main__':
     subprocess.run(['dotnet', 'build', 'src/DotNetProve', '-c', 'Release', '-v:q'], cwd=ROOT, check=True)
     check('C#', 'csharp', 'Class1.cs', 'Next')
     check('F#', 'fsharp', 'Library.fs', 'next')
+    check_spec('C#', 'csharp', 'Class1.cs', 'KeepsOrder')
+    check_spec('F#', 'fsharp', 'Library.fs', 'keepsOrder')
     check_guides('C#', 'csharp', 'Class1.cs', {
         'check-substitution': {'SetCount': 'requires more than IStockFeed::SetCount'},
         'check-rounding': {'DiscountRoundsDown': 'returns false'},

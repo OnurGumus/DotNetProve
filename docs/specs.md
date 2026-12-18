@@ -1,13 +1,109 @@
 # Write a spec
 
 A spec is a static Boolean method marked `[Prove]`. It must return true
-for every input allowed by `Prove.Assume`. Try the [C#](#c-example) or
-[F#](#f-example) example first.
+for every input allowed by `Prove.Assume`. New to specs? The
+[tutorial's last step](tutorial/write-a-spec.md) writes one in a few minutes.
+The examples below need the project settings in [Set up contracts](#set-up-contracts).
 
 - **Set the input domain.** Use [argument guards](#argument-guards) or [preconditions](#set-up-contracts). Check for [vacuous proofs](#checking-for-vacuous-proofs).
 - **Test the spec.** Use [mutation testing](#checking-spec-strength-with-mutations) to find mistakes a passing spec misses or [check which guarantees callers need](#which-guarantees-do-callers-need).
 - **Work with existing code.** [Infer contracts](#inferring-contracts) or check [interface contracts](#interface-contracts), [invariants](#object-invariants) and [nullability](#nullable-annotations).
 - **Track effects.** Check [ownership](how-to/check-ownership.md), [arena lifetimes](#checking-arena-lifetimes) or [concurrent calls](concurrency.md).
+
+## C# example
+
+Copy [`annotations/Prove.cs`](../annotations/Prove.cs) into the project.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+public enum Tier { Basic, Silver, Gold }
+public sealed record Order(int Total, Tier Tier);
+
+public static class Pricing
+{
+    public static int Discount(Order o)
+    {
+        Contract.Requires(o.Total >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total);
+        return o.Tier switch { Tier.Gold => o.Total / 5, Tier.Silver => o.Total / 10, _ => 0 };
+    }
+
+    [Prove]
+    static bool DiscountNeverExceedsTotal(int total, Tier t)
+    {
+        Prove.Assume(total >= 0);
+        return Discount(new Order(total, t)) <= total;
+    }
+
+    [ProveFails("breaks the Requires of")]   // the caller forgot the precondition
+    static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
+}
+```
+
+The parameter type `Order` already requires a non-null order. For a nullable
+`Order?`, use `o is not null` before reading `o.Total`.
+
+`o != null` on a record is a null test when the record is sealed (or internal, a closed hierarchy),
+has no static constructor, and its equality is the generated one along its whole base chain; with an
+`Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
+as the compiler's.
+
+## F# example
+
+Copy [`annotations/Prove.fs`](../annotations/Prove.fs) into the project, first in the compile order.
+
+```xml
+<Compile Include="Prove.fs" />
+<Compile Include="Specs.fs" />
+```
+
+```fsharp
+module Pricing
+
+open System.Diagnostics.Contracts
+
+type Tier =
+    | Basic = 0
+    | Silver = 1
+    | Gold = 2
+
+type Order = { Total: int; Tier: Tier }
+
+let discount (o: Order) =
+    Contract.Requires(o.Total >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total)
+    match o.Tier with
+    | Tier.Gold -> o.Total / 5
+    | Tier.Silver -> o.Total / 10
+    | _ -> 0
+
+[<Prove>]
+let discountNeverExceedsTotal (total: int) (t: Tier) =
+    Prove.Assume(total >= 0)
+    discount { Total = total; Tier = t } <= total
+
+[<ProveFails("breaks the Requires of")>]
+let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >= 0
+```
+
+## Run the check
+
+Build your project in Release mode, then point the [CLI](cli.md) at its DLL.
+For a project named `Specs` targeting .NET 10, run these commands in the project directory.
+
+```sh
+dotnet build -c Release
+dotnet prove bin/Release/net10.0/Specs.dll
+```
+
+Both specs report `ok`, for different reasons.
+
+- `DiscountNeverExceedsTotal` (F# `discountNeverExceedsTotal`) proves that the
+  discount never exceeds a nonnegative order total.
+- `NegativeTotal` (F# `negativeTotal`) allows negative totals. DotNetProve
+  finds a call that violates the discount method's precondition. The
+  `ProveFails` attribute says to expect that failure, so the test passes.
 
 ## Choose a check
 
@@ -134,101 +230,6 @@ produces a counterexample. The ordinary build keeps the guard. Test exception
 types, parameter names and validation order there. The generic overload
 `Contract.Requires<TException>` needs the Code Contracts rewriter on modern
 .NET even when `CONTRACTS_FULL` is off.
-
-## C# example
-
-Copy [`annotations/Prove.cs`](../annotations/Prove.cs) into the project.
-
-```csharp
-using System.Diagnostics.Contracts;
-
-public enum Tier { Basic, Silver, Gold }
-public sealed record Order(int Total, Tier Tier);
-
-public static class Pricing
-{
-    public static int Discount(Order o)
-    {
-        Contract.Requires(o.Total >= 0);
-        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total);
-        return o.Tier switch { Tier.Gold => o.Total / 5, Tier.Silver => o.Total / 10, _ => 0 };
-    }
-
-    [Prove]
-    static bool DiscountNeverExceedsTotal(int total, Tier t)
-    {
-        Prove.Assume(total >= 0);
-        return Discount(new Order(total, t)) <= total;
-    }
-
-    [ProveFails("breaks the Requires of")]   // the caller forgot the precondition
-    static bool NegativeTotal(int total) => Discount(new Order(total, Tier.Gold)) >= 0;
-}
-```
-
-The parameter type `Order` already requires a non-null order. For a nullable
-`Order?`, use `o is not null` before reading `o.Total`.
-
-`o != null` on a record is a null test when the record is sealed (or internal, a closed hierarchy),
-has no static constructor, and its equality is the generated one along its whole base chain; with an
-`Equals` of its own, `!=` runs that. A member marked `[CompilerGenerated]` is taken
-as the compiler's.
-
-## F# example
-
-Copy [`annotations/Prove.fs`](../annotations/Prove.fs) into the project, first in the compile order.
-
-```xml
-<Compile Include="Prove.fs" />
-<Compile Include="Specs.fs" />
-```
-
-```fsharp
-module Pricing
-
-open System.Diagnostics.Contracts
-
-type Tier =
-    | Basic = 0
-    | Silver = 1
-    | Gold = 2
-
-type Order = { Total: int; Tier: Tier }
-
-let discount (o: Order) =
-    Contract.Requires(o.Total >= 0)
-    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= o.Total)
-    match o.Tier with
-    | Tier.Gold -> o.Total / 5
-    | Tier.Silver -> o.Total / 10
-    | _ -> 0
-
-[<Prove>]
-let discountNeverExceedsTotal (total: int) (t: Tier) =
-    Prove.Assume(total >= 0)
-    discount { Total = total; Tier = t } <= total
-
-[<ProveFails("breaks the Requires of")>]
-let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >= 0
-```
-
-## Run the check
-
-Build your project in Release mode, then point the [CLI](cli.md) at its DLL.
-For a project named `Specs` targeting .NET 10, run these commands in the project directory.
-
-```sh
-dotnet build -c Release
-dotnet prove bin/Release/net10.0/Specs.dll
-```
-
-Both specs report `ok`, for different reasons.
-
-- `DiscountNeverExceedsTotal` (F# `discountNeverExceedsTotal`) proves that the
-  discount never exceeds a nonnegative order total.
-- `NegativeTotal` (F# `negativeTotal`) allows negative totals. DotNetProve
-  finds a call that violates the discount method's precondition. The
-  `ProveFails` attribute says to expect that failure, so the test passes.
 
 ## Checking decision tables
 
@@ -1979,8 +1980,11 @@ let unpack ([<Owned>] box: OwnedBox) =
   indirect field addresses and ambiguous receivers can leave a check open.
 - **ZeroCSharp.** Combine `[CheckOwnership]` with [`[NoEscape]`](#checking-arena-lifetimes).
   A borrow from an arena row expires at disposal. Moving a reference
-  cannot extend the row's lifetime. The checker conservatively rejects
-  storing a row value in an owned field, even within the same row.
+  cannot extend the row's lifetime. You can move a mutable buffer into
+  a list, queue or stack created in the same row. Reading or removing
+  the buffer preserves its row lifetime. If the collection might outlive
+  the row, the checker rejects the store. Storing a row value in an
+  owned field is still rejected, even within the same row.
 - **Lists.** [Borrow a list across edits](how-to/borrow-lists.md).
   Take a new span or enumerator after a structural change to a
   `List<T>` or F# `ResizeArray<T>`.
@@ -2126,6 +2130,15 @@ It does not inspect their implementations, type initializers or native code.
 Do not apply the result to a custom reader or a redirected console that can retain the string. The checker also tracks arrays,
 boxing, `new object()` and `new string(char, int)`. Keep the `unsafe` block and
 review the runtime assumptions.
+
+For [Zero collection checks](../tests/zero/Loans.cs), supply the selected
+zerocore with `--corelib` and the implementation of `BflatLib.dll` with
+`--ref`. The checker recognizes `CollectionsMarshal.AsSpan` in zerocore
+and array `AsSpan` overloads in BflatLib that forward to a zerocore span
+constructor. It assumes Zero lists, queues and stacks with a
+saved `CollectionHome` allocate replacement storage in their original home.
+This lets an outer list grow inside a scope. Its elements still have to
+survive the scope. The checker does not verify the allocator itself.
 
 Try the [C# fixtures](../tests/no-escape/Rows.cs) with a build of this branch.
 The fixture declares the arena signatures so it needs no database or ZeroCSharp

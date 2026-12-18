@@ -19,7 +19,7 @@ CONFIG = json.loads((ROOT / '.livedocs/config.json').read_text(encoding='utf-8')
 # extension and agent skills. New pages live in the corresponding section.
 SECTIONS = {
     'get-started': ['get-started/index', '../vscode/README'],
-    'tutorial': ['tutorial/index', 'tutorial/find-the-overflow', 'tutorial/fix-the-counter'],
+    'tutorial': ['tutorial/index', 'tutorial/find-the-overflow', 'tutorial/fix-the-counter', 'tutorial/write-a-spec'],
     'concepts': ['concepts/index', 'concepts/proof-results', 'proofs', 'self-verification'],
     'how-to': [
         'how-to/index', 'how-to/cli-cookbook', 'how-to/troubleshooting',

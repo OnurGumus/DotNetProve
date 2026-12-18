@@ -1,28 +1,43 @@
 # Read a proof result
 
-Start with the method name, the inputs allowed by its contract and the
-target width. A proof that an increment increases its input still allows
-adding two. The [counter tutorial](../tutorial/fix-the-counter.md#would-adding-two-pass)
-shows how to distinguish those implementations.
+Every result names a method, says whether its claim held, and covers only the
+inputs that method's contract or spec allows. Before trusting a **proved**,
+check two things:
+
+- **The claim says what you mean.** A proof that an increment makes its input
+  larger still lets a method add two. The
+  [counter tutorial](../tutorial/fix-the-counter.md#would-adding-two-pass)
+  shows the difference.
+- **The allowed inputs are the real ones.** A precondition that rules out the
+  inputs that break the code makes the proof pass and the bug stay.
+
+Each result also names a **width**, such as `nint 64`: the size of a native
+integer (`nint`) the check assumed. On the command line it's the size for the
+process that ran the check, unless you ask for [both widths](../cli.md#options)
+with `--widths 32,64`. In VS Code it follows the project's `PlatformTarget` (with AnyCPU, the
+host's width).
 
 ## Read each check
 
 The [JSON report](../cli.md#json-reports) has one status per check.
 The process exit code tells you whether the results met expectations.
-For example, a test marked `ProveFails` can pass by finding a counterexample.
+For example, a spec marked `[ProveFails]` can pass by finding a counterexample.
 
 | Status | What to do |
 | --- | --- |
-| `proved` | Check that the allowed inputs match your requirement and read the dependencies. |
-| `refuted` | Inspect the failing input, history or schedule. Check which obligation failed. |
-| `conditional` | Review the [dependency model](../cli.md#proof-shims) the result assumes. |
-| `bounded` | Keep the reported bound when describing what was checked. |
-| `skipped`, `unknown`, `dependency_unproved`, `error` | The claim remains open. Read the diagnostics before relying on it. |
+| `proved` | No allowed input breaks the claim. Check that the allowed inputs match your requirement, and that the methods it depends on are proved too. |
+| `refuted` | An allowed input breaks the claim. Inspect the failing input, history or schedule, and which condition failed. |
+| `conditional` | Proved in a run that used [`--shim`](../cli.md#proof-shims) models of libraries. Every check in that run depends on the models being right. |
+| `bounded` | Proved only up to a length set with `Prove.UpTo`. Other limits, such as the number of workers or commands, still report `proved`: keep them in mind when you say what was checked. |
+| `dependency_unproved` | This method relies on another method's contract or invariant, and that method's own check didn't prove. Fix that one first. |
+| `skipped`, `unknown` | The prover couldn't decide, so the claim is unchecked. An `unknown` may still list a counterexample in `problems`. |
+| `error` | A failure with no counterexample to show, such as contradictory preconditions (`PROVE004`). Read the diagnostics. A setup problem, such as a missing Z3, gives no report at all: the CLI prints it and exits with code 2. |
 
 If no check appears, confirm the DLL, the method name and the
 [build settings for contracts](../specs.md#set-up-contracts).
-Contradictory assumptions can rule out all inputs. Look for
-[vacuity diagnostics](../specs.md#checking-for-vacuous-proofs) even on a successful run.
+Preconditions that rule out every input fail the check with `PROVE004`. A
+successful run can still carry [warnings](../specs.md#checking-for-vacuous-proofs)
+about redundant conditions or unreachable assertions: read them.
 
 If the verdict surprises you, [troubleshoot the result](../how-to/troubleshooting.md)
 before changing the implementation or narrowing the input range.

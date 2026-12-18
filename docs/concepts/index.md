@@ -25,4 +25,37 @@ postcondition becomes a guarantee those callers can use. See
 | Can an order ship without payment? | [Finite command histories from a chosen state](../proofs.md#order-state-machines) |
 | Can a reservation succeed twice? | [Interleavings of a chosen number of workers](../concurrency.md#what-the-proof-covers) |
 
+## Contracts and specs
+
+A **contract** lives on the method. `Contract.Requires` is a promise the caller
+makes; `Contract.Ensures` is a promise the method makes back. DotNetProve checks
+the method against its own contract, and checks every call it reaches against
+the callee's `Requires`. A caller can then use the callee's `Ensures` without
+looking at its code.
+
+A **spec** is a separate method marked `[Prove]`. It calls your code and returns
+`true` when the claim holds (a `void` spec just has to finish without failing).
+`Prove.Assume` limits the inputs it covers. Use a
+spec for a claim about several calls or values, or when you'd rather not change
+the method. The [tutorial](../tutorial/index.md) builds one of each, and
+[Write a spec](../specs.md) covers every kind of check.
+
+## Words used in these docs
+
+| Term | Meaning |
+| --- | --- |
+| Proof | A check that no allowed input breaks a claim. |
+| Counterexample | An allowed input (or command history, or schedule of threads) that breaks a claim. |
+| Precondition | What a method needs from its caller: `Contract.Requires`, or a standard guard such as `ArgumentNullException.ThrowIfNull` at the start of the method. |
+| Postcondition | What a method promises when it returns: `Contract.Ensures`. |
+| Assumption | `Prove.Assume` in a spec: the inputs the spec covers. |
+| Obligation | Something a check must establish, such as a callee's precondition at a call. |
+| Vacuous proof | A proof that would pass only because the assumptions allow no input at all. DotNetProve [fails such a check](../specs.md#checking-for-vacuous-proofs) with `PROVE004`. |
+| Unchecked arithmetic | The C# and F# default: an `int` that goes past `int.MaxValue` wraps around instead of throwing. |
+| Width | The size of a native integer (`nint`) that a check assumed: usually 32 or 64 bits. |
+| IL | The instructions a .NET compiler writes into a DLL. DotNetProve reads these, not your source. |
+| Z3 | The solver DotNetProve asks whether any input breaks a claim. It comes with the tool and the extension on Windows, macOS and Linux (x64 and Arm64; [Linux needs a recent glibc](../cli.md#install-as-a-net-tool)). |
+| Shim | A model of a library's behavior that you supply, so calls into it can be checked. |
+| MCP server, skill | How an AI agent runs DotNetProve. See [AI agents](../agents/index.md). |
+
 For a look inside the prover, see [how DotNetProve checks its own code](../self-verification.md).
