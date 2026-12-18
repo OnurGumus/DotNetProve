@@ -109,11 +109,11 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             --artifacts-path "$work/offset-build" -o "$work/offset" > "$work/build.log" 2>&1 \
             || { cat "$work/build.log"; exit 2; }
         code=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only Slice \
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only AdjacentSlices \
             --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
             --widths 32,64 --report text > "$work/offset.txt" || code=$?
         for width in 32 64; do
-            if [ "$code" != 1 ] || ! grep -Fq "Slice (nint $width): skipped: an unrecognized implementation of System.MemoryExtensions::AsSpan" "$work/offset.txt"; then
+            if [ "$code" != 1 ] || ! grep -Fq "FAIL AdjacentSlices (nint $width): skipped: an unrecognized implementation of System.MemoryExtensions::AsSpan" "$work/offset.txt"; then
                 cat "$work/offset.txt"
                 exit 1
             fi

@@ -24,7 +24,20 @@ static class ZeroLoans
 
     static int WholeArray([Owned] byte[] data) => MemoryExtensions.AsSpan(data).Length;
     static int Tail([Owned] byte[] data) => MemoryExtensions.AsSpan(data, 2).Length;
-    static int Slice([Owned] byte[] data) => MemoryExtensions.AsSpan(data, 1, 2).Length;
+
+    static int AdjacentSlices([Owned] byte[] data)
+    {
+        var first = MemoryExtensions.AsSpan(data, 0, 2);
+        var next = MemoryExtensions.AsSpan(data, 2, 2);
+        return first.Length + next.Length;
+    }
+
+    static int OverlappingSlices([Owned] byte[] data)
+    {
+        var first = MemoryExtensions.AsSpan(data, 0, 2);
+        var next = MemoryExtensions.AsSpan(data, 1, 2);
+        return first.Length + next.Length;
+    }
 
     static int OldSlice([Owned] byte[] data)
     {

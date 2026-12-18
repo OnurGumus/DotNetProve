@@ -26,8 +26,10 @@ ok   WholeArray (nint 32): proved
 ok   WholeArray (nint 64): proved
 ok   Tail (nint 32): proved
 ok   Tail (nint 64): proved
-ok   Slice (nint 32): proved
-ok   Slice (nint 64): proved
+ok   AdjacentSlices (nint 32): proved
+ok   AdjacentSlices (nint 64): proved
+FAIL OverlappingSlices (nint 32): [Ownership] possible use of an ended mutable loan at ZeroLoans::OverlappingSlices IL_0012
+FAIL OverlappingSlices (nint 64): [Ownership] possible use of an ended mutable loan at ZeroLoans::OverlappingSlices IL_0012
 FAIL OldSlice (nint 32): [Ownership] possible use after move at ZeroLoans::OldSlice IL_0014
 FAIL OldSlice (nint 64): [Ownership] possible use after move at ZeroLoans::OldSlice IL_0014
 ok   HeapList (nint 32): proved
