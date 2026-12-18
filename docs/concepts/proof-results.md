@@ -14,7 +14,8 @@ check two things:
 Each result also names a **width**, such as `nint 64`: the size of a native
 integer (`nint`) the check assumed. On the command line it's the size for the
 process that ran the check, unless you ask for [both widths](../cli.md#options)
-with `--widths 32,64`. In VS Code it follows the project's `PlatformTarget`.
+with `--widths 32,64`. In VS Code it follows the project's `PlatformTarget` (with AnyCPU, the
+host's width).
 
 ## Read each check
 
