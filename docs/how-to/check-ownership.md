@@ -11,7 +11,7 @@ allocated or a **borrowed** reference to an existing object. It follows
 references inside a copy too. You can check the effect of an edit without
 adding ownership annotations.
 
-**Checking an explicit handoff?** These experimental checks require a source build.
+**Checking an explicit handoff?** Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) for these experimental checks.
 
 - [Transfer an owner with `[Owned]` or return a view with `[BorrowedFrom]`](../specs.md#checking-ownership-transfers)
 - [Lend a buffer with `[BorrowedMut]`](../specs.md#lend-a-buffer-for-editing)

@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.25
+
+- Bundle [DotNetProve 0.1.8](https://github.com/OnurGumus/DotNetProve/tree/v0.1.8), its MCP server and the updated agent skill.
+- Check workflow rules over F# union and C# record payloads, including guarded transitions. Inspect inferred bounds and replay command histories with shared references.
+- Try the experimental ownership checks for use after a move and stale borrows of spans and collections.
+- Detect projects with standalone `StateMachine` or `CheckOwnership` attributes.
+
 ## 0.1.24
 
 - Bundle [DotNetProve 0.1.7](https://github.com/OnurGumus/DotNetProve/tree/v0.1.7), its MCP server and the updated agent skill. Use `mutate_project` to check whether a spec catches a wrong boundary and `mutate_contracts` to check which guarantees callers need.

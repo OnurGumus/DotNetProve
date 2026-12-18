@@ -7,8 +7,9 @@ later dequeue the same array?
 the checker needs evidence that each entry owns its mutable data
 independently. The same rule applies to a stack.
 
-Use the experimental prover and [C#](../../annotations/Prove.cs) or
-[F#](../../annotations/Prove.fs) annotations from the same checkout.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 
 ## Start with a local queue
 
@@ -97,6 +98,6 @@ and [F# tests](../../tests/no-escape-fsharp/Rows.fs).
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only EditRemoved --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only StalePeek --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only EditRemoved --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only StalePeek --widths 32,64
 ```

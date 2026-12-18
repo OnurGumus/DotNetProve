@@ -233,12 +233,21 @@ Limit a separate spec to invalid inputs and call the validator. The extension
 reports normal returns and exceptions of a different type. Zero checks cover
 the compiled IL. Native targets may terminate the program on a throw.
 
+### Check workflows and ownership
+
+Version 0.1.25 includes DotNetProve 0.1.8. Use the matching
+[C#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.8/annotations/Prove.cs)
+or [F#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.8/annotations/Prove.fs) annotations.
+
+- Use `StateMachine` to check a [workflow](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#guards-and-data-carrying-states) across command histories. For example, check that a shipment retains the amount paid even after retries.
+- Use `CheckOwnership` on a caller to check [ownership transfers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers). This experimental check can flag a saved view used after its buffer moves.
+
 ### Check arena lifetimes with NoEscape
 
 A string created inside `arena.OpenObjectScope()` can point to reclaimed memory after disposal.
 Mark the entry method with `[NoEscape]` in C# or `[<NoEscape>]` in F#. If your project lacks the attribute,
-include its definition from [Prove.cs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/annotations/Prove.cs)
-or [Prove.fs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.3/annotations/Prove.fs).
+include its definition from [Prove.cs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.8/annotations/Prove.cs)
+or [Prove.fs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.8/annotations/Prove.fs).
 Compile the F# definition before its callers.
 
 Use a direct `using` or `use` binding. Returning a row string or storing it in a static field can trigger

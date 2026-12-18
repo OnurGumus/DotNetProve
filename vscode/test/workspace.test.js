@@ -20,6 +20,8 @@ test('standalone contract markers each select a project for proof', async t => {
     const project = path.join(root, 'Demo.csproj'), source = path.join(root, 'Demo.cs');
     await fs.writeFile(project, '<Project/>');
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove.EnsuresPermutation(a)',
+        '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
+        '[CheckOwnership]', '[<CheckOwnership>]',
         '[ConcurrentProve]', '[<ConcurrentProve>]', '[global::ConcurrentProveAttribute]',
         '[Throws(typeof(ArgumentException))]', '[<Throws(typeof<ArgumentException>)>]',
         '[MustThrow(typeof(ArgumentException))]', '[<MustThrow(typeof<ArgumentException>)>]',

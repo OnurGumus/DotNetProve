@@ -7,8 +7,9 @@ Can you keep using the span?
 length. If the list grew into a new array, the span also points to old
 storage.
 
-This experimental check needs the prover and [C#](../../annotations/Prove.cs)
-or [F#](../../annotations/Prove.fs) annotations from the same checkout.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 
 ## See the stale view
 
@@ -43,8 +44,8 @@ root. Expect an ended mutable loan for `ViewAfterAdd` and a proof for
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ViewAfterAdd --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only Reacquire --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ViewAfterAdd --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only Reacquire --widths 32,64
 ```
 
 ## Use the same rule in F#

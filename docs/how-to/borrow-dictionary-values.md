@@ -4,8 +4,9 @@ You need an item's price after deleting its key. **Copy the number before
 you remove the entry.** Saving the item itself leaves you with a borrow
 that ends when the dictionary changes.
 
-This experimental check uses the prover and [C#](../../annotations/Prove.cs)
-or [F#](../../annotations/Prove.fs) annotations from the same checkout.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 In these examples, `Item` is a mutable class with an integer field named
 `Value`.
 
@@ -104,7 +105,7 @@ Expect a stale borrow for the first method and proofs for the other two.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadAfterRemove --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadThenRemove --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only KeepOnFailure --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadAfterRemove --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadThenRemove --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only KeepOnFailure --widths 32,64
 ```

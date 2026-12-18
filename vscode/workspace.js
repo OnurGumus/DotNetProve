@@ -55,7 +55,7 @@ function hasContracts(text) {
     return /\b(?:ArgumentNullException\s*\.\s*ThrowIfNull|ArgumentException\s*\.\s*ThrowIfNullOrEmpty|ArgumentOutOfRangeException\s*\.\s*ThrowIf(?:Negative|Zero))\b/.test(source)
         || /\bContract\s*\.\s*(Requires|Ensures|Invariant|EndContractBlock)\b|\bProve\s*\.\s*(Modifies|EnsuresPermutation)\b/.test(source)
         || /\busing\s+(?:static\s+|\w+\s*=\s*)System\.Diagnostics\.Contracts\.(?:Contract|PureAttribute)\b/.test(source)
-        || /\[<?(?:[^\[\]]*[,;])?\s*(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
+        || /\[<?(?:[^\[\]]*[,;])?\s*(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|CheckOwnership|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
 }
 
 class WorkspaceIndex {

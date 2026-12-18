@@ -107,6 +107,16 @@ faulty transition named `broken`. Look for `refuted` and a history in
 Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
 ```
 
+With DotNetProve 0.1.8 or newer, use `prove_project` to check a
+[workflow with data](proofs.md#guards-and-data-carrying-states).
+For `tests/histories-data-fsharp/Specs.fsproj`, compare `positiveAmount`
+with `zeroShipment`. The second rule fails when the guard accepts a zero
+payment followed by a shipment. Look for both commands in the history.
+
+For [experimental ownership checks](specs.md#checking-ownership-transfers),
+try `tests/no-escape/Specs.csproj` with `LastUse` and `ReuseView`.
+Use matching annotations and check the individual verdicts at both widths.
+
 For a C# [decision table](specs.md#checking-decision-tables), use
 `tests/decisions/Specs.csproj` with `prove_project`. The `Approval` check
 passes. The `Conflict` check reports overlapping rules for a reviewer

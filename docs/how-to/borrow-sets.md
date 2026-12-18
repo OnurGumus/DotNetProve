@@ -6,8 +6,9 @@ register another ID. Can it keep reading from the same cursor?
 **Check the result of `Add` immediately.** A duplicate leaves the set
 unchanged. A successful insertion ends the cursor's borrow.
 
-Use the experimental prover and [C#](../../annotations/Prove.cs) or
-[F#](../../annotations/Prove.fs) annotations from the same checkout.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 
 ## Which branch can keep reading?
 
@@ -88,8 +89,8 @@ Expect a proof for the first method and a stale borrow for the second.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ResumeOnDuplicate --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only StaleOnInsertion --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ResumeOnDuplicate --widths 32,64
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only StaleOnInsertion --widths 32,64
 ```
 
 To prove which IDs remain in each set, see

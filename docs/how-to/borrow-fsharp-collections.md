@@ -4,7 +4,8 @@ An F# `let` binding keeps the same list. The byte arrays inside it
 can still change. **Reading the head borrows the array.** The original
 list still points to it.
 
-Use the experimental prover with the matching [F# annotations](../../annotations/Prove.fs).
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with the
+matching [F# annotations](../../annotations/Prove.fs) for this experimental check.
 The [compiled examples](../../tests/no-escape-fsharp/Rows.fs) use
 `NoInlining` to preserve the ownership boundary.
 
@@ -76,6 +77,6 @@ borrow source for `missingRear`.
 
 ```sh
 dotnet build tests/no-escape-fsharp -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only nextBuffer --widths 32,64
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only missingRear --widths 32,64
+dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only nextBuffer --widths 32,64
+dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only missingRear --widths 32,64
 ```

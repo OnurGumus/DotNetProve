@@ -3,9 +3,9 @@
 A packet parser lends four words to a helper. The helper returns the middle
 two. When can the parser safely use the original span again?
 
-**Experimental** · Use the prover and [C#](../../annotations/Prove.cs)
-or [F#](../../annotations/Prove.fs) annotations from this checkout.
-The 0.1.7 release lacks these ownership checks.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 
 ## Find the shared words
 
@@ -77,8 +77,8 @@ and run each method separately. The second check intentionally fails.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildThenParent
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildAfterParent
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildThenParent
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildAfterParent
 ```
 
 For [F#](../../tests/no-escape-fsharp/Rows.fs), build `tests/no-escape-fsharp`

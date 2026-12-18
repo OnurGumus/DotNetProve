@@ -1592,17 +1592,17 @@ JIT optimizations and one-time type initialization. Unsupported code can still c
 
 ## Checking ownership transfers
 
-**Experimental · source build.** Use the prover and [C#](../annotations/Prove.cs)
-or [F#](../annotations/Prove.fs) annotations from the same checkout.
-The 0.1.7 release lacks these markers.
+**Experimental.** Use [DotNetProve 0.1.8 or newer](cli.md#install-as-a-net-tool)
+with matching [C#](../annotations/Prove.cs) or [F#](../annotations/Prove.fs)
+annotations.
 
 A parser hands a buffer to another component. Can the parser still use
 a view it took earlier? Run these two callers from the repository root.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only ReuseView
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only LastUse
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReuseView
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only LastUse
 ```
 
 ### Move the last read before the handoff
@@ -1764,12 +1764,12 @@ object is **partially moved**. Its aliases see the same empty field.
 | Pass `pair` or an alias to `SendPair` | Fails until every path refills the field. |
 | Assign `pair.Left = new byte[2]`, then pass the pair | Allowed. A saved view of the old left buffer stays invalid. |
 
-**Try the failure and the fix** in the same source build.
+**Try the failure and the fix** from the repository root.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only MaybeRefilled
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only BothRefilled
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only MaybeRefilled
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only BothRefilled
 ```
 
 **When can a field leave?** The caller must own the parent. A checked
@@ -1817,8 +1817,8 @@ The [F# fixture](../tests/no-escape-fsharp/Rows.fs) uses `Span<int>(data, 0, 2)`
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only Adjacent
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only OverlappingSlices
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only Adjacent
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only OverlappingSlices
 ```
 
 **What about an array of objects?** Storing an owned item in a tracked
@@ -1888,8 +1888,8 @@ let staleHeader ([<Owned>] data: int[]) =
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketAfterSend
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketLastRead
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketAfterSend
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketLastRead
 ```
 
 **Which views can coexist?**

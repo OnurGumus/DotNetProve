@@ -7,8 +7,9 @@ cursor advances. Should it save the word or a reference to the word?
 `Current` as valid only until the next `MoveNext()`. This is an extra
 verification rule. The CLR can still keep the underlying array alive.
 
-Use the prover and [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations from the same source checkout. Release 0.1.7 lacks this check.
+Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
+annotations for this experimental check.
 
 ## See where the reference expires
 
@@ -42,8 +43,8 @@ repository root. The first reports an ended iteration. The second proves.
 
 ```sh
 dotnet build tests/no-escape -c Release
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only AfterAdvance
-dotnet run -c Release --project src/DotNetProve -- tests/no-escape/bin/Release/net10.0/Specs.dll --only CopyBeforeAdvance
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only AfterAdvance
+dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only CopyBeforeAdvance
 ```
 
 ## Edit a fresh slice on each pass
