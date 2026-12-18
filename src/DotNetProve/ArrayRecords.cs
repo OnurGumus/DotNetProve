@@ -191,15 +191,32 @@ sealed partial class Proof
         if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];
     }
 
+    // A field may expose a pre-existing reference array only after a write
+    // through an alias. Reject both orders: row snapshots have no identity.
+    readonly HashSet<string> _fieldRows = new();
+    readonly HashSet<string> _writtenInputTypes = new();
+
+    void TrackFieldRows(string type)
+    {
+        if (_writtenInputTypes.Contains(type))
+            throw new Unsupported("a write to an object that may appear in an array");
+        _fieldRows.Add(type);
+    }
+
     // A stored object can also be reached through another reference.
     // Reject changes through aliases instead of keeping stale copies.
     void CheckRowWrite(int region)
     {
         if (_foldObjects.Contains(region))
             throw new Unsupported("a write to an object used as a fold accumulator");
-        if (_storedObjects.Contains(region) || _regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout }
-            && _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
+        if (_storedObjects.Contains(region))
             throw new Unsupported("a write to an object that may appear in an array");
+        if (_regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout })
+        {
+            if (_fieldRows.Contains(layout.Type) || _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
+                throw new Unsupported("a write to an object that may appear in an array");
+            _writtenInputTypes.Add(layout.Type);
+        }
     }
 
     // A getter is allowed in read-only projections only when its entire

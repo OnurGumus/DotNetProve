@@ -3097,7 +3097,7 @@ sealed partial class Proof
         else
         {
             _pooled["array " + elem] = n + 1;
-            regions.Add(MakeArray(elem, slot.ElemBytes));
+            regions.Add(MakeArray(elem, slot));
         }
         Val v = new(id.Smt, 0, id.K, Null: _s.Compare("=", id, Smt.Const(0, 32)), Obj: new(regions.ToArray(), beyond, "array"));
         _loaded[key] = v;
@@ -3107,16 +3107,21 @@ sealed partial class Proof
     // An array there before the spec ran, first met in a field: any
     // length, any contents, in memory of its own (its first memory every
     // state's until one writes it).
-    int MakeArray(string elem, int elemBytes)
+    int MakeArray(string elem, Slot slot)
     {
+        int elemBytes = slot.ElemBytes;
+        Layout? row = ArrayLayout(slot.Elem);
+        if (row is { IsValueType: false }) TrackFieldRows(row.Type);
         string name = $"arr{_regions.Count}";
         Val len = _s.Fresh(name + "_len", 32);
-        BoundArrayLength(len, elemBytes);
-        Val size = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)elemBytes, 64));
-        if (nativeWidth < 64)
+        // Logical field bytes can differ from both padded structs and references.
+        // Apply physical length limits just as for a direct array parameter.
+        BoundArrayLength(len, ArrayStorageBytes(slot) ?? 1);
+        Val size = ScaledBytes(len, elemBytes);
+        if (nativeWidth < 64 && row is null)
             _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
         string shown = $"array #{++_poolArrays}";
-        _regions.Add(new(shown, size, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
+        _regions.Add(new(shown, size, Logical: row != null, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
         int region = _regions.Count - 1;
         string fn = _s.FreshMem(name + "_mem");
         _poolMem[region] = fn;
@@ -8340,8 +8345,6 @@ sealed partial class Proof
             // A field holding an array: its id (ArrayFrom), 32 bits.
             // (Not yet of decimals: the arrays met in fields aren't laid
             // out as decimal storage is.)
-            else if (slot is { Kind: 'S', Type: "array" } && ArrayLayout(slot.Elem) != null)
-                throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of records");
             else if (slot is { Kind: 'S', Type: "array", Elem: "Decimal" })
                 throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of decimals");
             else if (slot is { Kind: 'S', Type: "array" })
@@ -11070,6 +11073,11 @@ sealed partial class Proof
                 : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
+        // Follow the verified BflatLib wrapper to the ZeroCore span constructor.
+        if (key is ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull
+            && methodArgs is [var elementType] && TrySlotOf(elementType) is { Kind: 's' } elementSlot
+            && !IsStruct(elementSlot) && ZeroArraySpan(callee))
+            return false;
         if (key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal)
             || key.StartsWith("System.Array::Copy(", StringComparison.Ordinal)
             || key.StartsWith("System.Span`1::", StringComparison.Ordinal)
