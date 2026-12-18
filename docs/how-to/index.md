@@ -3,7 +3,8 @@
 Pick a bug to reproduce. Each guide shows a failing check, a fix and
 the result to expect when you run it again. Many checks are
 [specs](../tutorial/write-a-spec.md), `[Prove]` methods that call the code;
-others put a contract or an attribute such as `[Owned]` on the method itself.
+others put a contract or an attribute such as `[CheckOwnership]` on the method
+itself, or `[Owned]` on a parameter.
 Start with the [tutorial](../tutorial/index.md) if you haven't written one yet,
 then [set up a proof project](#set-up-a-proof-project) once for all the guides.
 
