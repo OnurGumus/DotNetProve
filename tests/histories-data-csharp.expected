@@ -98,4 +98,8 @@ FAIL NoDistinct (nint 32): state invariant fails at NestedIdentity::NoDistinct w
 FAIL NoDistinct (nint 64): state invariant fails at NestedIdentity::NoDistinct when history = [Cmd(Child(1)#1, Child(1)#2)], state = Bad
 FAIL TagValue (nint 32): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
 FAIL TagValue (nint 64): state invariant fails at NestedIdentity::TagValue when history = [SetTag(42)], state = Bad
+ok   StaysClosed (nint 32): proved (all finite histories)
+ok   StaysClosed (nint 64): proved (all finite histories)
+FAIL StartsOpen (nint 32): state invariant fails at FiniteInitial::StartsOpen when history = [], state = Closed
+FAIL StartsOpen (nint 64): state invariant fails at FiniteInitial::StartsOpen when history = [], state = Closed
 exit 1

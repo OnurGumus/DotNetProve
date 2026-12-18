@@ -81,10 +81,14 @@ sealed partial class Proof
             throw new Unsupported($"[StateMachine] needs a static '{transition}(State, Command)' returning State in the same type");
         var apply = step.RequireDefinition();
         string command = step.Sig.ParameterTypes[1];
-        bool induction = NeedsInduction(state, false) || NeedsInduction(command, true);
+        // The finite graph takes a member name or a packed record seed.
+        // Evaluate other initializer methods even for fieldless workflows.
+        bool initializer = Initializers(apply, state, initial).Any();
+        bool induction = NeedsInduction(state, false) || NeedsInduction(command, true) ||
+            initializer && !RecordState(state);
         var states = induction ? DataDomain(state) : StateDomain(state);
         // nameof erases whether the source named a method or a case.
-        if (states.Members.ContainsValue(initial) && Initializers(apply, state, initial).Any())
+        if (initializer && states.Members.ContainsValue(initial))
             throw new Unsupported($"ambiguous [StateMachine] initial state '{initial}': rename the initializer or the case");
         var commands = induction ? DataDomain(command) : DomainOf(command, command: true);
         MachineCommand Watch(string label)

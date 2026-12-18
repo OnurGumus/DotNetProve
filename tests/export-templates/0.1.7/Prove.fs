@@ -1,0 +1,205 @@
+// The marks dotnet-prove looks for, by name: copy this file first in the
+// compile order of the project that holds your F# specs. In
+// the global namespace: Prove.Assume is found as "Prove::Assume", so Prove
+// can't be nested in a module.
+namespace global
+
+open System
+open System.Threading.Tasks
+open System.Runtime.CompilerServices
+
+/// <summary>Excludes a method or property with intentional effects from <c>--fsharp-purity</c>.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Property)>]
+type ImpureAttribute() = inherit Attribute()
+
+/// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ProveAttribute() = inherit Attribute()
+
+/// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type DecisionTableAttribute() = inherit Attribute()
+
+/// <summary>Checks an invariant or transition from a named initial state.</summary>
+/// <remarks>
+/// Use an enum member, a fieldless F# union case, or the name of a pure
+/// zero-argument function returning an immutable F# record. Command cases may
+/// carry one bool, uint64, enum or fieldless union. Record fields and command
+/// payloads of type uint64 range over every ID. "Approve(Manager)" watches one value.
+/// A third name tracks whether that command has occurred in the history.
+/// </remarks>
+[<AttributeUsage(AttributeTargets.Method)>]
+type StateMachineAttribute(transition: string, initial: string, observed: string | null) =
+    inherit Attribute()
+    new(transition, initial) = StateMachineAttribute(transition, initial, null)
+
+/// <summary>Checks a Boolean spec across all modeled interleavings of two to four workers.</summary>
+/// <remarks>Use optional int or bool inputs, leading Prove.Assume calls and one
+/// Prove.Concurrent or Prove.ConcurrentAsync call. Assumes sequential consistency.</remarks>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ConcurrentProveAttribute() = inherit Attribute()
+
+/// <summary>Expects a counterexample. To expect a skip, prefix the reason with <c>skipped:</c> and a space.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type ProveFailsAttribute(reason: string | null) =
+    inherit Attribute()
+    new() = ProveFailsAttribute(null)
+    /// <summary>Text the expected diagnostic must contain, or null to accept any counterexample.</summary>
+    member _.Reason = reason
+
+/// <summary>Requires separate storage for span and array inputs.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type SeparateInputsAttribute() = inherit Attribute()
+
+/// <summary>Checks that no allowed input reaches an allocation.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoAllocAttribute() = inherit Attribute()
+
+/// <summary>Checks that no modeled exception escapes on any allowed input.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoThrowAttribute() = inherit Attribute()
+
+/// <summary>Checks that every allowed input throws exactly the specified exception type.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type MustThrowAttribute(exceptionType: Type) = inherit Attribute()
+
+/// <summary>Allows normal returns and the listed exact exception types. Repeat to allow more types.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor, AllowMultiple = true)>]
+type ThrowsAttribute(exceptionType: Type) = inherit Attribute()
+
+/// <summary>Check integer arithmetic for wraparound, even in unchecked builds.</summary>
+[<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
+type NoOverflowAttribute() = inherit Attribute()
+
+/// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type DeterministicAttribute() = inherit Attribute()
+
+/// <summary>Compare two pure integer functions in the same module or type.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type EquivalentToAttribute(reference: string) =
+    inherit Attribute()
+    member _.Reference = reference
+
+/// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type NoEscapeAttribute() = inherit Attribute()
+
+/// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
+[<AbstractClass; Sealed>]
+type Prove =
+    /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rule(name: string, matches: bool) = ()
+
+    // Proof markers only. Never run the workers as a sequential fallback.
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>) : struct ('T * 'U) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>, third: Func<'V>) : struct ('T * 'U * 'V) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action, third: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Func<'T>, second: Func<'U>, third: Func<'V>, fourth: Func<'W>) : struct ('T * 'U * 'V * 'W) =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Concurrent(first: Action, second: Action, third: Action, fourth: Action) : unit =
+        raise (NotSupportedException("Prove.Concurrent is a proof marker"))
+
+    // The proof joins the tasks and returns their results in argument order.
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>) : struct ('T * 'U) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>, third: Func<Task<'V>>) : struct ('T * 'U * 'V) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>, third: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task<'T>>, second: Func<Task<'U>>, third: Func<Task<'V>>, fourth: Func<Task<'W>>) : struct ('T * 'U * 'V * 'W) =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConcurrentAsync(first: Func<Task>, second: Func<Task>, third: Func<Task>, fourth: Func<Task>) : unit =
+        raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
+
+    /// <summary>Restricts the proof to paths where <paramref name="c"/> holds.</summary>
+    /// <remarks>
+    /// The prover takes this condition as true when checking the current method.
+    /// If it appears in the method's contract block, checked callers must establish it.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Assume(c: bool) = ()
+
+    /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
+    /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsFilterOf(source: 'T list, result: 'T list, predicate: 'T -> bool) : bool =
+        List.filter predicate source = result
+
+    /// <summary>Checks that every occurrence in required appears in result in the same order, allowing extra elements.</summary>
+    /// <remarks>Uses structural equality. Filters of the same input can be compared at any supported length.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsSubsequenceOf(required: 'T list, result: 'T list) : bool =
+        if obj.ReferenceEquals(required, null) then nullArg "required"
+        if obj.ReferenceEquals(result, null) then nullArg "result"
+        let rec matches remaining available =
+            match remaining, available with
+            | [], _ -> true
+            | _, [] -> false
+            | x :: xs, y :: ys -> matches (if x = y then xs else remaining) ys
+        matches required result
+
+    /// <summary>Gives a termination measure for recursion or a loop.</summary>
+    /// <remarks>
+    /// Use a nonnegative value that strictly decreases on each recursive call or return to the loop test.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Decreases(measure: int64) = ()
+
+    /// <summary>Permits a method or loop to write elements of <paramref name="array"/> in the specified range.</summary>
+    /// <remarks>
+    /// The range includes <paramref name="fromInclusive"/> and excludes <paramref name="toExclusive"/>.
+    /// Equal bounds permit no writes. Define <c>CONTRACTS_FULL</c> to retain this call.
+    /// </remarks>
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Modifies(array: 'T[], fromInclusive: int, toExclusive: int) = ()
+
+    /// <summary>Requires every byte value to occur as often in <paramref name="a"/> on return as it did on entry.</summary>
+    /// <remarks>
+    /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.
+    /// </remarks>
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EnsuresPermutation(a: byte[]) = ()
+
+    /// <summary>States a condition that the prover checks at the loop head.</summary>
+    /// <remarks>
+    /// Put invariants first in the loop body, followed by <c>Prove.Decreases</c>.
+    /// For a pre-test loop, include the final test. For a range compiled with a separate
+    /// empty-range check and final equality test, the condition holds at each body entry.
+    /// </remarks>
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Invariant(condition: bool) = ()
+
+/// <summary>Requires the supplied dictionary or set to use the default key comparer.</summary>
+[<AttributeUsage(AttributeTargets.Parameter)>]
+type DefaultComparerAttribute() = inherit Attribute()

@@ -1,3 +1,7 @@
+ok   staysClosed (nint 32): proved (all finite histories)
+ok   staysClosed (nint 64): proved (all finite histories)
+FAIL startsOpen (nint 32): state invariant fails at Orders/FiniteInitial::startsOpen when history = [], state = Closed
+FAIL startsOpen (nint 64): state invariant fails at Orders/FiniteInitial::startsOpen when history = [], state = Closed
 FAIL notFortyTwo (nint 32): state invariant fails at Orders/TagData::notFortyTwo when history = [SetTag(42)], state = Bad
 FAIL notFortyTwo (nint 64): state invariant fails at Orders/TagData::notFortyTwo when history = [SetTag(42)], state = Bad
 FAIL ambiguousSeed (nint 32): skipped: ambiguous [StateMachine] initial state 'Start': rename the initializer or the case

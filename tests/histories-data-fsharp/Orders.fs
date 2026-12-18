@@ -536,3 +536,15 @@ module TagData =
 
     [<StateMachine(nameof apply, nameof Start)>]
     let ambiguousSeed state = state <> Bad
+
+module FiniteInitial =
+    type State = Open | Closed
+    type Command = Close | Retry
+    let initial () = Closed
+    let apply state command = if command = Close then Closed else state
+
+    [<StateMachine(nameof apply, nameof initial)>]
+    let staysClosed state = state = Closed
+
+    [<StateMachine(nameof apply, nameof initial)>]
+    let startsOpen state = state = Open

@@ -36,24 +36,24 @@ static class Sources
         {
             var normalized = text.ReplaceLineEndings("\n").Trim();
             if (normalized == (fsharp ? fsHelper : csHelper)) return null;
-            // Exact copies from older releases, including the 0.1.3 templates.
+            // Exact copies from older releases, including the 0.1.7 templates.
             if (normalized.StartsWith("// The marks dotnet-prove", StringComparison.Ordinal))
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
                 if (fsharp
-                    ? hash is "D0DF7F11770E402EC0DE869FBAF795B929A85BFAD8173840A6EFE62AACC93C69"
-                           or "9220B139A2E558D174C2C65C14253859BBB3EA33DB2C17D976EA3984761664D3"
+                    ? hash is "9220B139A2E558D174C2C65C14253859BBB3EA33DB2C17D976EA3984761664D3"
                            or "6B3754B535887845F7BBB589F3FFFCE9F1E0F8D3E9C7F62DE19B1268E7889131"
                            or "4AA35104678287576D68FABB4CAD150253ED6EAEEBCD95A602C9A281A9B09C83"
                            or "240A4FE1CF18DFA8483F3549969113456BF806FF0E5B4880B7EF9F5D6C25A71B"
                            or "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F"
                            or "BE998E95766F825BDEAD3035B72EB42C977921756E36FE21AEF35EBEC437C9D7"
-                    : hash is "97D65F6521FB28E0AEA6E1FF5E62983A6D1C80DBBE2A05CF1FE294B83198F2CF"
-                           or "AD65C0401F29D4C147514D8487BA03B58D2590CF92C1D0B24D58B0E521FA50DE"
+                           or "D0DF7F11770E402EC0DE869FBAF795B929A85BFAD8173840A6EFE62AACC93C69"
+                    : hash is "AD65C0401F29D4C147514D8487BA03B58D2590CF92C1D0B24D58B0E521FA50DE"
                            or "61F2EA38DB4350D6FBB2F026BF58631ECA484B4374EE758377A83E3E24803C2C"
                            or "6B3012EF5F33FE5013C76168718C24481D2A5D53D1B76D983BD5506B92784E3C"
                            or "71B861D5EE260F2C3EED9348F0582339D28B23B350DCF676D495B5CBECFA6DDC"
-                           or "EC9CA32A43AD8600C274D51E6D8AF8D52F7667456B2BE6EC72086C7133182635")
+                           or "EC9CA32A43AD8600C274D51E6D8AF8D52F7667456B2BE6EC72086C7133182635"
+                           or "97D65F6521FB28E0AEA6E1FF5E62983A6D1C80DBBE2A05CF1FE294B83198F2CF")
                     return null;
             }
         }
