@@ -11750,11 +11750,24 @@ sealed partial class Proof
                         return goals.Count == 0 && path.Count > 0 ||
                             goals.Count > 1 && goals.Count + path.Count <= MaxPairedQuantifiers;
                     }).ToList();
-                    if (retry.Count > 0)
+                    // Expanding every predicate at every witness can swamp
+                    // even a small loop. Try fewer instances first, keeping
+                    // only unsat, then retry with the full set as before.
+                    foreach (var mode in new[] { Instances.Focused, Instances.All })
                     {
-                        var instances = Ask(defs, retry, Smt.CheckInstances, budget, inputs, out error, dependencies, atAccesses: true);
+                        if (retry.Count == 0) break;
+                        var batch = retry;
+                        if (mode == Instances.Focused)
+                        {
+                            if (_s.WitnessIndices.Count == 0) continue;
+                            batch = retry.Where(i => dependencies(_obligations[i].Path.Smt).Count
+                                is > 1 and <= MaxPairedQuantifiers).ToList();
+                            if (batch.Count == 0) continue;
+                        }
+                        var instances = Ask(defs, batch, Smt.CheckInstances, budget, inputs, out error, dependencies, mode);
                         if (error != null) return error;
                         foreach (var a in instances) answers[a.Key] = a.Value;
+                        retry.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
                     }
                 }
             }
@@ -12011,12 +12024,13 @@ sealed partial class Proof
     }
 
     const int MaxPairedQuantifiers = 10;
+    enum Instances { Goals, Focused, All }
 
     // Asks z3 each of the given obligations on these definitions: its
     // answer and, for sat, the model's values of the inputs. failure is set
     // when z3 didn't answer them all.
     Dictionary<int, (string Answer, string Model)> Ask(string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string? failure,
-        Func<string, HashSet<string>>? dependencies = null, bool atAccesses = false)
+        Func<string, HashSet<string>>? dependencies = null, Instances instances = Instances.Goals)
     {
         failure = null;
         var sb = new StringBuilder();
@@ -12041,13 +12055,22 @@ sealed partial class Proof
                     if (o.StopsScan is string q) sb.Append(ScanInstances(q, path));
                     tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
                 }
-                if (goals.Count > 0 || atAccesses)
+                if (goals.Count > 0 || instances != Instances.Goals)
                 {
+                    // A short-circuit return can put the last predicate on
+                    // the path instead of in the goal. Try its witness first.
+                    if (instances == Instances.Focused && goals.Count == 0)
+                        goals.Add(_s.Quantifiers.Last(q => path.Contains(q.Name)).Name);
                     // In (forall P) == (forall Q), either side may be false.
                     // Instantiate each at the other's witness, including any
                     // such comparison in the path. Bound the quadratic cost.
-                    if (atAccesses && path.Count + goals.Count <= MaxPairedQuantifiers)
+                    else if (instances != Instances.Goals && path.Count + goals.Count <= MaxPairedQuantifiers)
                     {
+                        // Membership often needs no adjacent-element facts.
+                        if (instances == Instances.Focused)
+                            foreach (var q in _s.Quantifiers)
+                                if (path.Contains(q.Name) && _s.WitnessIndices.Any(i => i.Q == q.Q))
+                                    path.Remove(q.Name);
                         path.UnionWith(goals);
                         goals = path;
                     }
