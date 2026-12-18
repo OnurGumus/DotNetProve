@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Proof'">
+    <DefineConstants>$(DefineConstants);PROOF;CONTRACTS_FULL</DefineConstants>
+    <Optimize>true</Optimize>
+    <OutputType>Library</OutputType>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Program.cs</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Proof' or '$(MSBuildProjectName)' == 'Validation'">
+    <Compile Include="$(MSBuildThisFileDirectory)../../annotations/Prove.cs" Link="Prove.cs" />
+  </ItemGroup>
+</Project>

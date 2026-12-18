@@ -58,6 +58,7 @@ dotnet prove --help
 
 - **[CLI cookbook](https://onurgumus.github.io/DotNetProve/how-to/cli-cookbook.html)** — Choose switches for a task or [troubleshoot a result](https://onurgumus.github.io/DotNetProve/how-to/troubleshooting.html).
 - **[Run from source](https://onurgumus.github.io/DotNetProve/reference/cli.html#run-from-source)** — Prove [quicksort](https://onurgumus.github.io/DotNetProve/how-to/examples.html#c-quicksort) or [replay a counterexample](https://onurgumus.github.io/DotNetProve/reference/cli.html#replay-counterexamples) in .NET.
+- **[Prove C# algorithms](examples/algorithms/README.md)** — Run 18 standalone examples, from dictionary lookups to recursive list sorting and subtree moves. Each pairs an ordinary implementation with a separate spec and runtime checks.
 - **[Model a dependency](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-shims)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](https://onurgumus.github.io/DotNetProve/reference/cli.html#export-a-review-branch)** — Keep your proofs locally and share the implementation and tests.
 - **[Suggest contracts](https://onurgumus.github.io/DotNetProve/how-to/specs.html#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.

@@ -1,0 +1,174 @@
+# Proving C# algorithms
+
+These 18 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. No solution contains a loop invariant or a proof marker.
+
+From the repository root, use Python 3.9+, the .NET 10 SDK or newer and Z3 on PATH or in `Z3`. The runner builds this checkout, executes the runtime checks and requires every named spec to prove at 32 and 64 bits.
+
+```sh
+python3 examples/algorithms/check.py TwoSum ReverseList
+python3 examples/algorithms/check.py
+```
+
+To inspect a single project manually, run the following with Z3 on PATH.
+
+```sh
+dotnet build src/DotNetProve -c Release
+dotnet run --project examples/algorithms/TwoSum -c Release
+dotnet build examples/algorithms/TwoSum -c Proof
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/TwoSum/bin/Proof/net10.0/TwoSum.dll --widths 32,64
+```
+
+The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/proofs.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/support.md#linked-node-transformations) for limitations.
+
+## [Two Sum](https://leetcode.com/problems/two-sum/)
+
+[Implementation](TwoSum/Solution.cs) · [Spec](TwoSum/Proof.cs) · [Runtime checks](TwoSum/Program.cs)
+
+`FindsPair` checks arrays of length 2 through 10,000 with at least one pair. Array values and the target range from -1,000,000,000 to 1,000,000,000. Any number of valid answers is allowed. The proof uses a pair of indices p and q to establish that the solution exists. The output can be any two distinct in-range indices whose values sum to the target in 64-bit arithmetic.
+
+The standard one-pass search stores an earlier index for each value in a dictionary. The lookup comes before the insertion to prevent pairing an element with itself. The checkout infers and checks loop invariants from the optimized C# code. The input constraints and required result are in `TwoSum/Proof.cs`. The solution never receives p and q.
+
+## [Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/)
+
+[Implementation](MergeSortedArray/Solution.cs) · [Spec](MergeSortedArray/Proof.cs) · [Runtime checks](MergeSortedArray/Program.cs)
+
+Both checks use the same in-place backward merge, with a total length of 1 through 200. Either input can be empty. The proof allows all signed 32-bit values and arbitrary padding. If the inputs are the same array, the length requirements imply m is zero. The prover checks that the contents stay unchanged in that case.
+
+- `Sorted` checks that the destination is nondecreasing and the second input stays unchanged.
+- `PreservesRanks` takes any integer cutoff x. For sorted inputs there is always a cut at the number of elements at or below x in each input. Call these counts a and b. The check proves for every output index k that its value is at or below x exactly when k is below a + b. Differences between counts at consecutive cutoffs give the multiplicity of each value. At the minimum integer the count directly gives its multiplicity.
+
+Both merge specifications also check termination, integer overflow and modeled exceptions. The proof assumes inputs fit in memory.
+
+## [Remove Duplicates from Sorted Array](https://leetcode.com/problems/remove-duplicates-from-sorted-array/)
+
+[Implementation](RemoveDuplicates/Solution.cs) · [Spec](RemoveDuplicates/Proof.cs) · [Runtime checks](RemoveDuplicates/Program.cs)
+
+`DistinctPrefix` checks sorted arrays of length 1 through 30,000 with any signed 32-bit values. It checks that the returned length is in range and the retained prefix is strictly increasing. For an arbitrary integer, membership in that prefix must match membership in the original array. Those properties determine the exact number of distinct values. The unused tail may contain anything.
+
+## [Number of Islands](https://leetcode.com/problems/number-of-islands/)
+
+[Implementation](NumberOfIslands/Solution.cs) · [Spec](NumberOfIslands/Proof.cs) · [Runtime checks](NumberOfIslands/Program.cs)
+
+`CountsComponents` compares an iterative breadth-first search against the number of four-connected components of land in a rectangular binary grid. Each dimension ranges from 1 through 300. The implementation uses a separate visited matrix and leaves the input unchanged, even if several rows share the same array.
+
+The checkout recognizes the compiled traversal, checks its guards and proves the queue and counting invariants. The independent runtime oracle uses union-find. It covers every rectangular binary grid with both dimensions at most four, plus the published examples, shared rows, large grids and seeded random cases.
+
+## [Implement Trie](https://leetcode.com/problems/implement-trie-prefix-tree/)
+
+[Implementation](Trie/Trie.cs) · [Spec](Trie/Proof.cs) · [Runtime checks](Trie/Program.cs)
+
+`PrefixTree` checks every finite sequential history of insertion, exact search and prefix search on a fresh trie. The arguments are lowercase English strings of length 1 through 2,000. Repeated inserts preserve membership, and inserting a prefix preserves previously inserted longer words. The proof assumes allocations succeed.
+
+`Trie.cs` uses a child array per node. The proof in `Proof.cs` names the three operations and the input domain. The release build compares 30,000 calls against an independent set of strings using ordinal equality and prefix matching.
+
+## [Reverse Linked List](https://leetcode.com/problems/reverse-linked-list/)
+
+[Implementation](ReverseList/Solution.cs) · [Spec](ReverseList/Proof.cs) · [Runtime checks](ReverseList/Program.cs)
+
+`ReversesNodes` assumes that following `next` from the input eventually reaches null. The head can be null and node values are unrestricted. `Prove.Nodes` snapshots the identities in input order. The proof checks that the result visits exactly those nodes in reverse order and terminates in null. The method may only write the link field. The prover checks progress and the changes to an arbitrary original node without a list unrolling limit.
+
+The release build reverses each list twice, checking reference identities, values and termination after each pass. It includes duplicate values, integer extremes, empty and singleton inputs and a 100,000-node list.
+
+## [Invert Binary Tree](https://leetcode.com/problems/invert-binary-tree/)
+
+[Implementation](InvertTree/Solution.cs) · [Spec](InvertTree/Proof.cs) · [Runtime checks](InvertTree/Program.cs)
+
+`MirrorsEveryNode` assumes a finite binary tree, including the empty tree. Each reachable node has a unique path from the root. The proof checks root identity and both child links at every node by structural induction. Recursive calls operate on strictly smaller, disjoint subtrees. This assumes enough call stack.
+
+The release build enumerates every binary tree shape with up to nine nodes. For each shape it checks every node by identity and value, then checks that a second inversion restores every original link.
+
+## [Intersection of Two Linked Lists](https://leetcode.com/problems/intersection-of-two-linked-lists/)
+
+[Implementation](SharedChains/Solution.cs) · [Spec](SharedChains/Proof.cs) · [Runtime checks](SharedChains/Program.cs)
+
+`FirstSharedNode` assumes each head leads to a finite acyclic chain. The heads can be null or identical. The lists may be disjoint, one may be a suffix of the other, or they may join at any later node. Payloads are unrestricted. The expected answer uses LINQ with reference equality to select the first common node, or null. The prover checks the original two-pointer loop for termination and exact identity. The supported read-only operations leave both inputs unchanged.
+
+The release build checks 9,264 shapes including long unequal lengths, with all values equal. It compares the returned node by identity and checks every original link and value.
+
+## [Linked List Cycle](https://leetcode.com/problems/linked-list-cycle/)
+
+[Implementation](LinkCycle/Solution.cs) · [Spec](LinkCycle/Proof.cs) · [Runtime checks](LinkCycle/Program.cs)
+
+`DetectsCycles` compares an ordinary slow and fast pointer loop with the negation of `Prove.Acyclic`. The predicate supplies the expected answer. Both null-terminated and cyclic inputs remain in the proof. This includes an empty input, a self-loop, a cycle starting at the head and every finite prefix leading to a cycle.
+
+The prover checks the compiled pointer steps, null guards, Boolean answers and termination. The implementation only reads the selected link. The release build compares it with a reference-identity set and checks that every link and payload is unchanged across 8,390 cases, including five inputs with 100,000 nodes.
+
+## [Merge Two Sorted Lists](https://leetcode.com/problems/merge-two-sorted-lists/)
+
+[Implementation](MergeLinks/Solution.cs) · [Spec](MergeLinks/Proof.cs) · [Runtime checks](MergeLinks/Program.cs)
+
+`SortedUnion` assumes two finite, acyclic, sorted lists that share no nodes. Either may be empty. It checks that the result ends in null, is sorted and contains every input node exactly once. Each node keeps its original signed integer value. Equal keys can occur in either order.
+
+The proof covers arbitrary finite lengths and assumes the dummy allocation succeeds. The release build checks 7,059 disjoint pairs, including a 100,000-node result. It also demonstrates why disjointness matters. Passing the same singleton twice produces a self-loop.
+
+## [Merge Two Sorted Lists recursively](https://leetcode.com/problems/merge-two-sorted-lists/)
+
+[Implementation](RecursiveLinks/Solution.cs) · [Spec](RecursiveLinks/Proof.cs) · [Runtime checks](RecursiveLinks/Program.cs)
+
+`RecursiveLinks` uses the same `SortedUnion` spec as `MergeLinks`. The recursive implementation takes one head and attaches the result of merging the remaining nodes. The checkout checks the smaller inputs, verifies which links the child can change and proves sortedness and preservation of every input node.
+
+The proof covers arbitrary finite lengths assuming sufficient call stack. The release build checks 7,059 disjoint pairs, including a 2,000-node alternating result. A separate shared-singleton case demonstrates the self-loop outside the contract.
+
+## [Validate Binary Search Tree](https://leetcode.com/problems/validate-binary-search-tree/)
+
+[Implementation](TreeBounds/Solution.cs) · [Spec](TreeBounds/Proof.cs) · [Runtime checks](TreeBounds/Program.cs)
+
+`MatchesInOrder` checks the recursive validator against strict in-order traversal for every finite binary tree of signed integer keys, including the empty tree. A duplicate or any violation of an ancestor bound must be rejected. The proof assumes sufficient call stack and excludes cycles and shared descendants.
+
+The release build checks 107,732 trees by an independent traversal and verifies that every key and link stays unchanged. It covers every shape through six nodes with keys drawn from −1, 0 and 1, plus integer extremes, ancestor violations and deep chains.
+
+## [Delete Node in a BST](https://leetcode.com/problems/delete-node-in-a-bst/)
+
+[Implementation](TreeRemove/Solution.cs) · [Spec](TreeRemove/Proof.cs) · [Runtime checks](TreeRemove/Program.cs)
+
+`PreservesOtherKeys` checks every finite binary search tree with distinct signed integer keys and every requested key. The result must be a tree with strictly increasing in-order keys and exactly the original set minus that key. A missing key leaves the set unchanged. The method can copy the successor's key and remove the successor from the right subtree, so the spec leaves the choice of node identity and resulting shape open. The proof assumes enough stack space.
+
+The release build checks 125,484 deletions. It enumerates every shape through nine nodes, tries both present and absent keys, and checks integer extremes and long chains. It compares in-order traversal with an independent sorted set and rejects new or repeated nodes.
+
+## [Sort List](https://leetcode.com/problems/sort-list/)
+
+[Implementation](SortLinks/Solution.cs) · [Spec](SortLinks/Proof.cs) · [Runtime checks](SortLinks/Program.cs)
+
+`SortedPermutation` checks top-down merge sort for all finite acyclic lists of signed integers. The returned chain must be sorted, contain every original node exactly once and reach null. Each node keeps its original key. The spec allows any order among equal keys.
+
+The proof checks the slow and fast cursor loop, both recursive calls on disjoint shorter lists and the actual merge helper. It assumes enough stack space and successful dummy-node allocation. The release build checks 29,530 lists, including every list of up to nine keys drawn from −1, 0 and 1, integer extremes and three lists of 50,000 nodes.
+
+## Rotating a quadtree
+
+[Implementation](RotateTree/Solution.cs) · [Spec](RotateTree/Proof.cs) · [Runtime checks](RotateTree/Program.cs)
+
+`EveryQuadrant` checks a clockwise quarter turn of any finite tree with four named child fields and a unique path to every node. The spec lists the original source for each output slot in clockwise order. Each node keeps its identity. The recursive implementation assumes enough call stack.
+
+The release build checks every link by reference after each of four turns on 65,538 inputs, including empty and sparse trees and a chain of 1,025 nodes.
+
+## Trees with array and list children
+
+[Implementation](ChildCollections/Solution.cs) · [Spec](ChildCollections/Proof.cs) · [Runtime checks](ChildCollections/Program.cs)
+
+`ArrayMirror` and `ListMirror` check that each node keeps its identity and its children appear in reverse order at every level. The two implementations use ordinary `foreach` loops. One reverses before recursion and the other reverses afterwards.
+
+The input can be empty. Each node has a non-null array or list, possibly empty and possibly containing null slots. Each non-null node has a single path from the root. Nodes cannot share nonempty child collections. The proof uses induction on the tree and the traversal index, assumes sufficient call stack and does not impose a small child count limit.
+
+The release build checks reference identities after one and two mirrors on 6,008 inputs, including sparse trees, a 1,001-node chain and a root with 100,000 slots for each collection type.
+
+## Editing trees with list children
+
+[Implementation](TreeEdits/Solution.cs) · [Spec](TreeEdits/Proof.cs) · [Runtime checks](TreeEdits/Program.cs)
+
+`Insertion`, `Removal` and `Replacement` check a single root edit at any signed 32-bit index. Insertion accepts the end position. The other two operations require an existing slot to make a change. A null parent or an invalid position leaves the tree unchanged. A null child occupies a slot like any other value.
+
+`RecursiveRemoval` checks removal at the same index throughout the retained tree. Traversal continues even when the current node has too few children. All checks compare reference identities and slot order. Each node owns its nonempty child list. Incoming trees are separate, including their mutable lists. The proofs assume sufficient stack space and successful list growth.
+
+The release build checks 10,008 edits against independent snapshots, including empty and sparse trees, extreme indices, roots with 100,000 children and deep branches.
+
+## Moving a subtree
+
+[Implementation](MoveTree/Solution.cs) · [Spec](MoveTree/Proof.cs) · [Runtime checks](MoveTree/Program.cs)
+
+`MovePreservesForest` checks an in-place move between two nullable nodes of a finite forest. Each node owns its list of children. A slot may be null. The destination index is measured after removal, so moving within one parent can reorder its children. Invalid indices, missing parents and moves under the selected subtree leave the forest unchanged.
+
+The prover checks the recursive search and the order and identity of every slot in both lists. It assumes enough stack space and successful list growth. The release build independently checks 5,188 moves by walking parent links upward, including a chain of 1,025 nodes and a list with 100,000 slots.
+
+## Verifier validation
+
+The [validation project](Validation/README.md) checks 14 additional algorithms and four controls, each with a faulty version. Its [case report](Validation/cases.md) separates proofs, refutations, skips and timeouts.
