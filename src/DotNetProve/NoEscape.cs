@@ -420,18 +420,14 @@ sealed partial class Proof
                 return address;
             }
             void Attach(Lifetime target, Lifetime child, int? token = null, string destination = "an [Owned] field",
-                bool localRow = false)
+                bool sameScope = false)
             {
                 Whole(child);
                 if (!contract.AllowsExclusive(target, move: false))
                     throw Escape(destination + " requires an exclusive receiver");
                 if (!contract.AllowsExclusive(child, move: true))
                     throw Escape(destination + " requires a live owner");
-                // A mixed branch loses LocalRow. Nested scopes
-                // are rejected above, so these elements die with the container.
-                // Preserve the row bit on any subsequent peek or removal.
-                var stored = localRow ? child & ~Lifetime.Row : child;
-                if (!OwnershipRules.CanAttach((ulong)origins.ToRoots(target), (ulong)stored))
+                if (!OwnershipRules.CanAttach((ulong)origins.ToRoots(target), (ulong)child, sameScope))
                     throw Escape((child & Lifetime.Row) != 0 ? "possible arena escape through " + destination
                         : "possible cycle in " + destination);
                 Invalidate(origins.Expand(child), move: true);
@@ -548,14 +544,16 @@ sealed partial class Proof
                     if (!contract.AllowsExclusive(container, move: false))
                         throw Escape(operation.Name + " mutation requires exclusive access");
                     if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
-                        effect is (QueueStackEffect.Insert or QueueStackEffect.Resize) && !HasCollectionHome(m, op))
+                        effect is QueueStackEffect.Insert or QueueStackEffect.Resize && !UsesCollectionHome(m, op))
                         throw Escape("possible arena escape through " + operation.Name + " storage");
                 }
 
                 int? success = attempt ? SplitSuccess(op, outputSlot) : null;
                 if (effect == QueueStackEffect.Insert && !operation.Scalar && !operation.Text)
+                    // LocalRow is a must-fact across merges. The Row bit alone
+                    // could mean one branch selected a longer-lived owner.
                     Attach(container, item, destination: "a " + operation.Name + " element store",
-                        localRow: receiver.Sequence == KnownSequence.LocalRow);
+                        sameScope: allocation == Lifetime.Row && receiver.Sequence == KnownSequence.LocalRow);
                 else if (remove || effect is QueueStackEffect.Insert or QueueStackEffect.Clear or QueueStackEffect.Resize)
                 {
                     if (effect == QueueStackEffect.Insert && operation.Text &&
@@ -684,6 +682,9 @@ sealed partial class Proof
                 return op.End;
             }
 
+            ScopeValue NewList() => new(OwnerAtSite(allocation), Sequence:
+                allocation == Lifetime.Row ? KnownSequence.LocalRow : KnownSequence.Local);
+
             void ApplyListCall(ListOperation operation)
             {
                 var effect = operation.Effect;
@@ -693,8 +694,6 @@ sealed partial class Proof
                 Lifetime item = store ? Pop() : Lifetime.None;
                 for (int n = store ? 1 : 0; n < operation.Arity; n++) Pop();
 
-                ScopeValue NewList() => new(OwnerAtSite(allocation), Sequence:
-                    allocation == Lifetime.Row ? KnownSequence.LocalRow : KnownSequence.Local);
                 if (effect == ListEffect.Construct)
                 {
                     values.Add(NewList());
@@ -738,11 +737,11 @@ sealed partial class Proof
                 if (!contract.AllowsExclusive(list, move: false))
                     throw Escape("list mutation requires exclusive access");
                 if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
-                    effect is (ListEffect.Append or ListEffect.Insert or ListEffect.Resize) && !HasCollectionHome(m, i))
+                    effect is ListEffect.Append or ListEffect.Insert or ListEffect.Resize && !UsesCollectionHome(m, i))
                     throw Escape("possible arena escape through a list backing array");
                 if (store && !operation.Scalar && !operation.Text)
                     Attach(list, item, destination: "a list element store",
-                        localRow: receiver.Sequence == KnownSequence.LocalRow);
+                        sameScope: allocation == Lifetime.Row && receiver.Sequence == KnownSequence.LocalRow);
                 else
                 {
                     if (operation.Text && store && (item & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)
@@ -800,6 +799,52 @@ sealed partial class Proof
                             values.Add(cursorOp.Call is ListCurrent or SetCurrent or QueueCurrent or StackCurrent && !PrimitiveRules.Scalar(cursorElement)
                                 ? Fresh(cursor.Life) : Lifetime.Outer);
                         Next(cursorOp.End);
+                        continue;
+                    }
+                    else if (ownership && ArenaOperation(instructions, i.End) is { } arenaOp &&
+                        PrimitiveArenaMember(m, arenaOp))
+                    {
+                        // Copies of the value-type handle share one arena header.
+                        Load(slot);
+                        var arenaReceiver = PopValue();
+                        var handle = arenaReceiver.Life;
+                        if ((handle & Origins) == 0 || (handle & Lifetime.Outer) != 0)
+                            throw Stop("untracked ArenaList handle");
+                        for (int at = i.End; at < arenaOp.Pc; at = instructions[at].End)
+                        {
+                            LoadSimple(instructions[at]);
+                            Pop();
+                        }
+                        if (arenaOp.Call == ArenaStorage)
+                        {
+                            if (instructions[arenaOp.End] is { Code: ILOpCode.Call, Call: AsReadOnlySpan } readOnlyArena &&
+                                ScalarSpanOperation(m, readOnlyArena))
+                            {
+                                values.Add(Fresh(BorrowRange(handle, 0, null, readOnly: true)));
+                                Next(readOnlyArena.End);
+                                continue;
+                            }
+                            if (!contract.AllowsExclusive(handle, move: false))
+                                throw Escape("mutable ArenaList span requires exclusive access");
+                            values.Add(Fresh(BorrowRange(handle, 0, null, readOnly: false)));
+                        }
+                        else
+                        {
+                            if (arenaOp.Call is ArenaAdd or ArenaRemove or ArenaClear or ArenaSet)
+                            {
+                                if (!contract.AllowsExclusive(handle, move: false))
+                                    throw Escape("ArenaList mutation requires exclusive access");
+                                // Add can replace the shared header's buffer with one
+                                // that scope disposal frees. LocalRow must hold on every path.
+                                if (arenaOp.Call == ArenaAdd && allocation == Lifetime.Row &&
+                                    arenaReceiver.Sequence != KnownSequence.LocalRow)
+                                    throw Escape("possible arena escape through ArenaList backing storage");
+                                ChangeContents(handle);
+                            }
+                            else Whole(handle);
+                            if (arenaOp.Call is not (ArenaClear or ArenaSet)) values.Add(Lifetime.Outer);
+                        }
+                        Next(arenaOp.End);
                         continue;
                     }
                     else if (ownership && SpanOperation(instructions, i.End) is { } operationOnSpan)
@@ -896,6 +941,11 @@ sealed partial class Proof
                     continue;
                 case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && ListOperationSite(i.Call):
                     ApplyListCall(ListOwnershipOperation(m, i));
+                    break;
+                case ILOpCode.Call when ownership && i.Call == ArenaCreate && PrimitiveArenaMember(m, i):
+                    Pop(); // capacity
+                    Pop(); // arena
+                    values.Add(NewList());
                     break;
                 case ILOpCode.Call when ownership && i.Call == ListStorage:
                     if (!PrimitiveListStorage(m, i)) throw Stop("only framework spans of primitive list elements are supported");

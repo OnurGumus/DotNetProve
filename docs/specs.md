@@ -2134,8 +2134,8 @@ For [Zero collection checks](../tests/zero/Loans.cs), supply the selected
 zerocore with `--corelib` and the implementation of `BflatLib.dll` with
 `--ref`. The checker recognizes `CollectionsMarshal.AsSpan` in zerocore
 and array `AsSpan` overloads in BflatLib that forward to a zerocore span
-constructor. It assumes Zero lists, queues and stacks implementing
-`IHasCollectionHome` allocate replacement storage in their original home.
+constructor. It assumes Zero lists, queues and stacks with a
+saved `CollectionHome` allocate replacement storage in their original home.
 This lets an outer list grow inside a scope. Its elements still have to
 survive the scope. The checker does not verify the allocator itself.
 

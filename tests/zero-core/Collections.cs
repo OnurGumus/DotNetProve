@@ -12,13 +12,15 @@ namespace System
 
 namespace System.Collections.Generic
 {
-    internal interface IHasCollectionHome { }
-    public class List<T> : IHasCollectionHome
+    internal struct CollectionHome { }
+    public class List<T>
     {
+        internal CollectionHome _home = default;
         public void Add(T item) { }
     }
-    public class Queue<T> : IHasCollectionHome
+    public class Queue<T>
     {
+        internal CollectionHome _home = default;
         public void Enqueue(T item) { }
         public T Dequeue() => default;
     }
