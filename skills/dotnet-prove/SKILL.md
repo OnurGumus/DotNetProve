@@ -140,6 +140,8 @@ replacement, check that `IsTree` on both inputs and `DisjointTrees` are
 justified, including separate mutable lists. Keep invalid positions in
 scope unless the caller guarantees a valid slot. Include insertion at
 the end and a missing slot at the parent that exists in a descendant.
+For `NoOverflow`, check slot zero with any unsigned index arithmetic.
+Restoring the final index can hide an intermediate wrap.
 Report the assumptions of successful growth and sufficient stack.
 
 For [subtree moves](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#moving-a-subtree),

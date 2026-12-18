@@ -10,14 +10,16 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
-        if (domain.Analysed || domain.Land is not int land || sig.ReturnType != "Int32" || sig.ParameterTypes is not ["Char[][]"] ||
+        if (domain.Induction != null || domain.Land is not int land || sig.ReturnType != "Int32" || sig.ParameterTypes is not ["Char[][]"] ||
             !ReferenceEquals(args[^1], domain.Input) || frame.Regions.Length != 0 || frame.Pass != null ||
             frame.NoAlloc || frame.TypedThrows || _quiet != 0 || _indices.Count != 0 ||
             Instructions(frame, false) is not { } code)
             throw new Unsupported("expected an inline integer grid traversal after Components4");
-        domain.Analysed = true;
         var plan = new FloodReader(this, frame, code, args.Length - 1).Read();
-        return ProveFlood(plan, method, domain, land, entry, mem);
+        int start = _obligations.Count;
+        var result = ProveFlood(plan, method, domain, land, entry, mem);
+        domain.Induction = (start, _obligations.Count);
+        return result;
     }
 
     // Project the search onto an arbitrary land vertex and an arbitrary

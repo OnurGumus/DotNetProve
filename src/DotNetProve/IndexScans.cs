@@ -89,7 +89,10 @@ sealed partial class Proof
 
     bool CanInfer(IndexScan scan, State st) =>
         ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
-        st.Locals[scan.Cursor].K == 0 && st.Args[scan.Array].Span is { ElemBytes: 4 } &&
+        // The exact interpreter knows which keys coincide. An arbitrary
+        // loop table only bounds Count. Keep exact execution whenever the
+        // known length and the final test fit the normal visit budget.
+        st.Locals[scan.Cursor].K == 0 && st.Args[scan.Array].Span is { ElemBytes: 4, Length.K: null or >= Limit } &&
         WholeArray(st.Args[scan.Array]) != null && st.Locals[scan.Map].Table is { Region: var region } &&
         _numericDictionaries.Contains(region) && TableCount(st.Mem[region]).K == 0;
 

@@ -132,6 +132,23 @@ public static class IndexScans
         return false;
     }
 
+    static int DistinctCount(int[] values)
+    {
+        var positions = new Dictionary<int, int>();
+        for (int i = 0; i < values.Length; i++)
+            positions[values[i]] = i;
+        return positions.Count;
+    }
+
+    [Prove, NoThrow]
+    static bool CountDistinctPair() => DistinctCount(new[] { 1, 2 }) == 2;
+
+    [Prove, NoThrow]
+    static bool CountDuplicatePair() => DistinctCount(new[] { 1, 1 }) == 1;
+
+    [ProveFails("returns false")]
+    static bool IncorrectDistinctCount() => DistinctCount(new[] { 1, 1 }) == 2;
+
     [ProveFails("returns false")]
     static bool ReusesIndex() => WrongSearch(new[] { 3, 3 });
 

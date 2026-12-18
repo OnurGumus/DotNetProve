@@ -314,6 +314,9 @@ ok   InsertAtBoundary (nint 64): proved
 ok   ReplaceViaSplice (nint 64): proved
 ok   ReplaceArraySlot (nint 64): proved
 ok   RemoveValidSlot (nint 64): proved
+ok   UnsignedChildWrap (nint 64): fails, as it must: root child count 1, index 0, each child has two leaves: child index arithmetic overflows (UInt32) at ChildEditChecks::UnsignedIndex IL_0018
+ok   UnsignedChildAddition (nint 64): fails, as it must: root child count 1, index 0, each child has two leaves: child index arithmetic overflows (UInt32) at ChildEditChecks::UnsignedAddition IL_0028
+ok   SignedChildRoundTrip (nint 64): proved
 ok   InsertValidSlot (nint 64): proved
 ok   RemoveBeforeDescent (nint 64): proved
 ok   RemoveAfterDescent (nint 64): proved
@@ -459,6 +462,8 @@ ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at Q
 ok   CountsComponents (nint 64): proved
 ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
+ok   OffsetTraversal (nint 64): skipped, as it must: grid induction: incorrect initial count at GridTraversal::CountFromOne IL_006b
+ok   UnprovedGridExit (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   OnlyEligible (nint 64): proved
 ok   UnionMember (nint 64): proved
 ok   UnionCount (nint 64): proved
@@ -1424,7 +1429,10 @@ ok   WritesInInvariant (nint 64): skipped, as it must: loop annotations must com
 ok   IndexedValue (nint 64): proved
 ok   PriorDuplicate (nint 64): proved
 ok   XorMatch (nint 64): proved
-ok   ReusesIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesIndex when loop IL_002a local 1 = 1 (under invariant), loop IL_002a memory (under invariant)
+ok   CountDistinctPair (nint 64): proved
+ok   CountDuplicatePair (nint 64): proved
+ok   IncorrectDistinctCount (nint 64): fails, as it must: returns false at IndexScans::IncorrectDistinctCount
+ok   ReusesIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesIndex
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved

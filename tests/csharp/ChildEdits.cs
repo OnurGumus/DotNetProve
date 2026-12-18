@@ -76,6 +76,55 @@ public static class ChildEditChecks
         return Prove.ChildRemoved(p, before, i);
     }
 
+    static void UnsignedIndex(ChildList? p, int i)
+    {
+        if (p == null || i < 0 || i >= p.Links.Count) return;
+        uint j = (uint)i - 1;
+        p.Links.RemoveAt((int)(j + 1));
+    }
+
+    [ProveFails("child index arithmetic overflows (UInt32)"), NoOverflow]
+    static bool UnsignedChildWrap(ChildList? p, int i)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(ChildList.Links)));
+        var before = Prove.TreeNodes(p);
+        UnsignedIndex(p, i);
+        return Prove.ChildRemoved(p, before, i);
+    }
+
+    // Only the load supplies the unsigned view for the addition.
+    static void UnsignedAddition(ChildList? p, int i)
+    {
+        if (p == null || i < 0 || i >= p.Links.Count) return;
+        uint j = i == 0 ? uint.MaxValue : (uint)i - 1;
+        p.Links.RemoveAt((int)(j + 1));
+    }
+
+    [ProveFails("child index arithmetic overflows (UInt32)"), NoOverflow]
+    static bool UnsignedChildAddition(ChildList? p, int i)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(ChildList.Links)));
+        var before = Prove.TreeNodes(p);
+        UnsignedAddition(p, i);
+        return Prove.ChildRemoved(p, before, i);
+    }
+
+    static void SignedIndex(ChildList? p, int i)
+    {
+        if (p == null || i < 0 || i >= p.Links.Count) return;
+        int j = i - 1;
+        p.Links.RemoveAt(j + 1);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SignedChildRoundTrip(ChildList? p, int i)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(ChildList.Links)));
+        var before = Prove.TreeNodes(p);
+        SignedIndex(p, i);
+        return Prove.ChildRemoved(p, before, i);
+    }
+
     public static void Attach(ChildList? p, int i, ChildList? child)
     {
         p!.Links.Insert(i, child);

@@ -9,6 +9,25 @@ sealed partial class Proof
         const string ChildList = "System.Collections.Generic.List`1";
         const string Iterator = ChildList + "/Enumerator";
 
+        IntegerView[]? childLocalViews;
+        IntegerView ChildLocalView(int slot)
+        {
+            if (childLocalViews == null)
+            {
+                var m = method.M;
+                var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress);
+                childLocalViews = body.LocalSignature.IsNil ? [] :
+                    m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
+                        .Select(type => type switch
+                        {
+                            "Int32" => IntegerView.Signed,
+                            "UInt32" => IntegerView.Unsigned,
+                            _ => IntegerView.Unknown
+                        }).ToArray();
+            }
+            return (uint)slot < childLocalViews.Length ? childLocalViews[slot] : throw Bad(0);
+        }
+
         Callee ChildMember(Instruction x)
         {
             if (x.Code is not (ILOpCode.Call or Callvirt)) throw Bad(code.IndexOf(x));
@@ -94,6 +113,39 @@ sealed partial class Proof
                 return st.View?.Read(index) ?? original(st.ReverseSlots ? Reflected(index) : index);
             }
 
+            void Arithmetic(Path st, ILOpCode op, int at)
+            {
+                var b = st.Pop();
+                var a = st.Pop();
+                if (a.Width != 32 || b.Width != 32) throw program.Bad(at);
+                bool add = op is Add or Add_ovf or Add_ovf_un;
+                var result = add ? Plus(a, b) : Minus(a, b);
+                bool checkedOp = op is not (Add or Sub);
+                if (checkedOp || program.checkChildOverflow)
+                {
+                    // Plain add/sub have no unsigned opcode. A declared
+                    // local is evidence even during concrete playback.
+                    var destination = at + 1 < program.ChildCode.Count &&
+                        program.ChildCode[at + 1] is { StoresLocal: true } store
+                        ? program.ChildLocalView(store.Local) : IntegerView.Unknown;
+                    var views = checkedOp ? ScalarLayout.ViewOf(op is Add_ovf or Sub_ovf)
+                        : OverflowMath.Views(a.View, b.View, destination);
+                    void Check(bool signed)
+                    {
+                        Val Wide(Val v) => S.Resize(v, 64, signed);
+                        var exact = add ? Plus(Wide(a), Wide(b)) : Minus(Wide(a), Wide(b));
+                        var fits = Equal(Wide(result), exact);
+                        string reason = $"child index arithmetic overflows ({IntegerName(32, signed)})";
+                        if (checkedOp) Require(st, fits, at, reason);
+                        else program.Check(st.Guard, fits, at, reason);
+                    }
+                    if ((views & IntegerView.Signed) != 0) Check(true);
+                    if ((views & IntegerView.Unsigned) != 0) Check(false);
+                    result = result with { View = views };
+                }
+                st.Stack.Add(result);
+            }
+
             bool Execute(Path st, Instruction x)
             {
                 int at = program.ChildCode.IndexOf(x);
@@ -124,6 +176,13 @@ sealed partial class Proof
                 }
                 if (program.HasReceiver && x.Code == Ldarg_0) st.Stack.Add(Receiver);
                 else if (x.Code is Starg or Starg_s) throw program.Bad(at);
+                else if (program.checkChildOverflow && program.Load(x) is int slotIndex &&
+                    st.Get(slotIndex) is { Width: 32 } scalar)
+                {
+                    // The only scalar parameters in child specs are int indices.
+                    var view = x.LoadsLocal ? program.ChildLocalView(slotIndex) : IntegerView.Signed;
+                    st.Stack.Add(scalar with { View = view });
+                }
                 else if (IntLiteral(x) is int n) st.Stack.Add(Number(n));
                 // Comparing a uint index to an int Count promotes both to long.
                 else if (Editing && x.Code is Conv_u8 or Conv_i8)
@@ -132,20 +191,9 @@ sealed partial class Proof
                     if (value.Width != 32) throw program.Bad(at);
                     st.Stack.Add(S.Resize(value, 64, x.Code == Conv_i8));
                 }
-                else if (x.Code is Add or Sub or Add_ovf or Sub_ovf)
+                else if (x.Code is Add or Sub or Add_ovf or Sub_ovf or Add_ovf_un or Sub_ovf_un)
                 {
-                    var b = st.Pop();
-                    var a = st.Pop();
-                    if (a.Width != 32 || b.Width != 32) throw program.Bad(at);
-                    bool add = x.Code is Add or Add_ovf;
-                    var result = add ? Plus(a, b) : Minus(a, b);
-                    if (x.Code is Add_ovf or Sub_ovf || program.checkChildOverflow)
-                    {
-                        Val Wide(Val v) => S.Resize(v, 64, true);
-                        var exact = add ? Plus(Wide(a), Wide(b)) : Minus(Wide(a), Wide(b));
-                        Require(st, Equal(Wide(result), exact), at, "child index arithmetic overflows");
-                    }
-                    st.Stack.Add(result);
+                    Arithmetic(st, x.Code, at);
                 }
                 else if (x.Code == Ldfld && x.Operand == program.ChildField)
                 {
@@ -158,7 +206,7 @@ sealed partial class Proof
                     program.ChildCode[at + 1].Code is Conv_i4 or Brtrue or Brtrue_s or Brfalse or Brfalse_s)
                 {
                     PopCollection();
-                    st.Stack.Add(Size(st));
+                    st.Stack.Add(Size(st) with { View = IntegerView.Signed });
                 }
                 else if (!list && x.Code == Conv_i4 && at > 0 && program.ChildCode[at - 1].Code == Ldlen) { }
                 else if (!list && x.Code is Ldelem_ref or Stelem_ref) Access(x.Code == Stelem_ref);
@@ -169,7 +217,7 @@ sealed partial class Proof
                         if (Edit != ChildEdit.RemoveEverywhere)
                             throw new Unsupported("recursive child edits need a recursive postcondition");
                         var arg = st.Pop();
-                        if (replay != null && arg != position) st.Guard = Cond.False;
+                        if (replay != null && arg.K != position.K) st.Guard = Cond.False;
                         else Require(st, Equal(arg, position), at, "recursive child index must be preserved");
                         if (st.Guard.K == false) return true;
                     }
@@ -238,7 +286,10 @@ sealed partial class Proof
                         }
                         switch (member.Key)
                         {
-                            case ChildList + "::get_Count()Int32": PopCollection(); st.Stack.Add(Size(st)); break;
+                            case ChildList + "::get_Count()Int32":
+                                PopCollection();
+                                st.Stack.Add(Size(st) with { View = IntegerView.Signed });
+                                break;
                             case ChildList + "::get_Item(Int32)!0": Access(false); break;
                             case ChildList + "::set_Item(Int32,!0)Void": Access(true); break;
                             case ChildList + "::RemoveAt(Int32)Void" when Editing:

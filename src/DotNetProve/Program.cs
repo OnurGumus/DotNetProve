@@ -11842,6 +11842,20 @@ sealed partial class Proof
             }
         }
         bool inconclusiveComparison = false;
+        // A grid spec is straight-line and admits one traversal. Only
+        // obligations after that traversal can rely on its exit summary.
+        // If any premise is open, a model of the exit is not a witness.
+        int unprovedGridExit = int.MaxValue;
+        if (_grid?.Induction is { } grid)
+        {
+            for (int i = grid.From; i < grid.End; i++)
+            {
+                if (answers.TryGetValue(i, out var premise) && premise.Answer == "unsat") continue;
+                unprovedGridExit = grid.End;
+                uncertain ??= _obligations[i].What + " at " + _obligations[i].Where;
+                break;
+            }
+        }
         bool showedCallPair = false;
         HashSet<(string What, string Where)>? schedulesShown = _concurrent == null ? null : [];
         foreach (var (index, (answer, originalModel)) in answers.OrderBy(a => a.Key))
@@ -11860,6 +11874,7 @@ sealed partial class Proof
             ConcurrentSchedule? schedule = null;
             if (answer == "sat")
             {
+                if (index >= unprovedGridExit) continue;
                 // A guessed invariant can be too strong on entry or too weak
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||

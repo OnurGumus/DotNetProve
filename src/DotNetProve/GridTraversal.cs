@@ -10,7 +10,7 @@ sealed partial class Proof
     {
         public readonly Val Input = new("binary grid", 0, null);
         public int? Land;
-        public bool Analysed;
+        public (int From, int End)? Induction;
     }
     GridDomain? _grid;
 

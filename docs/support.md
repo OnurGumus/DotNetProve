@@ -599,6 +599,13 @@ reordering remain outside the induction model.
 The proof assumes sufficient call stack. Small trees can supply concrete
 counterexamples. Failure to establish a loop step alone leaves the claim open.
 
+For child index addition and subtraction, `NoOverflow` uses signedness
+from operands and the local receiving the result. If the types conflict
+or give no evidence, both signed and unsigned results must fit. For
+example, subtracting one from zero into a `uint` local wraps even if a
+later addition restores the original slot. See the
+[signed and unsigned edit tests](../tests/csharp/ChildEdits.cs).
+
 ### Indexed child edits
 
 For [structural edits](proofs.md#editing-child-collections), use a nullable
@@ -730,6 +737,10 @@ It checks bounds before reads and requires matching coordinates for marks
 and insertions. The input stays read-only. Other jagged-array operations,
 recursive fills, diagonal connections and different compiled control flow
 can be skipped.
+
+The prover checks the traversal before relying on its final count to
+refute the caller. A failed or incomplete induction leaves that comparison
+unresolved. See the [offset counter example](../tests/csharp/GridComponents.cs).
 
 ### Array literals
 
@@ -1367,6 +1378,10 @@ on entry. It can still create and fill a new collection.
 An optimized C# loop that builds an index with `seen[nums[j]] = j`
 can use [automatic loop invariants](proofs.md#dictionary-lookups-in-a-loop).
 This also covers a lookup that returns on a match before each insertion.
+When the array length is known and the final loop test fits the execution
+budget, the prover runs the scan exactly. This preserves the distinct key
+count for inputs such as `[1, 2]` and `[1, 1]`. The inferred bound on
+`Count` alone cannot distinguish these inputs.
 
 For a dictionary with supported numeric keys and values, an annotated
 loop can carry changes across iterations. The prover checks the loop

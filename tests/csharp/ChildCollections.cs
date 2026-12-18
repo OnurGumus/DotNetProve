@@ -58,7 +58,7 @@ public static class ChildCollectionChecks
         return p;
     }
 
-    [Prove, NoThrow]
+    [Prove, NoThrow, NoOverflow]
     static bool DescendingChildren(ChildArray? p)
     {
         Prove.Assume(Prove.IsTree(p, nameof(ChildArray.Links)));
