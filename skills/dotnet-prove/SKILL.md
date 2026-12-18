@@ -11,7 +11,7 @@ description: >-
   separation of duties, retry safety, MCP, contract inference, determinism,
   race conditions, concurrent calls, async/await lost updates, double reservations, lock ordering, deadlocks, atomic updates,
   equivalence after optimization, mutation testing, contract dependencies and specification strength, purity,
-  ownership inference, shared mutable references, allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
+  ownership inference, use after move, mutable borrows, owned fields and returns, partial moves, array element borrows, disjoint mutable spans, reborrowing span arguments, stale List<T> and ResizeArray views, borrowed dictionary values, HashSet ownership, queue and stack ownership, borrowed F# collection values, iteration lifetimes and span enumerators, dependent lifetimes for returned spans, sibling lifetimes, shared mutable references, allocation guarantees, third-party library shims, contract discovery, or diagnosing a failing or skipped dotnet prove check.
 ---
 
 # Verify a .NET property
@@ -47,6 +47,7 @@ within bounds but rarely implements the requested pricing rule.
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
+| Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
 | Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes). |
 
 Check the matching annotation file before using a specialized attribute.
@@ -130,6 +131,93 @@ or another argument names it. Distinct holders can share mutable state.
 Check both sides of a conditional write. Save the guard before the call if the helper can change
 it. Check that the field stays unchanged on the path that skips the write.
 Use a postcondition when the caller needs the new value after a write.
+
+For explicit ownership contracts, check the callee and every intended caller.
+Add `[CheckOwnership]` to callers without marked signatures. Entry owners
+and mutable loans assume exclusive access including reachable mutable
+children. Test a second alias and a move on one branch. A mutable loan
+allows writes and reborrowing during a call. Check that the caller can
+reuse its owner and cannot reuse a stale view. An owned result must come
+from a live owner or fresh allocation. Check old aliases after a handoff.
+For borrowed results, test each possible source and a child read after
+the parent moves.
+
+For [owned fields and returned loans](https://onurgumus.github.io/DotNetProve/how-to/specs.html#move-a-buffer-into-a-field),
+mark the caller too. A field annotation alone selects no methods. Test a
+saved alias after an `[Owned]` store, replacement on one path and a cycle.
+Use `[return: BorrowedMutFrom(nameof(box))]` with a `[BorrowedMut]` input
+for an exclusive view. Check a read after the parent is accessed again.
+For a [partial move](https://onurgumus.github.io/DotNetProve/how-to/specs.html#move-one-field-out)
+use a direct `Interlocked.Exchange(ref pair.Left, null)` on an independent
+`[Owned]` field of an owned parent. Check a second take, an old alias and
+whole-object use after a conditional refill. Test independent sibling
+writes with distinct constructor inputs and a counterexample with shared
+children. If independence is unknown, leave extraction unresolved.
+
+For [array loans](https://onurgumus.github.io/DotNetProve/how-to/specs.html#borrow-array-elements-and-slices),
+check adjacent and overlapping primitive array slices with `AsSpan(start, count)`.
+Test a saved element after a whole-array move. Unknown offsets can overlap.
+Reference array stores move an owner. Reads borrow it shared because slots
+can alias. Check bounds and nulls separately.
+
+For a [returned array slice](https://onurgumus.github.io/DotNetProve/how-to/specs.html#return-a-span-tied-to-an-array),
+pair `Span<T>` with `[BorrowedMutFrom]` and a `[BorrowedMut]` array.
+Use `[BorrowedFrom]` for `ReadOnlySpan<T>`. Name every possible source.
+Test overlapping writes and a move after the call. A helper that does
+more than slice can affect the entire array.
+
+For [span arguments](https://onurgumus.github.io/DotNetProve/how-to/borrow-spans.html),
+pass a by-value `[BorrowedMut] Span<T>` or `[Borrowed] ReadOnlySpan<T>` of
+primitive elements. Tie a returned `Slice` to the named span parameter.
+Test a nonzero parent offset, overlapping arguments and parent reuse
+before and after the last child access. Unknown offsets may overlap.
+
+For [list ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-lists.html),
+test a saved `CollectionsMarshal.AsSpan` view across `List<T>.Add` or
+F# `ResizeArray<T>.Add`, including through a `[BorrowedMut]` helper.
+Reacquire the view after structural edits. Test a stale enumerator and
+a separate numeric copy. Reference element stores move mutable objects
+and reads borrow them shared. Check bounds and exceptions separately.
+
+For [dictionary ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-dictionary-values.html),
+justify `[DefaultComparer]` on inputs. Test a saved reference from the
+indexer or `TryGetValue` after replacement and removal, including through
+aliases. Treat `Remove(key, out value)` as shared access to the object.
+Test both branches of a direct `TryAdd`. Success moves a mutable value,
+failure leaves the owner live. Check key existence separately.
+
+For [HashSet ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-sets.html),
+justify `[DefaultComparer]` and check for user-defined equality. Test both
+branches of a direct `Add` or `Remove` with a saved enumerator. Success ends
+the borrow. A mutable item moves on insertion. A copy, `UnionWith` or
+`SymmetricExceptWith` can retain mutable references, consuming the source
+set. Require a known exact source for set operations.
+
+For [queue and stack ownership](https://onurgumus.github.io/DotNetProve/how-to/own-queue-items.html),
+pair `[OwnedElements]` with `[Owned]` or `[BorrowedMut]` only when entries
+own disjoint mutable graphs. Check duplicate insertion, use of an earlier
+peek after removal, and both branches of a direct `TryDequeue` or `TryPop`.
+An unknown input may hold the same object twice. Check empty cases separately.
+
+For [F# collections](https://onurgumus.github.io/DotNetProve/how-to/borrow-fsharp-collections.html),
+treat list heads and map values as shared. Test each possible source of
+a two-list queue and a newly added map value. Pair the correct
+`BorrowedFrom` declaration with one that omits a source.
+
+For [iteration lifetimes](https://onurgumus.github.io/DotNetProve/how-to/iteration-borrows.html),
+test a fresh borrow on each pass and a saved alias after the back edge
+or loop exit. Check a span enumerator's `Current` reference after `MoveNext`
+and compare with a scalar copied beforehand. The experimental rule
+conservatively confines new borrows to the compiled iteration. Check
+bounds, termination and iterator protocol separately.
+
+Use `MethodImplOptions.NoInlining` on F# ownership signatures, including
+those in referenced F# libraries. Keep those libraries beside the specs
+or pass them with `--ref`. A borrowed result needs a tracked source. If a
+check reports `a borrowed result requires a tracked source`, mark the
+factory of that source `[return: Owned]`. Combine
+with `[NoEscape]` for arena disposal. Verify each named verdict with a
+matching checkout build. Released 0.1.7 lacks these checks.
 
 Use the [ownership guide](https://onurgumus.github.io/DotNetProve/how-to/check-ownership.html)
 to check a copy in C# or F#. Save the original field value before editing

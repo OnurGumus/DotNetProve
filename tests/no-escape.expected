@@ -1,3 +1,587 @@
+ok   TakeNumbers (nint 32): proved
+ok   TakeNumbers (nint 64): proved
+ok   Adjacent (nint 32): proved
+ok   Adjacent (nint 64): proved
+FAIL OverlappingSlices (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::OverlappingSlices IL_0012
+FAIL OverlappingSlices (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::OverlappingSlices IL_0012
+ok   ReadBesideWrite (nint 32): proved
+ok   ReadBesideWrite (nint 64): proved
+ok   Elements (nint 32): proved
+ok   Elements (nint 64): proved
+FAIL SameElement (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameElement IL_000f
+FAIL SameElement (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameElement IL_000f
+FAIL Dynamic (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::Dynamic IL_0011
+FAIL Dynamic (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::Dynamic IL_0011
+ok   DirectDisjoint (nint 32): proved
+ok   DirectDisjoint (nint 64): proved
+FAIL DirectOverlap (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::DirectOverlap IL_000d
+FAIL DirectOverlap (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::DirectOverlap IL_000d
+ok   FinishBeforeOverlap (nint 32): proved
+ok   FinishBeforeOverlap (nint 64): proved
+FAIL AfterMove (nint 32): [Ownership] possible use after move at ArrayLoans::AfterMove IL_0010
+FAIL AfterMove (nint 64): [Ownership] possible use after move at ArrayLoans::AfterMove IL_0010
+ok   Empty (nint 32): proved
+ok   Empty (nint 64): proved
+FAIL ReadOverWrite (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::ReadOverWrite IL_0013
+FAIL ReadOverWrite (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::ReadOverWrite IL_0013
+FAIL WriteOverRead (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::WriteOverRead IL_001d
+FAIL WriteOverRead (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::WriteOverRead IL_001d
+ok   TwoReads (nint 32): proved
+ok   TwoReads (nint 64): proved
+FAIL SharedInput (nint 32): [Ownership] mutable array borrow requires exclusive access at ArrayLoans::SharedInput IL_0003
+FAIL SharedInput (nint 64): [Ownership] mutable array borrow requires exclusive access at ArrayLoans::SharedInput IL_0003
+FAIL Offset (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::Offset IL_0018
+FAIL Offset (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::Offset IL_0018
+FAIL SameOwner (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameOwner IL_0012
+FAIL SameOwner (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameOwner IL_0012
+FAIL EitherView (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::EitherView IL_001a
+FAIL EitherView (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::EitherView IL_001a
+ok   DifferentArrays (nint 32): proved
+ok   DifferentArrays (nint 64): proved
+FAIL AfterWholeBorrow (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::AfterWholeBorrow IL_0010
+FAIL AfterWholeBorrow (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::AfterWholeBorrow IL_0010
+ok   ReadArray (nint 32): proved
+ok   ReadArray (nint 64): proved
+ok   ByteSlices (nint 32): proved
+ok   ByteSlices (nint 64): proved
+ok   InRow (nint 32): proved
+ok   InRow (nint 64): proved
+FAIL OutsideRow (nint 32): [Ownership] possible use after object scope disposal at ArrayLoans::OutsideRow IL_0020
+FAIL OutsideRow (nint 64): [Ownership] possible use after object scope disposal at ArrayLoans::OutsideRow IL_0020
+ok   First (nint 32): proved
+ok   First (nint 64): proved
+ok   TakeItems (nint 32): proved
+ok   TakeItems (nint 64): proved
+FAIL AfterArrayMove (nint 32): [Ownership] possible use after move at ArrayLoans::AfterArrayMove IL_000c
+FAIL AfterArrayMove (nint 64): [Ownership] possible use after move at ArrayLoans::AfterArrayMove IL_000c
+FAIL StoreBorrow (nint 32): [Ownership] a reference array store requires a live owner at ArrayLoans::StoreBorrow IL_0003
+FAIL StoreBorrow (nint 64): [Ownership] a reference array store requires a live owner at ArrayLoans::StoreBorrow IL_0003
+FAIL SharedStore (nint 32): [Ownership] a reference array store requires an exclusive receiver at ArrayLoans::SharedStore IL_0003
+FAIL SharedStore (nint 64): [Ownership] a reference array store requires an exclusive receiver at ArrayLoans::SharedStore IL_0003
+FAIL ExtractItem (nint 32): [Ownership] [return: Owned] requires a live owner on every path at ArrayLoans::ExtractItem IL_0003
+FAIL ExtractItem (nint 64): [Ownership] [return: Owned] requires a live owner on every path at ArrayLoans::ExtractItem IL_0003
+ok   ReadItem (nint 32): proved
+ok   ReadItem (nint 64): proved
+FAIL WriteItem (nint 32): [Ownership] write through a shared borrow at ArrayLoans::WriteItem IL_0004
+FAIL WriteItem (nint 64): [Ownership] write through a shared borrow at ArrayLoans::WriteItem IL_0004
+ok   PackItems (nint 32): proved
+ok   PackItems (nint 64): proved
+FAIL AfterStore (nint 32): [Ownership] possible use after move at ArrayLoans::AfterStore IL_0004
+FAIL AfterStore (nint 64): [Ownership] possible use after move at ArrayLoans::AfterStore IL_0004
+FAIL AfterReplace (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::AfterReplace IL_000a
+FAIL AfterReplace (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::AfterReplace IL_000a
+ok   Lookup (nint 32): proved
+ok   Lookup (nint 64): proved
+ok   Delete (nint 32): proved
+ok   Delete (nint 64): proved
+ok   ReadThenRemove (nint 32): proved
+ok   ReadThenRemove (nint 64): proved
+FAIL ReadAfterRemove (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ReadAfterRemove IL_000f
+FAIL ReadAfterRemove (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ReadAfterRemove IL_000f
+FAIL ViaHelper (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ViaHelper IL_000e
+FAIL ViaHelper (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ViaHelper IL_000e
+FAIL ThroughAlias (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ThroughAlias IL_0011
+FAIL ThroughAlias (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ThroughAlias IL_0011
+ok   ReadOnHit (nint 32): proved
+ok   ReadOnHit (nint 64): proved
+FAIL StaleOnHit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::StaleOnHit IL_0013
+FAIL StaleOnHit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::StaleOnHit IL_0013
+ok   RemovedValue (nint 32): proved
+ok   RemovedValue (nint 64): proved
+FAIL OldAfterRemoveOut (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::OldAfterRemoveOut IL_0011
+FAIL OldAfterRemoveOut (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::OldAfterRemoveOut IL_0011
+FAIL WriteRemoved (nint 32): [Ownership] write through a shared borrow at DictionaryLoans::WriteRemoved IL_000d
+FAIL WriteRemoved (nint 64): [Ownership] write through a shared borrow at DictionaryLoans::WriteRemoved IL_000d
+FAIL WriteThroughValue (nint 32): [Ownership] write through a shared borrow at DictionaryLoans::WriteThroughValue IL_0008
+FAIL WriteThroughValue (nint 64): [Ownership] write through a shared borrow at DictionaryLoans::WriteThroughValue IL_0008
+ok   TransferValue (nint 32): proved
+ok   TransferValue (nint 64): proved
+FAIL StaleAfterAdd (nint 32): [Ownership] possible use after move at DictionaryLoans::StaleAfterAdd IL_0009
+FAIL StaleAfterAdd (nint 64): [Ownership] possible use after move at DictionaryLoans::StaleAfterAdd IL_0009
+FAIL ReuseAfterTryAdd (nint 32): [Ownership] possible use after move at DictionaryLoans::ReuseAfterTryAdd IL_0009
+FAIL ReuseAfterTryAdd (nint 64): [Ownership] possible use after move at DictionaryLoans::ReuseAfterTryAdd IL_0009
+FAIL AddBorrowed (nint 32): [Ownership] a dictionary value store requires a live owner at DictionaryLoans::AddBorrowed IL_0003
+FAIL AddBorrowed (nint 64): [Ownership] a dictionary value store requires a live owner at DictionaryLoans::AddBorrowed IL_0003
+FAIL RemoveShared (nint 32): [Ownership] dictionary mutation requires exclusive access at DictionaryLoans::RemoveShared IL_0002
+FAIL RemoveShared (nint 64): [Ownership] dictionary mutation requires exclusive access at DictionaryLoans::RemoveShared IL_0002
+ok   NumericMap (nint 32): proved
+ok   NumericMap (nint 64): proved
+ok   TextKeys (nint 32): proved
+ok   TextKeys (nint 64): proved
+ok   ReturnMap (nint 32): proved
+ok   ReturnMap (nint 64): proved
+ok   AfterReturn (nint 32): proved
+ok   AfterReturn (nint 64): proved
+FAIL StaleAfterMapMove (nint 32): [Ownership] possible use after move at DictionaryLoans::StaleAfterMapMove IL_000e
+FAIL StaleAfterMapMove (nint 64): [Ownership] possible use after move at DictionaryLoans::StaleAfterMapMove IL_000e
+ok   ArenaDictionary (nint 32): proved
+ok   ArenaDictionary (nint 64): proved
+FAIL GrowInArena (nint 32): [Ownership] possible arena escape through dictionary storage at DictionaryLoans::GrowInArena IL_0012
+FAIL GrowInArena (nint 64): [Ownership] possible arena escape through dictionary storage at DictionaryLoans::GrowInArena IL_0012
+ok   KeepOnFailure (nint 32): proved
+ok   KeepOnFailure (nint 64): proved
+FAIL ReuseOnSuccess (nint 32): [Ownership] possible use after move at DictionaryLoans::ReuseOnSuccess IL_000c
+FAIL ReuseOnSuccess (nint 64): [Ownership] possible use after move at DictionaryLoans::ReuseOnSuccess IL_000c
+ok   LookupAfterMiss (nint 32): proved
+ok   LookupAfterMiss (nint 64): proved
+FAIL LookupAfterHit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::LookupAfterHit IL_0013
+FAIL LookupAfterHit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::LookupAfterHit IL_0013
+ok   LookupAfterOutMiss (nint 32): proved
+ok   LookupAfterOutMiss (nint 64): proved
+FAIL ConditionalChange (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ConditionalChange IL_0012
+FAIL ConditionalChange (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ConditionalChange IL_0012
+ok   TryAddAfterMiss (nint 32): proved
+ok   TryAddAfterMiss (nint 64): proved
+FAIL StaleAfterCapacity (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::StaleAfterCapacity IL_0010
+FAIL StaleAfterCapacity (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::StaleAfterCapacity IL_0010
+FAIL StoreBorrowedKey (nint 32): [Ownership] possible reference escape through a dictionary key at DictionaryLoans::StoreBorrowedKey IL_0003
+FAIL StoreBorrowedKey (nint 64): [Ownership] possible reference escape through a dictionary key at DictionaryLoans::StoreBorrowedKey IL_0003
+ok   ReadWithBorrowedKey (nint 32): proved
+ok   ReadWithBorrowedKey (nint 64): proved
+ok   ThroughLocal (nint 32): proved
+ok   ThroughLocal (nint 64): proved
+FAIL UnverifiedComparer (nint 32): skipped: [Ownership] cannot establish [DefaultComparer] for DictionaryLoans::Lookup at DictionaryLoans::UnverifiedComparer IL_0002
+FAIL UnverifiedComparer (nint 64): skipped: [Ownership] cannot establish [DefaultComparer] for DictionaryLoans::Lookup at DictionaryLoans::UnverifiedComparer IL_0002
+FAIL MixedComparers (nint 32): skipped: [Ownership] dictionary key operations require a default constructor or [DefaultComparer] at DictionaryLoans::MixedComparers IL_000c
+FAIL MixedComparers (nint 64): skipped: [Ownership] dictionary key operations require a default constructor or [DefaultComparer] at DictionaryLoans::MixedComparers IL_000c
+ok   SetBox (nint 32): proved
+ok   SetBox (nint 64): proved
+FAIL CrossRootCycle (nint 32): [Ownership] possible use after move at Graphs::CrossRootCycle IL_0007
+FAIL CrossRootCycle (nint 64): [Ownership] possible use after move at Graphs::CrossRootCycle IL_0007
+ok   Take (nint 32): proved
+ok   Take (nint 64): proved
+ok   TakeBox (nint 32): proved
+ok   TakeBox (nint 64): proved
+ok   Pack (nint 32): proved
+ok   Pack (nint 64): proved
+ok   Replace (nint 32): proved
+ok   Replace (nint 64): proved
+FAIL AfterStore (nint 32): [Ownership] possible use after move at Graphs::AfterStore IL_0008
+FAIL AfterStore (nint 64): [Ownership] possible use after move at Graphs::AfterStore IL_0008
+FAIL StoreTwice (nint 32): [Ownership] possible use after move at Graphs::StoreTwice IL_0008
+FAIL StoreTwice (nint 64): [Ownership] possible use after move at Graphs::StoreTwice IL_0008
+FAIL SharedTarget (nint 32): [Ownership] an [Owned] field requires an exclusive receiver at Graphs::SharedTarget IL_0002
+FAIL SharedTarget (nint 64): [Ownership] an [Owned] field requires an exclusive receiver at Graphs::SharedTarget IL_0002
+FAIL StoreLoan (nint 32): [Ownership] an [Owned] field requires a live owner at Graphs::StoreLoan IL_0002
+FAIL StoreLoan (nint 64): [Ownership] an [Owned] field requires a live owner at Graphs::StoreLoan IL_0002
+FAIL Cycle (nint 32): [Ownership] possible cycle in an [Owned] field at Graphs::Cycle IL_0002
+FAIL Cycle (nint 64): [Ownership] possible cycle in an [Owned] field at Graphs::Cycle IL_0002
+ok   Lend (nint 32): proved
+ok   Lend (nint 64): proved
+ok   EditData (nint 32): proved
+ok   EditData (nint 64): proved
+ok   ReadData (nint 32): proved
+ok   ReadData (nint 64): proved
+ok   NestedLoan (nint 32): proved
+ok   NestedLoan (nint 64): proved
+FAIL OtherRoot (nint 32): [Ownership] return outside declared [BorrowedMutFrom] sources at Graphs::OtherRoot IL_0006
+FAIL OtherRoot (nint 64): [Ownership] return outside declared [BorrowedMutFrom] sources at Graphs::OtherRoot IL_0006
+FAIL Upgrade (nint 32): skipped: [BorrowedMutFrom] needs a [BorrowedMut] parameter named data
+FAIL Upgrade (nint 64): skipped: [BorrowedMutFrom] needs a [BorrowedMut] parameter named data
+FAIL UpgradeChild (nint 32): [Ownership] [BorrowedMutFrom] requires an exclusive result at Graphs::UpgradeChild IL_0006
+FAIL UpgradeChild (nint 64): [Ownership] [BorrowedMutFrom] requires an exclusive result at Graphs::UpgradeChild IL_0006
+FAIL Unrelated (nint 32): [Ownership] return outside declared [BorrowedMutFrom] sources at Graphs::Unrelated IL_0006
+FAIL Unrelated (nint 64): [Ownership] return outside declared [BorrowedMutFrom] sources at Graphs::Unrelated IL_0006
+ok   LastLoanUse (nint 32): proved
+ok   LastLoanUse (nint 64): proved
+FAIL AfterRootRead (nint 32): [Ownership] possible use of an ended mutable loan at Graphs::AfterRootRead IL_000c
+FAIL AfterRootRead (nint 64): [Ownership] possible use of an ended mutable loan at Graphs::AfterRootRead IL_000c
+FAIL AfterRootMove (nint 32): [Ownership] possible use after move at Graphs::AfterRootMove IL_000d
+FAIL AfterRootMove (nint 64): [Ownership] possible use after move at Graphs::AfterRootMove IL_000d
+FAIL AfterSecondLoan (nint 32): [Ownership] possible use of an ended mutable loan at Graphs::AfterSecondLoan IL_0010
+FAIL AfterSecondLoan (nint 64): [Ownership] possible use of an ended mutable loan at Graphs::AfterSecondLoan IL_0010
+ok   ReborrowFromLoan (nint 32): proved
+ok   ReborrowFromLoan (nint 64): proved
+FAIL MoveReturnedLoan (nint 32): [Ownership] transfer requires an owned reference at Graphs::MoveReturnedLoan IL_0006
+FAIL MoveReturnedLoan (nint 64): [Ownership] transfer requires an owned reference at Graphs::MoveReturnedLoan IL_0006
+FAIL ClaimChild (nint 32): [Ownership] [return: Owned] requires a live owner on every path at Graphs::ClaimChild IL_0006
+FAIL ClaimChild (nint 64): [Ownership] [return: Owned] requires a live owner on every path at Graphs::ClaimChild IL_0006
+ok   ReborrowAndWrite (nint 32): proved
+ok   ReborrowAndWrite (nint 64): proved
+FAIL AfterReplacement (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at Graphs::AfterReplacement IL_0012
+FAIL AfterReplacement (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at Graphs::AfterReplacement IL_0012
+FAIL AfterDirectReplacement (nint 32): [Ownership] possible use of an ended mutable loan at Graphs::AfterDirectReplacement IL_0012
+FAIL AfterDirectReplacement (nint 64): [Ownership] possible use of an ended mutable loan at Graphs::AfterDirectReplacement IL_0012
+FAIL ConditionalReplace (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at Graphs::ConditionalReplace IL_0015
+FAIL ConditionalReplace (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at Graphs::ConditionalReplace IL_0015
+ok   Either (nint 32): proved
+ok   Either (nint 64): proved
+FAIL EitherStale (nint 32): [Ownership] possible use after move at Graphs::EitherStale IL_000f
+FAIL EitherStale (nint 64): [Ownership] possible use after move at Graphs::EitherStale IL_000f
+ok   SeparateRoots (nint 32): proved
+ok   SeparateRoots (nint 64): proved
+FAIL SharedSiblings (nint 32): [Ownership] possible use of an ended mutable loan at Graphs::SharedSiblings IL_001a
+FAIL SharedSiblings (nint 64): [Ownership] possible use of an ended mutable loan at Graphs::SharedSiblings IL_001a
+ok   SequentialSiblings (nint 32): proved
+ok   SequentialSiblings (nint 64): proved
+FAIL ConstructorMove (nint 32): [Ownership] possible use after move at Graphs::ConstructorMove IL_0014
+FAIL ConstructorMove (nint 64): [Ownership] possible use after move at Graphs::ConstructorMove IL_0014
+FAIL StoreRow (nint 32): [Ownership] possible arena escape through an [Owned] field at Graphs::StoreRow IL_000f
+FAIL StoreRow (nint 64): [Ownership] possible arena escape through an [Owned] field at Graphs::StoreRow IL_000f
+FAIL ExpiredLoan (nint 32): [Ownership] possible use after object scope disposal at Graphs::ExpiredLoan IL_001e
+FAIL ExpiredLoan (nint 64): [Ownership] possible use after object scope disposal at Graphs::ExpiredLoan IL_001e
+ok   KeepDuplicate (nint 32): proved
+ok   KeepDuplicate (nint 64): proved
+FAIL ReuseInserted (nint 32): [Ownership] possible use after move at HashSetLoans::ReuseInserted IL_000b
+FAIL ReuseInserted (nint 64): [Ownership] possible use after move at HashSetLoans::ReuseInserted IL_000b
+FAIL InsertAlias (nint 32): [Ownership] possible use after move at HashSetLoans::InsertAlias IL_0009
+FAIL InsertAlias (nint 64): [Ownership] possible use after move at HashSetLoans::InsertAlias IL_0009
+FAIL AddToSharedSet (nint 32): [Ownership] HashSet mutation requires exclusive access at HashSetLoans::AddToSharedSet IL_0003
+FAIL AddToSharedSet (nint 64): [Ownership] HashSet mutation requires exclusive access at HashSetLoans::AddToSharedSet IL_0003
+FAIL InsertBorrowedItem (nint 32): [Ownership] a set element store requires a live owner at HashSetLoans::InsertBorrowedItem IL_0002
+FAIL InsertBorrowedItem (nint 64): [Ownership] a set element store requires a live owner at HashSetLoans::InsertBorrowedItem IL_0002
+ok   HasItem (nint 32): proved
+ok   HasItem (nint 64): proved
+ok   RemoveItem (nint 32): proved
+ok   RemoveItem (nint 64): proved
+ok   FoundItem (nint 32): proved
+ok   FoundItem (nint 64): proved
+ok   FoundAfterMiss (nint 32): proved
+ok   FoundAfterMiss (nint 64): proved
+FAIL FoundAfterRemoval (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterRemoval IL_0018
+FAIL FoundAfterRemoval (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterRemoval IL_0018
+FAIL FoundAfterHelper (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterHelper IL_0015
+FAIL FoundAfterHelper (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterHelper IL_0015
+FAIL WriteSetItem (nint 32): [Ownership] write through a shared borrow at HashSetLoans::WriteSetItem IL_000d
+FAIL WriteSetItem (nint 64): [Ownership] write through a shared borrow at HashSetLoans::WriteSetItem IL_000d
+FAIL FoundAfterClear (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterClear IL_0015
+FAIL FoundAfterClear (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::FoundAfterClear IL_0015
+ok   NumberSet (nint 32): proved
+ok   NumberSet (nint 64): proved
+ok   CombineSets (nint 32): proved
+ok   CombineSets (nint 64): proved
+ok   SelfUnion (nint 32): proved
+ok   SelfUnion (nint 64): proved
+FAIL MergeIntoShared (nint 32): [Ownership] HashSet mutation requires exclusive access at HashSetLoans::MergeIntoShared IL_0006
+FAIL MergeIntoShared (nint 64): [Ownership] HashSet mutation requires exclusive access at HashSetLoans::MergeIntoShared IL_0006
+FAIL UnknownEnumeration (nint 32): skipped: [Ownership] HashSet operations require an exact HashSet source at HashSetLoans::UnknownEnumeration IL_0002
+FAIL UnknownEnumeration (nint 64): skipped: [Ownership] HashSet operations require an exact HashSet source at HashSetLoans::UnknownEnumeration IL_0002
+ok   MergeReferences (nint 32): proved
+ok   MergeReferences (nint 64): proved
+FAIL ReuseMerged (nint 32): [Ownership] possible use after move at HashSetLoans::ReuseMerged IL_0019
+FAIL ReuseMerged (nint 64): [Ownership] possible use after move at HashSetLoans::ReuseMerged IL_0019
+ok   SourceAfterFilter (nint 32): proved
+ok   SourceAfterFilter (nint 64): proved
+ok   ReadSetLoop (nint 32): proved
+ok   ReadSetLoop (nint 64): proved
+FAIL EditSetLoop (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::EditSetLoop IL_0019
+FAIL EditSetLoop (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::EditSetLoop IL_0019
+FAIL SetCursorAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::SetCursorAfterEdit IL_000f
+FAIL SetCursorAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::SetCursorAfterEdit IL_000f
+FAIL UnknownSetComparer (nint 32): skipped: [Ownership] HashSet key operations require a default constructor or [DefaultComparer] at HashSetLoans::UnknownSetComparer IL_0002
+FAIL UnknownSetComparer (nint 64): skipped: [Ownership] HashSet key operations require a default constructor or [DefaultComparer] at HashSetLoans::UnknownSetComparer IL_0002
+FAIL CustomEquality (nint 32): skipped: [Ownership] HashSet ownership requires a supported element with callback-free equality at HashSetLoans::CustomEquality IL_0000
+FAIL CustomEquality (nint 64): skipped: [Ownership] HashSet ownership requires a supported element with callback-free equality at HashSetLoans::CustomEquality IL_0000
+ok   ResumeOnDuplicate (nint 32): proved
+ok   ResumeOnDuplicate (nint 64): proved
+FAIL StaleOnInsertion (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::StaleOnInsertion IL_0012
+FAIL StaleOnInsertion (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::StaleOnInsertion IL_0012
+ok   ResumeOnMissing (nint 32): proved
+ok   ResumeOnMissing (nint 64): proved
+FAIL SetAfterResize (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::SetAfterResize IL_0010
+FAIL SetAfterResize (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::SetAfterResize IL_0010
+FAIL CursorAfterUnion (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::CursorAfterUnion IL_001e
+FAIL CursorAfterUnion (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at HashSetLoans::CursorAfterUnion IL_001e
+ok   TextSetCopy (nint 32): proved
+ok   TextSetCopy (nint 64): proved
+FAIL CopyReferenceSet (nint 32): [Ownership] possible use after move at HashSetLoans::CopyReferenceSet IL_0019
+FAIL CopyReferenceSet (nint 64): [Ownership] possible use after move at HashSetLoans::CopyReferenceSet IL_0019
+FAIL ReuseCombined (nint 32): [Ownership] possible use after move at HashSetLoans::ReuseCombined IL_0019
+FAIL ReuseCombined (nint 64): [Ownership] possible use after move at HashSetLoans::ReuseCombined IL_0019
+ok   MakeSet (nint 32): proved
+ok   MakeSet (nint 64): proved
+ok   ExactSetFromHelper (nint 32): proved
+ok   ExactSetFromHelper (nint 64): proved
+FAIL MergedSetSource (nint 32): skipped: [Ownership] HashSet operations require an exact HashSet source at HashSetLoans::MergedSetSource IL_0012
+FAIL MergedSetSource (nint 64): skipped: [Ownership] HashSet operations require an exact HashSet source at HashSetLoans::MergedSetSource IL_0012
+FAIL UseMovedSet (nint 32): [Ownership] possible use after move at HashSetLoans::UseMovedSet IL_000f
+FAIL UseMovedSet (nint 64): [Ownership] possible use after move at HashSetLoans::UseMovedSet IL_000f
+FAIL UncheckedSetCall (nint 32): skipped: [Ownership] cannot establish [DefaultComparer] for HashSetLoans::ResumeOnDuplicate at HashSetLoans::UncheckedSetCall IL_0002
+FAIL UncheckedSetCall (nint 64): skipped: [Ownership] cannot establish [DefaultComparer] for HashSetLoans::ResumeOnDuplicate at HashSetLoans::UncheckedSetCall IL_0002
+ok   LocalArenaSet (nint 32): proved
+ok   LocalArenaSet (nint 64): proved
+FAIL GrowOuterSet (nint 32): [Ownership] possible arena escape through HashSet storage at HashSetLoans::GrowOuterSet IL_0010
+FAIL GrowOuterSet (nint 64): [Ownership] possible arena escape through HashSet storage at HashSetLoans::GrowOuterSet IL_0010
+ok   Mark (nint 32): proved
+ok   Mark (nint 64): proved
+ok   MarkEach (nint 32): proved
+ok   MarkEach (nint 64): proved
+FAIL KeepWord (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::KeepWord IL_001e
+FAIL KeepWord (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::KeepWord IL_001e
+FAIL PreviousWord (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::PreviousWord IL_0009
+FAIL PreviousWord (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::PreviousWord IL_0009
+ok   SumWords (nint 32): proved
+ok   SumWords (nint 64): proved
+ok   IncrementWords (nint 32): proved
+ok   IncrementWords (nint 64): proved
+ok   WalkWords (nint 32): proved
+ok   WalkWords (nint 64): proved
+ok   EditWords (nint 32): proved
+ok   EditWords (nint 64): proved
+FAIL AfterAdvance (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::AfterAdvance IL_0022
+FAIL AfterAdvance (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::AfterAdvance IL_0022
+ok   CopyBeforeAdvance (nint 32): proved
+ok   CopyBeforeAdvance (nint 64): proved
+FAIL AliasAfterAdvance (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::AliasAfterAdvance IL_0022
+FAIL AliasAfterAdvance (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::AliasAfterAdvance IL_0022
+ok   RepeatedCurrent (nint 32): proved
+ok   RepeatedCurrent (nint 64): proved
+ok   IndependentCursors (nint 32): proved
+ok   IndependentCursors (nint 64): proved
+ok   CursorAndSlice (nint 32): proved
+ok   CursorAndSlice (nint 64): proved
+FAIL EditSharedCursor (nint 32): [Ownership] write through a shared borrow at IterationLoans::EditSharedCursor IL_0019
+FAIL EditSharedCursor (nint 64): [Ownership] write through a shared borrow at IterationLoans::EditSharedCursor IL_0019
+ok   TakeWords (nint 32): proved
+ok   TakeWords (nint 64): proved
+FAIL CursorAfterMove (nint 32): [Ownership] possible use after move at IterationLoans::CursorAfterMove IL_0015
+FAIL CursorAfterMove (nint 64): [Ownership] possible use after move at IterationLoans::CursorAfterMove IL_0015
+ok   ForeachCopied (nint 32): proved
+ok   ForeachCopied (nint 64): proved
+FAIL ForeachSavedRef (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::ForeachSavedRef IL_0026
+FAIL ForeachSavedRef (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::ForeachSavedRef IL_0026
+ok   EachArrayItem (nint 32): proved
+ok   EachArrayItem (nint 64): proved
+FAIL RetainArrayItem (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::RetainArrayItem IL_0018
+FAIL RetainArrayItem (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::RetainArrayItem IL_0018
+FAIL ReturnFromIteration (nint 32): [Ownership] borrow escapes its iteration through the return value at IterationLoans::ReturnFromIteration IL_0014
+FAIL ReturnFromIteration (nint 64): [Ownership] borrow escapes its iteration through the return value at IterationLoans::ReturnFromIteration IL_0014
+ok   Chunk (nint 32): proved
+ok   Chunk (nint 64): proved
+FAIL BreakWithView (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::BreakWithView IL_002b
+FAIL BreakWithView (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::BreakWithView IL_002b
+FAIL ContinueWithView (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::ContinueWithView IL_0021
+FAIL ContinueWithView (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::ContinueWithView IL_0021
+ok   RebindAfterLoop (nint 32): proved
+ok   RebindAfterLoop (nint 64): proved
+ok   OuterLoan (nint 32): proved
+ok   OuterLoan (nint 64): proved
+ok   PreexistingAlias (nint 32): proved
+ok   PreexistingAlias (nint 64): proved
+ok   NestedOuterView (nint 32): proved
+ok   NestedOuterView (nint 64): proved
+FAIL NestedInnerView (nint 32): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::NestedInnerView IL_002d
+FAIL NestedInnerView (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::NestedInnerView IL_002d
+ok   ProcessRows (nint 32): proved
+ok   ProcessRows (nint 64): proved
+FAIL RetainRow (nint 32): [Ownership] possible use after object scope disposal at IterationLoans::RetainRow IL_0035
+FAIL RetainRow (nint 64): [Ownership] possible use after object scope disposal at IterationLoans::RetainRow IL_0035
+ok   Append (nint 32): proved
+ok   Append (nint 64): proved
+ok   ReadFirst (nint 32): proved
+ok   ReadFirst (nint 64): proved
+FAIL InvalidAppend (nint 32): [Ownership] list mutation requires exclusive access at ListLoans::InvalidAppend IL_0002
+FAIL InvalidAppend (nint 64): [Ownership] list mutation requires exclusive access at ListLoans::InvalidAppend IL_0002
+ok   Storage (nint 32): proved
+ok   Storage (nint 64): proved
+ok   ReadStorage (nint 32): proved
+ok   ReadStorage (nint 64): proved
+FAIL ViewAfterAdd (nint 32): [Ownership] possible use of an ended mutable loan at ListLoans::ViewAfterAdd IL_000e
+FAIL ViewAfterAdd (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::ViewAfterAdd IL_000e
+FAIL ViewAfterHelper (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ViewAfterHelper IL_000d
+FAIL ViewAfterHelper (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ViewAfterHelper IL_000d
+ok   LocalList (nint 32): proved
+ok   LocalList (nint 64): proved
+ok   Operations (nint 32): proved
+ok   Operations (nint 64): proved
+ok   FirstListItem (nint 32): proved
+ok   FirstListItem (nint 64): proved
+FAIL MoveIntoList (nint 32): [Ownership] possible use after move at ListLoans::MoveIntoList IL_0007
+FAIL MoveIntoList (nint 64): [Ownership] possible use after move at ListLoans::MoveIntoList IL_0007
+ok   SumList (nint 32): proved
+ok   SumList (nint 64): proved
+FAIL StaleCursor (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::StaleCursor IL_000e
+FAIL StaleCursor (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::StaleCursor IL_000e
+FAIL ChangeInLoop (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ChangeInLoop IL_001e
+FAIL ChangeInLoop (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ChangeInLoop IL_001e
+ok   ItemLoop (nint 32): proved
+ok   ItemLoop (nint 64): proved
+ok   Reacquire (nint 32): proved
+ok   Reacquire (nint 64): proved
+ok   SavedCount (nint 32): proved
+ok   SavedCount (nint 64): proved
+FAIL ViewAfterAlias (nint 32): [Ownership] possible use of an ended mutable loan at ListLoans::ViewAfterAlias IL_000f
+FAIL ViewAfterAlias (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::ViewAfterAlias IL_000f
+FAIL ViewAfterResize (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ViewAfterResize IL_0013
+FAIL ViewAfterResize (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ViewAfterResize IL_0013
+FAIL AfterTrim (nint 32): [Ownership] possible use of an ended mutable loan at ListLoans::AfterTrim IL_000d
+FAIL AfterTrim (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::AfterTrim IL_000d
+FAIL EmptyAfterClear (nint 32): [Ownership] possible use of an ended mutable loan at ListLoans::EmptyAfterClear IL_0017
+FAIL EmptyAfterClear (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::EmptyAfterClear IL_0017
+ok   AdjacentListEdit (nint 32): proved
+ok   AdjacentListEdit (nint 64): proved
+FAIL OverlappingListEdit (nint 32): [Ownership] possible use of an ended mutable loan at ListLoans::OverlappingListEdit IL_0019
+FAIL OverlappingListEdit (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::OverlappingListEdit IL_0019
+ok   CopyBeforeEdit (nint 32): proved
+ok   CopyBeforeEdit (nint 64): proved
+ok   ListInterface (nint 32): proved
+ok   ListInterface (nint 64): proved
+FAIL WrapperAfterWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::WrapperAfterWrite IL_001a
+FAIL WrapperAfterWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::WrapperAfterWrite IL_001a
+FAIL ItemAfterRemove (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ItemAfterRemove IL_000d
+FAIL ItemAfterRemove (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ItemAfterRemove IL_000d
+FAIL EditListItem (nint 32): [Ownership] write through a shared borrow at ListLoans::EditListItem IL_0008
+FAIL EditListItem (nint 64): [Ownership] write through a shared borrow at ListLoans::EditListItem IL_0008
+FAIL StoreBorrowed (nint 32): [Ownership] a list element store requires a live owner at ListLoans::StoreBorrowed IL_0002
+FAIL StoreBorrowed (nint 64): [Ownership] a list element store requires a live owner at ListLoans::StoreBorrowed IL_0002
+ok   EditList (nint 32): proved
+ok   EditList (nint 64): proved
+ok   EditTwice (nint 32): proved
+ok   EditTwice (nint 64): proved
+ok   RowList (nint 32): proved
+ok   RowList (nint 64): proved
+FAIL OuterGrowth (nint 32): [Ownership] possible arena escape through a list backing array at ListLoans::OuterGrowth IL_0010
+FAIL OuterGrowth (nint 64): [Ownership] possible arena escape through a list backing array at ListLoans::OuterGrowth IL_0010
+ok   FillBatch (nint 32): proved
+ok   FillBatch (nint 64): proved
+FAIL BatchTakesStorage (nint 32): [Ownership] possible use after move at ListLoans::BatchTakesStorage IL_000e
+FAIL BatchTakesStorage (nint 64): [Ownership] possible use after move at ListLoans::BatchTakesStorage IL_000e
+ok   HandOffList (nint 32): proved
+ok   HandOffList (nint 64): proved
+FAIL StaleAfterHandoff (nint 32): [Ownership] possible use after move at ListLoans::StaleAfterHandoff IL_0012
+FAIL StaleAfterHandoff (nint 64): [Ownership] possible use after move at ListLoans::StaleAfterHandoff IL_0012
+ok   AppendReference (nint 32): proved
+ok   AppendReference (nint 64): proved
+FAIL ReplacedReference (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ReplacedReference IL_000f
+FAIL ReplacedReference (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ListLoans::ReplacedReference IL_000f
+FAIL SharedListSpan (nint 32): [Ownership] mutable list span requires exclusive access at ListLoans::SharedListSpan IL_0001
+FAIL SharedListSpan (nint 64): [Ownership] mutable list span requires exclusive access at ListLoans::SharedListSpan IL_0001
+FAIL WriteInItemLoop (nint 32): [Ownership] write through a shared borrow at ListLoans::WriteInItemLoop IL_0012
+FAIL WriteInItemLoop (nint 64): [Ownership] write through a shared borrow at ListLoans::WriteInItemLoop IL_0012
+ok   NestedListReads (nint 32): proved
+ok   NestedListReads (nint 64): proved
+ok   SendPair (nint 32): proved
+ok   SendPair (nint 64): proved
+ok   TakeBuffer (nint 32): proved
+ok   TakeBuffer (nint 64): proved
+ok   EditBoth (nint 32): proved
+ok   EditBoth (nint 64): proved
+ok   Split (nint 32): proved
+ok   Split (nint 64): proved
+ok   Refill (nint 32): proved
+ok   Refill (nint 64): proved
+ok   IndependentWrites (nint 32): proved
+ok   IndependentWrites (nint 64): proved
+ok   TwoViews (nint 32): proved
+ok   TwoViews (nint 64): proved
+FAIL OldLeft (nint 32): [Ownership] possible use of an ended mutable loan at PartialMoves::OldLeft IL_0024
+FAIL OldLeft (nint 64): [Ownership] possible use of an ended mutable loan at PartialMoves::OldLeft IL_0024
+FAIL ParentMoved (nint 32): [Ownership] possible use after move at PartialMoves::ParentMoved IL_001e
+FAIL ParentMoved (nint 64): [Ownership] possible use after move at PartialMoves::ParentMoved IL_001e
+FAIL SameFieldAgain (nint 32): [Ownership] use of a moved or uninitialized field at PartialMoves::SameFieldAgain IL_001e
+FAIL SameFieldAgain (nint 64): [Ownership] use of a moved or uninitialized field at PartialMoves::SameFieldAgain IL_001e
+FAIL AliasAfterMove (nint 32): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::AliasAfterMove IL_0020
+FAIL AliasAfterMove (nint 64): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::AliasAfterMove IL_0020
+FAIL TakeTwice (nint 32): [Ownership] use of a moved or uninitialized field at PartialMoves::TakeTwice IL_001e
+FAIL TakeTwice (nint 64): [Ownership] use of a moved or uninitialized field at PartialMoves::TakeTwice IL_001e
+FAIL MaybeEmpty (nint 32): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::MaybeEmpty IL_0023
+FAIL MaybeEmpty (nint 64): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::MaybeEmpty IL_0023
+FAIL MaybeRefilled (nint 32): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::MaybeRefilled IL_002a
+FAIL MaybeRefilled (nint 64): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::MaybeRefilled IL_002a
+ok   BothRefilled (nint 32): proved
+ok   BothRefilled (nint 64): proved
+ok   Unpack (nint 32): proved
+ok   Unpack (nint 64): proved
+FAIL BorrowedParent (nint 32): [Ownership] moving out of a field requires ownership of the parent at PartialMoves::BorrowedParent IL_0001
+FAIL BorrowedParent (nint 64): [Ownership] moving out of a field requires ownership of the parent at PartialMoves::BorrowedParent IL_0001
+FAIL CannotAssumeDisjoint (nint 32): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::CannotAssumeDisjoint IL_0001
+FAIL CannotAssumeDisjoint (nint 64): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::CannotAssumeDisjoint IL_0001
+ok   EstablishIndependence (nint 32): proved
+ok   EstablishIndependence (nint 64): proved
+FAIL SometimesIndependent (nint 32): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::SometimesIndependent IL_0010
+FAIL SometimesIndependent (nint 64): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::SometimesIndependent IL_0010
+FAIL SharedCannotSplit (nint 32): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::SharedCannotSplit IL_000b
+FAIL SharedCannotSplit (nint 64): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::SharedCannotSplit IL_000b
+ok   LoopRefill (nint 32): proved
+ok   LoopRefill (nint 64): proved
+FAIL ReturnPartial (nint 32): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::ReturnPartial IL_001e
+FAIL ReturnPartial (nint 64): [Ownership] whole object used with a moved or uninitialized field at PartialMoves::ReturnPartial IL_001e
+FAIL SecondIteration (nint 32): [Ownership] use of a moved or uninitialized field at PartialMoves::SecondIteration IL_0015
+FAIL SecondIteration (nint 64): [Ownership] use of a moved or uninitialized field at PartialMoves::SecondIteration IL_0015
+ok   RefillAlias (nint 32): proved
+ok   RefillAlias (nint 64): proved
+FAIL StaleAfterRefill (nint 32): [Ownership] possible use of an ended mutable loan at PartialMoves::StaleAfterRefill IL_002b
+FAIL StaleAfterRefill (nint 64): [Ownership] possible use of an ended mutable loan at PartialMoves::StaleAfterRefill IL_002b
+ok   RefillKeepsSibling (nint 32): proved
+ok   RefillKeepsSibling (nint 64): proved
+FAIL OpenLayout (nint 32): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::OpenLayout IL_0001
+FAIL OpenLayout (nint 64): skipped: [Ownership] cannot establish independent ownership of the field at PartialMoves::OpenLayout IL_0001
+FAIL NeverFilled (nint 32): [Ownership] use of a moved or uninitialized field at PartialMoves::NeverFilled IL_0005
+FAIL NeverFilled (nint 64): [Ownership] use of a moved or uninitialized field at PartialMoves::NeverFilled IL_0005
+ok   TakeNext (nint 32): proved
+ok   TakeNext (nint 64): proved
+ok   TakeTop (nint 32): proved
+ok   TakeTop (nint 64): proved
+ok   InspectNext (nint 32): proved
+ok   InspectNext (nint 64): proved
+ok   QueueRoundTrip (nint 32): proved
+ok   QueueRoundTrip (nint 64): proved
+FAIL ReuseEnqueued (nint 32): [Ownership] possible use after move at QueueStackLoans::ReuseEnqueued IL_000d
+FAIL ReuseEnqueued (nint 64): [Ownership] possible use after move at QueueStackLoans::ReuseEnqueued IL_000d
+FAIL StalePeek (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StalePeek IL_0019
+FAIL StalePeek (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StalePeek IL_0019
+ok   EditRemoved (nint 32): proved
+ok   EditRemoved (nint 64): proved
+FAIL StalePeekHelper (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StalePeekHelper IL_000d
+FAIL StalePeekHelper (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StalePeekHelper IL_000d
+FAIL EditSharedRemoval (nint 32): [Ownership] write through a shared borrow at QueueStackLoans::EditSharedRemoval IL_0008
+FAIL EditSharedRemoval (nint 64): [Ownership] write through a shared borrow at QueueStackLoans::EditSharedRemoval IL_0008
+FAIL EditPeek (nint 32): [Ownership] write through a shared borrow at QueueStackLoans::EditPeek IL_0007
+FAIL EditPeek (nint 64): [Ownership] write through a shared borrow at QueueStackLoans::EditPeek IL_0007
+FAIL PushBorrow (nint 32): [Ownership] a stack element store requires a live owner at QueueStackLoans::PushBorrow IL_0002
+FAIL PushBorrow (nint 64): [Ownership] a stack element store requires a live owner at QueueStackLoans::PushBorrow IL_0002
+FAIL PopShared (nint 32): [Ownership] stack mutation requires exclusive access at QueueStackLoans::PopShared IL_0001
+FAIL PopShared (nint 64): [Ownership] stack mutation requires exclusive access at QueueStackLoans::PopShared IL_0001
+ok   PopLocal (nint 32): proved
+ok   PopLocal (nint 64): proved
+ok   TryTake (nint 32): proved
+ok   TryTake (nint 64): proved
+ok   TryPopItem (nint 32): proved
+ok   TryPopItem (nint 64): proved
+FAIL PeekAfterTryPop (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::PeekAfterTryPop IL_0018
+FAIL PeekAfterTryPop (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::PeekAfterTryPop IL_0018
+ok   EmptyKeepsCursor (nint 32): proved
+ok   EmptyKeepsCursor (nint 64): proved
+FAIL HitEndsCursor (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::HitEndsCursor IL_0013
+FAIL HitEndsCursor (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::HitEndsCursor IL_0013
+ok   NumericQueue (nint 32): proved
+ok   NumericQueue (nint 64): proved
+FAIL MutateStackLoop (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::MutateStackLoop IL_0018
+FAIL MutateStackLoop (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::MutateStackLoop IL_0018
+ok   CreateQueue (nint 32): proved
+ok   CreateQueue (nint 64): proved
+ok   FromFactory (nint 32): proved
+ok   FromFactory (nint 64): proved
+FAIL UnverifiedEntries (nint 32): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeNext at QueueStackLoans::UnverifiedEntries IL_0001
+FAIL UnverifiedEntries (nint 64): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeNext at QueueStackLoans::UnverifiedEntries IL_0001
+FAIL MixedEntries (nint 32): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::MixedEntries IL_000b
+FAIL MixedEntries (nint 64): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::MixedEntries IL_000b
+ok   ArenaStack (nint 32): proved
+ok   ArenaStack (nint 64): proved
+FAIL GrowOuterQueue (nint 32): [Ownership] possible arena escape through queue storage at QueueStackLoans::GrowOuterQueue IL_0010
+FAIL GrowOuterQueue (nint 64): [Ownership] possible arena escape through queue storage at QueueStackLoans::GrowOuterQueue IL_0010
+ok   Requeue (nint 32): proved
+ok   Requeue (nint 64): proved
+FAIL DuplicateEntry (nint 32): [Ownership] possible use after move at QueueStackLoans::DuplicateEntry IL_000c
+FAIL DuplicateEntry (nint 64): [Ownership] possible use after move at QueueStackLoans::DuplicateEntry IL_000c
+FAIL BorrowAfterPush (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::BorrowAfterPush IL_000d
+FAIL BorrowAfterPush (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::BorrowAfterPush IL_000d
+FAIL StaleStackWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StaleStackWrite IL_0013
+FAIL StaleStackWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at QueueStackLoans::StaleStackWrite IL_0013
+FAIL PeekIsShared (nint 32): [Ownership] [return: Owned] requires a live owner on every path at QueueStackLoans::PeekIsShared IL_0006
+FAIL PeekIsShared (nint 64): [Ownership] [return: Owned] requires a live owner on every path at QueueStackLoans::PeekIsShared IL_0006
+FAIL UncheckedPop (nint 32): [Ownership] [return: Owned] requires a live owner on every path at QueueStackLoans::UncheckedPop IL_000a
+FAIL UncheckedPop (nint 64): [Ownership] [return: Owned] requires a live owner on every path at QueueStackLoans::UncheckedPop IL_000a
+FAIL ConditionalInsert (nint 32): [Ownership] possible use after move at QueueStackLoans::ConditionalInsert IL_0010
+FAIL ConditionalInsert (nint 64): [Ownership] possible use after move at QueueStackLoans::ConditionalInsert IL_0010
+ok   TwoQueueItems (nint 32): proved
+ok   TwoQueueItems (nint 64): proved
+ok   ChooseStack (nint 32): proved
+ok   ChooseStack (nint 64): proved
+FAIL UnknownFactory (nint 32): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::UnknownFactory IL_0007
+FAIL UnknownFactory (nint 64): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::UnknownFactory IL_0007
+FAIL EscapingQueue (nint 32): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
+FAIL EscapingQueue (nint 64): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
 ok   Count (nint 32): proved
 ok   Count (nint 64): proved
 ok   KeepCopy (nint 32): proved
@@ -66,4 +650,336 @@ FAIL NestedInHelper (nint 32): skipped: [NoEscape] nested object scopes are unsu
 FAIL NestedInHelper (nint 64): skipped: [NoEscape] nested object scopes are unsupported at RowHelpers::ScopedCopy IL_0008 called from RowHelpers::NestedInHelper
 FAIL AdvanceInScope (nint 32): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
 FAIL AdvanceInScope (nint 64): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
+ok   Stamp (nint 32): proved
+ok   Stamp (nint 64): proved
+ok   Inspect (nint 32): proved
+ok   Inspect (nint 64): proved
+ok   Middle (nint 32): proved
+ok   Middle (nint 64): proved
+ok   Prefix (nint 32): proved
+ok   Prefix (nint 64): proved
+ok   SkipOne (nint 32): proved
+ok   SkipOne (nint 64): proved
+ok   EditAndRead (nint 32): proved
+ok   EditAndRead (nint 64): proved
+ok   ChildThenParent (nint 32): proved
+ok   ChildThenParent (nint 64): proved
+FAIL ChildAfterParent (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::ChildAfterParent IL_001a
+FAIL ChildAfterParent (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::ChildAfterParent IL_001a
+FAIL ShiftedConflict (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::ShiftedConflict IL_0012
+FAIL ShiftedConflict (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::ShiftedConflict IL_0012
+ok   ShiftedDisjoint (nint 32): proved
+ok   ShiftedDisjoint (nint 64): proved
+ok   FillTwo (nint 32): proved
+ok   FillTwo (nint 64): proved
+FAIL SameSpanTwice (nint 32): [Ownership] possible alias in a mutable borrow at SpanInputs::SameSpanTwice IL_0009
+FAIL SameSpanTwice (nint 64): [Ownership] possible alias in a mutable borrow at SpanInputs::SameSpanTwice IL_0009
+FAIL ParentAndChild (nint 32): [Ownership] possible alias in a mutable borrow at SpanInputs::ParentAndChild IL_0010
+FAIL ParentAndChild (nint 64): [Ownership] possible alias in a mutable borrow at SpanInputs::ParentAndChild IL_0010
+ok   DefaultSpanRead (nint 32): proved
+ok   DefaultSpanRead (nint 64): proved
+FAIL DefaultSpanWrite (nint 32): [Ownership] write through a shared borrow at SpanInputs::DefaultSpanWrite IL_0009
+FAIL DefaultSpanWrite (nint 64): [Ownership] write through a shared borrow at SpanInputs::DefaultSpanWrite IL_0009
+FAIL UnmarkedResult (nint 32): [Ownership] return of an array view without a matching borrow contract at SpanInputs::UnmarkedResult IL_0001
+FAIL UnmarkedResult (nint 64): [Ownership] return of an array view without a matching borrow contract at SpanInputs::UnmarkedResult IL_0001
+FAIL SharedSpanWrite (nint 32): [Ownership] write through a shared borrow at SpanInputs::SharedSpanWrite IL_0009
+FAIL SharedSpanWrite (nint 64): [Ownership] write through a shared borrow at SpanInputs::SharedSpanWrite IL_0009
+FAIL UpgradeSpan (nint 32): [Ownership] mutable borrow requires exclusive access at SpanInputs::UpgradeSpan IL_0001
+FAIL UpgradeSpan (nint 64): [Ownership] mutable borrow requires exclusive access at SpanInputs::UpgradeSpan IL_0001
+ok   SplitArguments (nint 32): proved
+ok   SplitArguments (nint 64): proved
+FAIL OverlapArguments (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::OverlapArguments IL_001d
+FAIL OverlapArguments (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::OverlapArguments IL_001d
+ok   FirstWord (nint 32): proved
+ok   FirstWord (nint 64): proved
+ok   ReturnedSiblings (nint 32): proved
+ok   ReturnedSiblings (nint 64): proved
+ok   NarrowTwice (nint 32): proved
+ok   NarrowTwice (nint 64): proved
+FAIL GrandchildConflict (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::GrandchildConflict IL_0012
+FAIL GrandchildConflict (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::GrandchildConflict IL_0012
+ok   GrandchildDisjoint (nint 32): proved
+ok   GrandchildDisjoint (nint 64): proved
+FAIL ReadAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::ReadAfterEdit IL_0019
+FAIL ReadAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::ReadAfterEdit IL_0019
+FAIL AfterHelperEdit (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::AfterHelperEdit IL_0014
+FAIL AfterHelperEdit (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::AfterHelperEdit IL_0014
+ok   ReadOnlySiblings (nint 32): proved
+ok   ReadOnlySiblings (nint 64): proved
+FAIL ReadOnlyAlias (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::ReadOnlyAlias IL_0017
+FAIL ReadOnlyAlias (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::ReadOnlyAlias IL_0017
+FAIL DynamicParent (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::DynamicParent IL_0012
+FAIL DynamicParent (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::DynamicParent IL_0012
+ok   DynamicChild (nint 32): proved
+ok   DynamicChild (nint 64): proved
+FAIL ChildOffsetUnknown (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::ChildOffsetUnknown IL_0013
+FAIL ChildOffsetUnknown (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::ChildOffsetUnknown IL_0013
+ok   TailBoundary (nint 32): proved
+ok   TailBoundary (nint 64): proved
+FAIL WrongSpan (nint 32): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanInputs::WrongSpan IL_0009
+FAIL WrongSpan (nint 64): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanInputs::WrongSpan IL_0009
+ok   SelectWord (nint 32): proved
+ok   SelectWord (nint 64): proved
+FAIL BranchConflict (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::BranchConflict IL_0027
+FAIL BranchConflict (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanInputs::BranchConflict IL_0027
+ok   BranchDisjoint (nint 32): proved
+ok   BranchDisjoint (nint 64): proved
+ok   ByValue (nint 32): proved
+ok   ByValue (nint 64): proved
+FAIL AfterIdentity (nint 32): [Ownership] possible use of an ended mutable loan at SpanInputs::AfterIdentity IL_0012
+FAIL AfterIdentity (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::AfterIdentity IL_0012
+ok   ConsumeWords (nint 32): proved
+ok   ConsumeWords (nint 64): proved
+FAIL MovedAncestor (nint 32): [Ownership] possible use after move at SpanInputs::MovedAncestor IL_0014
+FAIL MovedAncestor (nint 64): [Ownership] possible use after move at SpanInputs::MovedAncestor IL_0014
+FAIL ExpiredSubspan (nint 32): [Ownership] possible use after object scope disposal at SpanInputs::ExpiredSubspan IL_0023
+FAIL ExpiredSubspan (nint 64): [Ownership] possible use after object scope disposal at SpanInputs::ExpiredSubspan IL_0023
+ok   Header (nint 32): proved
+ok   Header (nint 64): proved
+ok   PacketPayload (nint 32): proved
+ok   PacketPayload (nint 64): proved
+ok   ReadHeader (nint 32): proved
+ok   ReadHeader (nint 64): proved
+ok   ReadConverted (nint 32): proved
+ok   ReadConverted (nint 64): proved
+FAIL ConvertedConflict (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::ConvertedConflict IL_000b
+FAIL ConvertedConflict (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::ConvertedConflict IL_000b
+ok   FullPacket (nint 32): proved
+ok   FullPacket (nint 64): proved
+ok   ImplicitPacket (nint 32): proved
+ok   ImplicitPacket (nint 64): proved
+ok   ReadPacket (nint 32): proved
+ok   ReadPacket (nint 64): proved
+ok   ReadPacketCtor (nint 32): proved
+ok   ReadPacketCtor (nint 64): proved
+ok   PacketTail (nint 32): proved
+ok   PacketTail (nint 64): proved
+ok   ReadLocalPacket (nint 32): proved
+ok   ReadLocalPacket (nint 64): proved
+FAIL StaleFullPacket (nint 32): [Ownership] possible use of an ended mutable loan at SpanReturns::StaleFullPacket IL_000c
+FAIL StaleFullPacket (nint 64): [Ownership] possible use of an ended mutable loan at SpanReturns::StaleFullPacket IL_000c
+FAIL StaleReadPacket (nint 32): [Ownership] possible use after move at SpanReturns::StaleReadPacket IL_000d
+FAIL StaleReadPacket (nint 64): [Ownership] possible use after move at SpanReturns::StaleReadPacket IL_000d
+ok   SendPacket (nint 32): proved
+ok   SendPacket (nint 64): proved
+ok   EditPacket (nint 32): proved
+ok   EditPacket (nint 64): proved
+FAIL PacketAfterSend (nint 32): [Ownership] possible use after move at SpanReturns::PacketAfterSend IL_000d
+FAIL PacketAfterSend (nint 64): [Ownership] possible use after move at SpanReturns::PacketAfterSend IL_000d
+ok   PacketLastRead (nint 32): proved
+ok   PacketLastRead (nint 64): proved
+FAIL PacketOverlap (nint 32): [Ownership] possible use of an ended mutable loan at SpanReturns::PacketOverlap IL_0018
+FAIL PacketOverlap (nint 64): [Ownership] possible use of an ended mutable loan at SpanReturns::PacketOverlap IL_0018
+FAIL PacketAlias (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::PacketAlias IL_000b
+FAIL PacketAlias (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::PacketAlias IL_000b
+ok   PacketOutsideRange (nint 32): proved
+ok   PacketOutsideRange (nint 64): proved
+ok   TwoHeaders (nint 32): proved
+ok   TwoHeaders (nint 64): proved
+ok   ForwardHeader (nint 32): proved
+ok   ForwardHeader (nint 64): proved
+ok   NestedSpan (nint 32): proved
+ok   NestedSpan (nint 64): proved
+FAIL NestedSpanConflict (nint 32): [Ownership] possible use of an ended mutable loan at SpanReturns::NestedSpanConflict IL_000b
+FAIL NestedSpanConflict (nint 64): [Ownership] possible use of an ended mutable loan at SpanReturns::NestedSpanConflict IL_000b
+ok   UpdateThenSlice (nint 32): proved
+ok   UpdateThenSlice (nint 64): proved
+FAIL HiddenWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::HiddenWrite IL_000e
+FAIL HiddenWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at SpanReturns::HiddenWrite IL_000e
+ok   ChooseSlice (nint 32): proved
+ok   ChooseSlice (nint 64): proved
+FAIL LaterRange (nint 32): [Ownership] possible use of an ended mutable loan at SpanReturns::LaterRange IL_000c
+FAIL LaterRange (nint 64): [Ownership] possible use of an ended mutable loan at SpanReturns::LaterRange IL_000c
+ok   OutsideBoth (nint 32): proved
+ok   OutsideBoth (nint 64): proved
+ok   EitherPacket (nint 32): proved
+ok   EitherPacket (nint 64): proved
+FAIL EitherPacketMoved (nint 32): [Ownership] possible use after move at SpanReturns::EitherPacketMoved IL_000f
+FAIL EitherPacketMoved (nint 64): [Ownership] possible use after move at SpanReturns::EitherPacketMoved IL_000f
+FAIL WrongPacket (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at SpanReturns::WrongPacket IL_0008
+FAIL WrongPacket (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at SpanReturns::WrongPacket IL_0008
+FAIL WrongPacketBranch (nint 32): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanReturns::WrongPacketBranch IL_000b
+FAIL WrongPacketBranch (nint 64): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanReturns::WrongPacketBranch IL_000b
+FAIL FreshPacket (nint 32): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanReturns::FreshPacket IL_000d
+FAIL FreshPacket (nint 64): [Ownership] return outside declared [BorrowedMutFrom] sources at SpanReturns::FreshPacket IL_000d
+FAIL UndeclaredSpan (nint 32): [Ownership] return of an array view without a matching borrow contract at SpanReturns::UndeclaredSpan IL_0008
+FAIL UndeclaredSpan (nint 64): [Ownership] return of an array view without a matching borrow contract at SpanReturns::UndeclaredSpan IL_0008
+ok   DynamicSlice (nint 32): proved
+ok   DynamicSlice (nint 64): proved
+FAIL DynamicConflict (nint 32): [Ownership] possible use of an ended mutable loan at SpanReturns::DynamicConflict IL_000c
+FAIL DynamicConflict (nint 64): [Ownership] possible use of an ended mutable loan at SpanReturns::DynamicConflict IL_000c
+ok   PacketInScope (nint 32): proved
+ok   PacketInScope (nint 64): proved
+FAIL PacketOutOfScope (nint 32): [Ownership] possible use after object scope disposal at SpanReturns::PacketOutOfScope IL_001e
+FAIL PacketOutOfScope (nint 64): [Ownership] possible use after object scope disposal at SpanReturns::PacketOutOfScope IL_001e
+ok   Consume (nint 32): proved
+ok   Consume (nint 64): proved
+ok   View (nint 32): proved
+ok   View (nint 64): proved
+ok   Choose (nint 32): proved
+ok   Choose (nint 64): proved
+ok   Fresh (nint 32): proved
+ok   Fresh (nint 64): proved
+FAIL Unknown (nint 32): [Ownership] transfer requires an owned reference at Transfers::Unknown IL_0001
+FAIL Unknown (nint 64): [Ownership] transfer requires an owned reference at Transfers::Unknown IL_0001
+FAIL LocalMove (nint 32): [Ownership] possible use after move at Transfers::LocalMove IL_0013
+FAIL LocalMove (nint 64): [Ownership] possible use after move at Transfers::LocalMove IL_0013
+ok   LastUse (nint 32): proved
+ok   LastUse (nint 64): proved
+ok   Reassign (nint 32): proved
+ok   Reassign (nint 64): proved
+FAIL ReuseOwner (nint 32): [Ownership] possible use after move at Transfers::ReuseOwner IL_0007
+FAIL ReuseOwner (nint 64): [Ownership] possible use after move at Transfers::ReuseOwner IL_0007
+FAIL ReuseAlias (nint 32): [Ownership] possible use after move at Transfers::ReuseAlias IL_0008
+FAIL ReuseAlias (nint 64): [Ownership] possible use after move at Transfers::ReuseAlias IL_0008
+FAIL ReuseView (nint 32): [Ownership] possible use after move at Transfers::ReuseView IL_000d
+FAIL ReuseView (nint 64): [Ownership] possible use after move at Transfers::ReuseView IL_000d
+FAIL BranchMove (nint 32): [Ownership] possible use after move at Transfers::BranchMove IL_000a
+FAIL BranchMove (nint 64): [Ownership] possible use after move at Transfers::BranchMove IL_000a
+ok   MoveOnce (nint 32): proved
+ok   MoveOnce (nint 64): proved
+FAIL RepeatedMove (nint 32): [Ownership] possible use after move at Transfers::RepeatedMove IL_0002
+FAIL RepeatedMove (nint 64): [Ownership] possible use after move at Transfers::RepeatedMove IL_0002
+ok   DistinctOwners (nint 32): proved
+ok   DistinctOwners (nint 64): proved
+FAIL EitherLifetime (nint 32): [Ownership] possible use after move at Transfers::EitherLifetime IL_000f
+FAIL EitherLifetime (nint 64): [Ownership] possible use after move at Transfers::EitherLifetime IL_000f
+ok   TwoTransfers (nint 32): proved
+ok   TwoTransfers (nint 64): proved
+FAIL SameTransfer (nint 32): [Ownership] possible alias in an ownership transfer at Transfers::SameTransfer IL_0002
+FAIL SameTransfer (nint 64): [Ownership] possible alias in an ownership transfer at Transfers::SameTransfer IL_0002
+FAIL TakeBorrow (nint 32): [Ownership] transfer requires an owned reference at Transfers::TakeBorrow IL_0006
+FAIL TakeBorrow (nint 64): [Ownership] transfer requires an owned reference at Transfers::TakeBorrow IL_0006
+FAIL ReadOnlyWrite (nint 32): [Ownership] write through a shared borrow at Transfers::ReadOnlyWrite IL_0003
+FAIL ReadOnlyWrite (nint 64): [Ownership] write through a shared borrow at Transfers::ReadOnlyWrite IL_0003
+FAIL UnmarkedAlias (nint 32): [Ownership] write through a shared borrow at Transfers::UnmarkedAlias IL_0003
+FAIL UnmarkedAlias (nint 64): [Ownership] write through a shared borrow at Transfers::UnmarkedAlias IL_0003
+ok   Forward (nint 32): proved
+ok   Forward (nint 64): proved
+FAIL ForwardedMove (nint 32): [Ownership] possible use after move at Transfers::ForwardedMove IL_000e
+FAIL ForwardedMove (nint 64): [Ownership] possible use after move at Transfers::ForwardedMove IL_000e
+ok   ReadBeforeWrite (nint 32): proved
+ok   ReadBeforeWrite (nint 64): proved
+FAIL ReadAfterWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at Transfers::ReadAfterWrite IL_000b
+FAIL ReadAfterWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at Transfers::ReadAfterWrite IL_000b
+ok   TakeBuffer (nint 32): proved
+ok   TakeBuffer (nint 64): proved
+FAIL ReadMovedField (nint 32): [Ownership] possible use after move at Transfers::ReadMovedField IL_0007
+FAIL ReadMovedField (nint 64): [Ownership] possible use after move at Transfers::ReadMovedField IL_0007
+FAIL MutateBorrow (nint 32): [Ownership] write through a shared borrow at Transfers::MutateBorrow IL_0002
+FAIL MutateBorrow (nint 64): [Ownership] write through a shared borrow at Transfers::MutateBorrow IL_0002
+ok   Pending (nint 32): proved
+ok   Pending (nint 64): proved
+FAIL ReadPending (nint 32): [Ownership] possible use after move at Transfers::ReadPending IL_0007
+FAIL ReadPending (nint 64): [Ownership] possible use after move at Transfers::ReadPending IL_0007
+FAIL SaveBorrow (nint 32): [Ownership] possible reference escape through a static field at Transfers::SaveBorrow IL_0001
+FAIL SaveBorrow (nint 64): [Ownership] possible reference escape through a static field at Transfers::SaveBorrow IL_0001
+FAIL WrongSource (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::WrongSource IL_0001
+FAIL WrongSource (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::WrongSource IL_0001
+FAIL PartlyFresh (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::PartlyFresh IL_000b
+FAIL PartlyFresh (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::PartlyFresh IL_000b
+FAIL BadName (nint 32): skipped: [BorrowedFrom] needs a distinct [Borrowed] or [BorrowedMut] parameter named missing
+FAIL BadName (nint 64): skipped: [BorrowedFrom] needs a distinct [Borrowed] or [BorrowedMut] parameter named missing
+FAIL Conflict (nint 32): skipped: expected exactly one of [Owned], [BorrowedMut] or [Borrowed] on a reference parameter
+FAIL Conflict (nint 64): skipped: expected exactly one of [Owned], [BorrowedMut] or [Borrowed] on a reference parameter
+FAIL Scalar (nint 32): skipped: unsupported ownership parameter of type Int32
+FAIL Scalar (nint 64): skipped: unsupported ownership parameter of type Int32
+FAIL MissingDeclaration (nint 32): [Ownership] return of a tracked reference without [BorrowedFrom] at Transfers::MissingDeclaration IL_0001
+FAIL MissingDeclaration (nint 64): [Ownership] return of a tracked reference without [BorrowedFrom] at Transfers::MissingDeclaration IL_0001
+ok   RowView (nint 32): proved
+ok   RowView (nint 64): proved
+ok   LocalRow (nint 32): proved
+ok   LocalRow (nint 64): proved
+FAIL ExpiredRow (nint 32): [Ownership] possible use after object scope disposal at Transfers::ExpiredRow IL_001e
+FAIL ExpiredRow (nint 64): [Ownership] possible use after object scope disposal at Transfers::ExpiredRow IL_001e
+ok   Live (nint 32): proved
+ok   Live (nint 64): proved
+FAIL Escapes (nint 32): [NoEscape] possible arena escape through the return value at Transfers::Escapes IL_001f
+FAIL Escapes (nint 64): [NoEscape] possible arena escape through the return value at Transfers::Escapes IL_001f
+ok   Copied (nint 32): proved
+ok   Copied (nint 64): proved
+ok   Edit (nint 32): proved
+ok   Edit (nint 64): proved
+ok   Reborrow (nint 32): proved
+ok   Reborrow (nint 64): proved
+ok   AfterLoan (nint 32): proved
+ok   AfterLoan (nint 64): proved
+FAIL EditShared (nint 32): [Ownership] mutable borrow requires exclusive access at Transfers::EditShared IL_0001
+FAIL EditShared (nint 64): [Ownership] mutable borrow requires exclusive access at Transfers::EditShared IL_0001
+FAIL MoveLoan (nint 32): [Ownership] transfer requires an owned reference at Transfers::MoveLoan IL_0001
+FAIL MoveLoan (nint 64): [Ownership] transfer requires an owned reference at Transfers::MoveLoan IL_0001
+FAIL MaybeLoan (nint 32): [Ownership] transfer requires an owned reference at Transfers::MaybeLoan IL_000c
+FAIL MaybeLoan (nint 64): [Ownership] transfer requires an owned reference at Transfers::MaybeLoan IL_000c
+ok   EditAndRead (nint 32): proved
+ok   EditAndRead (nint 64): proved
+FAIL EditAlias (nint 32): [Ownership] possible alias in a mutable borrow at Transfers::EditAlias IL_0002
+FAIL EditAlias (nint 64): [Ownership] possible alias in a mutable borrow at Transfers::EditAlias IL_0002
+ok   TwoLoans (nint 32): proved
+ok   TwoLoans (nint 64): proved
+FAIL SameLoan (nint 32): [Ownership] possible alias in a mutable borrow at Transfers::SameLoan IL_0002
+FAIL SameLoan (nint 64): [Ownership] possible alias in a mutable borrow at Transfers::SameLoan IL_0002
+FAIL StaleAfterLoan (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at Transfers::StaleAfterLoan IL_000c
+FAIL StaleAfterLoan (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at Transfers::StaleAfterLoan IL_000c
+ok   EditThenView (nint 32): proved
+ok   EditThenView (nint 64): proved
+FAIL WriteReturnedLoan (nint 32): [Ownership] write through a shared borrow at Transfers::WriteReturnedLoan IL_0008
+FAIL WriteReturnedLoan (nint 64): [Ownership] write through a shared borrow at Transfers::WriteReturnedLoan IL_0008
+FAIL SaveLoan (nint 32): [Ownership] possible reference escape through a static field at Transfers::SaveLoan IL_0001
+FAIL SaveLoan (nint 64): [Ownership] possible reference escape through a static field at Transfers::SaveLoan IL_0001
+ok   Create (nint 32): proved
+ok   Create (nint 64): proved
+ok   HandBack (nint 32): proved
+ok   HandBack (nint 64): proved
+ok   ReplaceOrKeep (nint 32): proved
+ok   ReplaceOrKeep (nint 64): proved
+ok   Chain (nint 32): proved
+ok   Chain (nint 64): proved
+ok   IndependentFactories (nint 32): proved
+ok   IndependentFactories (nint 64): proved
+FAIL ReuseAfterHandBack (nint 32): [Ownership] possible use after move at Transfers::ReuseAfterHandBack IL_000f
+FAIL ReuseAfterHandBack (nint 64): [Ownership] possible use after move at Transfers::ReuseAfterHandBack IL_000f
+ok   ReassignedOwner (nint 32): proved
+ok   ReassignedOwner (nint 64): proved
+FAIL StealShared (nint 32): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealShared IL_0001
+FAIL StealShared (nint 64): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealShared IL_0001
+FAIL StealLoan (nint 32): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealLoan IL_0001
+FAIL StealLoan (nint 64): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealLoan IL_0001
+FAIL SometimesStolen (nint 32): [Ownership] [return: Owned] requires a live owner on every path at Transfers::SometimesStolen IL_0004
+FAIL SometimesStolen (nint 64): [Ownership] [return: Owned] requires a live owner on every path at Transfers::SometimesStolen IL_0004
+FAIL ReturnMoved (nint 32): [Ownership] possible use after move at Transfers::ReturnMoved IL_0007
+FAIL ReturnMoved (nint 64): [Ownership] possible use after move at Transfers::ReturnMoved IL_0007
+FAIL Contradiction (nint 32): skipped: a return cannot be both [Owned] and [BorrowedFrom]
+FAIL Contradiction (nint 64): skipped: a return cannot be both [Owned] and [BorrowedFrom]
+ok   Payload (nint 32): proved
+ok   Payload (nint 64): proved
+ok   Nested (nint 32): proved
+ok   Nested (nint 64): proved
+FAIL WrongChild (nint 32): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::WrongChild IL_0006
+FAIL WrongChild (nint 64): [Ownership] return outside declared [BorrowedFrom] sources at Transfers::WrongChild IL_0006
+ok   Send (nint 32): proved
+ok   Send (nint 64): proved
+ok   ReadThenSend (nint 32): proved
+ok   ReadThenSend (nint 64): proved
+FAIL StaleChild (nint 32): [Ownership] possible use after move at Transfers::StaleChild IL_000d
+FAIL StaleChild (nint 64): [Ownership] possible use after move at Transfers::StaleChild IL_000d
+FAIL WriteChild (nint 32): [Ownership] write through a shared borrow at Transfers::WriteChild IL_0008
+FAIL WriteChild (nint 64): [Ownership] write through a shared borrow at Transfers::WriteChild IL_0008
+FAIL MoveChild (nint 32): [Ownership] transfer requires an owned reference at Transfers::MoveChild IL_0006
+FAIL MoveChild (nint 64): [Ownership] transfer requires an owned reference at Transfers::MoveChild IL_0006
+FAIL StealChild (nint 32): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealChild IL_0006
+FAIL StealChild (nint 64): [Ownership] [return: Owned] requires a live owner on every path at Transfers::StealChild IL_0006
+ok   LocalOwner (nint 32): proved
+ok   LocalOwner (nint 64): proved
+FAIL ExpiredOwner (nint 32): [Ownership] possible use after object scope disposal at Transfers::ExpiredOwner IL_001d
+FAIL ExpiredOwner (nint 64): [Ownership] possible use after object scope disposal at Transfers::ExpiredOwner IL_001d
+ok   OuterOwner (nint 32): proved
+ok   OuterOwner (nint 64): proved
+ok   ReadUnmarked (nint 32): proved
+ok   ReadUnmarked (nint 64): proved
+FAIL ViewUnmarked (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewUnmarked IL_0006
+FAIL ViewUnmarked (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewUnmarked IL_0006
+FAIL ViewEitherSource (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::Choose at Transfers::ViewEitherSource IL_0009
+FAIL ViewEitherSource (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::Choose at Transfers::ViewEitherSource IL_0009
+FAIL ViewInHelper (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewOwnArray IL_0007 called from Transfers::ViewInHelper
+FAIL ViewInHelper (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewOwnArray IL_0007 called from Transfers::ViewInHelper
 exit 1

@@ -86,6 +86,38 @@ type EquivalentToAttribute(reference: string) =
     inherit Attribute()
     member _.Reference = reference
 
+/// <summary>Checks ownership transfers and borrows in this method and its direct helpers.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type CheckOwnershipAttribute() = inherit Attribute()
+
+/// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
+[<AttributeUsage(AttributeTargets.Parameter ||| AttributeTargets.ReturnValue ||| AttributeTargets.Field)>]
+type OwnedAttribute() = inherit Attribute()
+
+/// <summary>Each queue or stack entry owns its mutable graph, disjoint from all other entries and the container.</summary>
+[<AttributeUsage(AttributeTargets.Parameter)>]
+type OwnedElementsAttribute() = inherit Attribute()
+
+/// <summary>Lends exclusive write access to a reference or span. The callee cannot take ownership.</summary>
+[<AttributeUsage(AttributeTargets.Parameter)>]
+type BorrowedMutAttribute() = inherit Attribute()
+
+/// <summary>Lends read access to a reference or span for the call and any declared return borrow.</summary>
+[<AttributeUsage(AttributeTargets.Parameter)>]
+type BorrowedAttribute() = inherit Attribute()
+
+/// <summary>Ties a shared reference or read-only span to the named input sources.</summary>
+[<AttributeUsage(AttributeTargets.ReturnValue)>]
+type BorrowedFromAttribute([<ParamArray>] sources: string[]) =
+    inherit Attribute()
+    member _.Sources = sources
+
+/// <summary>Returns an exclusive loan from a named mutable input, its owned field or a slice of an array or span.</summary>
+[<AttributeUsage(AttributeTargets.ReturnValue)>]
+type BorrowedMutFromAttribute([<ParamArray>] sources: string[]) =
+    inherit Attribute()
+    member _.Sources = sources
+
 /// <summary>Checks that references from a ZeroCSharp object scope stay within its lifetime.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type NoEscapeAttribute() = inherit Attribute()

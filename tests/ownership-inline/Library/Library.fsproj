@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <!-- The runner also builds this under a framework-like name. -->
+    <AssemblyName Condition="'$(LibraryName)' != ''">$(LibraryName)</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../annotations/Prove.fs" />
+    <Compile Include="Library.fs" />
+  </ItemGroup>
+</Project>

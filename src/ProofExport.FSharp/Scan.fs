@@ -124,15 +124,17 @@ module FSharpSource =
             | SyntaxNode.SynPat (SynPat.LongIdent(longDotId = id)) -> List.iter declare id.LongIdent
             | _ -> ()) () parsed.ParseTree
 
+        let isMark attribute =
+            match attribute with
+            | "Impure" | "ImpureAttribute"
+            | "NoAlloc" | "NoEscape" | "NoOverflow" | "NoThrow" | "MustThrow" | "Throws" | "EquivalentTo" | "Deterministic" | "SeparateInputs" | "DefaultComparer"
+            | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "NoThrowAttribute" | "MustThrowAttribute" | "ThrowsAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
+            | "CheckOwnership" | "Owned" | "OwnedElements" | "Borrowed" | "BorrowedMut" | "BorrowedFrom" | "BorrowedMutFrom"
+            | "CheckOwnershipAttribute" | "OwnedAttribute" | "OwnedElementsAttribute" | "BorrowedAttribute" | "BorrowedMutAttribute" | "BorrowedFromAttribute" | "BorrowedMutFromAttribute" -> true
+            | _ -> false
         let attributes (lists: SynAttributes) owner =
             for list in lists do
-                let marks =
-                    list.Attributes |> List.filter (fun a ->
-                        match name a.TypeName with
-                        | "Impure" | "ImpureAttribute"
-                        | "NoAlloc" | "NoEscape" | "NoOverflow" | "NoThrow" | "MustThrow" | "Throws" | "EquivalentTo" | "Deterministic" | "SeparateInputs" | "DefaultComparer"
-                        | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "NoThrowAttribute" | "MustThrowAttribute" | "ThrowsAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
-                        | _ -> false)
+                let marks = list.Attributes |> List.filter (fun a -> isMark (name a.TypeName))
                 if not marks.IsEmpty then
                     let risk = if marks.Length = list.Attributes.Length then "" else "mixed F# attributes"
                     add list.Range "mark" owner risk
@@ -164,7 +166,8 @@ module FSharpSource =
                     add node.Range "unsupported" owner "proof attribute on a constructor"
                 else attributes attrs owner
             | SyntaxNode.SynBinding (SynBinding(attributes = attrs; expr = body; headPat = pat;
-                                                valData = SynValData(memberFlags = flags); returnInfo = ret) as b) ->
+                                                valData = SynValData(memberFlags = flags; valInfo = SynValInfo(returnInfo = SynArgInfo(attributes = returned)));
+                                                returnInfo = ret) as b) ->
                 let key = (owner + "." + bindingName b).TrimStart('.')
                 let r = b.RangeOfBindingWithRhs
                 add r "member" key ""
@@ -190,8 +193,32 @@ module FSharpSource =
                         | SynPat.LongIdent _, SyntaxNode.SynMemberDefn _ :: _ -> ""
                         | _ -> "expected a standalone proof function"
                     add r (if invariant then "invariant" else "spec") key risk
-                else attributes attrs key
+                else
+                    attributes attrs key
+                    // The parser keeps [<return: ...>] with the result, and
+                    // that list's range leaves out its brackets.
+                    for list in returned do
+                        let first, last = offset list.Range.Start, offset list.Range.End
+                        let opened = text.LastIndexOf("[<", first, StringComparison.Ordinal)
+                        let closed = text.IndexOf(">]", last, StringComparison.Ordinal)
+                        if not (list.Attributes |> List.forall (fun a -> isMark (name a.TypeName))) then
+                            if list.Attributes |> List.exists (fun a -> isMark (name a.TypeName)) then
+                                add list.Range "mark" key "mixed F# attributes"
+                        elif opened < 0 || closed < 0 || text.Substring(opened + 2, first - opened - 2).Trim() <> ""
+                             || text.Substring(last, closed - last).Trim() <> "" then
+                            add list.Range "mark" key "cannot locate the return attribute brackets"
+                        else parts.Add(Part(opened, closed + 2, "mark", key, ""))
             | SyntaxNode.SynPat (SynPat.Attrib(attributes = attrs)) -> attributes attrs owner
+            // An owned field can sit in a record or in a class. The fold
+            // does not visit a class field as a member of its own.
+            | SyntaxNode.SynTypeDefn (SynTypeDefn(typeRepr = repr)) ->
+                let fields =
+                    match repr with
+                    | SynTypeDefnRepr.Simple(SynTypeDefnSimpleRepr.Record(recordFields = fields), _) -> fields
+                    | SynTypeDefnRepr.ObjectModel(members = members) ->
+                        members |> List.choose (function SynMemberDefn.ValField(fieldInfo = field) -> Some field | _ -> None)
+                    | _ -> []
+                for SynField(attributes = attrs) in fields do attributes attrs owner
             | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, _, r)) ->
                 let full = functionName fn
                 let prefix = "System.Diagnostics.Contracts."

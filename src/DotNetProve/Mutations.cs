@@ -121,7 +121,7 @@ sealed partial class Proof
             || m.HasAttribute(method.H, "EquivalentToAttribute") || m.HasAttribute(method.H, "DeterministicAttribute")
             || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
             || m.HasAttribute(method.H, "DecisionTableAttribute") || m.HasAttribute(method.H, "NoOverflowAttribute")
-            || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute"))
+            || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute") || m.HasOwnership(method.H))
             throw new Unsupported("expected a static scalar implementation without proof markers");
 
         // Restrict edits to ordinary leaf bodies. In particular an edit must

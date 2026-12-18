@@ -4,7 +4,7 @@
 | --- | --- |
 | What a call can change | [Ownership](how-to/check-ownership.md), [immutable data](#preserving-immutable-data-across-calls), [field writes](#inferring-field-writes-across-calls) |
 | Which objects can be shared | [Objects](#objects-and-types), [borrowed results](#fresh-and-borrowed-results), [object limits](#following-object-references) |
-| Collection operations | [Arrays and spans](#arrays-and-spans), [lists](#lists), [dictionaries, maps and sets](#dictionaries-maps-and-sets) |
+| Collection operations | [Arrays and spans](#arrays-and-spans), [array loans](specs.md#borrow-array-elements-and-slices), [returned spans](specs.md#return-a-span-tied-to-an-array), [span arguments](how-to/borrow-spans.md), [lists](#lists), [dictionaries, maps and sets](#dictionaries-maps-and-sets) |
 | F# data and functions | [Functions](#f-functions-and-computation-expressions), [lists, options and results](#f-lists-options-and-results) |
 | Values and limits | [Strings](#strings), [floating point and decimal](#floating-point-and-decimal), [other limits](#other-limits) |
 
@@ -139,6 +139,8 @@ forget whole objects or all writable memory. Existing `Pure` and
 
 [Check ownership of a copy in C# and F#](how-to/check-ownership.md)
 walks through a draft that shares a mutable line with the original quote.
+To prevent reuse after a handoff, try the experimental
+[`[Owned]` and `[BorrowedFrom]` checks](specs.md#checking-ownership-transfers).
 
 A stable F# `let` binding can hold a new record or a reference to someone
 else's record. The difference matters when the caller writes through it.
@@ -530,7 +532,21 @@ be a CLR enum or contain one. For [order state machines](proofs.md#order-state-m
 the prover can relate an enum state to a Boolean field tracking a past event.
 Unnamed enum values remain possible unless the proof rules them out.
 
+### Queue and stack ownership
+
+Use the experimental [queue and stack check](how-to/own-queue-items.md)
+for moves, peeks, removal, direct tests of `TryPop` and `TryDequeue`,
+iteration and primitive snapshots. The checker recognizes empty and capacity
+constructors. An arbitrary enumerable may contain duplicate references.
+For functional stacks and two-list queues, see
+[borrowing from F# collections](how-to/borrow-fsharp-collections.md).
+
 ### Numeric lists
+
+For stale views after a list edit, use the experimental
+[list ownership check](how-to/borrow-lists.md). It tracks
+`CollectionsMarshal.AsSpan` on primitive lists. The value proofs below
+still skip that operation.
 
 For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover supports
 empty and capacity constructors, collection initializers, `Count`, indexing, `Add`, `Insert`,
@@ -996,6 +1012,10 @@ so properties that depend on those bits can fail. See the [C#](../tests/csharp/N
 
 ## Dictionaries, maps and sets
 
+To check a saved object after replacement or removal, see
+[Borrow a dictionary value](how-to/borrow-dictionary-values.md).
+That experimental ownership check also covers mutable reference values.
+
 The prover tracks which keys are present, the value at each key and the collection's count.
 For example, the second insertion below succeeds exactly when the keys differ.
 
@@ -1057,6 +1077,13 @@ to reconstruct a counterexample. Replay skips non-null collection parameters. Sp
 build their own collections can be replayed.
 Custom comparers, iteration and collection operations inside quantified predicates are
 unsupported. See the [C#](../tests/csharp/Collections.cs) and [F#](../tests/fsharp/Collections.fs) tests.
+
+### HashSet ownership
+
+For the experimental [HashSet ownership check](how-to/borrow-sets.md),
+use `[Borrowed]` for reads, `[BorrowedMut]` for edits or `[Owned]` to
+transfer a set. A merge that can retain mutable references consumes the
+source. Check membership separately with the algebra below.
 
 ### HashSet algebra
 

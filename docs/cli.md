@@ -112,7 +112,10 @@ dotnet prove export --base origin/main --branch pricing-fix \
 The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
 branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
 invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
-such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It removes unused proof imports, new copies of
+such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It also recognizes the ownership marks
+`CheckOwnership`, `Owned`, `OwnedElements`, `Borrowed`, `BorrowedMut`, `BorrowedFrom` and
+`BorrowedMutFrom` on methods, parameters, fields and results. An `[Owned]` on a C# type stays,
+since an ORM uses that name for entity classes. It removes unused proof imports, new copies of
 the bundled annotation files, and files that contain only specs in supported containers.
 It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
 definitions from changed project, props and targets files.

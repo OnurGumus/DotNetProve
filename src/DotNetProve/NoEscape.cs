@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -9,9 +10,6 @@ sealed partial class Proof
     // A may-analysis of normal control flow. Only a canonical using may
     // unwind, and its entire finally must dispose the matching scope.
     // Expired is distinct from Row even when a loop reopens the same site.
-    [Flags]
-    enum Lifetime : byte { None = 0, Outer = 1, Row = 2, Expired = 4, Scope = 8, ScopeAddress = 16 }
-
     sealed record ScopeBlock(int Start, int End, int Slot);
     const string OpenScopeCall = "Arena::OpenObjectScope()Arena/ObjectScope";
 
@@ -26,13 +24,18 @@ sealed partial class Proof
         public readonly ProofCaller? Parent = parent;
         public readonly HashSet<ScopeCall> Callers = new();
         public Lifetime Returns;
+        public readonly HashSet<ArrayRange> ReturnedRanges = new();
+        public bool SliceOnly;
+        public bool ReturnsOwnedElements = true;
+        public TableFacts ReturnedTable = TableFacts.Default | TableFacts.ExactSet;
     }
 
-    sealed class ScopeAnalysis
+    sealed class ScopeAnalysis(Proof proof, bool requireScope)
     {
         readonly Dictionary<MethodRef, List<ScopeCall>> calls = new();
         readonly Queue<ScopeCall> pending = new();
         readonly HashSet<ScopeCall> queued = new();
+        string Marker => requireScope ? "[NoEscape]" : "[Ownership]";
         public bool Opened;
 
         void Schedule(ScopeCall call)
@@ -40,49 +43,56 @@ sealed partial class Proof
             if (queued.Add(call)) pending.Enqueue(call);
         }
 
-        public Lifetime Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0)
+        public ScopeCall Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0)
         {
+            args = BindArguments(proof.OwnershipOf(method), args);
             if (!calls.TryGetValue(method, out var contexts))
                 calls[method] = contexts = new();
             var call = contexts.Find(c => c.Ambient == ambient && args.AsSpan().SequenceEqual(c.Arguments));
             if (call == null)
             {
                 if (contexts.Count >= 256)
-                    throw new Unsupported("[NoEscape] too many lifetime combinations for " + Short(method.Key));
+                    throw new Unsupported(Marker + " too many lifetime combinations for " + Short(method.Key));
                 contexts.Add(call = new(method, ambient, args, caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent)));
                 Schedule(call);
             }
             if (caller != null) call.Callers.Add(caller);
-            return call.Returns;
+            return call;
         }
 
         // No known return initially. Revisit callers whenever a callee
         // gains a possible result. This also handles mutually recursive calls
         // without assuming a recursive edge is safe or growing the CLR stack.
-        public void Run(Proof proof)
+        public void Run()
         {
             while (pending.TryDequeue(out var call))
             {
                 queued.Remove(call);
+                // A later path can add a different interval of an already
+                // known array without changing the set of source bits.
+                int priorRanges = call.ReturnedRanges.Count;
+                var priorTable = call.ReturnedTable;
+                bool priorElements = call.ReturnsOwnedElements;
                 var result = proof.AnalyzeScopeCall(this, call);
-                if ((result & ~call.Returns) == 0) continue;
+                if ((result & ~call.Returns) == 0 && priorRanges == call.ReturnedRanges.Count &&
+                    priorTable == call.ReturnedTable && priorElements == call.ReturnsOwnedElements) continue;
                 call.Returns |= result;
                 foreach (var caller in call.Callers) Schedule(caller);
             }
-            if (!Opened) throw new Unsupported("[NoEscape] no recognized using (arena.OpenObjectScope())");
+            if (requireScope && !Opened) throw new Unsupported("[NoEscape] no recognized using (arena.OpenObjectScope())");
             foreach (var call in calls.Values.SelectMany(c => c))
                 if (call.Returns == Lifetime.None)
-                    throw new Unsupported("[NoEscape] no normal return from " + Short(call.Method.Key));
+                    throw new Unsupported(Marker + " no normal return from " + Short(call.Method.Key));
         }
     }
 
-    void CheckObjectScopes(MethodRef method, MethodDefinition md)
+    void CheckObjectScopes(MethodRef method, MethodDefinition md, bool requireScope)
     {
-        var analysis = new ScopeAnalysis();
+        var analysis = new ScopeAnalysis(this, requireScope);
         var sig = md.DecodeSignature(new TypeText(method.M), null);
         int count = sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
         analysis.Invoke(method, Lifetime.Outer, Enumerable.Repeat(Lifetime.Outer, count).ToArray(), null);
-        analysis.Run(this);
+        analysis.Run();
     }
 
     // Resolve only a unique executable body. A reference assembly or a
@@ -113,13 +123,18 @@ sealed partial class Proof
         var method = call.Method;
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
+        var contract = OwnershipOf(method);
+        bool ownership = contract != default || call.Arguments.Any(a => (a & Origins) != 0);
         Lifetime returns = Lifetime.None;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: true) ?? throw new Unsupported("unrecognized control flow");
+        call.SliceOnly = contract.ReturnsSpan && call.Arguments.Length == 1 &&
+            (contract.ReturnsLoan || contract.Mutable == 0) && OnlySlicesArgument(code);
         int pc = 0;
         string Diagnostic(string reason)
         {
-            string text = $"[NoEscape] {reason} at {Short(method.Key)} IL_{pc:x4}";
+            string marker = ownership ? "[Ownership]" : "[NoEscape]";
+            string text = $"{marker} {reason} at {Short(method.Key)} IL_{pc:x4}";
             for (var parent = call.Parent; parent != null; parent = parent.Parent)
                 text += " called from " + Short(parent.Method.Key);
             Found.Add(new(text, method, pc, call.Parent, null));
@@ -133,12 +148,18 @@ sealed partial class Proof
         // lifetime transition. No catches or user finally code can then
         // observe a temporary on an exceptional path within this method.
         var opens = new Dictionary<int, ScopeBlock>();
+        var collectionLoops = new List<(int Start, int End)>();
         foreach (var region in body.ExceptionRegions)
         {
             pc = region.TryOffset;
             int start = code.FindIndex(i => i.Pc == pc);
             var handler = code.Where(i => i.Pc >= region.HandlerOffset
                 && i.Pc < region.HandlerOffset + region.HandlerLength && i.Code != ILOpCode.Nop).ToArray();
+            if (ownership && region.Kind == ExceptionRegionKind.Finally && CollectionFinally(m, code, start, handler))
+            {
+                collectionLoops.Add((pc, pc + region.TryLength));
+                continue;
+            }
             if (region.Kind != ExceptionRegionKind.Finally || start < 2
                 || code[start - 2].Call != OpenScopeCall || !code[start - 1].StoresLocal
                 || handler is not [{ Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } receiver,
@@ -148,14 +169,34 @@ sealed partial class Proof
                     || handler is [_, { Code: ILOpCode.Constrained } type,
                         { Code: ILOpCode.Callvirt, Call: "System.IDisposable::Dispose()Void" }, _]
                         && m.TypeName(MetadataTokens.EntityHandle(type.Operand)) == "Arena/ObjectScope"))
-                throw Stop("requires a using that disposes the same Arena.ObjectScope");
+                throw Stop(ownership ? "unsupported exception handler outside recognized collection or arena cleanup"
+                    : "requires a using that disposes the same Arena.ObjectScope");
             var block = new ScopeBlock(pc, pc + region.TryLength, receiver.Local);
             if (call.Ambient == Lifetime.Row || opens.Values.Any(b => b.Start < block.End && block.Start < b.End))
                 throw Stop("nested object scopes are unsupported");
             opens.Add(code[start - 2].Pc, block);
         }
 
+        // Reusing a site in a loop can only conflate allocations. A new
+        // occurrence never clears moved or expired flags on old aliases.
+        var origins = new ScopeOrigins(call.Arguments.Length);
+        var loops = IterationWindow.Find(code);
+        IterationWindow? iteration = null;
+        Lifetime repeatedSites = 0;
+        var fields = ImmutableDictionary<Place, FieldFact>.Empty;
+        Lifetime OwnerAtSite(Lifetime source)
+        {
+            var id = origins.Site(pc);
+            if (iteration != null)
+                repeatedSites |= id;
+            return id | Lifetime.Direct | (source & Lifetime.Row);
+        }
+
         var instructions = code.ToDictionary(i => i.Pc);
+        var preceding = code.ToDictionary(i => i.End);
+        var targets = code.Where(i => i.Target >= 0).Select(i => i.Target).ToHashSet();
+        int? LiteralBefore(int at) => !targets.Contains(at) && preceding.TryGetValue(at, out var load)
+            ? RangeConstant(load) : null;
         int locals = body.LocalSignature.IsNil ? 0 :
             m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null).Length;
         var sig = md.DecodeSignature(new TypeText(m), null);
@@ -163,21 +204,30 @@ sealed partial class Proof
         // Layout at each program point: locals, arguments, evaluation stack.
         // Merge all incoming lifetimes. Changes can only add bits, including
         // on a back edge, so a loop needs no unrolling bound.
-        var states = new Dictionary<int, Lifetime[]>();
+        var states = new Dictionary<int, ScopeState>();
         var pending = new Queue<int>();
-        void Merge(int target, List<Lifetime> values)
+        void Merge(int target, List<ScopeValue> values)
         {
             if (values.Count - slots > body.MaxStack || !instructions.ContainsKey(target))
                 throw Stop("invalid stack or branch");
-            if (!states.TryGetValue(target, out var old))
-                states.Add(target, values.ToArray());
+            if (!states.TryGetValue(target, out var prior))
+            {
+                // Each successor gets its own transition. A conditional
+                // branch can keep a view live on only one of its edges.
+                var incoming = values.ToArray();
+                for (int k = 0; k < incoming.Length; k++) incoming[k] = incoming[k].At(target);
+                states.Add(target, new ScopeState(incoming, fields));
+            }
             else
             {
+                var old = prior.Values;
                 if (old.Length != values.Count) throw Stop("inconsistent stack heights");
-                bool changed = false;
+                var joined = JoinFields(prior.Fields, fields);
+                bool changed = joined != prior.Fields;
+                if (changed) states[target] = prior with { Fields = joined };
                 for (int k = 0; k < old.Length; ++k)
                 {
-                    var union = old[k] | values[k];
+                    var union = old[k].Join(values[k].At(target));
                     if (union == old[k]) continue;
                     old[k] = union;
                     changed = true;
@@ -187,12 +237,32 @@ sealed partial class Proof
             pending.Enqueue(target);
         }
 
-        Merge(0, [.. Enumerable.Repeat(Lifetime.Outer, locals), .. call.Arguments]);
+        // A by-value span begins at offset zero in this frame. Rebase
+        // returned offsets on the caller's actual range at the call site.
+        var entry = new List<ScopeValue>(slots);
+        for (int k = 0; k < locals; k++) entry.Add(Lifetime.Outer);
+        foreach (var arg in call.Arguments) entry.Add(arg);
+        for (int k = 0; k < call.Arguments.Length; k++)
+        {
+            if (contract.NeedsOwnedElements(k))
+                entry[locals + k] = new(call.Arguments[k], OwnsElements: true);
+            if (contract.NeedsDefaultTable(k))
+                entry[locals + k] = new(call.Arguments[k], Table: TableFacts.Default);
+            if (!contract.TakesSpan(k)) continue;
+            var id = origins.Borrow(new ArrayRange(Origin(k), 0, null), out _);
+            entry[locals + k] = id | (call.Arguments[k] & Lifetime.Row) |
+                (contract.RequiresMutable(k) ? Lifetime.Loan : Lifetime.Shared);
+        }
+        Merge(0, entry);
         while (pending.TryDequeue(out pc))
         {
             _solver.Budget.ThrowIfCancellationRequested();
             var i = instructions[pc];
-            var values = states[pc].ToList();
+            iteration = IterationWindow.At(loops, pc);
+            ScopeValue Fresh(Lifetime value) => ownership && (value & (Lifetime.Loan | Lifetime.Shared)) != 0
+                ? new(value, iteration) : new(value);
+            var values = states[pc].Values.ToList();
+            fields = states[pc].Fields;
             var scope = opens.Values.FirstOrDefault(b => pc >= b.Start && pc < b.End);
             var allocation = scope == null ? call.Ambient : Lifetime.Row;
             void Next(int target)
@@ -201,16 +271,196 @@ sealed partial class Proof
                     throw Stop("unstructured jump across a scope boundary");
                 Merge(target, values);
             }
-            Lifetime Pop()
+            // Only split a field if every path establishes a separate
+            // child. Other projections still share the parent's root.
+            bool Exact(Lifetime parent) =>
+                (parent & (Lifetime.Loan | Lifetime.Shared | Lifetime.Outer | repeatedSites)) == 0 &&
+                (parent & Lifetime.Direct) != 0 && OwnershipRules.SingleRoot((ulong)parent);
+
+            bool Independent(Lifetime parent, int token)
+            {
+                if (!Exact(parent)) return false;
+                var fact = fields.GetValueOrDefault(new Place(parent & Origins, token));
+                if (origins.LocalContainer(parent)) return fact == FieldFact.Independent;
+                int count = FlatBufferCount(m, token);
+                return count == 1 || count > 1 && fact == FieldFact.Independent;
+            }
+            void RequirePresent(Lifetime parent, int? token = null)
+            {
+                if (fields.Count == 0 || (parent & Origins) == 0) return;
+                foreach (var (place, fact) in fields)
+                    if ((fact & FieldFact.Missing) != 0 && (place.Root & parent) != 0 &&
+                        (token == null || place.Token == token))
+                        throw Escape(token == null ? "whole object used with a moved or uninitialized field"
+                            : "use of a moved or uninitialized field");
+            }
+            void Whole(Lifetime value)
+            {
+                RequirePresent(value);
+                if ((value & Lifetime.Direct) != 0) EndLoans(origins.Expand(value));
+            }
+
+            void EndLoans(Lifetime roots)
+            {
+                for (int k = 0; k < values.Count; k++)
+                    if ((values[k].Life & Lifetime.Loan) != 0)
+                        values[k] = values[k] with { Life = (Lifetime)OwnershipRules.EndLoan(
+                            (ulong)values[k].Life, (ulong)roots) };
+            }
+            void CheckLive(ScopeValue slot)
+            {
+                if (slot.Window == IterationWindow.Ended)
+                    throw Escape("possible use of a borrow after its iteration ended");
+                var value = slot.Life;
+                if ((value & Lifetime.Moved) != 0) throw Escape("possible use after move");
+                if ((value & Lifetime.Invalidated) != 0)
+                    throw Escape((value & Lifetime.Loan) != 0 ? "possible use of an ended mutable loan"
+                        : "possible use of a borrow after a write or mutable borrow");
+                if ((value & Lifetime.Direct) != 0) EndLoans(value);
+            }
+            // A local, an argument or an operand already on the evaluation
+            // stack may name the object. Keep dead borrows harmless until
+            // a subsequent instruction actually reads them.
+            void Invalidate(Lifetime sources, bool move)
+            {
+                if ((sources & Origins) == 0) return;
+                for (int k = 0; k < values.Count; k++)
+                    values[k] = values[k] with { Life = (Lifetime)OwnershipRules.AfterOwnerUse(
+                        (ulong)values[k].Life, (ulong)sources, move) };
+            }
+            void EndViews(Lifetime affected)
+            {
+                for (int k = 0; k < values.Count; k++)
+                    values[k] = values[k] with { Life = (Lifetime)OwnershipRules.AfterStorageChange(
+                        (ulong)values[k].Life, (ulong)affected) };
+            }
+            void ChangeContents(Lifetime receiver)
+            {
+                var affected = origins.Expand(receiver);
+                if ((receiver & Lifetime.Loan) == 0) EndViews(affected);
+                else
+                {
+                    // The exclusive receiver itself can be used again.
+                    Invalidate(affected, move: false);
+                    EndLoans(affected & ~(receiver & Origins));
+                }
+            }
+            Lifetime ProjectLoan(Lifetime roots)
+            {
+                var affected = origins.Expand(roots) | origins.ToRoots(roots);
+                // A projection overlaps its parent but not other split fields.
+                EndViews(affected);
+                return (roots & (Origins | Lifetime.Row)) | Lifetime.Loan;
+            }
+            Lifetime BorrowRange(Lifetime source, int? start, int? count, bool readOnly, int cursorSite = -1)
+            {
+                if (!readOnly && !contract.AllowsExclusive(source, move: false))
+                    throw Escape(i.Call == ListStorage ? "mutable list span requires exclusive access"
+                        : "mutable array borrow requires exclusive access");
+                Lifetime id, conflicts;
+                if (origins.IsRange(source))
+                    id = origins.Reborrow(source, start, count, cursorSite, out conflicts);
+                else
+                {
+                    if (!OwnershipRules.SingleRoot((ulong)source) ||
+                        (source & (Lifetime.Outer | Lifetime.Loan)) != 0 ||
+                        (source & Lifetime.Direct) == 0 && (source & contract.Borrowed) == 0)
+                        throw Stop(i.Call == ListStorage ? "list span requires a single direct list source"
+                            : "array range requires a single direct array source");
+                    id = origins.Borrow(new ArrayRange(source & Origins, start, count), out conflicts);
+                }
+                EndLoans(conflicts);
+                if (!readOnly) Invalidate(conflicts, move: false);
+                return id | (source & Lifetime.Row) | (readOnly ? Lifetime.Shared : Lifetime.Loan);
+            }
+            Lifetime Slice(Instruction operation, bool readOnly = false)
+            {
+                if (!ScalarSpanOperation(m, operation))
+                    throw Stop("only primitive array slices are supported");
+                int? start = 0, count = null;
+                if (operation.Call is ArrayAsSpan or ArraySpanCtor or ArrayReadOnlyCtor or SpanSlice or ReadOnlySlice)
+                {
+                    count = LiteralBefore(operation.Pc);
+                    start = count == null ? null : LiteralBefore(preceding[operation.Pc].Pc);
+                    Pop(); Pop();
+                }
+                else if (operation.Call is ArrayAsSpanTail or SpanTail or ReadOnlyTail)
+                {
+                    start = LiteralBefore(operation.Pc);
+                    Pop();
+                }
+                readOnly |= operation.Call is ArrayReadOnlyCtor or FullReadOnlyCtor or ArrayToReadOnly or ReadOnlySlice or ReadOnlyTail;
+                return BorrowRange(Pop(), start, count, readOnly);
+            }
+            void AccessElement(Lifetime array, bool write)
+            {
+                // A store also pops the value. Only look past a single,
+                // straight-line load to recover the literal index.
+                int? index = !write ? LiteralBefore(pc) :
+                    !targets.Contains(pc) && SimpleLoad(preceding[pc]) ? LiteralBefore(preceding[pc].Pc) : null;
+                var affected = index != null && OwnershipRules.SingleRoot((ulong)array)
+                    ? origins.Conflicts(new ArrayRange(array & Origins, index, 1)) | array
+                    : origins.Expand(array);
+                if ((array & Lifetime.Direct) != 0) EndLoans(affected);
+                if (write) Write(affected);
+            }
+            void UseSpan(Lifetime value, bool write)
+            {
+                // A parent can be resumed after a child loan's last use.
+                // A later use of that child must still be diagnosed.
+                var children = origins.Descendants(value);
+                EndLoans(children);
+                if (write) Invalidate(children, move: false);
+            }
+            Lifetime RangeAddress(bool write = false)
+            {
+                var address = Pop();
+                if (!origins.IsRange(address)) throw Stop("indirect access outside a tracked array range");
+                UseSpan(address, write);
+                return address;
+            }
+            void Attach(Lifetime target, Lifetime child, int? token = null, string destination = "an [Owned] field")
+            {
+                Whole(child);
+                if (!contract.AllowsExclusive(target, move: false))
+                    throw Escape(destination + " requires an exclusive receiver");
+                if (!contract.AllowsExclusive(child, move: true))
+                    throw Escape(destination + " requires a live owner");
+                if (!OwnershipRules.CanAttach((ulong)origins.ToRoots(target), (ulong)child))
+                    throw Escape((child & Lifetime.Row) != 0 ? "possible arena escape through " + destination
+                        : "possible cycle in " + destination);
+                Invalidate(origins.Expand(child), move: true);
+                if (token is int fieldToken && Exact(target))
+                {
+                    var place = new Place(target & Origins, fieldToken);
+                    // The new owner was disjoint from the complete graph.
+                    // Old views through unknown paths still use the root bit.
+                    EndViews(target | origins.Existing(place));
+                    fields = fields.SetItem(place, FieldFact.Independent);
+                }
+                else
+                {
+                    ChangeContents(target);
+                }
+            }
+            void Write(Lifetime target)
+            {
+                if ((target & Lifetime.Shared) != 0) throw Escape("write through a shared borrow");
+                Invalidate(target, move: false);
+            }
+            Lifetime Pop() => PopValue().Life;
+            ScopeValue PopValue()
             {
                 if (values.Count <= slots) throw Stop("empty stack");
                 var value = values[^1];
                 values.RemoveAt(values.Count - 1);
+                CheckLive(value);
                 return value;
             }
             void Load(int slot)
             {
-                if ((values[slot] & Lifetime.Expired) != 0)
+                CheckLive(values[slot]);
+                if ((values[slot].Life & Lifetime.Expired) != 0)
                     throw Escape(instructions[i.End].Code == ILOpCode.Ret
                         ? "possible arena escape through the return value"
                         : "possible use after object scope disposal");
@@ -218,10 +468,284 @@ sealed partial class Proof
                     throw Stop("copying an object scope");
                 values.Add(values[slot]);
             }
+            void LoadSimple(Instruction load)
+            {
+                if (load.Argument >= 0) Load(locals + load.Argument);
+                else if (load.LoadsLocal) Load(load.Local);
+                else values.Add(Lifetime.Outer);
+            }
             void Publish(string destination)
             {
-                if ((Pop() & Lifetime.Row) != 0)
+                var value = Pop();
+                if ((value & (Origins | Lifetime.Shared)) != 0)
+                    throw Escape("possible reference escape through " + destination);
+                if ((value & Lifetime.Row) != 0)
                     throw Escape("possible arena escape through " + destination);
+            }
+
+            static Lifetime SharedChild(Lifetime parent) =>
+                (Lifetime)OwnershipRules.SharedProjection((ulong)parent);
+
+            // A direct test lets the failure branch keep existing views.
+            // Snapshot it before applying any successful move or removal.
+            int? SplitSuccess(Instruction op, int outputSlot)
+            {
+                if (instructions[op.End] is not { Code: ILOpCode.Brtrue or ILOpCode.Brtrue_s or
+                    ILOpCode.Brfalse or ILOpCode.Brfalse_s } test) return null;
+                bool onTrue = test.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s;
+                if (outputSlot >= 0) values[outputSlot] = Lifetime.Outer;
+                Next(onTrue ? test.End : test.Target);
+                return onTrue ? test.Target : test.End;
+            }
+
+            void ApplyPersistentCall()
+            {
+                var (effect, count, element) = PersistentOperation(m, i);
+                Lifetime source = Lifetime.None;
+                for (int n = count - 1; n >= 0; n--)
+                {
+                    var operand = Pop();
+                    // The collection becomes a view of each mutable item. A
+                    // write could not end the view of an item without a name.
+                    if (n == element && ((operand & Origins) == 0 || (operand & Lifetime.Outer) != 0))
+                        throw Stop("an F# collection requires a tracked source for a mutable item");
+                    Whole(operand);
+                    source |= operand;
+                }
+                if (effect == PersistentEffect.Scalar) { values.Add(Lifetime.Outer); return; }
+                if (effect == PersistentEffect.Build) source |= allocation & Lifetime.Row;
+                values.Add(Fresh(SharedChild(source)));
+            }
+
+            int ApplyQueueStackCall(Instruction op, int outputSlot = -1)
+            {
+                QueueStackOperation operation;
+                try { operation = QueueStackOwnershipOperation(m, op); }
+                catch (Unsupported problem) { throw Stop(problem.Message); }
+                var effect = operation.Effect;
+                bool attempt = op.Call is QueueTryPeek or StackTryPeek or TryDequeue or TryPop;
+                if (attempt != (outputSlot >= 0))
+                    throw Stop("queue and stack out values require a direct local or argument address");
+                var item = !attempt && operation.Arity != 0 ? Pop() : Lifetime.None;
+                if (effect == QueueStackEffect.Construct)
+                {
+                    values.Add(new ScopeValue(OwnerAtSite(allocation), Sequence:
+                        allocation == Lifetime.Row ? KnownSequence.LocalRow : KnownSequence.Local, OwnsElements: true));
+                    return op.End;
+                }
+                var receiver = PopValue();
+                var container = receiver.Life;
+                if ((container & Origins) == 0 || (container & Lifetime.Outer) != 0)
+                    throw Stop(operation.Name + " operation without a tracked receiver");
+                bool remove = effect == QueueStackEffect.Remove;
+                if (remove || effect is QueueStackEffect.Insert or QueueStackEffect.Clear or QueueStackEffect.Resize)
+                {
+                    if (!contract.AllowsExclusive(container, move: false))
+                        throw Escape(operation.Name + " mutation requires exclusive access");
+                    if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
+                        effect is QueueStackEffect.Insert or QueueStackEffect.Resize)
+                        throw Escape("possible arena escape through " + operation.Name + " storage");
+                }
+
+                int? success = attempt ? SplitSuccess(op, outputSlot) : null;
+                if (effect == QueueStackEffect.Insert && !operation.Scalar && !operation.Text)
+                    Attach(container, item, destination: "a " + operation.Name + " element store");
+                else if (remove || effect is QueueStackEffect.Insert or QueueStackEffect.Clear or QueueStackEffect.Resize)
+                {
+                    if (effect == QueueStackEffect.Insert && operation.Text &&
+                        (item & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)
+                        throw Escape("possible reference escape through a " + operation.Name + " element");
+                    ChangeContents(container);
+                }
+                else Whole(container);
+
+                ScopeValue result = Lifetime.Outer;
+                if (effect == QueueStackEffect.Enumerate)
+                    result = Fresh(SharedChild(container)) with { Sequence = KnownSequence.Cursor };
+                else if (effect == QueueStackEffect.Copy)
+                    result = OwnerAtSite(allocation);
+                else if (effect == QueueStackEffect.Peek && !operation.Scalar)
+                    result = Fresh(SharedChild(container));
+                else if (remove && !operation.Scalar)
+                {
+                    bool independent = receiver.OwnsElements && !operation.Text;
+                    var site = independent ? OwnerAtSite(container) : Lifetime.None;
+                    result = Fresh((Lifetime)OwnershipRules.RemovedElement((ulong)container, (ulong)site, independent));
+                }
+
+                if (attempt)
+                {
+                    // If the Boolean is lost, default(T) remains possible.
+                    values[outputSlot] = success != null ? result : result.Join(Lifetime.Outer);
+                    if (success is int target) return target;
+                    values.Add(Lifetime.Outer);
+                }
+                else if (operation.ReportsResult) values.Add(result);
+                return op.End;
+            }
+
+            int ApplyTableCall(Instruction op, int outputSlot = -1)
+            {
+                TableOperation operation;
+                try { operation = TableOwnershipOperation(m, op); }
+                catch (Unsupported problem) { throw Stop(problem.Message); }
+                var effect = operation.Effect;
+                string name = operation.Set ? "HashSet" : "dictionary";
+                bool store = effect == TableEffect.Store;
+                bool hasOutput = op.Call is TryGetDictionaryValue or RemoveDictionaryValue or TryGetSetValue;
+                if (hasOutput != (outputSlot >= 0))
+                    throw Stop(name + " out values require a direct local or argument address");
+
+                // Pop the last operand once. In a set Add it is both the
+                // element and key. In a dictionary Add the key precedes it.
+                ScopeValue operand = operation.Arity == 0 ? default : PopValue();
+                Lifetime item = operand.Life;
+                Lifetime key = store && !operation.Set ? Pop() : Lifetime.None;
+                bool retainSource = !operation.ScalarValue && !operation.TextValue;
+                if (operation.TextValue && (item & Lifetime.Row) != 0 &&
+                    effect is TableEffect.Copy or TableEffect.Combine)
+                    throw Escape("possible arena escape through a string set");
+                if (effect is TableEffect.Copy or TableEffect.Combine or TableEffect.Filter or TableEffect.Compare)
+                {
+                    if ((operand.Table & TableFacts.ExactSet) == 0)
+                        throw Stop("HashSet operations require an exact HashSet source");
+                    Whole(item);
+                }
+                if (effect is TableEffect.Construct or TableEffect.Copy)
+                {
+                    var owner = OwnerAtSite(allocation);
+                    var facts = TableFacts.Default;
+                    if (operation.Set) facts |= TableFacts.ExactSet;
+                    if (allocation == Lifetime.Row) facts |= TableFacts.LocalRow;
+                    if (effect == TableEffect.Copy && retainSource)
+                        Attach(owner, item, destination: "a reference set copy");
+                    values.Add(new ScopeValue(owner, Table: facts));
+                    return op.End;
+                }
+
+                var receiver = PopValue();
+                var table = receiver.Life;
+                if ((table & Origins) == 0 || (table & Lifetime.Outer) != 0)
+                    throw Stop(name + " operation without a tracked receiver");
+                if ((receiver.Table & TableFacts.Default) == 0 &&
+                    effect is not (TableEffect.Count or TableEffect.Clear or TableEffect.Enumerate))
+                    throw Stop(name + " key operations require a default constructor or [DefaultComparer]");
+
+                ScopeValue ReadValue() => operation.ScalarValue ? Lifetime.Outer : Fresh(SharedChild(table));
+                if (effect is TableEffect.Read or TableEffect.Lookup or TableEffect.Search or TableEffect.Compare or TableEffect.Enumerate)
+                {
+                    if ((table & Lifetime.Direct) != 0) EndLoans(origins.Expand(table));
+                    if (hasOutput) values[outputSlot] = ReadValue();
+                    values.Add(effect switch
+                    {
+                        TableEffect.Read => ReadValue(),
+                        TableEffect.Enumerate => Fresh(SharedChild(table)) with { Sequence = KnownSequence.Cursor },
+                        _ => Lifetime.Outer
+                    });
+                    return op.End;
+                }
+                if (effect == TableEffect.Count) { values.Add(Lifetime.Outer); return op.End; }
+
+                if (!contract.AllowsExclusive(table, move: false))
+                    throw Escape(name + " mutation requires exclusive access");
+                if (allocation == Lifetime.Row && (receiver.Table & TableFacts.LocalRow) == 0 &&
+                    effect is TableEffect.Store or TableEffect.Resize or TableEffect.Combine)
+                    throw Escape("possible arena escape through " + name + " storage");
+
+                int? success = operation.ReportsResult && effect is TableEffect.Store or TableEffect.Remove
+                    ? SplitSuccess(op, outputSlot) : null;
+
+                if (store && operation.TextKey && (key & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)
+                    throw Escape("possible reference escape through a dictionary key");
+                // Union and symmetric difference can retain source elements.
+                // Consume a mutable reference source to prevent two independent owners.
+                if (effect == TableEffect.Combine && retainSource)
+                    Attach(table, item, destination: "a reference set merge");
+                else if (store && !operation.ScalarValue && !operation.TextValue)
+                    Attach(table, item, destination: operation.Set ? "a set element store" : "a dictionary value store");
+                else
+                {
+                    if (store && operation.TextValue && (item & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)
+                        throw Escape(operation.Set ? "possible reference escape through a set element"
+                            : "possible reference escape through a dictionary value");
+                    ChangeContents(table);
+                }
+                // Remove(key, out value) ends old views first. A second key
+                // may still name the removed object, so it remains shared.
+                if (hasOutput) values[outputSlot] = ReadValue();
+                if (success is int target) return target;
+                if (operation.ReportsResult) values.Add(Lifetime.Outer);
+                return op.End;
+            }
+
+            void ApplyListCall(ListOperation operation)
+            {
+                var effect = operation.Effect;
+                if (effect == ListEffect.Unsupported)
+                    throw Stop("unmodelled list operation " + Short(i.Call!));
+                bool store = effect is ListEffect.Append or ListEffect.Insert or ListEffect.Replace;
+                Lifetime item = store ? Pop() : Lifetime.None;
+                for (int n = store ? 1 : 0; n < operation.Arity; n++) Pop();
+
+                ScopeValue NewList() => new(OwnerAtSite(allocation), Sequence:
+                    allocation == Lifetime.Row ? KnownSequence.LocalRow : KnownSequence.Local);
+                if (effect == ListEffect.Construct)
+                {
+                    values.Add(NewList());
+                    return;
+                }
+
+                var receiver = PopValue();
+                var list = receiver.Life;
+                if ((list & Origins) == 0 || (list & Lifetime.Outer) != 0)
+                    throw Stop("list operation without a tracked receiver");
+                // Interface and wrapper reads can dispatch to user code.
+                if (operation.Indirect && receiver.Sequence == KnownSequence.Unknown)
+                    throw Stop("a read-only list view requires an exact local List<T>");
+
+                if (effect == ListEffect.Metadata) { values.Add(Lifetime.Outer); return; }
+                if (effect == ListEffect.Read && operation.Scalar)
+                {
+                    AccessElement(list, write: false);
+                    values.Add(Lifetime.Outer);
+                    return;
+                }
+
+                if (effect is ListEffect.Read or ListEffect.Wrap or ListEffect.CopyList
+                    or ListEffect.CopyArray or ListEffect.Search or ListEffect.Enumerate)
+                {
+                    if ((list & Lifetime.Direct) != 0) EndLoans(origins.Expand(list));
+                    var shared = SharedChild(list);
+                    values.Add(effect switch
+                    {
+                        ListEffect.Wrap => Fresh(shared | (allocation & Lifetime.Row)) with
+                            { Sequence = receiver.Sequence == KnownSequence.Unknown ? KnownSequence.Unknown : KnownSequence.Wrapper },
+                        ListEffect.Enumerate => Fresh(shared) with { Sequence = KnownSequence.Cursor },
+                        ListEffect.Read => Fresh(shared),
+                        ListEffect.CopyList => NewList(),
+                        ListEffect.CopyArray => OwnerAtSite(allocation),
+                        _ => Lifetime.Outer
+                    });
+                    return;
+                }
+
+                if (!contract.AllowsExclusive(list, move: false))
+                    throw Escape("list mutation requires exclusive access");
+                if (allocation == Lifetime.Row && receiver.Sequence != KnownSequence.LocalRow &&
+                    effect is ListEffect.Append or ListEffect.Insert or ListEffect.Resize)
+                    throw Escape("possible arena escape through a list backing array");
+                if (store && !operation.Scalar && !operation.Text)
+                    Attach(list, item, destination: "a list element store");
+                else
+                {
+                    if (operation.Text && store && (item & (Origins | Lifetime.Shared | Lifetime.Row)) != 0)
+                        throw Escape("possible reference escape through a list element");
+                    if (effect == ListEffect.Replace && operation.Scalar)
+                        AccessElement(list, write: true);
+                    else
+                        ChangeContents(list);
+                }
+                if (operation.ReturnsValue) values.Add(Lifetime.Outer);
             }
 
             if (i.Argument >= 0) Load(locals + i.Argument);
@@ -229,29 +753,102 @@ sealed partial class Proof
             else if (i.StoresLocal)
             {
                 if (i.Local == scope?.Slot) throw Stop("overwriting the active scope");
-                values[i.Local] = Pop();
+                values[i.Local] = PopValue();
             }
             else switch (i.Code)
             {
                 case ILOpCode.Nop: break;
                 case ILOpCode.Starg: case ILOpCode.Starg_s:
-                    values[locals + i.Operand] = Pop();
+                    values[locals + i.Operand] = PopValue();
                     break;
                 case ILOpCode.Ldloca: case ILOpCode.Ldloca_s:
-                    if (i.Local == scope?.Slot) values.Add(Lifetime.ScopeAddress);
-                    else if (instructions[i.End].Call == OpenScopeCall) values.Add(Lifetime.Outer);
-                    else throw Stop("an address of a local");
-                    break;
                 case ILOpCode.Ldarga: case ILOpCode.Ldarga_s:
-                    if (instructions[i.End].Call != OpenScopeCall) throw Stop("an address of an argument");
-                    values.Add(Lifetime.Outer);
+                    bool argument = i.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s;
+                    int slot = argument ? locals + i.Operand : i.Local;
+                    if (slot == scope?.Slot) values.Add(Lifetime.ScopeAddress);
+                    else if (instructions[i.End].Call == OpenScopeCall) values.Add(Lifetime.Outer);
+                    else if (ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt,
+                        Call: QueueTryPeek or StackTryPeek or TryDequeue or TryPop } attempt)
+                    {
+                        Next(ApplyQueueStackCall(attempt, slot));
+                        continue;
+                    }
+                    else if (ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt,
+                        Call: TryGetDictionaryValue or RemoveDictionaryValue or TryGetSetValue } lookup)
+                    {
+                        Next(ApplyTableCall(lookup, slot));
+                        continue;
+                    }
+                    else if (ownership && instructions[i.End] is
+                        { Code: ILOpCode.Call, Call: ListNext or ListCurrent or ListDispose or SetNext or SetCurrent or SetDispose
+                            or QueueNext or QueueCurrent or QueueDispose or StackNext or StackCurrent or StackDispose } cursorOp)
+                    {
+                        var member = world.Resolve(m, MetadataTokens.EntityHandle(cursorOp.Operand));
+                        RequireFrameworkMember(member);
+                        Load(slot);
+                        var cursor = PopValue();
+                        if (cursor.Sequence != KnownSequence.Cursor || member.TypeArgs is not [var cursorElement])
+                            throw Stop("untracked collection enumerator");
+                        if (cursorOp.Call is not (ListDispose or SetDispose or QueueDispose or StackDispose))
+                            values.Add(cursorOp.Call is ListCurrent or SetCurrent or QueueCurrent or StackCurrent && !PrimitiveRules.Scalar(cursorElement)
+                                ? Fresh(cursor.Life) : Lifetime.Outer);
+                        Next(cursorOp.End);
+                        continue;
+                    }
+                    else if (ownership && SpanOperation(instructions, i.End) is { } operationOnSpan)
+                    {
+                        bool constructor = operationOnSpan.Call is ArraySpanCtor or ArrayReadOnlyCtor
+                            or FullSpanCtor or FullReadOnlyCtor;
+                        if (!constructor) Load(slot);
+                        for (int at = i.End; at < operationOnSpan.Pc; at = instructions[at].End)
+                            LoadSimple(instructions[at]);
+                        if (constructor) values[slot] = Fresh(Slice(operationOnSpan));
+                        else if (operationOnSpan.Call is SpanSlice or ReadOnlySlice or SpanTail or ReadOnlyTail)
+                            values.Add(Fresh(Slice(operationOnSpan)));
+                        else
+                        {
+                            if (!ScalarSpanOperation(m, operationOnSpan)) throw Stop("unsupported span element");
+                            switch (operationOnSpan.Call)
+                            {
+                                case SpanEnumerator or ReadOnlyEnumerator:
+                                case SpanCurrent or ReadOnlyCurrent:
+                                    var source = Pop();
+                                    if (!origins.IsRange(source)) throw Stop("untracked span iterator source");
+                                    bool current = operationOnSpan.Call is SpanCurrent or ReadOnlyCurrent;
+                                    bool shared = (source & Lifetime.Shared) != 0 ||
+                                        operationOnSpan.Call is ReadOnlyEnumerator or ReadOnlyCurrent;
+                                    values.Add(Fresh(current
+                                        ? BorrowRange(source, null, 1, shared)
+                                        : BorrowRange(source, 0, null, shared, cursorSite: pc)));
+                                    break;
+                                case SpanMoveNext or ReadOnlyMoveNext:
+                                    var cursor = Pop();
+                                    if (!origins.IsRange(cursor)) throw Stop("untracked span enumerator");
+                                    var priorItems = origins.Descendants(cursor);
+                                    for (int k = 0; k < values.Count; k++)
+                                        if ((values[k].Life & priorItems) != 0)
+                                            values[k] = values[k] with { Window = IterationWindow.Ended };
+                                    values.Add(Lifetime.Outer);
+                                    break;
+                                default:
+                                    bool item = operationOnSpan.Pc != i.End;
+                                    if (item) Pop();
+                                    var range = RangeAddress();
+                                    values.Add(Fresh(item ? range : Lifetime.Outer));
+                                    break;
+                            }
+                        }
+                        Next(operationOnSpan.End);
+                        continue;
+                    }
+                    else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
                 case ILOpCode.Ldnull: case ILOpCode.Ldstr:
                 case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8:
                     values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Dup:
-                    var top = Pop();
+                    var top = PopValue();
                     values.Add(top);
                     values.Add(top);
                     break;
@@ -260,27 +857,205 @@ sealed partial class Proof
                     // F# emits box even for an existing reference. Keep its
                     // lifetime on the stack, including a live row reference.
                     string type = m.TypeName(MetadataTokens.EntityHandle(i.Operand));
-                    if (!world.AmbiguousStorage.Contains(type) && BoxPreservesReference(type))
+                    if (!world.AmbiguousStorage.Contains(type) && OwnershipReference(type))
                         break;
-                    goto case ILOpCode.Newarr;
+                    if ((Pop() & (Origins | Lifetime.Shared)) != 0) throw Stop("boxing a tracked reference");
+                    values.Add(allocation | Lifetime.Outer);
+                    break;
                 case ILOpCode.Newarr:
                     Pop();
-                    values.Add(allocation);
+                    values.Add(contract.Checked ? OwnerAtSite(allocation) : allocation | Lifetime.Outer);
                     break;
                 case ILOpCode.Newobj when i.Call is "System.String::.ctor(Char,Int32)Void" or "System.Object::.ctor()Void":
                     if (i.Call == "System.String::.ctor(Char,Int32)Void") { Pop(); Pop(); }
-                    values.Add(allocation);
+                    values.Add(allocation | Lifetime.Outer);
+                    break;
+                case ILOpCode.Call when ownership && i.Call == AsReadOnlySpan:
+                    if (!ScalarSpanOperation(m, i)) throw Stop("unsupported span conversion");
+                    values.Add(Fresh(BorrowRange(Pop(), 0, null, readOnly: true)));
+                    break;
+                case ILOpCode.Tail when ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt } tail &&
+                    (ListOperationSite(tail.Call) || tail.Call == ListStorage || TableSite(tail.Call) || QueueStackSite(tail.Call)
+                        || PersistentSite(tail.Call)) && instructions[tail.End].Code == ILOpCode.Ret:
+                    break;
+                case ILOpCode.Call or ILOpCode.Callvirt when ownership && PersistentSite(i.Call):
+                    ApplyPersistentCall();
+                    break;
+                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && QueueStackSite(i.Call):
+                    Next(ApplyQueueStackCall(i));
+                    continue;
+                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && TableSite(i.Call):
+                    Next(ApplyTableCall(i));
+                    continue;
+                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && ListOperationSite(i.Call):
+                    ApplyListCall(ListOwnershipOperation(m, i));
+                    break;
+                case ILOpCode.Call when ownership && i.Call == ListStorage:
+                    if (!PrimitiveListStorage(m, i)) throw Stop("only framework spans of primitive list elements are supported");
+                    if (instructions[i.End] is { Code: ILOpCode.Call, Call: AsReadOnlySpan } readOnlyList &&
+                        ScalarSpanOperation(m, readOnlyList))
+                    {
+                        values.Add(Fresh(BorrowRange(Pop(), 0, null, readOnly: true)));
+                        Next(readOnlyList.End);
+                        continue;
+                    }
+                    values.Add(Fresh(BorrowRange(Pop(), 0, null, readOnly: false)));
+                    break;
+                case ILOpCode.Newobj when ownership && i.Call is ArraySpanCtor or ArrayReadOnlyCtor
+                    or FullSpanCtor or FullReadOnlyCtor:
+                case ILOpCode.Call when ownership && i.Call is ArrayAsSpan or ArrayAsSpanTail
+                    or ArrayAsSpanFull or ArrayToSpan or ArrayToReadOnly:
+                    // No writable view is exposed when the constructor
+                    // result is immediately converted to ReadOnlySpan<T>.
+                    if (instructions[i.End] is { Code: ILOpCode.Call, Call: AsReadOnlySpan } conversion &&
+                        ScalarSpanOperation(m, conversion))
+                    {
+                        values.Add(Fresh(Slice(i, readOnly: true)));
+                        Next(conversion.End);
+                        continue;
+                    }
+                    values.Add(Fresh(Slice(i)));
+                    break;
+                case ILOpCode.Newobj when contract.Checked:
+                    // Only a verified local constructor that calls Object()
+                    // and copies arguments into owned fields can form a root.
+                    var ctor = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
+                    var links = new Dictionary<int, int>();
+                    if (!DirectHelper(ctor) || !PlainSentinelCtor(m, ctor, links)
+                        || m.HasOwnership(ctor.RequireDefinition().H) || links.Keys.Any(token => !OwnedField(m, token))
+                        || links.Values.Distinct().Count() != ctor.Sig.ParameterTypes.Length)
+                        throw Stop("constructor must only initialize [Owned] fields");
+                    var container = OwnerAtSite(allocation);
+                    origins.RegisterContainer(container);
+                    var declaring = m.R.GetMethodDefinition(ctor.RequireDefinition().H).GetDeclaringType();
+                    foreach (var handle in m.R.GetTypeDefinition(declaring).GetFields())
+                    {
+                        int token = MetadataTokens.GetToken(handle);
+                        if (!OwnedField(m, token)) continue;
+                        var place = new Place(container & Origins, token);
+                        if (!links.TryGetValue(token, out int arg))
+                        {
+                            if ((container & repeatedSites) != 0)
+                                throw Stop("uninitialized owned field at a repeated allocation site");
+                            fields = fields.SetItem(place, FieldFact.Missing);
+                        }
+                        else if (links.Values.Count(n => n == arg) == 1)
+                            fields = fields.SetItem(place, FieldFact.Independent);
+                    }
+                    for (int k = 0; k < ctor.Sig.ParameterTypes.Length; k++)
+                        Attach(container, Pop());
+                    values.Add(container);
+                    break;
+                case ILOpCode.Ldfld when ownership && FieldTypeOf(m, i.Operand) is
+                    "Boolean" or "Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64":
+                    Pop();
+                    values.Add(Lifetime.Outer);
+                    break;
+                case ILOpCode.Ldfld when ownership && FieldTypeOf(m, i.Operand) is { } field &&
+                    !field.EndsWith('&') && OwnershipReference(field):
+                    var parent = Pop();
+                    if ((parent & Origins) == 0 || (parent & Lifetime.Outer) != 0)
+                        throw Stop("reference field without a tracked parent");
+                    RequirePresent(parent, i.Operand);
+                    if (OwnedField(m, i.Operand) && contract.AllowsExclusive(parent, move: false))
+                    {
+                        var root = Independent(parent, i.Operand)
+                            ? origins.Project(new Place(parent & Origins, i.Operand)) | (parent & Lifetime.Row)
+                            : parent;
+                        values.Add(Fresh(ProjectLoan(root)));
+                    }
+                    else
+                    {
+                        EndLoans(origins.Expand(parent));
+                        values.Add(Fresh(SharedChild(parent)));
+                    }
+                    break;
+                case ILOpCode.Ldflda when ownership && OwnedField(m, i.Operand):
+                    if (instructions[i.End] is not { Code: ILOpCode.Ldnull } clear ||
+                        instructions[clear.End] is not { Code: ILOpCode.Call, Call: ExchangeReference } exchange)
+                        throw Stop("expected a direct Interlocked.Exchange of an [Owned] field with null");
+                    var exchangeToken = MetadataTokens.EntityHandle(exchange.Operand);
+                    var operation = world.Resolve(m, exchangeToken);
+                    if (!FrameworkStaticMember(m, exchangeToken, "System.Threading.Interlocked", "Exchange", "System.Threading") ||
+                        !DefinedBy(operation, "System.Private.CoreLib") || operation.HasThis ||
+                        operation.MethodArgs is not [var element] || element != FieldTypeOf(m, i.Operand))
+                        throw Stop("unrecognized framework field exchange");
+                    var owner = Pop();
+                    RequirePresent(owner, i.Operand);
+                    if (!contract.AllowsExclusive(owner, move: true))
+                        throw Escape("moving out of a field requires ownership of the parent");
+                    if (!Independent(owner, i.Operand))
+                        throw Stop("cannot establish independent ownership of the field");
+                    var location = new Place(owner & Origins, i.Operand);
+                    var affected = owner | origins.Existing(location);
+                    EndViews(affected);
+                    fields = fields.SetItem(location, FieldFact.Missing);
+                    values.Add(OwnerAtSite(owner));
+                    Next(exchange.End);
+                    continue;
+                case ILOpCode.Stfld when ownership && OwnedField(m, i.Operand):
+                    var child = Pop();
+                    Attach(Pop(), child, i.Operand);
                     break;
                 case ILOpCode.Stfld:
                     Publish("an instance field");
-                    Pop();
+                    var target = Pop();
+                    Write(target);
+                    if ((target & Origins) != 0 && FieldTypeOf(m, i.Operand) is { } stored &&
+                        OwnershipReference(stored))
+                        throw Stop("replacing a reference field in an exclusive input");
                     break;
                 case ILOpCode.Stsfld:
                     Publish("a static field");
                     break;
-                case ILOpCode.Stelem_ref: case ILOpCode.Stelem:
+                case ILOpCode.Ldelema when ownership:
+                    if (!PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))))
+                        throw Stop("only primitive array element addresses are supported");
+                    Pop();
+                    values.Add(Fresh(BorrowRange(Pop(), LiteralBefore(i.Pc), 1, readOnly: false)));
+                    break;
+                case >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_r8 when ownership:
+                case ILOpCode.Ldobj when ownership:
+                    RangeAddress();
+                    values.Add(Lifetime.Outer);
+                    break;
+                case >= ILOpCode.Stind_i1 and <= ILOpCode.Stind_r8 when ownership:
+                case ILOpCode.Stind_i or ILOpCode.Stobj when ownership:
                     Publish("an array element");
-                    Pop(); Pop();
+                    Write(RangeAddress(write: true));
+                    break;
+                case ILOpCode.Ldelem when ownership && OwnershipReference(m.TypeName(MetadataTokens.EntityHandle(i.Operand))):
+                case ILOpCode.Ldelem_ref when ownership:
+                    Pop();
+                    var array = Pop();
+                    if ((array & Origins) == 0 || (array & Lifetime.Outer) != 0)
+                        throw Stop("reference element without a tracked array");
+                    // Different slots can point at the same mutable object.
+                    EndLoans(origins.Expand(array));
+                    values.Add(Fresh(SharedChild(array)));
+                    break;
+                case ILOpCode.Stelem when ownership && OwnershipReference(m.TypeName(MetadataTokens.EntityHandle(i.Operand))):
+                case ILOpCode.Stelem_ref when ownership:
+                    var elementValue = Pop();
+                    Pop();
+                    Attach(Pop(), elementValue, destination: "a reference array store");
+                    break;
+                case ILOpCode.Stelem when ownership && !PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
+                    throw Stop("unrecognized array element store");
+                case ILOpCode.Stelem_ref: case ILOpCode.Stelem:
+                case >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_r8 when ownership:
+                    Publish("an array element");
+                    Pop();
+                    AccessElement(Pop(), write: true);
+                    break;
+                case ILOpCode.Ldelem when ownership && PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
+                case >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8 when ownership:
+                    Pop(); AccessElement(Pop(), write: false);
+                    values.Add(Lifetime.Outer);
+                    break;
+                case ILOpCode.Conv_i4 when ownership:
+                    Pop();
+                    values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Ldlen:
                     Pop();
@@ -316,7 +1091,7 @@ sealed partial class Proof
                         case "Microsoft.Data.Sqlite.SqliteDataReader::GetString(Int32)String":
                         case "Npgsql.NpgsqlDataReader::GetString(Int32)String":
                             Pop(); Pop();
-                            values.Add(allocation);
+                            values.Add(allocation | Lifetime.Outer);
                             break;
                         case "System.Data.Common.DbDataReader::Read()Boolean" when allocation == Lifetime.Row:
                             throw Stop("advancing a reader in an active object scope");
@@ -329,8 +1104,9 @@ sealed partial class Proof
                             Pop();
                             break;
                         case "System.String::Concat(String,String)String":
-                            Pop(); Pop();
-                            values.Add(allocation);
+                            // An empty operand can make Concat return the other input.
+                            var inputs = Pop() | Pop();
+                            values.Add(Fresh(allocation | Lifetime.Outer | (inputs & (Origins | Lifetime.Shared | Lifetime.Row))));
                             break;
                         default:
                             var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
@@ -339,25 +1115,88 @@ sealed partial class Proof
                             if (!DirectHelper(callee))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
+                            var helper = callee.RequireDefinition();
+                            var permissions = OwnershipOf(helper);
+                            bool singleSpan = count == 1 && permissions.ReturnsSpan;
                             var args = new Lifetime[count];
                             for (int k = count - 1; k >= 0; k--)
                             {
-                                args[k] = Pop();
+                                var argumentValue = PopValue();
+                                if (permissions.NeedsOwnedElements(k) && !argumentValue.OwnsElements)
+                                    throw Stop("cannot establish [OwnedElements] for " + Short(callee.Key));
+                                if (permissions.NeedsDefaultTable(k) && (argumentValue.Table & TableFacts.Default) == 0)
+                                    throw Stop("cannot establish [DefaultComparer] for " + Short(callee.Key));
+                                args[k] = argumentValue.Life;
+                                if (permissions.TakesSpan(k))
+                                {
+                                    if (!origins.IsRange(args[k])) throw Stop("expected a tracked span argument");
+                                }
+                                else if (origins.HasRange(args[k]))
+                                    throw Stop("span arguments require [Borrowed] or [BorrowedMut]");
+                                if (!singleSpan) Whole(args[k]);
                                 if ((args[k] & (Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
                                     throw Stop("passing the active scope to a helper");
                             }
-                            var result = analysis.Invoke(callee.RequireDefinition(), allocation, args, call, pc);
-                            if (result == Lifetime.None) continue; // wait for a normal return
-                            if (callee.Sig.ReturnType != "Void") values.Add(result);
+                            // A write can only end the views of a source it can
+                            // name. An unmarked helper result has no such name.
+                            for (int k = 0; k < count; k++)
+                                if (permissions.Names(k) && ((args[k] & Origins) == 0 || (args[k] & Lifetime.Outer) != 0) &&
+                                    MutableSource(callee, k))
+                                    throw Stop("a borrowed result requires a tracked source for " + Short(callee.Key));
+                            var summary = analysis.Invoke(helper, allocation, args, call, pc);
+                            if (singleSpan && !summary.SliceOnly) Whole(args[0]);
+                            for (int k = 0; k < count; k++)
+                            {
+                                if (permissions.TakesSpan(k) && !summary.SliceOnly)
+                                    UseSpan(args[k], permissions.RequiresMutable(k));
+                                bool move = permissions.RequiresOwner(k);
+                                if (!move && !permissions.RequiresMutable(k)) continue;
+                                if (!contract.AllowsExclusive(args[k], move))
+                                    throw Escape(move ? "transfer requires an owned reference"
+                                        : "mutable borrow requires exclusive access");
+                                for (int j = 0; j < count; j++)
+                                    if (j != k && origins.MayAlias(args[j], args[k]))
+                                        throw Escape(move ? "possible alias in an ownership transfer"
+                                            : "possible alias in a mutable borrow");
+                                // Even a read-only implementation may use its
+                                // permission to write under the declared contract.
+                                if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move);
+                            }
+                            if (summary.Returns == Lifetime.None) continue; // wait for a normal return
+                            var tableFacts = summary.ReturnedTable;
+                            if (permissions.ReturnsSpan)
+                            {
+                                Lifetime view = Lifetime.None;
+                                foreach (var range in summary.ReturnedRanges)
+                                    view |= BorrowRange(CallerLifetime(range.Root, args),
+                                        range.Start, range.Count, readOnly: !permissions.ReturnsLoan);
+                                if (view == Lifetime.None) throw Stop("missing span return provenance");
+                                values.Add(Fresh(view));
+                            }
+                            else if (permissions.ReturnsOwner)
+                                values.Add(new ScopeValue(OwnerAtSite(summary.Returns), Table: tableFacts, OwnsElements: summary.ReturnsOwnedElements));
+                            else if (callee.Sig.ReturnType != "Void")
+                            {
+                                var result = CallerLifetime(summary.Returns, args);
+                                values.Add(Fresh(permissions.ReturnsLoan ? ProjectLoan(result) : result) with { Table = tableFacts, OwnsElements = summary.ReturnsOwnedElements });
+                            }
                             break;
                     }
                     break;
                 case ILOpCode.Leave: case ILOpCode.Leave_s:
+                    if (collectionLoops.Any(b => pc >= b.Start && pc < b.End && (i.Target < b.Start || i.Target >= b.End))
+                        && (scope == null || i.Target >= scope.Start && i.Target < scope.End))
+                    {
+                        values.RemoveRange(slots, values.Count - slots);
+                        Next(i.Target);
+                        continue;
+                    }
                     if (scope == null || opens.Values.Any(b => i.Target >= b.Start && i.Target < b.End))
                         throw Stop("unstructured scope exit");
                     values.RemoveRange(slots, values.Count - slots);
                     for (int k = 0; k < slots; k++)
-                        if ((values[k] & ~Lifetime.Outer) != 0) values[k] = Lifetime.Expired;
+                        if ((values[k].Life & (Lifetime.Row | Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
+                            values[k] = Lifetime.Expired;
                     Merge(i.Target, values);
                     continue;
                 case >= ILOpCode.Br_s and <= ILOpCode.Blt_un:
@@ -367,9 +1206,40 @@ sealed partial class Proof
                     break;
                 case ILOpCode.Ret:
                     if (scope != null) throw Stop("return without disposal");
-                    var returned = sig.ReturnType == "Void" ? Lifetime.Outer : Pop();
+                    var output = sig.ReturnType == "Void" ? new ScopeValue(Lifetime.Outer) : PopValue();
+                    if (output.Window != null) throw Escape("borrow escapes its iteration through the return value");
+                    var returned = output.Life;
+                    if (contract.ReturnsSpan)
+                    {
+                        returned = origins.ExportRanges(returned, contract.ReturnsLoan, call.ReturnedRanges);
+                        if (returned == Lifetime.None) throw Stop("expected a tracked span on every return path");
+                    }
+                    else if (origins.HasRange(returned))
+                        throw Escape("return of an array view without a matching borrow contract");
+                    Whole(returned);
+                    returned = origins.ToRoots(returned);
                     if ((returned & Lifetime.Row) != 0 && call.Ambient != Lifetime.Row)
                         throw Escape("possible arena escape through the return value");
+                    if (contract.ReturnsOwner)
+                    {
+                        if (!contract.AllowsExclusive(returned, move: true))
+                            throw Escape("[return: Owned] requires a live owner on every path");
+                    }
+                    else if (contract.Returns != 0)
+                    {
+                        if (!OwnershipRules.WithinBorrowSources((ulong)returned, (ulong)contract.Returns))
+                            throw Escape(contract.ReturnsLoan ? "return outside declared [BorrowedMutFrom] sources"
+                                : "return outside declared [BorrowedFrom] sources");
+                        if (contract.ReturnsLoan && !contract.AllowsExclusive(returned, move: false))
+                            throw Escape("[BorrowedMutFrom] requires an exclusive result");
+                        returned = (returned & (Origins | Lifetime.Row)) |
+                            (contract.ReturnsLoan ? Lifetime.Loan : Lifetime.Shared);
+                    }
+                    else if (contract != default && (returned & Origins) != 0)
+                        throw Escape("return of a tracked reference without [BorrowedFrom]");
+                    call.ReturnsOwnedElements &= output.OwnsElements;
+                    call.ReturnedTable = (TableFacts)OwnershipRules.MeetTableFacts(
+                        (int)call.ReturnedTable, (int)output.Table, returning: true);
                     returns |= returned;
                     continue;
                 default: throw Stop("unsupported instruction " + i.Code);
