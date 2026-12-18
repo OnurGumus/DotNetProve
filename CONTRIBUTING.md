@@ -142,6 +142,19 @@ When changing a user-facing feature, check how it affects the
   faulty variant described in the example. Confirm the failure is a real
   counterexample to the intended property.
 
+To try skill edits in other projects on macOS or Linux, link the checkout's
+skill into both agents' folders once, from the root of a trusted checkout. The
+links follow the checkout, and an existing skill or link is left alone.
+
+```sh
+for dir in "$HOME/.agents/skills" "$HOME/.claude/skills"; do
+  mkdir -p "$dir"
+  if [ ! -e "$dir/dotnet-prove" ] && [ ! -L "$dir/dotnet-prove" ]; then
+    ln -s "$PWD/skills/dotnet-prove" "$dir/dotnet-prove"
+  fi
+done
+```
+
 ## Releasing
 
 Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<version>`. The release

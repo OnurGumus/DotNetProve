@@ -1,67 +1,54 @@
 # Get started
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-or newer. You can check C# or F# code in a terminal, in VS Code or with an [AI agent](../agents/index.md).
-You can use all three without cloning DotNetProve.
+DotNetProve checks a claim about your C# or F# code for **every** input the
+code allows, and when one input breaks the claim, it shows you that input.
 
-## Install the .NET tool
+A unit test of a discount calculation tries a few totals: 0, 100, 2,500. A proof
+asks whether *any* allowed total can make the discount larger than the total.
+If none can, the claim is **proved**. If one can, you get that total, called a
+**counterexample**, and you can run the method with it to see the bug.
 
-Install [DotNetProve from NuGet](https://www.nuget.org/packages/DotNetProve)
-and check that the command is available.
+## What you write
 
-```sh
-dotnet tool install -g DotNetProve
-dotnet prove --help
-```
+You state the claim in your code, in one of two ways.
 
-The packages for Windows, macOS and Linux on x64 and Arm64 include Z3.
-If you already have the tool, use `dotnet tool update -g DotNetProve`.
+- A **contract** on the method: `Contract.Requires` says what callers must pass,
+  `Contract.Ensures` what the method returns.
+- A **spec** beside the code: a method marked `[Prove]` that returns `true`
+  when the claim holds, like a unit test whose parameters cover every value.
+
+DotNetProve reads the compiled DLL and asks the
+[Z3 solver](https://github.com/Z3Prover/z3) whether any input breaks the claim.
+It doesn't run your code to do that.
+
+A proof covers the inputs your contract or spec allows, and nothing outside
+them. It also covers only the C# and F# that DotNetProve can model:
+[Supported code](../support.md) lists it. When it can't decide, it says
+`skipped` or `unknown`, and the claim stays unchecked.
+
+## Install
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+or newer. Then pick where you'll check. All three include the prover and Z3.
+
+| Where | Install |
+| --- | --- |
+| VS Code | The [DotNetProve extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove). It checks as you edit and shows the result above each method ([extension guide](../../vscode/README.md)). |
+| A terminal or CI | The .NET tool: `dotnet tool install -g DotNetProve`, then `dotnet prove --help` to check it. To update it later, use `dotnet tool update -g DotNetProve`. |
+| Claude Code or Codex | The .NET tool, then [set up your agent](../agents/index.md). The agent writes and runs the checks for you. |
 
 ## Try a first proof
 
-Can adding one make a number smaller? Create a class library in an empty
-directory. Choose one language.
+The [tutorial](../tutorial/index.md) is the first proof: a one-line counter
+whose promise fails for one `int`. You'll find that input, fix the code, then
+write a spec. It takes about 15 minutes, in C# or F#.
 
-| Language | Command | File to replace |
-| --- | --- | --- |
-| C# | `dotnet new classlib -n Counter -f net10.0` | `Counter/Class1.cs` |
-| F# | `dotnet new classlib -lang F# -n Counter -f net10.0` | `Counter/Library.fs` |
+[Start the tutorial →](../tutorial/index.md)
 
-Replace the file with the [counter example](../tutorial/find-the-overflow.md).
-Enable nullable checking and keep the contract calls for this build.
-Then run the installed tool on the resulting assembly.
+## Then check your own code
 
-```sh
-cd Counter
-dotnet build -c Release -p:Nullable=enable -p:DefineConstants=CONTRACTS_FULL
-dotnet prove bin/Release/net10.0/Counter.dll
-```
-
-Expect a failure at `n = 2147483647`. Adding one wraps to `-2147483648` in
-the default unchecked build. [Fix the counter](../tutorial/fix-the-counter.md)
-and repeat the last two commands. The result should now say `proved`.
-
-## Use VS Code
-
-The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
-includes the prover and Z3 and enables contracts in a separate build.
-Open the project folder and save the [counter example](../tutorial/find-the-overflow.md)
-to see the failing input beside the contract. You can also
-[review a Quick Fix](../../vscode/README.md#verified-quick-fixes) or
-[discover contracts](../../vscode/README.md#discover-contracts).
-
-## Use an AI agent
-
-[Set up Codex](../agents/codex.md) or [Claude Code](../agents/claude-code.md).
-The skill guides the agent through writing a spec. The MCP server lets it
-[check a public method](../agents/index.md#try-a-temporary-proof) without
-adding a proof project to your repository.
-
-## Check your own code
-
-- [Set up nullable checking and write a spec](../specs.md#set-up-contracts).
-- [Choose a task guide](../how-to/index.md) for loops, workflows or concurrency.
-- [Choose CLI switches](../how-to/cli-cookbook.md) or [investigate an unexpected result](../how-to/troubleshooting.md).
-- [Read the result](../concepts/proof-results.md) to see what the check established.
-
-For features that have yet to reach NuGet, [run from source](../cli.md#run-from-source).
+- [Read a proof result](../concepts/proof-results.md): what each status means.
+- [Pick a task guide](../how-to/index.md): each one reproduces a real bug
+  and fixes it.
+- [Write a spec](../specs.md): every kind of check, with examples.
+- [Ask an agent](../agents/prompts.md) to check a rule for you.

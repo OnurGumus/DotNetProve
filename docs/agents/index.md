@@ -12,6 +12,10 @@ The **[dotnet-prove skill](../../skills/dotnet-prove/SKILL.md)** gives the agent
 instructions for choosing a check, writing a spec and explaining the result.
 For example, it tells the agent to preserve your input range when investigating
 an overflow. `dotnet prove skill` prints the folder containing those instructions.
+The same folder is on the [release page](https://github.com/OnurGumus/DotNetProve/releases/latest)
+as `dotnet-prove-skill.zip`. In VS Code, the
+[extension](../../vscode/README.md#use-with-an-agent) brings its own server and
+chat skill for trusted workspaces.
 
 The [.NET tool](../cli.md#install-as-a-net-tool) includes two ways to run a proof.
 
@@ -32,6 +36,18 @@ installing the skill. The walkthrough below uses both the skill and MCP.
 | Find which guarantees a caller needs | [`mutate_contracts`](../mcp.md#which-guarantees-do-callers-use) withholds one `Ensures` clause at a time. |
 | Explore rules in an existing workflow | `discover_rules` examines the transition from a starting state. Review the candidates and verify the intended rule separately. |
 | Replay a failing input or change the solver timeout | The agent can use the [CLI](../how-to/cli-cookbook.md) in a terminal with access to the compiled DLL. |
+
+## Use it in every project
+
+To have the agent reach for DotNetProve without being asked, add this to a
+project's `AGENTS.md` or `CLAUDE.md`:
+
+> Use the dotnet-prove skill for C# or F# changes involving arithmetic
+> bounds, business invariants, race conditions, deadlocks or equivalent implementations. Preserve
+> the intended input domain and report any checks that remain unresolved.
+
+To invoke it yourself, start a prompt with `$dotnet-prove` in Codex or
+`/dotnet-prove` in Claude Code.
 
 ## Try a temporary proof
 

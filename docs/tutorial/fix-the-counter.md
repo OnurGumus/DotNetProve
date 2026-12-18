@@ -1,8 +1,9 @@
 # Fix the counter
 
-The largest possible answer is 2147483648. A signed 64-bit result can hold
-it. Convert the input before adding one. A conversion after the addition
-would preserve the wrapped value.
+The largest answer the counter must return is 2147483648, one more than
+`int.MaxValue`. An `int` can't hold it, but a `long` (F# `int64`) can. Convert
+the input before adding one: converting after the addition would keep the
+wrapped value.
 
 Replace the [failing example](find-the-overflow.md) with this version.
 Keep the same precondition and the promise that the result is larger.
@@ -34,7 +35,7 @@ let next (n: int) =
     int64 n + 1L
 ```
 
-[Check again](index.md#follow-along-in-a-terminal). Look for a **proved**
+[Check again](index.md#check-in-vs-code-or-in-a-terminal). Look for a **proved**
 result on `Next` or `next`. The proof covers inputs from 0 through 2147483647.
 The return type changed, so callers that store the result also need room
 for a 64-bit value.
@@ -63,5 +64,7 @@ contract requires 1. Restore `+ 1` in C# or `+ 1L` in F# and keep the
 equality in `Ensures`. Rebuild and check again. DotNetProve now proves
 the exact result for every nonnegative 32-bit input.
 
-Next, [read a proof result](../concepts/proof-results.md) or
-[write a spec for a discount calculation](../specs.md).
+A proof is only as strong as the claim it checks. "Greater than `n`" let a
+wrong answer through; "exactly `n + 1`" doesn't.
+
+[Check two calls with a spec →](write-a-spec.md)

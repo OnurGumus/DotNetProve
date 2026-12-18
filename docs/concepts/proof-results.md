@@ -1,9 +1,19 @@
 # Read a proof result
 
-Start with the method name, the inputs allowed by its contract and the
-target width. A proof that an increment increases its input still allows
-adding two. The [counter tutorial](../tutorial/fix-the-counter.md#would-adding-two-pass)
-shows how to distinguish those implementations.
+Every result names a method, says whether its claim held, and covers only the
+inputs that method's contract or spec allows. Before trusting a **proved**,
+check two things:
+
+- **The claim says what you mean.** A proof that an increment makes its input
+  larger still lets a method add two. The
+  [counter tutorial](../tutorial/fix-the-counter.md#would-adding-two-pass)
+  shows the difference.
+- **The allowed inputs are the real ones.** A precondition that rules out the
+  inputs that break the code makes the proof pass and the bug stay.
+
+Each result also names a **width**, such as `nint 64`: the size of a native
+integer (`nint`) the check assumed. It's the size for the process that ran the
+check, unless you ask for [both widths](../cli.md#options) with `--widths 32,64`.
 
 ## Read each check
 
@@ -13,11 +23,12 @@ For example, a test marked `ProveFails` can pass by finding a counterexample.
 
 | Status | What to do |
 | --- | --- |
-| `proved` | Check that the allowed inputs match your requirement and read the dependencies. |
-| `refuted` | Inspect the failing input, history or schedule. Check which obligation failed. |
-| `conditional` | Review the [dependency model](../cli.md#proof-shims) the result assumes. |
-| `bounded` | Keep the reported bound when describing what was checked. |
-| `skipped`, `unknown`, `dependency_unproved`, `error` | The claim remains open. Read the diagnostics before relying on it. |
+| `proved` | No allowed input breaks the claim. Check that the allowed inputs match your requirement, and that the methods it depends on are proved too. |
+| `refuted` | An allowed input breaks the claim. Inspect the failing input, history or schedule, and which condition failed. |
+| `conditional` | Proved, but only if a [model of a library](../cli.md#proof-shims) you supplied is right. Review that model. |
+| `bounded` | Checked only up to a limit, such as a collection length. Keep the limit when you say what was checked. |
+| `dependency_unproved` | This method relies on another method's contract, and that method's own check didn't prove. Fix that one first. |
+| `skipped`, `unknown`, `error` | The prover couldn't decide. The claim is unchecked: read the diagnostics before relying on it. |
 
 If no check appears, confirm the DLL, the method name and the
 [build settings for contracts](../specs.md#set-up-contracts).
