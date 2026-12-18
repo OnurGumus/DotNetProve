@@ -3,7 +3,7 @@ int passed = 0;
 
 void Check(int[] nums, int target)
 {
-    var original = (int[])nums.Clone();
+    var original = nums.AsSpan().ToArray();
     var pair = solution.TwoSum(nums, target);
     if (!nums.SequenceEqual(original) || pair.Length != 2 ||
         (uint)pair[0] >= nums.Length || (uint)pair[1] >= nums.Length ||

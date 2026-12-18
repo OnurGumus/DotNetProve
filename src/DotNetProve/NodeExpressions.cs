@@ -105,7 +105,11 @@ sealed partial class Proof
 
             if (!op.HasThis && op.MethodArgs is [var type] && type == node)
             {
-                stack.Push(op.ReferencedAssembly == "System.Linq"
+                // Zero ships Enumerable in zerocore. Only accept projections
+                // resolved to the selected runtime, never a local lookalike.
+                bool zeroLinq = op.ReferencedAssembly == "System.Private.CoreLib" &&
+                    op.Def != null && UsesZeroCore() && op.Def.M == world.Types["System.Object"]?.M;
+                stack.Push(op.ReferencedAssembly == "System.Linq" || zeroLinq
                     ? ProjectNodes(op.Key, args, domain) : Marker(op.Key, args));
                 return;
             }
