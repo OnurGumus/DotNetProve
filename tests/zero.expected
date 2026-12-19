@@ -6,6 +6,8 @@ ok   RejectLongInput (nint 32): fails, as it must: returns false at ZeroArrayLim
 ok   RejectLongInput (nint 64): fails, as it must: returns false at ZeroArrayLimits::RejectLongInput when a = 2147483647 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   CannotRecover (nint 32): skipped, as it must: native Zero does not run catch handlers
 ok   CannotRecover (nint 64): skipped, as it must: native Zero does not run catch handlers
+ok   ReverseProjection (nint 32): proved
+ok   ReverseProjection (nint 64): proved
 ok   StepThrough (nint 32): proved
 ok   StepThrough (nint 64): proved
 ok   MissesHidden (nint 32): fails, as it must: returns false at Dispatch::MissesHidden when s = StepB { }

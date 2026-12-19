@@ -3,7 +3,7 @@ public class Solution
     public int NumIslands(char[][] grid)
     {
         int rows = grid.Length, cols = grid[0].Length;
-        var visited = new bool[rows, cols];
+        var visited = new bool[rows * cols];
         var queue = new Queue<(int, int)>();
         var directions = new[] { (-1, 0), (1, 0), (0, -1), (0, 1) };
         int count = 0;
@@ -12,11 +12,11 @@ public class Solution
         {
             for (int c = 0; c < cols; c++)
             {
-                if (grid[r][c] != '1' || visited[r, c])
+                if (grid[r][c] != '1' || visited[r * cols + c])
                     continue;
 
                 count++;
-                visited[r, c] = true;
+                visited[r * cols + c] = true;
                 queue.Enqueue((r, c));
 
                 while (queue.Count > 0)
@@ -26,9 +26,9 @@ public class Solution
                     {
                         int nr = x + dr, nc = y + dc;
                         if (nr >= 0 && nr < rows && nc >= 0 && nc < cols &&
-                            grid[nr][nc] == '1' && !visited[nr, nc])
+                            grid[nr][nc] == '1' && !visited[nr * cols + nc])
                         {
-                            visited[nr, nc] = true;
+                            visited[nr * cols + nc] = true;
                             queue.Enqueue((nr, nc));
                         }
                     }
