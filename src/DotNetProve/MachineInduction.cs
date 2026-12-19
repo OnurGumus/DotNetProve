@@ -22,14 +22,14 @@ sealed partial class Proof
             if (states.Members.ContainsValue(start))
             {
                 ulong key = states.Named(start);
-                if (states.DataCases.ContainsValue(key))
+                if (states.IsChoice || states.DataCases.ContainsValue(key))
                     throw new Unsupported($"use a pure initializer for the data case '{start}'");
                 initial = new(Cond.True, states.Argument(_s, Smt.Const(key, states.Bits)), empty);
             }
             else
             {
                 var init = Initializer(machine, apply, states.Slot.RequireType());
-                initial = DataResult(states, init, Run(init, [], [], Cond.True, empty));
+                initial = DataResult(states, apply, init, Run(init, [], [], Cond.True, empty));
             }
             int seedChecks = _obligations.Count;
             CheckStateRules(machine, initial, Cond.False);
@@ -44,8 +44,9 @@ sealed partial class Proof
             if (status != "proved") return status;
             _obligations.Clear();
 
-            var before = new Return(Cond.True, states.Input(_s, "machineState"), empty);
-            var command = commands.Input(_s, "machineCommand");
+            var before = new Return(Cond.True, DataInput(states, "machineState", apply, 1), empty);
+            var command = DataInput(commands, "machineCommand", apply, 2);
+            ConstrainChoiceInputs();
             var seen = _s.FreshBool("machineSeen");
             // The state predicate and all helpers form one inductive
             // conjunction. Only this arbitrary predecessor may assume it.
@@ -118,18 +119,24 @@ sealed partial class Proof
         return _s.Or(seen, test);
     }
 
-    Return DataResult(MachineDomain domain, MethodRef step, List<Return> returns)
+    Return DataResult(MachineDomain domain, MethodRef apply, MethodRef step, List<Return> returns)
     {
         if (returns.Count == 0)
         {
             _obligations.Add(new(DefinedExecution(), Cond.False, "transition did not return", Short(step.Key), step, -1));
-            return new(Cond.False, domain.Argument(_s, Smt.Const(0, domain.Bits)), ImmutableDictionary<int, string>.Empty);
+            Val missing = domain.IsChoice ? NullLiteral : domain.Argument(_s, Smt.Const(0, domain.Bits));
+            return new(Cond.False, missing, ImmutableDictionary<int, string>.Empty);
         }
         var result = returns[0];
         foreach (var ret in returns.Skip(1))
             result = new(_s.Or(result.Path, ret.Path), MergeVal(ret.Path, ret.RequireValue(), result.RequireValue()),
                 MergeMem(ret.Path, ret.Mem, result.Mem));
         _obligations.Add(new(DefinedExecution(), result.Path, "transition did not return", Short(step.Key), step, -1));
+        // Every state must satisfy the same payload annotations as the
+        // arbitrary predecessor, including the initializer and every replay.
+        if (domain.IsChoice)
+            _obligations.Add(new(result.Path, ValidChoice(result.RequireValue(), apply, 1),
+                "transition returned a null choice payload", Short(step.Key), step, -1));
         if (domain.IsUnion)
             _obligations.Add(new(result.Path, domain.Contains(_s, CaseKey(domain, result.RequireValue())),
                 "transition returned an invalid state", Short(step.Key), step, -1));
@@ -167,7 +174,7 @@ sealed partial class Proof
         var returns = Run(apply, [state, command], [], before.Path, before.Mem);
         _machineLiterals = null;
         _frames.Pop();
-        var after = DataResult(machine.State, apply, returns);
+        var after = DataResult(machine.State, apply, apply, returns);
         machine.StepChecks = _obligations.Count;
         // Keep each return's actual memory. In particular, reading a newly
         // stored decimal can reuse the exact value before packing.
@@ -234,7 +241,8 @@ sealed partial class Proof
         var inputs = new List<string>();
         var issued = new List<(Val Command, Cond Observed)>();
         var identities = new List<string>();
-        var payloadIds = new Dictionary<ulong, int>();
+        // Record regions, strings and each closed Choice type have independent IDs.
+        var payloadIds = new Dictionary<(string Type, ulong Id), int>();
         var dataIds = new HashSet<ulong>();
         string Sharing(string model)
         {
@@ -243,7 +251,7 @@ sealed partial class Proof
             for (int i = 0; i < identities.Count; i++)
             {
                 ulong id = MachineValue(model, identities[i]);
-                if (dataIds.Contains(id) && !first.TryAdd(id, i + 1))
+                if ((machine.Command.IsChoice || dataIds.Contains(id)) && !first.TryAdd(id, i + 1))
                     notes.Add($", command {i + 1} reuses command {first[id]}");
             }
             return string.Concat(notes);
@@ -254,11 +262,19 @@ sealed partial class Proof
         {
             var domain = DataDomain(machine.Command.Slot.RequireType());
             ConstrainDataInputs(domain);
-            var command = domain.Input(_s, $"cmd{depth}");
+            var command = DataInput(domain, $"cmd{depth}", apply, 2);
+            ConstrainChoiceInputs();
             var observed = Observe(machine, domain, command, Cond.False);
             // Replaying a command must reuse both its identity and its payload,
             // including the result of any value-specific observation.
-            if (domain.DataCases.Count != 0)
+            if (command.Choice is { } choice)
+            {
+                var constructible = CommandConstruction(command);
+                if (constructible.K != true) _s.Defs.Append($"(assert {constructible.Smt})\n");
+                identities.Add(choice.Id.Smt);
+                inputs.Add(choice.Id.Smt);
+            }
+            else if (domain.DataCases.Count != 0)
             {
                 var constructible = CommandConstruction(command);
                 for (int i = 0; i < issued.Count; i++)
@@ -314,8 +330,14 @@ sealed partial class Proof
 
     int _historyValue;
     Func<string, string> DescribeData(MachineDomain domain, Val obj, ImmutableDictionary<int, string> mem,
-        List<string> inputs, Dictionary<ulong, int>? payloadIds = null)
+        List<string> inputs, Dictionary<(string Type, ulong Id), int>? payloadIds = null)
     {
+        string Label(string type, ulong id)
+        {
+            if (payloadIds == null) return "";
+            payloadIds.TryAdd((type, id), payloadIds.Count + 1);
+            return $"#{payloadIds[(type, id)]}";
+        }
         string Save(Val value)
         {
             string name = "historyValue" + _historyValue++;
@@ -344,11 +366,13 @@ sealed partial class Proof
                     .Select(i => Save(new($"(str_byte {symbol} (_ bv{i} 64))", 8, null))).ToArray();
                 return model =>
                 {
-                    if (MachineValue(model, symbol) == 0) return "null";
+                    ulong id = MachineValue(model, symbol);
+                    if (id == 0) return "null";
                     ulong n = MachineValue(model, length);
                     var chars = Enumerable.Range(0, (int)Math.Min(n, 16))
                         .Select(i => (char)(MachineValue(model, bytes[i * 2]) | MachineValue(model, bytes[i * 2 + 1]) << 8));
-                    return Quoted(new string(chars.ToArray()), n);
+                    string label = domain.IsChoice && _stringIdentityTests != 0 ? Label("string", id) : "";
+                    return Quoted(new string(chars.ToArray()), n) + label;
                 };
             }
             if (slot.Cases is { } cases && (cases.First?.Kind is 'o' or 'z' || cases.Other.Kind is 'o' or 'z'))
@@ -371,9 +395,8 @@ sealed partial class Proof
                     if (id == 0) return "null";
                     if (!objects.TryGetValue(id, out var child))
                         throw new Unsupported("cannot display a nested object in a workflow history");
-                    if (payloadIds == null || child.Static) return child.Show(model);
-                    payloadIds.TryAdd(id, payloadIds.Count + 1);
-                    return $"{child.Show(model)}#{payloadIds[id]}";
+                    string label = child.Static ? "" : Label("record", id);
+                    return child.Show(model) + label;
                 };
             }
             return model => Shown(StateValue(model, symbol), slot);
@@ -394,6 +417,39 @@ sealed partial class Proof
                 name + "(" + string.Join(", ", fields.Select(show => show(model))) + ")";
         }
 
+        Func<string, string> ShowChoice(Val value, bool nested = false)
+        {
+            if (value.IsNullLiteral) return _ => "null";
+            var choice = value.Choice ?? throw new Unsupported("unknown workflow choice");
+            string key = Save(ChoiceKey(value));
+            // Root command reuse is reported by Sharing. A child may also be
+            // shared by two distinct commands, regardless of their contents.
+            string? identity = nested && payloadIds != null ? Save(choice.Id) : null;
+            var types = FunctionalTypes(choice.Type);
+            Func<string, string> Payload(Val item, int index)
+            {
+                Slot slot = ChoicePayload(types[index]);
+                return slot.Kind switch
+                {
+                    'J' => ShowChoice(item, nested: true),
+                    'u' => _ => "",
+                    'r' => Field(ObjectId(item)!, slot with { Kind = 'o', Bits = 32 }, 0),
+                    't' => Field(StringIdOf(item) ?? throw new Unsupported("unknown workflow string"),
+                        slot with { Kind = 'z', Bits = 32 }, 0),
+                    _ => Field(_s.Resize(item, slot.Bits, false), slot, 0)
+                };
+            }
+            var show = choice.Payloads.Select(Payload).ToArray();
+            return model =>
+            {
+                int index = (int)MachineValue(model, key) - 1;
+                if (index < 0) return "null";
+                string text = ChoiceName(index, types.Length) + "(" + show[index](model) + ")";
+                return identity == null ? text : text + Label(choice.Type, MachineValue(model, identity));
+            };
+        }
+
+        if (domain.IsChoice) return ShowChoice(obj);
         string tag = Save(CaseKey(domain, obj));
         if (!domain.IsUnion) return model => MachineName(domain, MachineValue(model, tag));
         string id = Save(ObjectId(obj)!);

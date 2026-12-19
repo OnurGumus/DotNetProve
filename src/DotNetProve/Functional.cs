@@ -192,7 +192,23 @@ sealed partial class Proof
         Cond bothNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
         Cond both = _s.And(_s.NonZero(a), _s.NonZero(b));
         Cond equal;
-        if (a.Some != null && b.Some != null)
+        if (a.Choice is { } leftChoice && b.Choice is { } rightChoice && leftChoice.Type == rightChoice.Type)
+        {
+            var types = FunctionalTypes(leftChoice.Type);
+            equal = Same(leftChoice.Tag, rightChoice.Tag);
+            for (int i = 0; i < types.Length && equal.K != false; i++)
+            {
+                Cond active = _s.Compare("=", leftChoice.Tag, Smt.Const((ulong)i, 32));
+                if (active.K == false) continue;
+                Val left = leftChoice.Payloads[i], right = rightChoice.Payloads[i];
+                Cond same = left.IsNullLiteral || right.IsNullLiteral ? _s.And(Smt.NullOf(left), Smt.NullOf(right))
+                    : IsChoiceType(types[i]) ? FunctionalEqual(left, right, st, f)
+                    : RecordState(types[i]) ? ChoiceRecordEqual(left, right, types[i], st)
+                    : Same(left, right);
+                equal = _s.And(equal, _s.Or(_s.Not(active), same));
+            }
+        }
+        else if (a.Some != null && b.Some != null)
             equal = Same(a.Some, b.Some);
         else
         {
@@ -278,7 +294,7 @@ sealed partial class Proof
             return true;
         }
         if (key.EndsWith("::GenericEqualityIntrinsic", StringComparison.Ordinal) &&
-            methodArgs.Length == 1 && TrySlotOf(methodArgs[0])?.Kind is 'l' or 'p' or 'V' &&
+            methodArgs.Length == 1 && TrySlotOf(methodArgs[0])?.Kind is 'l' or 'p' or 'V' or 'J' &&
             callee.ReferencedAssembly == "FSharp.Core")
         {
             Val b = Pop(), a = Pop();
@@ -309,8 +325,9 @@ sealed partial class Proof
             }
         }
         if (key == "Microsoft.FSharp.Core.Operators::op_Append") (owner, op) = (ListModule, "Append");
-        if (owner is not (OptionType or ValueOptionType or ResultType or ListType or ListModule)) return false;
-        if (callee.ReferencedAssembly != "FSharp.Core")
+        bool choice = owner.StartsWith(ChoicePrefix, StringComparison.Ordinal);
+        if (!choice && owner is not (OptionType or ValueOptionType or ResultType or ListType or ListModule)) return false;
+        if (callee.ReferencedAssembly != "FSharp.Core" || choice && !FSharpMember(callee))
             throw new Unsupported("unrecognized functional member " + key);
         if (op == "Equals" && callee.Sig.ParameterTypes.Length == 2)
         {
@@ -318,6 +335,11 @@ sealed partial class Proof
             Val other = Pop(), receiver = Receiver();
             Guard(_s.Not(Smt.NullOf(receiver)), "calls Equals of null");
             PushBool(FunctionalEqual(receiver, other, st, f));
+            return true;
+        }
+        if (choice)
+        {
+            ChoiceMember(callee, owner, op, typeArgs, st, f, pc);
             return true;
         }
         if (owner == OptionType)

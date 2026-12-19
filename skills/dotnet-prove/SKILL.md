@@ -5,7 +5,7 @@ description: >-
   Use for questions about every allowed input, escaping exceptions, Zero Catch.Run and Catch.RunAsync, cancellation, NoThrow, Throws, MustThrow, integer overflow, business
   invariants, linked list middle node and two-pointer walks, reversal, rotation, insertion sort and merge sort, iterative and recursive sorted list merging, cycle detection, shared tails, tree inversion and child permutations, trees with array or list children, indexed child edits, subtree moves and recursive pruning, binary search tree validation and deletion, node identity and acyclicity, trie prefix queries, binary grid connectivity, inherited object invariants, interface contracts, non-numeric
   business rules, decision tables, workflow discovery,
-  state transitions, guarded command histories, checked workflow invariants, F# records, unions, functions and
+  state transitions, guarded command histories, checked workflow invariants, F# records, unions, active patterns, Choice, functions and
   computation expressions, exact F# list filters, filter monotonicity,
   decimal list totals, F# set algebra, C# HashSet algebra, F# list transformations and pairwise checks, symbolic user IDs,
   separation of duties, retry safety, MCP, contract inference, determinism,
@@ -200,6 +200,20 @@ writes through aliases. A new reference array starts with null slots.
 For [record arrays held in fields](https://onurgumus.github.io/DotNetProve/reference/support.html#records-in-array-slots),
 check for null elements on input objects even when the field declares `Line[]`.
 Two fields can share an array with each other or with a parameter.
+
+For [F# active patterns and Choice](https://onurgumus.github.io/DotNetProve/reference/support.html#f-active-patterns-and-choice),
+match the actual pattern and check each branch against the original input.
+Include a boundary that distinguishes adjacent cases. Check the payload
+as well as the case. For nested `Choice` values, follow the selected case
+at each level. Use `=` for contents and `obj.ReferenceEquals` for identity.
+Check whether two choices share a mutable record payload, even when the
+choices themselves are distinct. For `StateMachine`, use a pure initializer
+for a choice state and observe an outer command case such as `"Choice1Of2"`.
+Check acceptance separately. Workflow record payloads inside choices must
+be immutable. Replay the selected payload at each level, reusing nested
+choices with matching identity labels even when their outer commands are
+distinct. A skipped pattern body or unsupported custom equality leaves the
+claim unresolved.
 
 For [F# records with option or Result fields](https://onurgumus.github.io/DotNetProve/how-to/check-managers.html),
 match every case. Compare stable IDs when distinct objects can represent

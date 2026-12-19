@@ -1,0 +1,11 @@
+ok   AsCase (nint 32): proved
+ok   AsCase (nint 64): proved
+ok   FailedTestIsNull (nint 32): proved
+ok   FailedTestIsNull (nint 64): proved
+ok   CastOrCatch (nint 32): proved
+ok   CastOrCatch (nint 64): proved
+ok   FailedTestDereference (nint 32): proved
+ok   FailedTestDereference (nint 64): proved
+ok   WrongCase (nint 32): proved
+ok   WrongCase (nint 64): proved
+exit 0

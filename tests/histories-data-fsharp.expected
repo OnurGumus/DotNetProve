@@ -1,3 +1,43 @@
+ok   validFlag (nint 32): proved (all finite histories)
+ok   validFlag (nint 64): proved (all finite histories)
+FAIL impossibleCode (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL impossibleCode (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL missesDefault (nint 32): state invariant fails at Choices/Construction::missesDefault when history = [Choice1Of2({ Code = { Value = 0 } })], state = Received(0)
+FAIL missesDefault (nint 64): state invariant fails at Choices/Construction::missesDefault when history = [Choice1Of2({ Code = { Value = 0 } })], state = Received(0)
+FAIL missesConstructed (nint 32): state invariant fails at Choices/Construction::missesConstructed when history = [Choice1Of2({ Code = { Value = 1 } })], state = Received(1)
+FAIL missesConstructed (nint 64): state invariant fails at Choices/Construction::missesConstructed when history = [Choice1Of2({ Code = { Value = 1 } })], state = Received(1)
+FAIL impossibleNestedCode (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL impossibleNestedCode (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL independentMessages (nint 32): transition rule fails at Choices/SharedInner::independentMessages when history = [Choice1Of2(Choice1Of2(32)#1), Choice1Of2(Choice1Of2(32)#1)], state = Choice1Of2(Choice1Of2(32)) -> Choice1Of2(Choice1Of2(32))
+FAIL independentMessages (nint 64): transition rule fails at Choices/SharedInner::independentMessages when history = [Choice1Of2(Choice1Of2(32)#1), Choice1Of2(Choice1Of2(32)#1)], state = Choice1Of2(Choice1Of2(32)) -> Choice1Of2(Choice1Of2(32))
+ok   safeText (nint 32): proved (all finite histories)
+ok   safeText (nint 64): proved (all finite histories)
+FAIL alreadyStarted (nint 32): state invariant fails at Choices/Boundaries::alreadyStarted when history = [], state = Choice2Of2()
+FAIL alreadyStarted (nint 64): state invariant fails at Choices/Boundaries::alreadyStarted when history = [], state = Choice2Of2()
+FAIL invalidPayload (nint 32): state invariant fails at Choices/Boundaries::invalidPayload when history = [Start], state = Choice1Of2(null)
+FAIL invalidPayload (nint 64): state invariant fails at Choices/Boundaries::invalidPayload when history = [Start], state = Choice1Of2(null)
+FAIL nullInnerChoice (nint 32): transition returned a null choice payload at Choices/Boundaries::invalidNested when history = [Start], prior state = Choice2Of2()
+FAIL nullInnerChoice (nint 64): transition returned a null choice payload at Choices/Boundaries::invalidNested when history = [Start], prior state = Choice2Of2()
+FAIL mutableCommand (nint 32): skipped: [StateMachine] needs an immutable choice payload for Choices/Boundaries/Mutable
+FAIL mutableCommand (nint 64): skipped: [StateMachine] needs an immutable choice payload for Choices/Boundaries/Mutable
+FAIL wrappedCommand (nint 32): skipped: field item of Choices/Boundaries/Wrapped/Submit, of type Microsoft.FSharp.Core.FSharpChoice`2<Int32,Microsoft.FSharp.Core.Unit>
+FAIL wrappedCommand (nint 64): skipped: field item of Choices/Boundaries/Wrapped/Submit, of type Microsoft.FSharp.Core.FSharpChoice`2<Int32,Microsoft.FSharp.Core.Unit>
+ok   sameCommand (nint 32): proved (all finite histories)
+ok   sameCommand (nint 64): proved (all finite histories)
+FAIL cannotRepeat (nint 32): transition rule fails at Choices/Repeated::cannotRepeat when history = [Choice1Of2(7), Choice1Of2(7)], command 2 reuses command 1, state = Choice1Of2(7) -> Choice1Of2(7)
+FAIL cannotRepeat (nint 64): transition rule fails at Choices/Repeated::cannotRepeat when history = [Choice1Of2(7), Choice1Of2(7)], command 2 reuses command 1, state = Choice1Of2(7) -> Choice1Of2(7)
+ok   positivePayment (nint 32): proved (all finite histories)
+ok   positivePayment (nint 64): proved (all finite histories)
+ok   paymentSeen (nint 32): proved (all finite histories)
+ok   paymentSeen (nint 64): proved (all finite histories)
+ok   keepsRecord (nint 32): proved (all finite histories)
+ok   keepsRecord (nint 64): proved (all finite histories)
+FAIL acceptsZero (nint 32): state invariant fails at Choices/Payments::acceptsZero when history = [Choice1Of2(Choice1Of2(Payment(0)#1)#2)], state = Choice2Of2(Payment(0))
+FAIL acceptsZero (nint 64): state invariant fails at Choices/Payments::acceptsZero when history = [Choice1Of2(Choice1Of2(Payment(0)#1)#2)], state = Choice2Of2(Payment(0))
+ok   positiveOnly (nint 32): proved (all finite histories)
+ok   positiveOnly (nint 64): proved (all finite histories)
+FAIL missesOne (nint 32): state invariant fails at Choices/Local::missesOne when history = [Send(1)], state = Accepted(1)
+FAIL missesOne (nint 64): state invariant fails at Choices/Local::missesOne when history = [Send(1)], state = Accepted(1)
 ok   staysClosed (nint 32): proved (all finite histories)
 ok   staysClosed (nint 64): proved (all finite histories)
 FAIL startsOpen (nint 32): state invariant fails at Orders/FiniteInitial::startsOpen when history = [], state = Closed

@@ -58,9 +58,10 @@ sealed partial class Proof
         if (blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
             throw new Unsupported("unexpected [StateMachine] arguments");
 
+        bool WorkflowType(string type) => IsChoiceType(type) || MachineType(type) || RecordState(type) || DataClass(type);
         string state = parameters[0];
         bool edge = parameters.Length == 3;
-        if (!HistoryChecks.Predicate(MachineType(state) || RecordState(state) || DataClass(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
+        if (!HistoryChecks.Predicate(WorkflowType(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
                 edge && parameters[2] == state))
             throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
 
@@ -73,7 +74,7 @@ sealed partial class Proof
             var args = fn.Sig.ParameterTypes;
             if (!MachineRules.Transition(fn.HasThis, fn.Sig.GenericParameterCount, args.Length, fn.Sig.ReturnType == state,
                 args.Length == 2 && args[0] == state, !edge || args.Length == 2 && args[1] == parameters[1])
-                || !(MachineType(args[1]) || RecordState(args[1]) || DataClass(args[1]))) continue;
+                || !WorkflowType(args[1])) continue;
             if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
             step = fn;
         }

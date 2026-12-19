@@ -15,3 +15,12 @@ for present in [true; false] do
     check "nullable subsequence" (nullableSubsequence row present = present)
     check "nullable filter" (nullableFilter row present = present)
     check "equal null records" (bothNullRows row other present)
+
+// Recreate the two Choice witnesses without relying on literal interning.
+let makeText () = System.String("test".ToCharArray())
+let text = makeText ()
+let x : Choice<string,int> = Choice1Of2 text
+let shared : Choice<string,int> = Choice1Of2 text
+let distinct : Choice<string,int> = Choice1Of2 (makeText ())
+check "shared string" (not (ActivePatterns.sharedChoiceText x shared) && ActivePatterns.distinctChoiceText x shared)
+check "distinct strings" (ActivePatterns.sharedChoiceText x distinct && not (ActivePatterns.distinctChoiceText x distinct))

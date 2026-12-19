@@ -872,6 +872,20 @@ A transition that ignores every payment would also satisfy this invariant.
 The separate edge rule `acceptsExactlyConfirmedPositivePayments` checks
 both acceptance and rejection, including the value stored on success.
 
+F# transitions can use complete active patterns. A non-null `Choice`
+can also be the state or command type. Give a choice state a pure
+initializer and use an outer case name such as `"Choice1Of2"` to observe
+a command. The prover tracks the outer case across histories and checks
+the rule for arbitrary payloads, including nested choices and immutable
+records. An observed case alone says nothing about acceptance.
+
+The [choice workflows](../tests/histories-data-fsharp/Choices.fs) check
+that a payment is positive and that the transition retains the submitted
+record. Another workflow fails when the same command object is submitted
+twice. The history identifies which command was reused. Mutable record
+payloads and choices stored in fields of another union or record remain
+unresolved in these workflows.
+
 In [C#](../tests/histories-data-csharp/Orders.cs), use a closed hierarchy
 such as a private abstract record with sealed cases. Name a pure static
 initializer returning the state type. Use the concrete command name, such
@@ -1122,7 +1136,12 @@ For a struct payload, `default(T)` is possible even if every constructor
 sets a field to a positive value. The history search also checks the
 values produced by supported struct constructors. If induction admits a
 negative value but the search cannot construct it, the rule stays open.
-For an F# option or Result, only the active case supplies a payload.
+For an F# option, Result or Choice, only the active case supplies a payload.
+The [Choice construction example](../tests/histories-data-fsharp/Choices.fs)
+wraps a struct inside a payment record. Its constructor stores `1` even
+when called with `9`, and the default struct stores `0`. The search can
+report either stored value. The rule excluding `9` stays open when
+induction admits it and the search finds no way to construct it.
 
 For a computed string stored in a field, the prover preserves up to 64
 UTF-16 code units when the length is constant. For a symbolic length it
