@@ -506,7 +506,7 @@ sealed partial class Proof
                 pending.Remove(pc);
                 var joined = states.Where(s => !s.Resolved).ToList();
                 var paths = states.Where(s => s.Resolved).ToList();
-                foreach (var group in joined.GroupBy(ArrayMemories))
+                foreach (var group in joined.GroupBy(MergeKey))
                     paths.Add(Merge(group.ToList()));
                 foreach (var st in paths)
                 {

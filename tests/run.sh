@@ -620,6 +620,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         echo "ok   F# array loop storage"
     fi
     if [ "$name" = functions-fsharp ]; then
+        dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
         # Optimizations can remove a function call or the pair temporary
         # used by a match. Check both compiler shapes.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-functions" -v quiet -nologo \
@@ -629,7 +630,14 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         for width in 32 64; do
             grep -Fq "ok   combined (nint $width): proved" "$work/functions.txt"
             grep -Fq "ok   inside (nint $width): fails, as it must: fails a Contract.Assert" "$work/functions.txt"
+            for spec in composedDamage damageBounds firstOrNone stopsAtFirst blocked \
+                listScore arrayScore callbackScore readOnlyQuery capturedSnapshot arrayQuery; do
+                grep -Fq "ok   $spec (nint $width): proved" "$work/functions.txt"
+            done
+            grep -Fq "ok   differentEffects (nint $width): skipped, as it must: fold requires a read-only accumulator function" "$work/functions.txt"
+            grep -Fq "ok   wrongBlock (nint $width): fails, as it must: transition rule fails" "$work/functions.txt"
         done
+        dotnet fsi --reference:"$work/debug-functions/Specs.dll" --exec "$dir/Runtime.fsx"
         echo "ok   F# Debug function and continuation tests"
     fi
     if [ "$name" = hierarchy-fsharp ]; then

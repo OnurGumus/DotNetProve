@@ -39,7 +39,7 @@ sealed partial class Proof
             }
             if (FolderInvoke(method)) return EnumFolderTypes(method.TypeArgs) && method.TypeArgs[0] == slot.Type;
         }
-        return FoldExpression(m, x, slot);
+        return FoldExpression(m, x, slot) || CallbackCall(m, x) != CallbackEffect.Unknown;
     }
 
     // In addition to read-only transitions, allow construction of the

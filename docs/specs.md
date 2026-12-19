@@ -766,6 +766,36 @@ its effects uncertain, the purity check is skipped. A `Prove.Modifies` range gra
 to write but does not establish that a write occurs. A verified range that is empty or
 confined to a fresh array is compatible with purity.
 
+### Automatic purity inference for F# callbacks
+
+In an ordinary proof, DotNetProve inspects the compiled bodies of F#
+helpers called by a fold, map or predicate. Leave a read-only helper
+unannotated. For example, this count stays within the list length even
+when the compiler keeps both helper calls.
+
+```fsharp
+let clears limit x = x > limit
+let score limit n x = if clears limit x then n + 1 else n
+
+[<Prove; NoOverflow>]
+let listScore limit (xs: int list) =
+    let n = List.fold (score limit) 0 xs
+    0 <= n && n <= xs.Length
+```
+
+The prover follows direct calls and checks the actual closure each time
+a higher-order helper invokes it. A read of a captured field can be safe
+even when the field is mutable. A write to that field changes what later
+iterations can observe. A fold over an arbitrary length that depends on
+such a write stays unresolved. Short concrete folds can execute the
+writes in order.
+
+The [callback examples](../tests/functions-fsharp/InferredPurity.fs)
+include a record query and a writer passed to the same helper. The
+inference applies at the call site. To check a method's own effect
+guarantee, use `[<Pure>]` or the convention below. Check overflow and
+exceptions separately. A read-only helper can still divide by zero.
+
 ### F# purity by convention
 
 Run `dotnet prove MyLibrary.dll --fsharp-purity` to check ordinary F# functions and methods

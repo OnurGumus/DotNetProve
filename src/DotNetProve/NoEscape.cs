@@ -97,7 +97,9 @@ sealed partial class Proof
 
     // Resolve only a unique executable body. A reference assembly or a
     // same-named type from a different dependency cannot describe its effects.
-    bool DirectHelper(Callee callee)
+    bool DirectHelper(Callee callee) => callee.MethodArgs.Length == 0 && DirectHelperBody(callee);
+
+    bool DirectHelperBody(Callee callee)
     {
         if (callee.Def is not { } def || ReferenceAssembly(def.M)) return false;
         var m = def.M;
@@ -115,7 +117,7 @@ sealed partial class Proof
         static bool Indirect(string t) => t.EndsWith('&') || t.EndsWith('*') || t is "TypedReference" or "fnptr";
         return callee.Sig.Header.CallingConvention == SignatureCallingConvention.Default
             && !Indirect(callee.Sig.ReturnType) && !callee.Sig.ParameterTypes.Any(Indirect)
-            && callee.MethodArgs.Length == 0 && callee.TypeArgs.Length == 0;
+            && callee.TypeArgs.Length == 0;
     }
 
     Lifetime AnalyzeScopeCall(ScopeAnalysis analysis, ScopeCall call)

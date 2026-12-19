@@ -3,7 +3,7 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps, bool Assumes, bool AddProjection);
+    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps, bool Assumes, bool AddProjection, bool CallsFunction);
 
     // fsc can inline List.fold. Match the initial tail read as well as the
     // back edge so an unrelated or stale tail cannot determine the length.
@@ -82,7 +82,8 @@ sealed partial class Proof
                 && world.Resolve(f.Method.M, MetadataTokens.EntityHandle(body[^1].Operand)) is { } op
                 && DecimalExpression(op, ILOpCode.Call) && MethodName(op.Key) == "op_Addition";
             if (top && !add) continue;
-            (loops ??= new())[loop[0].Pc] = new(cursor, tail, total, body[0].Pc, loop[^7].Pc, back.End, head, temps.ToArray(), assumes, add);
+            (loops ??= new())[loop[0].Pc] = new(cursor, tail, total, body[0].Pc, loop[^7].Pc, back.End, head, temps.ToArray(), assumes, add,
+                body.Any(x => CallbackCall(f.Method.M, x) == CallbackEffect.CallsFunction));
         }
         return loops;
     }

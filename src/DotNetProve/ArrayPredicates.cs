@@ -110,7 +110,7 @@ sealed partial class Proof
         dies = false;
         if (types.Length != 1 || c.HasThis) return false;
         bool emptyTest = c.ReferencedAssembly == "System.Linq" && c.Key == Linq + "Any(" + LinqSource + ")Boolean`1";
-        bool fs = c.ReferencedAssembly == "FSharp.Core" && c.Key is ArrayModule + "ForAll" + WithFunction or ArrayModule + "Exists" + WithFunction;
+        bool fs = FSharpMember(c) && c.Key is ArrayModule + "ForAll" + WithFunction or ArrayModule + "Exists" + WithFunction;
         if (!fs && !emptyTest && !LinqPredicate(c)) return false;
         var source = st.Stack[fs || emptyTest ? ^1 : ^2];
         var predicate = emptyTest ? null : st.Stack[fs ? ^2 : ^1];
@@ -133,13 +133,12 @@ sealed partial class Proof
             Oblige(st, Cond.False, "calls " + Short(c.Key) + " with a null predicate", f.Method, pc);
             return dies = true;
         }
-        DelegateV? d = predicate.Del;
-        if (fs && predicate.Clo is { } closure
-            && world.ByKey($"{closure.Type}::Invoke({types[0]})Boolean") is { } invoke)
-            d = new(predicate, invoke);
-        if (d is null || !d.Fn.Key.EndsWith($"({types[0]})Boolean", StringComparison.Ordinal))
+        DelegateV? d = fs ? new(predicate, FunctionTarget(predicate, [types[0], "Boolean"]).RequireDefinition())
+            : predicate.Del;
+        if (d is null || !fs && !d.Fn.Key.EndsWith($"({types[0]})Boolean", StringComparison.Ordinal))
             throw new Unsupported("an array predicate not made here");
-        RequireReadOnlyPredicate(d.Fn, "an array predicate that writes memory");
+        if (!fs || CallbackBody(d.Fn) == CallbackEffect.Unknown)
+            RequireReadOnlyPredicate(d.Fn, "an array predicate that writes memory");
         bool exists = MethodName(c.Key) is "Any" or "Exists";
         Slot elem = SlotOf(types[0]);
         st.Stack.Add(_s.FromCond(Quantify(Smt.Const(0, 32), length, st, f, exists, true, (i, range) =>

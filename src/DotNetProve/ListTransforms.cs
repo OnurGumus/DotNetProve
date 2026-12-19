@@ -15,6 +15,7 @@ sealed partial class Proof
     // the callback even if it eventually returns the same reference.
     Val? ForwardedList(Val fn, string[] types, ListV list)
     {
+        if (fn.Clo?.Bound != null) return null;
         var call = FunctionTarget(fn, types);
         if (!DirectHelper(call) || call.Def is not { } method) return null;
         var m = method.M;
@@ -81,7 +82,7 @@ sealed partial class Proof
             if (st.Path.K != false)
             {
                 target ??= FunctionTarget(fn, [types[0], output]);
-                var value = invoke(target, [fn, StoreTo(entry.Item, inputSlot)]);
+                var value = invoke(target, DelegateArgs(new(fn, target.RequireDefinition()), StoreTo(entry.Item, inputSlot)));
                 if (value == null) st.Path = Cond.False;
                 else
                 {

@@ -160,6 +160,26 @@ change separately. A nondecreasing total can hide a missing update.
 Mapping evaluates every element. A pair predicate can return false before
 it reaches a length mismatch. Check a faulty update and any overflow.
 
+For [F# callback purity](https://onurgumus.github.io/DotNetProve/how-to/specs.html#automatic-purity-inference-for-f-callbacks),
+try the unannotated helper in the actual collection proof. Check a read
+and a write through the same capture. Use `[<Pure>]` or `--fsharp-purity`
+for an independent method guarantee. Check exceptions and overflow
+separately. An unresolved callback leaves the collection claim open.
+
+For [higher-order F# folds](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#higher-order-folds-in-f),
+pass a concrete callback to the real helper. Check both branches when
+selecting a closure and test different captured values. Include the empty
+seed and an order-sensitive example for `List.foldBack` or `Array.foldBack`.
+For arbitrary lengths, keep callbacks read-only and track changing values
+in the accumulator. A successful short example alone gives no induction proof.
+
+For [F# list pipelines](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#checking-a-list-pipeline),
+test the real composition and capture different first arguments. Check an
+exact single-element result as well as bounds on the aggregate. A map
+visits every retained item. Check the first decisive element for `List.exists`,
+`List.forall` and `List.tryFind`, including an empty list, a miss and a
+later element that would throw if reached.
+
 For [F# computation expressions](https://onurgumus.github.io/DotNetProve/how-to/check-computation-expressions.html),
 use the real builder. Check the result on both success and failure. A
 `Contract.Assert` after `let!` applies only when the builder runs that

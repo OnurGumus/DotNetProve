@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
@@ -55,7 +56,7 @@ sealed partial class Proof
         Val[] args, RecordLoop? loop, out bool readsRecord)
     {
         readsRecord = false;
-        if (!DirectHelper(call) || call.Def is not { } method) return null;
+        if ((loop == null && args[0].Clo?.Bound != null) || !DirectHelper(call) || call.Def is not { } method) return null;
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -63,9 +64,32 @@ sealed partial class Proof
         if (loop?.Constant is bool constant) return _ => constant ? Cond.True : Cond.False;
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: false);
         if (code == null) return null;
+        // In Debug a named predicate can remain a static call. Follow one
+        // direct, non-generic wrapper and validate its whole comparison.
+        if (loop == null && call.HasThis && code is [{ Code: ILOpCode.Ldarg_1 },
+            { Code: ILOpCode.Call } forward, { Code: ILOpCode.Ret }])
+        {
+            var helper = world.Resolve(m, MetadataTokens.EntityHandle(forward.Operand));
+            if (helper is { HasThis: false, Def: { } target, Sig.ReturnType: "Boolean", Sig.ParameterTypes: [var input] }
+                && input == type && target.M == m && CctorOf(DeclaringType(target)) == null)
+                return RecordTest(helper, type, memory, args, null, out readsRecord);
+            return null;
+        }
         if (loop != null)
         {
             code = code.Where(x => x.Pc >= loop.Start && x.End <= loop.End).ToList();
+            // An optimized exists/forall helper can forward the head to
+            // a captured predicate. Validate the actual field test before
+            // using the record scan, including the branch's polarity.
+            if (loop.Head && args.Length == 2 && code is [{ Code: ILOpCode.Ldarg_0 }, { Code: ILOpCode.Ldloc_2 },
+                { Code: ILOpCode.Callvirt } invoke, { Code: ILOpCode.Brfalse_s or ILOpCode.Brtrue_s } branch]
+                && FoldInvocation(m, invoke))
+            {
+                var target = FunctionTarget(args[0], [type, "Boolean"]);
+                var test = RecordTest(target, type, memory, [args[0]], null, out readsRecord);
+                return test == null || loop.InvertBranch == InstructionSemantics.NegatesTest((int)branch.Code)
+                    ? test : x => _s.Not(test(x));
+            }
             if (code.Any(x => x.Code is ILOpCode.Call or ILOpCode.Stfld))
                 RequireReadOnlyPredicate(method, "a collection predicate that writes memory");
         }
@@ -81,7 +105,7 @@ sealed partial class Proof
                     return null;
                 stack.Push(_ => arg);
             }
-            else if (loop == null && op.Code == ILOpCode.Ldarg_0 && code[i + 1].Code == ILOpCode.Ldfld)
+            else if (loop == null && call.HasThis && op.Code == ILOpCode.Ldarg_0 && code[i + 1].Code == ILOpCode.Ldfld)
             {
                 int token = code[++i].Operand;
                 if (args[0].Clo is not { } closure || !ClosureModelled(closure.Type) ||
@@ -89,7 +113,8 @@ sealed partial class Proof
                     captured is not { Width: 32, Number: NumberKind.Bits }) return null;
                 stack.Push(_ => captured);
             }
-            else if ((loop == null ? op.Code == ILOpCode.Ldarg_1 : loop.Head && op.Code == ILOpCode.Ldloc_2)
+            else if ((loop == null ? op.Code == (call.HasThis ? ILOpCode.Ldarg_1 : ILOpCode.Ldarg_0)
+                                  : loop.Head && op.Code == ILOpCode.Ldloc_2)
                 && code[i + 1].Code == ILOpCode.Ldfld)
             {
                 if (ReadTrackedField(m, code[++i].Operand) is not { Slot.Kind: 's' } field || field.Owner != type) return null;

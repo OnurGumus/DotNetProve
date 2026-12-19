@@ -9,7 +9,8 @@ description: >-
   Owned, Borrowed, BorrowedMut, CheckOwnership, use after move and stale
   views. Also use for business rules, decision tables, workflow histories,
   concurrency, async races, deadlocks, Zero exception handling, collections,
-  linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, functions, folds,
+  linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
+  composition, partial application, list pipelines, folds,
   closures and computation expressions. Use for contract discovery and
   inference, equivalence, mutation testing, MCP or diagnosing a failed,
   missing or skipped dotnet prove check.
@@ -115,7 +116,7 @@ Read the reference for the task before selecting a specialized check.
 | Check a move, returned view, collection loan or Zero arena lifetime | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
 | Verify bounds or induction over loops, recursion, linked structures, trees, tries or grids | [Prove.UpTo, invariants and data structures](references/algorithms.md) |
-| Model record copies, aliases, F# Choice, active patterns, lists, dictionaries or sets | [Collections and F# patterns](references/collections.md) |
+| Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, dictionaries or sets | [Collections and F# patterns](references/collections.md) |
 | Investigate shared state, async races or deadlocks | [ConcurrentProve and ConcurrentAsync](references/concurrency.md) |
 
 Check the matching annotation file before using a specialized attribute.

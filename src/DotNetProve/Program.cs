@@ -1553,6 +1553,7 @@ sealed class Closure(string type, int depth)
     public readonly string Type = type;
     public readonly int Depth = depth;
     public readonly Dictionary<string, Val> Fields = new();
+    public (Val Receiver, Val First, string Type)? Bound { get; init; }
 }
 
 // A delegate (a lambda): the method it calls and its target (the closure
@@ -2935,9 +2936,9 @@ sealed partial class Proof
             // the rest are merged.
             var merged = all.Where(s => !s.Resolved).ToList();
             var states = all.Where(s => s.Resolved).ToList();
-            // (Paths whose refs or spans are into different arrays are kept
-            // apart: met, they would be neither.)
-            foreach (var group in merged.GroupBy<State, string>(handlers.Length == 0 && !f.CatchResults ? ArrayMemories : HandlerMemories).Reverse())
+            // Keep distinct slice locations and F# closure environments
+            // apart until the values they produce can be merged.
+            foreach (var group in merged.GroupBy<State, string>(handlers.Length == 0 && !f.CatchResults ? MergeKey : HandlerMemories).Reverse())
                 states.Insert(0, Merge(group.ToList()));
             int n = visits[pc] = visits.GetValueOrDefault(pc) + 1;
             foreach (State st in states)
@@ -2988,7 +2989,8 @@ sealed partial class Proof
                 return;
             if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
-            if (listFolds is not null && listFolds.TryGetValue(pc, out var fold))
+            if (listFolds is not null && listFolds.TryGetValue(pc, out var fold)
+                && !(fold.CallsFunction && st.Locals[fold.Cursor].List is { Keep: null, Length.K: <= ExactItems }))
             {
                 RunListFold(fold, f, st, Add);
                 return;
@@ -7536,7 +7538,7 @@ sealed partial class Proof
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
         if (_concurrent != null && !(f.Root && f.Method == _self && st.Pc < f.PreconditionsEnd && st.Stack.Count == 0))
             throw new Unsupported("[ConcurrentProve] cannot restrict schedules with Assume");
-        if (_indices.Count > 0)
+        if (_indices.Count > 0 || _mapping != 0)
             throw new Unsupported("an assumption inside a quantified predicate");
         if (_inference != null && f.Pass is not { After: true } && (!f.Root || st.Pc >= f.PreconditionsEnd || st.Stack.Count != 0))
             _inference = null; // A body assumption must not hide an input.
@@ -7659,7 +7661,9 @@ sealed partial class Proof
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
 
-    static Val[] DelegateArgs(DelegateV d, params Val[] values) => d.Target is { } t
+    static Val[] DelegateArgs(DelegateV d, params Val[] values) => d.Target?.Clo?.Bound is { } bound
+        ? [bound.Receiver, bound.First, .. values]
+        : d.Target is { } t
         ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, .. values] : values;
 
     Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
@@ -7679,7 +7683,7 @@ sealed partial class Proof
     }
 
     Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
-        List<ArrayUse>? reads = null, bool filter = false)
+        List<ArrayUse>? reads = null, bool filter = false, bool firstMatch = false)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
@@ -7718,7 +7722,7 @@ sealed partial class Proof
         // time out. Expand only a complete, statically known range. Keep
         // nested quantifiers and loop storage tracking on the general path.
         bool canThrow = completion.K != true;
-        bool expand = shortCircuit && canThrow && lo.K == 0 && hi.K is <= ExactItems
+        bool expand = shortCircuit && !firstMatch && canThrow && lo.K == 0 && hi.K is <= ExactItems
             && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
@@ -8105,8 +8109,22 @@ sealed partial class Proof
          : v?.Span is { } sp && v.Obj is null && sp.Mem < _regions.Count && _regions[sp.Mem].ArrayOf is not null && Whole(v) is null ? sp.Mem
          : -1;
 
-    string ArrayMemories(State st)
-        => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(ArrayMemory));
+    // Two instances of the same generated type can capture different
+    // values. Use instance identity, including for closures returned from
+    // helpers. Array regions are nonnegative and -1 means no location.
+    readonly Dictionary<Closure, int> _closurePaths = new(ReferenceEqualityComparer.Instance);
+
+    int MergeLocation(Val value)
+    {
+        if (value.Clo is not { } closure || world.Types.GetValueOrDefault(closure.Type)?.M.IsFSharp != true)
+            return ArrayMemory(value);
+        if (!_closurePaths.TryGetValue(closure, out int key))
+            _closurePaths.Add(closure, key = -2 - _closurePaths.Count);
+        return key;
+    }
+
+    string MergeKey(State st)
+        => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(MergeLocation));
 
     State Merge(List<State> states)
     {
@@ -8750,7 +8768,7 @@ sealed partial class Proof
             return new(0, 0, false, 'p') { Type = type };
         if (type.StartsWith("System.Tuple`2<", StringComparison.Ordinal) && _execution?.Method.M.IsFSharp == true)
             return new(0, 0, false, 'P') { Type = type };
-        if (ClosureModelled(type) || type.StartsWith(OptimizedFunction + "<", StringComparison.Ordinal)
+        if (ClosureModelled(type) || type.StartsWith(OptimizedPrefix, StringComparison.Ordinal)
             || type.StartsWith(FunctionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
@@ -9526,11 +9544,11 @@ sealed partial class Proof
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
-            // A slice or ref returned from one of several arrays must travel
-            // with its own path and memory. Let ArrayMemories group them
-            // at the caller's next instruction, before any merge.
-            if (crets.Count > 1 && crets.Any(ret => ArrayMemory(ret.Value) >= 0)
-                && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { Kind: 'S' or 'r', Type: null } returnSlot)
+            // A slice, ref or function returned by a branch must travel
+            // with its own path and memory to the next instruction.
+            if (crets.Count > 1 && crets.Any(ret => ret.Value is { } v && MergeLocation(v) != -1)
+                && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { } returnSlot
+                && returnSlot is { Kind: 'S' or 'r', Type: null } or { Kind: 'c' })
             {
                 foreach (var ret in crets)
                 {
@@ -10239,9 +10257,16 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (Special(callee, typeArgs, methodArgs, st, f, pc, out bool dies))
+                if (methodArgs.Length == 2 && CollectionFold(callee, methodArgs, st, f, pc,
+                        (target, args) => Invoke(target, args, [], out var value) ? value : null, out bool dies)
+                    || Special(callee, typeArgs, methodArgs, st, f, pc, out dies))
                 {
                     if (!dies) Next();
+                    return;
+                }
+                if (FSharpMember(callee) && BindFirst(callee, code, typeArgs, st, f, pc))
+                {
+                    Next();
                     return;
                 }
                 if (!callee.HasThis && callee.Key is OptionBind or ResultBind && FSharpMember(callee))
@@ -10252,8 +10277,8 @@ sealed partial class Proof
                     add(stopped);
                     st.Path = _s.And(st.Path, invoke);
                     if (st.Path.K == false) return;
-                    callee = FunctionTarget(stack[^1], [methodArgs[0], Subst(callee.Sig.ReturnType, methodArgs)]);
                     Push(argument);
+                    callee = ResolveInvocation(stack, [methodArgs[0], Subst(callee.Sig.ReturnType, methodArgs)]);
                     typeArgs = methodArgs = [];
                 }
                 else if (FSharpMember(callee) && FunctionCall(callee, code, typeArgs, methodArgs, stack) is { } function)
@@ -11007,7 +11032,6 @@ sealed partial class Proof
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         if (EnumFolderCall(callee, typeArgs, st, f, pc, out dies)
-            || CollectionFold(callee, methodArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (FSharpMember(callee) && !callee.HasThis && key == AdaptFolder && typeArgs.Length == 3)
@@ -11201,6 +11225,16 @@ sealed partial class Proof
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
             || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
+        // fsc uses Array.Empty<T>() for [||]. Preserve the shared-empty
+        // identity guard instead of treating this as a fresh allocation.
+        if (key == "System.Array::Empty()!!0[]`1" && !callee.HasThis && methodArgs.Length == 1
+            && f.Method.M.IsFSharp && !UsesZeroCore())
+        {
+            RequireFrameworkMember(callee);
+            if (f.NoAlloc) throw new Unsupported("initialization of Array.Empty");
+            stack.Add(NewArray(st, methodArgs[0], ZeroIndex, method, pc, shareEmpty: true));
+            return true;
+        }
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)
         if (key == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
             && callee.ReferencedAssembly == "FSharp.Core" && !callee.HasThis && methodArgs.Length == 1)

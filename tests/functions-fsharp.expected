@@ -1,5 +1,149 @@
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
+ok   listScore (nint 32): proved
+ok   listScore (nint 64): proved
+ok   arrayScore (nint 32): proved
+ok   arrayScore (nint 64): proved
+ok   callbackScore (nint 32): proved
+ok   callbackScore (nint 64): proved
+ok   readOnlyQuery (nint 32): proved
+ok   readOnlyQuery (nint 64): proved
+ok   capturedSnapshot (nint 32): proved
+ok   capturedSnapshot (nint 64): proved
+ok   staleQuery (nint 32): fails, as it must: returns false at InferredPurity::staleQuery
+ok   staleQuery (nint 64): fails, as it must: returns false at InferredPurity::staleQuery
+ok   arrayQuery (nint 32): proved
+ok   arrayQuery (nint 64): proved
+ok   capturedCell (nint 32): proved
+ok   capturedCell (nint 64): proved
+ok   stopsEarly (nint 32): proved
+ok   stopsEarly (nint 64): proved
+ok   reachesBadItem (nint 32): fails, as it must: divides by zero at InferredPurity/reachesBadItem@93::Invoke IL_0002
+ok   reachesBadItem (nint 64): fails, as it must: divides by zero at InferredPurity/reachesBadItem@93::Invoke IL_0002
+ok   overflowInHelper (nint 32): fails, as it must: overflows (unchecked add, Int32) at InferredPurity::increment IL_0002 when xs = [2147483647]
+ok   overflowInHelper (nint 64): fails, as it must: overflows (unchecked add, Int32) at InferredPurity::increment IL_0002 when xs = [2147483647]
+ok   differentEffects (nint 32): skipped, as it must: fold requires a read-only accumulator function
+ok   differentEffects (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   arrayWriter (nint 32): skipped, as it must: a quantified predicate requires a read-only callback
+ok   arrayWriter (nint 64): skipped, as it must: a quantified predicate requires a read-only callback
+ok   hiddenGuard (nint 32): skipped, as it must: fold requires a read-only accumulator function
+ok   hiddenGuard (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   indirectWriter (nint 32): skipped, as it must: fold requires a read-only accumulator function
+ok   indirectWriter (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   concreteWriter (nint 32): fails, as it must: returns false at InferredPurity::concreteWriter
+ok   concreteWriter (nint 64): fails, as it must: returns false at InferredPurity::concreteWriter
+ok   compositionOrder (nint 32): proved
+ok   compositionOrder (nint 64): proved
+ok   delayedCall (nint 32): proved
+ok   delayedCall (nint 64): proved
+ok   selectedPartial (nint 32): proved
+ok   selectedPartial (nint 64): proved
+ok   swappedArguments (nint 32): fails, as it must: returns false at Pipelines::swappedArguments
+ok   swappedArguments (nint 64): fails, as it must: returns false at Pipelines::swappedArguments
+ok   totalDamage (nint 32): proved
+ok   totalDamage (nint 64): proved
+ok   composedDamage (nint 32): proved
+ok   composedDamage (nint 64): proved
+ok   damageBoundary (nint 32): proved
+ok   damageBoundary (nint 64): proved
+ok   excludedZero (nint 32): proved
+ok   excludedZero (nint 64): proved
+ok   eagerMap (nint 32): fails, as it must: divides by zero at Pipelines::divide IL_0002
+ok   eagerMap (nint 64): fails, as it must: divides by zero at Pipelines::divide IL_0002
+ok   capturedDuality (nint 32): proved
+ok   capturedDuality (nint 64): proved
+ok   composedPredicate (nint 32): proved
+ok   composedPredicate (nint 64): proved
+ok   pipelineSelection (nint 32): proved
+ok   pipelineSelection (nint 64): proved
+ok   firstOrNone (nint 32): proved
+ok   firstOrNone (nint 64): proved
+ok   earliest (nint 32): proved
+ok   earliest (nint 64): proved
+ok   matchedHead (nint 32): proved
+ok   matchedHead (nint 64): proved
+ok   filteredSearch (nint 32): proved
+ok   filteredSearch (nint 64): proved
+ok   emptySearch (nint 32): proved
+ok   emptySearch (nint 64): proved
+ok   wrongMatch (nint 32): fails, as it must: returns false at Pipelines::wrongMatch
+ok   wrongMatch (nint 64): fails, as it must: returns false at Pipelines::wrongMatch
+ok   stopsAtFirst (nint 32): proved
+ok   stopsAtFirst (nint 64): proved
+ok   reachesZero (nint 32): fails, as it must: divides by zero at Pipelines/reachesZero@127::Invoke IL_0002
+ok   reachesZero (nint 64): fails, as it must: divides by zero at Pipelines/reachesZero@127::Invoke IL_0002
+ok   changingMapper (nint 32): skipped, as it must: list callback requires a read-only function
+ok   changingMapper (nint 64): skipped, as it must: list callback requires a read-only function
+ok   changingPredicate (nint 32): skipped, as it must: list callback requires a read-only function
+ok   changingPredicate (nint 64): skipped, as it must: list callback requires a read-only function
+ok   damageBounds (nint 32): proved
+ok   damageBounds (nint 64): proved
+ok   repeatedUnit (nint 32): proved
+ok   repeatedUnit (nint 64): proved
+ok   uncheckedRecordDivision (nint 32): skipped, as it must: record list map with a safety obligation
+ok   uncheckedRecordDivision (nint 64): skipped, as it must: record list map with a safety obligation
+ok   unitSearch (nint 32): proved
+ok   unitSearch (nint 64): proved
+ok   singletonDamage (nint 32): proved
+ok   singletonDamage (nint 64): proved
+ok   ignoresMap (nint 32): fails, as it must: returns false at Pipelines::ignoresMap when xs = [1]
+ok   ignoresMap (nint 64): fails, as it must: returns false at Pipelines::ignoresMap when xs = [1]
+ok   hiddenMapper (nint 32): skipped, as it must: an assumption inside a quantified predicate
+ok   hiddenMapper (nint 64): skipped, as it must: an assumption inside a quantified predicate
+ok   blocked (nint 32): proved (all finite histories)
+ok   blocked (nint 64): proved (all finite histories)
+ok   wrongBlock (nint 32): fails, as it must: transition rule fails at Pipelines/Battle::wrongBlock when history = [Attack(2)], state = Ready -> Hit
+ok   wrongBlock (nint 64): fails, as it must: transition rule fails at Pipelines/Battle::wrongBlock when history = [Attack(2)], state = Ready -> Hit
+ok   capturedModifier (nint 32): proved
+ok   capturedModifier (nint 64): proved
+ok   argumentOrder (nint 32): proved
+ok   argumentOrder (nint 64): proved
+ok   overflowInCallback (nint 32): fails, as it must: overflows (unchecked add, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked sub, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0004 when x = 2147483647 (0x7FFFFFFF)
+ok   overflowInCallback (nint 64): fails, as it must: overflows (unchecked add, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked sub, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0004 when x = 2147483647 (0x7FFFFFFF)
+ok   returnedClosure (nint 32): proved
+ok   returnedClosure (nint 64): proved
+ok   ignoresBranch (nint 32): fails, as it must: returns false at HigherOrder::ignoresBranch when flag = false
+ok   ignoresBranch (nint 64): fails, as it must: returns false at HigherOrder::ignoresBranch when flag = false
+ok   sameBodyDifferentCapture (nint 32): proved
+ok   sameBodyDifferentCapture (nint 64): proved
+ok   capturedPredicate (nint 32): proved
+ok   capturedPredicate (nint 64): proved
+ok   capturedArrayPredicate (nint 32): proved
+ok   capturedArrayPredicate (nint 64): proved
+ok   selectedFolder (nint 32): proved
+ok   selectedFolder (nint 64): proved
+ok   countAll (nint 32): proved
+ok   countAll (nint 64): proved
+ok   backwardLength (nint 32): proved
+ok   backwardLength (nint 64): proved
+ok   backwardArrayLength (nint 32): proved
+ok   backwardArrayLength (nint 64): proved
+ok   reverseDigits (nint 32): proved
+ok   reverseDigits (nint 64): proved
+ok   forwardOrder (nint 32): fails, as it must: returns false at HigherOrder::forwardOrder
+ok   forwardOrder (nint 64): fails, as it must: returns false at HigherOrder::forwardOrder
+ok   emptyBack (nint 32): proved
+ok   emptyBack (nint 64): proved
+ok   orderedCapture (nint 32): proved
+ok   orderedCapture (nint 64): proved
+ok   readAfterWrite (nint 32): proved
+ok   readAfterWrite (nint 64): proved
+ok   changingCapture (nint 32): skipped, as it must: fold requires a read-only accumulator function
+ok   changingCapture (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   hiddenAssumption (nint 32): skipped, as it must: fold requires a read-only accumulator function
+ok   hiddenAssumption (nint 64): skipped, as it must: fold requires a read-only accumulator function
+ok   filteredBack (nint 32): proved
+ok   filteredBack (nint 64): proved
+ok   failingCallback (nint 32): fails, as it must: divides by zero at HigherOrder/failingCallback@145::Invoke IL_0003
+ok   failingCallback (nint 64): fails, as it must: divides by zero at HigherOrder/failingCallback@145::Invoke IL_0003
+ok   reverseCapture (nint 32): proved
+ok   reverseCapture (nint 64): proved
+ok   branchEffects (nint 32): proved
+ok   branchEffects (nint 64): proved
+ok   reverseArrayOrder (nint 32): fails, as it must: returns false at HigherOrder::reverseArrayOrder
+ok   reverseArrayOrder (nint 64): fails, as it must: returns false at HigherOrder::reverseArrayOrder
 ok   combined (nint 32): proved
 ok   combined (nint 64): proved
 ok   inside (nint 32): fails, as it must: fails a Contract.Assert at Functions/output@33-2::Invoke IL_0007 when input = Ok -2147483648
