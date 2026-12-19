@@ -1,7 +1,7 @@
 # C# contracts on a method and its caller
 
 Reuse existing markers or include `annotations/Prove.cs` once from the matching
-checkout. For CLI 0.1.8 use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.8/annotations/Prove.cs).
+checkout. For CLI 0.1.9 use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.9/annotations/Prove.cs).
 Append `CONTRACTS_FULL` only in the proof build, as shown in the
 [contract setup](https://onurgumus.github.io/DotNetProve/how-to/specs.html#set-up-contracts).
 

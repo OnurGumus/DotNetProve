@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.26
+
+- Bundle [DotNetProve 0.1.9](https://github.com/OnurGumus/DotNetProve/tree/v0.1.9) and its MCP server. The agent skill now starts with API contracts, caller obligations and ownership examples in C# and F#.
+- Try [18 C# algorithms](https://github.com/OnurGumus/DotNetProve/tree/v0.1.9/examples/algorithms) with separate specs. Check supported dictionary scans, array merges, linked lists, trees, grids and tries without adding proof markers to the implementations.
+- Verify F# active patterns and nested `Choice` values. Counterexamples identify shared payloads so you can replay a failing workflow.
+- Check for stale borrows of spans and collections in supported ZeroCSharp programs.
+
 ## 0.1.25
 
 - Bundle [DotNetProve 0.1.8](https://github.com/OnurGumus/DotNetProve/tree/v0.1.8), its MCP server and the updated agent skill.
