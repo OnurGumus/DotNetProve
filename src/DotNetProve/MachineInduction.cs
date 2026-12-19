@@ -269,6 +269,8 @@ sealed partial class Proof
             // including the result of any value-specific observation.
             if (command.Choice is { } choice)
             {
+                var constructible = CommandConstruction(command);
+                if (constructible.K != true) _s.Defs.Append($"(assert {constructible.Smt})\n");
                 identities.Add(choice.Id.Smt);
                 inputs.Add(choice.Id.Smt);
             }

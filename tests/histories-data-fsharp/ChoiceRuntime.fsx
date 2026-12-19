@@ -32,3 +32,19 @@ let independent cmd = SharedInner.independentMessages prior cmd (SharedInner.kee
 rejects "independentMessages" (independent second)
 if not (independent first && independent separate) then
     failwith "Only distinct commands sharing an inner choice should fail"
+
+let submit code =
+    let payment : Construction.Payment = { Code = code }
+    Construction.apply Construction.Empty (Choice1Of2 payment)
+
+let defaultState = submit Unchecked.defaultof<Construction.Code>
+let constructedState = submit (Construction.Code 9)
+rejects "missesDefault" (Construction.missesDefault defaultState)
+rejects "missesConstructed" (Construction.missesConstructed constructedState)
+if not (Construction.impossibleCode defaultState && Construction.impossibleCode constructedState) then
+    failwith "Neither construction path should produce code 9"
+
+for flag in [false; true] do
+    let payload : Flags.Payload = { Amount = 0; Flag = flag }
+    if not (Flags.validFlag (Flags.apply Flags.Ready (Choice1Of2 payload))) then
+        failwith "A Boolean flag cannot be true and unequal to true"

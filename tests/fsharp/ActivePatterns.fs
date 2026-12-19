@@ -332,3 +332,27 @@ let distinctChoiceText (x: Choice<string,int>) (y: Choice<string,int>) =
     | Choice1Of2 a, Choice1Of2 b when a = "test" && b = "test" ->
         obj.ReferenceEquals(a, b)
     | _ -> true
+
+[<Struct>]
+type Flagged = { Amount: int; Flag: bool }
+
+[<Prove>]
+let choiceFlag (x: Choice<Flagged,unit>) =
+    match x with
+    | Choice1Of2 p -> not (p.Flag && p.Flag <> true)
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let missesTrueFlag (x: Choice<Flagged,unit>) =
+    match x with
+    | Choice1Of2 p -> not p.Flag
+    | _ -> true
+
+[<Struct>]
+type Envelope = { Id: int; Data: Flagged }
+
+[<Prove>]
+let nestedChoiceFlag (x: Choice<Choice<Envelope,int>,unit>) =
+    match x with
+    | Choice1Of2 (Choice1Of2 p) -> not (p.Data.Flag && p.Data.Flag <> true)
+    | _ -> true

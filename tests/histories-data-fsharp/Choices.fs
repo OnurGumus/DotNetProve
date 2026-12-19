@@ -128,3 +128,48 @@ module SharedInner =
         | Choice1Of2 (Choice1Of2 32 as a), Choice1Of2 b ->
             obj.ReferenceEquals(before, cmd) || not (obj.ReferenceEquals(a, b))
         | _ -> true
+
+module Construction =
+    [<Struct>]
+    type Code =
+        val Value: int
+        new (_: int) = { Value = 1 }
+
+    [<Struct>]
+    type Payment = { Code: Code }
+
+    type State = Empty | Received of int
+    let apply state (command: Choice<Payment,unit>) =
+        match command with
+        | Choice1Of2 p -> Received p.Code.Value
+        | Choice2Of2 () -> state
+
+    [<StateMachine(nameof apply, nameof State.Empty)>]
+    let impossibleCode state = state <> Received 9
+
+    [<StateMachine(nameof apply, nameof State.Empty)>]
+    let missesDefault state = state <> Received 0
+
+    [<StateMachine(nameof apply, nameof State.Empty)>]
+    let missesConstructed state = state <> Received 1
+
+    let nested state (command: Choice<Choice<Payment,unit>,unit>) =
+        match command with
+        | Choice1Of2 (Choice1Of2 p) -> Received p.Code.Value
+        | _ -> state
+
+    [<StateMachine(nameof nested, nameof State.Empty)>]
+    let impossibleNestedCode state = state <> Received 9
+
+module Flags =
+    [<Struct>]
+    type Payload = { Amount: int; Flag: bool }
+
+    type State = Ready | Broken
+    let apply state (command: Choice<Payload,unit>) =
+        match command with
+        | Choice1Of2 p when p.Flag && p.Flag <> true -> Broken
+        | _ -> state
+
+    [<StateMachine(nameof apply, nameof State.Ready)>]
+    let validFlag state = state = Ready

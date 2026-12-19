@@ -122,7 +122,11 @@ sealed partial class Proof
                     items[i] = StringOf(_s.Fresh(child, 32));
                     break;
                 case 'r': items[i] = ChoiceRecordInput(types[i], child, candidates); break;
-                default: items[i] = ScalarInput(child, item); break;
+                default:
+                    var bits = items[i] = ScalarInput(child, item);
+                    if (IsStruct(item))
+                        ConstrainBooleanFields(LayoutOf(types[i]), (offset, field) => CaseBits(bits, 8 * offset, field.Bits));
+                    break;
             }
         }
         Val value = ChoiceValue(type, id, tag, items) with { Null = required ? null : NullInput(name) };

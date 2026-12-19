@@ -210,8 +210,10 @@ Check whether two choices share a mutable record payload, even when the
 choices themselves are distinct. For `StateMachine`, use a pure initializer
 for a choice state and observe an outer command case such as `"Choice1Of2"`.
 Check acceptance separately. Workflow record payloads inside choices must
-be immutable. A skipped pattern body or unsupported custom equality leaves
-the claim unresolved.
+be immutable. Replay the selected payload at each level, reusing nested
+choices with matching identity labels even when their outer commands are
+distinct. A skipped pattern body or unsupported custom equality leaves the
+claim unresolved.
 
 For [F# records with option or Result fields](https://onurgumus.github.io/DotNetProve/how-to/check-managers.html),
 match every case. Compare stable IDs when distinct objects can represent

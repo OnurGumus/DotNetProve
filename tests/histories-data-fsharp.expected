@@ -1,3 +1,13 @@
+ok   validFlag (nint 32): proved (all finite histories)
+ok   validFlag (nint 64): proved (all finite histories)
+FAIL impossibleCode (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL impossibleCode (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL missesDefault (nint 32): state invariant fails at Choices/Construction::missesDefault when history = [Choice1Of2({ Code = { Value = 0 } })], state = Received(0)
+FAIL missesDefault (nint 64): state invariant fails at Choices/Construction::missesDefault when history = [Choice1Of2({ Code = { Value = 0 } })], state = Received(0)
+FAIL missesConstructed (nint 32): state invariant fails at Choices/Construction::missesConstructed when history = [Choice1Of2({ Code = { Value = 1 } })], state = Received(1)
+FAIL missesConstructed (nint 64): state invariant fails at Choices/Construction::missesConstructed when history = [Choice1Of2({ Code = { Value = 1 } })], state = Received(1)
+FAIL impossibleNestedCode (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
+FAIL impossibleNestedCode (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor Empty, no counterexample through 6 commands. Try a checked [Invariant] on the state
 FAIL independentMessages (nint 32): transition rule fails at Choices/SharedInner::independentMessages when history = [Choice1Of2(Choice1Of2(32)#1), Choice1Of2(Choice1Of2(32)#1)], state = Choice1Of2(Choice1Of2(32)) -> Choice1Of2(Choice1Of2(32))
 FAIL independentMessages (nint 64): transition rule fails at Choices/SharedInner::independentMessages when history = [Choice1Of2(Choice1Of2(32)#1), Choice1Of2(Choice1Of2(32)#1)], state = Choice1Of2(Choice1Of2(32)) -> Choice1Of2(Choice1Of2(32))
 ok   safeText (nint 32): proved (all finite histories)

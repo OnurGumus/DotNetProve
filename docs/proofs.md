@@ -1136,7 +1136,12 @@ For a struct payload, `default(T)` is possible even if every constructor
 sets a field to a positive value. The history search also checks the
 values produced by supported struct constructors. If induction admits a
 negative value but the search cannot construct it, the rule stays open.
-For an F# option or Result, only the active case supplies a payload.
+For an F# option, Result or Choice, only the active case supplies a payload.
+The [Choice construction example](../tests/histories-data-fsharp/Choices.fs)
+wraps a struct inside a payment record. Its constructor stores `1` even
+when called with `9`, and the default struct stores `0`. The search can
+report either stored value. The rule excluding `9` stays open when
+induction admits it and the search finds no way to construct it.
 
 For a computed string stored in a field, the prover preserves up to 64
 UTF-16 code units when the length is constant. For a symbolic length it

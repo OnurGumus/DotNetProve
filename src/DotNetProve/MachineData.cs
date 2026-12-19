@@ -165,6 +165,22 @@ sealed partial class Proof
     void ConstrainDataInputs(params MachineDomain[] domains) =>
         ConstrainDataRegions(domains.SelectMany(d => d.Regions ?? []));
 
+    // ScalarInput handles standalone bools. Apply the same domain inside
+    // both packed struct inputs and records backed by object memory.
+    void ConstrainBooleanFields(Layout layout, Func<int, Slot, Val> read, int start = 0)
+    {
+        foreach (var (_, offset, slot) in layout.Fields)
+        {
+            if (slot.Type == "Boolean")
+            {
+                var valid = BooleanDomain().Contains(_s, read(start + offset, slot));
+                _s.Defs.Append($"(assert {valid.Smt})\n");
+            }
+            else if (IsStruct(slot))
+                ConstrainBooleanFields(LayoutOf(slot.RequireType()), read, start + offset);
+        }
+    }
+
     void ConstrainDataRegions(IEnumerable<int> regions)
     {
         var empty = ImmutableDictionary<int, string>.Empty;
@@ -173,15 +189,11 @@ sealed partial class Proof
         {
             if (!_regions[r].PreExisting || !_dataInputs.Add(r)) continue;
             var layout = _regions[r].RequireLayout();
+            ConstrainBooleanFields(layout, (offset, slot) => DataField(r, offset, slot, empty));
             foreach (var (_, offset, slot) in layout.Fields)
             {
                 if (slot.Kind == 'a')
                     throw new Unsupported("[StateMachine] array fields need an immutable representation");
-                if (slot.Type == "Boolean")
-                {
-                    var valid = BooleanDomain().Contains(_s, DataField(r, offset, slot, empty));
-                    _s.Defs.Append($"(assert {valid.Smt})\n");
-                }
                 foreach (var (active, part, value) in DataReferences(r, offset, slot))
                 {
                     string field = part.RequireType();
@@ -285,6 +297,51 @@ sealed partial class Proof
     {
         var empty = ImmutableDictionary<int, string>.Empty;
         var checkedObjects = new Dictionary<int, Cond>();
+        Cond ChoiceConstruction(Val value)
+        {
+            var choice = value.Choice!;
+            var types = FunctionalTypes(choice.Type);
+            var valid = Cond.True;
+            for (int i = 0; i < types.Length; i++)
+            {
+                var slot = ChoicePayload(types[i]);
+                var item = choice.Payloads[i];
+                var possible = slot.Kind switch
+                {
+                    'J' => ChoiceConstruction(item),
+                    'r' => Constructible(item),
+                    _ when IsStruct(slot) => StructConstruction(item, slot),
+                    _ => Cond.True
+                };
+                // Inactive arms are symbolic placeholders, not constructor arguments.
+                if (possible.K == true) continue;
+                var active = _s.Compare("=", choice.Tag, Smt.Const((ulong)i, 32));
+                valid = _s.And(valid, _s.Or(_s.Not(active), possible));
+            }
+            return _s.Or(Smt.NullOf(value), valid);
+        }
+
+        Cond StructConstruction(Val bits, Slot slot)
+        {
+            if (slot.Type == "System.Guid" && FrameworkGuid()) return Cond.True;
+            var layout = LayoutOf(slot.RequireType());
+            // default(T) is available even if an explicit constructor sets fields.
+            var zero = _s.Not(_s.NonZero(bits));
+            if (!layout.IsValueType || layout.Fields.Any(f => f.Slot.Kind != 's'))
+            {
+                _unverifiedConstructor ??= TypeShort(layout.Type);
+                return zero;
+            }
+            Val Read(int offset, Slot field) => CaseBits(bits, 8 * offset, field.Bits);
+            var possible = ConstructorWitness(layout, Read);
+            // A positional constructor can copy another struct, but the caller
+            // still has to be able to produce that argument.
+            foreach (var (_, offset, field) in layout.Fields)
+                if (IsStruct(field))
+                    possible = _s.And(possible, StructConstruction(Read(offset, field), field));
+            return _s.Or(zero, possible);
+        }
+
         Cond Constructible(Val obj)
         {
             var valid = Smt.NullOf(obj);
@@ -296,24 +353,11 @@ sealed partial class Proof
                     checkedObjects[r] = Cond.False;
                     var layout = _regions[r].RequireLayout();
                     possible = _staticObjects.Contains(r) || FSharpUnion(layout.Type) != null || RecordState(layout.Type)
-                        ? Cond.True : ConstructorWitness(r, layout);
+                        ? Cond.True : ConstructorWitness(layout, (offset, slot) => DataField(r, offset, slot, empty));
                     foreach (var (_, offset, slot) in layout.Fields)
                     {
-                        // Copying a struct into a positional record does not
-                        // establish that its bits can be supplied by a caller.
-                        if (IsStruct(slot) && !(slot.Type == "System.Guid" && FrameworkGuid()))
-                        {
-                            var nested = LayoutOf(slot.RequireType());
-                            var bits = DataField(r, offset, slot, empty);
-                            // default(T) is always available, even when an
-                            // explicit parameterless constructor sets fields.
-                            var structValid = _s.Not(_s.NonZero(bits));
-                            if (nested.IsValueType && nested.Fields.All(f => f.Slot.Kind == 's' && !IsStruct(f.Slot)))
-                                structValid = _s.Or(structValid, ConstructorWitness(r, nested, offset));
-                            else
-                                _unverifiedConstructor ??= TypeShort(nested.Type);
-                            possible = _s.And(possible, structValid);
-                        }
+                        if (IsStruct(slot))
+                            possible = _s.And(possible, StructConstruction(DataField(r, offset, slot, empty), slot));
                         foreach (var (active, _, child) in DataReferences(r, offset, slot))
                             possible = _s.And(possible, _s.Or(_s.Not(active), Constructible(child)));
                     }
@@ -324,12 +368,12 @@ sealed partial class Proof
             }
             return valid;
         }
-        return Constructible(command);
+        return command.Choice != null ? ChoiceConstruction(command) : Constructible(command);
     }
 
     string? _unverifiedConstructor;
 
-    Cond ConstructorWitness(int region, Layout layout, int start = 0)
+    Cond ConstructorWitness(Layout layout, Func<int, Slot, Val> read)
     {
         var (m, h) = world.Types[layout.Type]!.Value;
         var td = m.R.GetTypeDefinition(h);
@@ -372,8 +416,8 @@ sealed partial class Proof
             var copies = new Dictionary<string, int>();
             // A widening store (e.g. byte into int) can also compile to
             // ldarg/stfld. It does not make every destination value possible.
-            if (!layout.IsValueType && fields.Length == layout.Fields.Count && fields.Length == parameters.Length
-                && CopiesArguments(method, parameters.Length, false, copies, parent == "System.Object" ? null : parent)
+            if (fields.Length == layout.Fields.Count && fields.Length == parameters.Length
+                && CopiesArguments(method, parameters.Length, layout.IsValueType, copies, parent == "System.Object" ? null : parent)
                 && copies.Values.Distinct().Count() == fields.Length
                 && fields.All(f => copies.TryGetValue(m.R.GetString(f.Name), out int arg) &&
                     f.DecodeSignature(new TypeText(m), null) == parameters[arg - 1]))
@@ -415,7 +459,7 @@ sealed partial class Proof
                 foreach (var (field, offset, slot) in layout.Fields)
                 {
                     if (writable.Contains(field) && slot.Kind == 's' && !IsStruct(slot)) continue;
-                    same = _s.And(same, _s.Compare("=", DataField(region, start + offset, slot, empty),
+                    same = _s.And(same, _s.Compare("=", read(offset, slot),
                         DataField(made, offset, slot, ret.Mem)));
                 }
                 possible = _s.Or(possible, same);

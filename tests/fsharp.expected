@@ -225,6 +225,9 @@ ok   optionalChoiceReturn (nint 64): proved
 ok   choiceSymbolNames (nint 64): proved
 ok   sharedChoiceText (nint 64): fails, as it must: returns false at ActivePatterns::sharedChoiceText when x.Choice1Of2 = "test" (4 chars) #1, y.Choice1Of2 = "test" (4 chars) #1
 ok   distinctChoiceText (nint 64): fails, as it must: returns false at ActivePatterns::distinctChoiceText when x.Choice1Of2 = "test" (4 chars) #1, y.Choice1Of2 = "test" (4 chars) #2
+ok   choiceFlag (nint 64): proved
+ok   missesTrueFlag (nint 64): fails, as it must: returns false at ActivePatterns::missesTrueFlag when x.Choice1Of2 = { Amount = 0, Flag = true }
+ok   nestedChoiceFlag (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
