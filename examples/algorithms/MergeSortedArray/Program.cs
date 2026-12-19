@@ -5,8 +5,8 @@ void Check(int[] left, int[] right)
 {
     var expected = left.Concat(right).Order().ToArray();
     var nums1 = new int[expected.Length];
-    left.CopyTo(nums1, 0);
-    var nums2 = (int[])right.Clone();
+    left.AsSpan().CopyTo(nums1);
+    var nums2 = right.AsSpan().ToArray();
     solution.Merge(nums1, left.Length, nums2, right.Length);
     if (!expected.SequenceEqual(nums1) || !right.SequenceEqual(nums2))
         throw new Exception($"Merge failed for [{string.Join(", ", left)}] and [{string.Join(", ", right)}].");

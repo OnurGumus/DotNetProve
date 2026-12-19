@@ -31,7 +31,6 @@ sealed partial class Proof
         && world.Enums.ContainsKey(state) && world.Enums.ContainsKey(input)
         && SimpleSelector(fn, transition: true);
 
-    const string OptimizedFunction = "Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3";
     const string AdaptFolder = OptimizedFunction + "::Adapt(Microsoft.FSharp.Core.FSharpFunc`2<!0,Microsoft.FSharp.Core.FSharpFunc`2<!1,!2>>)"
         + OptimizedFunction + "<!0,!1,!2>";
 

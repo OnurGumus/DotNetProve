@@ -1,12 +1,13 @@
+using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    int _mapping, _readingMap;
+    int _mapping, _readingMap, _recordMaps;
 
-    static bool ListMapCall(Callee c) => !c.HasThis && c.ReferencedAssembly == "FSharp.Core"
-        && Short(c.Key) == ListModule + "::Map" && c.MethodArgs.Length == 2 && c.Sig.ParameterTypes.Length == 2;
+    static bool ListMapCall(Callee c) => !c.HasThis && FSharpMember(c)
+        && c.Key == ListMapSignature && c.MethodArgs.Length == 2;
 
     bool ListTransformation(Callee c, string[] types, State st, Frame f, int pc)
     {
@@ -15,7 +16,9 @@ sealed partial class Proof
             Val input = PopNumber(st), fn = PopNumber(st);
             NumericGuard(st, _s.Not(Smt.NullOf(input)), "List.map on a null list", f, pc);
             if (st.Path.K == false) return true;
-            ListV source = Indexed(input.List);
+            ListV source = input.List ?? throw new Unsupported("List.map on an unknown list");
+            if (source.Keep != null && f.NoAlloc)
+                throw new Unsupported("allocation on a filtered list");
             Allocates(st, "calls " + Short(c.Key), f, pc, _s.Not(_s.NonZero(source.Length)));
             if (source.Length.K == 0)
             {
@@ -23,7 +26,7 @@ sealed partial class Proof
                 return true;
             }
             if (_indices.Count > 1 && _readingMap == 0) throw new Unsupported("deeply nested List.map");
-            var mapper = PredicateDelegate(fn);
+            var mapper = new DelegateV(fn, FunctionTarget(fn, types).RequireDefinition());
             if (!MapExpression(mapper.Fn, []))
                 throw new Unsupported("List.map requires a read-only element function");
             st.Stack.Add(ListValue(MapList(st, f, pc, source, mapper, types[1])));
@@ -47,7 +50,8 @@ sealed partial class Proof
         {
             pair = OptimizedFolder(args[0], types[0], types[1], "Boolean")
                 ?? throw new Unsupported("List.forall2 needs a two-argument predicate");
-            RequireReadOnlyPredicate(pair.Fn, "List.forall2 predicate writes memory");
+            if (CallbackBody(pair.Fn) == CallbackEffect.Unknown)
+                RequireReadOnlyPredicate(pair.Fn, "List.forall2 predicate writes memory");
         }
         Cond Test(Val i, Cond path)
         {
@@ -82,12 +86,30 @@ sealed partial class Proof
     {
         var memory = st.Mem;
         var checks = f.ChecksAt(pc);
+        // A record filter indexes the original heap objects by rank. Read
+        // their fields from the map's entry memory, including when two
+        // positions refer to the same object. Only scalar results can
+        // discard the record's identity.
+        Layout? layout = null;
+        if (source.Records is { } records)
+        {
+            layout = LayoutOf(records.Type);
+            if (output != "Int32" || layout.Fields.Any(field => field.Slot != ScalarSlot("Int32")))
+                throw new Unsupported("a record list map requires Int32 fields and result");
+        }
         Val Apply(Val i, Cond path, bool literal = false)
         {
             _mapping++;
             try
             {
-                var returns = Run(mapper.Fn, DelegateArgs(mapper, source.At(i)), [], path, memory, checks: checks);
+                var item = source.At(i);
+                if (layout != null)
+                {
+                    var fields = layout.Fields.ToImmutableDictionary(field => field.Name,
+                        field => RecordField(item, new(layout.Type, field.Offset, field.Slot), memory));
+                    item = ListRow(layout, fields);
+                }
+                var returns = Run(mapper.Fn, DelegateArgs(mapper, item), [], path, memory, checks: checks);
                 Val? value = null;
                 Cond completed = Cond.False;
                 foreach (var ret in returns)
@@ -102,7 +124,7 @@ sealed partial class Proof
             }
             finally { _mapping--; }
         }
-        if (source.Length.K is > 0 and <= ExactItems)
+        if (source.Keep == null && source.Length.K is > 0 and <= ExactItems)
         {
             var values = new Val[(int)source.Length.K.Value];
             for (int k = 0; k < values.Length; k++)
@@ -119,10 +141,22 @@ sealed partial class Proof
         }
         // Map is eager even when the caller only reads Length. Check the
         // complete traversal once, including nested maps and numeric guards.
-        if (_readingMap == 0)
+        if (layout != null)
+        {
+            // Heap reads cannot be lifted into the SMT quantifier. Check
+            // a free valid index and only defer total, guard-free maps.
+            var i = _s.Fresh($"recordMap{_recordMaps++}", 32);
+            int before = _obligations.Count;
+            Apply(i, _s.And(st.Path, _s.Compare("bvult", i, source.Length)));
+            if (_obligations.Count != before)
+                throw new Unsupported("record list map with a safety obligation");
+        }
+        else if (_readingMap == 0)
             Quantify(ZeroIndex, source.Length, st, f, false, false, (i, path) =>
             {
-                Apply(i, path);
+                // A filter keeps the original index space. Mapping is eager,
+                // but a discarded item never reaches the mapper.
+                Apply(i, _s.And(path, source.Keep?.Invoke(i) ?? Cond.True));
                 return Cond.True;
             }, filter: true);
 
@@ -139,7 +173,7 @@ sealed partial class Proof
                 _obligations.RemoveRange(before, _obligations.Count - before);
             }
         }
-        return new(source.Length, At, MappedFrom: source);
+        return new(source.Length, At, source.Keep, TestsIdentity: source.TestsIdentity, MappedFrom: source);
     }
 
     // In addition to numeric selectors, permit immutable record copies,
@@ -155,13 +189,13 @@ sealed partial class Proof
             return false;
         foreach (var x in code)
         {
-            if (x.Code is ILOpCode.Ret or ILOpCode.Ldstr or ILOpCode.Isinst or ILOpCode.Castclass
-                || x.StoresLocal || SumExpression(m, x)) continue;
+            if (x.Code is ILOpCode.Ret or ILOpCode.Tail or ILOpCode.Ldstr or ILOpCode.Isinst or ILOpCode.Castclass
+                || x.StoresLocal || SumExpression(m, x) || CallbackCall(m, x) != CallbackEffect.Unknown) continue;
             if (x.Code == ILOpCode.Ldsfld && FieldName(m, x.Operand).EndsWith("::@_instance", StringComparison.Ordinal))
                 continue;
             if (x.Code is not (ILOpCode.Call or ILOpCode.Newobj)) return false;
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
-            if (ListMapCall(call)) continue;
+            if (ListMapCall(call) || GenericComparison(call) != null) continue;
             if (call.Def is not { } target) return false;
             string type = DeclaringType(target);
             if (x.Code == ILOpCode.Newobj)
@@ -256,6 +290,7 @@ sealed partial class Proof
             {
                 var call = Call(k);
                 if (DecimalComparison(call) || ModelledStringMember(call) || ListRead(call) ||
+                    CallbackCall(call, x.Code) != CallbackEffect.Unknown ||
                     Op(k, ILOpCode.Call) && !call.HasThis && call.Def is { } target && !WritesMemory(target)) continue;
             }
             if (!x.StoresLocal && !SumExpression(m, x)) return false;

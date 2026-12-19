@@ -249,6 +249,25 @@ sealed partial class Proof
         Store(st, at, value, item.Bits / 8, f, pc, item);
     }
 
+    // Debug builds can keep the generic comparison in a named predicate
+    // even when its caller instantiated it at int. Only lower that concrete
+    // instantiation, since other types can supply their own comparison.
+    static string? GenericComparison(Callee call)
+    {
+        const string owner = "Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::";
+        const string signature = "(!!0,!!0)Boolean`1";
+        if (call.HasThis || !FSharpMember(call)) return null;
+        return call.Key switch
+        {
+            owner + "GenericGreaterThanIntrinsic" + signature => "bvsgt",
+            owner + "GenericLessThanIntrinsic" + signature => "bvslt",
+            owner + "GenericGreaterOrEqualIntrinsic" + signature => "bvsge",
+            owner + "GenericLessOrEqualIntrinsic" + signature => "bvsle",
+            owner + "GenericEqualityIntrinsic" + signature => "=",
+            _ => null
+        };
+    }
+
     bool FunctionalMember(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc)
     {
         string key = Short(callee.Key);
@@ -288,6 +307,13 @@ sealed partial class Proof
             return true;
         }
         if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
+        if (methodArgs is ["Int32"] && GenericComparison(callee) is string comparison)
+        {
+            CheckElementName(methodArgs[0]);
+            Val right = Pop(), left = Pop();
+            PushBool(_s.Compare(comparison, left, right));
+            return true;
+        }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")
         {
             stack.Add(new("generic equality", 0, null));
@@ -571,8 +597,10 @@ sealed partial class Proof
         }
         else if (recordType == null || find) return false;
         else il.Offset = start;
-        // There must be one conditional branch to the other of two exits:
-        // return the absorbing value, or recur on just the tail.
+        // An inlined && or || may jump directly to the same two exits as
+        // the last comparison. Validate every intervening call and require
+        // all short-circuit edges to land at a complete exit.
+        List<int>? shortcuts = null;
         while (il.RemainingBytes > 0)
         {
             int code = il.ReadByte();
@@ -582,6 +610,13 @@ sealed partial class Proof
             {
                 if (il.RemainingBytes < 2) return false;
                 int dest = il.ReadSByte() + il.Offset;
+                // ReturnValue takes two bytes. Step reloads the captures
+                // and tail, stores each argument and branches to the head.
+                if (!find && recordType == null && il.RemainingBytes > 2 + 3 * (last + 1) + 2)
+                {
+                    (shortcuts ??= []).Add(dest);
+                    continue;
+                }
                 var exit = find ? ILOpCode.Ldloc_2 : exists ? ILOpCode.Ldc_i4_1 : ILOpCode.Ldc_i4_0;
                 bool ReturnValue() => Op(exit) && Op(ILOpCode.Ret);
                 bool Step()
@@ -597,6 +632,7 @@ sealed partial class Proof
                 bool jumpToStep = dest == end + 2;
                 if (!(jumpToStep ? ReturnValue() && Step() : Step() && dest == il.Offset && ReturnValue())
                     || il.RemainingBytes != 0) return false;
+                if (shortcuts?.Any(target => target != end && target != dest) == true) return false;
                 if (recordType != null)
                     recordLoop = new(start, end, head, jumpToStep == exists, find);
                 return true;
@@ -610,6 +646,9 @@ sealed partial class Proof
                 if (op == ILOpCode.Ldfld) continue;
                 var call = world.Resolve(m, MetadataTokens.EntityHandle(token));
                 if (DecimalExpression(call, op) || DecimalComparison(call) || ListRead(call)) continue;
+                // The optimized loop receives its predicate as an argument.
+                // ResolveInvocation checks the concrete callback on dispatch.
+                if (op is ILOpCode.Call or ILOpCode.Callvirt && CallbackCall(call, op) != CallbackEffect.Unknown) continue;
                 // A record's string length is a read-only predicate input.
                 // Keep the ordinary null obligation on the selected head.
                 if (op is ILOpCode.Call or ILOpCode.Callvirt && call.Key == "System.String::get_Length()Int32")
@@ -624,25 +663,12 @@ sealed partial class Proof
             // Recognize the loop boundary even for a boxed null check or
             // setter. RecordTest validates the body before any summary.
             if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op)
-                || recordType != null && op is ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Call
+                || recordType != null && op is ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Call or ILOpCode.Callvirt
                 || op == ILOpCode.Box && RecordState(item))) return false;
             if (OperandSize(op) > il.RemainingBytes) return false;
             il.Offset += OperandSize(op);
         }
         return false;
-    }
-
-    DelegateV PredicateDelegate(Val value)
-    {
-        if (value.Del is { } d) return d;
-        if (value.Clo?.Type is { } type && world.Types.TryGetValue(type, out var def) && def is var (m, th))
-        {
-            var methods = m.R.GetTypeDefinition(th).GetMethods()
-                .Where(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) == "Invoke").ToArray();
-            if (methods.Length == 1 && world.Resolve(m, methods[0]).Def is { } fn)
-                return new(value, fn);
-        }
-        throw new Unsupported("a collection predicate not made here");
     }
 
     // A derived List<T> or HashSet<T> can reimplement IEnumerable<T>.
@@ -705,6 +731,21 @@ sealed partial class Proof
     const string IsFilterOf = "Prove::IsFilterOf(" + ListType + "<!!0>," + ListType +
         "<!!0>," + FunctionType + "<!!0,Boolean>)Boolean`1";
 
+    int _listPredicateDepth;
+
+    // The existential scan determines whether we stopped. Its arbitrary
+    // witness need not be the first match. Select an index that matches
+    // and has no earlier hit, reusing the same predicate and captured memory.
+    Val FirstScalarMatch(ListV list, string selector, Cond found, State st, Frame f, int pc)
+    {
+        var index = _s.Fresh("first_" + selector, 32);
+        Cond Hit(Val i) => _s.Name($"({selector} {i.Smt})");
+        var first = Quantify(ZeroIndex, index, st, f, false, false, (i, _) => _s.Not(Hit(i)));
+        st.Path = _s.And(st.Path, _s.Or(_s.Not(found), _s.And(Hit(index), first)));
+        Allocates(st, "calls " + ListModule + "::TryFind", f, pc, _s.Not(found));
+        return new Val("option", 0, null, Null: _s.Not(found)) { Some = list.At(index) };
+    }
+
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
     {
         string key = Short(c.Key);
@@ -723,7 +764,9 @@ sealed partial class Proof
         if (exact) CheckFilterEquality(Subst(c.MethodArgs[0], f.TypeArgs), "IsFilterOf");
         bool find = recordLoop?.Find == true || c.Key is ListFindCall or ListTryFindCall &&
             FSharpMember(c) && !c.HasThis && c.MethodArgs is [var element] && ReferenceListElement(element);
-        if (!loop && !linq && !exact && !find && !(c.ReferencedAssembly == "FSharp.Core" &&
+        bool scalarSearch = !find && c.Key == ListTryFindCall && FSharpMember(c) && !c.HasThis && c.MethodArgs.Length == 1;
+        if (scalarSearch) FunctionalScalar(Subst(c.MethodArgs[0], f.TypeArgs));
+        if (!loop && !linq && !exact && !find && !scalarSearch && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
         if (_indices.Count != 0 && !(_indices.Count == 1 && loop && !exists
             && st.Stack[^1].List is { Amounts: not null, Keep: null }))
@@ -765,7 +808,8 @@ sealed partial class Proof
         // value of a reference element may not be a valid predicate input.
         if (!linq && !find && list.Length.K == 0)
         {
-            if (exact) stack.Add(_s.FromCond(FilterEqual(list, Cond.False, args[1], st, f)));
+            if (scalarSearch) stack.Add(NullLiteral);
+            else if (exact) stack.Add(_s.FromCond(FilterEqual(list, Cond.False, args[1], st, f)));
             else if (filter) stack.Add(source);
             else
             {
@@ -774,11 +818,15 @@ sealed partial class Proof
             }
             return true;
         }
-        DelegateV? d = loop ? null : PredicateDelegate(exact ? args[2] : linq ? args[1] : args[0]);
+        DelegateV? d = null;
         if (!loop)
         {
-            exists = find || filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
-            RequireReadOnlyPredicate(d!.Fn, "a collection predicate that writes memory");
+            exists = scalarSearch || find || filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
+            var fn = exact ? args[2] : args[0];
+            d = linq ? args[1].Del ?? throw new Unsupported("a collection predicate not made here")
+                : new(fn, FunctionTarget(fn, [Subst(c.MethodArgs[0], f.TypeArgs), "Boolean"]).RequireDefinition());
+            if (linq || !SimpleSelector(d.Fn, callbacks: true))
+                RequireReadOnlyPredicate(d.Fn, "a collection predicate that writes memory");
         }
         if (find || list is { Records: not null, Keep: null } && !filter && !linq &&
             (recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
@@ -812,10 +860,15 @@ sealed partial class Proof
             var active = _s.And(range, selected);
             Cond Test(Val item, Cond path)
             {
-                if (!loop) return Predicate(d!, item, path, st, f);
-                var inputs = (Val[])args.Clone();
-                inputs[^1] = ListValue(new(OneIndex, _ => item));
-                return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc)));
+                _listPredicateDepth++;
+                try
+                {
+                    if (!loop) return Predicate(d!, item, path, st, f);
+                    var inputs = (Val[])args.Clone();
+                    inputs[^1] = ListValue(new(OneIndex, _ => item));
+                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc)));
+                }
+                finally { _listPredicateDepth--; }
             }
             // Literal records can carry different list lengths and case
             // objects. Dispatch the callback at the selected source index
@@ -832,12 +885,13 @@ sealed partial class Proof
             }
             else holds = Test(list.At(i), active);
             return exists ? holds : _s.Or(_s.Not(selected), holds);
-        }, filter: filter);
+        }, filter: filter, firstMatch: scalarSearch);
         // each_q includes the old selection and the predicate, evaluated
         // with the memory at the filter call, even if the result is unused.
         // Filtering one item preserves its index if retained. This also
         // supports the TailOrNull test emitted for List.isEmpty.
-        if (!filter) stack.Add(_s.FromCond(result));
+        if (scalarSearch) stack.Add(FirstScalarMatch(list, selector!, result, st, f, pc));
+        else if (!filter) stack.Add(_s.FromCond(result));
         else
         {
             var selected = list with

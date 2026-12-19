@@ -7,13 +7,15 @@ sealed partial class Proof
     // forward loop. Specialize a checked sum only if its projection does
     // not depend on the running total. Otherwise execute the whole update.
     sealed record ReductionLoop(int Index, int Total, Instruction Source, int Start, int Store, int Exit,
-        int[] Temps, int Projection, int Add, bool Assumes);
+        int[] Temps, int Projection, int Add, bool Assumes, int Lower, bool CallsFunction);
 
     Dictionary<int, ReductionLoop>? ReductionLoops(Frame f, List<Instruction> code)
     {
         Dictionary<int, ReductionLoop>? loops = null;
-        foreach (var back in code.Where(x => (x.Code is ILOpCode.Blt_s or ILOpCode.Blt) && x.Target < x.Pc))
+        foreach (var back in code.Where(x => (x.Code is ILOpCode.Blt_s or ILOpCode.Blt
+            or ILOpCode.Bne_un_s or ILOpCode.Bne_un) && x.Target < x.Pc))
         {
+            bool reverse = back.Code is ILOpCode.Bne_un_s or ILOpCode.Bne_un;
             var loop = code.Where(x => x.Pc >= back.Target && x.Pc < back.Pc && x.Code != ILOpCode.Nop).ToList();
             // update; stloc total
             // ldloc i; ldc.i4.1; add; stloc i
@@ -21,18 +23,38 @@ sealed partial class Proof
             if (loop.Count < 12 || !loop[^9].StoresLocal || !loop[^4].LoadsLocal) continue;
             int total = loop[^9].Local, index = loop[^4].Local;
             var source = loop[^3];
+            int lower = -1, entry = loop[^4].Pc;
+            if (reverse)
+            {
+                // Array.foldBack initializes i to Length - 1 and checks
+                // lower > i before the first read. It stops at lower - 1.
+                int start = code.FindIndex(x => x.Pc == back.Target);
+                if (start < 11) continue;
+                var init = code.GetRange(start - 11, 11);
+                lower = loop[^3].Local;
+                if (!loop[^3].LoadsLocal || loop[^2].Code != ILOpCode.Ldc_i4_1 || loop[^1].Code != ILOpCode.Sub
+                    || lower == index || lower == total || f.LocalRegion[lower] >= 0 || f.LocalSlots[lower] != ScalarSlot("Int32")
+                    || init[1].Code != ILOpCode.Ldlen || init[2].Code != ILOpCode.Conv_i4
+                    || init[3].Code != ILOpCode.Ldc_i4_1 || init[4].Code != ILOpCode.Sub
+                    || !init[5].StoresLocal || init[5].Local != index || init[6].Code != ILOpCode.Ldc_i4_0
+                    || !init[7].StoresLocal || init[7].Local != lower || !init[8].LoadsLocal || init[8].Local != lower
+                    || !init[9].LoadsLocal || init[9].Local != index || init[10].Code is not (ILOpCode.Bgt or ILOpCode.Bgt_s)
+                    || init[10].Target != back.End) continue;
+                source = init[0];
+                entry = init[8].Pc;
+            }
             Slot slot = f.LocalSlots[total];
             if (total == index || f.LocalRegion[total] >= 0 || f.LocalRegion[index] >= 0
                 || f.LocalSlots[index] != ScalarSlot("Int32")
                 || !ScalarAccumulator(slot) && AccumulatorLayout(slot) == null
                 || !loop[^8].LoadsLocal || loop[^8].Local != index || loop[^7].Code != ILOpCode.Ldc_i4_1
-                || loop[^6].Code != ILOpCode.Add || !loop[^5].StoresLocal || loop[^5].Local != index
+                || loop[^6].Code != (reverse ? ILOpCode.Sub : ILOpCode.Add) || !loop[^5].StoresLocal || loop[^5].Local != index
                 || source.Argument < 0 && !source.LoadsLocal
-                || loop[^2].Code != ILOpCode.Ldlen || loop[^1].Code != ILOpCode.Conv_i4)
+                || !reverse && (loop[^2].Code != ILOpCode.Ldlen || loop[^1].Code != ILOpCode.Conv_i4))
                 continue;
             var body = loop.GetRange(0, loop.Count - 9);
             var last = body[^1];
-            bool sum = ScalarAccumulator(slot) && !EnumState(slot) && body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
+            bool sum = !reverse && ScalarAccumulator(slot) && !EnumState(slot) && body[0].LoadsLocal && body[0].Local == total && slot.Type != "Boolean"
                 && (slot.Number == NumberKind.Decimal
                     ? last.Code == ILOpCode.Call && SumExpression(f.Method.M, last)
                         && world.Resolve(f.Method.M, MetadataTokens.EntityHandle(last.Operand)).Key
@@ -60,7 +82,7 @@ sealed partial class Proof
                     // the total itself. Run its whole update in that case.
                     if (j != 4 || !element) sum = false;
                     int t = x.Local;
-                    if (t == index || t == total || t == source.Local || !ArrayTemporary(f, code, body, j))
+                    if (t == index || t == total || t == lower || t == source.Local || !ArrayTemporary(f, code, body, j))
                         allowed = false;
                     temps.Add(t);
                 }
@@ -68,8 +90,9 @@ sealed partial class Proof
                     allowed = false;
             }
             if (!allowed || !sum && !element) continue;
-            (loops ??= new())[loop[^4].Pc] = new(index, total, source, body[0].Pc, loop[^9].Pc, back.End,
-                temps.ToArray(), sum ? body[1].Pc : -1, last.Pc, assumes);
+            (loops ??= new())[entry] = new(index, total, source, body[0].Pc, loop[^9].Pc, back.End,
+                temps.ToArray(), sum ? body[1].Pc : -1, last.Pc, assumes, lower,
+                body.Any(x => CallbackCall(f.Method.M, x) == CallbackEffect.CallsFunction));
         }
         return loops;
     }
@@ -77,13 +100,17 @@ sealed partial class Proof
     bool RunReduction(ReductionLoop loop, Frame f, State st, Action<State> add)
     {
         Val initial = st.Locals[loop.Total];
-        if (st.Locals[loop.Index].K != 0) return false;
+        bool reverse = loop.Lower >= 0;
+        if (st.Locals[reverse ? loop.Lower : loop.Index].K != 0) return false;
         var load = loop.Source;
         Val source = load.Argument >= 0 ? st.Args[load.Argument] : st.Locals[load.Local];
-        if (WholeArray(source) is null) return false;
+        if (WholeArray(source) is null || reverse && Feasible(_s.And(st.Path, Smt.NullOf(source)))) return false;
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads the length of null", f, load.Pc);
         var length = ReadArrayLength(st, source, f, load.Pc);
         if (st.Path.K == false) return true;
+        if (reverse && Feasible(_s.And(st.Path, _s.Not(_s.Compare("=", st.Locals[loop.Index],
+            _s.Binary("bvsub", length, OneIndex)))))) return false;
+        if (loop.CallsFunction && length.K <= ExactItems) return false;
         if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
         Slot slot = f.LocalSlots[loop.Total];
         bool sum = loop.Projection >= 0 && (initial.Number == NumberKind.Decimal || initial.K == 0);
@@ -92,7 +119,7 @@ sealed partial class Proof
             int start = sum ? loop.Projection : loop.Start, end = sum ? loop.Add : loop.Store;
             var body = st.Fork(start, path);
             body.Stack.Clear();
-            body.Locals[loop.Index] = i;
+            body.Locals[loop.Index] = reverse ? ReverseIndex(length, i) : i;
             body.Locals[loop.Total] = acc;
             return ReductionStep(f, st, body, end, slot, acc);
         }
@@ -104,7 +131,7 @@ sealed partial class Proof
         foreach (int t in loop.Temps)
             if (f.LocalRegion[t] < 0)
                 st.Locals[t] = f.LocalSlots[t].Kind == 'r' ? DeadTemporary() : FoldValue(f.LocalSlots[t]);
-        st.Locals[loop.Index] = length;
+        st.Locals[loop.Index] = reverse ? Smt.Const(uint.MaxValue, 32) : length;
         st.Pc = loop.Exit;
         add(st);
         return true;
@@ -130,7 +157,10 @@ sealed partial class Proof
             }
             if (current.Pc < start || current.Pc > end)
                 throw new Unsupported("a jump out of a reduction");
-            Step(f.Method.M, f, current, pending.Push, []);
+            var previous = _foldAccumulator;
+            _foldAccumulator = slot;
+            try { Step(f.Method.M, f, current, pending.Push, []); }
+            finally { _foldAccumulator = previous; }
         }
         if (body.LoopReads is not null && st.LoopReads is null)
             foreach (var read in body.LoopReads)

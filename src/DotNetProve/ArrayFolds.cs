@@ -7,26 +7,33 @@ sealed partial class Proof
     const string ArrayFoldCall = ArrayModule + Folder + "!!0[])!!1`2";
     const string ListFoldCall = ListModule + "::" + Folder + ListType + "<!!0>)!!1`2";
 
-    static bool FunctionBaseCtor(Callee c) => c.ReferencedAssembly == "FSharp.Core" && c.Key is
-        "Microsoft.FSharp.Core.FSharpFunc`2::.ctor()Void" or "Microsoft.FSharp.Core.OptimizedClosures/FSharpFunc`3::.ctor()Void";
+    const string BackFolder = "FoldBack(" + FunctionType + "<!!0," + FunctionType + "<!!1,!!1>>,";
+    const string ArrayFoldBackCall = ArrayModule + BackFolder + "!!0[],!!1)!!1`2";
+    const string ListFoldBackCall = ListModule + "::" + BackFolder + ListType + "<!!0>,!!1)!!1`2";
 
-    bool CollectionFold(Callee c, string[] types, State st, Frame f, int pc, out bool dies)
+    Val ReverseIndex(Val length, Val i) => _s.Binary("bvsub", _s.Binary("bvsub", length, OneIndex), i);
+
+    bool CollectionFold(Callee c, string[] types, State st, Frame f, int pc,
+        Func<Callee, Val[], Val?> invoke, out bool dies)
     {
         dies = false;
-        bool fs = c.ReferencedAssembly == "FSharp.Core" && !c.HasThis && c.Key is ArrayFoldCall or ListFoldCall;
-        if (types.Length != 2 || !fs && !LinqAggregate(c)) return false;
+        bool back = c.Key is ArrayFoldBackCall or ListFoldBackCall;
+        bool list = c.Key is ListFoldCall or ListFoldBackCall;
+        bool fs = !c.HasThis && (back || list || c.Key == ArrayFoldCall) && FSharpMember(c);
+        if (!fs && !LinqAggregate(c)) return false;
         string input = types[0], state = types[1];
         Slot slot = SlotOf(state);
         if (!SumType(state) && state != "Boolean" && !EnumState(slot) && AccumulatorLayout(slot) == null)
             throw new Unsupported("fold accumulator of type " + state);
         var last = PopNumber(st);
-        var seed = StoreTo(PopNumber(st), slot);
+        var middle = PopNumber(st);
         var first = PopNumber(st);
-        var (source, fn) = fs ? (last, first) : (first, last);
+        var seed = StoreTo(back ? last : middle, slot);
+        var (source, fn) = fs ? (back ? middle : last, first) : (first, last);
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls " + Short(c.Key) + " on null", f, pc);
         if (st.Path.K == false) return dies = true;
         ListV items;
-        if (fs && c.Key == ListFoldCall)
+        if (fs && list)
             items = source.List ?? throw new Unsupported("fold on an unknown F# list");
         else if (WholeArray(source) is int region && _regions[region].ArrayOf == ArrayElem(input))
         {
@@ -43,6 +50,8 @@ sealed partial class Proof
             items = MutableListItems(st, source, input, "Aggregate");
         else
             throw new Unsupported("fold on an unknown array");
+        if (back && list && f.NoAlloc)
+            throw new Unsupported("List.foldBack may allocate temporary storage");
         if (fn.IsNullLiteral)
         {
             // LINQ validates the delegate up front. F# only dereferences
@@ -50,7 +59,7 @@ sealed partial class Proof
             if (fs)
             {
                 NumericGuard(st, _s.Not(_s.NonZero(Indexed(items).Length)),
-                    c.Key == ListFoldCall ? "invokes a null List.fold function" : "invokes a null Array.fold function", f, pc);
+                    $"invokes a null {(list ? "List" : "Array")}.{(back ? "foldBack" : "fold")} function", f, pc);
                 if (st.Path.K == false) return dies = true;
                 st.Stack.Add(seed);
                 return true;
@@ -58,16 +67,51 @@ sealed partial class Proof
             Oblige(st, Cond.False, "calls " + Short(c.Key) + " with a null accumulator", f.Method, pc);
             return dies = true;
         }
-        string signature = $"({state},{input}){state}";
-        DelegateV? d = fs ? OptimizedFolder(fn, state, input) : fn.Del;
-        if (d is null || !d.Fn.Key.EndsWith(signature, StringComparison.Ordinal) || !SimpleSelector(d.Fn, slot))
+        var (left, right) = back ? (input, state) : (state, input);
+        if (back)
+        {
+            // Reverse source indices, including the filter decision, while
+            // induction still counts the number of steps from zero.
+            var original = items;
+            Val Reverse(Val i) => ReverseIndex(original.Length, i);
+            items = new(original.Length, i => original.At(Reverse(i)),
+                original.Keep == null ? null : i => original.Keep(Reverse(i)));
+        }
+        var target = fs ? FunctionTarget(fn, [left, right, state]) : null;
+        // For a concrete short input the caller can observe every write.
+        // Run the same calls as the inlined loop, reading the next array
+        // element only after the preceding call has updated memory.
+        if (target != null && _indices.Count == 0 && _foldAccumulator == null && !EnumState(slot)
+            && ScalarAccumulator(slot) && items.Keep == null && items.Length.K is ulong count && count <= ExactItems)
+        {
+            Val acc = seed;
+            for (ulong i = 0; i < count; i++)
+            {
+                Val item = items.At(Smt.Const(i, 32));
+                Val? next = invoke(target, back ? [fn, item, acc] : [fn, acc, item]);
+                if (next == null) return dies = true;
+                acc = StoreTo(next, slot);
+            }
+            st.Stack.Add(acc);
+            return true;
+        }
+        DelegateV? d = target == null ? fn.Del : new(fn, target.RequireDefinition());
+        if (d is null || !d.Fn.Key.EndsWith($"({left},{right}){state}", StringComparison.Ordinal)
+            || !SimpleSelector(d.Fn, slot, callbacks: fs))
             throw new Unsupported("fold requires a read-only accumulator function");
         st.Stack.Add(FoldItems(st, items, slot, seed, (acc, value, path) =>
         {
             Val result = acc;
-            foreach (var ret in Run(d.Fn, DelegateArgs(d, acc, value), [], path, st.Mem, checks: f.ChecksAt(pc)))
-                result = _s.Ite(ret.Path, FoldState(ret.RequireValue(), slot, ret.Mem), result);
-            return result;
+            var args = back ? DelegateArgs(d, value, acc) : DelegateArgs(d, acc, value);
+            var previous = _foldAccumulator;
+            _foldAccumulator = slot;
+            try
+            {
+                foreach (var ret in Run(d.Fn, args, [], path, st.Mem, checks: f.ChecksAt(pc)))
+                    result = _s.Ite(ret.Path, FoldState(ret.RequireValue(), slot, ret.Mem), result);
+                return result;
+            }
+            finally { _foldAccumulator = previous; }
         }));
         return true;
     }

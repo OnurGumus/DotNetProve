@@ -20,6 +20,19 @@ dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/T
 
 The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/proofs.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/support.md#linked-node-transformations) for limitations.
 
+## Zero C#
+
+With the .NET 11 SDK and access to ZeroCSharp.Sdk 0.25.0 and its native compiler package, run the same sources in temporary Zero projects.
+
+```sh
+python3 examples/algorithms/check.py --zero
+python3 examples/algorithms/check.py --zero-proof ReverseList MergeLinks RecursiveLinks
+```
+
+`--zero` runs the native tests on the host and checks the compiled `zero03` specs with the SDK's default 64-bit core and 32-bit WebAssembly core. WebAssembly gets a proof check only. Both Zero modes default to Two Sum, Merge Sorted Array, Remove Duplicates, Number of Islands and Trie.
+
+`--zero-proof` excludes the runtime test program, so it also works for specs whose test harness uses .NET-only APIs. Two projects still need APIs missing in this SDK. `SharedChains` uses `ReferenceEqualityComparer.Instance` in its spec and `ChildCollections` calls `Array.Reverse` in the array implementation.
+
 ## [Two Sum](https://leetcode.com/problems/two-sum/)
 
 [Implementation](TwoSum/Solution.cs) · [Spec](TwoSum/Proof.cs) · [Runtime checks](TwoSum/Program.cs)
@@ -49,7 +62,7 @@ Both merge specifications also check termination, integer overflow and modeled e
 
 [Implementation](NumberOfIslands/Solution.cs) · [Spec](NumberOfIslands/Proof.cs) · [Runtime checks](NumberOfIslands/Program.cs)
 
-`CountsComponents` compares an iterative breadth-first search against the number of four-connected components of land in a rectangular binary grid. Each dimension ranges from 1 through 300. The implementation uses a separate visited matrix and leaves the input unchanged, even if several rows share the same array.
+`CountsComponents` compares an iterative breadth-first search against the number of four-connected components of land in a rectangular binary grid. Each dimension ranges from 1 through 300. The implementation uses a separate flat visited array with index `r * cols + c` and leaves the input unchanged, even if several rows share the same array.
 
 The checkout recognizes the compiled traversal, checks its guards and proves the queue and counting invariants. The independent runtime oracle uses union-find. It covers every rectangular binary grid with both dimensions at most four, plus the published examples, shared rows, large grids and seeded random cases.
 

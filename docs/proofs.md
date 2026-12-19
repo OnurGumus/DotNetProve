@@ -401,6 +401,70 @@ need no such guard. A folder that changes the list is unsupported.
 See the [C#](../tests/csharp/ListFolds.cs) and [F#](../tests/fsharp/ListFolds.fs)
 specs for order-sensitive calculations, counting and counterexamples.
 
+### Higher-order folds in F#
+
+A helper can take the folder itself or a predicate called by the folder.
+The prover follows the concrete closure supplied by the caller. This
+[counting example](../tests/functions-fsharp/HigherOrder.fs) checks both
+bounds and integer overflow for every list length, including zero.
+
+```fsharp
+let countList (accept: int -> bool) (xs: int list) =
+    List.fold (fun n x -> if accept x then n + 1 else n) 0 xs
+
+[<Prove; NoOverflow>]
+let capturedPredicate limit (xs: int list) =
+    let n = countList (fun x -> x >= limit) xs
+    n >= 0 && n <= xs.Length
+```
+
+`List.foldBack` and `Array.foldBack` visit the last element first and pass
+the element before the accumulator. For example, folding
+`fun x n -> n * 10 + x` over `[1; 2; 3]` from `4` gives `4321`.
+Use an order-sensitive example like this to catch a reversed traversal.
+
+With a concrete input of up to eight elements and a scalar accumulator,
+the prover can execute callbacks in order and track writes to captured
+variables. Induction over longer inputs carries only the accumulator.
+Move changing state into that accumulator and put justified assumptions
+before the fold. A skipped callback leaves the property unresolved.
+
+### Checking a list pipeline
+
+A live unit scores one hit when its power exceeds the target's armor.
+The [pipeline tests](../tests/functions-fsharp/Pipelines.fs) partially
+apply the armor argument before mapping over the surviving units.
+
+```fsharp
+type UnitStats = { Hp: int; Power: int }
+
+let isAlive unit = unit.Hp > 0
+let calculateDamage armor unit = if unit.Power > armor then 1 else 0
+
+let damageFromUnits armor units =
+    units
+    |> List.filter isAlive
+    |> List.map (calculateDamage armor)
+    |> List.fold (+) 0
+
+[<Prove; NoOverflow>]
+let damageBounds armor units =
+    let n = damageFromUnits armor units
+    n >= 0 && n <= units.Length
+```
+
+The bound holds for every list length. An implementation that always
+returns zero would pass it too. Check a single unit against the exact
+rule, including equal power and armor, and repeat a live unit to check
+that both occurrences count.
+
+Evaluation order matters. Filtering out zero before mapping `fun x -> 6 / x`
+avoids division by zero. Mapping first still evaluates zero, even if a
+later stage ignores the result. By contrast, `List.tryFind` stops at the
+first match. Test a miss, two different matches and a later element that
+would throw if visited. The same short-circuit rule applies to the first
+true result of `List.exists` and the first false result of `List.forall`.
+
 ### Filtering records by a total
 
 To find and fix a missing boundary case, start with

@@ -729,9 +729,14 @@ call an inline integer traversal. The dimension limits must leave room
 for worklist capacity doubling and two 32-bit coordinates per entry.
 As for other allocations, the model assumes enough memory.
 
-Use an optimized row-major scan with a fresh `bool[,]` visited matrix,
+Use an optimized row-major scan with a fresh visited array,
 a `Queue<(int, int)>` or `Stack<(int, int)>`, and a local array of the four
-cardinal offsets. The checker recognizes marking a cell and adding it to
+cardinal offsets. Use either `new bool[rows, cols]` or
+[`new bool[rows * cols]`](../examples/algorithms/NumberOfIslands/Solution.cs).
+For flat storage every read and write must use `row * cols + column`.
+The dimension limits keep the product in range and the coordinate checks
+ensure that each cell has a unique in-bounds index.
+The checker recognizes marking a cell and adding it to
 the worklist, then draining the worklist with a `foreach` over offsets.
 It checks bounds before reads and requires matching coordinates for marks
 and insertions. The input stays read-only. Other jagged-array operations,
@@ -995,10 +1000,17 @@ unsupported. Compare [`captureAlias`, `staleCapture` and `writeInClosure`](../te
 ### Closures and builders
 
 - Supported call shapes include single-argument functions, `unit -> 'T`
-  thunks and optimized two-argument functions. The compiler must supply
-  a concrete closure with a matching `Invoke` body. A spec cannot quantify
-  over arbitrary functions. Different closures that merge into one
-  symbolic value are unsupported.
+  thunks and optimized functions with two through five arguments.
+  A branch can select a closure locally or return it from a helper.
+  Each path keeps its own captured values, even when both closures use
+  the same generated method. See the [higher-order examples](../tests/functions-fsharp/HigherOrder.fs).
+  The compiler must supply a concrete closure with a matching `Invoke`
+  body. A spec cannot quantify over arbitrary functions.
+- [Function composition and partial application](../tests/functions-fsharp/Pipelines.fs)
+  support `f >> g` and `g << f` with known callbacks. Applying an optimized
+  binary function to its first argument captures that argument and delays
+  the body until the second argument arrives. Creating the partial
+  application can allocate.
 - The [tested builders](../tests/functions-fsharp/Specs.fs) use `let!`,
   `return`, `return!`, `Delay` and `Run`. A builder can also delegate
   `Bind` to `Result.bind` or `Option.bind`. Only `Ok` and `Some` call the
@@ -1142,11 +1154,27 @@ See the [active pattern tests](../tests/fsharp/ActivePatterns.fs) and the
 
 ### Predicates, maps and folds
 
+- [Automatic callback purity inference](specs.md#automatic-purity-inference-for-f-callbacks)
+  follows named F# helpers, closed instance methods and known function
+  arguments. It accepts local assignments, forward branches, arithmetic
+  and reads of fields or supported F# reference cells. Generic comparison
+  helpers can be specialized at `int`. The analysis requires an available
+  body and rejects recursive cycles, open dispatch and unrecognized
+  effects. Each invocation still runs the usual safety checks.
 - `List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays and
   `List<T>` use quantified checks. Use pure predicates. The checks stop at the
   first decisive element. Filters visit every element. For optimized F# loops,
   the prover recognizes simple comparisons on the head followed by a step to
-  the tail with the other arguments unchanged.
+  the tail with the other arguments unchanged. A helper may receive a
+  captured predicate. For integral F# lists, `List.tryFind` returns the
+  earliest retained match or `None`. See also [record searches](#finding-the-first-record).
+- A [filter, map and fold pipeline](proofs.md#checking-a-list-pipeline)
+  can use composed, read-only callbacks. A map over a filtered scalar list
+  preserves the selection and checks every retained element. For lists of
+  non-null reference records with only `int` fields, a read-only map to
+  `int` can feed a fold. A record mapper that generates a safety obligation
+  leaves this check unresolved. A later quantified scan of the projected
+  heap records can also be unsupported.
 - [`List.map` and `List.forall2`](proofs.md#comparing-a-list-before-and-after-a-map)
   support position-by-position checks on unfiltered F# lists at any
   supported length. A read-only map can use arithmetic, immutable record
@@ -1155,10 +1183,12 @@ See the [active pattern tests](../tests/fsharp/ActivePatterns.fs) and the
   false pair and can encounter a length mismatch. Use simple inline
   predicates with optimized F# builds. Unrecognized compiler loops,
   callbacks with writes and nested pair predicates can be skipped.
-- [List.fold](proofs.md#folds-over-lists) accepts a read-only folder and an
-  explicit seed. Use a lambda directly. The prover skips some compiler-generated
-  adapters, including a null function stored in a local by SDK 11.
-  A filtered list can feed a fold, another filter, a predicate or a reversal.
+- [List.fold and List.foldBack](proofs.md#folds-over-lists) accept an explicit
+  seed and a known folder. The same rules apply to `Array.fold` and
+  `Array.foldBack`. A helper can take the folder as a parameter or capture
+  a predicate that the folder calls. For induction each callback must be
+  read-only. Some compiler-generated adapters remain unsupported.
+  A filtered list can feed a map, a fold, another filter, a predicate or a reversal.
   Appending filtered lists requires their combined source lengths to fit
   in `Int32`. A filtered singleton supports `List.isEmpty`. General filtered
   lengths and indexing are unsupported. [Replay](cli.md#f-list-counterexamples)

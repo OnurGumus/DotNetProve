@@ -51,13 +51,14 @@ sealed partial class Proof
 
     // Only element-wise expressions. In particular even a captured variable
     // cannot be assigned, and an assumption cannot discard a failing line.
-    bool SimpleSelector(MethodRef fn, Slot? accumulator = null, bool transition = false)
+    bool SimpleSelector(MethodRef fn, Slot? accumulator = null, bool transition = false, bool callbacks = false)
     {
         var m = fn.M;
         int at = m.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         bool switches = transition || EnumState(accumulator);
         return at != 0 && Instructions(new Frame { Method = fn, Il = m.Pe.GetMethodBody(at).GetILReader() }, annotated: false, forwardSwitches: switches)
             is { } code && code.All(x => InstructionEffects.FoldControl((int)x.Code) || x.StoresLocal
+                || callbacks && (x.Code == ILOpCode.Tail || CallbackCall(m, x) != CallbackEffect.Unknown)
                 || (accumulator == null ? SumExpression(m, x) : FoldExpression(m, x, accumulator) || StructUpdate(fn, x, accumulator)));
     }
 

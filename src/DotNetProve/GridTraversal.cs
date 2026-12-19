@@ -95,6 +95,7 @@ sealed partial class Proof
         const string Queue = "System.Collections.Generic.Queue`1";
         const string Stack = "System.Collections.Generic.Stack`1";
         string worklist = Queue;
+        int? flatStride;
         readonly HashSet<int> bindings = new();
         Module Module => frame.Method.M;
         int pos;
@@ -199,10 +200,21 @@ sealed partial class Proof
             Load(axis); Load(delta); Op(Add);
             return Bind();
         }
+        // The dimension cap in PrepareGrid bounds rows * cols. For an
+        // in-bounds coordinate, r * cols + c is unique and below that
+        // product. Require the same stride and coordinates at every use.
+        void VisitedAddress(int visited, int r, int c)
+        {
+            Load(visited); Load(r);
+            if (flatStride is int cols) { Load(cols); Op(Mul); }
+            Load(c);
+            if (flatStride != null) Op(Add);
+        }
         void Discover(int visited, int queue, int r, int c)
         {
-            Load(visited); Load(r); Load(c); Literal(1);
-            Member(ILOpCode.Call, "Boolean[,]::Set(Int32,Int32,Boolean)Void");
+            VisitedAddress(visited, r, c); Literal(1);
+            if (flatStride != null) Op(Stelem_i1);
+            else Member(ILOpCode.Call, "Boolean[,]::Set(Int32,Int32,Boolean)Void");
             Load(queue); Load(r); Load(c); PairCtor();
             Member(Callvirt, worklist + (worklist == Queue ? "::Enqueue(!0)Void" : "::Push(!0)Void"));
         }
@@ -227,9 +239,10 @@ sealed partial class Proof
                 }
                 else if (Here.LoadsLocal && Here.Local == visited)
                 {
-                    if (pos + 4 >= code.Count || code[pos + 3].Code != ILOpCode.Call) break;
-                    Load(visited); Load(r); Load(c);
-                    Member(ILOpCode.Call, "Boolean[,]::Get(Int32,Int32)Boolean");
+                    VisitedAddress(visited, r, c);
+                    if (IntLiteral(Here) == 1) { pos = start; break; } // marking a neighbour
+                    if (flatStride != null) Op(Ldelem_u1);
+                    else Member(ILOpCode.Call, "Boolean[,]::Get(Int32,Int32)Boolean");
                     read = GridRead.Visited;
                 }
                 else if (Here.LoadsLocal)
@@ -254,7 +267,17 @@ sealed partial class Proof
         {
             Input(); Op(Ldlen); Op(Conv_i4); int rows = Bind();
             Input(); Literal(0); Op(Ldelem_ref); Op(Ldlen); Op(Conv_i4); int cols = Bind();
-            Load(rows); Load(cols); Member(Newobj, "Boolean[,]::.ctor(Int32,Int32)Void"); int visited = Bind();
+            Load(rows); Load(cols);
+            if (Here.Code == Mul)
+            {
+                Op(Mul);
+                if (Here.Code != Newarr || Module.TypeName(MetadataTokens.EntityHandle(Here.Operand)) != "System.Boolean")
+                    throw Bad("expected a flat Boolean array");
+                Op(Newarr);
+                flatStride = cols;
+            }
+            else Member(Newobj, "Boolean[,]::.ctor(Int32,Int32)Void");
+            int visited = Bind();
             if (Here.Code == Newobj && proof.world.Resolve(Module, MetadataTokens.EntityHandle(Here.Operand)).Key == Stack + "::.ctor()Void")
                 worklist = Stack;
             Member(Newobj, worklist + "::.ctor()Void"); int queue = Bind();

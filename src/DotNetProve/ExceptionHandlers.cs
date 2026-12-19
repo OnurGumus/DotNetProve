@@ -170,6 +170,6 @@ sealed partial class Proof
 
     // Keep the concrete exception type available for type tests and rethrow.
     // A handler may also store it in a temporary before testing it (F#).
-    string HandlerMemories(State st) => ArrayMemories(st) + "|" + st.Caught + "|"
+    string HandlerMemories(State st) => MergeKey(st) + "|" + st.Caught + "|"
         + string.Join(",", st.Locals.Concat(st.Stack).Select(v => v.CaughtType ?? "-"));
 }
