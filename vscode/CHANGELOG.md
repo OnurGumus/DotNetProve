@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.1.27
+
+- Bundle [DotNetProve 0.1.10](https://github.com/OnurGumus/DotNetProve/tree/v0.1.10), its MCP server and the updated agent skill.
+- Check F# folds and list pipelines that use composition, partial application and captured values. DotNetProve can infer when supported callbacks are read-only.
+- Check where `List.tryFind`, `List.exists` and `List.forall` stop, including cases where evaluating the next element would throw.
+- Fix a crash when F# `Choice` equality needs a record identity that the model cannot recover. The comparison now reports a skipped check.
+- Run and prove five [C# algorithm examples with ZeroCSharp](https://github.com/OnurGumus/DotNetProve/tree/v0.1.10/examples/algorithms#zero-c).
+
 ## 0.1.26
 
 - Bundle [DotNetProve 0.1.9](https://github.com/OnurGumus/DotNetProve/tree/v0.1.9) and its MCP server. The agent skill now starts with API contracts, caller obligations and ownership examples in C# and F#.

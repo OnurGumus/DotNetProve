@@ -3,7 +3,7 @@
   "displayName": "DotNetProve",
   "description": "Check C# and F# Code Contracts, NoAlloc and NoEscape on .NET and Zero C# as you edit. See failing inputs beside the contract.",
   "publisher": "novian",
-  "version": "0.1.26",
+  "version": "0.1.27",
   "icon": "icon.png",
   "galleryBanner": {
     "color": "#191638",
