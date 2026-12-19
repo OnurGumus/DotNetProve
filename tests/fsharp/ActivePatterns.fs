@@ -258,6 +258,14 @@ let referenceRecord (x: Handle) (y: Handle) =
     let b : Choice<Handle,int> = Choice1Of2 y
     (a = b) = obj.ReferenceEquals(x, y) && not (obj.ReferenceEquals(a, b))
 
+[<ProveFails("skipped: F# choice record reference equality requires object identity")>]
+let arrayReferenceRecord (xs: Handle array) =
+    if xs.Length < 2 then true
+    else
+        let a : Choice<Handle,unit> = Choice1Of2 xs[0]
+        let b : Choice<Handle,unit> = Choice1Of2 xs[1]
+        a = b
+
 [<Prove; NoThrow>]
 let manyRecordCases (v: Choice<Counter,Counter,Counter,Counter,Counter>) =
     match v with

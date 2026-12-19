@@ -18,10 +18,10 @@ ok   capturedCell (nint 32): proved
 ok   capturedCell (nint 64): proved
 ok   stopsEarly (nint 32): proved
 ok   stopsEarly (nint 64): proved
-ok   reachesBadItem (nint 32): fails, as it must: divides by zero at InferredPurity/reachesBadItem@93::Invoke IL_0002
-ok   reachesBadItem (nint 64): fails, as it must: divides by zero at InferredPurity/reachesBadItem@93::Invoke IL_0002
-ok   overflowInHelper (nint 32): fails, as it must: overflows (unchecked add, Int32) at InferredPurity::increment IL_0002 when xs = [2147483647]
-ok   overflowInHelper (nint 64): fails, as it must: overflows (unchecked add, Int32) at InferredPurity::increment IL_0002 when xs = [2147483647]
+ok   reachesBadItem (nint 32): fails, as it must: divides by zero at InferredPurity/reachesBadItem@81::Invoke IL_0002
+ok   reachesBadItem (nint 64): fails, as it must: divides by zero at InferredPurity/reachesBadItem@81::Invoke IL_0002
+ok   overflowInHelper (nint 32): fails, as it must: overflows (unchecked add, Int32) at InferredPurity/overflowInHelper@87::Invoke IL_0002 when xs = [2147483647]
+ok   overflowInHelper (nint 64): fails, as it must: overflows (unchecked add, Int32) at InferredPurity/overflowInHelper@87::Invoke IL_0002 when xs = [2147483647]
 ok   differentEffects (nint 32): skipped, as it must: fold requires a read-only accumulator function
 ok   differentEffects (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   arrayWriter (nint 32): skipped, as it must: a quantified predicate requires a read-only callback
@@ -48,8 +48,8 @@ ok   damageBoundary (nint 32): proved
 ok   damageBoundary (nint 64): proved
 ok   excludedZero (nint 32): proved
 ok   excludedZero (nint 64): proved
-ok   eagerMap (nint 32): fails, as it must: divides by zero at Pipelines::divide IL_0002
-ok   eagerMap (nint 64): fails, as it must: divides by zero at Pipelines::divide IL_0002
+ok   eagerMap (nint 32): fails, as it must: divides by zero at Pipelines/mapped@56::Invoke IL_0002
+ok   eagerMap (nint 64): fails, as it must: divides by zero at Pipelines/mapped@56::Invoke IL_0002
 ok   capturedDuality (nint 32): proved
 ok   capturedDuality (nint 64): proved
 ok   composedPredicate (nint 32): proved
@@ -70,8 +70,8 @@ ok   wrongMatch (nint 32): fails, as it must: returns false at Pipelines::wrongM
 ok   wrongMatch (nint 64): fails, as it must: returns false at Pipelines::wrongMatch
 ok   stopsAtFirst (nint 32): proved
 ok   stopsAtFirst (nint 64): proved
-ok   reachesZero (nint 32): fails, as it must: divides by zero at Pipelines/reachesZero@127::Invoke IL_0002
-ok   reachesZero (nint 64): fails, as it must: divides by zero at Pipelines/reachesZero@127::Invoke IL_0002
+ok   reachesZero (nint 32): fails, as it must: divides by zero at Pipelines/reachesZero@116::Invoke IL_0002
+ok   reachesZero (nint 64): fails, as it must: divides by zero at Pipelines/reachesZero@116::Invoke IL_0002
 ok   changingMapper (nint 32): skipped, as it must: list callback requires a read-only function
 ok   changingMapper (nint 64): skipped, as it must: list callback requires a read-only function
 ok   changingPredicate (nint 32): skipped, as it must: list callback requires a read-only function
@@ -98,10 +98,10 @@ ok   capturedModifier (nint 32): proved
 ok   capturedModifier (nint 64): proved
 ok   argumentOrder (nint 32): proved
 ok   argumentOrder (nint 64): proved
-ok   overflowInCallback (nint 32): fails, as it must: overflows (unchecked add, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
-       overflows (unchecked sub, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0004 when x = 2147483647 (0x7FFFFFFF)
-ok   overflowInCallback (nint 64): fails, as it must: overflows (unchecked add, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
-       overflows (unchecked sub, Int32) at HigherOrder/overflowInCallback@27::Invoke IL_0004 when x = 2147483647 (0x7FFFFFFF)
+ok   overflowInCallback (nint 32): fails, as it must: overflows (unchecked add, Int32) at HigherOrder::overflowInCallback IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked sub, Int32) at HigherOrder::overflowInCallback IL_0004 when x = 2147483647 (0x7FFFFFFF)
+ok   overflowInCallback (nint 64): fails, as it must: overflows (unchecked add, Int32) at HigherOrder::overflowInCallback IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked sub, Int32) at HigherOrder::overflowInCallback IL_0004 when x = 2147483647 (0x7FFFFFFF)
 ok   returnedClosure (nint 32): proved
 ok   returnedClosure (nint 64): proved
 ok   ignoresBranch (nint 32): fails, as it must: returns false at HigherOrder::ignoresBranch when flag = false
@@ -136,8 +136,8 @@ ok   hiddenAssumption (nint 32): skipped, as it must: fold requires a read-only 
 ok   hiddenAssumption (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   filteredBack (nint 32): proved
 ok   filteredBack (nint 64): proved
-ok   failingCallback (nint 32): fails, as it must: divides by zero at HigherOrder/failingCallback@145::Invoke IL_0003
-ok   failingCallback (nint 64): fails, as it must: divides by zero at HigherOrder/failingCallback@145::Invoke IL_0003
+ok   failingCallback (nint 32): fails, as it must: divides by zero at HigherOrder/failingCallback@132::Invoke IL_0003
+ok   failingCallback (nint 64): fails, as it must: divides by zero at HigherOrder/failingCallback@132::Invoke IL_0003
 ok   reverseCapture (nint 32): proved
 ok   reverseCapture (nint 64): proved
 ok   branchEffects (nint 32): proved
@@ -146,8 +146,8 @@ ok   reverseArrayOrder (nint 32): fails, as it must: returns false at HigherOrde
 ok   reverseArrayOrder (nint 64): fails, as it must: returns false at HigherOrder::reverseArrayOrder
 ok   combined (nint 32): proved
 ok   combined (nint 64): proved
-ok   inside (nint 32): fails, as it must: fails a Contract.Assert at Functions/output@33-2::Invoke IL_0007 when input = Ok -2147483648
-ok   inside (nint 64): fails, as it must: fails a Contract.Assert at Functions/output@33-2::Invoke IL_0007 when input = Ok -2147483648
+ok   inside (nint 32): fails, as it must: fails a Contract.Assert at Functions/output@32-2::Invoke IL_0007 when input = Ok -2147483648
+ok   inside (nint 64): fails, as it must: fails a Contract.Assert at Functions/output@32-2::Invoke IL_0007 when input = Ok -2147483648
 ok   guarded (nint 32): proved
 ok   guarded (nint 64): proved
 ok   capture (nint 32): proved
@@ -170,10 +170,10 @@ ok   wrongCapture (nint 32): fails, as it must: returns false at Functions::wron
 ok   wrongCapture (nint 64): fails, as it must: returns false at Functions::wrongCapture when x = 1 (0x1)
 ok   unknown (nint 32): skipped, as it must: a spec argument of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Int32>
 ok   unknown (nint 64): skipped, as it must: a spec argument of type Microsoft.FSharp.Core.FSharpFunc`2<Int32,Int32>
-ok   overflowInside (nint 32): fails, as it must: overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
-       overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483646 (0x7FFFFFFE)
-ok   overflowInside (nint 64): fails, as it must: overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483647 (0x7FFFFFFF)
-       overflows (unchecked add, Int32) at Functions/overflowInside@130::Invoke IL_0002 when x = 2147483646 (0x7FFFFFFE)
+ok   overflowInside (nint 32): fails, as it must: overflows (unchecked add, Int32) at Functions::overflowInside IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked add, Int32) at Functions::overflowInside IL_0004 when x = 2147483646 (0x7FFFFFFE)
+ok   overflowInside (nint 64): fails, as it must: overflows (unchecked add, Int32) at Functions::overflowInside IL_0002 when x = 2147483647 (0x7FFFFFFF)
+       overflows (unchecked add, Int32) at Functions::overflowInside IL_0004 when x = 2147483646 (0x7FFFFFFE)
 ok   impureInside (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Functions/Counter::set_N IL_0002 when counter = { N = 0 }
 ok   impureInside (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Functions/Counter::set_N IL_0002 when counter = { N = 0 }
 ok   libraryResult (nint 32): proved

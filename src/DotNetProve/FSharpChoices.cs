@@ -275,7 +275,11 @@ sealed partial class Proof
             throw new Unsupported("F# choice requires structural equality on " + type);
         var layout = LayoutOf(type);
         if (m.Has(attrs, "ReferenceEqualityAttribute") && !layout.IsValueType)
-            return _s.Compare("=", ObjectId(x)!, ObjectId(y)!);
+        {
+            if (ObjectId(x) is not { } xId || ObjectId(y) is not { } yId)
+                throw new Unsupported("F# choice record reference equality requires object identity");
+            return _s.Compare("=", xId, yId);
+        }
         Val a = ChoiceRecordBits(x, layout, st), b = ChoiceRecordBits(y, layout, st);
         Cond same = Cond.True;
         foreach (var (_, offset, slot) in layout.Fields)

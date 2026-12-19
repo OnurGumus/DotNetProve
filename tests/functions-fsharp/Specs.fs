@@ -1,7 +1,6 @@
 module Functions
 
 open System.Diagnostics.Contracts
-open System.Runtime.CompilerServices
 
 type ResultBuilder() =
     member _.Return x = Ok x
@@ -44,24 +43,21 @@ let guarded (n: int) =
     }
     if n < 0 then output = Error "negative" else output = Ok n
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let twice (f: int -> int) x = f (f x)
 
 [<Prove>]
 let capture x y = twice (fun t -> t + y) x = x + y + y
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let apply2 (f: int -> int -> int) x y = f x y
 
 [<Prove>]
 let curried x y = apply2 (fun a b -> a - b) x y = x - y
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let transform x = fun y -> x + y
+
 [<Prove>]
 let firstClass x = twice (transform x) 0 = 2 * x
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let perform (f: unit -> unit) = f()
 
 type Counter = { mutable N: int }

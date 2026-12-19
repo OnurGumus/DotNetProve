@@ -24,3 +24,12 @@ let shared : Choice<string,int> = Choice1Of2 text
 let distinct : Choice<string,int> = Choice1Of2 (makeText ())
 check "shared string" (not (ActivePatterns.sharedChoiceText x shared) && ActivePatterns.distinctChoiceText x shared)
 check "distinct strings" (ActivePatterns.sharedChoiceText x distinct && not (ActivePatterns.distinctChoiceText x distinct))
+
+let handle : ActivePatterns.Handle = { Key = 7 }
+check "shared handle" (ActivePatterns.arrayReferenceRecord [|handle; handle|])
+check "distinct handles with equal fields" (not (ActivePatterns.arrayReferenceRecord [|handle; { Key = 7 }|]))
+
+for flag in [false; true] do
+    let choice : Choice<ActivePatterns.FlagCell,unit> = Choice1Of2 { Flag = flag }
+    check "record Boolean domain" (ActivePatterns.choiceRecordFlag choice)
+    check "true record field counterexample" (ActivePatterns.missesTrueRecordFlag choice = not flag)

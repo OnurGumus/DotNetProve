@@ -1126,7 +1126,9 @@ The enclosing commands can still be distinct.
 
 Structural comparison supports ordinary reference and struct records with
 integral or string fields. Records marked `[<ReferenceEquality>]` compare by
-identity. Custom equality, ambiguous payload types and choices stored in
+identity. When a record comes from an array, the model retains its fields
+but lacks its identity, so reference equality remains unresolved.
+Custom equality, ambiguous payload types and choices stored in
 record fields remain unresolved. The pattern body must itself be supported.
 See the [active pattern tests](../tests/fsharp/ActivePatterns.fs) and the
 [state machine examples](proofs.md#guards-and-data-carrying-states).

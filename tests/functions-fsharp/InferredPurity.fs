@@ -1,13 +1,7 @@
 module InferredPurity
 
-open System.Runtime.CompilerServices
-
-// The helper methods have no purity annotations. Keep the calls visible
-// in both compiler configurations, including the generic comparison.
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let clears limit x = x > limit
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let score limit n x = if clears limit x then n + 1 else n
 
 [<Prove; NoOverflow>]
@@ -20,10 +14,8 @@ let arrayScore limit (xs: int array) =
     let n = Array.fold (score limit) 0 xs
     0 <= n && n <= xs.Length
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let apply (p: int -> bool) x = p x
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let count (p: int -> bool) (xs: int list) =
     List.fold (fun n x -> if apply p x then n + 1 else n) 0 xs
 
@@ -35,10 +27,8 @@ let callbackScore a xs =
 type Rule =
     { mutable Limit: int }
 
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
     member r.Accepts x = clears r.Limit x
 
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
     member r.Mark x =
         r.Limit <- x
         true
@@ -64,11 +54,9 @@ let staleQuery () =
     r.Limit <- 3
     count r.Accepts [2] = saved
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let some (p: int -> bool) (xs: int array) =
     Array.exists (fun x -> apply p x) xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let every (p: int -> bool) (xs: int array) =
     Array.forall (fun x -> apply p x) xs
 
@@ -92,7 +80,6 @@ let stopsEarly () =
 [<NoThrow; ProveFails("divides by zero")>]
 let reachesBadItem () = some (fun x -> 6 / x > 0) [|-1; 0|]
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let increment x = x + 1
 
 [<NoOverflow; ProveFails("overflows")>]
@@ -119,7 +106,6 @@ let hiddenGuard limit xs =
     let n = count (fun x -> Prove.Assume(x > limit); true) xs
     n = xs.Length
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let store (a: int array) x =
     a[0] <- x
     true

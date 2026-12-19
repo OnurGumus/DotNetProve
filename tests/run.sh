@@ -621,8 +621,8 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     fi
     if [ "$name" = functions-fsharp ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
-        # Optimizations can remove a function call or the pair temporary
-        # used by a match. Check both compiler shapes.
+        # Let Release inline ordinary helpers. Debug keeps the calls and
+        # the pair temporary used by a match.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-functions" -v quiet -nologo \
             > "$work/debug-functions.log" 2>&1 || { cat "$work/debug-functions.log"; exit 2; }
         dotnet "$work/tool/DotNetProve.dll" "$work/debug-functions/Specs.dll" --widths 32,64 --report text \
@@ -630,6 +630,9 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         for width in 32 64; do
             grep -Fq "ok   combined (nint $width): proved" "$work/functions.txt"
             grep -Fq "ok   inside (nint $width): fails, as it must: fails a Contract.Assert" "$work/functions.txt"
+            grep -Fq "ok   eagerMap (nint $width): fails, as it must: divides by zero at Pipelines::divide " "$work/functions.txt"
+            grep -Fq "ok   overflowInHelper (nint $width): fails, as it must: overflows (unchecked add, Int32) at InferredPurity::increment " "$work/functions.txt"
+            grep -Fq "ok   overflowInCallback (nint $width): fails, as it must: overflows (unchecked add, Int32) at HigherOrder/overflowInCallback@" "$work/functions.txt"
             for spec in composedDamage damageBounds firstOrNone stopsAtFirst blocked \
                 listScore arrayScore callbackScore readOnlyQuery capturedSnapshot arrayQuery; do
                 grep -Fq "ok   $spec (nint $width): proved" "$work/functions.txt"

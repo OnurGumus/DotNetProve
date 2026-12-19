@@ -1,15 +1,9 @@
 module Pipelines
 
-open System.Runtime.CompilerServices
-
-// Keep function values visible across optimization boundaries.
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let forward (f: int -> int) (g: int -> int) = f >> g
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let backward (f: int -> int) (g: int -> int) = f << g
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let bindFirst (f: int -> int -> int) a = f a
 
 [<Prove>]
@@ -31,7 +25,6 @@ let selectedPartial flag a b =
 [<ProveFails("returns false")>]
 let swappedArguments () = bindFirst (-) 7 3 = -4
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let pipeline (alive: int -> bool) (damage: int -> int) units =
     units |> List.filter alive |> List.map damage |> List.fold (+) 0
 
@@ -56,23 +49,19 @@ let damageBoundary () = pipeline positive (hit 2) [0; 2; 3; 3; -1] = 2
 let excludedZero (xs: int list) =
     xs |> List.filter positive |> List.map (fun x -> 6 / x) |> List.fold (+) 0
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let divide x = 6 / x
 
 [<NoThrow; ProveFails("divides by zero")>]
 let eagerMap () =
-    [1; 0] |> List.map divide |> List.filter positive |> List.fold (+) 0
+    let mapped = List.map divide [1; 0]
+    mapped |> List.filter positive |> List.fold (+) 0
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let any (f: int -> bool) xs = List.exists f xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let all (f: int -> bool) xs = List.forall f xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let find (f: int -> bool) xs = List.tryFind f xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let satisfies (f: int -> int) (g: int -> bool) = f >> g
 
 [<Prove>]
@@ -165,7 +154,6 @@ let repeatedUnit armor (u: UnitStats) =
 let uncheckedRecordDivision (units: UnitStats list) =
     units |> List.map (fun u -> 6 / u.Power) |> List.fold (+) 0
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let anyUnit (f: UnitStats -> bool) xs = List.exists f xs
 
 [<Prove>]
