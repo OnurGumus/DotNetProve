@@ -768,10 +768,10 @@ confined to a fresh array is compatible with purity.
 
 ### Automatic purity inference for F# callbacks
 
-In an ordinary proof, DotNetProve inspects the compiled bodies of F#
-helpers called by a fold, map or predicate. Leave a read-only helper
-unannotated. For example, this count stays within the list length even
-when the compiler keeps both helper calls.
+For an ordinary F# fold, map or predicate, leave read-only helpers
+unannotated. DotNetProve checks the compiled code whether the F# compiler
+inlines a helper or keeps the call. For example, this count stays within
+the list length in both Debug and Release.
 
 ```fsharp
 let clears limit x = x > limit
@@ -795,6 +795,11 @@ include a record query and a writer passed to the same helper. The
 inference applies at the call site. To check a method's own effect
 guarantee, use `[<Pure>]` or the convention below. Check overflow and
 exceptions separately. A read-only helper can still divide by zero.
+
+If a diagnostic points to the caller after inlining, try a separate
+build with `-p:Optimize=false` to see the helper's name. Keep
+`NoInlining` on F# ownership signatures, where the call itself
+records a transfer or loan.
 
 ### F# purity by convention
 

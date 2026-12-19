@@ -1,15 +1,9 @@
 module HigherOrder
 
-open System.Runtime.CompilerServices
-
-// Keep the callback boundary in optimized builds.
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let resolve (f: int -> int -> int -> int) x y z = f x y z
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let apply4 (f: int -> int -> int -> int -> int) a b c d = f a b c d
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let apply5 (f: int -> int -> int -> int -> int -> int) a b c d e = f a b c d e
 
 [<Prove>]
@@ -26,7 +20,6 @@ let argumentOrder x y =
 let overflowInCallback x =
     resolve (fun a b c -> a + b - c) x 1 1
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let choose add amount =
     if add then (fun n -> n + amount)
     else (fun n -> n - amount)
@@ -41,7 +34,6 @@ let ignoresBranch flag =
     let f = if flag then (fun x -> x + 1) else (fun x -> x - 1)
     f 0 = 1
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let offset amount = fun x -> x + amount
 
 [<Prove>]
@@ -49,17 +41,13 @@ let sameBodyDifferentCapture flag a b =
     let f = if flag then offset a else offset b
     f 0 = (if flag then a else b)
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let runList (step: int -> int -> int) (xs: int list) = List.fold step 0 xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let runArray (step: int -> int -> int) (xs: int array) = Array.fold step 0 xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let countList (accept: int -> bool) (xs: int list) =
     List.fold (fun n x -> if accept x then n + 1 else n) 0 xs
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let countArray (accept: int -> bool) (xs: int array) =
     Array.fold (fun n x -> if accept x then n + 1 else n) 0 xs
 
@@ -86,7 +74,6 @@ let countAll (xs: int array) =
 let backwardLength (xs: int list) =
     List.foldBack (fun _ n -> n + 1L) xs 0L = int64 xs.Length
 
-[<MethodImpl(MethodImplOptions.NoInlining)>]
 let traverseBack (step: int -> int64 -> int64) (xs: int array) =
     Array.foldBack step xs 0L
 

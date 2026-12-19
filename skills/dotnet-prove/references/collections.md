@@ -17,6 +17,9 @@ match the actual pattern and check each branch against the original input.
 Include a boundary that distinguishes adjacent cases. Check the payload
 as well as the case. For nested `Choice` values, follow the selected case
 at each level. Use `=` for contents and `obj.ReferenceEquals` for identity.
+For a `[<ReferenceEquality>]` record, even `=` needs object identity.
+The array model retains only the record's fields and nullness, so a
+choice comparison that needs that identity remains unresolved.
 Check whether two choices share a mutable record payload, even when the
 choices themselves are distinct. For `StateMachine`, use a pure initializer
 for a choice state and observe an outer command case such as `"Choice1Of2"`.
@@ -161,8 +164,9 @@ Mapping evaluates every element. A pair predicate can return false before
 it reaches a length mismatch. Check a faulty update and any overflow.
 
 For [F# callback purity](https://onurgumus.github.io/DotNetProve/how-to/specs.html#automatic-purity-inference-for-f-callbacks),
-try the unannotated helper in the actual collection proof. Check a read
-and a write through the same capture. Use `[<Pure>]` or `--fsharp-purity`
+leave ordinary helpers unannotated, including in Release. To inspect a
+call that was inlined, try a separate build with `-p:Optimize=false`.
+Check a read and a write through the same capture. Use `[<Pure>]` or `--fsharp-purity`
 for an independent method guarantee. Check exceptions and overflow
 separately. An unresolved callback leaves the collection claim open.
 
