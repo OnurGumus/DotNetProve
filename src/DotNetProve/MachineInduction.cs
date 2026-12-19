@@ -241,7 +241,8 @@ sealed partial class Proof
         var inputs = new List<string>();
         var issued = new List<(Val Command, Cond Observed)>();
         var identities = new List<string>();
-        var payloadIds = new Dictionary<ulong, int>();
+        // Record regions, strings and each closed Choice type have independent IDs.
+        var payloadIds = new Dictionary<(string Type, ulong Id), int>();
         var dataIds = new HashSet<ulong>();
         string Sharing(string model)
         {
@@ -327,8 +328,14 @@ sealed partial class Proof
 
     int _historyValue;
     Func<string, string> DescribeData(MachineDomain domain, Val obj, ImmutableDictionary<int, string> mem,
-        List<string> inputs, Dictionary<ulong, int>? payloadIds = null)
+        List<string> inputs, Dictionary<(string Type, ulong Id), int>? payloadIds = null)
     {
+        string Label(string type, ulong id)
+        {
+            if (payloadIds == null) return "";
+            payloadIds.TryAdd((type, id), payloadIds.Count + 1);
+            return $"#{payloadIds[(type, id)]}";
+        }
         string Save(Val value)
         {
             string name = "historyValue" + _historyValue++;
@@ -357,11 +364,13 @@ sealed partial class Proof
                     .Select(i => Save(new($"(str_byte {symbol} (_ bv{i} 64))", 8, null))).ToArray();
                 return model =>
                 {
-                    if (MachineValue(model, symbol) == 0) return "null";
+                    ulong id = MachineValue(model, symbol);
+                    if (id == 0) return "null";
                     ulong n = MachineValue(model, length);
                     var chars = Enumerable.Range(0, (int)Math.Min(n, 16))
                         .Select(i => (char)(MachineValue(model, bytes[i * 2]) | MachineValue(model, bytes[i * 2 + 1]) << 8));
-                    return Quoted(new string(chars.ToArray()), n);
+                    string label = domain.IsChoice && _stringIdentityTests != 0 ? Label("string", id) : "";
+                    return Quoted(new string(chars.ToArray()), n) + label;
                 };
             }
             if (slot.Cases is { } cases && (cases.First?.Kind is 'o' or 'z' || cases.Other.Kind is 'o' or 'z'))
@@ -384,9 +393,8 @@ sealed partial class Proof
                     if (id == 0) return "null";
                     if (!objects.TryGetValue(id, out var child))
                         throw new Unsupported("cannot display a nested object in a workflow history");
-                    if (payloadIds == null || child.Static) return child.Show(model);
-                    payloadIds.TryAdd(id, payloadIds.Count + 1);
-                    return $"{child.Show(model)}#{payloadIds[id]}";
+                    string label = child.Static ? "" : Label("record", id);
+                    return child.Show(model) + label;
                 };
             }
             return model => Shown(StateValue(model, symbol), slot);
@@ -407,18 +415,21 @@ sealed partial class Proof
                 name + "(" + string.Join(", ", fields.Select(show => show(model))) + ")";
         }
 
-        Func<string, string> ShowChoice(Val value)
+        Func<string, string> ShowChoice(Val value, bool nested = false)
         {
             if (value.IsNullLiteral) return _ => "null";
             var choice = value.Choice ?? throw new Unsupported("unknown workflow choice");
             string key = Save(ChoiceKey(value));
+            // Root command reuse is reported by Sharing. A child may also be
+            // shared by two distinct commands, regardless of their contents.
+            string? identity = nested && payloadIds != null ? Save(choice.Id) : null;
             var types = FunctionalTypes(choice.Type);
             Func<string, string> Payload(Val item, int index)
             {
                 Slot slot = ChoicePayload(types[index]);
                 return slot.Kind switch
                 {
-                    'J' => ShowChoice(item),
+                    'J' => ShowChoice(item, nested: true),
                     'u' => _ => "",
                     'r' => Field(ObjectId(item)!, slot with { Kind = 'o', Bits = 32 }, 0),
                     't' => Field(StringIdOf(item) ?? throw new Unsupported("unknown workflow string"),
@@ -430,7 +441,9 @@ sealed partial class Proof
             return model =>
             {
                 int index = (int)MachineValue(model, key) - 1;
-                return index < 0 ? "null" : ChoiceName(index, types.Length) + "(" + show[index](model) + ")";
+                if (index < 0) return "null";
+                string text = ChoiceName(index, types.Length) + "(" + show[index](model) + ")";
+                return identity == null ? text : text + Label(choice.Type, MachineValue(model, identity));
             };
         }
 

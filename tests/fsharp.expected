@@ -219,6 +219,12 @@ ok   manyRecordCases (nint 64): proved
 ok   nestedAlias (nint 64): proved
 ok   nestedMayAlias (nint 64): fails, as it must: returns false at ActivePatterns::nestedMayAlias when shared = { Count = 0 }, direct.Choice1Of2 = shared, outer.Choice1Of2.Choice1Of2 = shared
 ok   optionalInner (nint 64): proved
+ok   nullChoiceReturn (nint 64): fails, as it must: returns a null choice payload at ActivePatterns::nullChoiceReturn when x = 1073741824 (0x40000000)
+ok   nullNestedReturn (nint 64): fails, as it must: returns a null choice payload at ActivePatterns::nullNestedReturn when x = 1073741824 (0x40000000)
+ok   optionalChoiceReturn (nint 64): proved
+ok   choiceSymbolNames (nint 64): proved
+ok   sharedChoiceText (nint 64): fails, as it must: returns false at ActivePatterns::sharedChoiceText when x.Choice1Of2 = "test" (4 chars) #1, y.Choice1Of2 = "test" (4 chars) #1
+ok   distinctChoiceText (nint 64): fails, as it must: returns false at ActivePatterns::distinctChoiceText when x.Choice1Of2 = "test" (4 chars) #1, y.Choice1Of2 = "test" (4 chars) #2
 ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved

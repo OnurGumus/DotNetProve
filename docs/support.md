@@ -1102,6 +1102,16 @@ refer to the same choice. Each construction allocates a distinct wrapper
 and counts toward `NoAlloc`. Two wrappers can still share a mutable record,
 so a write through one can affect a read through the other.
 
+On a normal contracted return, the selected payload must satisfy its
+nullability annotation at each nesting level. A nullable outer choice
+can be null, but a present case still owes its payload guarantee.
+
+When replaying an identity check, reuse the same instance for matching
+labels. Two strings shown as `"test" (4 chars) #1` and `"test" (4 chars) #2`
+need separate instances, even though their text matches. In a command
+history, two occurrences of `Choice1Of2(32)#1` share that inner choice.
+The enclosing commands can still be distinct.
+
 Structural comparison supports ordinary reference and struct records with
 integral or string fields. Records marked `[<ReferenceEquality>]` compare by
 identity. Custom equality, ambiguous payload types and choices stored in

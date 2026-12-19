@@ -1,5 +1,6 @@
 module ActivePatterns
 
+open System.Diagnostics.Contracts
 open System.Runtime.CompilerServices
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
@@ -296,4 +297,38 @@ let optionalInner (v: Choice<Choice<int,string> | null,unit>) =
     match v with
     | Choice1Of2 null -> true
     | Choice1Of2 (Choice2Of2 text) -> text.Length >= 0
+    | _ -> true
+
+[<ProveFails("returns a null choice payload")>]
+let nullChoiceReturn (x: int) : Choice<string,int> =
+    Contract.Requires(x > 0)
+    Choice1Of2 Unchecked.defaultof<string>
+
+[<ProveFails("returns a null choice payload")>]
+let nullNestedReturn (x: int) : Choice<Choice<int,string>,unit> =
+    Contract.Requires(x > 0)
+    Choice1Of2 (Choice2Of2 Unchecked.defaultof<string>)
+
+let optionalChoiceReturn (x: int) : Choice<Choice<int,string | null>,unit> =
+    Contract.Requires(x >= 0)
+    if x = 0 then Choice2Of2 () else Choice1Of2 (Choice2Of2 null)
+
+[<Prove; NoThrow>]
+let choiceSymbolNames (x: Choice<int,int>) (x_id: string option) =
+    match x, x_id with
+    | Choice1Of2 n, Some s -> x = Choice1Of2 n && s.Length >= 0
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let sharedChoiceText (x: Choice<string,int>) (y: Choice<string,int>) =
+    match x, y with
+    | Choice1Of2 a, Choice1Of2 b when a = "test" && b = "test" ->
+        obj.ReferenceEquals(x, y) || not (obj.ReferenceEquals(a, b))
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let distinctChoiceText (x: Choice<string,int>) (y: Choice<string,int>) =
+    match x, y with
+    | Choice1Of2 a, Choice1Of2 b when a = "test" && b = "test" ->
+        obj.ReferenceEquals(a, b)
     | _ -> true

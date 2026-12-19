@@ -116,3 +116,15 @@ module Boundaries =
 
     [<StateMachine(nameof wrapped, nameof Action.Stop)>]
     let wrappedCommand (_: Action) = true
+
+module SharedInner =
+    type Message = Choice<Choice<int,unit>,unit>
+    let initial () : Message = Choice2Of2 ()
+    let keep (_: Message) (cmd: Message) = cmd
+
+    [<StateMachine(nameof keep, nameof initial)>]
+    let independentMessages (before: Message) (cmd: Message) (_: Message) =
+        match before, cmd with
+        | Choice1Of2 (Choice1Of2 32 as a), Choice1Of2 b ->
+            obj.ReferenceEquals(before, cmd) || not (obj.ReferenceEquals(a, b))
+        | _ -> true

@@ -2755,6 +2755,9 @@ sealed partial class Proof
             if (ret.Value is { } rv && (rv.Choice != null || rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
+            if (ret.Value is { Choice: not null } result && IsChoiceType(sig.ReturnType))
+                _obligations.Add(new(ret.Path, ValidChoice(result, self, 0),
+                    "returns a null choice payload", where, self, -1, Trace: ret.Trace));
             // Invoke assumes the declared result type's invariant, even
             // for a field or a private helper returning an unfinished this.
             // A receiver check covers it only if unconditional and at least as strong.
@@ -12209,9 +12212,10 @@ sealed partial class Proof
     // A field's object in a counterexample, by name (an input, or one met
     // in a field: Link#1); those named are shown after the inputs.
     readonly HashSet<int> _mentioned = new();
-    // Strings in fields, numbered as a counterexample meets them: one number,
-    // one string.
+    // Number string identities in display order, even when the text is identical.
     readonly Dictionary<BigInteger, int> _stringNumbers = new();
+    int StringNumber(BigInteger id) => _stringNumbers.TryGetValue(id, out int n)
+        ? n : _stringNumbers[id] = _stringNumbers.Count + 1;
     // A string input's or literal's id in the model: a field holding it
     // shows the input's name, or the literal's text.
     readonly Dictionary<BigInteger, string> _stringInputIds = new();
@@ -12451,7 +12455,8 @@ sealed partial class Proof
                 BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
                 text.Append(TextMemory.Decode((byte)lo, (byte)hi));
             }
-            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} char{(n == 1 ? "" : "s")})");
+            string label = _choiceParameters.Count != 0 && _stringIdentityTests != 0 ? $" #{StringNumber(id)}" : "";
+            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} char{(n == 1 ? "" : "s")}){label}");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind
@@ -12505,7 +12510,7 @@ sealed partial class Proof
             return v.IsZero ? "null" : $"list of length {v & int.MaxValue}";
         if (slot.Kind == 'z')
             return v.IsZero ? "null" : _stringInputIds.TryGetValue(v, out string? known) ? known
-                : $"string #{(_stringNumbers.TryGetValue(v, out int sn) ? sn : _stringNumbers[v] = _stringNumbers.Count + 1)}";
+                : $"string #{StringNumber(v)}";
         if (slot.Type == "Boolean")
             return v.IsZero ? "false" : "true";
         if (slot.Type is { } t && world.EnumNames.TryGetValue(t, out var names))

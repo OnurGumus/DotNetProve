@@ -22,3 +22,13 @@ rejects "invalidPayload" (Boundaries.invalidPayload (Boundaries.invalid (Boundar
 match Boundaries.invalidNested (Boundaries.startNested ()) Boundaries.Start with
 | Choice1Of2 x when obj.ReferenceEquals(x, null) -> ()
 | _ -> failwith "Expected the transition to return a null inner choice"
+
+let inner : Choice<int,unit> = Choice1Of2 32
+let first : SharedInner.Message = Choice1Of2 inner
+let second : SharedInner.Message = Choice1Of2 inner
+let separate : SharedInner.Message = Choice1Of2 (Choice1Of2 32)
+let prior = SharedInner.keep (SharedInner.initial ()) first
+let independent cmd = SharedInner.independentMessages prior cmd (SharedInner.keep prior cmd)
+rejects "independentMessages" (independent second)
+if not (independent first && independent separate) then
+    failwith "Only distinct commands sharing an inner choice should fail"

@@ -103,7 +103,8 @@ sealed partial class Proof
     {
         if (ChoiceType(type).Index >= 0) throw new Unsupported("a nested F# choice case as an input");
         var types = FunctionalTypes(type);
-        var id = _s.Fresh(name + "_id", 32);
+        // A suffix such as "_id" is also a legal part of another parameter name.
+        var id = _s.Fresh("choiceId_" + name, 32);
         _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
         var tag = ScalarInput(name + "$2e$Tag", SlotOf("Int32"));
         _s.Defs.Append($"(assert (bvult {tag.Smt} (_ bv{types.Length} 32)))\n");
