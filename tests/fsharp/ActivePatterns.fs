@@ -266,6 +266,14 @@ let arrayReferenceRecord (xs: Handle array) =
         let b : Choice<Handle,unit> = Choice1Of2 xs[1]
         a = b
 
+[<ProveFails("skipped: F# choice record reference equality requires object identity")>]
+let arrayReferenceLeft (xs: Handle array) (y: Handle) =
+    xs.Length = 0 || (Choice1Of2 xs[0] : Choice<Handle,unit>) = Choice1Of2 y
+
+[<ProveFails("skipped: F# choice record reference equality requires object identity")>]
+let arrayReferenceRight (x: Handle) (ys: Handle array) =
+    ys.Length = 0 || (Choice1Of2 x : Choice<Handle,unit>) = Choice1Of2 ys[0]
+
 [<Prove; NoThrow>]
 let manyRecordCases (v: Choice<Counter,Counter,Counter,Counter,Counter>) =
     match v with

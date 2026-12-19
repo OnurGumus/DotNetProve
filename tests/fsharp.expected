@@ -216,6 +216,8 @@ ok   nullRecord (nint 64): fails, as it must: returns false at ActivePatterns::n
 ok   nullableRecordJoin (nint 64): proved
 ok   referenceRecord (nint 64): proved
 ok   arrayReferenceRecord (nint 64): skipped, as it must: F# choice record reference equality requires object identity
+ok   arrayReferenceLeft (nint 64): skipped, as it must: F# choice record reference equality requires object identity
+ok   arrayReferenceRight (nint 64): skipped, as it must: F# choice record reference equality requires object identity
 ok   manyRecordCases (nint 64): proved
 ok   nestedAlias (nint 64): proved
 ok   nestedMayAlias (nint 64): fails, as it must: returns false at ActivePatterns::nestedMayAlias when shared = { Count = 0 }, direct.Choice1Of2 = shared, outer.Choice1Of2.Choice1Of2 = shared
