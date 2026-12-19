@@ -172,6 +172,22 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             exit 1
         fi
         echo "ok   Zero WebAssembly callback return, recovery, cancellation and task suspension"
+        # Reuse the very same spec against a core without Enumerable.Reverse.
+        # Its assembly reference alone must not authorize the projection.
+        dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=NO_REVERSE \
+            --artifacts-path "$work/no-reverse-build" -o "$work/no-reverse" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only ReverseProjection \
+            --corelib "$work/no-reverse/System.Private.CoreLib.dll" --ref "$out/BflatLib.dll" \
+            --widths 32,64 --report text > "$work/no-reverse.txt" || code=$?
+        for width in 32 64; do
+            if [ "$code" != 1 ] || ! grep -Fq "FAIL ReverseProjection (nint $width): skipped: expected a node snapshot" "$work/no-reverse.txt"; then
+                cat "$work/no-reverse.txt"
+                exit 1
+            fi
+        done
+        echo "ok   Zero rejects an unresolved node projection"
     fi
     if [ "$name" = self ]; then
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
@@ -436,6 +452,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             fi
         done
         echo "ok   unsigned exception namesake"
+        python3 "$root/tests/flat-grid.py" "$work/tool/DotNetProve.dll"
         python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory
         # and still account for writes after the guards in the same method.

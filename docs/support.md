@@ -729,9 +729,14 @@ call an inline integer traversal. The dimension limits must leave room
 for worklist capacity doubling and two 32-bit coordinates per entry.
 As for other allocations, the model assumes enough memory.
 
-Use an optimized row-major scan with a fresh `bool[,]` visited matrix,
+Use an optimized row-major scan with a fresh visited array,
 a `Queue<(int, int)>` or `Stack<(int, int)>`, and a local array of the four
-cardinal offsets. The checker recognizes marking a cell and adding it to
+cardinal offsets. Use either `new bool[rows, cols]` or
+[`new bool[rows * cols]`](../examples/algorithms/NumberOfIslands/Solution.cs).
+For flat storage every read and write must use `row * cols + column`.
+The dimension limits keep the product in range and the coordinate checks
+ensure that each cell has a unique in-bounds index.
+The checker recognizes marking a cell and adding it to
 the worklist, then draining the worklist with a `foreach` over offsets.
 It checks bounds before reads and requires matching coordinates for marks
 and insertions. The input stays read-only. Other jagged-array operations,

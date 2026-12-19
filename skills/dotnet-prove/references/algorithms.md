@@ -155,5 +155,7 @@ start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, 
 Use justified dimension limits and compare the optimized traversal with
 `Prove.Components4(grid, '1')` or `'0'` as appropriate. Query the expected
 count before the traversal. Check diagonal contact and duplicate visits.
+For flat visited storage use `new bool[rows * cols]` with the same
+`row * cols + column` indexing for every read and write.
 Grid markers throw at runtime. A skipped traversal or failed induction
 leaves the count unresolved.
