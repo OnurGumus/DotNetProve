@@ -36,7 +36,7 @@ static class Sources
         {
             var normalized = text.ReplaceLineEndings("\n").Trim();
             if (normalized == (fsharp ? fsHelper : csHelper)) return null;
-            // Exact copies from older releases, including the 0.1.7 templates.
+            // Exact copies from older releases, including the 0.1.8 templates.
             if (normalized.StartsWith("// The marks dotnet-prove", StringComparison.Ordinal))
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
@@ -53,7 +53,8 @@ static class Sources
                            or "6B3012EF5F33FE5013C76168718C24481D2A5D53D1B76D983BD5506B92784E3C"
                            or "71B861D5EE260F2C3EED9348F0582339D28B23B350DCF676D495B5CBECFA6DDC"
                            or "EC9CA32A43AD8600C274D51E6D8AF8D52F7667456B2BE6EC72086C7133182635"
-                           or "97D65F6521FB28E0AEA6E1FF5E62983A6D1C80DBBE2A05CF1FE294B83198F2CF")
+                           or "97D65F6521FB28E0AEA6E1FF5E62983A6D1C80DBBE2A05CF1FE294B83198F2CF"
+                           or "81E12F6F09174FEADFA72E0AC2371B9FE994EA36F70796EC3371CB52634B3289")
                     return null;
             }
         }

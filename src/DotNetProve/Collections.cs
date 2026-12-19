@@ -26,6 +26,7 @@ sealed partial class Proof
     const string Absent = "(_ bv0 65)";
     readonly Dictionary<string, Val> _tableCounts = new();
     readonly HashSet<int> _tableRegions = new();
+    readonly HashSet<int> _numericDictionaries = new();
     readonly Dictionary<string, (string Name, string Version, string KeyType)> _tableInputs = new();
     readonly Dictionary<(string Type, string Key), Val> _observedKeys = new();
 
@@ -74,7 +75,7 @@ sealed partial class Proof
     }
 
     Val MakeTable(string version, bool mutable, ref ImmutableDictionary<int, string> mem,
-        string? hashSetKey = null, bool exact = false)
+        string? hashSetKey = null, bool exact = false, bool numericDictionary = false)
     {
         int region = -1;
         if (mutable)
@@ -84,9 +85,34 @@ sealed partial class Proof
             // array segment can grant permission to mutate this region.
             _regions.Add(new("collection", Smt.Const(1, 64), Logical: true, Exact: exact));
             _tableRegions.Add(region);
+            if (numericDictionary) _numericDictionaries.Add(region);
             mem = mem.SetItem(region, version);
         }
         return new Val("collection", 0, null) { Table = new(version, region, hashSetKey) };
+    }
+
+    // Empty implies no key. For other sizes the unknown entries
+    // overapproximate the possible contents of an input or loop table.
+    string UnknownTable(Val count)
+    {
+        string entries = "entries" + _tableCounts.Count;
+        _s.Defs.Append($"(declare-fun {entries} ((_ BitVec 64)) {TableSort})\n");
+        return TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} ({entries} k))");
+    }
+
+    // One fresh map per region, so aliases see the same arbitrary loop
+    // state. Count is a nonnegative Int32, independent of the entry count.
+    string LoopDictionary() =>
+        UnknownTable(_s.Resize(_s.Fresh("loop_count" + _tableCounts.Count, 31), 32, false));
+
+    bool DictionaryRead(Callee callee)
+    {
+        // TryGetValue writes its out argument. Only ordinary reads may
+        // occur in invariants and quantified predicates.
+        if (!callee.HasThis || callee.Key is not (DictionaryType + "::ContainsKey(!0)Boolean"
+            or DictionaryType + "::get_Item(!0)!1" or DictionaryType + "::get_Count()Int32")) return false;
+        RequireFrameworkMember(callee);
+        return true;
     }
 
     Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem)
@@ -96,16 +122,13 @@ sealed partial class Proof
         Val count = _s.Fresh("table_count" + _tableInputs.Count, 32);
         _inputs.Add((count.Smt, ScalarSlot("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {count.Smt} (_ bv0 32)))\n");
-        string entries = "entries" + _tableCounts.Count;
-        _s.Defs.Append($"(declare-fun {entries} ((_ BitVec 64)) {TableSort})\n");
-        // Empty implies no key. For other sizes, the unknown entries
-        // overapproximate the possible contents of an input collection.
-        string version = TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} ({entries} k))");
+        string version = UnknownTable(count);
         _tableInputs.Add(count.Smt, (name, version, types[0]));
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
         if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
             RegisterSetInput(types[0], version);
-        return MakeTable(version, MutableTable(type), ref mem, hashSet ? types[0] : null) with { Null = nil };
+        return MakeTable(version, MutableTable(type), ref mem, hashSet ? types[0] : null,
+            numericDictionary: MutableTable(type) && !hashSet && types.All(t => Primitive(t) != "String")) with { Null = nil };
     }
 
     // Each distinct observed key present on entry accounts for one item.
@@ -205,7 +228,8 @@ sealed partial class Proof
         else if (callee.Sig.ParameterTypes.Length != 0)
             throw new Unsupported("a collection constructor with a comparer or source");
         st.Stack.Add(MakeTable(TableVersion(Smt.Const(0, 32), Absent), true, ref st.Mem,
-            member == HashSetType + "::.ctor" ? types[0] : null, exact: true));
+            member == HashSetType + "::.ctor" ? types[0] : null, exact: true,
+            numericDictionary: member == DictionaryType + "::.ctor" && types.All(t => Primitive(t) != "String")));
         return true;
     }
 
@@ -279,7 +303,7 @@ sealed partial class Proof
         if (FSharpSetAlgebra(callee, owner, op, typeArgs, methodArgs, st, f, pc)) return true;
         if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule))
             return false;
-        if (_indices.Count != 0)
+        if (_indices.Count != 0 && (!DictionaryRead(callee) || typeArgs.Any(t => Primitive(t) == "String")))
             throw new Unsupported("a collection call inside a quantified predicate");
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
@@ -356,7 +380,8 @@ sealed partial class Proof
         if (owner == DictionaryType && Primitive(types[0]) == "String")
             Guard(_s.Not(Smt.NullOf(args[0])), "uses a null dictionary key");
         Val k = TableKey(args[0], types[0], st);
-        _observedKeys.TryAdd((types[0], k.Smt), k);
+        // A key depending on a bound index is not a global observation.
+        if (_indices.Count == 0) _observedKeys.TryAdd((types[0], k.Smt), k);
         string entry = $"({version} {k.Smt})";
         Cond found = _s.And(_s.NonZero(count), ContainsEntry(entry));
         if (op is "Contains" or "ContainsKey")

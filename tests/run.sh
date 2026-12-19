@@ -104,11 +104,11 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         python3 "$root/tests/workflow-preservation.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$name"
     fi
     if [ "$name" = zero ]; then
-        # Check both ownership and value proofs against a wrapper with the wrong offset.
+        # Reject wrappers that ignore the offset or return an empty span for the full array.
         dotnet build "$root/tests/zero-lib" "${build[@]}" -p:DefineConstants=IGNORE_START \
             --artifacts-path "$work/offset-build" -o "$work/offset" > "$work/build.log" 2>&1 \
             || { cat "$work/build.log"; exit 2; }
-        for spanSpec in AdjacentSlices Window; do
+        for spanSpec in AdjacentSlices Window WholeAndTail; do
             code=0
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only "$spanSpec" \
                 --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
@@ -120,7 +120,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
                 fi
             done
         done
-        echo "ok   Zero rejects an array wrapper that ignores the offset"
+        echo "ok   Zero rejects altered array span wrappers"
         # The same callback can return normally on WASI, but a throw terminates it.
         dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=WASI \
             --artifacts-path "$work/wasi-build" -o "$work/wasi" > "$work/build.log" 2>&1 \
