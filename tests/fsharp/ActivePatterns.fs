@@ -356,3 +356,17 @@ let nestedChoiceFlag (x: Choice<Choice<Envelope,int>,unit>) =
     match x with
     | Choice1Of2 (Choice1Of2 p) -> not (p.Data.Flag && p.Data.Flag <> true)
     | _ -> true
+
+type FlagCell = { mutable Flag: bool }
+
+[<Prove>]
+let choiceRecordFlag (x: Choice<FlagCell,unit>) =
+    match x with
+    | Choice1Of2 p -> not (p.Flag && p.Flag <> true)
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let missesTrueRecordFlag (x: Choice<FlagCell,unit>) =
+    match x with
+    | Choice1Of2 p -> not p.Flag
+    | _ -> true

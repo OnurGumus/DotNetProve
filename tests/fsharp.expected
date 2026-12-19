@@ -228,6 +228,8 @@ ok   distinctChoiceText (nint 64): fails, as it must: returns false at ActivePat
 ok   choiceFlag (nint 64): proved
 ok   missesTrueFlag (nint 64): fails, as it must: returns false at ActivePatterns::missesTrueFlag when x.Choice1Of2 = { Amount = 0, Flag = true }
 ok   nestedChoiceFlag (nint 64): proved
+ok   choiceRecordFlag (nint 64): proved
+ok   missesTrueRecordFlag (nint 64): fails, as it must: returns false at ActivePatterns::missesTrueRecordFlag when x.Choice1Of2 = FlagCell#1, FlagCell#1 = { Flag = true }
 ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved

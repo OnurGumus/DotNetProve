@@ -144,6 +144,12 @@ sealed partial class Proof
             .SelectMany(p => p.Value.Choice!.Payloads)
             .Select(v => v.Obj).OfType<ObjV>().GroupBy(o => o.Type!)
             .ToDictionary(g => g.Key, g => new ObjV(g.SelectMany(o => o.Regions).Distinct().ToArray(), Type: g.Key));
+        // Workflows already constrain their data regions. Ordinary arguments
+        // may share an entry region with a direct record parameter.
+        if (_entryMemory is { } entry)
+            foreach (int region in pools.Values.SelectMany(pool => pool.Regions).Distinct())
+                ConstrainBooleanFields(_regions[region].RequireLayout(),
+                    (offset, slot) => DataField(region, offset, slot, entry));
         for (int i = _boundChoices; i < _choiceParameters.Count; i++)
         {
             var value = _choiceParameters[i].Value;
