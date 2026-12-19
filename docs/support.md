@@ -5,7 +5,7 @@
 | What a call can change | [Ownership](how-to/check-ownership.md), [immutable data](#preserving-immutable-data-across-calls), [field writes](#inferring-field-writes-across-calls) |
 | Which objects can be shared | [Objects](#objects-and-types), [borrowed results](#fresh-and-borrowed-results), [object limits](#following-object-references) |
 | Collection operations | [Arrays and spans](#arrays-and-spans), [array loans](specs.md#borrow-array-elements-and-slices), [returned spans](specs.md#return-a-span-tied-to-an-array), [span arguments](how-to/borrow-spans.md), [lists](#lists), [dictionaries, maps and sets](#dictionaries-maps-and-sets) |
-| F# data and functions | [Functions](#f-functions-and-computation-expressions), [lists, options and results](#f-lists-options-and-results) |
+| F# data and functions | [Functions](#f-functions-and-computation-expressions), [lists, options and results](#f-lists-options-and-results), [active patterns and Choice](#f-active-patterns-and-choice) |
 | Values and limits | [Strings](#strings), [floating point and decimal](#floating-point-and-decimal), [other limits](#other-limits) |
 
 ## How proofs work
@@ -1067,6 +1067,47 @@ let filteredPositive (xs: int list) =
   Use non-null records, lists and cases. Read the fields and match
   the cases explicitly. This model compares field values. It does not track
   the identities of records containing these nested lists. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
+
+### F# active patterns and Choice
+
+Match a complete active pattern in a Boolean spec and check each case
+against the original input. For example, the remainder of a negative odd
+integer can be `-1`. Checking its low bit gives an independent parity test.
+
+```fsharp
+let (|Even|Odd|) (n: int) =
+    if n % 2 = 0 then Even else Odd
+
+[<Prove>]
+let parity (n: int) =
+    match n with
+    | Even -> n &&& 1 = 0
+    | Odd -> n &&& 1 = 1
+```
+
+Changing the test in the pattern to `n % 2 = 1` sends zero to `Odd` and
+breaks the spec. Single-case and partial patterns use the ordinary rules
+for their compiled results, including `option`, `voption` and `bool`.
+
+Complete patterns with two through seven cases return F# `Choice` values.
+Arguments and local choices can carry another choice, an F# record,
+`unit`, integers up to 64 bits, enums, characters, booleans or strings.
+Only the selected case contributes to structural equality. For example,
+`v.Choice1Of2.Choice2Of2 = 42` identifies both matches and the value that
+breaks the spec. A null choice differs from a case holding null.
+
+Use `=` to compare contents and `obj.ReferenceEquals` or
+`LanguagePrimitives.PhysicalEquality` to check sharing. Two inputs may
+refer to the same choice. Each construction allocates a distinct wrapper
+and counts toward `NoAlloc`. Two wrappers can still share a mutable record,
+so a write through one can affect a read through the other.
+
+Structural comparison supports ordinary reference and struct records with
+integral or string fields. Records marked `[<ReferenceEquality>]` compare by
+identity. Custom equality, ambiguous payload types and choices stored in
+record fields remain unresolved. The pattern body must itself be supported.
+See the [active pattern tests](../tests/fsharp/ActivePatterns.fs) and the
+[state machine examples](proofs.md#guards-and-data-carrying-states).
 
 ### Options and results in fields
 

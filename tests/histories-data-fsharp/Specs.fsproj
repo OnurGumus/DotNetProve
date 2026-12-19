@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Orders.fs" />
+    <Compile Include="Choices.fs" />
   </ItemGroup>
 </Project>

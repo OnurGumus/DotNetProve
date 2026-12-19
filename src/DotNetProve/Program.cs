@@ -1528,6 +1528,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
     public CaseV? Case { get; init; }
+    public ChoiceV? Choice { get; init; }
     // Unchecked IL arithmetic shares opcodes between signed and unsigned values.
     public IntegerView View { get; init; }
     public TableRef? Table { get; init; }
@@ -1812,7 +1813,7 @@ sealed class Smt
                 return (a.Row != null ? a : b) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
             throw new Unsupported("an array element meets another object");
         }
-        if (a.List != null || b.List != null || a.Case != null || b.Case != null
+        if (a.List != null || b.List != null || a.Case != null || b.Case != null || a.Choice != null || b.Choice != null
             || a.Table != null || b.Table != null || a.Some != null || b.Some != null)
             return JoinCollections(c, a, b);
         if (a.Items != null || b.Items != null)
@@ -1915,7 +1916,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
+        : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Choice != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
     public Val FromCond(Cond c)
@@ -2347,6 +2348,7 @@ sealed partial class Proof
                 slots[i] = packed;
                 continue;
             }
+            if (slot.Kind == 'J') continue; // record payloads can alias later arguments
             if (slot.Kind is 'l' or 'p' or 'V')
             {
                 int seq = i + (instance ? 0 : 1);
@@ -2598,6 +2600,14 @@ sealed partial class Proof
         for (int i = 0; i < slots.Length; i++)
             if (slots[i].Cases != null)
                 args[i] = CaseInput(slots[i], inNames[i]);
+            else if (slots[i].Kind == 'J')
+            {
+                int seq = i + (instance ? 0 : 1);
+                string type = slots[i].RequireType();
+                args[i] = ChoiceInput(type, "fs_" + inNames[i][3..], DeclaredNonNull(self, seq, type), new());
+                Cond valid = ValidChoice(args[i], self, seq);
+                if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
+            }
         // Direct arguments of an exact class have the same readonly facts
         // as objects reached through fields. Replay once per alias group,
         // after its layout is settled. A receiver may still be unfinished.
@@ -2741,7 +2751,7 @@ sealed partial class Proof
             Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Choice != null || rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             // Invoke assumes the declared result type's invariant, even
@@ -3006,7 +3016,7 @@ sealed partial class Proof
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
-        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'R' or 'C' => NullLiteral,
+        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'R' or 'C' or 'J' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -7176,7 +7186,7 @@ sealed partial class Proof
             Val a = args[i];
             if (a is null || a.IsNullLiteral)
                 continue;
-            if (a.List != null || a.Case != null || a.Some != null)
+            if (a.List != null || a.Case != null || a.Some != null || a.Choice != null)
             {
                 int index = i - (args.Length - parameters.Length);
                 if (index < 0 || OpenName(parameters[index]) is not (OptionType or ValueOptionType or ResultType or ListType))
@@ -8345,7 +8355,7 @@ sealed partial class Proof
            && !(m.R.StringComparer.Equals(td.Name, "Enum") && m.R.StringComparer.Equals(td.Namespace, "System"));
 
     bool BoxPreservesReference(string type) =>
-        TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' or 'u' };
+        TrySlotOf(type) is { Type: "array" } or { Kind: 'r' or 't' or 'c' or 'D' or 'p' or 'Q' or 'u' or 'J' };
 
     Slot? TrySlotOf(string type)
     {
@@ -8654,14 +8664,15 @@ sealed partial class Proof
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
         return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
-            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)));
+            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)
+                || IsChoiceType(type)));
     }
 
     bool MayCarryAnnotation(string? type)
     {
         if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
             return false;
-        if (IsTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+        if (IsTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || IsChoiceType(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
         if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
@@ -8724,6 +8735,11 @@ sealed partial class Proof
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'l') { Type = type };
+        if (IsChoiceType(type))
+        {
+            ChoiceType(type);
+            return new(0, 0, false, 'J') { Type = type };
+        }
         if (type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal) || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
@@ -8734,7 +8750,10 @@ sealed partial class Proof
             || type.StartsWith(FunctionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'c') { Type = type };
         if (type is "String" or "System.String")
+        {
+            CheckElementName(type);
             return new(0, 0, false, 't', 2);
+        }
         // A one-dimensional array: kept as a span is (an input
         // may be null: its Val carries that).
         if (type.EndsWith("[]", StringComparison.Ordinal) && !type.EndsWith("[][]", StringComparison.Ordinal))
@@ -9081,12 +9100,14 @@ sealed partial class Proof
                 Cond same = _s.And(x, y);
                 return left.Region == right.Region ? _s.Or(same, _s.Not(_s.Or(x, y))) : same;
             }
+            if (op == "=" && a.Choice != null && b.Choice != null)
+                return SameChoiceReference(a, b);
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
             if (a.Clo != null || b.Clo != null)
                 throw new Unsupported("comparing closures by object identity");
             bool Collection(Val v) => ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
-                v.Case != null, v.Table != null, v.Some != null, v.Items != null);
+                v.Case != null || v.Choice != null, v.Table != null, v.Some != null, v.Items != null);
             if (Collection(a) || Collection(b))
                 throw new Unsupported("comparing collection or option references");
             // Two strings with ids (literals get theirs): by id.
@@ -9339,6 +9360,8 @@ sealed partial class Proof
                         var parameter = ListSlot(listSlot, def.M, def.M.Nullness(def.H, p + 1, argument: 1));
                         CheckListElements(st, arg, parameter, $"passes a list with a null element to {Short(def.Key)}", method, pc);
                     }
+                    if (arg.Choice != null)
+                        Oblige(st, ValidChoice(arg, callee.Def, p + 1), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
                     if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
                         && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
                     {
@@ -9351,7 +9374,7 @@ sealed partial class Proof
                                 Where(method, pc), method, pc);
                         }
                     }
-                    if (arg.Row != null || arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
+                    if (arg.Choice != null || arg.Row != null || arg.Strings != null || arg.List != null || arg.Table != null || arg.Ref is not null || arg.Obj is not null || arg.Span is not null || arg.Smt == "mixed" || arg.IsNullLiteral)
                         if (DeclaredNonNull(callee.Def, p + 1, pt, callee.Sig.ParameterTypes[p]))
                             Oblige(st, _s.Not(Smt.NullOf(arg)), $"passes null to {Short(callee.Def.Key)}, whose proof takes {pt} as never null", method, pc);
                     // Its proof starts with each object's invariant, including
@@ -10163,6 +10186,12 @@ sealed partial class Proof
                 }
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (!callee.HasThis && callee.Key == "System.Object::ReferenceEquals(Object,Object)Boolean")
+                {
+                    RequireFrameworkMember(callee);
+                    Push(_s.FromCond(Cmp("=")));
+                    Next(); return;
+                }
                 if (_machine != null && GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
@@ -10346,6 +10375,11 @@ sealed partial class Proof
             case ILOpCode.Isinst or ILOpCode.Castclass or ILOpCode.Unbox_any:
             {
                 string target = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                if (IsChoiceType(target))
+                {
+                    Push(ChoiceCast(Pop(), target, code == ILOpCode.Isinst, st, f, pc));
+                    Next(); return;
+                }
                 // unbox.any to a class is castclass (F#'s :?>); to a struct
                 // it reads the struct a box holds.
                 if (code == ILOpCode.Unbox_any && SlotOf(target) is not { Kind: 'r', Type: not null })
@@ -10804,6 +10838,9 @@ sealed partial class Proof
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')
             return v.List != null || v.IsNullLiteral ? v : throw new Unsupported("an unknown F# list");
+        if (slot.Kind == 'J')
+            return v.IsNullLiteral || v.Choice?.Type == ChoiceType(slot.RequireType()).Type
+                ? v : throw new Unsupported("an incompatible F# choice");
         if (slot.Kind == 'V')
             return v.Case != null ? v : throw new Unsupported("an unknown F# value option or result");
         if (slot.Kind == 'p')
@@ -11715,6 +11752,7 @@ sealed partial class Proof
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
+            .Concat(_choiceParameters.Values.Select(c => c.Id.Smt))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].RequireLayout().Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
@@ -12204,27 +12242,33 @@ sealed partial class Proof
         if (_machine != null) return [MachineWitness(_machine, model, obligation)];
         _mentioned.Clear();
         _stringNumbers.Clear();
+        string? Value(string expr)
+        {
+            var g = System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(expr).Replace(@"\ ", @"\s+") + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
+            return g.Success ? g.Groups[1].Value : null;
+        }
+        // ((v #x80000000) (w #x0000000000000001))
+        var parts = new List<string>();
+        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
+        var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
+        var hidden = HiddenChoiceParts(Value, nulls, parts);
+        foreach (string n in nulls)
+            if (!hidden.Contains(n)) parts.Add($"{InputName(n)} = null");
         _stringInputIds.Clear();
         foreach (string name in _stringInputs)
-            if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(name) + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } im
-                && Literal(im.Groups[1].Value) is BigInteger iv && !iv.IsZero)
+            if (!hidden.Contains(name) && Value(name) is string bits && Literal(bits) is BigInteger iv && !iv.IsZero)
                 _stringInputIds.TryAdd(iv, InputName(name));
         foreach (var (text, lit) in _literalIds)
             if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + lit.Smt + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } lm
                 && Literal(lm.Groups[1].Value) is BigInteger lv)
                 _stringInputIds.TryAdd(lv, Quoted(text, text.Length));
-        // ((v #x80000000) (w #x0000000000000001))
-        var parts = new List<string>();
-        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
-        var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
-        foreach (string n in nulls)
-            parts.Add($"{InputName(n)} = null");
         var displayed = _deterministic && !ComparesCalls(obligation) ? _inputs.Take(_secondInputStart) : _inputs;
         if (_listExample != null)
             foreach (string name in _singleRows)
                 parts.Add($"{InputName(name)} = {ListText(_listExample.Inputs[name])}");
         foreach (var (name, slot, bits) in displayed)
         {
+            if (hidden.Contains(name)) continue;
             if (_listExample != null && name.EndsWith("$2e$Length", StringComparison.Ordinal)
                 && _listExample.Inputs.TryGetValue(name[..^10], out var list))
             {
@@ -12297,6 +12341,7 @@ sealed partial class Proof
         // An input of several types: the one it is, and its fields.
         foreach (var (name, id) in _choiceInputs)
         {
+            if (hidden.Contains(name)) continue;
             var lit = System.Text.RegularExpressions.Regex.Match(model, $@"\({System.Text.RegularExpressions.Regex.Escape(id)} (#x[0-9a-f]+|#b[01]+)\)");
             if (!lit.Success || Literal(lit.Groups[1].Value) is not BigInteger k)
                 continue;
@@ -12307,6 +12352,13 @@ sealed partial class Proof
                 continue;
             }
             Layout l = _regions[region].RequireLayout();
+            // A choice payload can name a direct argument or a shared pooled
+            // record. Display its identity and describe the fields once.
+            if (name.StartsWith("fs_", StringComparison.Ordinal))
+            {
+                parts.Add($"{InputName(name)} = {ObjectName(k, l.Type)}");
+                continue;
+            }
             // One a static constructor made (an F# case without fields): its name.
             if (!_poolMem.ContainsKey(region))
             {
@@ -12356,11 +12408,7 @@ sealed partial class Proof
         // A string input: its text (the first 16 chars).
         foreach (string name in _stringInputs)
         {
-            string? Value(string expr)
-            {
-                var g = System.Text.RegularExpressions.Regex.Match(model, @"\(" + System.Text.RegularExpressions.Regex.Escape(expr).Replace(@"\ ", @"\s+") + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
-                return g.Success ? g.Groups[1].Value : null;
-            }
+            if (hidden.Contains(name)) continue;
             // z3 writes the index either way.
             string? Byte(int k)
             {

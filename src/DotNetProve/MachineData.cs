@@ -12,6 +12,7 @@ sealed partial class Proof
     // domains. Use induction when a case needs the ordinary object model.
     bool NeedsInduction(string type, bool command)
     {
+        if (IsChoiceType(type)) return true;
         if (EnumType(type)) return false;
         bool Simple(string field) => field is "Boolean" or "UInt64" || EnumType(field) ||
             FSharpUnion(field) == field && !NeedsInduction(field, false);
@@ -70,6 +71,14 @@ sealed partial class Proof
     // and nested references as [Prove]. Only the outer case is finite.
     MachineDomain DataDomain(string type)
     {
+        if (IsChoiceType(type))
+        {
+            // Use one-based case keys, reserving zero for a null result.
+            // The induction hypothesis keeps the full payload symbolic.
+            int count = FunctionalTypes(type).Length;
+            var cases = Enumerable.Range(0, count).ToDictionary(i => (ulong)i + 1, i => ChoiceName(i, count));
+            return new(SlotOf(type), cases);
+        }
         if (EnumType(type) || FSharpUnion(type) == type && !NeedsInduction(type, false)) return DomainOf(type);
         if (StructUnion(type) || ConcreteTypes(type) is not { Count: > 0 } types || InvariantOf(type) != null)
             throw new Unsupported($"[StateMachine] needs a closed reference type without a type invariant for {type}");
@@ -153,10 +162,13 @@ sealed partial class Proof
         }
     }
 
-    void ConstrainDataInputs(params MachineDomain[] domains)
+    void ConstrainDataInputs(params MachineDomain[] domains) =>
+        ConstrainDataRegions(domains.SelectMany(d => d.Regions ?? []));
+
+    void ConstrainDataRegions(IEnumerable<int> regions)
     {
         var empty = ImmutableDictionary<int, string>.Empty;
-        var pending = new Queue<int>(domains.SelectMany(d => d.Regions ?? []));
+        var pending = new Queue<int>(regions);
         while (pending.TryDequeue(out int r))
         {
             if (!_regions[r].PreExisting || !_dataInputs.Add(r)) continue;
@@ -413,8 +425,35 @@ sealed partial class Proof
     }
 
     // Use a stable case key even if a transition allocated a fresh object.
+    Val ChoiceKey(Val value)
+    {
+        if (value.IsNullLiteral) return ZeroIndex;
+        var choice = value.Choice ?? throw new Unsupported("unknown workflow choice");
+        return _s.Ite(Smt.NullOf(value), ZeroIndex, _s.Binary("bvadd", choice.Tag, OneIndex));
+    }
+
+    Val DataInput(MachineDomain domain, string symbol, MethodRef apply, int seq)
+    {
+        if (!domain.IsChoice) return domain.Input(_s, symbol);
+        string type = domain.Slot.RequireType();
+        if (!DeclaredNonNull(apply, seq, type))
+            throw new Unsupported("[StateMachine] needs a non-null choice state or command");
+        var records = new Dictionary<string, ObjV>();
+        var input = ChoiceInput(type, "fs_" + symbol, true, records);
+        foreach (string record in records.Keys)
+            if (!ImmutableGraph(record))
+                throw new Unsupported("[StateMachine] needs an immutable choice payload for " + record);
+        ConstrainDataRegions(records.Values.SelectMany(obj => obj.Regions));
+        var valid = ValidChoice(input, apply, seq);
+        if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
+        var key = ChoiceKey(input);
+        _s.Defs.Append($"(define-fun {symbol} () (_ BitVec 32) {key.Smt})\n");
+        return input;
+    }
+
     Val CaseKey(MachineDomain domain, Val value)
     {
+        if (domain.IsChoice) return ChoiceKey(value);
         if (!domain.IsUnion) return _s.Resize(value, domain.Bits, false);
         var id = ObjectId(value) ?? throw new Unsupported("unknown workflow object");
         var result = Smt.Const(0, domain.Bits);

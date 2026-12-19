@@ -177,6 +177,46 @@ ok   wrongRaise (nint 64): fails, as it must: returns false at IncomeLists::wron
 ok   unsafeRaise (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::raiseSalary IL_0022 when people = [{ Name = ""; Incomes = [Salary 1m; Salary 79228162514264337593543950335m] }]
 ok   salaryCapTwice (nint 64): proved
 ok   mixedRaise (nint 64): proved
+ok   parity (nint 64): proved
+ok   classifySign (nint 64): proved
+ok   missesZero (nint 64): fails, as it must: returns false at ActivePatterns::missesZero when n = 0 (0x0)
+ok   sevenCases (nint 64): proved
+ok   rebuildChoice (nint 64): proved
+ok   choosePayload (nint 64): proved
+ok   differentCases (nint 64): proved
+ok   ignoresPayload (nint 64): fails, as it must: returns false at ActivePatterns::ignoresPayload
+ok   dropsLastCase (nint 64): fails, as it must: returns false at ActivePatterns::dropsLastCase when v.Choice4Of4 = 42 (0x2A)
+ok   missesNullChoice (nint 64): fails, as it must: returns false at ActivePatterns::missesNullChoice when v = null
+ok   choiceText (nint 64): proved
+ok   missesNullPayload (nint 64): fails, as it must: returns false at ActivePatterns::missesNullPayload when v.Choice2Of2 = null
+ok   missesUnitCase (nint 64): fails, as it must: returns false at ActivePatterns::missesUnitCase when v = Choice5Of5 ()
+ok   readSixth (nint 64): proved
+ok   allocatesChoice (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Core.FSharpChoice`2::NewChoice1Of2 at ActivePatterns::allocatesChoice IL_0001 when x = 0 (0x0)
+ok   nestedPattern (nint 64): proved
+ok   nestedChoice (nint 64): proved
+ok   nestedWitness (nint 64): fails, as it must: returns false at ActivePatterns::nestedWitness when v.Choice1Of2.Choice2Of2 = 42 (0x2A)
+ok   nullInner (nint 64): fails, as it must: returns false at ActivePatterns::nullInner when v.Choice1Of2 = null
+ok   distinctWrappers (nint 64): proved
+ok   identityAfterJoin (nint 64): proved
+ok   inputsMayAlias (nint 64): fails, as it must: returns false at ActivePatterns::inputsMayAlias when x = y, y.Choice2Of2 = 0 (0x0)
+ok   sharedChoice (nint 64): proved
+ok   ticketPattern (nint 64): proved
+ok   recordChoice (nint 64): proved
+ok   recordDifference (nint 64): fails, as it must: returns false at ActivePatterns::recordDifference when n = 0 (0x0)
+ok   recordAlias (nint 64): proved
+ok   recordMayAlias (nint 64): fails, as it must: returns false at ActivePatterns::recordMayAlias when other = { Count = 0 }, v.Choice1Of2 = other
+ok   sharedRecord (nint 64): proved
+ok   customEquality (nint 64): skipped, as it must: F# choice requires structural equality on ActivePatterns/Exceptional
+ok   structChoice (nint 64): proved
+ok   nullableIdentity (nint 64): proved
+ok   freshComparedToInput (nint 64): proved
+ok   nestedJoin (nint 64): proved
+ok   nullNestedString (nint 64): fails, as it must: returns false at ActivePatterns::nullNestedString when v.Choice1Of2.Choice2Of2 = null
+ok   nullRecord (nint 64): fails, as it must: returns false at ActivePatterns::nullRecord when v.Choice1Of2 = null
+ok   nullableRecordJoin (nint 64): proved
+ok   referenceRecord (nint 64): proved
+ok   manyRecordCases (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved

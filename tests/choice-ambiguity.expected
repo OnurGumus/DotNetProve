@@ -1,0 +1,7 @@
+ok   compareChoices (nint 32): skipped, as it must: ambiguous element type String
+ok   compareChoices (nint 64): skipped, as it must: ambiguous element type String
+ok   nested (nint 32): skipped, as it must: ambiguous element type String
+ok   nested (nint 64): skipped, as it must: ambiguous element type String
+ok   wrapped (nint 32): skipped, as it must: ambiguous element type String
+ok   wrapped (nint 64): skipped, as it must: ambiguous element type String
+exit 0

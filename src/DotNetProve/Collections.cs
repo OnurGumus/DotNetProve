@@ -63,6 +63,8 @@ sealed partial class Proof
             return JoinLists(c, a.List, b.List) with { Null = nil };
         if (a.Case != null && b.Case != null)
             return JoinCases(c, a.Case, b.Case);
+        if (a.Choice != null && b.Choice != null)
+            return JoinChoices(c, a.Choice, b.Choice) with { Null = nil };
         if (a.Some != null && b.Some != null)
             return a with { Some = _s.Ite(c, a.Some, b.Some), Null = nil };
         if (a.Table != null && b.Table != null)

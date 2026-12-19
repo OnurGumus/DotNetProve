@@ -89,7 +89,8 @@ sealed partial class Proof
         public Dictionary<string, ulong> DataCases { get; init; } = new();
         public RecordShape? Record { get; init; }
         public bool IsIdentity => Slot.Type == "UInt64";
-        public bool IsUnion => Regions != null;
+        public bool IsChoice => Slot.Kind == 'J';
+        public bool IsUnion => Regions != null || IsChoice;
         public int Bits => HistoryChecks.StateWidth(Record?.Layout.Size ?? -1, IsUnion, Slot.Bits);
         public bool StandardEquality { get; init; } = true;
 
