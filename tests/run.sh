@@ -104,34 +104,23 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         python3 "$root/tests/workflow-preservation.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$name"
     fi
     if [ "$name" = zero ]; then
-        # The signature alone cannot establish two disjoint array loans.
+        # Reject wrappers that ignore the offset or return an empty span for the full array.
         dotnet build "$root/tests/zero-lib" "${build[@]}" -p:DefineConstants=IGNORE_START \
             --artifacts-path "$work/offset-build" -o "$work/offset" > "$work/build.log" 2>&1 \
             || { cat "$work/build.log"; exit 2; }
-        code=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only AdjacentSlices \
-            --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
-            --widths 32,64 --report text > "$work/offset.txt" || code=$?
-        for width in 32 64; do
-            if [ "$code" != 1 ] || ! grep -Fq "FAIL AdjacentSlices (nint $width): skipped: an unrecognized implementation of System.MemoryExtensions::AsSpan" "$work/offset.txt"; then
-                cat "$work/offset.txt"
-                exit 1
-            fi
+        for spanSpec in AdjacentSlices Window WholeAndTail; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only "$spanSpec" \
+                --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
+                --widths 32,64 --report text > "$work/offset.txt" || code=$?
+            for width in 32 64; do
+                if [ "$code" != 1 ] || ! grep -Fq "FAIL $spanSpec (nint $width): skipped: an unrecognized implementation of System.MemoryExtensions::AsSpan" "$work/offset.txt"; then
+                    cat "$work/offset.txt"
+                    exit 1
+                fi
+            done
         done
-        echo "ok   Zero rejects an array wrapper that ignores the offset"
-        # The same alternate library returns an empty span for the full array.
-        # Value proofs must follow its body even though the signature is unchanged.
-        code=0
-        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only FollowsLibraryBody \
-            --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
-            --widths 32,64 --report text > "$work/full-span.txt" || code=$?
-        for width in 32 64; do
-            if [ "$code" != 1 ] || ! grep -Fq "FAIL FollowsLibraryBody (nint $width): returns false at ZeroSpans::FollowsLibraryBody" "$work/full-span.txt"; then
-                cat "$work/full-span.txt"
-                exit 1
-            fi
-        done
-        echo "ok   Zero follows the library's full-array span implementation"
+        echo "ok   Zero rejects altered array span wrappers"
         # The same callback can return normally on WASI, but a throw terminates it.
         dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=WASI \
             --artifacts-path "$work/wasi-build" -o "$work/wasi" > "$work/build.log" 2>&1 \

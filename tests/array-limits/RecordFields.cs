@@ -15,6 +15,23 @@ public static class RecordFields
             return Hp == 1;
         }
 
+        [ProveFails("skipped: the struct receiver may be an element of an array field")]
+        public bool ReceiverBeforeRead(Board b)
+        {
+            Hp = 1;
+            if (b.Units.Length != 0) b.Units[0].Hp = 2;
+            return Hp == 1;
+        }
+
+        [ProveFails("skipped: the struct receiver may be an element of an array field")]
+        public bool ReceiverAfterRead(Board b)
+        {
+            if (b.Units.Length == 0) return true;
+            int before = b.Units[0].Hp;
+            Hp = before ^ 1;
+            return b.Units[0].Hp == before;
+        }
+
         [Prove]
         public bool FreshBoard()
         {

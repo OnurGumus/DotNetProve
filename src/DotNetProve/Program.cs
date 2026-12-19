@@ -11158,13 +11158,10 @@ sealed partial class Proof
                 : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
-        // ZeroCore's SDK implements the array overloads in BflatLib. Follow
-        // their IL to the Span constructor instead of trusting a name match.
-        if (key.StartsWith("System.MemoryExtensions::AsSpan(", StringComparison.Ordinal)
-            && callee is { HasThis: false, ReferencedAssembly: "BflatLib", Def.M: { } lib }
-            && callee.Sig.ParameterTypes is ["!!0[]", ..] && methodArgs is [var elementType]
-            && TrySlotOf(elementType) is { Kind: 's' } elementSlot && !IsStruct(elementSlot)
-            && lib.R.StringComparer.Equals(lib.R.GetAssemblyDefinition().Name, "BflatLib") && UsesZeroCore())
+        // Follow the verified BflatLib wrapper to the ZeroCore span constructor.
+        if (key is ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull
+            && methodArgs is [var elementType] && TrySlotOf(elementType) is { Kind: 's' } elementSlot
+            && !IsStruct(elementSlot) && ZeroArraySpan(callee))
             return false;
         if (key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal)
             || key.StartsWith("System.Array::Copy(", StringComparison.Ordinal)

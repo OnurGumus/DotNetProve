@@ -11,5 +11,10 @@ static class ZeroSpans
     static int Overrun() => System.MemoryExtensions.AsSpan(new int[8], 5, 4).Length;
 
     [Prove]
-    static bool FollowsLibraryBody() => System.MemoryExtensions.AsSpan(new int[8]).Length == 8;
+    static bool WholeAndTail()
+    {
+        var data = new int[8];
+        return System.MemoryExtensions.AsSpan(data).Length == 8 &&
+            System.MemoryExtensions.AsSpan(data, 3).Length == 5;
+    }
 }
