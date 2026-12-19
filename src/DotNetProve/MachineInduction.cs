@@ -46,6 +46,7 @@ sealed partial class Proof
 
             var before = new Return(Cond.True, DataInput(states, "machineState", apply, 1), empty);
             var command = DataInput(commands, "machineCommand", apply, 2);
+            ConstrainChoiceInputs();
             var seen = _s.FreshBool("machineSeen");
             // The state predicate and all helpers form one inductive
             // conjunction. Only this arbitrary predecessor may assume it.
@@ -261,6 +262,7 @@ sealed partial class Proof
             var domain = DataDomain(machine.Command.Slot.RequireType());
             ConstrainDataInputs(domain);
             var command = DataInput(domain, $"cmd{depth}", apply, 2);
+            ConstrainChoiceInputs();
             var observed = Observe(machine, domain, command, Cond.False);
             // Replaying a command must reuse both its identity and its payload,
             // including the result of any value-specific observation.

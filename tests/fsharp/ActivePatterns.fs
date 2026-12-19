@@ -265,3 +265,35 @@ let manyRecordCases (v: Choice<Counter,Counter,Counter,Counter,Counter>) =
     | Choice3Of5 c -> v = Choice3Of5 { Count = c.Count }
     | Choice4Of5 c -> v = Choice4Of5 { Count = c.Count }
     | Choice5Of5 c -> v = Choice5Of5 { Count = c.Count }
+
+type Inner = Choice<Counter,string>
+type Outer = Choice<Inner,unit>
+
+[<Prove; NoThrow>]
+let nestedAlias (outer: Outer) (direct: Inner) =
+    match outer with
+    | Choice1Of2 inner when obj.ReferenceEquals(inner, direct) ->
+        match inner, direct with
+        | Choice1Of2 a, Choice1Of2 b ->
+            a.Count <- 1
+            b.Count <- 2
+            a.Count = 2 && obj.ReferenceEquals(a, b)
+        | Choice2Of2 a, Choice2Of2 b -> obj.ReferenceEquals(a, b)
+        | _ -> false
+    | _ -> true
+
+[<ProveFails("outer.Choice1Of2.Choice1Of2 = shared")>]
+let nestedMayAlias (direct: Choice<Counter,int>) (outer: Outer) (shared: Counter) =
+    match direct, outer with
+    | Choice1Of2 a, Choice1Of2 (Choice1Of2 b) when obj.ReferenceEquals(a, shared) ->
+        a.Count <- 1
+        b.Count <- 2
+        a.Count = 1
+    | _ -> true
+
+[<Prove; NoThrow>]
+let optionalInner (v: Choice<Choice<int,string> | null,unit>) =
+    match v with
+    | Choice1Of2 null -> true
+    | Choice1Of2 (Choice2Of2 text) -> text.Length >= 0
+    | _ -> true

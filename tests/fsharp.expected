@@ -216,6 +216,9 @@ ok   nullRecord (nint 64): fails, as it must: returns false at ActivePatterns::n
 ok   nullableRecordJoin (nint 64): proved
 ok   referenceRecord (nint 64): proved
 ok   manyRecordCases (nint 64): proved
+ok   nestedAlias (nint 64): proved
+ok   nestedMayAlias (nint 64): fails, as it must: returns false at ActivePatterns::nestedMayAlias when shared = { Count = 0 }, direct.Choice1Of2 = shared, outer.Choice1Of2.Choice1Of2 = shared
+ok   optionalInner (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved

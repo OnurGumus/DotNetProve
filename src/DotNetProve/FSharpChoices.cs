@@ -45,7 +45,8 @@ sealed partial class Proof
         return FunctionalScalar(type);
     }
 
-    readonly Dictionary<string, ChoiceV> _choiceParameters = new();
+    readonly List<(string Name, Val Value)> _choiceParameters = new();
+    int _boundChoices;
     ulong _madeChoices;
 
     static Val ChoiceValue(string type, Val id, Val tag, Val[] payloads) =>
@@ -94,10 +95,6 @@ sealed partial class Proof
             candidates.Add(type, objects);
         }
         Cond nil = _s.Compare("=", id, ZeroIndex);
-        Cond known = nil;
-        foreach (int k in objects.Regions)
-            known = _s.Or(known, _s.Compare("=", id, IdOf(k)));
-        _s.Defs.Append($"(assert {known.Smt})\n");
         _choiceInputs.Add((name, id.Smt));
         return new(id.Smt, 0, null, Null: nil, Obj: objects);
     }
@@ -128,15 +125,45 @@ sealed partial class Proof
             }
         }
         Val value = ChoiceValue(type, id, tag, items) with { Null = required ? null : NullInput(name) };
-        var choice = value.Choice!;
-        foreach (var other in _choiceParameters.Values)
-            if (other.Type == type)
-            {
-                Cond same = SameChoiceContents(choice, other);
-                _s.Defs.Append($"(assert (=> (= {id.Smt} {other.Id.Smt}) {same.Smt}))\n");
-            }
-        _choiceParameters.Add(name, choice);
+        _choiceParameters.Add((name, value));
         return value;
+    }
+
+    // Collect all roots before fixing the possible identities of their payloads.
+    // A later argument can introduce a record reachable through an earlier one.
+    // History search adds one batch at a time, retaining the preceding bindings.
+    void ConstrainChoiceInputs()
+    {
+        if (_boundChoices == _choiceParameters.Count) return;
+        var pools = _choiceParameters.Skip(_boundChoices)
+            .SelectMany(p => p.Value.Choice!.Payloads)
+            .Select(v => v.Obj).OfType<ObjV>().GroupBy(o => o.Type!)
+            .ToDictionary(g => g.Key, g => new ObjV(g.SelectMany(o => o.Regions).Distinct().ToArray(), Type: g.Key));
+        for (int i = _boundChoices; i < _choiceParameters.Count; i++)
+        {
+            var value = _choiceParameters[i].Value;
+            var choice = value.Choice!;
+            for (int j = 0; j < choice.Payloads.Length; j++)
+            {
+                Val item = choice.Payloads[j];
+                if (item.Obj?.Type is not string type) continue;
+                var pool = pools[type];
+                choice.Payloads[j] = item with { Obj = pool };
+                Cond known = Smt.NullOf(item);
+                foreach (int k in pool.Regions)
+                    known = _s.Or(known, _s.Compare("=", ObjectId(item)!, IdOf(k)));
+                _s.Defs.Append($"(assert {known.Smt})\n");
+            }
+            for (int j = 0; j < i; j++)
+            {
+                var other = _choiceParameters[j].Value;
+                if (other.Choice!.Type != choice.Type) continue;
+                Cond alias = _s.And(_s.NonZero(value), SameChoiceReference(value, other));
+                Cond same = SameChoiceContents(choice, other.Choice);
+                _s.Defs.Append($"(assert (=> {alias.Smt} {same.Smt}))\n");
+            }
+        }
+        _boundChoices = _choiceParameters.Count;
     }
 
     // Nullable annotations visit all reference arguments in depth-first
@@ -154,19 +181,19 @@ sealed partial class Proof
                 if (item.Kind == 's') continue;
                 byte flag = method.M.Nullness(method.H, seq, argument++);
                 Val payload = parent.Choice?.Payloads[i] ?? NullLiteral;
-                Cond ok = item.Kind == 'J' ? Visit(payload, types[i]) : Cond.True;
-                if (item.Kind != 'u' && (flag == 1 || flag == 0 &&
-                    (NeverNullInFSharp(method.M, types[i]) || method.M.IsFSharp && item.Kind == 'J')))
-                    ok = _s.And(ok, _s.NonZero(payload));
+                Cond nested = item.Kind == 'J' ? Visit(payload, types[i]) : Cond.True;
+                bool required = item.Kind != 'u' && (flag == 1 || flag == 0 &&
+                    (NeverNullInFSharp(method.M, types[i]) || method.M.IsFSharp && item.Kind == 'J'));
+                Cond ok = required ? _s.And(_s.NonZero(payload), nested) : _s.Or(Smt.NullOf(payload), nested);
                 if (parent.Choice is { } c && ok.K != true)
                 {
                     Cond active = _s.Compare("=", c.Tag, Smt.Const((ulong)i, 32));
                     valid = _s.And(valid, _s.Or(_s.Not(active), ok));
                 }
             }
-            return _s.Or(Smt.NullOf(parent), valid);
+            return valid;
         }
-        return value.Choice is { } c ? Visit(value, c.Type) : Cond.True;
+        return value.Choice is { } c ? _s.Or(Smt.NullOf(value), Visit(value, c.Type)) : Cond.True;
     }
 
     // Visit parents first so an inactive arm hides its whole subtree.
@@ -174,8 +201,9 @@ sealed partial class Proof
     {
         var hidden = new HashSet<string>();
         var aliases = new Dictionary<(string Type, string Id), string>();
-        foreach (var (name, choice) in _choiceParameters.Reverse())
+        foreach (var (name, value) in _choiceParameters.AsEnumerable().Reverse())
         {
+            var choice = value.Choice!;
             var types = FunctionalTypes(choice.Type);
             string tag = choice.Tag.Smt;
             if (read(tag) is not string bits || Literal(bits) is not { } index) continue;
@@ -253,20 +281,13 @@ sealed partial class Proof
         return _s.Or(_s.And(Smt.NullOf(x), Smt.NullOf(y)), _s.And(_s.And(_s.NonZero(x), _s.NonZero(y)), same));
     }
 
-    Val ChoiceCast(Val value, string target, bool test, State st, Frame f, int pc)
+    Cond ChoiceCaseMatches(Val value, string target)
     {
         var (type, index) = ChoiceType(target);
-        if (value.IsNullLiteral) return value;
+        if (value.IsNullLiteral) return Cond.False;
         if (value.Choice is not { } choice || type != choice.Type)
             throw new Unsupported("a cast between different F# choice types");
-        if (index < 0) return value;
-        var match = _s.Compare("=", choice.Tag, Smt.Const((ulong)index, 32));
-        // isinst returns the original reference or null. castclass also
-        // accepts null, but a different non-null case must throw.
-        if (test) return value with { Null = _s.Or(Smt.NullOf(value), _s.Not(match)) };
-        NumericGuard(st, _s.Or(Smt.NullOf(value), match), "casts to the wrong F# choice case", f, pc,
-            "System.InvalidCastException");
-        return value;
+        return index < 0 ? Cond.True : _s.Compare("=", choice.Tag, Smt.Const((ulong)index, 32));
     }
 
     void ChoiceMember(Callee call, string owner, string op, string[] types, State st, Frame f, int pc)

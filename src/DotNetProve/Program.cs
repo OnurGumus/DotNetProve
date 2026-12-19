@@ -2608,6 +2608,7 @@ sealed partial class Proof
                 Cond valid = ValidChoice(args[i], self, seq);
                 if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
             }
+        ConstrainChoiceInputs();
         // Direct arguments of an exact class have the same readonly facts
         // as objects reached through fields. Replay once per alias group,
         // after its layout is settled. A receiver may still be unfinished.
@@ -10377,7 +10378,26 @@ sealed partial class Proof
                 string target = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
                 if (IsChoiceType(target))
                 {
-                    Push(ChoiceCast(Pop(), target, code == ILOpCode.Isinst, st, f, pc));
+                    Val input = Pop();
+                    Cond match = ChoiceCaseMatches(input, target);
+                    if (code == ILOpCode.Isinst)
+                    {
+                        // A failed test has no choice identity, tag or payload.
+                        Cond present = _s.And(_s.NonZero(input), match);
+                        var failed = st.Fork(r.Offset, _s.And(st.Path, _s.Not(present)));
+                        failed.Stack.Add(NullLiteral);
+                        failed.Resolved = true; // Keep null separate at the consuming instruction.
+                        add(failed);
+                        st.Path = _s.And(st.Path, present);
+                    }
+                    else
+                    {
+                        Cond valid = _s.Or(Smt.NullOf(input), match);
+                        NumericGuard(st, valid, "casts to the wrong F# choice case", f, pc, "System.InvalidCastException");
+                        st.Path = _s.And(st.Path, valid);
+                    }
+                    if (st.Path.K == false) return;
+                    Push(input);
                     Next(); return;
                 }
                 // unbox.any to a class is castclass (F#'s :?>); to a struct
@@ -11752,7 +11772,7 @@ sealed partial class Proof
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
-            .Concat(_choiceParameters.Values.Select(c => c.Id.Smt))
+            .Concat(_choiceParameters.Select(p => p.Value.Choice!.Id.Smt))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].RequireLayout().Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
