@@ -191,16 +191,26 @@ sealed partial class Proof
         if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];
     }
 
-    // A field may expose a pre-existing reference array only after a write
-    // through an alias. Reject both orders: row snapshots have no identity.
+    // A struct receiver may itself be a slot. For reference rows a write
+    // can precede the first field read, so check both orders.
+    string? _structReceiver;
     readonly HashSet<string> _fieldRows = new();
     readonly HashSet<string> _writtenInputTypes = new();
 
-    void TrackFieldRows(string type)
+    void CheckFieldRows(Cond path, Val id, Layout row)
     {
-        if (_writtenInputTypes.Contains(type))
+        if (row.IsValueType ? row.Type != _structReceiver : _fieldRows.Contains(row.Type))
+            return;
+        // The pool includes speculative inputs even for a freshly stored
+        // array. Check the actual id on each path, including cache hits.
+        Cond input = _s.And(_s.NonZero(id), _s.Compare("bvult", id, Smt.Const(NewIds, 32)));
+        if (!Feasible(_s.And(path, input)))
+            return;
+        if (row.IsValueType)
+            throw new Unsupported("the struct receiver may be an element of an array field");
+        if (_writtenInputTypes.Contains(row.Type))
             throw new Unsupported("a write to an object that may appear in an array");
-        _fieldRows.Add(type);
+        _fieldRows.Add(row.Type);
     }
 
     // A stored object can also be reached through another reference.

@@ -2259,9 +2259,12 @@ sealed partial class Proof
         // a struct (a struct method's `this`) inside another input.
         var objects = Enumerable.Range(0, args.Length).Where(k => slots[k].Kind == 'r' && slots[k].Type is not null).ToList();
         int spanOnly = Array.FindIndex(slots, sl => sl.Kind == 'S' && sl.Type != "array");
-        if (instance && IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType())) && slots.Any(sl => sl.Type == "array" && sl.Elem == owner)
-            && !m.HasAttribute(h, "SeparateInputsAttribute"))
-            throw new Unsupported("the struct receiver may be an element of an array argument");
+        if (instance && IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType())) && !m.HasAttribute(h, "SeparateInputsAttribute"))
+        {
+            _structReceiver = owner;
+            if (slots.Any(sl => sl.Type == "array" && sl.Elem == owner))
+                throw new Unsupported("the struct receiver may be an element of an array argument");
+        }
         // (A span may be over an array a field holds too: ArrayFrom refuses.)
         _spansOverArrays = spanOnly >= 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self);
         if (spanOnly >= 0 && objects.Count > 0 && !m.HasAttribute(h, "SeparateInputsAttribute") && WritesMemory(self))
@@ -3069,13 +3072,31 @@ sealed partial class Proof
     // Pool arrays shown in a counterexample: their name there.
     readonly Dictionary<string, string> _arrayNames = new();
 
+    // Identity can be tested before dereferencing a field, even after a
+    // conditional has joined arrays of different types. Exclude incompatible
+    // ids on the paths that read them. Null is common to every array type.
+    readonly Dictionary<string, List<(Cond Path, Val Id)>> _arrayFieldIds = new();
+    void ConstrainArrayType(Cond path, Val id, string elem)
+    {
+        for (int k = 0; k < _regions.Count; k++)
+            if (_regions[k].ArrayOf is string type && type != elem)
+                _s.Defs.Append($"(assert (=> {path.Smt} (not (= {id} {IdOf(k)}))))\n");
+        foreach (var (other, reads) in _arrayFieldIds)
+            if (other != elem)
+                foreach (var (seen, previous) in reads)
+                    _s.Defs.Append($"(assert (=> (and {path.Smt} {seen.Smt} (= {id} {previous})) (= {id} (_ bv0 32))))\n");
+        if (!_arrayFieldIds.TryGetValue(elem, out var fields))
+            _arrayFieldIds[elem] = fields = [];
+        fields.Add((path, id));
+    }
+
     // A reference read from a field holding an array: null, an array a
     // field can hold already modelled (an input's, one met in another
     // field, one the spec made and stored), or one not seen yet (while
     // there are fewer than PoolLimit of its element type). An array
     // reference (Obj of type "array"), split into its arrays where it is
     // used.
-    Val ArrayFrom(Val id, Slot slot, string where)
+    Val ArrayFrom(Cond path, Val id, Slot slot, string where)
     {
         if (_constructing > 0)
             throw new Unsupported("a constructor that reads an array field");
@@ -3083,6 +3104,9 @@ sealed partial class Proof
             throw new Unsupported("an array field, where a span input may be over it: mark the spec [SeparateInputs] if what it calls requires it isn't");
         string element = slot.Elem ?? throw new Unsupported("missing array element type");
         string elem = ArrayElem(element);
+        ConstrainArrayType(path, id, elem);
+        if (ArrayLayout(element) is { } row)
+            CheckFieldRows(path, id, row);
         string key = where + " array " + elem;
         if (_loaded.TryGetValue(key, out Val? known))
             return known;
@@ -3111,7 +3135,6 @@ sealed partial class Proof
     {
         int elemBytes = slot.ElemBytes;
         Layout? row = ArrayLayout(slot.Elem);
-        if (row is { IsValueType: false }) TrackFieldRows(row.Type);
         string name = $"arr{_regions.Count}";
         Val len = _s.Fresh(name + "_len", 32);
         // Logical field bytes can differ from both padded structs and references.
@@ -10414,7 +10437,7 @@ sealed partial class Proof
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
                         Val id = _s.Name($"((_ extract {8 * offset + 31} {8 * offset}) {o.Smt})", 32);
-                        Push(slot.Kind == 'z' ? StringOf(id) : slot.Kind == 'a' ? ArrayFrom(id, slot, $"value {o.Smt} {offset}") : ObjectFrom(id, slot.RequireType(), $"value {o.Smt} {offset}"));
+                        Push(slot.Kind == 'z' ? StringOf(id) : slot.Kind == 'a' ? ArrayFrom(st.Path, id, slot, $"value {o.Smt} {offset}") : ObjectFrom(id, slot.RequireType(), $"value {o.Smt} {offset}"));
                         Next(); return;
                     }
                     Val bits = _s.Name($"((_ extract {8 * offset + slot.Bits - 1} {8 * offset}) {o.Smt})", slot.Bits);
@@ -10483,7 +10506,7 @@ sealed partial class Proof
                     {
                         Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
                         string version = st.Mem.TryGetValue(field.Mem, out string? fn) ? fn : Initial(field.Mem);
-                        Push(ArrayFrom(LoadMem(st.Mem, field, 4), slot, $"{version} {field.Offset.Smt}"));
+                        Push(ArrayFrom(st.Path, LoadMem(st.Mem, field, 4), slot, $"{version} {field.Offset.Smt}"));
                     }
                     else
                     {
