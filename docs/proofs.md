@@ -7,6 +7,7 @@ combines recursion, bounds on array writes and a proof that no elements are lost
 | --- | --- |
 | A function eventually returns | [Recursion](#recursion) or [F# list induction](#f-list-induction) |
 | Every element meets a rule | [Quantifiers](#quantifiers) and [array predicates](#array-predicates) |
+| A flood fill counts each connected region once | [Binary grids](#counting-connected-components) |
 | A running total stays valid | [Invoice totals](#invoice-totals), [array folds](#folds-over-arrays), [list folds](#folds-over-lists) or [record accumulators](#record-accumulators) |
 | A sequence of commands obeys policy | [Order state machines](#order-state-machines) |
 | Each iteration makes progress | [Loop invariants](#loop-invariants-and-termination) and [nested loops](#nested-loops) |
@@ -1472,8 +1473,14 @@ a replayable counterexample.
 
 ## Loop invariants and termination
 
-Put one or more `Prove.Invariant` calls followed by `Prove.Decreases` first in a
-`while` or `for` body in C# or F#. This loop clears every element for any
+For optimized C# [dictionary searches](#dictionary-lookups-in-a-loop),
+[backward merges and sorted array compaction](#merging-and-compacting-sorted-arrays),
+try the ordinary implementation first. The prover can infer and check
+invariants and a decreasing measure for these patterns.
+
+To supply your own, put one or more `Prove.Invariant` calls followed by
+`Prove.Decreases` first in a `while` or `for` body in C# or F#.
+This loop clears every element for any
 array length. The prover uses induction to check it.
 
 ```csharp
@@ -1568,6 +1575,97 @@ shown are the original inputs. The loop may see different contents allowed
 by its invariants. Compare `WeakInvariant` and `Lockstep` in [C#](../tests/csharp/Loops.cs). The
 [F# tests](../tests/fsharp/Loops.fs) include the same array proof with a mutable index.
 
+### Dictionary lookups in a loop
+
+In [Two Sum](../tests/csharp/TwoSum.cs), `FindsPair` supplies two indices
+whose values add up to the target. The search receives only the array and
+target. Its entire loop is ordinary C#.
+
+```csharp
+var seen = new Dictionary<int, int>();
+for (int j = 0; j < nums.Length; j++)
+{
+    if (seen.TryGetValue(target - nums[j], out int i))
+        return new[] { i, j };
+    seen[nums[j]] = j;
+}
+```
+
+The prover infers bounds on `j` and `seen.Count`, and checks that
+`nums.Length - j` decreases. It also checks three facts about the search.
+
+- Every value already visited is in the dictionary.
+- No two distinct positions already visited form a pair. A value can be
+  its own complement, so seeing the first `3` with target `6` is legal.
+- For any remaining position, a successful lookup gives an earlier
+  position with the right value.
+
+The prover checks these facts on entry and after a step from an arbitrary
+state satisfying them. It still checks the actual return expression against
+the spec. Changing the return to `new[] { j, j }` fails. For example,
+`[2, 7, 11, 15]` with target `9` would give `[1, 1]` instead of `[0, 1]`.
+
+This inference recognizes optimized C# loops that scan an `int[]` parameter
+from zero to its length in unit steps, recording `seen[nums[j]] = j` in an
+initially empty local `Dictionary<int, int>`. The optional `TryGetValue` must
+return on a hit before the store. Its key can be `nums[j]`, `target - nums[j]`
+or `target ^ nums[j]`, with an `int` parameter for `target`. Other forms
+can fall back to ordinary execution. Explicit loop annotations in the
+method take precedence.
+
+For a scan that only records positions, the prover checks that the loop
+writes only to the dictionary. If all input values are equal, it can then
+prove that `Count` is zero before the first store and one thereafter.
+For other inputs the inferred bounds can allow counts that no execution
+produces. When a possible failure depends on an inferred dictionary state,
+the prover tries a short execution from loop entry. If it cannot confirm
+the failure, the check stays inconclusive. Small arrays of known length
+that fit the execution budget keep their exact keys and counts.
+
+The spec uses `Prove.Modifies(nums, 0, 0)` to protect the input array.
+The dictionary is allocated after entry, so the method may update it.
+See [dictionary operations](support.md#dictionaries-maps-and-sets) for the
+supported reads and the assumptions on comparers.
+
+### Merging and compacting sorted arrays
+
+Keep the preconditions and required result in a separate spec. A
+`Contract.ForAll` over an input prefix can suggest an invariant. The
+prover checks it on entry and after executing one iteration from an
+arbitrary state satisfying the invariant. It checks the destination of
+every store and proves that the remaining work decreases. An unproved
+candidate leaves the check unresolved.
+
+**Backward merge.** In [MergeSortedArray.cs](../tests/csharp/MergeSortedArray.cs),
+two cursors start at the lengths of the sorted inputs. While the second
+cursor is positive, the loop writes the larger remaining element at
+`i + j - 1` and decrements one cursor. The prover checks that the completed
+suffix is sorted and that neither remaining input ends above the first
+value in that suffix. If both arguments refer to the same array, the
+length requirements imply the first input is empty. The prover checks
+that the shared array stays unchanged.
+
+Sortedness alone allows a result such as `[2, 2]` for inputs `[1]` and
+`[2]`. To check multiplicities, `MergePreservesRanks` uses an arbitrary
+cutoff `x`. For sorted inputs, the values at or below `x` occupy prefixes
+of lengths `a` and `b`. The spec requires exactly the first `a + b` output
+positions to be at or below `x`. This holds for every cutoff, determining
+the number of copies of every value. The prover checks this property on
+the completed suffix as the loop runs.
+
+**Sorted array compaction.** In [RemoveDuplicates.cs](../tests/csharp/RemoveDuplicates.cs),
+the read and write cursors start at one. The loop copies each new value
+to the next output position. The prover relates the strictly increasing
+output prefix to the input already read and checks that the unread
+elements stay intact. `DistinctPrefix` compares membership of an arbitrary
+integer before and after the call. Strict order and identical membership
+determine the exact returned length. The unused tail is unrestricted.
+
+These patterns use optimized C# with `int[]` parameters, scalar cursors
+and direct array accesses. The recognizers use the compiled loop and
+predicate instructions. Equivalent code with different control flow
+can need explicit annotations.
+
 ### Compiler settings and limits
 
 Prefer Release builds. The prover also recognizes a C# Debug loop when the
@@ -1578,6 +1676,819 @@ state and is skipped. These checks apply to sequential and nested loops.
 The prover skips switches in the same method and direct assignments to
 closure fields inside the loop. Keep conditions and annotations read-only.
 The arguments to `Prove` markers can still be evaluated at runtime.
+
+## Linked node identity and order
+
+Check an ordinary linked-list implementation with a separate C# spec.
+Use the matching [annotations](../annotations/Prove.cs) and an optimized
+build. The node markers throw at runtime.
+
+```csharp
+[Prove, NoThrow]
+static bool ReversesNodes(ListNode? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(ListNode.next)));
+    var before = Prove.Nodes(head);
+    var result = new Solution().ReverseList(head);
+    return Prove.SameNodes(result, before.Reverse());
+}
+```
+
+Here `Assume` restricts the input to chains where following the named
+field reaches null without revisiting a node. A null head is a valid empty chain.
+`Nodes` snapshots **identities** before any mutation. `SameNodes` checks
+the returned head, the successor of every expected node and the final
+null. Equal values cannot hide a dropped, duplicated or substituted node.
+Use `before` for a traversal that should preserve the chain and
+`before.Skip(1)` for the tail. Only the returned chain is compared.
+The [supported operations](support.md#linked-node-transformations) leave
+all payloads unchanged.
+
+You can also save the expected order before calling the implementation.
+This version checks the same property.
+
+```csharp
+[Prove, NoThrow]
+static bool ReversesNodes(ListNode? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(ListNode.next)));
+    var expected = Prove.Nodes(head).Reverse();
+    return Prove.SameNodes(new Solution().ReverseList(head), expected);
+}
+```
+
+The important point is when `Nodes` runs. For a chain `A → B → null`,
+a successful reversal leaves `A` pointing to null. A new snapshot of
+`head` at that point would contain only `A`. DotNetProve skips a spec
+that takes this snapshot after the call. Applying `Reverse` to an
+already saved snapshot works on either side of the call. See the
+[equivalent specs and negative tests](../tests/csharp/NodeExpressions.cs).
+
+The checker assigns logical identities 1 through n in input order and
+uses zero for null. The link field is a function of identity. After
+`p.next = q`, a read through any alias of p sees q. Every other identity
+keeps its earlier link. For example, reading `p.next` after overwriting it
+can lose the remaining input even if the code works for a singleton.
+
+For a reversal loop the inferred invariant splits the input at position k.
+The first k nodes point backwards and the rest still point forwards.
+The checker executes the actual compiled pointer operations and asks Z3
+to check this invariant at entry and after a step for an arbitrary node.
+It checks that n − k decreases, then compares the exit with the snapshot.
+For a recursive implementation the induction hypothesis applies only to
+a strictly shorter suffix. Earlier nodes are outside that call's reach.
+
+A short concrete execution can expose a null dereference or a wrong link.
+Passing these examples never establishes correctness. The proof uses a
+symbolic length and a symbolic node index. A failed induction check alone
+leaves the claim open. See [examples and faulty variants](../tests/csharp/NodeChains.cs).
+
+### Reordering chain segments
+
+To move the last node to the front, split the snapshot just before its
+last node and concatenate the two parts in the desired order.
+
+```csharp
+[Prove, NoThrow]
+static bool JoinTailAndPrefix(CellNode? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(CellNode.Rest)));
+    var old = Prove.Nodes(head);
+    return Prove.SameNodes(MoveToFront(head), old.TakeLast(1).Concat(old.SkipLast(1)));
+}
+```
+
+This includes empty chains and singletons. A two-node example cannot
+distinguish moving the last node to the front from moving the first node
+to the back. On three nodes the expected order is C, A, B. Moving the
+first node to the back gives B, C, A and fails the check.
+
+For a loop that tests `prev.Rest!.Rest != null`, the prover checks that
+at least two nodes remain starting at `prev` each time the test runs.
+It checks the final link writes against the expected successor of an
+arbitrary input node. A recursive implementation can use the same spec.
+Each call must receive a strictly shorter suffix. The prover applies
+the requested order to that suffix and keeps earlier links unchanged
+until the caller edits them. Neither proof requires a maximum chain length.
+See [both implementations and negative tests](../tests/csharp/ChainSegments.cs).
+
+### Selecting a node by position
+
+For a read-only walk, compare the returned reference with a node in the
+input snapshot. This spec selects the second middle node on even lengths.
+
+```csharp
+[Prove, NoThrow]
+static bool LaterMiddle(CellNode? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(CellNode.Rest)));
+    var nodes = Prove.Nodes(head);
+    return Middle(head) == nodes.ElementAtOrDefault(nodes.Count() / 2);
+}
+```
+
+The index starts at zero. The empty input returns null. For A → B the
+expected node is B, even if A and B store the same value. To select A
+on this input, use `(nodes.Count() - 1) / 2` for the earlier middle.
+On a proof snapshot, `Count()` denotes the mathematical length. This
+rule doesn't apply to executable LINQ calls on ordinary collections.
+
+For the usual two-pointer loop, the prover infers that after t steps
+the slow cursor has followed t links and the fast cursor has followed
+2t. It checks those distances against the compiled loop, including
+safe field reads, progress and every exit. When the loop stops with
+zero or one node left at the fast cursor, the chain length is 2t or
+2t + 1. Both give the slow cursor's index t. Starting the fast cursor
+one node ahead breaks this spec on a two-node chain.
+
+See [other strides and snapshot queries](../tests/csharp/ChainLookups.cs)
+and [supported index expressions](support.md#indexed-queries-on-one-chain).
+
+## Detecting cycles in linked lists
+
+To verify cycle detection, use `Prove.Acyclic` as a Boolean observation.
+Wrapping it in `Prove.Assume` would exclude every cyclic input.
+
+```csharp
+[Prove, NoThrow]
+static bool DetectsCycles(ListNode? head)
+{
+    bool expected = !Prove.Acyclic(head, nameof(ListNode.next));
+    return new Solution().HasCycle(head) == expected;
+}
+```
+
+The proof includes null, finite chains, self-loops and every finite prefix
+leading to a cycle. Only reference identities matter. Equal payloads in
+distinct nodes do not constitute a cycle.
+
+A walk following a single successor on a finite heap either reaches null
+or revisits an earlier node. On a chain of length n, the node at distance
+d from the head is null once d reaches n. On a cycle, two distances past
+the prefix identify the same node whenever they differ by a multiple of
+the cycle length.
+
+For example, suppose two cursors start at the head and move one and two
+links per iteration before comparing. Choose a multiple M of the cycle
+length larger than the prefix. If the walk gets to the Mth comparison,
+the distances are M and 2M. Both are on the cycle and they identify the
+same node. The loop must have returned by then.
+
+The checker infers candidate distances and a stopping bound from short
+executions. For arbitrary lengths, it executes the compiled branches,
+reads and returns, checking null safety, cursor movement, progress and
+the Boolean answer. At the proposed bound it reduces the distance of
+each cursor by a multiple of the cycle length. An arbitrary function
+models identities on the cycle, including the actual periodic mapping.
+This can admit extra executions. A failed induction alone leaves the
+proof unresolved. A repeated concrete state on a read-only walk can
+demonstrate nontermination.
+
+See [walk variants and faulty cases](../tests/csharp/PointerWalks.cs)
+and the [supported predicates](support.md#read-only-walks-with-possible-cycles).
+
+## Shared tails in linked lists
+
+Two acyclic chains can share any suffix. State the acyclicity assumption
+on each input, then describe the expected node using reference equality.
+For example, this spec asks for the first common node or null.
+
+```csharp
+[Prove, NoThrow]
+static bool FirstSharedNode(ListNode? a, ListNode? b)
+{
+    Prove.Assume(Prove.Acyclic(a, nameof(ListNode.next)));
+    Prove.Assume(Prove.Acyclic(b, nameof(ListNode.next)));
+    var expected = Prove.Nodes(a)
+        .Intersect<ListNode>(Prove.Nodes(b), ReferenceEqualityComparer.Instance)
+        .FirstOrDefault();
+    return ReferenceEquals(new Solution().GetIntersectionNode(a, b), expected);
+}
+```
+
+Both heads may be null or identical. The proof includes disjoint inputs,
+one head inside the other chain, and chains of unequal lengths that meet
+later. Node values can all be equal. The read-only operation check ensures
+the method leaves the original links and payloads untouched.
+
+Once two paths meet, each later node has the same successor on both paths.
+The checker therefore models two private prefixes and one shared suffix.
+All three lengths are independent nonnegative integers. The LINQ query
+selects identities from these segments in sequence order.
+
+For loops, short executions suggest which input head a cursor can return
+to after reaching null. The checker builds candidate positions as functions
+of the iteration number and proposes a stopping time from the segment
+boundaries. Z3 checks initialization and the actual compiled loop step
+for arbitrary lengths. Every running iteration must be below the bound,
+and the returned identity must be correct at every possible exit up to it.
+The short executions can find bugs but cannot establish a proof.
+
+For example, take heads X and Y where Y points to X and X points to null.
+If both cursors restart at X, the pair goes from (X, Y) to (null, X)
+to (X, null) and back to (null, X). The prover reports a repeated state.
+See the [positive and negative examples](../tests/csharp/SharedChains.cs)
+and [supported queries](support.md#read-only-queries-on-two-chains).
+
+## Merging sorted linked lists
+
+An in-place merge should return a sorted chain containing every original
+node exactly once. Checking the values alone would allow a method to
+allocate replacement nodes. Save both sets of identities before the call.
+
+```csharp
+[Prove, NoThrow]
+static bool SortedUnion(ListNode? a, ListNode? b)
+{
+    Prove.Assume(Prove.Acyclic(a, nameof(ListNode.next)));
+    Prove.Assume(Prove.Acyclic(b, nameof(ListNode.next)));
+    Prove.Assume(Prove.Disjoint(a, b));
+    Prove.Assume(Prove.Sorted(a, nameof(ListNode.val)));
+    Prove.Assume(Prove.Sorted(b, nameof(ListNode.val)));
+    var before = Prove.Nodes(a).Concat(Prove.Nodes(b));
+    var result = new Solution().MergeTwoLists(a, b);
+    return Prove.Sorted(result, nameof(ListNode.val)) && Prove.SameNodeSet(result, before);
+}
+```
+
+Both lists may be empty. `Disjoint` excludes any shared node, including
+a shared suffix. Use this assumption only when the caller guarantees it.
+For example, passing the same singleton twice to the usual in-place merge
+makes the final assignment point that node back to itself.
+
+`Sorted` checks nondecreasing signed integers. `SameNodeSet` checks identity
+and null termination. Equal keys can appear in either order. The supported
+implementation can only change links, so the original keys stay intact.
+
+The prover infers a sorted output prefix ending at a cursor and two sorted
+remainders. Together they own every input node exactly once. The last
+output key must be at most each remaining head key. A link left on the
+cursor may still point to a remainder until the next assignment overwrites
+it. The checker executes the compiled branches and field writes with
+symbolic keys. Each continuing step must strictly reduce the total number
+of remaining nodes. At a return it follows the result and checks every
+segment, including the final attached remainder.
+
+For example, choosing the larger head first returns `[0, -1]` on inputs
+`[0]` and `[-1]`. Dropping the second remainder loses the only node on
+inputs `[]` and `[0]`. See the [working and faulty implementations](../tests/csharp/NodeSegments.cs)
+and [supported operations](support.md#splicing-disjoint-sorted-chains).
+
+### Recursive calls on disjoint chains
+
+The same spec works for a recursive implementation. No depth bound or
+extra annotation goes in the method.
+
+```csharp
+public ListNode? MergeTwoLists(ListNode? a, ListNode? b)
+{
+    if (a == null) return b;
+    if (b == null) return a;
+
+    if (a.val <= b.val)
+    {
+        a.next = MergeTwoLists(a.next, b);
+        return a;
+    }
+
+    b.next = MergeTwoLists(a, b.next);
+    return b;
+}
+```
+
+The proof uses induction on the **total number of nodes**. When the method
+selects `a`, the recursive call receives all nodes except that one. The
+checker follows both arguments through the current links and verifies
+that the chains are sorted, disjoint, acyclic and strictly smaller in
+total. The arguments can change places. Every link outside those chains
+survives the call, including a link the caller changed before recursing.
+
+The recursive result contains exactly the nodes passed to the call. Its
+first key is the minimum of those nodes, so the checker can verify that
+prepending `a` keeps the chain sorted. The proof also checks the base cases
+and every return against the original identity snapshot. It assumes enough
+call stack.
+
+For two distinct nodes with key zero, changing the first recursive call
+to `MergeTwoLists(a.next, null)` drops the second node. Calling
+`MergeTwoLists(a, b)` instead repeats the same call and heap. See the
+[recursive tests](../tests/csharp/RecursiveChains.cs) and
+[supported operations](support.md#splicing-disjoint-sorted-chains).
+
+### Ownership across recursive calls
+
+Several calls can run on the same path. The prover keeps track of which
+original nodes each argument can reach and which nodes remain under the
+caller's control. A call can change links within its inputs. The returned
+head gives the caller access to the updated chain as a whole. A saved
+pointer to the old head no longer describes a known chain.
+
+For example, suppose `a` holds the smallest key and both lists are
+nonempty. The caller can process `a.next` and `b` separately and then
+merge the two results. All three calls leave out `a`, so each receives
+fewer nodes than the caller. Processing all of `a` and all of `b`
+separately and recursing on both results leaves the total length
+unchanged. Even if the caller holds just two references, together they
+still represent every input node. That termination proof stays open.
+
+The [ownership tests](../tests/csharp/HeapFrames.cs) also cover tree
+updates. For a root with a single left child, assigning that same child
+to both links produces a concrete failure of the tree requirement.
+
+## Sorting a linked list
+
+Assume only that the input reaches null. Snapshot the original node
+identities, call the sorter and check both ordering and membership.
+
+```csharp
+[Prove, NoThrow]
+static bool SortedPermutation(ListNode? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(ListNode.next)));
+    var before = Prove.Nodes(head);
+    var result = new Solution().SortList(head);
+    return Prove.Sorted(result, nameof(ListNode.val)) && Prove.SameNodeSet(result, before);
+}
+```
+
+The input can contain duplicates and arbitrary signed integer keys.
+The result must visit every original node exactly once in nondecreasing
+order and end at null. The supported operations leave each node's key
+unchanged. The spec permits either order among nodes with equal keys.
+
+For insertion sort the outer loop takes one node from the unsorted input.
+The inner loop scans the sorted output from a dummy node. At every step,
+the prover checks that the scan advances and that the keys passed so far
+are at most the incoming key. After the splice it checks that the output
+is sorted and owns exactly its previous nodes plus the incoming node.
+This catches both a reversed comparison on keys `[1, 0]` and an update
+that loses an already sorted prefix. See the
+[insertion sort examples](../tests/csharp/ChainSegments.cs).
+
+For a top-down merge sort the prover combines three checks.
+
+1. **Find the cut.** The prover infers how far each cursor advances and
+   checks the compiled loop for an arbitrary input length and iteration.
+   If a cursor advances past the last node, the null check must stop the
+   walk before another dereference. Clearing the link at position k must
+   leave two nonempty chains, so 0 < k < n for a chain of length n.
+2. **Sort the parts.** The two parts are disjoint and strictly shorter.
+   By induction each result is sorted and owns exactly its input nodes.
+   The returned head can differ from the pointer passed to the call.
+   A part can skip recursion when the prover establishes that it contains
+   exactly one node. For example, cutting immediately after the head
+   allows the method to sort just the tail.
+3. **Combine the results.** The verifier checks the actual helper against
+   the [two-chain contract](#merging-sorted-linked-lists) on arbitrary
+   sorted disjoint inputs. The caller must feed both sorted parts
+   to that helper and return its result.
+
+For example, start both cursors at the head of `[1, 0]` and advance them
+by one and two while the fast cursor and its successor exist. The slow
+cursor finishes on the last node. Clearing its link leaves the entire
+list as the first recursive argument, so the call repeats. Starting the
+fast cursor one node ahead avoids this case.
+
+See the [working and faulty implementations](../tests/csharp/PartitionedCalls.cs)
+and [supported operations](support.md#sorting-a-single-chain). A failure
+of the general helper contract can leave the caller unresolved if the
+caller only supplies a narrower class of inputs.
+
+## Binary tree identity and mirroring
+
+For a recursive transformation, state the two child fields and save the
+original links. The compiler can reorder local variables or use tuple
+assignment. The prover follows the field accesses in the compiled method.
+
+```csharp
+[Prove, NoThrow]
+static bool MirrorsEveryNode(TreeNode? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    var before = Prove.TreeNodes(root);
+    return Prove.Mirrored(new Solution().InvertTree(root), before);
+}
+```
+
+`IsTree` allows null or a finite tree with a unique path to each node.
+This excludes cycles and shared children. `Mirrored` requires the same
+root identity and the two original children exchanged **at every node**.
+For a traversal that should preserve the structure, use `Prove.SameTree`
+instead. The tree markers throw at runtime.
+
+The proof covers both null and non-null roots. For a non-null root,
+the two nonempty subtrees are disjoint and strictly smaller. Each
+recursive call must receive a child or null. It preserves that child's
+identity, and its writes are confined to that subtree. The checker tracks
+the effect of each call on each subtree and checks the final root links.
+Swapping only the root links leaves deeper nodes unchanged. Reading one
+child after overwriting its field can process the same subtree twice.
+See [tree examples](../tests/csharp/NodeTrees.cs) and the
+[supported transformations](support.md#binary-tree-transformations).
+
+### Rearranging children at every node
+
+For a tree with more than two children, list the fields in order in
+`IsTree`. Use `PermutedChildren` to specify which **original** child
+belongs in each output position. For example, this spec checks a
+clockwise quarter turn at every level of a quadtree.
+
+```csharp
+[Prove, NoThrow]
+static bool EveryQuadrant(Quad? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Quad.NW), nameof(Quad.NE), nameof(Quad.SE), nameof(Quad.SW)));
+    var before = Prove.TreeNodes(root);
+    var result = new Solution().RotateClockwise(root);
+    return Prove.PermutedChildren(result, before,
+        nameof(Quad.SW), nameof(Quad.NW), nameof(Quad.NE), nameof(Quad.SE));
+}
+```
+
+The new northwest field receives the old southwest child. The new
+northeast field receives the old northwest child, and so on. All nodes
+keep their identities, including the root. For the reverse field order
+use `Mirrored`. With three children, the middle child stays in its slot
+and its own children must still be mirrored.
+
+The prover checks the empty tree and every combination of present and
+absent children at a nonempty root. Each present child stands for an
+arbitrary finite subtree. At a recursive call the prover checks that the
+argument is smaller, then applies the specified permutation to that
+subtree. A saved reference and a field pointing to the same child see
+the same changes.
+
+For example, rotating three children from `[A, B, C]` to `[B, C, A]`
+twice gives `[C, A, B]`. In the [double rotation test](../tests/csharp/RecursiveShapes.cs),
+the root's middle child has just one child of its own, also in the
+middle. Visiting the same subtree twice puts that grandchild last.
+The spec requires it first. The prover replays the compiled method on
+the three nodes before reporting the counterexample.
+
+### Trees with array or list children
+
+Use a single field name in `IsTree` when the field holds an array or
+`List<T>` of child references. The length may differ at every node.
+For example, this method mirrors the tree by visiting the children and
+then reversing their order.
+
+```csharp
+public class Node
+{
+    public List<Node?> Children = [];
+}
+
+static Node? Mirror(Node? root)
+{
+    if (root == null) return null;
+    foreach (var child in root.Children)
+        Mirror(child);
+    root.Children.Reverse();
+    return root;
+}
+
+[Prove, NoThrow]
+static bool MirrorsChildren(Node? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    var before = Prove.TreeNodes(root);
+    return Prove.Mirrored(Mirror(root), before);
+}
+```
+
+The input may be null. Each node must have a non-null collection, which
+can be empty or contain null slots. Each reachable node has a unique
+path from the root. Nodes can share empty collections. The proof assumes
+enough call stack.
+
+The prover follows one arbitrary original slot. After a reversal, slot
+`j` appears at `Count - 1 - j`. A recursive call on its child reverses
+the order throughout that subtree while preserving the child identity.
+Each iteration must advance the cursor and establish the expected
+orientation for the visited part. Since the original slot was arbitrary,
+this covers every child without a fixed limit on the number of visits.
+
+For instance, skipping the first child leaves the root's order correct.
+Give that child two distinct leaves and their order exposes the error.
+See the [array and list tests](../tests/csharp/ChildCollections.cs) and
+[supported loop forms](support.md#child-collections).
+
+### Editing child collections
+
+An indexed edit can change which nodes are reachable. Check the child
+count, the identity at the edited slot and the order of every retained
+child. A count alone would miss a method that always removes slot zero.
+The following spec checks insertion at the root for every signed index.
+
+```csharp
+[Prove, NoThrow]
+static bool Insertion(Node? root, int index, Node? child)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    Prove.Assume(Prove.IsTree(child, nameof(Node.Children)));
+    Prove.Assume(Prove.DisjointTrees(root, child));
+    var before = Prove.TreeNodes(root);
+    TreeEditor.Insert(root, index, child);
+    return Prove.ChildInserted(root, before, index, child);
+}
+```
+
+`DisjointTrees` requires separate nodes and mutable child collections.
+Use it only when callers provide that separation. For example, if two
+roots share one empty list, inserting the second root under the first
+also makes the second root its own child.
+
+| Postcondition | Expected change |
+| --- | --- |
+| `ChildInserted(root, before, index, child)` | Insert before the specified slot. An index equal to the count appends. |
+| `ChildRemoved(root, before, index)` | Drop the specified slot and shift all later slots left. |
+| `ChildReplaced(root, before, index, child)` | Change only the specified slot. |
+| `ChildRemovedAtEveryNode(root, before, index)` | Remove that slot wherever it exists throughout the retained tree. |
+
+A null child still occupies a slot. A null root or an invalid index
+leaves the root's slots unchanged. For the recursive rule the descendants
+can still change. For example, a parent with one child has no slot 1,
+but that child might have two children. Stopping the traversal at the
+parent would leave an extra grandchild.
+
+```csharp
+static void Prune(Node? root, int index)
+{
+    if (root == null) return;
+    if (index >= 0 && index < root.Children.Count)
+        root.Children.RemoveAt(index);
+    foreach (var child in root.Children)
+        Prune(child, index);
+}
+
+[Prove, NoThrow]
+static bool RecursiveRemoval(Node? root, int index)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    var before = Prove.TreeNodes(root);
+    Prune(root, index);
+    return Prove.ChildRemovedAtEveryNode(root, before, index);
+}
+```
+
+For removal at index `i`, the verifier follows a retained child at
+original position `j`. If `j > i` and the removal happened, the child
+must now occupy `j - 1`. Otherwise it stays at `j`. The traversal proof
+uses the current position to check that each retained subtree is
+processed exactly once. Removed subtrees can leave the result before
+or after the recursive calls. The recursive spec makes no promise
+about their final contents.
+
+See the [working and faulty edits](../tests/csharp/ChildEdits.cs) and
+[supported child edits](support.md#indexed-child-edits).
+
+### Moving a subtree
+
+A move can change two child lists, or just one when both arguments
+refer to the same parent. Use a single forest snapshot to cover both.
+Each node owns its list, each non-null child has one parent, and the
+forest is finite and acyclic. Either input can be null. The inputs
+can be identical, related by ancestry or in separate branches.
+
+```csharp
+[Prove, NoThrow]
+static bool Transfer(Node? source, int from, Node? destination, int to)
+{
+    Prove.Assume(Prove.IsForest(source, destination, nameof(Node.Children)));
+    var before = Prove.ForestNodes(source, destination);
+    Move(source, from, destination, to);
+    return Prove.ChildMoved(source, from, destination, to, before);
+}
+```
+
+The destination index is measured **after removal**. Moving slot 0
+to slot 2 of `[A, B, C]` gives `[B, C, A]`. Moving it to slot 3 is
+invalid. A null child is a slot too. A missing parent, an invalid
+index or a destination inside the selected subtree must leave the
+forest unchanged.
+
+Checking `child == destination` alone misses a grandchild. A recursive
+search can guard the move without any loop annotations.
+
+```csharp
+static bool Contains(Node? root, Node target)
+{
+    if (root == null) return false;
+    if (root == target) return true;
+    for (int k = 0; k < root.Children.Count; k++)
+        if (Contains(root.Children[k], target)) return true;
+    return false;
+}
+
+static void Move(Node? source, int from, Node? destination, int to)
+{
+    if (source == null || destination == null) return;
+    if ((uint)from >= (uint)source.Children.Count) return;
+    int limit = destination.Children.Count;
+    if (source == destination) limit--;
+    if ((uint)to > (uint)limit) return;
+    var child = source.Children[from];
+    if (Contains(child, destination)) return;
+    source.Children.RemoveAt(from);
+    destination.Children.Insert(to, child);
+}
+```
+
+The prover checks that each search call descends to a child and that a
+completed search prefix contains no match. It follows the selected slot
+and every retained sibling by identity. Only the two parents' lists can
+change. This preserves the interiors of all transferred subtrees.
+
+If the caller guarantees a legal move, add
+`Prove.Assume(Prove.CanMoveChild(source, from, destination, to))`
+before the snapshot. This excludes invalid indices, missing parents and
+cycle-producing moves. It still permits reordering under one parent.
+See the [positive and negative tests](../tests/csharp/ChildMoves.cs)
+and [support limits](support.md#subtree-moves).
+
+## Strict in-order tree keys
+
+A binary search tree with distinct keys has a strictly increasing
+in-order traversal. Use this property as an independent check of a
+recursive validator that passes bounds down the tree.
+
+```csharp
+[Prove, NoThrow]
+static bool MatchesInOrder(TreeNode? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    bool expected = Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val));
+    return new Solution().IsValidBST(root) == expected;
+}
+```
+
+Only the tree shape is assumed. Invalid orderings and duplicates are
+part of the domain. The empty tree qualifies. The marker reads the named
+signed integer field in left subtree, root, right subtree order.
+
+The verifier summarizes a nonempty traversal by its first key, last key
+and whether it increases strictly. Combining two children with the root
+requires both children to be ordered. The last key on the left must be
+less than the root, and the first on the right must be greater. Each
+condition applies when that child exists.
+
+For the recursive helper, the verifier checks a stronger claim for any
+pair of signed 64-bit bounds. A nonempty traversal must increase strictly
+and both endpoints must lie inside the open interval. The verifier checks
+the empty case, then executes the compiled helper with arbitrary child
+summaries. Every recursive call must descend. It checks the public method
+separately, including its initial bounds. The proof assumes sufficient
+call stack and has no fixed depth limit.
+
+For example, let the root be 0 and its left child be −1. Give that child
+a right child of 0. A validator that forgets the upper bound when moving
+right accepts this tree. The traversal is `[-1, 0, 0]`. A counterexample
+prints this tree in preorder as `[0,-1,_,0,_,_,_]`, with `_` for null.
+Also check a singleton with key `int.MinValue`. An exclusive lower bound
+of `int.MinValue` rejects this valid input.
+
+See the [working and faulty implementations](../tests/csharp/TreeOrder.cs)
+and [supported tree predicates](support.md#tree-order-predicates).
+
+## Removing a key from a binary search tree
+
+Assume a finite tree with strictly increasing in-order keys. Take a
+snapshot of those keys before the call, remove the requested key from
+the snapshot and compare against the returned tree.
+
+```csharp
+[Prove, NoThrow]
+static bool PreservesOtherKeys(TreeNode? root, int key)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val)));
+    var expected = Prove.TreeKeys(root, nameof(TreeNode.val));
+    expected.Remove(key);
+    var result = new Solution().DeleteNode(root, key);
+    return Prove.StrictlyIncreasingInOrder(result, nameof(TreeNode.val))
+        && expected.SetEquals(Prove.TreeKeys(result, nameof(TreeNode.val)));
+}
+```
+
+The spec allows every signed integer as a request. If the key is absent,
+the set must stay unchanged. It leaves the final shape and the choice of
+which node to unlink open. A method may copy a successor or predecessor
+key into the original node. Strict ordering excludes duplicates, which a
+set comparison alone would miss.
+
+The prover chooses an arbitrary signed integer as a probe. For each
+nonempty child subtree, it tracks the minimum, maximum and whether the
+probe is present. A recursive call on a child can only affect that
+subtree. By induction, the returned subtree contains the probe exactly
+when it was present before the call and differs from the key passed to
+that call. The verifier checks this rule again at every return of the
+caller. It checks the ordering of every retained key relative to the
+updated root and excludes repeated subtrees.
+
+The same [ownership rules](#ownership-across-recursive-calls) allow
+updates on both children. A later call can take the returned subtree,
+even when deleting a key may have emptied it. Reusing a saved pointer
+to the original child leaves the proof open.
+
+A cursor that repeatedly follows left children preserves the minimum key
+and descends into a smaller subtree at every step. When the next link is
+null, the cursor holds that minimum. Following right children gives the
+maximum. The proof checks the compiled loop guard and cursor update.
+
+For example, delete 0 from a root with children −1 and 1. If the method
+copies 1 and then tries to delete 0 from the right subtree, the result
+visits `[-1, 1, 1]`. The set is correct, but strict ordering fails.
+
+See the [successor and predecessor implementations and faulty cases](../tests/csharp/TreeSets.cs)
+and [supported updates](support.md#ordered-tree-updates).
+
+## Prefix sets
+
+Use a single call in a parameterless spec to check an array-backed C#
+trie against a set of strings. Keep the implementation free of annotations.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static void PrefixTree() => Prove.PrefixSet<Trie>(
+    nameof(Trie.Insert), nameof(Trie.Search), nameof(Trie.StartsWith),
+    'a', 'z', 2000);
+```
+
+The check starts with a new instance. For every finite sequential history
+of the three named operations, insertion adds a word to the set, search
+tests membership, and the prefix query asks whether **any** stored word
+starts with the argument. Every argument is a non-null string with length
+from one through the specified maximum. Each UTF-16 code unit lies between
+the two character bounds, inclusive. Equality is ordinal.
+
+For example, after inserting `"apple"`, searching for `"app"` must return
+false and testing it as a prefix must return true. Inserting `"app"` makes
+both queries true and preserves `"apple"`. A search that only checks for
+a path fails on the first query. Replacing an existing child with a fresh
+node loses the longer word.
+
+The checker reads both constructors and the compiled string traversals.
+The same field and alias model used for lists and binary trees follows
+the child update for a missing slot and an occupied slot, tracking whether
+the node is fresh or shared with the old tree. For an arbitrary nonempty
+probe, a path must exist exactly when the probe is a prefix, and the last
+node must be terminal exactly when the probe is in the set. The empty root
+establishes both properties. For insertion, Z3 checks the child indexes,
+cursor progress and the two properties after a step, applying the induction
+hypothesis to shorter suffixes. The checker evaluates the query code on a
+missing path, an inserted word and, when possible, a proper prefix. Queries
+must leave the tree unchanged, so the properties hold across calls.
+
+Use the matching [C# annotations](../annotations/Prove.cs) in the proof
+build. The marker throws if executed. See the [compiled forms](support.md#array-backed-prefix-sets)
+and [positive and negative tests](../tests/csharp/Trie.cs).
+
+## Counting connected components
+
+For an optimized C# flood fill, state the grid domain and the required
+count in a separate spec. The [grid example](../tests/csharp/GridComponents.cs)
+uses an ordinary queue and a visited matrix.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool CountsComponents(char[][] grid)
+{
+    Prove.Assume(Prove.BinaryGrid(grid, 300, 300));
+    int expected = Prove.Components4(grid, '1');
+    return CountRegions(grid) == expected;
+}
+```
+
+`BinaryGrid` requires a non-null rectangle with non-null rows, both dimensions
+between one and the stated limits, and only `'0'` and `'1'` cells. Rows may
+share storage. `Components4` counts maximal groups of the chosen character
+connected by horizontal or vertical steps. Two diagonally touching cells
+in `10 / 01` form two groups of ones. Both markers throw if run directly.
+Use the matching [C# annotations](../annotations/Prove.cs) in the proof build.
+
+The checker reads the scan order, worklist operations, coordinate offsets,
+guards and counter updates from the compiled method. It uses a finite graph
+argument for the [supported traversal](support.md#binary-grid-traversals).
+
+1. For an arbitrary cell, the search starts exactly when that cell has the
+   selected value and has not been visited. Each new cell is marked before
+   it enters the worklist.
+2. For an arbitrary edge, once a cell has been processed, its matching
+   neighbour has been marked. Each discovery stays in the starting
+   component. At exhaustion, a path to a missed cell would have a first
+   missed edge, contradicting the edge property.
+3. Each removal decreases the number of unmarked cells plus the number
+   waiting. A discovery trades an unmarked cell for a waiting one. Thus
+   the worklist empties even if the grid contains cycles.
+4. At each scan position, the counter plus the number of components still
+   unvisited equals the initial count. The complete scan leaves none
+   unvisited. The spec checks the actual return expression.
+
+The checker validates the compiled control flow and four directions.
+Z3 checks the resulting local conditions, including the guards, edge
+invariant, progress and counter arithmetic. A changed guard that breaks
+induction leaves the proof unresolved. A wrong return value can fail the
+spec even when the traversal itself is correct.
 
 ## Nested loops
 

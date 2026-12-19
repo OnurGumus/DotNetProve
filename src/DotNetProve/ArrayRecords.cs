@@ -191,15 +191,42 @@ sealed partial class Proof
         if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];
     }
 
+    // A struct receiver may itself be a slot. For reference rows a write
+    // can precede the first field read, so check both orders.
+    string? _structReceiver;
+    readonly HashSet<string> _fieldRows = new();
+    readonly HashSet<string> _writtenInputTypes = new();
+
+    void CheckFieldRows(Cond path, Val id, Layout row)
+    {
+        if (row.IsValueType ? row.Type != _structReceiver : _fieldRows.Contains(row.Type))
+            return;
+        // The pool includes speculative inputs even for a freshly stored
+        // array. Check the actual id on each path, including cache hits.
+        Cond input = _s.And(_s.NonZero(id), _s.Compare("bvult", id, Smt.Const(NewIds, 32)));
+        if (!Feasible(_s.And(path, input)))
+            return;
+        if (row.IsValueType)
+            throw new Unsupported("the struct receiver may be an element of an array field");
+        if (_writtenInputTypes.Contains(row.Type))
+            throw new Unsupported("a write to an object that may appear in an array");
+        _fieldRows.Add(row.Type);
+    }
+
     // A stored object can also be reached through another reference.
     // Reject changes through aliases instead of keeping stale copies.
     void CheckRowWrite(int region)
     {
         if (_foldObjects.Contains(region))
             throw new Unsupported("a write to an object used as a fold accumulator");
-        if (_storedObjects.Contains(region) || _regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout }
-            && _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
+        if (_storedObjects.Contains(region))
             throw new Unsupported("a write to an object that may appear in an array");
+        if (_regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout })
+        {
+            if (_fieldRows.Contains(layout.Type) || _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
+                throw new Unsupported("a write to an object that may appear in an array");
+            _writtenInputTypes.Add(layout.Type);
+        }
     }
 
     // A getter is allowed in read-only projections only when its entire

@@ -11,7 +11,13 @@ namespace System
 {
     public static class MemoryExtensions
     {
-        public static Span<T> AsSpan<T>(T[] data) => new Span<T>(data);
+        public static Span<T> AsSpan<T>(T[] data)
+#if IGNORE_START
+            // Distinguish following the library body from assuming .NET semantics.
+            => new Span<T>(data, 0, 0);
+#else
+            => new Span<T>(data);
+#endif
         public static Span<T> AsSpan<T>(T[] data, int start)
             => new Span<T>(data, start, (data != null ? data.Length : 0) - start);
         public static Span<T> AsSpan<T>(T[] data, int start, int count)

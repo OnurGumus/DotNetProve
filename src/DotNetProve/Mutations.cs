@@ -157,7 +157,7 @@ sealed partial class Proof
         public bool Proved => Message == "proved";
     }
 
-    // Only used in a fresh, failure-only trial of a weakened contract.
+    // Only used in fresh, failure-only trials from the loop entry.
     HashSet<(MethodRef Method, int Pc, string? What)>? _loopPrefixSites;
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,

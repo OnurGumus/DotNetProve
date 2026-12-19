@@ -1,10 +1,10 @@
 # Worked examples
 
-[Benefit eligibility](#benefit-eligibility) · [Order histories](#order-histories) · [F# bank](#f-bank) · [C# quicksort](#c-quicksort)
+[Benefit eligibility](#benefit-eligibility) · [Order histories](#order-histories) · [F# bank](#f-bank) · [C# quicksort](#c-quicksort) · [C# algorithms](#c-algorithms)
 
 Run these examples from the repository root with [the CLI installed](cli.md#install-as-a-net-tool)
 or [run the prover from source](cli.md#run-from-source). The [test suite](https://github.com/OnurGumus/DotNetProve/blob/main/tests/run.sh)
-checks them too.
+checks the bank and quicksort reports. The algorithm projects have their own runner.
 
 ## Benefit eligibility
 
@@ -163,3 +163,32 @@ first-element pivot.
 dotnet build examples/quicksort -c Release
 dotnet prove examples/quicksort/bin/Release/net10.0/QuickSort.dll
 ```
+
+## C# algorithms
+
+The [algorithm examples](../examples/algorithms/README.md) keep the implementation,
+proof and runtime checks in separate files. Start with a dictionary search and a
+linked list reversal. Run the following from the repository root with Python 3.9+,
+the .NET 10 SDK or newer and Z3 on PATH or in `Z3`.
+
+```sh
+python3 examples/algorithms/check.py TwoSum ReverseList
+```
+
+Omit the project names to run all 18 examples. The runner builds the local
+prover, runs each implementation against its runtime checks and verifies the
+named specs at both native integer widths. A missing or skipped spec fails
+the run.
+
+| Project | What the spec asks |
+| --- | --- |
+| [TwoSum](../examples/algorithms/TwoSum/Proof.cs) | Do two distinct indices [identify a valid pair](proofs.md#dictionary-lookups-in-a-loop) whenever one exists? |
+| [MergeSortedArray](../examples/algorithms/MergeSortedArray/Proof.cs) | Does the merge preserve [order and multiplicity](proofs.md#merging-and-compacting-sorted-arrays)? |
+| [NumberOfIslands](../examples/algorithms/NumberOfIslands/Proof.cs) | Does the traversal [count each component](proofs.md#counting-connected-components) exactly once? |
+| [Trie](../examples/algorithms/Trie/Proof.cs) | Do [exact and prefix searches](proofs.md#prefix-sets) agree with every prior insertion? |
+| [ReverseList](../examples/algorithms/ReverseList/Proof.cs) | Does the result visit every [original node](proofs.md#linked-node-identity-and-order) in reverse order? |
+| [SortLinks](../examples/algorithms/SortLinks/Proof.cs) | Does a [recursive merge sort](proofs.md#sorting-a-linked-list) return the same nodes in key order? |
+
+The [validation experiment](../examples/algorithms/Validation/README.md)
+also runs faulty versions against unchanged specs. It records unsupported
+cases and timeouts separately.

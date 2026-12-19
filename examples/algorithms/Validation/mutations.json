@@ -1,0 +1,20 @@
+{
+  "Middle": ["var fast = head;", "var fast = head?.Next;"],
+  "SwapPairs": ["head.Next = SwapPairs(second.Next);", "head.Next = second.Next;"],
+  "Partition": ["head.Key < pivot", "head.Key <= pivot"],
+  "RotateOne": ["tail.Next = head;", "tail.Next = head.Next;"],
+  "InsertionSort": ["p.Next.Key <= head.Key", "p.Next.Key >= head.Key"],
+  "Search": ["return true;", "return root.Left != null || root.Right != null;"],
+  "Insert": ["else if (key > root.Key)", "else if (key >= root.Key)"],
+  "Flatten": ["last.Right = root.Right;", "root.Left.Right = root.Right;"],
+  "FirstDescent": ["a[i] < a[i - 1]", "a[i] <= a[i - 1]"],
+  "RightmostMax": ["a[i] >= a[best]", "a[i] > a[best]"],
+  "LowerBound": ["a[mid] < key", "a[mid] <= key"],
+  "Peak": ["a[mid] < a[mid + 1]", "a[mid] > a[mid + 1]"],
+  "Median": ["return a > b ? a : b;", "return b;"],
+  "SaturatingAdd": ["long sum = (long)a + b;", "long sum = a + b;"],
+  "Reverse": ["head.Next = result;", "head.Next = result?.Next;"],
+  "Mirror": ["root.Left = Mirror(root.Right);", "root.Left = root.Right;"],
+  "Remove": ["i < root.Children.Count", "i <= root.Children.Count"],
+  "Move": ["source.Children.RemoveAt(i);\n        dest.Children.Insert(j, item);", "dest.Children.Insert(j, item);\n        source.Children.RemoveAt(i);"]
+}

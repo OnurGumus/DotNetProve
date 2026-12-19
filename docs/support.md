@@ -395,6 +395,301 @@ the pointer as a number, passing it to a method, returning it, or subtracting
 two such pointers. This support does not extend to `stackalloc` or physical
 field offsets in a logical struct layout.
 
+## Linked node transformations
+
+The [node identity check](proofs.md#linked-node-identity-and-order)
+supports a static Boolean C# spec on one nullable node. Assume
+`Prove.Acyclic` with a literal field name or `nameof`, save `Prove.Nodes`,
+call a transformation on the original head and return `Prove.SameNodes`.
+The expected sequence can combine LINQ `Take`, `Skip`, `TakeLast`,
+`SkipLast`, `Reverse` and `Concat` over the same input snapshot.
+Counts must be nonnegative `int` constants. Each identity may occur
+at most once in the result. The [segment checker](proofs.md#reordering-chain-segments)
+limits the expanded expression to 128 nodes after simplification.
+This limit applies to the spec expression, independent of list length.
+Use a simple class with a nullable field
+of its own type. Define the transformation in the node assembly as
+a static method or an instance method on a fresh stateless receiver.
+
+After the leading shape assumptions, the checker tracks inputs,
+snapshots, supported LINQ expressions and the single transformation
+result through local variables. Take each input snapshot before the
+call. Pure projections of saved snapshots can come before or after it.
+For example, two separate `Nodes` snapshots can be combined with
+`Concat` after merging disjoint sorted lists. A new snapshot of either
+input after merging would observe different links and is rejected.
+General branches in the spec remain unsupported apart from the
+short-circuit ordering check for sorted results.
+
+The checker supports optimized pointer loads, copies, null branches and
+writes to the selected field. The simple iterative model supports a
+single loop guarded by a non-null cursor and uses 64-bit logical IDs
+and lengths on both target widths. For composite segment expressions,
+the method may walk the chain in one read-only loop before editing links.
+The prover must establish each cursor's stride and safe dereferences.
+Alternatively a method can make one direct self-call per path on a
+strict suffix before any link writes. Recursion requires a permutation
+of the whole input and sufficient stack space. Segment boundaries and
+recursive summaries use mathematical integers.
+
+Cyclic input, simultaneous mutation of shared tails, payload operations,
+object allocation within the transformation, arbitrary helper calls and
+other control flow are outside this model. The prover can skip a valid
+implementation if it cannot establish the inferred segment boundaries.
+A skipped induction check does not establish a failing execution.
+
+### Read-only walks with possible cycles
+
+For a [Boolean observation of acyclicity](proofs.md#detecting-cycles-in-linked-lists),
+start a static Boolean spec with `Prove.Acyclic(head, nameof(Node.Next))`
+or its negation. Compare that value with the result of a single Boolean
+method on the nullable input. The same class and receiver restrictions
+as for linked node transformations apply. The marker throws at runtime.
+
+The implementation may copy references, read the selected link, compare
+identities, guard nulls and return early. The prover supports a single
+loop with cursors whose distances from the head advance by a fixed number
+of links per iteration. Starting offsets and speeds can differ. Distances
+and iteration counts use mathematical integers. The checker can skip
+a valid method if it cannot infer a suitable bound. Writes, calls inside
+the walk, payload-dependent decisions and graphs with multiple outgoing
+links are outside this model.
+
+### Indexed queries on one chain
+
+For a [read-only node selection](proofs.md#selecting-a-node-by-position),
+assume `Acyclic`, take a `Nodes` snapshot and compare the returned
+reference with `FirstOrDefault()`, `LastOrDefault()` or
+`ElementAtOrDefault(index)`. An empty sequence or out-of-range index
+gives null. The selected sequence can use the segment projections above.
+In a read-only query the same identity can occur at multiple positions.
+
+Use an `int` literal or a snapshot's `Count()` as the index. A count
+can come from a different projection of the same snapshot. Optionally
+subtract a nonnegative constant and then divide by a positive constant.
+Division truncates toward zero. These operations on proof snapshots
+use mathematical integers, with no list length bound. This is a logical
+specification. It provides no overflow or exception guarantee for
+executing LINQ `Count()` on a real sequence longer than `Int32.MaxValue`.
+
+The method can follow the named link, test for null and use one loop
+with constant strides. The prover checks inferred distances and lower
+bounds on remaining nodes after every step. Writes and helper calls
+are unsupported. A failed induction without a witness is inconclusive.
+
+### Read-only queries on two chains
+
+A [two-input node spec](proofs.md#shared-tails-in-linked-lists) takes
+two nullable heads of the same type. Start with `Prove.Assume(Prove.Acyclic(...))`
+on each parameter in order, naming the same field. Allow aliasing and omit
+`SeparateInputs`. Save an expected reference using `Prove.Nodes` and
+LINQ `FirstOrDefault` or `LastOrDefault`. The sequence can use `Intersect`,
+`Union` and `Except` with `ReferenceEqualityComparer.Instance`. Specify the
+node type explicitly on each set operator. Return a reference comparison
+with the result of the actual method on both inputs in order.
+
+The implementation may follow the selected link, copy pointers and
+branch on null or reference equality. It can contain one loop guarded
+by a pointer test. The prover can infer cursors walking a chain, optionally
+crossing null once to restart at an input head. Positions and segment
+lengths use mathematical integers. More complex cursor motion can leave
+induction unresolved. Calls inside the implementation, payload-dependent
+branches, mutations, cycles and value-based comparers are unsupported.
+
+### Splicing disjoint sorted chains
+
+Use the [sorted chain spec](proofs.md#merging-sorted-linked-lists) with
+two nullable inputs. Assume `Acyclic` on each using the same link, then
+`Disjoint`, then `Sorted` on each using the same signed `int` field.
+Save `Prove.Nodes(a).Concat(Prove.Nodes(b))`, call the transformation,
+and return `Sorted` on its result followed by `&&` and `SameNodeSet` against
+the saved sequence. The markers are for proof builds only.
+
+For a loop, the checker supports a fresh dummy node with a trivial default constructor
+or a constructor that assigns the key and link from zero and null. It
+assumes allocation succeeds. Use a single loop with a moving output
+cursor and the two arguments as remaining heads. The loop can compare
+signed keys, branch on references and write links. The checker exposes
+the last output node and both remaining heads. It treats the rest of
+each segment as an arbitrary nonempty sorted chain when present. This
+covers all finite lengths. Field access inside those hidden chains,
+key writes, additional allocations and helper calls are unsupported.
+A failed induction leaves the claim unresolved.
+
+For [direct recursion](proofs.md#recursive-calls-on-disjoint-chains), use
+the same spec. The checker supports multiple self-calls per path without
+a loop or allocation. It checks the two arguments after any link updates.
+Each call must satisfy the input contract and receive fewer nodes in total
+than the enclosing invocation. [Ownership tracking](proofs.md#ownership-across-recursive-calls)
+allows a later call to take an earlier result or a separate chain.
+The caller can use the returned chain as a whole, read its first key if
+nonempty and update links outside the call's inputs. Reading or writing
+links inside the returned chain, comparing its head with a saved member,
+and passing overlapping inputs remain unresolved. The proof assumes
+sufficient stack space.
+
+### Sorting a single chain
+
+Use the [single-chain sorting spec](proofs.md#sorting-a-linked-list).
+Assume `Acyclic`, save `Nodes`, call the method, then check `Sorted` on
+the returned head and `SameNodeSet` against the snapshot. Use a signed
+`int` key field. The empty chain and singletons must be preserved.
+
+For nested loops, allocate a fresh dummy node with a null link and
+zero key. The outer loop advances the input argument one node at a time.
+The inner loop moves one cursor forward from the dummy through the sorted
+output without writing links. The prover exposes the cursor and its
+successor and summarizes the rest by sorted segments. The splice must
+preserve every output node and leave the remaining input untouched.
+Reading or writing inside a hidden segment is unsupported.
+
+For recursive sorting the checker supports an optional read-only pointer loop, one cut to
+null, recursive calls on whole parts in either order and a two-input
+helper on the same type. The split can be uneven. A proven singleton
+can go straight to the helper. The helper must meet the
+[sorted-chain requirements](#splicing-disjoint-sorted-chains) for all
+disjoint sorted inputs. Both iterative and recursive helpers are supported.
+The proof assumes sufficient call stack and successful allocation.
+Other mutations in the caller and inspecting links after the cut are
+unsupported. The spec leaves stability and running time open.
+
+## Binary tree transformations
+
+For [tree mirroring or preservation](proofs.md#binary-tree-identity-and-mirroring),
+name two distinct nullable fields of the node type. The spec takes one
+nullable root, assumes `IsTree`, saves `TreeNodes` and compares one
+transformation with the snapshot. Use the same class and receiver
+restrictions as [linked nodes](#linked-node-transformations).
+
+A method can read and update the current root's links and recurse directly
+on child subtrees. Local references can survive a field update or recursive
+call. The proof assumes sufficient call stack. Direct field access on a
+descendant, payload-dependent control flow, shared subtrees and cycles
+are outside this model. A failed structural induction is unresolved.
+
+### Trees with several child fields
+
+The [child order proof](proofs.md#rearranging-children-at-every-node)
+accepts two through eight distinct nullable instance fields of the same
+node type. The field limit bounds the combinations of child presence
+checked at one node. Tree depth is unrestricted. Use inline string
+constants such as `nameof(Node.A)`. Supply the original fields to
+`IsTree` in output slot order, snapshot with `TreeNodes`, then use
+`PermutedChildren` with one source for each slot. Each source must
+appear exactly once. `Mirrored` reverses the order and `SameTree`
+preserves it. The same recursion and ownership restrictions apply.
+The in-order predicate and ordered key updates below require binary trees.
+
+### Child collections
+
+For [children stored in a collection](proofs.md#trees-with-array-or-list-children),
+use `IsTree(root, nameof(Node.Children))` with one non-null `Node[]` or
+`List<Node>` instance field. Null slots are allowed. The shape excludes
+cycles, shared nodes and shared nonempty collections. Use `TreeNodes`
+before the call, then check `Mirrored` or `SameTree`. Each node keeps its
+identity. The field count limit for named links does not apply to slots.
+
+The checker supports one forward or backward index loop, array
+`foreach`, or the standard C# `List<T>` enumerator with its disposal
+block. The method can recurse directly on children, write the same
+child back to its slot, and call `Array.Reverse` or `List<T>.Reverse`
+before or after traversal. These two postconditions preserve collection
+length. Custom enumerators, other exception handlers and arbitrary
+reordering remain outside the induction model.
+The proof assumes sufficient call stack. Small trees can supply concrete
+counterexamples. Failure to establish a loop step alone leaves the claim open.
+
+For child index addition and subtraction, `NoOverflow` uses signedness
+from operands and the local receiving the result. If the types conflict
+or give no evidence, both signed and unsigned results must fit. For
+example, subtracting one from zero into a `uint` local wraps even if a
+later addition restores the original slot. See the
+[signed and unsigned edit tests](../tests/csharp/ChildEdits.cs).
+
+### Indexed child edits
+
+For [structural edits](proofs.md#editing-child-collections), use a nullable
+root and an `int` index. Insertion and replacement take a third nullable
+node. Assume `IsTree` for each tree on the same field, followed by
+`DisjointTrees` when supplying a subtree. Empty arrays may be shared.
+Mutable lists must be separate across the two inputs, even when empty.
+The implementation can return the root or update it in place.
+
+The verifier follows `List<T>.Insert`, `Add`, `RemoveAt`, indexed reads
+and assignments through aliases. An array supports replacement at a
+fixed length. A store of a different non-null node can remain unresolved
+for an unsealed element type because the runtime array could require a
+derived type. The proof assumes successful list growth and sufficient
+stack space.
+
+By default, check every index, including negative values. When the API
+requires an existing position, use `Prove.Assume(Prove.HasChildSlot(root, index))`
+before the snapshot for root removal or replacement. For insertion,
+`CanInsertChild` includes the position immediately after the final slot.
+Both assumptions require a non-null parent. Recursive removal checks
+all indices and uses the same index at every node. It supports an edit
+before or after one child loop. The proof does not cover changing list
+length during iteration or recursively attaching a shared subtree.
+
+### Subtree moves
+
+For [subtree moves](proofs.md#moving-a-subtree), use a standalone Boolean
+spec with two nullable parents, each followed by an `int` index. Start
+with `IsForest` on one `List<T>` field. Each node owns a distinct,
+non-null list, including empty lists. Snapshot both inputs with
+`ForestNodes`, call a void transformation and check `ChildMoved`.
+The proof tracks list aliases and uses the insertion position after
+removal. It assumes sufficient stack and successful list growth.
+
+Before the snapshot, use `DisjointTrees` only for genuinely separate
+trees and `CanMoveChild` only when callers guarantee a legal transfer.
+Otherwise the implementation must handle invalid moves without
+changing either list. A cycle check may call a static read-only search
+on the selected child and the non-null destination before any edits.
+The helper must be on the same type as the move method. The prover
+checks the helper by induction over the tree and one forward indexed
+loop. A failed induction leaves the move unresolved.
+
+This support covers edits through the two supplied parents. It excludes
+shared child lists, graphs with multiple parents, parent pointers and
+writes through a descendant reached by traversal.
+
+### Tree order predicates
+
+For [strict in-order keys](proofs.md#strict-in-order-tree-keys), assume
+`IsTree` on the nullable root, save `Prove.StrictlyIncreasingInOrder`
+on an instance `int` field and compare it with a Boolean method on the
+root. The method can call one Boolean helper on the same type with a
+node and two `long` bounds. The helper may read the current key and
+links, compare signed values, branch and call itself on either child.
+Both static methods and stateless instance methods are supported.
+
+The helper's inferred contract uses exclusive lower and upper bounds in
+that order. The checker verifies it even for bounds the caller might
+never use. A failed induction leaves the result open. This model assumes
+sufficient stack space and excludes mutations, shared descendants, cycles
+and field reads inside an abstract child subtree.
+
+### Ordered tree updates
+
+For [removing a key](proofs.md#removing-a-key-from-a-binary-search-tree),
+use a standalone Boolean spec with a nullable root and an `int` key.
+Assume `IsTree` and `StrictlyIncreasingInOrder`. Take a `TreeKeys`
+snapshot, call `Remove` on it with the input key, and invoke the method
+on the original root and key. Check strict ordering on the returned tree,
+then compare the snapshot with its `TreeKeys` using `SetEquals`. Name
+the same signed integer field throughout. The snapshot is a proof marker
+for a mathematical set.
+
+The verifier supports updates to the current root's key and child links,
+direct recursive calls on either child or a previous result, and a loop
+following one child field to a minimum or maximum. A call on one child
+preserves the other child's links and keys. The extreme key can be read
+while its subtree remains unchanged. Recursion assumes
+enough stack space. Identity comparisons involving abstract cursors or
+recursive results, writes inside child subtrees, helper calls and other
+loop bodies remain unsupported. A failed induction is unresolved.
+
 ## Arrays and spans
 
 Arrays of numbers can be held in fields of classes and structs (C# and F#). A field read gives
@@ -404,6 +699,48 @@ fields, or a field and an argument, may hold one array, and a write through one 
 other. Two array arguments may be one array, even in a spec that only reads (`xs != ys` isn't proved)
 unless the spec is marked `[SeparateInputs]`. F#'s `Array.zeroCreate` may reuse an empty array.
 The prover skips reference comparisons and separation checks when this could matter.
+
+### Array-backed prefix sets
+
+[PrefixSet](proofs.md#prefix-sets) supports an optimized C# class with
+a fresh root and nodes containing a Boolean terminal flag and a fixed
+array of nullable children. The class and node definitions must be in
+the same assembly. Each node constructs its own array of up to 65,536
+slots. Use a string `foreach` with the current character minus a constant
+as the index. The insertion can use `??=` or a null check and assignment.
+Both queries call the same read-only lookup, which returns null on a miss
+and the final node otherwise. The checker reads the actual Boolean result
+of each wrapper.
+
+Use literal bounds and method names (or `nameof`). The proof assumes
+successful allocations and sequential access through the named operations.
+It covers duplicate insertions. It does not model deletion, external writes,
+empty keys, arbitrary recursive heaps or dictionary-backed nodes. Other
+compiled forms can be skipped. A standalone constructor verdict only
+checks initialization. Check the history spec's verdict separately.
+
+### Binary grid traversals
+
+The [connected component check](proofs.md#counting-connected-components)
+supports a static Boolean C# spec with one `char[][]` parameter. Start with
+`Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))` using positive
+integer literals. Query `Prove.Components4` once with `'0'` or `'1'`, then
+call an inline integer traversal. The dimension limits must leave room
+for worklist capacity doubling and two 32-bit coordinates per entry.
+As for other allocations, the model assumes enough memory.
+
+Use an optimized row-major scan with a fresh `bool[,]` visited matrix,
+a `Queue<(int, int)>` or `Stack<(int, int)>`, and a local array of the four
+cardinal offsets. The checker recognizes marking a cell and adding it to
+the worklist, then draining the worklist with a `foreach` over offsets.
+It checks bounds before reads and requires matching coordinates for marks
+and insertions. The input stays read-only. Other jagged-array operations,
+recursive fills, diagonal connections and different compiled control flow
+can be skipped.
+
+The prover checks the traversal before relying on its final count to
+refute the caller. A failed or incomplete induction leaves that comparison
+unresolved. See the [offset counter example](../tests/csharp/GridComponents.cs).
 
 ### Array literals
 
@@ -502,9 +839,12 @@ because another reference can change them without calling a method on the owner.
   represented by their field values and a null flag. The prover skips identity
   comparisons, writes that could change a stored object's fields through an alias,
   and calls or loops that could invalidate these values.
-- Arrays of strings, nested records, classes with object invariants and record
-  arrays held in fields are unsupported. Record arrays have a logical layout.
-  Raw byte access, span views and replay of record array inputs are unsupported.
+- A field can hold a record array. Two fields, or a field and an array parameter,
+  can refer to the same array. For an array reached through a field on an input
+  object, check for null reference elements even if the field declares `Line[]`.
+- Arrays of strings, nested records and classes with object invariants are
+  unsupported. Record arrays have a logical layout. Raw byte access, span
+  views and replay of record array inputs are unsupported.
 
 ### Span operations
 
@@ -514,6 +854,8 @@ strings), `Fill`, `Clear`, `CopyTo`/`TryCopyTo` (as memmove), `ToArray`, `Revers
 `StartsWith`, `IndexOf` and `Contains` (integers and chars), and `Array.Copy` of arrays of one element
 type. Each throw .NET has (a range past the end, a destination too short, null) is reported.
 
+- On ZeroCore, supply the SDK's `BflatLib.dll` with `--ref` for numeric array
+  `AsSpan` calls. The prover follows the library code to the span constructor.
 - `SequenceEqual`/`StartsWith` compare element by element when a length is known and at most 64;
   otherwise equal spans are known to have equal lengths and unequal ones to differ somewhere.
 - `IndexOf` of a span whose length isn't a known constant of at most 64 is -1 or an index holding the
@@ -1068,6 +1410,28 @@ The prover skips mutable inputs without that promise. Two compatible parameters 
 same collection. A change through either reference then affects both. A method or loop
 with an array-only `Prove.Modifies` declaration cannot write to a collection it received
 on entry. It can still create and fill a new collection.
+
+An optimized C# loop that builds an index with `seen[nums[j]] = j`
+can use [automatic loop invariants](proofs.md#dictionary-lookups-in-a-loop).
+This also covers a lookup that returns on a match before each insertion.
+When the array length is known and the final loop test fits the execution
+budget, the prover runs the scan exactly. This preserves the distinct key
+count for inputs such as `[1, 2]` and `[1, 1]`. The inferred bound on
+`Count` alone cannot distinguish these inputs.
+
+For a dictionary with supported numeric keys and values, an annotated
+loop can carry changes across iterations. The prover checks the loop
+body with an arbitrary dictionary satisfying the invariants. Aliases
+refer to the same dictionary. State the facts you need about membership,
+stored values and `Count` separately. The count at the loop head is
+nonnegative. Zero excludes every key, but a positive count alone does
+not identify the keys.
+
+Use `ContainsKey`, the indexer getter and `Count` in invariants and
+`Contract.ForAll` or `Contract.Exists` predicates. Guard an indexer read
+with membership unless the key is already known to exist. Keep
+`TryGetValue` in the body because it writes its output argument.
+See the [Two Sum proof](proofs.md#dictionary-lookups-in-a-loop).
 
 F# `Map` and `Set` updates produce a new value. You can start from a parameter, an empty
 collection, `Set.singleton`, or a list literal with `Map.ofList`, `Set.ofList` or `set`.

@@ -312,7 +312,7 @@ grep -q 'conditional F# source' "$work/error.log"
 
 # A branch that copied the previous release's annotations still exports
 # cleanly, including the explicit F# compile entry. Pin the original bytes.
-for version in 0.1.2 0.1.7; do
+for version in 0.1.2 0.1.7 0.1.8; do
     git switch -qc "legacy-input-$version" main
     cp "$root"/tests/export-templates/$version/Prove.{cs,fs} .
     sed '/<Compile Include="Demo.fs"/i\

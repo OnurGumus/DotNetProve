@@ -119,6 +119,19 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             fi
         done
         echo "ok   Zero rejects an array wrapper that ignores the offset"
+        # The same alternate library returns an empty span for the full array.
+        # Value proofs must follow its body even though the signature is unchanged.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --no-neighbours --only FollowsLibraryBody \
+            --corelib "$out/System.Private.CoreLib.dll" --ref "$work/offset/BflatLib.dll" \
+            --widths 32,64 --report text > "$work/full-span.txt" || code=$?
+        for width in 32 64; do
+            if [ "$code" != 1 ] || ! grep -Fq "FAIL FollowsLibraryBody (nint $width): returns false at ZeroSpans::FollowsLibraryBody" "$work/full-span.txt"; then
+                cat "$work/full-span.txt"
+                exit 1
+            fi
+        done
+        echo "ok   Zero follows the library's full-array span implementation"
         # The same callback can return normally on WASI, but a throw terminates it.
         dotnet build "$root/tests/zero-core" "${build[@]}" -p:DefineConstants=WASI \
             --artifacts-path "$work/wasi-build" -o "$work/wasi" > "$work/build.log" 2>&1 \

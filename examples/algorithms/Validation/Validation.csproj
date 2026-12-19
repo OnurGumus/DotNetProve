@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Mutant'">
+    <Compile Remove="Algorithms.cs" />
+    <Compile Include="obj/Mutant.cs" />
+  </ItemGroup>
+</Project>

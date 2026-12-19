@@ -267,6 +267,78 @@ ok   BadPostcondition (nint 64): fails, as it must: breaks its Ensures (IL_000b)
 ok   Filtered (nint 64): skipped, as it must: try blocks in Catches::Filtered(Int32,Int32)Int32
 ok   Finally (nint 64): skipped, as it must: try blocks in Catches::Finally(Int32)Void
 ok   Namesake (nint 64): proved
+ok   LaterMiddle (nint 64): proved
+ok   EarlierMiddle (nint 64): proved
+ok   ReverseIndex (nint 64): proved
+ok   StrideThree (nint 64): proved
+ok   LastIdentity (nint 64): proved
+ok   JoinedIndex (nint 64): proved
+ok   CountAnotherSlice (nint 64): proved
+ok   LookupAfterSkip (nint 64): proved
+ok   TruncateNegativeIndex (nint 64): proved
+ok   MissesOneLength (nint 64): fails, as it must: wrong node identity at ChainLookupChecks::None IL_0001 when prefixLength = 100001
+ok   NegativeLookup (nint 64): proved
+ok   WrongTieBreak (nint 64): fails, as it must: chain of length 2: wrong node identity at ChainLookupChecks::Earlier IL_0033
+ok   UnsafeLookup (nint 64): fails, as it must: chain of length 0: dereferences null at NodeOperations::BadTail IL_0001
+ok   MutatingLookup (nint 64): skipped, as it must: node predicates require a read-only pointer walk
+ok   UndefinedDivision (nint 64): skipped, as it must: snapshot indices require a nonnegative offset and a positive divisor
+ok   JoinTailAndPrefix (nint 64): proved
+ok   JoinRemainderAndHead (nint 64): proved
+ok   ReassembleRecursiveSuffix (nint 64): proved
+ok   RejoinAtArbitraryBoundary (nint 64): proved
+ok   ClipAndReflect (nint 64): proved
+ok   WrongSegmentOrder (nint 64): fails, as it must: chain of length 3: wrong node identity or order at ChainSegmentChecks::MoveToBack IL_0037
+ok   HiddenOverlap (nint 64): skipped, as it must: node induction: a snapshot node occurs more than once at NodeOperations::Walk IL_0000
+ok   MissingRecursiveMember (nint 64): fails, as it must: chain of length 3: wrong node identity or order at ChainSegmentChecks::Lose IL_0029
+ok   CircularSummary (nint 64): skipped, as it must: node induction: self-call must receive a strict suffix at ChainSegmentChecks::Stalled IL_0004
+ok   InsertIntoSortedSegment (nint 64): proved
+ok   DescendingSegment (nint 64): fails, as it must: keys [1,0]: keys out of order at ChainSegmentChecks::BadOrder IL_0056
+ok   MissingSortedPrefix (nint 64): fails, as it must: keys [0,1]: missing, repeated or foreign node at ChainSegmentChecks::LostPrefix IL_0056
+ok   RareMissingMember (nint 64): skipped, as it must: node induction: missing, repeated or foreign node at ChainSegmentChecks::RareLoss IL_005a
+ok   ArrayChildren (nint 64): proved
+ok   ListChildren (nint 64): proved
+ok   DescendingChildren (nint 64): proved
+ok   IndexedChildren (nint 64): proved
+ok   RestoredChildren (nint 64): proved
+ok   SkipsFirstChild (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Skip IL_0039
+ok   VisitsChildTwice (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Repeat IL_0036
+ok   MissingReversal (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Walk IL_003a
+ok   ChildBounds (nint 64): fails, as it must: root with 0 child slots: child index outside collection at ChildCollectionChecks::TooFar IL_0010
+ok   BeyondChildSamples (nint 64): fails, as it must: root with 18 child slots, child 17 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Hole IL_0037
+ok   ActiveEnumeration (nint 64): fails, as it must: root with one child slot: list modified during enumeration at ChildCollectionChecks::Modify IL_002d
+ok   OverwritesChild (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: repeated child identity at ChildCollectionChecks::Alias IL_0039
+ok   UnprovedChildStep (nint 64): skipped, as it must: node induction: child traversal must transform the visited prefix at ChildCollectionChecks::LongGap IL_0023
+ok   AllowsEmptySlots (nint 64): proved
+ok   GapBeforeSubtree (nint 64): fails, as it must: root with 2 child slots, slot 0 is null, child 1 has two leaves: wrong order of grandchildren at ChildCollectionChecks::StopAtNull IL_0034
+ok   InsertAtBoundary (nint 64): proved
+ok   ReplaceViaSplice (nint 64): proved
+ok   ReplaceArraySlot (nint 64): proved
+ok   RemoveValidSlot (nint 64): proved
+ok   UnsignedChildWrap (nint 64): fails, as it must: root child count 1, index 0, each child has two leaves: child index arithmetic overflows (UInt32) at ChildEditChecks::UnsignedIndex IL_0018
+ok   UnsignedChildAddition (nint 64): fails, as it must: root child count 1, index 0, each child has two leaves: child index arithmetic overflows (UInt32) at ChildEditChecks::UnsignedAddition IL_0028
+ok   SignedChildRoundTrip (nint 64): proved
+ok   InsertValidSlot (nint 64): proved
+ok   RemoveBeforeDescent (nint 64): proved
+ok   RemoveAfterDescent (nint 64): proved
+ok   ForgetsAppend (nint 64): fails, as it must: root child count 0, index 0, separate child: wrong child count at ChildEditChecks::NoEnd IL_0022
+ok   SelfAsChild (nint 64): fails, as it must: root child count 0, index 0, separate child: cycle through the parent at ChildEditChecks::BadParent IL_000d
+ok   SharedSibling (nint 64): fails, as it must: root child count 2, index 0, each child has two leaves, separate child: repeated child identity at ChildEditChecks::Overwrite IL_0034
+ok   InvalidRemoval (nint 64): fails, as it must: root child count 0, index 0: removal index outside collection at ChildEditChecks::Range IL_001c
+ok   IgnoresPosition (nint 64): fails, as it must: root child count 2, index 1, each child has two leaves: wrong child identity or order at ChildEditChecks::First IL_000c
+ok   MissesDescendants (nint 64): fails, as it must: root child count 1, index 1, each child has two leaves: wrong retained subtree at ChildEditChecks::Shallow IL_0021
+ok   MissingSeparation (nint 64): skipped, as it must: inserting or replacing a subtree requires DisjointTrees
+ok   UnsafeArrayType (nint 64): skipped, as it must: node induction: array element type may reject a different child at ChildEditChecks::Covariant IL_0008
+ok   LargeRemovalWitness (nint 64): fails, as it must: root child count 1001, index 1000, each child has two leaves: wrong child identity or order at ChildEditChecks::Large IL_0017
+ok   UnprovedLargeSplice (nint 64): skipped, as it must: node induction: wrong retained child identity or order at ChildEditChecks::Distant IL_0017
+ok   TransferAtLegalPosition (nint 64): proved
+ok   MoveAcrossForest (nint 64): proved
+ok   BetweenDisjointTrees (nint 64): proved
+ok   StaleIndexWhenAliased (nint 64): fails, as it must: same parents, counts 3 and 3, move 0 to 1: wrong child ownership or order at ChildMoveChecks::Between IL_004b
+ok   GrandchildCycle (nint 64): fails, as it must: nested parents, counts 3 and 2, move 0 to 0: unsafe move into a descendant changed the forest at ChildMoveChecks::ShallowGuard IL_0065
+ok   DuplicatedSubtree (nint 64): fails, as it must: distinct parents, counts 3 and 2, move 0 to 0: extra child in source at ChildMoveChecks::CopyOnly IL_0018
+ok   LostSubtree (nint 64): fails, as it must: distinct parents, counts 3 and 2, move 0 to 0: wrong moved subtree at ChildMoveChecks::Drop IL_0019
+ok   UnprovedSearchSummary (nint 64): skipped, as it must: node induction: incorrect subtree search at ChildMoveChecks::BuggySearch IL_001c
+ok   UnprovedSiblingOrder (nint 64): skipped, as it must: node induction: wrong destination identity or order at ChildMoveChecks::LateSwap IL_0039
 ok   RoundTrip (nint 64): proved
 ok   Unique (nint 64): proved
 ok   Lookup (nint 64): proved
@@ -387,6 +459,11 @@ ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
 ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
+ok   CountsComponents (nint 64): proved
+ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
+ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
+ok   OffsetTraversal (nint 64): skipped, as it must: grid induction: incorrect initial count at GridTraversal::CountFromOne IL_006b
+ok   UnprovedGridExit (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   OnlyEligible (nint 64): proved
 ok   UnionMember (nint 64): proved
 ok   UnionCount (nint 64): proved
@@ -415,6 +492,15 @@ ok   ToggleTwice (nint 64): proved
 ok   EmptyRelations (nint 64): proved
 ok   NoSetMutation (nint 64): proved
 ok   SameCountStillWrites (nint 64): fails, as it must: writes outside Prove.Modifies at HashSetChecks::SameCountStillWrites IL_0042 when a.Count = 1, output = 0 items []
+ok   RecombinesResults (nint 64): proved
+ok   ConsumedChain (nint 64): skipped, as it must: node induction: recursive argument reuses a consumed chain at HeapFrameChecks::Reborrow IL_0031
+ok   WholeFootprint (nint 64): skipped, as it must: node induction: recursive call must decrease total length at HeapFrameChecks::Exchange IL_0033
+ok   IndependentSubtrees (nint 64): proved
+ok   ConsumedChild (nint 64): skipped, as it must: node induction: tree update must descend to a live child or its result at HeapFrameChecks::RetryChild IL_0023
+ok   PossiblyEmpty (nint 64): skipped, as it must: identity test on a possibly empty recursive result
+ok   DuplicatedChild (nint 64): fails, as it must: preorder [0,-1,_,_,_], remove -2: shared or cyclic result at HeapFrameChecks::Share IL_0058
+ok   SingletonPart (nint 64): proved
+ok   UncheckedPart (nint 64): skipped, as it must: node induction: unsorted chain part passed to helper at HeapFrameChecks::SkipTail IL_0053
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -520,6 +606,8 @@ ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::Addr
 ok   FlipZero (nint 64): proved
 ok   CarriedRef (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument
 ok   SwapOutsideFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at LoopReferences::SwapOutsideFrame IL_004d when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 2 = 0 (under invariant), loop IL_0053 arg 1 = 1073741824 (under invariant), loop IL_0053 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   MergePreservesRanks (nint 64): proved
+ok   MergeSorted (nint 64): proved
 ok   ClearSegment (nint 64): proved
 ok   OutsideUnchanged (nint 64): proved (with the contracts of ArrayFrames::ClearSegment)
 ok   LoopOnly (nint 64): proved
@@ -626,6 +714,44 @@ ok   MakesList (nint 64): fails, as it must: allocates: new System.Collections.G
 ok   GrowsList (nint 64): fails, as it must: allocates: calls System.Collections.Generic.List`1::Add at AllocationChecks::GrowsList IL_0016 when items = { Count = 0 }
 ok   EmptyListCopy (nint 64): proved
 ok   CopiesList (nint 64): fails, as it must: allocates: new array from ToArray at AllocationChecks::CopiesList IL_0015 when items = { Count = 1 }
+ok   ReverseByIdentity (nint 64): proved
+ok   ReverseByRecursion (nint 64): proved
+ok   NeedsSmallerSuffix (nint 64): skipped, as it must: node induction: self-call must receive a strict suffix at NodeOperations::NoProgress IL_0004
+ok   NeedsProgress (nint 64): skipped, as it must: node induction: node cursor or saved alias at NodeOperations::LoopForever IL_0009
+ok   EmptyTail (nint 64): fails, as it must: chain of length 0: dereferences null at NodeOperations::BadTail IL_0001
+ok   TupleReversal (nint 64): proved
+ok   TraversalPreservesLinks (nint 64): proved
+ok   DropsFirstNode (nint 64): proved
+ok   DropsFourNodes (nint 64): fails, as it must: wrong result head at NodeOperations::OnlyShort IL_0033 when chainLength = 4 (0x4)
+ok   NoHiddenWrites (nint 64): skipped, as it must: unsupported link operation in NodeOperations::ChangeData at IL_0005
+ok   SelfLink (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::Cycle IL_000b
+ok   ReadsAfterWrite (nint 64): fails, as it must: chain of length 2: wrong result head at NodeOperations::LoseRest IL_0019
+ok   CorrectHeadWrongTail (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::WrongLink IL_0019
+ok   WrongOrder (nint 64): fails, as it must: chain of length 2: wrong result head at NodeOperations::Flip IL_0019
+ok   ProjectBeforeCall (nint 64): proved
+ok   EarlyProjectionStillChecksLinks (nint 64): fails, as it must: chain of length 2: wrong result head at NodeOperations::LoseRest IL_0019
+ok   ComposeAcrossCall (nint 64): proved
+ok   ComposeTwoSkips (nint 64): proved
+ok   SnapshotLocalsForMerge (nint 64): proved
+ok   SharedQueryWithLocals (nint 64): proved
+ok   SnapshotAfterMutation (nint 64): skipped, as it must: take node snapshots before the transformation
+ok   ComparesOldHead (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   ExtraTransformation (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   SkipAfterReverse (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::Swap IL_0022
+ok   UneditedKeySnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   PreservesOrderedNodes (nint 64): proved
+ok   EitherTieOrder (nint 64): proved
+ok   WrongKeyOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at OrderedLinks::LargerFirst IL_0057
+ok   MissingRemainder (nint 64): fails, as it must: keys [], [0]: missing, repeated or foreign node at OrderedLinks::DropsRemainder IL_0033
+ok   RepeatsWithCycle (nint 64): fails, as it must: keys [0], [0]: repeats a loop state without terminating at OrderedLinks::Stuck IL_0018
+ok   RareKeyLoss (nint 64): fails, as it must: keys [42], [0]: missing, repeated or foreign node at OrderedLinks::RareBranch IL_0015
+ok   DetachedTailCandidate (nint 64): skipped, as it must: node induction: missing, repeated or foreign node at OrderedLinks::UnreachableExit IL_0017
+ok   MissingDisjointness (nint 64): skipped, as it must: sorted input chains may share nodes. Use Disjoint before Sorted only if justified
+ok   WrongSnapshot (nint 64): skipped, as it must: snapshot both input chains in order
+ok   InvertsSubtrees (nint 64): proved
+ok   VisitPreservesTree (nint 64): proved
+ok   OnlySwapsRoot (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null), node 2 children [0,4]: node 2 expected [4,0], got [0,4] at TreeOperations::Shallow IL_0022
+ok   ReusesChild (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null): node 1 expected [0,2], got [0,0] at TreeOperations::Wrong IL_0028
 ok   IsNegative (nint 64): proved
 ok   BoundedTotal (nint 64): proved
 ok   LargeTotal (nint 64): fails, as it must: overflows (unchecked mul, Int32) at OverflowChecks::LargeTotal IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)
@@ -856,6 +982,24 @@ ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::Unn
 ok   SparseStates (nint 64): proved
 ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   InlineCommands (nint 64): proved
+ok   SortedPermutation (nint 64): proved
+ok   UnevenParts (nint 64): proved
+ok   BrokenMiddle (nint 64): fails, as it must: keys [1,0]: repeats a recursive call without progress at PartitionChecks::OffByOne IL_0000
+ok   BadCallee (nint 64): fails, as it must: keys [1,0]: keys out of order at PartitionChecks::WrongOrder IL_002c
+ok   StaleHead (nint 64): fails, as it must: keys [1,0]: missing node at PartitionChecks::Stale IL_002e
+ok   ReusedPart (nint 64): fails, as it must: keys [1,0]: repeated or foreign node at PartitionChecks::Reuse IL_0025
+ok   LostSuffix (nint 64): fails, as it must: keys [1,0]: missing node at PartitionChecks::Lose IL_002a
+ok   BeyondShortSamples (nint 64): skipped, as it must: node induction: recursive arguments must own different complete parts at PartitionChecks::LongAlias IL_0050
+ok   NarrowCallee (nint 64): skipped, as it must: node induction: missing, repeated or foreign node at PartitionChecks::Insert IL_0016
+ok   MismatchedSnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   DetectsRepeatedNode (nint 64): proved
+ok   OtherSpeeds (nint 64): proved
+ok   OffsetCursors (nint 64): proved
+ok   SkipsNullGuard (nint 64): fails, as it must: chain of length 1: dereferences null at WalkQueries::UnsafeRead IL_0013
+ok   SynchronizedSteps (nint 64): fails, as it must: chain of length 2: wrong Boolean result at WalkQueries::SameSpeed IL_0019
+ok   NeverReturnsOnCycle (nint 64): fails, as it must: prefix 0, cycle length 1: repeats a loop state without terminating at WalkQueries::Spins IL_000a
+ok   FailsOnSeven (nint 64): fails, as it must: wrong Boolean result at WalkQueries::OnlyShort IL_0055 when prefixLength = 7
+ok   ChangesShape (nint 64): skipped, as it must: node predicates require a read-only pointer walk
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -974,6 +1118,38 @@ ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Seco
 ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
 ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
 ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
+ok   RecursiveOrderedNodes (nint 64): proved
+ok   KeepsDetachedHead (nint 64): proved
+ok   WrongRecursiveOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at RecursiveChains::Descending IL_002e
+ok   LostRecursiveInput (nint 64): fails, as it must: keys [0], [0]: missing, repeated or foreign node at RecursiveChains::Drop IL_002e
+ok   RecursiveStall (nint 64): fails, as it must: keys [0], [0]: repeats a recursive call without progress at RecursiveChains::NoProgress IL_0000
+ok   BorrowedResultLink (nint 64): skipped, as it must: link access inside the recursive result
+ok   AmbiguousHead (nint 64): skipped, as it must: comparing the returned head with a member of the recursive input
+ok   RecursiveOverlap (nint 64): skipped, as it must: node induction: recursive inputs must be disjoint acyclic chains at RecursiveChains::Overlap IL_0023
+ok   CyclicOrder (nint 64): proved
+ok   ReflectsCenterSubtree (nint 64): proved
+ok   RepeatedThroughAlias (nint 64): proved
+ok   DoubleRotation (nint 64): fails, as it must: root 1, child IDs [0,3,0] (0 is null), node 3 children [0,5,0]: node 3 expected [5,0,0], got [0,0,5] at RecursiveShapeChecks::Twice IL_0066
+ok   WrongDirection (nint 64): fails, as it must: root 1, child IDs [2,0,0] (0 is null): node 1 expected [0,2,0], got [0,0,2] at RecursiveShapeChecks::Rotate IL_003b
+ok   DuplicateSource (nint 64): skipped, as it must: expected each original child field exactly once
+ok   DuplicateLink (nint 64): skipped, as it must: IsTree needs distinct child fields
+ok   SameRoot (nint 64): skipped, as it must: node induction: self-call must receive a strict subtree at RecursiveShapeChecks::Stall IL_0004
+ok   ConditionalOrder (nint 64): proved
+ok   DistinctPrefix (nint 64): proved
+ok   StrictCompaction (nint 64): proved
+ok   IncorrectCount (nint 64): fails, as it must: returns false at Compaction::IncorrectCount when loop IL_001e local 1 = 1 (under invariant), loop IL_001e local 0 = 1 (under invariant), loop IL_001e memory (under invariant)
+ok   CopiesDuplicates (nint 64): skipped, as it must: inferred loop invariant is not preserved at Compaction::CopyEqual IL_001e
+ok   FirstCommonIdentity (nint 64): proved
+ok   ReorderedCursors (nint 64): proved
+ok   FinalNode (nint 64): proved
+ok   FirstOfUnion (nint 64): proved
+ok   LaterCommonNode (nint 64): fails, as it must: private lengths 0, 0, shared length 1: wrong node identity at PairQueries::TooFar IL_002f
+ok   WalkNeverFinishes (nint 64): fails, as it must: private lengths 0, 1, shared length 1: repeats a loop state without terminating at PairQueries::WrongRestart IL_0020
+ok   FirstIsNotLast (nint 64): fails, as it must: private lengths 0, 0, shared length 2: wrong node identity at PairQueries::OtherOrder IL_0027
+ok   FourSharedNodes (nint 64): fails, as it must: wrong node identity at PairQueries::MissesLongAlias IL_003c when leftOnly = 0, rightOnly = 0, shared = 4
+ok   SharedIsNotExclusive (nint 64): fails, as it must: private lengths 0, 0, shared length 1: wrong node identity at PairQueries::OtherOrder IL_0027
+ok   CutsInput (nint 64): skipped, as it must: two-chain queries require read-only pointer operations
+ok   UsesValueEquality (nint 64): skipped, as it must: expected a LINQ query over Nodes with reference equality and FirstOrDefault or LastOrDefault
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []
@@ -1214,6 +1390,53 @@ ok   MustThrowConflict (nint 64): skipped, as it must: check [Throws] separately
 ok   InvalidSecondType (nint 64): skipped, as it must: [Throws] needs a supported framework exception type, got System.Int32
 ok   AbortIsNotAllowed (nint 64): fails, as it must: calls FailFast at AllowedExceptions::AbortIsNotAllowed IL_0005
 ok   .ctor (nint 64): proved
+ok   MatchesInOrder (nint 64): proved
+ok   ReorderedTreeChecks (nint 64): proved
+ok   DetectsUnorderedTree (nint 64): proved
+ok   ForgetsBounds (nint 64): fails, as it must: preorder [0,-1,_,0,_,_,_]: wrong tree predicate (expected False, returned True) at TreePredicates::Forget IL_0018
+ok   DuplicateOnRight (nint 64): fails, as it must: preorder [0,_,0,_,_]: wrong tree predicate (expected False, returned True) at TreePredicates::AcceptEqual IL_0018
+ok   IntSentinel (nint 64): fails, as it must: preorder [-2147483648,_,_]: wrong tree predicate (expected True, returned False) at TreePredicates::Narrow IL_0012
+ok   SkipsLeft (nint 64): fails, as it must: preorder [0,0,_,_,_]: wrong tree predicate (expected False, returned True) at TreePredicates::OnlyRight IL_0018
+ok   RecursiveTreeStall (nint 64): fails, as it must: preorder [0,_,_]: repeats a recursive call without progress at TreePredicates::Repeat IL_0006
+ok   WritesKey (nint 64): skipped, as it must: unsupported link operation in TreePredicates::Mutates at IL_0005
+ok   RareTreeExit (nint 64): skipped, as it must: node induction: wrong tree predicate at TreePredicates::Special IL_0008
+ok   PreservesOtherKeys (nint 64): proved
+ok   UsesPredecessor (nint 64): proved
+ok   LeavesDuplicate (nint 64): fails, as it must: preorder [0,-1,_,_,1,_,_], remove 0: expected [-1,1], returned [-1,1,1] in order at TreeKeyChanges::Duplicate IL_0094
+ok   DropsSubtree (nint 64): fails, as it must: preorder [-1,_,0,_,_], remove -1: expected [0], returned [] in order at TreeKeyChanges::Drop IL_0045
+ok   DeletesAbsentKey (nint 64): fails, as it must: preorder [0,_,_], remove -1: expected [0], returned [] in order at TreeKeyChanges::Missing IL_0016
+ok   CreatesCycle (nint 64): fails, as it must: preorder [0,_,_], remove -1: shared or cyclic result at TreeKeyChanges::Cycle IL_000b
+ok   NeverDescends (nint 64): fails, as it must: preorder [0,_,_], remove -1: repeats a recursive call without progress at TreeKeyChanges::Repeat IL_0005
+ok   MalformedWalk (nint 64): skipped, as it must: expected a cursor following the same child link until null
+ok   WrongTreeSnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   InductionOnly (nint 64): skipped, as it must: node induction: tree update must descend to a live child or its result at TreeKeyChanges::Retry IL_001c
+ok   DigitHistories (nint 64): proved
+ok   BranchHistories (nint 64): proved
+ok   AcceptsPartialWord (nint 64): fails, as it must: prefix set: WrongExact gives the wrong answer for a proper prefix that was never inserted at PrefixIndex::AcceptsPartialWord IL_0014
+ok   RejectsPartialWord (nint 64): fails, as it must: prefix set: Has gives the wrong answer for a proper prefix that was never inserted at PrefixIndex::RejectsPartialWord IL_0014
+ok   SingleCharacterKeys (nint 64): proved
+ok   ClearsTerminal (nint 64): fails, as it must: prefix set: insert does not preserve exact membership at PrefixIndex::ClearsTerminal IL_0015
+ok   LosesSubtree (nint 64): fails, as it must: prefix set: insert changes the wrong prefixes at PrefixIndex::LosesSubtree IL_0014
+       prefix set: insert does not preserve exact membership at PrefixIndex::LosesSubtree IL_0014
+ok   MissingSlot (nint 64): fails, as it must: prefix set: insert index out of bounds at PrefixIndex::MissingSlot IL_0015
+       prefix set: lookup index out of bounds at PrefixIndex::MissingSlot IL_0015
+ok   .ctor (nint 64): proved
+ok   FindsPair (nint 64): proved
+ok   LastWrite (nint 64): proved
+ok   StaleEntry (nint 64): fails, as it must: returns false at DictionaryLoops::StaleEntry when loop IL_0034 local 2 = 1 (under invariant), loop IL_0034 memory (under invariant)
+ok   MissingInPredicate (nint 64): fails, as it must: looks up a missing key at DictionaryLoops/<>c__DisplayClass2_0::<MissingInPredicate>b__0 IL_0007
+ok   WritesInInvariant (nint 64): skipped, as it must: loop annotations must come first and be read-only (Callvirt at IL_000d)
+ok   IndexedValue (nint 64): proved
+ok   PriorDuplicate (nint 64): proved
+ok   XorMatch (nint 64): proved
+ok   CountDistinctPair (nint 64): proved
+ok   CountDuplicatePair (nint 64): proved
+ok   CountUniformScan (nint 64): proved
+ok   CountUniformInput (nint 64): proved
+ok   CountTwoKeys (nint 64): skipped, as it must: inferred dictionary state inconclusive: returns false at IndexScans::CountTwoKeys
+ok   IncorrectDistinctCount (nint 64): fails, as it must: returns false at IndexScans::IncorrectDistinctCount
+ok   ReusesIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesIndex
+ok   ReusesSymbolicIndex (nint 64): fails, as it must: returns false at IndexScans::ReusesSymbolicIndex when values = 2 items [03 00 00 00 03 00 00 00]
 ok   Abs (nint 64): proved
 ok   FakeIsntErr (nint 64): skipped, as it must: field _v of Fake, of type Object
 ok   BadgeIsLevelOne (nint 64): proved
