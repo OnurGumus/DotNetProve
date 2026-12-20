@@ -2084,8 +2084,12 @@ runtime implements allocation, copying and cleanup correctly.
 
 Run with `--widths 32,64` and inspect each named verdict. Try a valid
 read before disposal and repeat it after disposal. For F#, check both
-optimization modes. The SDK can refuse control flow that DotNetProve
-can follow, including conditional returns. The C# `Temporary.Run`
+optimization modes. A proof of the callback checks reference lifetimes
+only. The native SDK rejects a retained builder callback with `ZERO036`
+because it can allocate a closure before the scope opens. With optimization
+off, use `use scope = Temporary.Open()` and finish reading the result
+before disposal. The SDK can also refuse conditional returns that
+DotNetProve can follow. The C# `Temporary.Run`
 callback overloads are outside this proof model.
 
 ### Explicit arena example

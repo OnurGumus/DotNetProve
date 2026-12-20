@@ -56,6 +56,9 @@ implementations for F#. The C# `Temporary.Run` callback form is outside
 this proof model.
 
 Inspect every verdict at `--widths 32,64`. Test both F# optimization modes.
+A proved F# callback can still allocate its closure before the scope opens.
+For native SDK code use `use scope = Temporary.Open()` when optimization
+is off. The SDK rejects retained builder callbacks with ZERO036.
 Pair a primitive array read with a read after disposal. With `CheckOwnership`,
 pair a fresh array handoff with a use after the move. For conditional
 returns, try a static store on one branch. The SDK and prover accept
