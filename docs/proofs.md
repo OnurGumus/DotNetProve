@@ -1,6 +1,10 @@
 # Recursion, loops and arrays
 
-Use these techniques in [C# and F# specs](specs.md). The [quicksort example](examples.md#c-quicksort)
+Choose **C#** or **F#** on any example with tabs to switch all paired examples
+on this page. Examples specific to one language stay visible, including
+[F# list induction](#f-list-induction) and [C# linked nodes](#linked-node-identity-and-order).
+
+See [writing specs](specs.md) for project setup. The [quicksort example](examples.md#c-quicksort)
 combines recursion, bounds on array writes and a proof that no elements are lost.
 
 | What do you need to prove? | Start here |
@@ -15,15 +19,19 @@ combines recursion, bounds on array writes and a proof that no elements are lost
 
 The C# and F# examples assume [nullable checking](specs.md#nullable-annotations)
 is enabled with `<Nullable>enable</Nullable>` in the project file.
+For examples that use `Contract`, import `System.Diagnostics.Contracts`
+and [define `CONTRACTS_FULL`](specs.md#set-up-contracts) in the proof build.
 
 ## Recursion
 
-A call to a method with a contract takes its `Ensures` and doesn't run its body, and that holds when
-the method calls itself too. So proving a recursive method is a proof by induction: the path
-that doesn't recurse is the base case, and at the recursive call the method's own `Ensures` is the
-hypothesis. Induction is sound only if the recursion ends, so a method that calls itself says how
-with `Prove.Decreases(measure)` in its contract block: at each call to itself the measure must be
-smaller, and not below 0.
+To prove the sum of the integers from 1 through `n`, start with the base
+case. When `n` is zero, the sum is zero. For a positive `n`, the prover
+uses the function's own `Ensures` for the sum through `n - 1` without
+running the body again. Adding `n` gives the promised result.
+
+This induction works because the recursion ends. At each recursive call,
+`Prove.Decreases` requires the measure to stay nonnegative and get smaller.
+The proof covers every `n` from 0 through 1000 without unrolling the calls.
 
 ```csharp
 public static int Sum(int n)
@@ -31,12 +39,25 @@ public static int Sum(int n)
     Prove.Decreases(n);
     Contract.Requires(n >= 0 && n <= 1000);
     Contract.Ensures(Contract.Result<int>() == n * (n + 1) / 2);
-    return n == 0 ? 0 : n + Sum(n - 1);      // proved for every n, no unrolling
+    return n == 0 ? 0 : n + Sum(n - 1);
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let rec sum (n: int) : int =
+    Prove.Decreases(int64 n)
+    Contract.Requires(n >= 0 && n <= 1000)
+    Contract.Ensures((Contract.Result<int>() = n * (n + 1) / 2))
+    if n = 0 then 0 else n + sum (n - 1)
+```
+
 Without a measure a method that calls itself forever could "prove" any postcondition.
-See `Forever` in [Recursion.cs](../tests/csharp/Recursion.cs).
+See the failing examples in [C#](../tests/csharp/Recursion.cs) and
+[F#](../tests/fsharp/Recursion.fs).
 
 For **mutual recursion**, every call in the cycle must decrease the measure. For example,
 `even n` and `odd n` can each use `Prove.Decreases(int64 n)` when they call each other
@@ -93,9 +114,13 @@ A proof of termination does not guarantee enough runtime stack space.
 
 ## Quantifiers
 
-`Contract.ForAll(lo, hi, i => p(i))` says p holds for every index from lo up to hi; `Exists`, for
-one. In a contract they are proved and used like any condition, for every length, with no loop
-unrolled:
+`Contract.ForAll` checks every index in a range. `Contract.Exists` checks
+whether at least one index qualifies. Both include the lower bound and
+exclude the upper bound. On an empty range, `ForAll` is true and `Exists` is false.
+
+To check whether a suffix is sorted, compare each element with its
+successor. The last element has no successor, so the predicate accepts
+that index without reading past the end.
 
 ```csharp
 public static bool Sorted(int[] a, int from)
@@ -109,10 +134,26 @@ public static bool Sorted(int[] a, int from)
 }
 ```
 
-`Sorted` is proved for arrays of any length: by induction (`Prove.Decreases`), with its own
-`Ensures` at the recursive call. Nested ones state sortedness (`ForAll(0, n, i => ForAll(i, n, j =>
-a[i] <= a[j]))`), and `Contract.Result<T>()` may be used inside the lambda. More in
-[`tests/csharp/ForAll.cs`](../tests/csharp/ForAll.cs) and [`tests/fsharp/ForAll.fs`](../tests/fsharp/ForAll.fs).
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let rec sorted (a: int[]) (from: int) =
+    Contract.Requires(from >= 0 && from <= a.Length)
+    Prove.Decreases(int64 a.Length - int64 from)
+    Contract.Ensures(Contract.Result<bool>() =
+        Contract.ForAll(from, a.Length, fun i ->
+            i = a.Length - 1 || a.[i] <= a.[i + 1]))
+    if from >= a.Length - 1 then true
+    else a.[from] <= a.[from + 1] && sorted a (from + 1)
+```
+
+The recursive call checks a shorter suffix. Its postcondition covers all
+remaining pairs, so the proof works for arrays of any length. You can
+also nest quantifiers to compare each element with every later element
+or use `Contract.Result<T>()` inside the predicate. See the
+[C#](../tests/csharp/ForAll.cs) and [F#](../tests/fsharp/ForAll.fs) tests.
 
 ### Quantifiers in postconditions
 
@@ -130,6 +171,22 @@ public static void ClearFramed(int[] a, int from)
     a[from] = 0;
     ClearFramed(a, from + 1);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let rec clearFramed (a: int[]) (from: int) =
+    Contract.Requires(from >= 0 && from <= a.Length)
+    Prove.Decreases(int64 a.Length - int64 from)
+    Contract.Ensures(Contract.ForAll(0, from, fun i ->
+        a.[i] = Contract.OldValue(a.[i])))
+    Contract.Ensures(Contract.ForAll(from, a.Length, fun i -> a.[i] = 0))
+    if from < a.Length then
+        a.[from] <- 0
+        clearFramed a (from + 1)
 ```
 
 The recursive call starts **after** the write. Its first postcondition preserves the zero
@@ -171,6 +228,8 @@ static bool WithinLimit(int[] amounts, int limit, int i)
     return !amounts.All(x => x <= limit) || amounts[i] <= limit;
 }
 ```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -228,6 +287,8 @@ static bool ValidInvoice(Line[] lines, int i)
 }
 ```
 
+<div class="fs-alt"></div>
+
 ```fsharp
 type Line = { Quantity: int; UnitPrice: int }
 
@@ -266,6 +327,8 @@ static bool TotalCents(int[] cents)
     return cents.Sum(x => (long)x) >= 0;
 }
 ```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -311,6 +374,8 @@ static bool PaymentsNeverOverdraw(int balance, int[] payments)
         payment > 0 && payment <= remaining ? remaining - payment : remaining) >= 0;
 }
 ```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -362,9 +427,9 @@ specs for decimal payments, counting accepted lines and accumulating
 ## Folds over lists
 
 The same payment rule works with a C# `List<int>` or an F# `int list`.
-The prover reads a mutable list at the call site, including prior changes
-to its count and elements. In F#, a filter can select which payments
-reach the folder.
+Both specs apply only positive payments that fit the remaining balance.
+For a mutable C# list, the prover includes prior changes to its count and
+elements at the call site.
 
 ```csharp
 [Prove]
@@ -375,6 +440,21 @@ static bool ListPayments(int balance, List<int> payments)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove>]
+let listPayments (balance: int) (payments: int list) =
+    Prove.Assume(balance >= 0)
+    let remaining =
+        payments |> List.fold (fun left p ->
+            if p > 0 && p <= left then left - p else left) balance
+    remaining >= 0
+```
+
+In F#, you can also filter the list before folding. This example sums
+only positive credits and checks that the 64-bit total stays nonnegative.
+
 ```fsharp
 [<Prove>]
 let filteredCredits (payments: int list) =
@@ -384,7 +464,7 @@ let filteredCredits (payments: int list) =
     |> fun total -> total >= 0L
 ```
 
-Both operations process elements from left to right and return the seed
+These folds process elements from left to right and return the seed
 when no elements qualify. The [array fold rules](#folds-over-arrays)
 for accumulators and induction apply here too. The eight-item threshold
 uses the source length before filtering. Use a read-only folder.
@@ -719,6 +799,8 @@ static bool SettleList(int initial, List<int> payments)
 }
 ```
 
+<div class="fs-alt"></div>
+
 ```fsharp
 type Summary = { Balance: int; Accepted: int; Rejected: int }
 
@@ -790,18 +872,39 @@ with union commands or vice versa. No array or loop is required.
 | `(State before, Command command, State after)` | Every step from a reachable state satisfies the rule, including steps that leave the state unchanged. |
 | `(State state, bool seen)` | The rule holds in the starting state and after every command. The flag `seen` records whether the command named in the third attribute argument has occurred. |
 
+The three checks track a payment, constrain entry into `Shipped` and
+verify that a cancelled order stays cancelled. The F# example uses
+[union cases](../tests/histories-unions/Orders.fs). The same checks
+work with [F# enums](../tests/histories-fsharp/Orders.fs).
+
 ```csharp
+enum Status { Pending, Paid, Shipped, Cancelled, Refunded, Invalid }
+enum Command { Pay, Ship, Cancel, Refund, Retry }
+
+static Status Apply(Status state, Command command) => (state, command) switch
+{
+    (Status.Pending, Command.Pay) => Status.Paid,
+    (Status.Pending, Command.Cancel) => Status.Cancelled,
+    (Status.Paid, Command.Ship) => Status.Shipped,
+    (Status.Paid, Command.Refund) => Status.Refunded,
+    (Status.Invalid, _) => Status.Shipped,
+    _ => state
+};
+
 [StateMachine(nameof(Apply), nameof(Status.Pending), nameof(Command.Pay))]
 static bool ShipmentRequiresPayment(Status state, bool paymentSeen) =>
     state != Status.Shipped || paymentSeen;
+
+[StateMachine(nameof(Apply), nameof(Status.Pending))]
+static bool OnlyPaidCanShip(Status before, Command command, Status after) =>
+    after != Status.Shipped || before == Status.Shipped ||
+    (before == Status.Paid && command == Command.Ship);
 
 [StateMachine(nameof(Apply), nameof(Status.Cancelled))]
 static bool CancelledStaysCancelled(Status state) => state == Status.Cancelled;
 ```
 
-The [F# union version](../tests/histories-unions/Orders.fs) uses the
-same checks as the [F# enum version](../tests/histories-fsharp/Orders.fs).
-The case names in the attributes refer directly to the domain types.
+<div class="fs-alt"></div>
 
 ```fsharp
 type Status = Pending | Paid | Shipped | Cancelled | Refunded
@@ -829,9 +932,12 @@ let shipmentRequiresPayment (state: Status) paymentSeen =
 let onlyPaidCanShip (before: Status) (command: Command) (after: Status) =
     after <> Status.Shipped || before = Status.Shipped ||
     (before = Status.Paid && command = Command.Ship)
+
+[<StateMachine(nameof apply, nameof Status.Cancelled)>]
+let cancelledStaysCancelled (state: Status) = state = Status.Cancelled
 ```
 
-The repository example matches both values together with
+The F# repository example matches both values together with
 `match state, command with`. Build it in Release. A Debug build can retain
 a `System.Tuple` local that the prover skips. The nested matches above
 work in both configurations.
@@ -908,9 +1014,49 @@ examples in this section, including checked invariants and inference.
 
 A shipping rule that only checks for a previous `Pay` accepts an attempted
 payment of zero. To check acceptance, give the command an amount and a
-confirmation flag. Keep the accepted amount in the state. The
-[F# example](../tests/histories-data-fsharp/Orders.fs) checks the guard,
-the amount carried into shipment and the command history separately.
+confirmation flag. Keep the accepted amount in the state.
+
+The [C#](../tests/histories-data-csharp/Orders.cs) and
+[F#](../tests/histories-data-fsharp/Orders.fs) examples check two rules.
+First, both `Paid` and `Shipped` must carry a positive amount. Second, a
+pending order must accept exactly the confirmed positive payments and
+store the submitted amount. Without the second rule, a transition that
+ignores every payment would pass.
+
+```csharp
+abstract record Status;
+sealed record Pending : Status;
+sealed record Paid(int Amount) : Status;
+sealed record Shipped(int Amount) : Status;
+
+abstract record Command;
+sealed record Pay(int Amount, bool Confirmed) : Command;
+sealed record Ship : Command;
+
+static Status Initial() => new Pending();
+
+static Status Apply(Status state, Command command) => (state, command) switch
+{
+    (Pending, Pay p) when p.Confirmed && p.Amount > 0 => new Paid(p.Amount),
+    (Paid p, Ship) => new Shipped(p.Amount),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool PositiveAmount(Status state) => state switch
+{
+    Paid p => p.Amount > 0,
+    Shipped s => s.Amount > 0,
+    _ => true
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool PaymentGuard(Status before, Command command, Status after) =>
+    before is not Pending || command is not Pay p ||
+    (p.Confirmed && p.Amount > 0 ? after is Paid paid && paid.Amount == p.Amount : after is Pending);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Status = Pending | Paid of amount:int | Shipped of amount:int | Cancelled
@@ -928,13 +1074,25 @@ let positiveAmount state =
     match state with
     | Paid amount | Shipped amount -> amount > 0
     | _ -> true
+
+[<StateMachine(nameof apply, nameof Status.Pending)>]
+let acceptsExactlyConfirmedPositivePayments before command after =
+    match before, command, after with
+    | Pending, Pay (amount, confirmed), Paid stored ->
+        confirmed && amount > 0 && stored = amount
+    | Pending, Pay (amount, confirmed), Pending ->
+        not confirmed || amount <= 0
+    | Pending, Pay _, _ -> false
+    | _ -> true
 ```
 
-The invariant includes `Paid` because that is where `Ship` gets its amount.
-It covers every signed `int`, including rejected negative amounts and zero.
-A transition that ignores every payment would also satisfy this invariant.
-The separate edge rule `acceptsExactlyConfirmedPositivePayments` checks
-both acceptance and rejection, including the value stored on success.
+The invariant covers `Paid` because that is where `Ship` gets its amount.
+The guard covers every signed `int`, including negative amounts and zero.
+
+In C#, use a closed hierarchy such as a private abstract record with
+sealed cases. Name a pure static initializer returning the state type.
+Use the concrete command name, such as `nameof(Pay)`, to observe all
+instances of that case.
 
 F# transitions can use complete active patterns. A non-null `Choice`
 can also be the state or command type. Give a choice state a pure
@@ -950,28 +1108,7 @@ twice. The history identifies which command was reused. Mutable record
 payloads and choices stored in fields of another union or record remain
 unresolved in these workflows.
 
-In [C#](../tests/histories-data-csharp/Orders.cs), use a closed hierarchy
-such as a private abstract record with sealed cases. Name a pure static
-initializer returning the state type. Use the concrete command name, such
-as `nameof(Pay)`, to observe all instances of that case.
-
-```csharp
-static Status Initial() => new Pending();
-
-static Status Apply(Status state, Command command) => (state, command) switch
-{
-    (Pending, Pay p) when p.Confirmed && p.Amount > 0 => new Paid(p.Amount),
-    (Paid p, Ship) => new Shipped(p.Amount),
-    _ => state
-};
-
-[StateMachine(nameof(Apply), nameof(Initial))]
-static bool PaymentGuard(Status before, Command command, Status after) =>
-    before is not Pending || command is not Pay p ||
-    (p.Confirmed && p.Amount > 0 ? after is Paid paid && paid.Amount == p.Amount : after is Pending);
-```
-
-Both examples include a faulty variant with `>= 0`. The prover finds
+Both shipping test projects include a faulty variant with `>= 0`. The prover finds
 `history = [Pay(0, true), Ship], state = Shipped(0)`. The last check in
 each pair deliberately exits with code 1.
 
@@ -1005,10 +1142,36 @@ stay within the cover. A proof covers **all finite histories**.
 
 ### Automatic bounds for workflow states
 
-A case can include values that no command produces. In the
-[F# storage workflow](../tests/histories-data-fsharp/Orders.fs), only a
-positive `Save` can create a `Stored` state. The edge rule below needs that
-fact about its predecessor.
+A case can include values that no command produces. Only a positive
+`Save` can create a `Stored` state. Can the checker rule out a stored
+value of −1 before any command, without an explicit invariant?
+
+```csharp
+abstract record Status;
+sealed record Empty : Status;
+sealed record Stored(int Value) : Status;
+sealed record Released : Status;
+
+abstract record Command;
+sealed record Save(int Value) : Command;
+sealed record Release(int Key) : Command;
+sealed record Retry : Command;
+
+static Status Initial() => new Empty();
+
+static Status Apply(Status state, Command command) => (state, command) switch
+{
+    (Empty, Save s) when s.Value > 0 => new Stored(s.Value),
+    (Stored s, Release r) when s.Value == r.Key => new Released(),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool WithoutInvariant(Status before, Command command, Status after) =>
+    before is not Stored { Value: -1 };
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Status = Empty | Stored of int | Released
@@ -1027,8 +1190,9 @@ let withoutInvariant before (_: Command) (_: Status) =
     | _ -> true
 ```
 
-The result includes `inferred and proved Stored.item > 0`. The checker
-still considers `Save -1` and `Save 0`. In the C# shipping example,
+The checker infers and proves `Stored.Value > 0` in C# and
+`Stored.item > 0` in the [F# storage workflow](../tests/histories-data-fsharp/Orders.fs).
+It still considers attempts to save −1 and zero. In the C# shipping example,
 `InferredPayment` checks only shipments. The prover derives
 `Paid.Amount > 0` to show that shipping copies a positive amount.
 
@@ -1036,18 +1200,45 @@ still considers `Save -1` and `Save 0`. In the C# shipping example,
 
 A withdrawal may have a different limit on every command. A fixed upper
 bound cannot express the rule that each approved payment fits **its own
-limit**. The [F# withdrawal example](../tests/histories-data-fsharp/Orders.fs)
-stores a payment record and a limit together in the `Approved` case.
+limit**. Store the payment and its limit together in the approved state.
+The [C# example](../tests/histories-data-csharp/Orders.cs) creates a
+payment when approving the command. The [F# example](../tests/histories-data-fsharp/Orders.fs)
+takes the payment record directly from the command.
+
+```csharp
+abstract record State;
+sealed record Empty : State;
+sealed record Payment(int Amount);
+sealed record Approved(Payment Payment, long Limit) : State;
+
+abstract record Command;
+sealed record Approve(int Amount, long Limit) : Command;
+sealed record Reset : Command;
+
+static State Initial() => new Empty();
+
+static State Apply(State state, Command command) => command switch
+{
+    Approve a when a.Amount > 0 && a.Amount <= a.Limit =>
+        new Approved(new Payment(a.Amount), a.Limit),
+    Reset => new Empty(),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool ApprovedWithinLimit(State before, Command command, State after) =>
+    before is not Approved a || a.Payment is { Amount: > 0 } && a.Payment.Amount <= a.Limit;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Payment = { Amount: int }
-type Status = Empty | Held of amount:int * balance:int | Approved of payment:Payment * limit:int64
-type Command = Hold of int * int | Approve of Payment * int64 | Reset
+type Status = Empty | Approved of payment:Payment * limit:int64
+type Command = Approve of Payment * int64 | Reset
 
 let apply state command =
     match command with
-    | Hold (amount, balance) when amount > 0 && amount <= balance ->
-        Held (amount, balance)
     | Approve (payment, limit) when payment.Amount > 0 && int64 payment.Amount <= limit ->
         Approved (payment, limit)
     | Reset -> Empty
@@ -1060,22 +1251,12 @@ let approvedWithinLimit before (_: Command) (_: Status) =
     | _ -> true
 ```
 
-This rule checks the state **before** the next command. The prover has to
-show that the earlier approval established both `Approved.payment.Amount > 0`
-and `Approved.payment.Amount <= Approved.limit`. It also proves
-`Held.amount <= Held.balance` for the separate `heldWithinBalance` rule.
+The rule checks the state **before** the next command. The prover has to
+show that the earlier approval established a positive amount within the
+stored limit. The linked F# tests also prove `Held.amount <= Held.balance` for
+the separate `heldWithinBalance` rule.
 
-The [C# example](../tests/histories-data-csharp/Orders.cs) constructs a
-new `Payment` when accepting the command. The rule requires an actual
-payment in every approved state.
-
-```csharp
-[StateMachine(nameof(Apply), nameof(Initial))]
-static bool ApprovedWithinLimit(State before, Command command, State after) =>
-    before is not Approved a || a.Payment is { Amount: > 0 } && a.Payment.Amount <= a.Limit;
-```
-
-The prover checks `Approved.Payment != null` separately. When a transition
+In C#, the prover checks `Approved.Payment != null` separately. When a transition
 can store null, `OptionalPayment` proves only `Approved.Payment.Amount > 0
 when Approved.Payment != null`. The stronger `MissingPayment` rule fails on
 `[Approve(0, 10), Reset]`. The faulty `OverLimit` transition accepts an
@@ -1102,18 +1283,58 @@ still requires a finite graph.
 Two rules that sound similar can fail independently. An owner and an
 approver must be different people. A retry must also keep the original
 owner. Swapping the two people satisfies the first rule and breaks the
-second. The [C# account workflow](../tests/histories-data-csharp/Orders.cs)
-checks both along with the transaction ID.
+second. These specs check both rules along with the transaction ID.
 
 ```csharp
+abstract record State;
+sealed record Empty : State;
+sealed record Active(ulong OwnerId, ulong ApproverId, ulong TransactionId, ulong ReceiptId) : State;
+abstract record Command;
+sealed record Start(ulong OwnerId, ulong ApproverId, ulong TransactionId) : Command;
+sealed record Retry : Command;
+static State Initial() => new Empty();
+static State Apply(State state, Command command) => (state, command) switch
+{
+    (Empty, Start s) when s.OwnerId != s.ApproverId =>
+        new Active(s.OwnerId, s.ApproverId, s.TransactionId, s.TransactionId),
+    (Active a, Retry) => new Active(a.OwnerId, a.ApproverId, a.ReceiptId, a.TransactionId),
+    _ => state
+};
+
 [StateMachine(nameof(Apply), nameof(Initial))]
 static bool KeepsIdentity(State before, Command command, State after) =>
     before is not Active a || after is Active b && a.OwnerId == b.OwnerId &&
     a.TransactionId == b.TransactionId && b.OwnerId != b.ApproverId;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+type State =
+    | Empty
+    | Active of ownerId:uint64 * approverId:uint64 * transactionId:uint64 * receiptId:uint64
+type Command = Start of uint64 * uint64 * uint64 | Retry
+
+let apply state command =
+    match state, command with
+    | Empty, Start (owner, approver, id) when owner <> approver ->
+        Active (owner, approver, id, id)
+    | Active (owner, approver, id, receipt), Retry ->
+        Active (owner, approver, receipt, id)
+    | _ -> state
+
+[<StateMachine(nameof apply, nameof State.Empty)>]
+let keepsIdentity before (_: Command) after =
+    match before, after with
+    | Empty, _ -> true
+    | Active (owner, _, id, _), Active (next, approver, nextId, _) ->
+        owner = next && id = nextId && next <> approver
+    | _ -> false
+```
+
 On a retry the transition reconstructs the transaction ID from the receipt.
-The checker infers and proves `Active.TransactionId = Active.ReceiptId` and
+In the [C# account workflow](../tests/histories-data-csharp/Orders.cs),
+the checker infers and proves `Active.TransactionId = Active.ReceiptId` and
 `Active.OwnerId != Active.ApproverId`. On the faulty transition,
 `StillDistinct` proves, but `ReplacedOwner` fails after
 `[Start(1, 2, 3), Retry]`.
@@ -1151,6 +1372,27 @@ on three distinct integer fields in the same case. This also expresses
 a wrapped result cannot establish the mathematical equation. The code
 under test retains its own .NET arithmetic semantics. Widen the operands
 in the spec too when checking a mathematical total.
+
+```csharp
+abstract record State;
+sealed record Open : State;
+sealed record Partial(int Total, int Paid, int Remaining) : State;
+abstract record Command;
+sealed record Charge(int Total, int Paid) : Command;
+sealed record Retry : Command;
+static State Initial() => new Open();
+static State Apply(State state, Command command) => command switch
+{
+    Charge c when c.Paid >= 0 && c.Paid <= c.Total => new Partial(c.Total, c.Paid, c.Total - c.Paid),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool Balanced(State before, Command command, State after) =>
+    before is not Partial p || (long)p.Paid + p.Remaining == p.Total;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type State = Open | Partial of total:int * paid:int * remaining:int
@@ -1232,9 +1474,36 @@ illustrates why this matters. Starting at `Count 0`, six advances and
 one `Finish` reach `Failed`. The prover reports `Count(6)` as hypothetical.
 Starting at `Count 1`, it can show the full six-command failure.
 
-The storage rule `needsParity` reports `hypothetical predecessor Stored(3)`.
-Here `saveEven` accepts only even values. Integer bounds cannot express
-parity. Attach a pure Boolean predicate of one state in the same module.
+Now suppose the storage workflow accepts only even values. The
+[F# rule `needsParity`](../tests/histories-data-fsharp/Orders.fs) reports
+`hypothetical predecessor Stored(3)` because integer bounds cannot express
+parity. Supply a Boolean helper that checks whether the stored value is even.
+
+```csharp
+abstract record Status;
+sealed record Empty : Status;
+sealed record Stored(int Value) : Status;
+sealed record Released : Status;
+
+abstract record Command;
+sealed record Save(int Value) : Command;
+sealed record Release(int Key) : Command;
+sealed record Retry : Command;
+
+static Status Initial() => new Empty();
+
+static Status SaveEven(Status state, Command command) =>
+    command is Save s && s.Value % 2 == 0 ? new Stored(s.Value) : state;
+
+static bool IsEven(Status state) => state is not Stored s || s.Value % 2 == 0;
+
+[StateMachine(nameof(SaveEven), nameof(Initial))]
+[Invariant(nameof(IsEven))]
+static bool CheckedParity(Status before, Command command, Status after) =>
+    before is not Stored { Value: 3 };
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Status = Empty | Stored of int | Released
@@ -1245,21 +1514,18 @@ let saveEven state command =
     | Save value when value % 2 = 0 -> Stored value
     | _ -> state
 
-[<StateMachine(nameof saveEven, nameof Status.Empty)>]
-let needsParity before (_: Command) (_: Status) =
-    match before with
-    | Stored 3 -> false
-    | _ -> true
-
 let isEven = function Stored value -> value % 2 = 0 | _ -> true
 
 [<StateMachine(nameof saveEven, nameof Status.Empty); Invariant(nameof isEven)>]
-let checkedParity before command after = needsParity before command after
+let checkedParity before (_: Command) (_: Status) =
+    match before with
+    | Stored 3 -> false
+    | _ -> true
 ```
 
-The checker proves `isEven Empty` and verifies that every command
-preserves `isEven`. It then uses that fact to prove `checkedParity` for
-all finite histories.
+The checker proves that the helper accepts the empty state and verifies
+that every command preserves the invariant. That rules out a stored
+value of 3 for every finite history.
 
 A helper also works with state predicates and observed commands. In the
 [C# shipping example](../tests/histories-data-csharp/Orders.cs), the helper
@@ -1513,6 +1779,8 @@ static bool CancelledStaysCancelled(Command[] commands)
 }
 ```
 
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Uses the transition and enums in tests/fsharp/OrderStates.fs"
 [<Prove>]
 let cancelledStaysCancelled (commands: Command[]) =
@@ -1526,7 +1794,21 @@ at `Pending`, the only possible final states are then `Pending` and
 
 To check the payment rule **without restricting the input**, carry a flag
 alongside the status. Start with `PaymentSeen` false and set it on every
-`Pay` command. Here is the F# version.
+`Pay` command.
+
+```csharp
+public readonly record struct History(Status State, bool PaymentSeen);
+
+[Prove]
+static bool ShipmentRequiresPayment(Command[] commands)
+{
+    var result = commands.Aggregate(new History(Status.Pending, false), (h, c) =>
+        new History(Apply(h.State, c), h.PaymentSeen || c == Command.Pay));
+    return result.State != Status.Shipped || result.PaymentSeen;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Uses the transition and enums in tests/fsharp/OrderStates.fs"
 type History = { State: Status; PaymentSeen: bool }
@@ -1578,6 +1860,22 @@ public static void ClearLoop(int[] a)
         a[i] = 0;
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let clearLoop (a: int[]) =
+    Contract.Ensures(Contract.ForAll(0, a.Length, fun k -> a.[k] = 0))
+    let mutable i = 0
+    while i < a.Length do
+        Prove.Invariant(0 <= i && i <= a.Length)
+        Prove.Invariant(Contract.ForAll(0, i, fun k -> a.[k] = 0))
+        Prove.Decreases(int64 a.Length - int64 i)
+        a.[i] <- 0
+        i <- i + 1
 ```
 
 Here the invariants describe the state **before the condition is tested**, even for an
@@ -2602,15 +2900,37 @@ public static long CountCells(int rows, int cols)
 }
 ```
 
-The outer invariant counts completed rows. The inner invariant adds the
-columns already visited in the current row. When the inner loop exits,
-`j == cols`, so incrementing `i` restores the outer invariant. Each loop
-proves termination separately.
+<div class="fs-alt"></div>
 
-The [F# version](../tests/fsharp/NestedLoops.fs) uses a `while` loop for rows
-and `downto` for columns. Its inner invariant counts `cols - j` visited
-columns. Both [C#](../tests/csharp/NestedLoops.cs) and F# also prove a nested
-array update with `Contract.ForAll` at both levels.
+```fsharp
+open System.Diagnostics.Contracts
+
+let countCells (rows: int) (cols: int) =
+    Contract.Requires(rows >= 0 && cols >= 0)
+    Contract.Ensures(Contract.Result<int64>() = int64 rows * int64 cols)
+    let mutable count = 0L
+    let mutable i = 0L
+    while i <> int64 rows do
+        Prove.Invariant(0L <= i && i <= int64 rows)
+        Prove.Invariant((count = i * int64 cols))
+        Prove.Decreases(int64 rows - i)
+        for j = cols downto 1 do
+            Prove.Invariant(1 <= j && j <= cols)
+            Prove.Invariant((count = i * int64 cols + int64 cols - int64 j))
+            Prove.Decreases(int64 j)
+            count <- count + 1L
+        i <- i + 1L
+    count
+```
+
+The outer invariant counts completed rows. The inner invariant adds the
+columns already visited in the current row. In C# the column index counts
+up from zero, so `j` columns are complete. In F# it counts down from
+`cols`, so `cols - j` columns are complete. Finishing the row and advancing
+`i` restores the outer invariant. Each loop proves termination separately.
+
+The [C#](../tests/csharp/NestedLoops.cs) and [F#](../tests/fsharp/NestedLoops.fs)
+tests also prove a nested array update with `Contract.ForAll` at both levels.
 
 An outer loop must account for variables assigned by its inner loops. A
 write must satisfy every enclosing `Prove.Modifies` declaration. An inner
@@ -2653,9 +2973,44 @@ public static void ClearSegment(int[] a, int lo, int hi)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let clearSegment (a: int[]) (lo: int) (hi: int) =
+    Contract.Requires(0 <= lo && lo <= hi && hi <= a.Length)
+    Prove.Modifies(a, lo, hi)
+    Contract.Ensures(Contract.ForAll(lo, hi, fun k -> a.[k] = 0))
+    for i = lo to hi - 1 do
+        Prove.Invariant(lo <= i && i <= hi)
+        Prove.Invariant(Contract.ForAll(lo, i, fun k -> a.[k] = 0))
+        Prove.Decreases(int64 hi - int64 i)
+        a.[i] <- 0
+```
+
 For a single loop, put the declaration between `Prove.Invariant` and
 `Prove.Decreases`. Here the loop frame is enough to prove the first element
 is unchanged for every nonempty array.
+
+```csharp
+[Prove]
+static bool LoopOnly(int[] a)
+{
+    Prove.Assume(a.Length > 0);
+    int old = a[0];
+    for (int i = 1; i < a.Length; i++)
+    {
+        Prove.Invariant(1 <= i && i <= a.Length);
+        Prove.Modifies(a, 1, a.Length);
+        Prove.Decreases((long)a.Length - i);
+        a[i] = 0;
+    }
+    return a[0] == old;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -2687,6 +3042,33 @@ and [F#](../tests/fsharp/Modifies.fs) proofs and counterexamples.
 `Prove.EnsuresPermutation(a)` is a postcondition on a whole, non-null `byte[]` present on
 entry. Put it beside the other contracts. For a subrange, use
 `Prove.Modifies(a, lo, hi)` to protect elements outside it, as in [QuickSort.cs](../examples/quicksort/QuickSort.cs).
+
+Swapping two elements preserves the count of every byte, even when the
+indices coincide or the two bytes have the same value.
+
+```csharp
+public static void Swap(byte[] a, int x, int y)
+{
+    Contract.Requires(x >= 0 && x < a.Length && y >= 0 && y < a.Length);
+    Prove.EnsuresPermutation(a);
+    byte tmp = a[x];
+    a[x] = a[y];
+    a[y] = tmp;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let swap (a: byte[]) (x: int) (y: int) =
+    Contract.Requires(x >= 0 && x < a.Length && y >= 0 && y < a.Length)
+    Prove.EnsuresPermutation(a)
+    let tmp = a.[x]
+    a.[x] <- a.[y]
+    a.[y] <- tmp
+```
 
 The prover chooses an arbitrary byte value and tracks its count through writes. A write
 subtracts one if it replaces that value and adds one if it stores that value. The initial
