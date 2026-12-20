@@ -106,6 +106,10 @@ TOOLTIP_TEXT = {
     'Ensures: bool -> unit': (
         'The method must satisfy this condition whenever it returns normally. '
         'Callers can rely on it.'),
+    'ForAll: int * int * System.Predicate<int> -> bool': (
+        'Checks the predicate for every index from the first bound up to, '
+        'but excluding, the second bound.'),
+    "OldValue: 'T -> 'T": 'The value of the expression when the method was called.',
     'ReferenceEquals: obj * obj -> bool': (
         'Returns true when both arguments refer to the same object or both are null.'),
     'Requires: bool -> unit': 'Callers must satisfy this condition before calling the method.',
