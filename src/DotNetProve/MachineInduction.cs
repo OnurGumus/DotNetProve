@@ -22,7 +22,7 @@ sealed partial class Proof
             if (states.Members.ContainsValue(start))
             {
                 ulong key = states.Named(start);
-                if (states.IsChoice || states.DataCases.ContainsValue(key))
+                if (states.IsChoice || states.IsCSharpUnion || states.DataCases.ContainsValue(key))
                     throw new Unsupported($"use a pure initializer for the data case '{start}'");
                 initial = new(Cond.True, states.Argument(_s, Smt.Const(key, states.Bits)), empty);
             }
@@ -32,7 +32,7 @@ sealed partial class Proof
                 initial = DataResult(states, apply, init, Run(init, [], [], Cond.True, empty));
             }
             int seedChecks = _obligations.Count;
-            CheckStateRules(machine, initial, Cond.False);
+            CheckStateRules(machine, MachineStateArgument(states, initial), Cond.False);
             RequireConcreteMachine();
             var inputs = new List<string>();
             var show = DescribeData(states, initial.RequireValue(), initial.Mem, inputs);
@@ -50,7 +50,7 @@ sealed partial class Proof
             var seen = _s.FreshBool("machineSeen");
             // The state predicate and all helpers form one inductive
             // conjunction. Only this arbitrary predecessor may assume it.
-            CheckStateRules(machine, before, seen);
+            CheckStateRules(machine, MachineStateArgument(states, before), seen);
             var hypothesis = DefinedExecution();
             _obligations.Clear();
             var nextSeen = Observe(machine, commands, command, seen);
@@ -131,6 +131,7 @@ sealed partial class Proof
         foreach (var ret in returns.Skip(1))
             result = new(_s.Or(result.Path, ret.Path), MergeVal(ret.Path, ret.RequireValue(), result.RequireValue()),
                 MergeMem(ret.Path, ret.Mem, result.Mem));
+        if (domain.IsCSharpUnion) result = MachineUnionResult(domain, result);
         _obligations.Add(new(DefinedExecution(), result.Path, "transition did not return", Short(step.Key), step, -1));
         // Every state must satisfy the same payload annotations as the
         // arbitrary predecessor, including the initializer and every replay.
@@ -169,9 +170,10 @@ sealed partial class Proof
 
     Return DataStep(Machine machine, MethodRef apply, Return before, Val command, Cond seen)
     {
-        var state = before.RequireValue();
+        var state = MachineArgument(machine.State, before.RequireValue());
+        var input = MachineArgument(machine.Command, command);
         _frames.Push(new WriteFrame(before.Mem) { Pure = true });
-        var returns = Run(apply, [state, command], [], before.Path, before.Mem);
+        var returns = Run(apply, [state, input], [], before.Path, before.Mem);
         _machineLiterals = null;
         _frames.Pop();
         var after = DataResult(machine.State, apply, apply, returns);
@@ -181,7 +183,7 @@ sealed partial class Proof
         foreach (var ret in returns)
         {
             CheckStateRules(machine, ret, seen);
-            if (machine.Edge) DataRule(_self, [state, command, ret.RequireValue()], ret, "transition rule fails");
+            if (machine.Edge) DataRule(_self, [state, input, ret.RequireValue()], ret, "transition rule fails");
         }
         return after;
     }

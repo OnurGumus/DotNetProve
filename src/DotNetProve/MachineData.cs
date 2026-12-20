@@ -80,8 +80,10 @@ sealed partial class Proof
             return new(SlotOf(type), cases);
         }
         if (EnumType(type) || FSharpUnion(type) == type && !NeedsInduction(type, false)) return DomainOf(type);
+        bool nativeUnion = UnionCases(type) != null;
         if (StructUnion(type) || ConcreteTypes(type) is not { Count: > 0 } types || InvariantOf(type) != null)
-            throw new Unsupported($"[StateMachine] needs a closed reference type without a type invariant for {type}");
+            throw new Unsupported(nativeUnion ? $"[StateMachine] needs closed C# union cases without a type invariant for {type}"
+                : $"[StateMachine] needs a closed reference type without a type invariant for {type}");
         if (RecordState(type))
         {
             var (module, handle) = world.Types[type]!.Value;
@@ -91,6 +93,9 @@ sealed partial class Proof
         }
         var regions = new List<int>();
         var members = new Dictionary<ulong, string>();
+        // A default C# union has a null holder. It is a legal input even
+        // when all the case types are non-nullable.
+        if (nativeUnion) members.Add(0, $"default({TypeShort(type)})");
         var data = new Dictionary<string, ulong>();
         var selectors = new Dictionary<ulong, (MachineDomain Domain, string Symbol)>();
         var (declared, singletons) = DataNames(type);
@@ -109,7 +114,7 @@ sealed partial class Proof
                 continue;
             }
             var layout = LayoutOf(concrete);
-            if (layout.IsValueType || InvariantOf(concrete) != null)
+            if ((layout.IsValueType && !nativeUnion) || InvariantOf(concrete) != null)
                 throw new Unsupported($"[StateMachine] needs a reference case without a type invariant for {concrete}");
             string label = type == concrete && caseNames.Count == 1 ? caseNames.Keys.Single() : TypeShort(concrete);
             // A generated case containing just its payload has no hidden
@@ -136,7 +141,10 @@ sealed partial class Proof
         }
         if (caseNames.Count != 0 || members.Values.Distinct().Count() != members.Count || singletons.Keys.Except(regions).Any())
             throw new Unsupported($"ambiguous [StateMachine] cases for {type}");
-        return new(SlotOf(type), members, regions.ToArray()) { DataCases = data, Payloads = selectors };
+        return new(SlotOf(type), members, regions.ToArray())
+        {
+            DataCases = data, Payloads = selectors, IsCSharpUnion = nativeUnion
+        };
     }
 
     // Split normally treats a fresh field ID as a choice of the objects
@@ -354,6 +362,12 @@ sealed partial class Proof
                     var layout = _regions[r].RequireLayout();
                     possible = _staticObjects.Contains(r) || FSharpUnion(layout.Type) != null || RecordState(layout.Type)
                         ? Cond.True : ConstructorWitness(layout, (offset, slot) => DataField(r, offset, slot, empty));
+                    // A boxed default(T) is distinct from an empty union.
+                    if (layout.IsValueType)
+                    {
+                        var bits = LoadMem(empty, new(r, Smt.Const(0, 64)), layout.Size);
+                        possible = _s.Or(possible, _s.Not(_s.NonZero(bits)));
+                    }
                     foreach (var (_, offset, slot) in layout.Fields)
                     {
                         if (IsStruct(slot))
@@ -495,12 +509,37 @@ sealed partial class Proof
         return input;
     }
 
+    // In the workflow keep the case object, for bounds, identity and
+    // witnesses. At the IL boundary a C# union is a struct containing
+    // just that object's 32-bit symbolic ID.
+    Val MachineArgument(MachineDomain domain, Val value) =>
+        domain.IsCSharpUnion ? ObjectId(value) ?? throw new Unsupported("unknown C# union case") : value;
+
+    Return MachineStateArgument(MachineDomain domain, Return state) =>
+        domain.IsCSharpUnion ? state with { Value = MachineArgument(domain, state.RequireValue()) } : state;
+
+    Return MachineUnionResult(MachineDomain domain, Return result)
+    {
+        var bits = result.RequireValue();
+        // Preserve both existing objects (including command payloads) and
+        // objects allocated by this path. Never invent a new case object.
+        var regions = _dataInputs.Concat(result.Mem.Keys).Distinct().Where(r =>
+            _regions[r] is { IsObject: true, Exact: true, Fields: { } layout } &&
+            domain.DataCases.ContainsKey(layout.Type)).ToArray();
+        var value = new Val(bits.Smt, 0, bits.K, Null: _s.Compare("=", bits, ZeroIndex),
+            Obj: new(regions, Type: domain.Slot.RequireType()));
+        return result with { Value = value };
+    }
+
     Val CaseKey(MachineDomain domain, Val value)
     {
         if (domain.IsChoice) return ChoiceKey(value);
         if (!domain.IsUnion) return _s.Resize(value, domain.Bits, false);
         var id = ObjectId(value) ?? throw new Unsupported("unknown workflow object");
-        var result = Smt.Const(0, domain.Bits);
+        // ID zero alone represents default. An unknown nonzero ID must
+        // fail the membership check, never silently become default.
+        var result = domain.IsCSharpUnion ? _s.Ite(Smt.NullOf(value), ZeroIndex, Smt.Const(uint.MaxValue, 32))
+            : Smt.Const(0, domain.Bits);
         foreach (int region in ObjectRegions(value))
         {
             var item = _regions[region];

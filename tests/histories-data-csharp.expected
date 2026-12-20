@@ -102,4 +102,28 @@ ok   StaysClosed (nint 32): proved (all finite histories)
 ok   StaysClosed (nint 64): proved (all finite histories)
 FAIL StartsOpen (nint 32): state invariant fails at FiniteInitial::StartsOpen when history = [], state = Closed
 FAIL StartsOpen (nint 64): state invariant fails at FiniteInitial::StartsOpen when history = [], state = Closed
+ok   UnionPositiveAmount (nint 32): proved (all finite histories)
+ok   UnionPositiveAmount (nint 64): proved (all finite histories)
+ok   UnionPaymentGuard (nint 32): proved (all finite histories)
+ok   UnionPaymentGuard (nint 64): proved (all finite histories)
+ok   UnionPaymentSeen (nint 32): proved (all finite histories)
+ok   UnionPaymentSeen (nint 64): proved (all finite histories)
+ok   UnionInferredPayment (nint 32): proved (all finite histories) (inferred and proved Paid.Amount > 0)
+ok   UnionInferredPayment (nint 64): proved (all finite histories) (inferred and proved Paid.Amount > 0)
+ok   UnionCheckedPayment (nint 32): proved (all finite histories)
+ok   UnionCheckedPayment (nint 64): proved (all finite histories)
+FAIL UnionZeroShipment (nint 32): state invariant fails at UnionOrders::UnionZeroShipment when history = [Pay(0, true), Ship], state = Shipped(0)
+FAIL UnionZeroShipment (nint 64): state invariant fails at UnionOrders::UnionZeroShipment when history = [Pay(0, true), Ship], state = Shipped(0)
+FAIL UnionNoDefault (nint 32): state invariant fails at UnionOrders::UnionNoDefault when history = [default(Command)], state = default(Status)
+FAIL UnionNoDefault (nint 64): state invariant fails at UnionOrders::UnionNoDefault when history = [default(Command)], state = default(Status)
+ok   UnionEmptySeed (nint 32): proved (all finite histories)
+ok   UnionEmptySeed (nint 64): proved (all finite histories)
+ok   CreditSeen (nint 32): proved (all finite histories)
+ok   CreditSeen (nint 64): proved (all finite histories)
+FAIL RejectZeroCredit (nint 32): state invariant fails at BoxedCases::RejectZeroCredit when history = [Credit(0)], state = Paid
+FAIL RejectZeroCredit (nint 64): state invariant fails at BoxedCases::RejectZeroCredit when history = [Credit(0)], state = Paid
+ok   CountFields (nint 32): proved (all finite histories)
+ok   CountFields (nint 64): proved (all finite histories)
+FAIL NeverDone (nint 32): state invariant fails at BoxedCases::NeverDone when history = [Advance, Advance, Finish], state = Done
+FAIL NeverDone (nint 64): state invariant fails at BoxedCases::NeverDone when history = [Advance, Advance, Finish], state = Done
 exit 1

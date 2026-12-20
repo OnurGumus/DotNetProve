@@ -366,10 +366,18 @@ when the assemblies it reads cover the whole hierarchy. Public interfaces stay o
 `Array`, `Enum`, `ValueType`, delegates, `[ComImport]` types and types read from a reference assembly
 also stay open because their objects can have classes missing from the metadata.
 
-A C# `union` is a struct holding its case in an `object` field: a `switch` over it is proved case by
-case, a struct case boxed. On a target framework without the union and `closed` support types, declare
-them as [`tests/csharp/Union.Support.cs`](../tests/csharp/Union.Support.cs) does and set
-`<LangVersion>preview</LangVersion>`.
+A C# `union` is a struct holding its case in an `object` field. The prover
+checks each case of a `switch`, including boxed struct cases. Use C# 15
+with .NET 11. For .NET 10, use a compiler with the preview features,
+set `<LangVersion>preview</LangVersion>` and include
+[`Union.Support.cs`](../tests/csharp/Union.Support.cs) in the project.
+
+An explicit [`StateMachine` spec](proofs.md#guards-and-data-carrying-states)
+can use a C# union for the state, the command or both. Each case needs a
+known layout and a closed set of concrete types. The checker includes the
+empty union in the command domain and checks the initial state and every
+reachable successor, including an empty result. A boxed default struct is
+still an instance of its case. See the [workflow tests](../tests/histories-data-csharp/Unions.cs).
 
 A raw pointer to a union or to a struct containing it can change which case the union holds.
 When the prover sees such a pointer, a pinned reference or a stack address converted to a pointer,

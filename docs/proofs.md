@@ -861,8 +861,8 @@ Mark a static Boolean spec with `StateMachine`. Supply the transition
 method name, initial state name and, optionally, one command name to track.
 The checker reads the compiled step function in the same type or module.
 Use a pure, non-generic function with signature `State × Command → State`.
-Use CLR enums, F# reference unions, [immutable F# records](#record-states)
-or closed C# record hierarchies. Both states and commands can
+Use CLR enums, F# reference unions, [immutable F# records](#record-states),
+C# unions or closed C# record hierarchies. Both states and commands can
 [carry data](#guards-and-data-carrying-states). You can mix enum states
 with union commands or vice versa. No array or loop is required.
 
@@ -1009,14 +1009,18 @@ dotnet prove tests/histories-payload/bin/Release/net10.0/Specs.dll --only bypass
 
 ### Guards and data-carrying states
 
-Use DotNetProve 0.1.8 or newer with the matching annotations for the
-examples in this section, including checked invariants and inference.
+The C# examples below use C# 15. For native `union` states and commands,
+[run the prover from source](cli.md#run-from-source) with the matching
+[annotations](../annotations/Prove.cs). DotNetProve 0.1.11 and earlier skip
+these workflow checks. For a .NET 10 project, see the
+[compiler setup](support.md#runtime-types) or use the
+[record hierarchy version](../tests/histories-data-csharp/Orders.cs).
 
 A shipping rule that only checks for a previous `Pay` accepts an attempted
 payment of zero. To check acceptance, give the command an amount and a
 confirmation flag. Keep the accepted amount in the state.
 
-The [C#](../tests/histories-data-csharp/Orders.cs) and
+The [C#](../tests/histories-data-csharp/Unions.cs) and
 [F#](../tests/histories-data-fsharp/Orders.fs) examples check two rules.
 First, both `Paid` and `Shipped` must carry a positive amount. Second, a
 pending order must accept exactly the confirmed positive payments and
@@ -1024,14 +1028,14 @@ store the submitted amount. Without the second rule, a transition that
 ignores every payment would pass.
 
 ```csharp
-abstract record Status;
-sealed record Pending : Status;
-sealed record Paid(int Amount) : Status;
-sealed record Shipped(int Amount) : Status;
+union Status(Pending, Paid, Shipped);
+sealed record Pending;
+sealed record Paid(int Amount);
+sealed record Shipped(int Amount);
 
-abstract record Command;
-sealed record Pay(int Amount, bool Confirmed) : Command;
-sealed record Ship : Command;
+union Command(Pay, Ship);
+sealed record Pay(int Amount, bool Confirmed);
+sealed record Ship;
 
 static Status Initial() => new Pending();
 
@@ -1043,15 +1047,16 @@ static Status Apply(Status state, Command command) => (state, command) switch
 };
 
 [StateMachine(nameof(Apply), nameof(Initial))]
-static bool PositiveAmount(Status state) => state switch
+static bool UnionPositiveAmount(Status state) => state switch
 {
     Paid p => p.Amount > 0,
     Shipped s => s.Amount > 0,
-    _ => true
+    Pending => true,
+    null => false
 };
 
 [StateMachine(nameof(Apply), nameof(Initial))]
-static bool PaymentGuard(Status before, Command command, Status after) =>
+static bool UnionPaymentGuard(Status before, Command command, Status after) =>
     before is not Pending || command is not Pay p ||
     (p.Confirmed && p.Amount > 0 ? after is Paid paid && paid.Amount == p.Amount : after is Pending);
 ```
@@ -1089,10 +1094,14 @@ let acceptsExactlyConfirmedPositivePayments before command after =
 The invariant covers `Paid` because that is where `Ship` gets its amount.
 The guard covers every signed `int`, including negative amounts and zero.
 
-In C#, use a closed hierarchy such as a private abstract record with
-sealed cases. Name a pure static initializer returning the state type.
-Use the concrete command name, such as `nameof(Pay)`, to observe all
-instances of that case.
+In C#, `union` lists the cases directly. Use a pure static initializer
+to create the starting state. To observe every payment attempt, pass
+`nameof(Pay)` as the third argument to `StateMachine`.
+
+A C# union can also be empty. The transition leaves the order unchanged
+on `default(Command)`. The `null` arm of `UnionPositiveAmount` rules out
+`default(Status)` both initially and after every command. A boxed struct
+case such as `Credit(0)` still counts as a credit.
 
 F# transitions can use complete active patterns. A non-null `Choice`
 can also be the state or command type. Give a choice state a pure
@@ -1117,15 +1126,15 @@ dotnet build tests/histories-data-fsharp -c Release
 dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only positiveAmount
 dotnet prove tests/histories-data-fsharp/bin/Release/net10.0/Specs.dll --only zeroShipment
 dotnet build tests/histories-data-csharp -c Release
-dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only PaymentGuard
-dotnet prove tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only ZeroShipment
+dotnet run -c Release --project src/DotNetProve -- tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only UnionPaymentGuard
+dotnet run -c Release --project src/DotNetProve -- tests/histories-data-csharp/bin/Release/net10.0/Specs.dll --only UnionZeroShipment
 ```
 
 Use a fieldless F# case as the seed or supply a pure, parameterless
 initializer such as `let initial () = Paid 42`. Give the initializer a
 name distinct from every state case or enum member. The attribute stores
 only the name, so an ambiguous seed leaves the check `skipped`.
-State and command objects are non-null. Fields use the prover's
+Reference-type states and commands are non-null. Fields use the prover's
 [ordinary data model](support.md).
 Examples include multiple fields, integers, decimals, strings, nested
 reference unions, immutable records and options. Use explicit pattern
@@ -1142,17 +1151,21 @@ stay within the cover. A proof covers **all finite histories**.
 
 ### Automatic bounds for workflow states
 
+Use C# 15 `closed record` when the cases share a base type. Seal each
+case to close the hierarchy. Here `Status` and `Command` are reference
+types, so the workflow checks only their non-null instances.
+
 A case can include values that no command produces. Only a positive
 `Save` can create a `Stored` state. Can the checker rule out a stored
 value of −1 before any command, without an explicit invariant?
 
 ```csharp
-abstract record Status;
+closed record Status;
 sealed record Empty : Status;
 sealed record Stored(int Value) : Status;
 sealed record Released : Status;
 
-abstract record Command;
+closed record Command;
 sealed record Save(int Value) : Command;
 sealed record Release(int Key) : Command;
 sealed record Retry : Command;
@@ -1206,12 +1219,12 @@ payment when approving the command. The [F# example](../tests/histories-data-fsh
 takes the payment record directly from the command.
 
 ```csharp
-abstract record State;
+closed record State;
 sealed record Empty : State;
 sealed record Payment(int Amount);
 sealed record Approved(Payment Payment, long Limit) : State;
 
-abstract record Command;
+closed record Command;
 sealed record Approve(int Amount, long Limit) : Command;
 sealed record Reset : Command;
 
@@ -1286,10 +1299,10 @@ owner. Swapping the two people satisfies the first rule and breaks the
 second. These specs check both rules along with the transaction ID.
 
 ```csharp
-abstract record State;
+closed record State;
 sealed record Empty : State;
 sealed record Active(ulong OwnerId, ulong ApproverId, ulong TransactionId, ulong ReceiptId) : State;
-abstract record Command;
+closed record Command;
 sealed record Start(ulong OwnerId, ulong ApproverId, ulong TransactionId) : Command;
 sealed record Retry : Command;
 static State Initial() => new Empty();
@@ -1374,10 +1387,10 @@ under test retains its own .NET arithmetic semantics. Widen the operands
 in the spec too when checking a mathematical total.
 
 ```csharp
-abstract record State;
+closed record State;
 sealed record Open : State;
 sealed record Partial(int Total, int Paid, int Remaining) : State;
-abstract record Command;
+closed record Command;
 sealed record Charge(int Total, int Paid) : Command;
 sealed record Retry : Command;
 static State Initial() => new Open();
@@ -1480,12 +1493,12 @@ Now suppose the storage workflow accepts only even values. The
 parity. Supply a Boolean helper that checks whether the stored value is even.
 
 ```csharp
-abstract record Status;
+closed record Status;
 sealed record Empty : Status;
 sealed record Stored(int Value) : Status;
 sealed record Released : Status;
 
-abstract record Command;
+closed record Command;
 sealed record Save(int Value) : Command;
 sealed record Release(int Key) : Command;
 sealed record Retry : Command;

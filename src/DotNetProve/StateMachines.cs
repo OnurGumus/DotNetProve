@@ -58,7 +58,8 @@ sealed partial class Proof
         if (blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
             throw new Unsupported("unexpected [StateMachine] arguments");
 
-        bool WorkflowType(string type) => IsChoiceType(type) || MachineType(type) || RecordState(type) || DataClass(type);
+        bool WorkflowType(string type) => IsChoiceType(type) || MachineType(type) || RecordState(type) ||
+            DataClass(type) || UnionCases(type) is { Count: > 0 };
         string state = parameters[0];
         bool edge = parameters.Length == 3;
         if (!HistoryChecks.Predicate(WorkflowType(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",

@@ -10397,7 +10397,9 @@ sealed partial class Proof
                 int region = _regions.Count - 1;
                 st.Mem = st.Mem.SetItem(region, ZeroMem());
                 var at = new RefV(region, Smt.Const(0, 64));
-                Store(st, at, v, l.Size, f, pc);
+                // Boxing copies the entire typed struct, including empty
+                // and multi-field union cases.
+                Store(st, at, v, l.Size, f, pc, slot);
                 Push(new("object", 0, null, Ref: at, Null: Cond.False));
                 Next(); return;
             }
