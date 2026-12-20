@@ -2092,6 +2092,28 @@ before disposal. The SDK can also refuse conditional returns that
 DotNetProve can follow. The C# `Temporary.Run`
 callback overloads are outside this proof model.
 
+### Directly awaited Zero request helpers
+
+For a native `Temporary.AsyncHandler`, mark the static handler or one of its
+helpers with `[NoEscape]` or `[<NoEscape>]`. Use the checked SDK's implementation
+assemblies as above, including a `BflatLib.dll` with request tracking. The
+method must return `Task<int>` and take either no arguments or one integer.
+The caller must keep the returned task in the same request and wait for it.
+
+The checker inspects every instruction in the [C# state machine](../tests/zero-temporary/Requests.cs)
+or [F# task continuations](../tests/zero-temporary/Requests.fs). It follows
+same-assembly helpers and checks each use for a direct `await` or `let!`.
+A static store, dropping a task or saving it for a later wait fails.
+Unknown calls, recursion, other parameter types and combining this check
+with ownership annotations remain unsupported.
+
+This is a normal-path lifetime check under the SDK's request discipline.
+It assumes compiler-generated task machinery, the SDK's checks on the
+caller, and a runtime that keeps the allocator alive and drains started
+tasks before cleanup. It does not verify external callers, type initializers,
+exception propagation, termination or the implementation of the scheduler.
+Run the native tests for faults, cancellation and failed wait registration.
+
 ### Explicit arena example
 
 In ZeroCSharp, disposing `arena.OpenObjectScope()` reclaims the objects created
@@ -2202,7 +2224,7 @@ compiler's `finally` for a matching disposal. It supports consecutive scopes.
 - **Skipped** also fails the check. Examples include missing helper bodies,
   calls with unresolved virtual dispatch, generic and by-reference helpers,
   custom constructors, manual disposal, nested scopes, other exception handlers,
-  arbitrary closures and async state machines. Combining attributes still requires each
+  arbitrary closures and async state machines outside the Zero request subset. Combining attributes still requires each
   check to pass. The ordinary contract checker can skip a method containing
   `try/finally`.
 

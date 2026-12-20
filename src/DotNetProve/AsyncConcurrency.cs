@@ -223,9 +223,14 @@ sealed partial class Proof
     // observing IsCompleted manually must not see an invented completion.
     bool DirectAwait(Activation worker, Instruction get)
     {
-        if (worker.Machine == null || get.Call == null ||
+        return worker.Machine != null && DirectAwait(worker.Code.Frame.Method.M,
+            worker.Code.Async!.Type, worker.Code.Instructions, get);
+    }
+
+    bool DirectAwait(Module m, string machineType, Dictionary<int, Instruction> code, Instruction get)
+    {
+        if (get.Call == null ||
             Short(get.Call) is not (TaskType + "::GetAwaiter" or TaskType + "`1::GetAwaiter")) return false;
-        var code = worker.Code.Instructions;
         var save = code[get.End];
         if (!save.StoresLocal) return false;
         bool AwaiterAddress(Instruction x) =>
@@ -249,7 +254,6 @@ sealed partial class Proof
         // A manual IsCompleted probe can branch over an unrelated await.
         // Match the compiler's spill and builder call, with no intervening
         // calls, branches or replacement of the awaiter.
-        var m = worker.Code.Frame.Method.M;
         bool spilled = false;
         for (int pc = branch.End; pc < branch.Target;)
         {
@@ -269,7 +273,7 @@ sealed partial class Proof
             else if (InstructionEffects.AwaitSpill((int)x.Code, x.StoresLocal, x.Local, save.Local, x.Argument))
                 continue;
             else if (!InstructionEffects.FieldMutation((int)x.Code) ||
-                     FieldOwner(FieldName(m, x.Operand)) != worker.Code.Async!.Type)
+                     FieldOwner(FieldName(m, x.Operand)) != machineType)
                 return false;
         }
         return false;
