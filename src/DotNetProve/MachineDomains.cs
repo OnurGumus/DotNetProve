@@ -90,6 +90,7 @@ sealed partial class Proof
         public RecordShape? Record { get; init; }
         public bool IsIdentity => Slot.Type == "UInt64";
         public bool IsChoice => Slot.Kind == 'J';
+        public bool IsCSharpUnion { get; init; }
         public bool IsUnion => Regions != null || IsChoice;
         public int Bits => HistoryChecks.StateWidth(Record?.Layout.Size ?? -1, IsUnion, Slot.Bits);
         public bool StandardEquality { get; init; } = true;
@@ -114,7 +115,8 @@ sealed partial class Proof
 
         public Val Argument(Smt smt, Val value) => Regions == null
             ? smt.Resize(value, Slot.StackWidth, Slot.Signed)
-            : new(value.Smt, 0, null, Null: Cond.False, Obj: new(Regions, Type: Slot.RequireType()));
+            : new(value.Smt, 0, null, Null: IsCSharpUnion ? smt.Compare("=", value, ZeroIndex) : Cond.False,
+                Obj: new(Regions, Type: Slot.RequireType()));
 
         public Cond Contains(Smt smt, Val value) => Members.Keys.Aggregate(Cond.False,
             (acc, id) => smt.Or(acc, smt.Compare("=", value, Smt.Const(id, Bits))));
