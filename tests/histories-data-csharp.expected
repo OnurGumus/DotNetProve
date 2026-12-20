@@ -122,8 +122,8 @@ ok   CreditSeen (nint 32): proved (all finite histories)
 ok   CreditSeen (nint 64): proved (all finite histories)
 FAIL RejectZeroCredit (nint 32): state invariant fails at BoxedCases::RejectZeroCredit when history = [Credit(0)], state = Paid
 FAIL RejectZeroCredit (nint 64): state invariant fails at BoxedCases::RejectZeroCredit when history = [Credit(0)], state = Paid
-ok   BoundedCount (nint 32): proved (all finite histories)
-ok   BoundedCount (nint 64): proved (all finite histories)
-FAIL NeverDone (nint 32): state invariant fails at BoxedCases::NeverDone when history = [Advance, Finish], state = Done
-FAIL NeverDone (nint 64): state invariant fails at BoxedCases::NeverDone when history = [Advance, Finish], state = Done
+ok   CountFields (nint 32): proved (all finite histories)
+ok   CountFields (nint 64): proved (all finite histories)
+FAIL NeverDone (nint 32): state invariant fails at BoxedCases::NeverDone when history = [Advance, Advance, Finish], state = Done
+FAIL NeverDone (nint 64): state invariant fails at BoxedCases::NeverDone when history = [Advance, Advance, Finish], state = Done
 exit 1

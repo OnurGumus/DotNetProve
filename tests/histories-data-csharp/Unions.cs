@@ -86,22 +86,25 @@ static class BoxedCases
     [StateMachine(nameof(Apply), nameof(Status.Pending))]
     static bool RejectZeroCredit(Status state) => state != Status.Paid;
 
-    // A union can also hold a boxed state across successive transitions.
-    readonly record struct Count(int Value);
+    // Both fields must survive boxing and be read back on the next step.
+    readonly record struct Count(int Completed, int Remaining);
     readonly record struct Done;
     union Progress(Count, Done);
     enum Step { Advance, Finish }
 
-    static Progress Start() => new Count(0);
+    static Progress Start() => new Count(0, 3);
     static Progress Advance(Progress state, Step step) => (state, step) switch
     {
-        (Count { Value: 0 }, Step.Advance) => new Count(1),
-        (Count { Value: 1 }, Step.Finish) => new Done(),
+        (Count { Remaining: > 1 } c, Step.Advance) => new Count(c.Completed + 1, c.Remaining - 1),
+        (Count { Completed: 2, Remaining: 1 }, Step.Finish) => new Done(),
         _ => state
     };
 
     [StateMachine(nameof(Advance), nameof(Start))]
-    static bool BoundedCount(Progress state) => state is Count { Value: 0 or 1 } or Done;
+    static bool CountFields(Progress state) => state is
+        Count { Completed: 0, Remaining: 3 } or
+        Count { Completed: 1, Remaining: 2 } or
+        Count { Completed: 2, Remaining: 1 } or Done;
 
     [StateMachine(nameof(Advance), nameof(Start))]
     static bool NeverDone(Progress state) => state is not Done;
