@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.1.29
+
+- Bundle [DotNetProve 0.1.12](https://github.com/OnurGumus/DotNetProve/tree/v0.1.12), its MCP server and the updated agent skill.
+- Check [C# 15 union workflows](https://github.com/OnurGumus/DotNetProve/blob/v0.1.12/tests/histories-data-csharp/Unions.cs) with `StateMachine`. Counterexamples can include default commands and boxed struct cases.
+- Use `NoEscape` on [directly awaited Zero request helpers](https://github.com/OnurGumus/DotNetProve/blob/v0.1.12/docs/specs.md#directly-awaited-zero-request-helpers) in C# and F#. Catch dropped tasks, deferred waits and references saved to static fields after suspension.
+
 ## 0.1.28
 
 - Bundle [DotNetProve 0.1.11](https://github.com/OnurGumus/DotNetProve/tree/v0.1.11), its MCP server and the updated agent skill.
