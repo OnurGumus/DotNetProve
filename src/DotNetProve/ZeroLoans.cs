@@ -18,6 +18,22 @@ sealed partial class Proof
             (assembly != "System.Private.CoreLib" || world.Types["System.Object"]?.M == owner);
     }
 
+    // A string copied through a transient span uses the current allocator.
+    // The span itself cannot be observed between these adjacent instructions.
+    const string StringAsSpan = "System.MemoryExtensions::AsSpan(String)System.ReadOnlySpan`1<Char>";
+    bool ZeroStringCopy(Module m, Instruction span, Instruction ctor)
+    {
+        if (ctor is not { Code: ILOpCode.Newobj, Call: "System.String::.ctor(System.ReadOnlySpan`1<Char>)Void" })
+            return false;
+        var extension = world.Resolve(m, MetadataTokens.EntityHandle(span.Operand));
+        var copy = world.Resolve(m, MetadataTokens.EntityHandle(ctor.Operand));
+        // The selected zerocore implements this constructor as an intrinsic.
+        return !extension.HasThis && ZeroLoanMember(extension, "BflatLib") &&
+            copy.HasThis && copy.Def is { } def && def.M == world.Types["System.Object"]?.M &&
+            !world.AmbiguousStorage.Contains("System.String") &&
+            (copy.LocalOwner == def.M || copy.ReferencedAssembly == "System.Private.CoreLib");
+    }
+
     // BflatLib supplies the array extensions. The span constructor
     // must resolve to the selected core, with the original offsets.
     bool ZeroArraySpan(Callee call)

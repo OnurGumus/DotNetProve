@@ -18,7 +18,7 @@
 | Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
-| Can a reference outlive its ZeroCSharp arena scope? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes). |
+| Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes). |
 
 ## Discover contracts
 

@@ -104,4 +104,22 @@ ok   Overrun (nint 32): fails, as it must: makes a span out of range at System.M
 ok   Overrun (nint 64): fails, as it must: makes a span out of range at System.MemoryExtensions::AsSpan IL_0003
 ok   WholeAndTail (nint 32): proved
 ok   WholeAndTail (nint 64): proved
+ok   TemporaryLocal (nint 32): proved
+ok   TemporaryLocal (nint 64): proved
+ok   TemporaryReadCell (nint 32): proved
+ok   TemporaryReadCell (nint 64): proved
+ok   Consecutive (nint 32): proved
+ok   Consecutive (nint 64): proved
+FAIL TemporaryLate (nint 32): [NoEscape] possible use after object scope disposal at TemporaryRounds::TemporaryLate IL_0017
+FAIL TemporaryLate (nint 64): [NoEscape] possible use after object scope disposal at TemporaryRounds::TemporaryLate IL_0017
+FAIL TemporaryCache (nint 32): [NoEscape] possible arena escape through a static field at TemporaryRounds::Retain IL_0001 called from TemporaryRounds::TemporaryCache
+FAIL TemporaryCache (nint 64): [NoEscape] possible arena escape through a static field at TemporaryRounds::Retain IL_0001 called from TemporaryRounds::TemporaryCache
+FAIL TemporaryReturn (nint 32): [NoEscape] possible arena escape through the return value at TemporaryRounds::TemporaryReturn IL_0017
+FAIL TemporaryReturn (nint 64): [NoEscape] possible arena escape through the return value at TemporaryRounds::TemporaryReturn IL_0017
+FAIL WrongCleanup (nint 32): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at TemporaryRounds::WrongCleanup IL_000e
+FAIL WrongCleanup (nint 64): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at TemporaryRounds::WrongCleanup IL_000e
+FAIL ManualTemporary (nint 32): skipped: [NoEscape] an unmatched Temporary.Open at TemporaryRounds::ManualTemporary IL_0000
+FAIL ManualTemporary (nint 64): skipped: [NoEscape] an unmatched Temporary.Open at TemporaryRounds::ManualTemporary IL_0000
+FAIL NestedTemporary (nint 32): skipped: [NoEscape] nested object scopes are unsupported at TemporaryRounds::NestedTemporary IL_0008
+FAIL NestedTemporary (nint 64): skipped: [NoEscape] nested object scopes are unsupported at TemporaryRounds::NestedTemporary IL_0008
 exit 1

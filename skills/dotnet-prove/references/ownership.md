@@ -39,6 +39,29 @@ primitive elements. Tie a returned `Slice` to the named span parameter.
 Test a nonzero parent offset, overlapping arguments and parent reuse
 before and after the last child access. Unknown offsets may overlap.
 
+## Zero temporary scopes
+
+For one synchronous round, start with `using var scope = Temporary.Open();`
+in C# or `temporary { ... }` in F#. A lexical `using` or `use` never
+copies a returned reference. The F# builder copies out a returned string.
+Use an explicit arena for storage the caller controls.
+
+Run the native Zero SDK build to check the scope. ZERO035 reports a
+possible escape or late use. ZERO036 leaves the lifetime unverified.
+For a separate [NoEscape proof](https://onurgumus.github.io/DotNetProve/how-to/specs.html#temporary-scopes-in-zerocsharp),
+use a prover build with temporary scope support. Mark the method with
+`[NoEscape]` or `[<NoEscape>]`. Pass the matching Zero core via `--corelib`
+and BflatLib via `--ref`. Include the Zero FSharp.Core and FSharp.Control
+implementations for F#. The C# `Temporary.Run` callback form is outside
+this proof model.
+
+Inspect every verdict at `--widths 32,64`. Test both F# optimization modes.
+Pair a primitive array read with a read after disposal. With `CheckOwnership`,
+pair a fresh array handoff with a use after the move. For conditional
+returns, try a static store on one branch. The SDK and prover accept
+different control flow. A skipped check remains unresolved. These proofs
+cover normal execution only.
+
 ## Lists and collections
 
 For [list ownership](https://onurgumus.github.io/DotNetProve/how-to/borrow-lists.html),
@@ -99,4 +122,4 @@ check reports `a borrowed result requires a tracked source`, mark the
 factory `[return: Owned]` only if it really transfers ownership.
 For a view, declare its actual source instead. Combine
 with `[NoEscape]` for arena disposal. Verify each named verdict with
-DotNetProve 0.1.8 or newer and the matching annotations.
+the matching annotations and a prover supporting the selected scope API.

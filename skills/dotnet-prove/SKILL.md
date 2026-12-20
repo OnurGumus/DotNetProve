@@ -6,7 +6,8 @@ description: >-
   or find counterexamples. Use for Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership transfers, shared and mutable borrows,
-  Owned, Borrowed, BorrowedMut, CheckOwnership, use after move and stale
+  Owned, Borrowed, BorrowedMut, CheckOwnership, NoEscape, Zero temporary
+  scopes, arena lifetimes, use after move and stale
   views. Also use for business rules, decision tables, workflow histories,
   concurrency, async races, deadlocks, Zero exception handling, collections,
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
@@ -113,7 +114,7 @@ Read the reference for the task before selecting a specialized check.
 | --- | --- |
 | Pick an attribute, check an interface, infer contracts, compare implementations or test spec strength | [Checks, discovery, EquivalentTo, mutation testing and proof shims](references/checks.md) |
 | Verify a policy, decision table or every reachable command history | [Business rules, StateMachine and discovery](references/workflows.md) |
-| Check a move, returned view, collection loan or Zero arena lifetime | [Ownership, borrowing and NoEscape](references/ownership.md) |
+| Check a move, returned view, collection loan or Zero temporary or explicit arena scope | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
 | Verify bounds or induction over loops, recursion, linked structures, trees, tries or grids | [Prove.UpTo, invariants and data structures](references/algorithms.md) |
 | Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, dictionaries or sets | [Collections and F# patterns](references/collections.md) |
