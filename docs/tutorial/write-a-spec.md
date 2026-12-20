@@ -13,12 +13,12 @@ but its parameters stand for every possible value rather than ones you picked.
 `[Prove]` and `Prove.Assume` come from a small file you copy into the project:
 [`annotations/Prove.cs`](../../annotations/Prove.cs) for C# or
 [`annotations/Prove.fs`](../../annotations/Prove.fs) for F#. Take it from the
-release that matches your DotNetProve, for example 0.1.10. In the `Counter`
+release that matches your DotNetProve, for example 0.1.11. In the `Counter`
 folder, run the line for your language:
 
 ```sh
-curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.10/annotations/Prove.cs
-curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.10/annotations/Prove.fs
+curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.11/annotations/Prove.cs
+curl -LO https://raw.githubusercontent.com/OnurGumus/DotNetProve/v0.1.11/annotations/Prove.fs
 ```
 
 C# compiles `Prove.cs` automatically. F# compiles

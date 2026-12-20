@@ -14,13 +14,13 @@ The VSIX goes into `vscode/out/`. To package another host, pass a target, for ex
 
 Packaging builds the portable MSBuild task in `worker/`. Only its DLL and launcher project ship alongside the prover. At runtime the project's SDK supplies MSBuild.
 
-After packaging for the current machine, run `node --test test/build.js` for the real compiler and solver tests. On a Mac with the `code` command available, run `node test/smoke.js out/dotnetprove-0.1.27-darwin-arm64.vsix` with your VSIX filename to test installation, contract folding and squiggles in a disposable VS Code profile.
+After packaging for the current machine, run `node --test test/build.js` for the real compiler and solver tests. On a Mac with the `code` command available, run `node test/smoke.js out/dotnetprove-0.1.28-darwin-arm64.vsix` with your VSIX filename to test installation, contract folding and squiggles in a disposable VS Code profile.
 
 For the fresh F# project test, append the installed extension directories for Ionide, C# and the .NET Install Tool to the same command. Pass one version of each. The test checks that Ionide resolves `Contract` and DotNetProve keeps reporting violations while the code is folded.
 
-Run `WORKTREE_TEST=1 node test/smoke.js out/dotnetprove-0.1.27-darwin-arm64.vsix` to check a project inside a directly opened worktree with 270 nested copies.
+Run `WORKTREE_TEST=1 node test/smoke.js out/dotnetprove-0.1.28-darwin-arm64.vsix` to check a project inside a directly opened worktree with 270 nested copies.
 
-With .NET 11 and NuGet access to ZeroCSharp.Sdk 0.22.0, run `node --test test/zero.js` to check Zero apps and libraries. Run `ZERO_SDK_TEST=1 node test/smoke.js out/dotnetprove-0.1.27-darwin-arm64.vsix` for the Zero C# editor test.
+With .NET 11 and NuGet access to ZeroCSharp.Sdk 0.22.0, run `node --test test/zero.js` to check Zero apps and libraries. Run `ZERO_SDK_TEST=1 node test/smoke.js out/dotnetprove-0.1.28-darwin-arm64.vsix` for the Zero C# editor test.
 
 ## Marketplace release
 

@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.1.28
+
+- Bundle [DotNetProve 0.1.11](https://github.com/OnurGumus/DotNetProve/tree/v0.1.11), its MCP server and the updated agent skill.
+- Check [Zero temporary scopes](https://github.com/OnurGumus/DotNetProve/blob/v0.1.11/docs/specs.md#temporary-scopes-in-zerocsharp) with `NoEscape` in C# and F#. Catch references saved in static fields or used after disposal.
+- Combine `NoEscape` with `CheckOwnership` to catch use after a move in supported F# `temporary { ... }` callbacks.
+
 ## 0.1.27
 
 - Bundle [DotNetProve 0.1.10](https://github.com/OnurGumus/DotNetProve/tree/v0.1.10), its MCP server and the updated agent skill.
