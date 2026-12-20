@@ -36,7 +36,9 @@ sealed partial class Proof
                 if (target?.Key is not string key) continue;
                 if (!callers.TryGetValue(key, out var sites)) callers[key] = sites = [];
                 sites.Add(h);
-                scope |= key == OpenScopeCall;
+                scope |= key == OpenScopeCall
+                    || key == OpenTemporary && ZeroLoanMember(target, "BflatLib")
+                    || key == TemporaryRun && ZeroLoanMember(target, "FSharp.Control");
             }
             string name = m.R.GetString(md.Name);
             if (!string.IsNullOrEmpty(options.Only) && options.Only != name) continue;

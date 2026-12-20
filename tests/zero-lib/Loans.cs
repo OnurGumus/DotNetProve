@@ -28,3 +28,13 @@ namespace System
 #endif
     }
 }
+
+// The compiler emits a direct Dispose for this stack-only token.
+public static class Temporary
+{
+    public ref struct Scope
+    {
+        public void Dispose() { }
+    }
+    public static Scope Open() => default;
+}

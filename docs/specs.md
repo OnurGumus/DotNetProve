@@ -2044,11 +2044,61 @@ let unpack ([<Owned>] box: OwnedBox) =
 
 ## Checking arena lifetimes
 
+For a synchronous loop in a Zero SDK project, start with a temporary scope.
+Use an explicit arena when the caller owns the storage or needs to choose
+what to copy out. A one-shot program can keep its ordinary entry point.
+
+The native SDK checks supported temporary scopes at build time without
+attributes. For a separate DotNetProve check, mark the method that opens
+the scope with `[NoEscape]` in C# or `[<NoEscape>]` in F#. Combine it with
+`CheckOwnership` to check transfers too. Use a prover build with temporary
+scope support. A pass in one checker does not establish a pass in the other.
+
+### Temporary scopes in ZeroCSharp
+
+With a Zero SDK that provides `Temporary.Open()`, you can use the same check
+on [C# `using`](../tests/zero/Temporary.cs) and F# `use` bindings. Supply the
+matching zerocore with `--corelib` and the implementation of `BflatLib.dll`
+with `--ref`. The compiler-generated cleanup must dispose the token it opened.
+A reference used after disposal fails even if the next scope reuses the storage.
+
+For [F# `temporary { }`](../tests/zero-temporary/Rounds.fs), also supply the
+Zero implementations of `FSharp.Control.dll` and `FSharp.Core.dll`. The checker
+checks each inlined `Return` or `Zero` against the matching `Finish` on the active
+scope. Conditional returns can share a `Finish` through forward jumps. When the
+compiler keeps `Delay` and `Run`, the checker follows the generated callback under
+the temporary allocator. It applies the enclosing function's `CheckOwnership`
+to fresh allocations in that callback. It supports a fresh closure capturing
+only the builder, supported scalar values and strings. Other callback shapes
+can be skipped.
+
+A `NoEscape` check can follow reads and writes of primitive array elements
+inside a temporary scope. Check array bounds separately.
+
+The model trusts the builder to copy a returned string out and accepts unit
+and supported primitive results. A string created by `String(s.AsSpan())`
+inside the scope still belongs to that scope. Storing it in a static before
+returning it fails. The model also assumes Zero's `Array.zeroCreate` allocates
+in the current scope. These checks cover normal execution and assume the
+runtime implements allocation, copying and cleanup correctly.
+
+Run with `--widths 32,64` and inspect each named verdict. Try a valid
+read before disposal and repeat it after disposal. For F#, check both
+optimization modes. A proof of the callback checks reference lifetimes
+only. The native SDK rejects a retained builder callback with `ZERO036`
+because it can allocate a closure before the scope opens. With optimization
+off, use `use scope = Temporary.Open()` and finish reading the result
+before disposal. The SDK can also refuse conditional returns that
+DotNetProve can follow. The C# `Temporary.Run`
+callback overloads are outside this proof model.
+
+### Explicit arena example
+
 In ZeroCSharp, disposing `arena.OpenObjectScope()` reclaims the objects created
 inside the block. An ordinary string reference can still point at that storage.
-Mark the entry point with the experimental `[NoEscape]` attribute
-from [Prove.cs](../annotations/Prove.cs). In F#, use `[<NoEscape>]` from
-[Prove.fs](../annotations/Prove.fs) with a [direct use binding](../tests/no-escape-fsharp/Rows.fs).
+The examples below use the experimental `NoEscape` attribute. For projects
+without the Zero attributes, see [Prove.cs](../annotations/Prove.cs) or
+[Prove.fs](../annotations/Prove.fs) and the [F# use binding](../tests/no-escape-fsharp/Rows.fs).
 The method can allocate within the supported model. A separate `[NoAlloc]` check forbids allocations.
 
 ```csharp
@@ -2152,7 +2202,7 @@ compiler's `finally` for a matching disposal. It supports consecutive scopes.
 - **Skipped** also fails the check. Examples include missing helper bodies,
   calls with unresolved virtual dispatch, generic and by-reference helpers,
   custom constructors, manual disposal, nested scopes, other exception handlers,
-  closures and async state machines. Combining attributes still requires each
+  arbitrary closures and async state machines. Combining attributes still requires each
   check to pass. The ordinary contract checker can skip a method containing
   `try/finally`.
 

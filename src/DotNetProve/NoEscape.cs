@@ -10,16 +10,41 @@ sealed partial class Proof
     // A may-analysis of normal control flow. Only a canonical using may
     // unwind, and its entire finally must dispose the matching scope.
     // Expired is distinct from Row even when a loop reopens the same site.
-    sealed record ScopeBlock(int Start, int End, int Slot);
+    sealed record ScopeBlock(int Start, int End, int Slot, bool Temporary);
     const string OpenScopeCall = "Arena::OpenObjectScope()Arena/ObjectScope";
+    const string OpenTemporary = "Temporary::Open()Temporary/Scope";
+
+    // Temporary.Open is static. Only the Zero implementation carries the
+    // allocator contract. A method with the same name in user code does not.
+    bool ScopeCleanup(Module m, Instruction open, Instruction[] handler)
+    {
+        bool temporary = open.Call == OpenTemporary;
+        if (!temporary && open.Call != OpenScopeCall) return false;
+        if (temporary && (open.Code != ILOpCode.Call ||
+            !ZeroLoanMember(world.Resolve(m, MetadataTokens.EntityHandle(open.Operand)), "BflatLib")))
+            return false;
+        string type = temporary ? "Temporary/Scope" : "Arena/ObjectScope";
+        return handler switch
+        {
+            [_, { Code: ILOpCode.Call } dispose, _] => dispose.Call == type + "::Dispose()Void"
+                && (!temporary || ZeroLoanMember(world.Resolve(m, MetadataTokens.EntityHandle(dispose.Operand)), "BflatLib")),
+            [_, { Code: ILOpCode.Constrained } constrained,
+                { Code: ILOpCode.Callvirt, Call: "System.IDisposable::Dispose()Void" }, _] =>
+                m.TypeName(MetadataTokens.EntityHandle(constrained.Operand)) == type,
+            _ => false
+        };
+    }
 
     // A helper can safely return a reference to its caller's live row. It
     // cannot publish it, or return a reference to a row it opened itself.
     // Keep calls with different argument lifetimes or allocators separate.
-    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ProofCaller? parent)
+    sealed class ScopeCall(MethodRef method, Lifetime ambient, Lifetime[] arguments, ProofCaller? parent,
+        bool builderBody, OwnershipContract contract)
     {
         public readonly MethodRef Method = method;
         public readonly Lifetime Ambient = ambient;
+        public readonly bool BuilderBody = builderBody;
+        public readonly OwnershipContract Contract = contract;
         public readonly Lifetime[] Arguments = arguments;
         public readonly ProofCaller? Parent = parent;
         public readonly HashSet<ScopeCall> Callers = new();
@@ -43,17 +68,24 @@ sealed partial class Proof
             if (queued.Add(call)) pending.Enqueue(call);
         }
 
-        public ScopeCall Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0)
+        public ScopeCall Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0, bool builderBody = false)
         {
-            args = BindArguments(proof.OwnershipOf(method), args);
+            var contract = proof.OwnershipOf(method);
+            // A generated Invoke is the lexical body of the checked function.
+            // Its parameters are the closure and unit, not the caller's inputs.
+            if (builderBody && caller?.Contract.Checked == true)
+                contract = contract with { Checked = true };
+            args = BindArguments(contract, args);
             if (!calls.TryGetValue(method, out var contexts))
                 calls[method] = contexts = new();
-            var call = contexts.Find(c => c.Ambient == ambient && args.AsSpan().SequenceEqual(c.Arguments));
+            var call = contexts.Find(c => c.BuilderBody == builderBody && c.Contract.Checked == contract.Checked
+                && c.Ambient == ambient && args.AsSpan().SequenceEqual(c.Arguments));
             if (call == null)
             {
                 if (contexts.Count >= 256)
                     throw new Unsupported(Marker + " too many lifetime combinations for " + Short(method.Key));
-                contexts.Add(call = new(method, ambient, args, caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent)));
+                var parent = caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent);
+                contexts.Add(call = new(method, ambient, args, parent, builderBody, contract));
                 Schedule(call);
             }
             if (caller != null) call.Callers.Add(caller);
@@ -79,7 +111,7 @@ sealed partial class Proof
                 call.Returns |= result;
                 foreach (var caller in call.Callers) Schedule(caller);
             }
-            if (requireScope && !Opened) throw new Unsupported("[NoEscape] no recognized using (arena.OpenObjectScope())");
+            if (requireScope && !Opened) throw new Unsupported("[NoEscape] no recognized arena.OpenObjectScope() or Temporary.Open() scope");
             foreach (var call in calls.Values.SelectMany(c => c))
                 if (call.Returns == Lifetime.None)
                     throw new Unsupported(Marker + " no normal return from " + Short(call.Method.Key));
@@ -105,7 +137,9 @@ sealed partial class Proof
         var m = def.M;
         var md = m.R.GetMethodDefinition(def.H);
         string owner = m.TypeName(md.GetDeclaringType());
-        if (owner is "Arena" or "Arena/ObjectScope" || md.RelativeVirtualAddress == 0
+        if (owner is "Arena" or "Arena/ObjectScope"
+            || owner is "Temporary" or "Temporary/Scope" && ZeroLoanMember(callee, "BflatLib")
+            || md.RelativeVirtualAddress == 0
             || (md.Attributes & (MethodAttributes.Abstract | MethodAttributes.PinvokeImpl)) != 0
             || (md.ImplAttributes & (MethodImplAttributes.CodeTypeMask | MethodImplAttributes.InternalCall)) != 0
             || md.Attributes.HasFlag(MethodAttributes.Static) == callee.HasThis
@@ -125,7 +159,7 @@ sealed partial class Proof
         var method = call.Method;
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
-        var contract = OwnershipOf(method);
+        var contract = call.Contract;
         bool ownership = contract != default || call.Arguments.Any(a => (a & Origins) != 0);
         Lifetime returns = Lifetime.None;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -163,17 +197,18 @@ sealed partial class Proof
                 continue;
             }
             if (region.Kind != ExceptionRegionKind.Finally || start < 2
-                || code[start - 2].Call != OpenScopeCall || !code[start - 1].StoresLocal
+                || !code[start - 1].StoresLocal
                 || handler is not [{ Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } receiver,
                     .., { Code: ILOpCode.Endfinally }]
                 || receiver.Local != code[start - 1].Local
-                || !(handler is [_, { Code: ILOpCode.Call, Call: "Arena/ObjectScope::Dispose()Void" }, _]
-                    || handler is [_, { Code: ILOpCode.Constrained } type,
-                        { Code: ILOpCode.Callvirt, Call: "System.IDisposable::Dispose()Void" }, _]
-                        && m.TypeName(MetadataTokens.EntityHandle(type.Operand)) == "Arena/ObjectScope"))
-                throw Stop(ownership ? "unsupported exception handler outside recognized collection or arena cleanup"
-                    : "requires a using that disposes the same Arena.ObjectScope");
-            var block = new ScopeBlock(pc, pc + region.TryLength, receiver.Local);
+                || !ScopeCleanup(m, code[start - 2], handler))
+                throw Stop((start >= 2 ? code[start - 2].Call : null) switch
+                {
+                    OpenTemporary => "requires a using that disposes the same Temporary.Scope from Zero's BflatLib",
+                    OpenScopeCall => "requires a using that disposes the same Arena.ObjectScope",
+                    _ => "unsupported exception handler outside recognized collection or arena cleanup"
+                });
+            var block = new ScopeBlock(pc, pc + region.TryLength, receiver.Local, code[start - 2].Call == OpenTemporary);
             if (call.Ambient == Lifetime.Row || opens.Values.Any(b => b.Start < block.End && block.Start < b.End))
                 throw Stop("nested object scopes are unsupported");
             opens.Add(code[start - 2].Pc, block);
@@ -199,8 +234,9 @@ sealed partial class Proof
         var targets = code.Where(i => i.Target >= 0).Select(i => i.Target).ToHashSet();
         int? LiteralBefore(int at) => !targets.Contains(at) && preceding.TryGetValue(at, out var load)
             ? RangeConstant(load) : null;
-        int locals = body.LocalSignature.IsNil ? 0 :
-            m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null).Length;
+        var localTypes = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty :
+            m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null);
+        int locals = localTypes.Length;
         var sig = md.DecodeSignature(new TypeText(m), null);
         int slots = locals + call.Arguments.Length;
         // Layout at each program point: locals, arguments, evaluation stack.
@@ -267,6 +303,7 @@ sealed partial class Proof
             fields = states[pc].Fields;
             var scope = opens.Values.FirstOrDefault(b => pc >= b.Start && pc < b.End);
             var allocation = scope == null ? call.Ambient : Lifetime.Row;
+            bool temporary = scope?.Temporary == true || call.BuilderBody;
             void Next(int target)
             {
                 if (opens.Values.FirstOrDefault(b => target >= b.Start && target < b.End) != scope)
@@ -774,6 +811,8 @@ sealed partial class Proof
                     bool argument = i.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s;
                     int slot = argument ? locals + i.Operand : i.Local;
                     if (slot == scope?.Slot) values.Add(Lifetime.ScopeAddress);
+                    else if (!argument && m.IsFSharp && localTypes[slot] == TemporaryBuilder && UsesZeroCore())
+                        values.Add(Lifetime.Outer); // stateless value-type builder
                     else if (instructions[i.End].Call == OpenScopeCall) values.Add(Lifetime.Outer);
                     else if (ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt,
                         Call: QueueTryPeek or StackTryPeek or TryDequeue or TryPop } attempt)
@@ -916,10 +955,73 @@ sealed partial class Proof
                     if ((Pop() & (Origins | Lifetime.Shared)) != 0) throw Stop("boxing a tracked reference");
                     values.Add(allocation | Lifetime.Outer);
                     break;
+                case ILOpCode.Call when i.Call == TemporaryValue && BuilderMember(m, i):
+                    values.Add(Lifetime.Outer);
+                    break;
+                case ILOpCode.Newobj when m.IsFSharp && allocation == Lifetime.Outer &&
+                    instructions[i.End] is { Call: TemporaryDelay } delay &&
+                    instructions[delay.End] is { Call: TemporaryRun } run &&
+                    !targets.Contains(delay.Pc) && !targets.Contains(run.Pc) &&
+                    TemporaryCallback(m, i, delay, run) is { } invoke:
+                    var callbackCtor = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
+                    for (int n = 0; n < callbackCtor.Sig.ParameterTypes.Length + 2; n++)
+                        if (Pop() != Lifetime.Outer) throw Stop("a tracked temporary callback capture");
+                    analysis.Opened = true;
+                    var callback = analysis.Invoke(invoke, Lifetime.Row, [Lifetime.Outer, Lifetime.Outer],
+                        call, pc, builderBody: true);
+                    if (callback.Returns == Lifetime.None) continue;
+                    values.Add(Lifetime.Outer); // Run copies the supported result
+                    Next(run.End);
+                    continue;
+                case ILOpCode.Ldfld or ILOpCode.Ldflda when call.BuilderBody &&
+                    FieldOwner(FieldName(m, i.Operand)) == DeclaringType(method) &&
+                    FieldTypeOf(m, i.Operand) is { } capture &&
+                    (i.Code == ILOpCode.Ldflda ? capture == TemporaryBuilder :
+                        capture == "String" || TemporaryScalar(capture)):
+                    if (Pop() != Lifetime.Outer) throw Stop("a tracked closure field");
+                    values.Add(Lifetime.Outer);
+                    break;
+                case ILOpCode.Call when temporary && i.Call is TemporaryReturn or TemporaryText or TemporaryZero &&
+                    BuilderMember(m, i):
+                    // Return alone wraps a value. Only the matched Finish (or
+                    // the library's Run around Invoke) promotes the string.
+                    string resultType = i.Call switch
+                    {
+                        TemporaryText => "String",
+                        TemporaryZero => FSharpUnit,
+                        _ => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).MethodArgs is [var t]
+                            && TemporaryScalar(t) ? t : throw Stop("unsupported temporary result type")
+                    };
+                    if (i.Call != TemporaryZero) Pop();
+                    if (Pop() != Lifetime.Outer) throw Stop("unexpected temporary builder receiver");
+                    if (call.BuilderBody)
+                    {
+                        if (instructions[i.End].Code != ILOpCode.Ret || targets.Contains(i.End))
+                            throw Stop("expected a direct temporary builder result");
+                        values.Add(Lifetime.Outer);
+                        break;
+                    }
+                    if (scope is not { Temporary: true } ||
+                        FollowTemporaryReturn(instructions, i.End, scope.End) is not { } finish ||
+                        finish.Call != TemporaryFinish || !BuilderMember(m, finish) ||
+                        world.Resolve(m, MetadataTokens.EntityHandle(finish.Operand)).MethodArgs is not [var outputType] ||
+                        outputType != resultType || Pop() != Lifetime.ScopeAddress)
+                        throw Stop("expected Finish on the active temporary scope");
+                    values.Add(Lifetime.Outer);
+                    Next(finish.End);
+                    continue;
+                case ILOpCode.Call when temporary && i.Call == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1"
+                    && ZeroLoanMember(world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)), "FSharp.Core"):
                 case ILOpCode.Newarr:
                     Pop();
                     values.Add(contract.Checked ? OwnerAtSite(allocation) : allocation | Lifetime.Outer);
                     break;
+                case ILOpCode.Call when i.Call == StringAsSpan && !targets.Contains(i.End) &&
+                    ZeroStringCopy(m, i, instructions[i.End]):
+                    Pop();
+                    values.Add(allocation | Lifetime.Outer);
+                    Next(instructions[i.End].End);
+                    continue;
                 case ILOpCode.Newobj when i.Call is "System.String::.ctor(Char,Int32)Void" or "System.Object::.ctor()Void":
                     if (i.Call == "System.String::.ctor(Char,Int32)Void") { Pop(); Pop(); }
                     values.Add(allocation | Lifetime.Outer);
@@ -941,7 +1043,7 @@ sealed partial class Proof
                 case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && TableSite(i.Call):
                     Next(ApplyTableCall(i));
                     continue;
-                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when ownership && ListOperationSite(i.Call):
+                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when (ownership || temporary) && ListOperationSite(i.Call):
                     ApplyListCall(ListOwnershipOperation(m, i));
                     break;
                 case ILOpCode.Call when ownership && i.Call == ArenaCreate && PrimitiveArenaMember(m, i):
@@ -1102,17 +1204,19 @@ sealed partial class Proof
                 case ILOpCode.Stelem when ownership && !PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
                     throw Stop("unrecognized array element store");
                 case ILOpCode.Stelem_ref: case ILOpCode.Stelem:
-                case >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_r8 when ownership:
+                case >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_r8 when ownership || temporary:
                     Publish("an array element");
                     Pop();
                     AccessElement(Pop(), write: true);
                     break;
-                case ILOpCode.Ldelem when ownership && PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
-                case >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8 when ownership:
+                case ILOpCode.Ldelem when (ownership || temporary) &&
+                    PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
+                case >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8 when ownership || temporary:
                     Pop(); AccessElement(Pop(), write: false);
                     values.Add(Lifetime.Outer);
                     break;
-                case ILOpCode.Conv_i4 when ownership:
+                case ILOpCode.Conv_i4 when ownership ||
+                    temporary && preceding.TryGetValue(pc, out var len) && len.Code == ILOpCode.Ldlen:
                     Pop();
                     values.Add(Lifetime.Outer);
                     break;
@@ -1132,10 +1236,12 @@ sealed partial class Proof
                     switch (i.Call)
                     {
                         case OpenScopeCall:
+                        case OpenTemporary when ZeroLoanMember(
+                            world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)), "BflatLib"):
                             if (scope != null || !opens.TryGetValue(pc, out var opened))
-                                throw Stop("an unmatched OpenObjectScope");
+                                throw Stop(i.Call == OpenTemporary ? "an unmatched Temporary.Open" : "an unmatched OpenObjectScope");
                             analysis.Opened = true;
-                            Pop();
+                            if (i.Call == OpenScopeCall) Pop();
                             if (values.Count != slots) throw Stop("nonempty stack at scope entry");
                             values[opened.Slot] = Lifetime.Scope;
                             Merge(opened.Start, values);
@@ -1264,6 +1370,9 @@ sealed partial class Proof
                     if (i.Code is ILOpCode.Br or ILOpCode.Br_s) continue;
                     break;
                 case ILOpCode.Ret:
+                    if (call.BuilderBody && (targets.Contains(pc) ||
+                        preceding[pc].Call is not (TemporaryReturn or TemporaryText or TemporaryZero)))
+                        throw Stop("unrecognized temporary callback result");
                     if (scope != null) throw Stop("return without disposal");
                     var output = sig.ReturnType == "Void" ? new ScopeValue(Lifetime.Outer) : PopValue();
                     if (output.Window != null) throw Escape("borrow escapes its iteration through the return value");
