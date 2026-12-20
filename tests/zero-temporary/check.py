@@ -108,3 +108,8 @@ with tempfile.TemporaryDirectory() as folder:
         check(work, "Temporary" + language, converted, expected)
     for opt in ("+", "-"):
         check(work, "Rounds" + opt, [here / "Rounds.fs"], rounds, opt)
+        unjoined = "possible unjoined request task"
+        cases = dict(Count="proved", Publish=stored, Drop=unjoined, Later=unjoined)
+        check(work, "RequestsCS" + opt, [here / "Requests.cs"], cases, opt)
+        check(work, "RequestsFS" + opt, [here / "Requests.fs"],
+              {name.lower(): reason for name, reason in cases.items()}, opt)

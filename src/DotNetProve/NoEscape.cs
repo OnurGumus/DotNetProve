@@ -122,6 +122,12 @@ sealed partial class Proof
     {
         var analysis = new ScopeAnalysis(this, requireScope);
         var sig = md.DecodeSignature(new TypeText(method.M), null);
+        if (requireScope && UsesZeroCore() && TaskResult(sig.ReturnType) == "Int32" &&
+            !method.M.HasOwnership(method.H) && method.M.HasAttribute(method.H, "NoEscapeAttribute"))
+        {
+            CheckRequestTask(method);
+            return;
+        }
         int count = sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
         analysis.Invoke(method, Lifetime.Outer, Enumerable.Repeat(Lifetime.Outer, count).ToArray(), null);
         analysis.Run();

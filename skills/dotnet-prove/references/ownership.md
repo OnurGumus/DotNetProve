@@ -55,6 +55,13 @@ and BflatLib via `--ref`. Include the Zero FSharp.Core and FSharp.Control
 implementations for F#. The C# `Temporary.Run` callback form is outside
 this proof model.
 
+For [directly awaited Zero request helpers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#directly-awaited-zero-request-helpers),
+mark the static `Task<int>` handler or helper with `NoEscape`. Use the checked
+native implementation of BflatLib with request tracking. Check both compiler
+modes, a dropped task and a static store after suspension. The caller must
+join the returned task in the same request. The proof assumes SDK-checked
+callers and runtime cleanup. Test faults and cancellation separately.
+
 Inspect every verdict at `--widths 32,64`. Test both F# optimization modes.
 A proved F# callback can still allocate its closure before the scope opens.
 For native SDK code use `use scope = Temporary.Open()` when optimization
