@@ -814,6 +814,8 @@ FAIL PacketOutOfScope (nint 32): [Ownership] possible use after object scope dis
 FAIL PacketOutOfScope (nint 64): [Ownership] possible use after object scope disposal at SpanReturns::PacketOutOfScope IL_001e
 FAIL LookalikeScope (nint 32): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at Temporary::LookalikeScope IL_0006
 FAIL LookalikeScope (nint 64): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at Temporary::LookalikeScope IL_0006
+ok   OrdinaryTemporaryOpen (nint 32): proved
+ok   OrdinaryTemporaryOpen (nint 64): proved
 ok   OrdinaryTemporaryHelper (nint 32): proved
 ok   OrdinaryTemporaryHelper (nint 64): proved
 ok   Consume (nint 32): proved

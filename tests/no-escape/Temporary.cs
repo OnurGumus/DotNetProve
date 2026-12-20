@@ -1,7 +1,7 @@
 // Matching names alone do not make an application-defined type a Zero scope.
 public static class Temporary
 {
-    public ref struct Scope
+    public sealed class Scope : System.IDisposable
     {
         public void Dispose() { }
     }
@@ -19,6 +19,14 @@ public static class Temporary
 
 static class UserHelpers
 {
+    [NoEscape]
+    static int OrdinaryTemporaryOpen(Arena arena)
+    {
+        using var scope = arena.OpenObjectScope();
+        Temporary.Open();
+        return new string('x', 3).Length;
+    }
+
     [NoEscape]
     static int OrdinaryTemporaryHelper(Arena arena)
     {

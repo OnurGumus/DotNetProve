@@ -1236,7 +1236,8 @@ sealed partial class Proof
                     switch (i.Call)
                     {
                         case OpenScopeCall:
-                        case OpenTemporary:
+                        case OpenTemporary when ZeroLoanMember(
+                            world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)), "BflatLib"):
                             if (scope != null || !opens.TryGetValue(pc, out var opened))
                                 throw Stop(i.Call == OpenTemporary ? "an unmatched Temporary.Open" : "an unmatched OpenObjectScope");
                             analysis.Opened = true;
