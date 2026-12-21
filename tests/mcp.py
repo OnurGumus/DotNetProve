@@ -44,7 +44,8 @@ def exercise(server, root, scratch, deadline=False):
     assert "tools" in info["capabilities"]
     send("notifications/initialized", {})
     if deadline:
-        report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=15000, spec="""
+        # Leave time for both Release builds before the solver deliberately sleeps.
+        report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=30000, spec="""
 using System.Diagnostics.Contracts;
 static class Budget {
     [Prove] static bool Quick(int x) => x == x;
@@ -68,6 +69,56 @@ static class Budget {
         assert not any(c["method"] == "NeedsSlow" for c in report["checks"]), report
         assert any("Budget::NeedsSlow" in c["signature"] for c in report["pendingDependencies"]), report
         assert any("Budget::Slow" in c["signature"] for c in report["running"]), report
+        # The solver wrapper stalls only the second pass of the last pair.
+        # The earlier pair and its caller should already be final by then.
+        report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=35000, spec="""
+using System.Diagnostics.Contracts;
+static class Cycle {
+    [OpaqueDeterministic] static string Label(string text) => text;
+    [Prove] static bool Caller(int n) => Left(n);
+    [Prove] static bool Left(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || Right(n - 1);
+    }
+    [Prove] static bool Right(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 ? Label("a") == Label("a") : Left(n - 1);
+    }
+    [Prove] static bool Blocked(int n) => BadLeft(n);
+    static bool BadLeft(int n) {
+        Contract.Ensures(Contract.Result<bool>());
+        return BadRight(n);
+    }
+    static bool BadRight(int n) {
+        Contract.Ensures(Contract.Result<bool>());
+        return BadLeft(n);
+    }
+    static bool First(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || Last(n - 1);
+    }
+    static bool Last(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || First(n - 1);
+    }
+}
+""")
+        assert report["partial"] and report["timedOut"] and not report["expectationsMet"], report
+        complete = {c["method"]: c for c in report["checks"]}
+        assert {"Left", "Right", "Caller"} <= complete.keys(), report
+        for name in ("Left", "Right", "Caller"):
+            assert complete[name]["status"] == "conditional" and complete[name]["opaqueAssumptions"] == [
+                "Cycle::Label(String)String"], report
+        for name in ("BadLeft", "BadRight"):
+            assert complete[name]["status"] == "refuted" and "Prove.Decreases" in complete[name]["message"], report
+        assert complete["Blocked"]["status"] == "dependency_unproved", report
+        assert not {"First", "Last"} & complete.keys(), report
+        assert any("Cycle::First" in c["signature"] for c in report["pendingDependencies"]), report
+        assert any("Cycle::Last" in c["signature"] for c in report["running"]), report
         return
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
     expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts"}
@@ -619,7 +670,8 @@ let typo () = true
         for method in ("airtimeBoundary", "calendar", "instants", "timeBounds", "broadcastTime", "remembersSchedule",
                        "titleLookup", "mapCopy", "selection", "patterns", "registered", "playsOne", "fifo",
                        "lockBlocksCue", "lockRequired", "boundedModel", "correspondingSeeds", "corresponds",
-                       "updatesCatalog", "validAirtime", "movesNext", "sharedSong", "selectTime", "separateTitles"):
+                       "updatesCatalog", "validAirtime", "movesNext", "sharedSong", "freshSlot",
+                       "selectTime", "separateTitles"):
             assert checks[method]["status"] == "proved", checks[method]
         for method in ("sameTitle", "repeatPlay"):
             assert checks[method]["status"] == "conditional" and "titleFingerprint" in checks[method]["message"], checks[method]
@@ -778,7 +830,13 @@ public static class Checks {
     solver = env.get("Z3") or shutil.which("z3")
     if os.name != "nt" and solver:
         slow = scratch / "delay-solver"
-        slow.write_text('#!/bin/sh\nif grep -q slowInput "$1"; then exec sleep 60; fi\nexec "$REAL_Z3" "$@"\n')
+        slow.write_text("""#!/bin/sh
+if grep -q slowInput "$1"; then exec sleep 60; fi
+if [ "$(grep -c 'Cycle::Last(.*"check":null,"pending":false' "$DOTNETPROVE_MCP_PROGRESS")" -ge 2 ]; then
+    exec sleep 60
+fi
+exec "$REAL_Z3" "$@"
+""")
         slow.chmod(0o755)
         delayed = dict(env, Z3=str(slow), REAL_Z3=str(Path(solver).resolve()))
         with subprocess.Popen(["dotnet", sys.argv[1], "mcp", "--root", str(root)],

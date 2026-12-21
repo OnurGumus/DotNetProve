@@ -438,9 +438,11 @@ These include rules whose dependencies have already been verified, with
 any inherited assumptions in `opaqueAssumptions`. The report sets
 `partial` and `timedOut` to true and
 `expectationsMet` to false. `running` lists active signatures and widths.
-`pendingDependencies` lists results still awaiting other checks. Treat
-these and any missing checks as unresolved. If the build itself times out,
-the call returns an error because no proof results exist yet.
+`pendingDependencies` lists results still awaiting other checks. Mutually
+recursive methods and their callers remain pending until the whole cycle
+has been rechecked. Treat pending, running and missing checks as unresolved.
+If the build itself times out, the call returns an error because no proof
+results exist yet.
 
 The tools delete temporary projects and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved

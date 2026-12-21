@@ -339,6 +339,11 @@ module Deck =
         state.Current.IsNone || not (obj.ReferenceEquals(state.Current, state.Next))
 
     [<Prove>]
+    let freshSlot state (previous: Song option) (song: Song) =
+        let fresh = Some song
+        not (obj.ReferenceEquals(state.Next, fresh)) && not (obj.ReferenceEquals(previous, fresh))
+
+    [<Prove>]
     let selectTime (catalog: Catalog) (time: DateTimeOffset option) useCatalog =
         let selected = if useCatalog then catalog.LastAired else time
         let copy = { catalog with LastAired = selected }

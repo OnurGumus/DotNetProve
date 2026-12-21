@@ -26,7 +26,8 @@ sealed class ProofProgress : IDisposable
             ready.Enqueue(result);
             while (ready.TryDequeue(out var row))
             {
-                var dependencies = row.Relies.Union(row.Boundaries);
+                // Self calls already had their induction check on the first pass.
+                var dependencies = row.Relies.Union(row.Boundaries).Where(d => d != row.Ref);
                 var missing = dependencies.FirstOrDefault(d => !_verified.ContainsKey((d, row.Width)));
                 if (missing != null)
                 {
@@ -48,6 +49,44 @@ sealed class ProofProgress : IDisposable
                     foreach (var caller in waiting) ready.Enqueue(caller);
             }
         }
+    }
+
+    public HashSet<MethodRef> Pending(int width) =>
+        _waiting.Values.SelectMany(rows => rows).Where(r => r.Width == width).Select(r => r.Ref).ToHashSet();
+
+    // Mutual induction can only release a cycle as a group. The first-pass
+    // rows still in _waiting are provisional. Use the latest results instead,
+    // including every contract and object check the group depends on.
+    public void FinishRecheck(ProofResult result, List<ProofResult> done, HashSet<MethodRef> waiting,
+        Func<MethodRef, bool> needsRecheck, Action<List<ProofResult>> resolve, Func<ProofResult, object> describe)
+    {
+        var rows = done.Where(d => d.Width == result.Width).ToDictionary(d => d.Ref);
+        var ready = new HashSet<MethodRef>();
+        foreach (var method in waiting)
+        {
+            if (ready.Contains(method)) continue;
+            var group = new HashSet<MethodRef>();
+            var stack = new Stack<MethodRef>();
+            stack.Push(method);
+            while (stack.TryPop(out var next))
+            {
+                if (ready.Contains(next) || !group.Add(next)) continue;
+                if (needsRecheck(next) || !rows.TryGetValue(next, out var row))
+                {
+                    group.Clear();
+                    break;
+                }
+                foreach (var dependency in row.Relies.Union(row.Boundaries)) stack.Push(dependency);
+            }
+            ready.UnionWith(group);
+        }
+        // Use the normal dependency and opaque-assumption rules on a copy.
+        var complete = rows.Values.Where(d => ready.Contains(d.Ref))
+            .Select(d => d with { Opaque = new(d.Opaque) }).ToList();
+        resolve(complete);
+        foreach (var row in complete)
+            if (waiting.Remove(row.Ref)) Write(row.Ref, row.Width, describe(row));
+        if (waiting.Contains(result.Ref)) Write(result.Ref, result.Width, pending: true);
     }
 
     public void Write(MethodRef method, int width, object? check = null, bool pending = false)

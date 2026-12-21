@@ -540,47 +540,56 @@ foreach (int width in widths)
 {
     using var solver = new Solver(z3);
     var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
+    var rechecks = new Dictionary<MethodRef, HashSet<MethodRef>>();
+    foreach (var d in done)
+    {
+        if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
+        var peers = Proof.RecursiveCallees(graph, d.Ref);
+        if (peers.Count != 0) rechecks.Add(d.Ref, peers);
+    }
+    if (rechecks.Count == 0) continue;
+    var waiting = progress?.Pending(width);
     for (int i = 0; i < done.Count; i++)
     {
         var d = done[i];
-        if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
-        var peers = Proof.RecursiveCallees(graph, d.Ref);
-        if (peers.Count != 0)
-        {
-            progress?.Write(d.Ref, width);
-            done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
-            progress?.Write(d.Ref, width, pending: true);
-        }
+        if (d.Width != width || !rechecks.Remove(d.Ref, out var peers)) continue;
+        progress?.Write(d.Ref, width);
+        done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
+        progress?.FinishRecheck(done[i], done, waiting!, rechecks.ContainsKey, ResolveDependencies, DescribeProgress);
     }
 }
 world.Cache?.Save();
+ResolveDependencies(done);
 // A proof that called a method with a contract took that contract on
 // trust: it holds only if the method keeps it. A method whose contract
 // failed or was skipped makes everything that relied on it unproved,
 // through any chain of callers.
-for (bool changed = true; changed;)
+static void ResolveDependencies(List<ProofResult> done)
 {
-    changed = false;
-    for (int i = 0; i < done.Count; i++)
+    for (bool changed = true; changed;)
     {
-        var d = done[i];
-        // A counterexample can rely on a conditional contract too.
-        if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
-        foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
-            (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
-            foreach (var assumption in dependency.Opaque)
-                changed |= d.Opaque.Add(assumption);
-        if (!d.Result.StartsWith("proved")) continue;
-        // Proved only for spans up to some length is not proved: a caller
-        // may pass a longer one.
-        int b = done.FindIndex(o => ProofRules.BlocksCaller(d.Width, o.Width,
-            o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
-        if (b < 0)
-            continue;
-        var broken = done[b];
-        string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
-        done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
-        changed = true;
+        changed = false;
+        for (int i = 0; i < done.Count; i++)
+        {
+            var d = done[i];
+            // A counterexample can rely on a conditional contract too.
+            if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
+            foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
+                (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
+                foreach (var assumption in dependency.Opaque)
+                    changed |= d.Opaque.Add(assumption);
+            if (!d.Result.StartsWith("proved")) continue;
+            // Proved only for spans up to some length is not proved: a caller
+            // may pass a longer one.
+            int b = done.FindIndex(o => ProofRules.BlocksCaller(d.Width, o.Width,
+                o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
+            if (b < 0)
+                continue;
+            var broken = done[b];
+            string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
+            done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
+            changed = true;
+        }
     }
 }
 static bool ExpectedFailure(ProofResult check)
