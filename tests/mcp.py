@@ -619,16 +619,18 @@ let typo () = true
         for method in ("airtimeBoundary", "calendar", "instants", "timeBounds", "broadcastTime", "remembersSchedule",
                        "titleLookup", "mapCopy", "selection", "patterns", "registered", "playsOne", "fifo",
                        "lockBlocksCue", "lockRequired", "boundedModel", "correspondingSeeds", "corresponds",
-                       "updatesCatalog", "validAirtime"):
+                       "updatesCatalog", "validAirtime", "movesNext", "sharedSong", "selectTime", "separateTitles"):
             assert checks[method]["status"] == "proved", checks[method]
         for method in ("sameTitle", "repeatPlay"):
             assert checks[method]["status"] == "conditional" and "titleFingerprint" in checks[method]["message"], checks[method]
             assert any("::titleFingerprint(" in s for s in checks[method]["opaqueAssumptions"]), checks[method]
         for method in ("uniqueFingerprints", "equalTimeAllowed", "retainsOldTitle", "nonpositiveCodes", "neverLocks",
-                       "cannotLock", "wrongModel", "neverPlays"):
+                       "cannotLock", "wrongModel", "neverPlays", "losesWrapper", "neverShared"):
             assert checks[method]["status"] == "refuted" and checks[method]["expectationMet"], checks[method]
         assert "Cue(1)" in checks["nonpositiveCodes"]["message"], checks["nonpositiveCodes"]
         assert "history = [Lock]" in checks["cannotLock"]["message"], checks["cannotLock"]
+        transfer = checks["losesWrapper"]["message"]
+        assert "history = [Queue(" in transfer and ", Play]" in transfer, transfer
         play = checks["neverPlays"]["message"]
         assert "history = [Cue(Song(" in play and ", Play]" in play and "LastAired = Some" in play, play
         trace = checks["neverLocks"]["message"]

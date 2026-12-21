@@ -1624,7 +1624,8 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     // Unchecked IL arithmetic shares opcodes between signed and unsigned values.
     public IntegerView View { get; init; }
     public TableRef? Table { get; init; }
-    public Val? Some { get; init; }
+    public OptionV? Option { get; init; }
+    public Val? Some => Option?.Payload;
     public ImmutableStack<Val>? Items { get; init; }
     // An array or object reference: when it is null (Null; none: never).
     // The null literal itself is a Val of its own, Smt "null".
@@ -9268,6 +9269,9 @@ sealed partial class Proof
             }
             if (op == "=" && a.Choice != null && b.Choice != null)
                 return SameChoiceReference(a, b);
+            if (op == "=" && a.Option is { } first && b.Option is { } second)
+                return _s.Or(_s.And(Smt.NullOf(a), Smt.NullOf(b)),
+                    _s.And(_s.And(_s.NonZero(a), _s.NonZero(b)), _s.Compare("=", first.Id, second.Id)));
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
             if (a.Clo != null || b.Clo != null)
