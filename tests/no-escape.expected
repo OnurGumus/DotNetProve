@@ -650,6 +650,32 @@ FAIL NestedInHelper (nint 32): skipped: [NoEscape] nested object scopes are unsu
 FAIL NestedInHelper (nint 64): skipped: [NoEscape] nested object scopes are unsupported at RowHelpers::ScopedCopy IL_0008 called from RowHelpers::NestedInHelper
 FAIL AdvanceInScope (nint 32): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
 FAIL AdvanceInScope (nint 64): skipped: [NoEscape] advancing a reader in an active object scope at RowHelpers::Advance IL_0001 called from RowHelpers::AdvanceInScope
+ok   ScopedEditThenRead (nint 32): proved
+ok   ScopedEditThenRead (nint 64): proved
+ok   ScopedSharedTwice (nint 32): proved
+ok   ScopedSharedTwice (nint 64): proved
+ok   ScopedCopyFirst (nint 32): proved
+ok   ScopedCopyFirst (nint 64): proved
+FAIL ScopedAlias (nint 32): [Ownership] possible alias in a mutable borrow at ScopedSpans::ScopedAlias IL_0007
+FAIL ScopedAlias (nint 64): [Ownership] possible alias in a mutable borrow at ScopedSpans::ScopedAlias IL_0007
+FAIL ScopedSharedWrite (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedWrite IL_0001
+FAIL ScopedSharedWrite (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedWrite IL_0001
+ok   ScopedDisjoint (nint 32): proved
+ok   ScopedDisjoint (nint 64): proved
+FAIL ScopedStale (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ScopedSpans::ScopedStale IL_000d
+FAIL ScopedStale (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ScopedSpans::ScopedStale IL_000d
+FAIL ScopedBranch (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedBranch IL_0003
+FAIL ScopedBranch (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedBranch IL_0003
+FAIL ScopedExplicit (nint 32): [Ownership] write through a shared borrow at ScopedSpans::ScopedExplicit IL_0009
+FAIL ScopedExplicit (nint 64): [Ownership] write through a shared borrow at ScopedSpans::ScopedExplicit IL_0009
+FAIL ScopedBoundary (nint 32): [Ownership] write through a shared borrow at ScopedSpans::ScopedBoundary IL_0009
+FAIL ScopedBoundary (nint 64): [Ownership] write through a shared borrow at ScopedSpans::ScopedBoundary IL_0009
+ok   ScopedReborrow (nint 32): proved
+ok   ScopedReborrow (nint 64): proved
+FAIL ScopedSharedSlice (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedSlice IL_0001
+FAIL ScopedSharedSlice (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedSlice IL_0001
+FAIL UnscopedHelper (nint 32): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
+FAIL UnscopedHelper (nint 64): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
 ok   Stamp (nint 32): proved
 ok   Stamp (nint 64): proved
 ok   Inspect (nint 32): proved
