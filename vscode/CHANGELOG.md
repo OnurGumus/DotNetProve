@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.30
+
+- Bundle [DotNetProve 0.1.13](https://github.com/OnurGumus/DotNetProve/tree/v0.1.13), its MCP server and the updated agent skill.
+- Check [F# song selection and playlist playback](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/tests/radio/Radio.fs) with optional timestamps, string maps, partial active patterns and a bounded list.
+- Ask whether a state is `Reachable` and read the command history that gets there. Use `mutate_project` to see which workflow rules catch a changed guard.
+- Mark deterministic string helpers with `OpaqueDeterministic` and see which results depend on that assumption. Discovery now explains why a method yielded no suggestions.
+
 ## 0.1.29
 
 - Bundle [DotNetProve 0.1.12](https://github.com/OnurGumus/DotNetProve/tree/v0.1.12), its MCP server and the updated agent skill.
