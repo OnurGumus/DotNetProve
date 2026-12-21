@@ -13,7 +13,8 @@ sealed class ProofServer(string root)
     const string OpaqueChecks =
         "For a pure, total static string -> string helper, use [OpaqueDeterministic] with NoInlining on the helper, " +
         "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
-        "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. ";
+        "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. " +
+        "On a deadline inspect partial, checks, running and pendingDependencies. Missing results are unresolved. ";
 
     const string ExceptionChecks =
         "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +
@@ -37,6 +38,8 @@ sealed class ProofServer(string root)
         "Use each new loop borrow within its iteration. Copy a scalar from a span enumerator before MoveNext instead of retaining a reference to Current. " +
         "Keep F# ownership signatures visible with MethodImplOptions.NoInlining, including those in referenced F# libraries. " +
         "A borrowed result needs a tracked source. Mark the factory of that source [return: Owned]. ";
+
+    const int DefaultBudgetMs = 120000;
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -91,9 +94,11 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
+        [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         CancellationToken cancellationToken = default)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
-            opaque: opaque);
+            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs);
 
     [McpServerTool(Name = "prove_project")]
     [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + ExceptionChecks + OwnershipChecks +
@@ -105,9 +110,11 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
+        [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
-            opaque: opaque);
+            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
@@ -170,7 +177,7 @@ sealed class ProofServer(string root)
         return path;
     }
 
-    static string WriteSpec(string dir, string dll, string spec, string ext, string framework)
+    static string WriteSpec(string dir, string dll, string spec, string ext, string framework, string? nullable)
     {
         // Reference the target's resolved assemblies. A ProjectReference would
         // restore its packages again, outside the target's NuGet settings.
@@ -187,6 +194,7 @@ sealed class ProofServer(string root)
         new XElement("Project", new XAttribute("Sdk", "Microsoft.NET.Sdk"),
             new XElement("PropertyGroup",
                 new XElement("TargetFramework", framework),
+                string.IsNullOrEmpty(nullable) ? null : new XElement("Nullable", nullable),
                 // The bundled C# annotations use primary constructors even on older target frameworks.
                 ext == ".cs" ? new XElement("LangVersion", "latestMajor") : null,
                 new XElement("EnableDefaultCompileItems", false),
@@ -198,7 +206,7 @@ sealed class ProofServer(string root)
         return file;
     }
 
-    static async Task<(string Dll, string Framework)> Build(string file, string? framework, string work,
+    static async Task<(string Dll, string Framework, string? Nullable)> Build(string file, string? framework, string work,
         string workingDirectory, CancellationToken token)
     {
         string targetFile = Path.Combine(work, Path.GetFileName(file) + ".json");
@@ -206,7 +214,7 @@ sealed class ProofServer(string root)
         var build = new ProcessStartInfo("dotnet", ["build", file, "-c", "Release", "-v:q", "--nologo",
             "--disable-build-servers", "-p:CopyLocalLockFileAssemblies=true",
             "--artifacts-path", Path.Combine(work, "artifacts"), "-t:Build",
-            "-getProperty:TargetPath,TargetFramework", "-getResultOutputFile:" + targetFile])
+            "-getProperty:TargetPath,TargetFramework,Nullable", "-getResultOutputFile:" + targetFile])
         {
             WorkingDirectory = workingDirectory
         };
@@ -222,17 +230,20 @@ sealed class ProofServer(string root)
         string? dll = properties.GetProperty("TargetPath").GetString();
         if (!File.Exists(dll))
             throw new IOException("Build produced no TargetPath. For a multi-targeted project specify framework.");
-        return (dll, properties.GetProperty("TargetFramework").GetString()!);
+        return (dll, properties.GetProperty("TargetFramework").GetString()!, properties.GetProperty("Nullable").GetString());
     }
 
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
-        MutationMode? mutation = null, string[]? opaque = null)
+        MutationMode? mutation = null, string[]? opaque = null, int? objectLimit = null, int budgetMs = DefaultBudgetMs)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (budgetMs <= 0) return Error("budgetMs must be positive.");
+        if (objectLimit is <= 0) return Error("objectLimit must be positive.");
         if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
             return Error("opaque entries must use Type::Method.");
-        deadline.CancelAfter(TimeSpan.FromMinutes(2));
+        deadline.CancelAfter(budgetMs);
+        string timeout = $"The {budgetMs} ms build and proof deadline expired. Unfinished checks are unresolved.";
         try
         {
             string target = ResolveProject(project);
@@ -254,11 +265,11 @@ sealed class ProofServer(string root)
             {
                 string work = dir.FullName;
                 string cwd = Path.GetDirectoryName(target)!;
-                var (dll, tfm) = await Build(target, framework, work, cwd, deadline.Token);
+                var (dll, tfm, nullable) = await Build(target, framework, work, cwd, deadline.Token);
                 if (spec != null)
                 {
-                    string file = WriteSpec(work, dll, spec, ext, tfm);
-                    (dll, _) = await Build(file, null, work, cwd, deadline.Token);
+                    string file = WriteSpec(work, dll, spec, ext, tfm, nullable);
+                    (dll, _, _) = await Build(file, null, work, cwd, deadline.Token);
                 }
 
                 var prove = new ProcessStartInfo(Environment.ProcessPath!) { WorkingDirectory = work };
@@ -275,6 +286,11 @@ sealed class ProofServer(string root)
                 {
                     prove.ArgumentList.Add("--widths");
                     prove.ArgumentList.Add(string.Join(",", widths.Distinct()));
+                }
+                if (objectLimit is int limit)
+                {
+                    prove.ArgumentList.Add("--object-limit");
+                    prove.ArgumentList.Add(limit.ToString());
                 }
                 foreach (var name in opaque ?? [])
                 {
@@ -301,7 +317,17 @@ sealed class ProofServer(string root)
                 // Solver scratch files also disappear on cancellation.
                 foreach (string key in new[] { "TMP", "TEMP", "TMPDIR" })
                     prove.Environment[key] = work;
-                var result = await Run(prove, deadline.Token);
+                string progress = Path.Combine(work, "progress.jsonl");
+                bool proof = mutation == null && discovery == null;
+                if (proof) prove.Environment[ProofProgress.Variable] = progress;
+                (int ExitCode, string Output, string Errors) result;
+                try { result = await Run(prove, deadline.Token); }
+                catch (OperationCanceledException) when (proof && !token.IsCancellationRequested)
+                {
+                    var partial = ProofProgress.Partial(progress, timeout);
+                    return new CallToolResult { StructuredContent = partial,
+                        Content = [new TextContentBlock { Text = partial.GetRawText() }] };
+                }
                 if (result.ExitCode is not (0 or 1) || string.IsNullOrWhiteSpace(result.Output))
                     return Error("Prover failed.\n" + result.Errors);
                 var report = JsonSerializer.Deserialize<JsonElement>(result.Output);
@@ -317,7 +343,7 @@ sealed class ProofServer(string root)
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
-            return Error("The two-minute build and proof deadline expired. The result is unresolved.");
+            return Error(timeout);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or Win32Exception or JsonException)
         {

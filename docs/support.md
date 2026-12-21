@@ -1121,7 +1121,8 @@ helper. Release optimization can erase the call and its marker. See
 
 The prover intentionally matches `OpaqueDeterministicAttribute` by short
 type name. An internal attribute in `namespace global` with a parameterless
-constructor works.
+constructor works. Run `dotnet prove annotations fsharp` or
+`dotnet prove annotations csharp` for the matching declarations.
 Temporary specs receive them automatically. The target project stays unchanged.
 
 To leave the implementation alone, use

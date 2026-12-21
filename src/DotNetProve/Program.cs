@@ -156,6 +156,30 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["annotations", ..])
+{
+    if (args.Length is < 2 or > 3 || args[1] is not ("fsharp" or "csharp"))
+    {
+        Console.Error.WriteLine("usage: dotnet prove annotations <fsharp|csharp> [output-file]");
+        return 2;
+    }
+    string file = args[1] == "fsharp" ? "Prove.fs" : "Prove.cs";
+    try
+    {
+        string path = Path.GetFullPath(args.Length == 3 ? args[2] : file);
+        using var input = typeof(ProofServer).Assembly.GetManifestResourceStream(file)!;
+        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        input.CopyTo(output);
+        Console.WriteLine(path);
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 2;
+    }
+}
+
 if (args is ["skill"])
 {
     var directory = Path.Combine(AppContext.BaseDirectory, "skills", "dotnet-prove");
@@ -478,6 +502,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // Alias cases stay together. Workers only write their own result slots.
 // Publish each wave in discovery order before scheduling its dependencies.
 // Replay executes user code, so preserve the original serial order there.
+using var progress = options.Json ? ProofProgress.Open() : null;
 var scheduled = pending.ToHashSet();
 while (pending.Count > 0)
 {
@@ -491,7 +516,19 @@ while (pending.Count > 0)
         while ((i = Interlocked.Increment(ref next)) < pending.Count)
         {
             var (m, h, width) = pending[i];
-            results[i] = ProveMethod(m, h, width, solver);
+            progress?.Write(world.Resolve(m, h).RequireDefinition(), width);
+            var result = results[i] = ProveMethod(m, h, width, solver);
+            if (progress != null)
+            {
+                if (result.Relies.Count != 0 || result.Boundaries.Count != 0)
+                    progress.Write(result.Ref, width, pending: true);
+                else
+                {
+                    var (message, ok) = DescribeCheck(result);
+                    progress.Write(result.Ref, width, JsonReport.Check(result, message, ok, null,
+                        shims.Length != 0 || result.Opaque.Count != 0));
+                }
+            }
         }
     });
     done.AddRange(results);
@@ -514,7 +551,11 @@ foreach (int width in widths)
         if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
         var peers = Proof.RecursiveCallees(graph, d.Ref);
         if (peers.Count != 0)
+        {
+            progress?.Write(d.Ref, width);
             done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
+            progress?.Write(d.Ref, width, pending: true);
+        }
     }
 }
 world.Cache?.Save();
@@ -569,10 +610,8 @@ static bool ExpectedFailure(ProofResult check)
     return ResultPolicy.Expected(check.Refuted, dependency, check.HasUnknown, reason != null, allMatch);
 }
 
-var jsonChecks = options.Json ? new List<object>() : null;
-for (int di = 0; di < done.Count; di++)
+(string Message, bool Ok) DescribeCheck(ProofResult d)
 {
-    var d = done[di];
     // A [ProveFails] spec checks the check: Z3 must find its counterexample
     // (a timeout or a z3 that didn't run doesn't count), or, when its reason
     // says so, it must rely on a contract that isn't proved. With a reason,
@@ -616,6 +655,14 @@ for (int di = 0; di < done.Count; di++)
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
+    return (result, ok);
+}
+
+var jsonChecks = options.Json ? new List<object>() : null;
+for (int di = 0; di < done.Count; di++)
+{
+    var d = done[di];
+    var (result, ok) = DescribeCheck(d);
     if (!ok)
         failures++;
     var suggested = d.Opaque.Count == 0 ? d.Suggested : null;
@@ -3232,7 +3279,7 @@ sealed partial class Proof
         string? beyond = null;
         int n = _pooled.GetValueOrDefault("array " + elem);
         if (n >= PoolLimit)
-            beyond = $"reaches more {TypeShort(element)}[] arrays than the {PoolLimit} modelled";
+            beyond = $"reaches more {TypeShort(element)}[] arrays than the {PoolLimit} modelled{PoolHint}";
         else
         {
             _pooled["array " + elem] = n + 1;
@@ -3939,6 +3986,7 @@ sealed partial class Proof
     // Objects of one type not made by the spec that a field can lead to: at
     // most this many; a path that needs another fails ("reaches more").
     int PoolLimit => world.ObjectLimit;
+    string PoolHint => PoolLimit == int.MaxValue ? "" : $" (try --object-limit {PoolLimit + 1} or MCP objectLimit {PoolLimit + 1})";
     readonly Dictionary<string, int> _pooled = new();
     // A field can be read again after a write through an alias. Its
     // pre-existing target held its invariant at entry. Use that snapshot
@@ -4345,7 +4393,7 @@ sealed partial class Proof
             int n = _pooled.GetValueOrDefault(t);
             if (n >= PoolLimit)
             {
-                beyond = $"reaches more {TypeShort(t)} objects than the {PoolLimit} modelled";
+                beyond = $"reaches more {TypeShort(t)} objects than the {PoolLimit} modelled{PoolHint}";
                 continue;
             }
             _pooled[t] = n + 1;
@@ -9387,7 +9435,13 @@ sealed partial class Proof
         {
             var cargs = new Val[skip + callee.Sig.ParameterTypes.Length];
             for (int i = cargs.Length - 1; i >= skip; i--)
-                cargs[i] = StoreTo(Pop(), SlotOf(Subst(callee.Sig.ParameterTypes[i - skip], methodArgs)));
+            {
+                try { cargs[i] = StoreTo(Pop(), SlotOf(Subst(callee.Sig.ParameterTypes[i - skip], methodArgs))); }
+                catch (Unsupported ex)
+                {
+                    throw new Unsupported($"{ex.Message} in argument {i - skip + 1} of {callee.Key} at {Where(method, pc)}");
+                }
+            }
             return cargs;
         }
 

@@ -130,13 +130,19 @@ If the [DotNetProve MCP server](https://onurgumus.github.io/DotNetProve/referenc
 and code are trusted, use `prove_project` to check saved contracts, attributes
 and specs. Use `prove_temporary` for a one-off check of a public API. Send a
 complete C# file or F# module with a spec. Annotations are supplied for the
-temporary check. Both tools build in Release.
+temporary check, which inherits the target's `Nullable` setting. Both tools
+build in Release. For local markers run `dotnet prove annotations fsharp`
+or `dotnet prove annotations csharp`. The command creates a new file.
+`dotnet prove skill` prints the packaged directory. Refresh any separate
+skill copy after updating the tool.
 
 For a pure, total static string-to-string helper, pass
 `opaque: ["Rotation::fingerprint"]` to either tool or use
 `[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
 [`opaqueAssumptions` and conditional verdicts](references/checks.md)
-even on refutations.
+even on refutations. Both tools accept `objectLimit` (default 4) and a
+total `budgetMs` (default 120000). On a partial report, inspect `checks`.
+Treat `running`, `pendingDependencies` and missing checks as unresolved.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
