@@ -1480,6 +1480,9 @@ sealed partial class World
 
     public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
 
+    public List<MethodRef> Overloads(string name) => _byKey
+        .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.Contains(k.Key)).Select(k => k.Value).ToList();
+
     public MethodRef? ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
 
     public static string Key(string type, string name, MethodSignature<string> sig)
@@ -10353,7 +10356,7 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     var text = input.Argument >= 0 ? LoadSlot(true, input.Argument) : LoadSlot(false, input.Local);
-                    Push(OpaqueResult(helper, text, st, f));
+                    Push(OpaqueResult(world.Resolve(helper.M, helper.H), [text], st, f));
                     r.Offset = end;
                     Next(); return;
                 }
@@ -10453,7 +10456,9 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
-                    Push(OpaqueResult(callee.Def, Pop(), st, f));
+                    var arguments = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
+                    Push(OpaqueResult(callee, arguments, st, f));
                     Next(); return;
                 }
                 // A record's == or != with null: a null test.
