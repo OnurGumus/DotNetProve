@@ -71,6 +71,45 @@ public static class ScopedSpans
 
     static void ScopedSharedSlice([Borrowed] Span<int> words) => StampSlice(words);
 
+    // Only the first parameter is written directly. The recursive call
+    // makes the second parameter a possible destination as well.
+    static void Alternate(scoped Span<int> a, scoped Span<int> b, int depth)
+    {
+        if (depth > 0) Alternate(b, a, depth - 1);
+        else Stamp(a);
+    }
+
+    static void ScopedRecursive([BorrowedMut] Span<int> a, [BorrowedMut] Span<int> b, int depth) =>
+        Alternate(a, b, depth);
+
+    static void ScopedRecursiveShared([BorrowedMut] Span<int> a, [Borrowed] Span<int> b, int depth) =>
+        Alternate(a, b, depth);
+
+    static void ScopedRecursiveAlias([BorrowedMut] Span<int> words, int depth) =>
+        Alternate(words, words, depth);
+
+    static void Visit(scoped Span<int> words, int depth)
+    {
+        if (depth > 0) Descend(words, depth - 1);
+    }
+
+    static void Descend(scoped Span<int> words, int depth)
+    {
+        if (depth > 0) Visit(words, depth - 1);
+        else if (!words.IsEmpty) StampSlice(words.Slice(0, 1));
+    }
+
+    static void ScopedMutual([BorrowedMut] Span<int> words, int depth) => Visit(words, depth);
+
+    static void ScopedMutualShared([Borrowed] Span<int> words, int depth) => Visit(words, depth);
+
+    static int ScopedMutualStale([BorrowedMut] Span<int> words, int depth)
+    {
+        ReadOnlySpan<int> view = words;
+        Visit(words, depth);
+        return view[0];
+    }
+
     static void Ordinary(Span<int> words) => words[0] = 7;
 
     static void UnscopedHelper([BorrowedMut] Span<int> words) => Ordinary(words);

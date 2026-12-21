@@ -107,6 +107,9 @@ For [F#](../../tests/no-escape-fsharp/Rows.fs), use
 keep the call visible with `NoInlining`.
 
 ```fsharp
+open System
+open System.Runtime.CompilerServices
+
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let stampScoped ([<ScopedRef>] words: Span<int>) =
     if not words.IsEmpty then words[0] <- 7

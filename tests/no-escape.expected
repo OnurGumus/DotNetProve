@@ -674,6 +674,18 @@ ok   ScopedReborrow (nint 32): proved
 ok   ScopedReborrow (nint 64): proved
 FAIL ScopedSharedSlice (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedSlice IL_0001
 FAIL ScopedSharedSlice (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedSharedSlice IL_0001
+ok   ScopedRecursive (nint 32): proved
+ok   ScopedRecursive (nint 64): proved
+FAIL ScopedRecursiveShared (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedRecursiveShared IL_0003
+FAIL ScopedRecursiveShared (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedRecursiveShared IL_0003
+FAIL ScopedRecursiveAlias (nint 32): [Ownership] possible alias in a mutable borrow at ScopedSpans::ScopedRecursiveAlias IL_0003
+FAIL ScopedRecursiveAlias (nint 64): [Ownership] possible alias in a mutable borrow at ScopedSpans::ScopedRecursiveAlias IL_0003
+ok   ScopedMutual (nint 32): proved
+ok   ScopedMutual (nint 64): proved
+FAIL ScopedMutualShared (nint 32): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedMutualShared IL_0002
+FAIL ScopedMutualShared (nint 64): [Ownership] mutable borrow requires exclusive access at ScopedSpans::ScopedMutualShared IL_0002
+FAIL ScopedMutualStale (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ScopedSpans::ScopedMutualStale IL_000e
+FAIL ScopedMutualStale (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ScopedSpans::ScopedMutualStale IL_000e
 FAIL UnscopedHelper (nint 32): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
 FAIL UnscopedHelper (nint 64): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
 ok   Stamp (nint 32): proved
