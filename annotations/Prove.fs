@@ -90,6 +90,11 @@ type OpaqueDeterministicAttribute(helper: string | null) =
     inherit Attribute()
     new() = OpaqueDeterministicAttribute(null)
 
+/// <summary>Trust this function's Requires and Ensures for "Module::function", which has the same parameters and result. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type AssumeContractAttribute(target: string) =
+    inherit Attribute()
+
 /// <summary>Compare two pure integer functions in the same module or type.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type EquivalentToAttribute(reference: string) =

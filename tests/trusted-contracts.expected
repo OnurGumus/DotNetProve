@@ -1,0 +1,69 @@
+ok   Score (nint 32): proved (the contract is possible, Scoring::Score(String,Tier)Int32 is not checked)
+ok   Score (nint 64): proved (the contract is possible, Scoring::Score(String,Tier)Int32 is not checked)
+ok   Pick (nint 32): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   Pick (nint 64): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   Rate (nint 32): proved (the contract is possible, Scoring::Rate(Int32)Int32 is not checked)
+ok   Rate (nint 64): proved (the contract is possible, Scoring::Rate(Int32)Int32 is not checked)
+ok   Code (nint 32): proved (the contract is possible, Scoring::Code(Int32)String is not checked)
+ok   Code (nint 64): proved (the contract is possible, Scoring::Code(Int32)String is not checked)
+ok   Leaky (nint 32): proved (the contract is possible, Scoring::Leaky(Int32)Int32 is not checked)
+ok   Leaky (nint 64): proved (the contract is possible, Scoring::Leaky(Int32)Int32 is not checked)
+ok   Broken (nint 32): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Broken when n = -25165824 (0xFE800000)
+       breaks its Ensures (IL_0015) at Trusted::Broken when n = -25165824 (0xFE800000)
+ok   Broken (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Broken when n = -25165824 (0xFE800000)
+       breaks its Ensures (IL_0015) at Trusted::Broken when n = -25165824 (0xFE800000)
+ok   Partial (nint 32): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Partial when n = 2147483647 (0x7FFFFFFF)
+ok   Partial (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Partial when n = 2147483647 (0x7FFFFFFF)
+ok   Circular (nint 32): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Trusted::Circular IL_0019 when n = 0 (0x0) (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
+ok   Circular (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Trusted::Circular IL_0019 when n = 0 (0x0) (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
+ok   First (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   First (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   Second (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   Second (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   Unstated (nint 32): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   Unstated (nint 64): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   Typo (nint 32): skipped, as it must: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32
+ok   Typo (nint 64): skipped, as it must: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32
+ok   Loose (nint 32): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double. It needs a static method that takes and returns only string, bool, char, integer or enum values
+ok   Loose (nint 64): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double. It needs a static method that takes and returns only string, bool, char, integer or enum values
+ok   Processors (nint 32): proved (the contract is possible, System.Environment::get_ProcessorCount()Int32 is not checked)
+ok   Processors (nint 64): proved (the contract is possible, System.Environment::get_ProcessorCount()Int32 is not checked)
+ok   InRange (nint 32): proved (conditional on the trusted contract Trusted::Score for Scoring::Score(String,Tier)Int32)
+ok   InRange (nint 64): proved (conditional on the trusted contract Trusted::Score for Scoring::Score(String,Tier)Int32)
+ok   EmptyCustomer (nint 32): fails, as it must: breaks the Requires of Trusted::Score at Specs::EmptyCustomer IL_0002 when customer = "" (0 chars) (conditional on the trusted contract Trusted::Score for Scoring::Score(String,Tier)Int32)
+ok   EmptyCustomer (nint 64): fails, as it must: breaks the Requires of Trusted::Score at Specs::EmptyCustomer IL_0002 when customer = "" (0 chars) (conditional on the trusted contract Trusted::Score for Scoring::Score(String,Tier)Int32)
+ok   TooStrong (nint 32): fails, as it must: returns false at Specs::TooStrong when count = 3 (0x3) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   TooStrong (nint 64): fails, as it must: returns false at Specs::TooStrong when count = 3 (0x3) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   PicksDiffer (nint 32): fails, as it must: returns false at Specs::PicksDiffer when count = 2147483647 (0x7FFFFFFF) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   PicksDiffer (nint 64): fails, as it must: returns false at Specs::PicksDiffer when count = 2147483647 (0x7FFFFFFF) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   RatesAgree (nint 32): proved (conditional on pure, total, deterministic Scoring::Rate(Int32)Int32) (conditional on the trusted contract Trusted::Rate for Scoring::Rate(Int32)Int32)
+ok   RatesAgree (nint 64): proved (conditional on pure, total, deterministic Scoring::Rate(Int32)Int32) (conditional on the trusted contract Trusted::Rate for Scoring::Rate(Int32)Int32)
+ok   RatesIgnoreRegion (nint 32): fails, as it must: returns false at Specs::RatesIgnoreRegion when a = -1 (0xFFFFFFFF), b = 0 (0x0) (conditional on pure, total, deterministic Scoring::Rate(Int32)Int32) (conditional on the trusted contract Trusted::Rate for Scoring::Rate(Int32)Int32)
+ok   RatesIgnoreRegion (nint 64): fails, as it must: returns false at Specs::RatesIgnoreRegion when a = -1 (0xFFFFFFFF), b = 0 (0x0) (conditional on pure, total, deterministic Scoring::Rate(Int32)Int32) (conditional on the trusted contract Trusted::Rate for Scoring::Rate(Int32)Int32)
+ok   CodeHasTwoLetters (nint 32): proved (conditional on the trusted contract Trusted::Code for Scoring::Code(Int32)String)
+ok   CodeHasTwoLetters (nint 64): proved (conditional on the trusted contract Trusted::Code for Scoring::Code(Int32)String)
+ok   PlaceholderStaysPrivate (nint 32): fails, as it must: returns false at Specs::PlaceholderStaysPrivate when n = 0 (0x0) (conditional on the trusted contract Trusted::Leaky for Scoring::Leaky(Int32)Int32)
+ok   PlaceholderStaysPrivate (nint 64): fails, as it must: returns false at Specs::PlaceholderStaysPrivate when n = 0 (0x0) (conditional on the trusted contract Trusted::Leaky for Scoring::Leaky(Int32)Int32)
+ok   Framework (nint 32): proved (conditional on the trusted contract Trusted::Processors for System.Environment::get_ProcessorCount()Int32)
+ok   Framework (nint 64): proved (conditional on the trusted contract Trusted::Processors for System.Environment::get_ProcessorCount()Int32)
+ok   PickSafely (nint 32): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   PickSafely (nint 64): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   Discount (nint 32): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   Discount (nint 64): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   ThroughContract (nint 32): proved (with the contracts of Specs::Discount) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   ThroughContract (nint 64): proved (with the contracts of Specs::Discount) (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   InLoop (nint 32): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   InLoop (nint 64): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   FromBroken (nint 32): fails, as it must: relies on the contract of Trusted::Broken, which is not proved (conditional on the trusted contract Trusted::Broken for Scoring::Broken(Int32)Int32)
+ok   FromBroken (nint 64): fails, as it must: relies on the contract of Trusted::Broken, which is not proved (conditional on the trusted contract Trusted::Broken for Scoring::Broken(Int32)Int32)
+ok   FromPartial (nint 32): fails, as it must: relies on the contract of Trusted::Partial, which is not proved (conditional on the trusted contract Trusted::Partial for Scoring::Partial(Int32)Int32)
+ok   FromPartial (nint 64): fails, as it must: relies on the contract of Trusted::Partial, which is not proved (conditional on the trusted contract Trusted::Partial for Scoring::Partial(Int32)Int32)
+ok   FromCircular (nint 32): fails, as it must: relies on the contract of Trusted::Circular, which is not proved (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
+ok   FromCircular (nint 64): fails, as it must: relies on the contract of Trusted::Circular, which is not proved (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
+ok   FromTwo (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   FromTwo (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
+ok   FromUnstated (nint 32): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   FromUnstated (nint 64): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   OtherOverload (nint 32): skipped, as it must: the static constructor of Scoring
+ok   OtherOverload (nint 64): skipped, as it must: the static constructor of Scoring
+exit 0

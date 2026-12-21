@@ -157,7 +157,7 @@ dotnet prove skill
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
 | `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic for this proof run. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](support.md#opaque-deterministic-helpers). |
-| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
+| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust), a [trusted contract](specs.md#trusting-a-contract-for-outside-code), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
@@ -363,8 +363,10 @@ also return `reachable` with a `witness` or `unreachable` with a failed
 expectation. [Opaque deterministic calls](support.md#opaque-deterministic-helpers)
 make successful proofs `conditional` and list the helper signatures in
 `opaqueAssumptions`. An [`Assume` taken on trust](specs.md#which-assumptions-does-a-proof-trust)
-also makes a proof `conditional`. The `assumptions` array lists both kinds. Each entry has a `kind` of
-`assume`, `requires` or `opaqueDeterministic`, the `method` signature, and for the first two its
+and a [trusted contract](specs.md#trusting-a-contract-for-outside-code) also make a proof `conditional`.
+The `assumptions` array lists all of them. Each entry has a `kind` and a `method` signature. A
+`trustedContract` entry gives the real method there, the `contract` that describes it and the
+contract's `source`. An `opaqueDeterministic` entry has no other details. An `assume` or `requires` entry has its
 `source`, any `message` and an `origin`. The origin is `written`, `inlined` for a copy of an F#
 helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](specs.md#special-cases). A
 `requires` entry always has an `unknown` origin. Shims stay in the top-level `shims` array. Read `diagnostics` for warnings, including unreachable assertions.

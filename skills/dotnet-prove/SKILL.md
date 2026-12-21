@@ -137,6 +137,10 @@ For a pure, total static helper over strings, bools, chars, integers or enums, p
 `[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
 [`opaqueAssumptions` and conditional verdicts](references/checks.md)
 even on refutations.
+When a spec is skipped because it reaches a static method the prover can't
+read, state a [trusted contract](references/checks.md#trusted-contracts) with
+`[AssumeContract("Type::Method")]`. Take its clauses from documentation or
+tests and tell the user that the real method was not checked.
 Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in
 `checks[].assumptions`, and pass `requireUnconditional: true` or
@@ -195,7 +199,7 @@ dotnet prove bin/proof/Specs.dll
   queue, check capacity with `[Invariant]`. Tie model results to the actual
   transition by [checking a projection](references/workflows.md).
 - **Conditional results** — Name every assumption, including
-  [opaque helpers](references/checks.md). A successful check under those
+  [opaque helpers and trusted contracts](references/checks.md). A successful check under those
   assumptions leaves the real helper's behavior unverified.
 
 - **Counterexample** — Record the input and failing obligation. Check the

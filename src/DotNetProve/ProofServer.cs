@@ -15,6 +15,10 @@ sealed class ProofServer(string root)
         "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
         "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. ";
 
+    const string ContractChecks =
+        "For a static method the prover cannot read, mark a method with the same parameters and result [AssumeContract(\"Type::Method\")] and state its Requires and Ensures. " +
+        "Calls must meet the Requires. Their proofs are conditional, and checks[].assumptions lists each trustedContract. The real method is never checked. ";
+
     const string AssumeChecks =
         "An Assume in the body of a Boolean spec states its inputs. An Assume in a helper or after a contract block is trusted unless the prover establishes it, " +
         "so the proof is conditional. Report checks[].assumptions, including F# helpers' copies marked inlined. ";
@@ -84,7 +88,7 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
+    [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + ContractChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
         "Supports DecisionTable with Prove.Rule. For StateMachine define the step, spec and optional [Invariant] state predicates in the same type or module. " +
         "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
         "Builds Release, returns counterexamples and removes temporary files. No replay.")]
@@ -95,13 +99,13 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static helpers over string, bool, char, integer and enum values are pure, total and deterministic. Use exact Module::function names, or a full signature such as Module::function(Int32,String)Boolean to select an overload.")] string[]? opaque = null,
-        [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
             opaque: opaque, requireUnconditional: requireUnconditional);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + ContractChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
         "Checks DecisionTable coverage and policy, plus StateMachine rules and their [Invariant] predicates over all finite command histories and symbolic user IDs. " +
         "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
@@ -110,7 +114,7 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static helpers over string, bool, char, integer and enum values are pure, total and deterministic. Use exact Module::function names, or a full signature such as Module::function(Int32,String)Boolean to select an overload.")] string[]? opaque = null,
-        [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
             opaque: opaque, requireUnconditional: requireUnconditional);

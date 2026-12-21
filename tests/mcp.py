@@ -125,6 +125,25 @@ static class Rates {
         assert check["status"] == ("conditional" if check["method"] == "Same" else "refuted"), check
         assert check["opaqueAssumptions"] == [rate], check
 
+    # A trusted contract stands in for a method the prover cannot read.
+    report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], spec="""
+using System.Diagnostics.Contracts;
+static class External { public static int Score(int n) => (int)System.Math.Tan(n); }
+static class Checks {
+    [AssumeContract("External::Score")] static int Trusted(int n) {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+    [Prove] static bool Stated(int n) => n <= 0 || External.Score(n) >= 0;
+    [Prove, ProveFails("breaks the Requires of Checks::Trusted")] static bool Unmet(int n) => External.Score(n) >= 0;
+}""")
+    assert report["expectationsMet"] and len(report["checks"]) == 6, report
+    for check in report["checks"]:
+        assert check["status"] == {"Trusted": "proved", "Stated": "conditional", "Unmet": "refuted"}[check["method"]], check
+        assert [(a["kind"], a["method"], a["contract"]) for a in check["assumptions"]] == ([] if check["method"] == "Trusted" else
+            [("trustedContract", "External::Score(Int32)Int32", "Checks::Trusted(Int32)Int32")]), check
+
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""
 static class Checks {
