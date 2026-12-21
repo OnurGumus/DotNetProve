@@ -50,3 +50,33 @@ let staged phase = function
 
 [<Reachable(nameof staged, nameof Empty)>]
 let stagedGoal phase = phase = Done
+
+// A faulty cue replaces the only track while locked. Replaying three
+// commands must preserve distinct scalar values across merged list stores.
+module Playlist =
+    type State = { Tracks: int64 list; Locked: bool }
+    type Action = Cue of int64 | Play | Lock
+    let initial () = { Tracks = []; Locked = false }
+    let step state command =
+        match command with
+        | Cue n when not state.Locked && state.Tracks.Length < 2 ->
+            { state with Tracks = state.Tracks @ [n] }
+        | Cue n when state.Locked && state.Tracks.Length = 1 -> { state with Tracks = [n] }
+        | Lock -> { state with Locked = true }
+        | Play ->
+            match state.Tracks with
+            | [] -> state
+            | _ :: tail -> { state with Tracks = tail }
+        | _ -> state
+
+    let capacity state = state.Tracks.Length <= 2
+
+    [<StateMachine(nameof step, nameof initial); Invariant(nameof capacity)>]
+    let lockedTracks before command after =
+        match command with
+        | Cue _ when before.Locked ->
+            let n = before.Tracks.Length
+            after.Tracks.Length = n &&
+            (n = 0 || after.Tracks[0] = before.Tracks[0]) &&
+            (n < 2 || after.Tracks[1] = before.Tracks[1])
+        | _ -> true

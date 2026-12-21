@@ -77,6 +77,21 @@ sealed partial class Proof
     // its actual index function, including references to fresh records.
     readonly List<(string Type, ListV List)> _storedLists = new();
     readonly Dictionary<string, string> _listFunctions = new();
+    readonly Dictionary<(int Store, string Index), Val> _machineListReads = new();
+
+    // A merged descriptor may refer to any earlier store. Each stored
+    // immutable list has the same scalar at a given symbolic position
+    // on every replay path. Re-expanding the entire history for each
+    // alternative grows exponentially. Keep record observations separate.
+    Val StoredElement(int store, Val index, bool record)
+    {
+        var list = _storedLists[store].List;
+        if (record || _machine?.InductiveStep == null || _indices.Count != 0)
+            return list.At(index);
+        var key = (store, index.Smt);
+        if (_machineListReads.TryGetValue(key, out var value)) return value;
+        return _machineListReads[key] = list.At(index);
+    }
 
     Val PackListField(Val value, Slot slot)
     {
@@ -188,7 +203,7 @@ sealed partial class Proof
             for (int i = 0; i < count; i++)
                 if (_storedLists[i].Type == type)
                     value = _s.Ite(_s.Compare("=", key, Smt.Const(NewIds + (ulong)i, 32)),
-                        _storedLists[i].List.At(index), value);
+                        StoredElement(i, index, record), value);
             string owner = _regions[field.Mem].Name;
             if (record && owner.StartsWith("in_", StringComparison.Ordinal) && version == owner + "_mem")
                 NoteListRead(owner, "." + FieldShown(fieldName), item, length, index, value);

@@ -1,6 +1,7 @@
 """Check each verdict, including rejected annotations and unrealizable histories."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -88,6 +89,9 @@ for width in (32, 64):
     expect('impossible', 'unreachable')
     expect('possible', 'reachable', 'Inspect(')
     expect('stagedGoal', 'reachable', 'history = [Ignore, Ignore]')
+    locked = expect('lockedTracks', 'refuted', 'transition rule fails', '), Lock, Cue(')
+    tracks = re.findall(r'Cue\((-?\d+)\)', locked['message'].splitlines()[0])
+    assert len(tracks) == 2 and tracks[0] != tracks[1], locked
 
     for marker in ('Throws', 'MustThrow'):
         expect('With' + marker, 'skipped', '[Reachable]', '[' + marker + ']')
