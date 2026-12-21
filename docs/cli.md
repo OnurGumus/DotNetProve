@@ -356,11 +356,17 @@ Use `--report json` for the same report the MCP tools return in
 `mutations` and `contracts` arrays. Each proof entry in `checks` includes the signature, native
 width, dependencies, source position when available and a `status` of
 `proved`, `conditional`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
-`error`. Read `diagnostics` for warnings, including unreachable assertions.
+`error`. [Reachability checks](business-rules.md#finding-a-reachable-state)
+also return `reachable` with a `witness` or `unreachable` with a failed
+expectation. [Opaque deterministic calls](support.md#opaque-deterministic-helpers)
+make successful proofs `conditional` and list the helper signatures in
+`opaqueAssumptions`. Read `diagnostics` for warnings, including unreachable assertions.
 Inspect `problems` for counterexample values, histories and source locations.
 With `--shim`, the top-level `shims` array lists each original `assembly`,
 its `version` and the absolute `model` path. A full success becomes
-`conditional` and can exit 0. Bounded results, counterexamples and
+`conditional` and can exit 0. A reachability check that succeeds with a
+shim keeps the model history in `witness` and reports `conditional`.
+Bounded results, counterexamples and
 unresolved checks retain their statuses under the same assumptions.
 A witness marked `underInvariant` may describe an unreachable loop state.
 
@@ -463,6 +469,10 @@ methods return different results. For a killed mutation, `detectedBy` and
 `failure` identify the check that failed and explain why. The input that
 breaks a spec can differ from the input in `counterexample`. The report also includes
 `counts` by status, `errors` and `expectationsMet`.
+
+For [workflow guards](specs.md#workflow-guard-mutations), `counterexample`
+is the first failing history. `killedBy` lists every detecting rule.
+`undetected` and nonempty `unresolved` lists return exit 1.
 
 Exit 0 requires at least one mutation, no errors and every change killed
 or equivalent at each requested width. Surviving, uncovered or inconclusive

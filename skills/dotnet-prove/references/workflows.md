@@ -32,3 +32,32 @@ See the [expense workflow](https://onurgumus.github.io/DotNetProve/reference/mcp
 - **[Identity, retries and balances](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#identity-retries-and-balances)** — Check distinct users and preservation of the original owner separately. Equality, inequality and three-field integer sums can be inferred in a data-carrying state case. Widen operands in the spec to catch wraparound. Run DotNetProve 0.1.8 or newer with `--infer --only <spec>` for additional field preservation checks. A missing preservation result leaves that claim open. Use an explicit edge rule to enforce it.
 - **Event-sourced workflows** — A retry can preserve state and still request a duplicate write. Track the actual decision to persist in the step result and check it against the prior state. For a [finite model extracted from an aggregate](https://github.com/OnurGumus/DotNetProve/blob/main/experiments/fcqrs/README.md), list the sampled inputs and excluded effects. Replay a failing history through the real decision and fold functions when trusted. Keep the model proof separate from claims about arbitrary inputs or journal delivery.
 - **Decision tables** — Review gap and overlap inputs, then rerun to check row reachability. An unreachable row is an error. A solver timeout leaves reachability unresolved. Keep distinct rules independent unless the policy explicitly gives them priority.
+
+## Radio playlists and queues
+
+For [radio playlists and a bounded queue](https://onurgumus.github.io/DotNetProve/how-to/business-rules.html#radio-playlists-and-a-bounded-queue),
+try the real pure step first. Keep the immutable F# map and list fields.
+Check a capacity predicate with `[Invariant]`, including the empty seed.
+Test rejection while locked and FIFO order independently. For a simpler
+model, prove initial agreement and check that projecting every real
+successor agrees with the model step on the projected inputs. State which
+effects and payloads the projection omits.
+
+For an existential state predicate use `[<Reachable(nameof step, nameof initial)>]`
+or `[Reachable(nameof(Step), nameof(Initial))]` on the Boolean function of
+state. Read the `reachable` witness, including the empty history.
+Transitions and the goal predicate must run safely even after the first
+witness. Supply a checked invariant if induction needs a bound. Opaque
+helpers, approximate sequence searches and approximate record filters
+leave reachability unresolved.
+`unreachable` requires a complete exclusion proof. A skipped search without
+a witness leaves reachability open. For a transition failure, replay the
+last command from the named prior fields.
+Check exception contracts separately from `[Reachable]`. A violated
+`[Invariant]` is a failure even if the predicate is also the goal or
+the violation occurs after the first witness. An inconclusive invariant
+check leaves the result unresolved.
+
+If discovery examines a method and finds no rules, read `No suggestion`
+in `discovery.methods[].advice`. Inspect failed trials and dependencies
+before writing a separate spec for the intended behavior.

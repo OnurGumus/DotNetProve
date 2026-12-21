@@ -170,7 +170,7 @@ sealed partial class Proof
                 new(region, _s.Binary("bvmul", _s.Resize(i, 64, false), stride)), slot));
         }
         else if (source.Ref != null && SlotOf(key).Kind == 's')
-            items = MutableListItems(st, source, key, "HashSet");
+            items = MutableListItems(st, source, key, "HashSet", f, pc);
         else throw new Unsupported("HashSet algebra on an unknown source");
         if (!ShortReduction(st, items.Length))
             throw new Unsupported($"HashSet array or list source needs a proven length of at most {ExactItems}");

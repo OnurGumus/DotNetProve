@@ -47,7 +47,7 @@ sealed partial class Proof
             });
         }
         else if (!fs)
-            items = MutableListItems(st, source, input, "Aggregate");
+            items = MutableListItems(st, source, input, "Aggregate", f, pc);
         else
             throw new Unsupported("fold on an unknown array");
         if (back && list && f.NoAlloc)

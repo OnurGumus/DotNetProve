@@ -23,7 +23,7 @@ sealed partial class Proof
     }
 
     bool ImmutableLeaf(string type) =>
-        world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
+        FrameworkTime(type) || world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
             or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double" or "String";
 
     // A cycle is safe only after every outgoing edge has been checked.
@@ -49,13 +49,13 @@ sealed partial class Proof
         bool CheckNode(string type)
         {
             string open = OpenName(type);
-            if (open is OptionType or ValueOptionType or ResultType or ListType)
+            if (open is OptionType or ValueOptionType or ResultType or ListType or MapType)
             {
                 if (type == open || !type.EndsWith('>') ||
                     world.Types.TryGetValue(open, out var wrapper) && wrapper?.M.Name != "FSharp.Core")
                     return false;
                 var payloads = FunctionalTypes(type);
-                if (payloads.Length != (open == ResultType ? 2 : 1)) return false;
+                if (payloads.Length != (open is ResultType or MapType ? 2 : 1)) return false;
                 foreach (string payload in payloads) pending.Push(payload);
                 return true;
             }

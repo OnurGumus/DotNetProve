@@ -32,6 +32,10 @@ type StateMachineAttribute(transition: string, initial: string, observed: string
     inherit Attribute()
     new(transition, initial) = StateMachineAttribute(transition, initial, null)
 
+/// <summary>Find a finite command history reaching a state that satisfies this Boolean predicate, including the initial state.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ReachableAttribute(transition: string, initial: string) = inherit Attribute()
+
 /// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
 /// <remarks>Name a pure function from state to bool in the same module.
 /// The prover checks every named predicate initially and after each step.</remarks>
@@ -79,6 +83,10 @@ type NoOverflowAttribute() = inherit Attribute()
 /// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type DeterministicAttribute() = inherit Attribute()
+
+/// <summary>Assume a pure, total static string-to-string function. Equal inputs give equal text, possibly null. Proofs are conditional.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type OpaqueDeterministicAttribute() = inherit Attribute()
 
 /// <summary>Compare two pure integer functions in the same module or type.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]

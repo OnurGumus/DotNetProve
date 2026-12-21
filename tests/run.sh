@@ -759,6 +759,7 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/discovery.py" "$work"
     bash "$root/tests/discovery-budget.sh" "$work"
     python3 "$root/tests/workflow-exhaustive.py" "$work"
+    python3 "$root/tests/workflow-soundness/check.py" "$work"
     python3 "$root/tests/workflow-discovery.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     bash "$root/tests/solver.sh" "$work"

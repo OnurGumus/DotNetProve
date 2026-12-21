@@ -55,7 +55,7 @@ sealed partial class Proof
                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
                 || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
-                || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute")
+                || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ReachableAttribute")
                 || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute") || m.HasOwnership(h)
@@ -72,7 +72,10 @@ sealed partial class Proof
         var safe = new HashSet<(MethodDefinitionHandle, int)>();
         // Reuse completed caller checks across guards. Never reuse timeouts.
         string? callerFailure = null;
-        bool Proved(ProofResult r) => SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
+        string? callerCondition = null;
+        static string OpaqueReason(ProofResult r) => "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order());
+        bool Proved(ProofResult r) => r.Opaque.Count == 0 &&
+            SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
         bool SafeCaller(MethodDefinitionHandle h, int width)
         {
             if (!safe.Contains((h, width)))
@@ -83,6 +86,7 @@ sealed partial class Proof
                 if (m.HasOwnership(h) || SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
                         caller.Key.Contains("::.cctor("))) return false;
                 var result = check(h, width, solver, Trial.None);
+                if (result.Opaque.Count != 0) callerCondition = OpaqueReason(result);
                 if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";
                 if (!Proved(result)) return false;
                 safe.Add((h, width));
@@ -98,9 +102,24 @@ sealed partial class Proof
             var source = m.SourceAt(h, 0);
             var lines = new List<string>();
             bool Has(string attr) => m.HasAttribute(h, attr + "Attribute");
+            var reasons = new List<(string Trial, string Reason)>();
+            ProofResult Attempt(int width, Trial trial)
+            {
+                var result = check(h, width, solver, trial);
+                if (!Proved(result))
+                {
+                    string reason = result.Result != "proved" ? result.Result.Split('\n')[0].Split(" when ")[0]
+                        : result.Opaque.Count != 0 ? OpaqueReason(result)
+                        : result.Boundaries.Count != 0 ? "depends on object checks in " + string.Join(", ", result.Boundaries.Select(b => Short(b.Key)).Order())
+                        : result.Relies.Count != 0 ? "depends on contracts in " + string.Join(", ", result.Relies.Select(b => Short(b.Key)).Order())
+                        : "has outstanding diagnostics";
+                    reasons.Add(($"{trial} (nint {width})", reason));
+                }
+                return result;
+            }
             void Attribute(Trial trial)
             {
-                if (options.Widths.All(w => Proved(check(h, w, solver, trial))))
+                if (options.Widths.All(w => Proved(Attempt(w, trial))))
                     lines.Add(m.IsFSharp ? $"[<{trial}>]" : $"[{trial}]");
             }
             void Exceptions()
@@ -110,7 +129,7 @@ sealed partial class Proof
                 var types = new SortedSet<string>(StringComparer.Ordinal);
                 foreach (int width in options.Widths)
                 {
-                    var result = check(h, width, solver, Trial.Throws);
+                    var result = Attempt(width, Trial.Throws);
                     if (!Proved(result))
                     {
                         Attribute(Trial.NoThrow);
@@ -131,6 +150,7 @@ sealed partial class Proof
             int known = callers.GetValueOrDefault(method.Key)?.Count ?? 0;
             string? blocked = null;
             callerFailure = null;
+            callerCondition = null;
             var advice = new List<Advice>();
             bool incomplete = false;
             int verifiedWidths = 0;
@@ -152,7 +172,7 @@ sealed partial class Proof
                         bool agrees = true, dependsOnContract = false;
                         foreach (int width in options.Widths)
                         {
-                            var r = check(h, width, solver, Trial.Contracts);
+                            var r = Attempt(width, Trial.Contracts);
                             incomplete |= r.Result.Contains("calls nest too deep") || r.Result.Contains("a loop still runs")
                                 || r.HasUnknown;
                             if (r.Refuted) witness = $"Unguarded execution (nint {width}): {r.Result.Split('\n')[0]}";
@@ -161,7 +181,7 @@ sealed partial class Proof
                             // A disagreement rules out a common edit. Keep checking the
                             // remaining widths for body failures and counterexamples.
                             if (!agrees) continue;
-                            if (!SuggestionRules.SameSuggestion(r.Suggested != null, r.Boundaries.Count, r.Diagnostics.Count,
+                            if (!SuggestionRules.SameSuggestion(r.Suggested != null && r.Opaque.Count == 0, r.Boundaries.Count, r.Diagnostics.Count,
                                     common != null && r.Suggested != null && !common.SequenceEqual(r.Suggested.Lines)))
                             {
                                 common = null;
@@ -187,6 +207,7 @@ sealed partial class Proof
                                     if (!options.Widths.All(w => SafeCaller(site, w)))
                                     {
                                         blocked = "unverified caller " + world.Resolve(m, site).Key;
+                                        if (callerCondition != null) blocked += " " + callerCondition;
                                         break;
                                     }
                         }
@@ -228,6 +249,13 @@ sealed partial class Proof
                     }
                 }
                 catch (Unsupported) { /* No pattern match on unsupported IL. */ }
+            }
+            if ((report != null || options.Only != null) && !SuggestionRules.ReportMethod(blocked != null, lines.Count, advice.Count))
+            {
+                string detail = reasons.Count > 0 ? string.Join(". ", reasons.GroupBy(r => r.Reason)
+                    .Select(group => $"{string.Join(", ", group.Select(r => r.Trial).Distinct())} — {group.Key}"))
+                    : "No supported inference pattern produced a candidate for this signature and body.";
+                advice.Add(new("No suggestion", detail.TrimEnd('.') + ". Try an explicit Boolean spec for the intended rule."));
             }
             object Entry() => new
             {

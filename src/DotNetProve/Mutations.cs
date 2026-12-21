@@ -9,7 +9,7 @@ sealed partial class Proof
     // Edits belong to a single symbolic run. Neither metadata nor the shared
     // IL reader changes. Every invocation of the target sees the same edit.
     sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
-        int? Constant = null, string? Test = null, string? DecimalOperator = null, bool Negate = false);
+        int? Constant = null, string? Test = null, string? DecimalOperator = null, bool Negate = false, bool? Branch = null);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
@@ -191,6 +191,8 @@ sealed partial class Proof
                     if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
             string result = proof.Check(options);
+            if (proof.OpaqueAssumptions.Count != 0)
+                return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
@@ -219,7 +221,8 @@ sealed partial class Proof
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
-        string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null);
+        string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null,
+        List<string>? killedBy = null, List<string>? unresolved = null);
 
     IEnumerable<MutationRow> AnalyzeTarget(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> callers)
@@ -306,13 +309,40 @@ sealed partial class Proof
         using var solver = new Solver(options.Z3);
         if (options.MutateContracts)
             return AnalyzeContractMutations(options, solver, methods, callers, errors);
-        List<MutationRow> rows = [];
-        foreach (var method in methods)
+        bool Selected(MethodRef method) => options.Only is not { } only ||
+            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+        var targets = methods.Where(Selected).ToArray();
+        var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
+        var rules = new Dictionary<MethodRef, List<MethodRef>>();
+        foreach (var spec in methods)
         {
-            if (options.Only is { } only && only != MethodName(method.Key) && only != Short(method.Key) && only != method.Key)
-                continue;
+            if (m.HasAttribute(spec.H, "ProveFailsAttribute") ||
+                !m.Attribute(spec.H, "StateMachineAttribute", out string? name) ||
+                name == null || !names.Contains((DeclaringType(spec), name))) continue;
+            try
+            {
+                var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(spec.H).GetDeclaringType());
+                var args = world.Resolve(m, spec.H).Sig.ParameterTypes;
+                if (args.Length is < 1 or > 3) throw new Unsupported("invalid workflow rule signature");
+                // Filter unrelated rules before resolving. A matching rule must
+                // still select one definition across all overloads.
+                string? command = args.Length == 3 ? args[1] : null;
+                if (options.Only != null && !targets.Any(t =>
+                    DeclaringType(t) == DeclaringType(spec) && MethodName(t.Key) == name &&
+                    world.Resolve(m, t.H).Sig.ParameterTypes is [var state, var input] &&
+                    state == args[0] && (command == null || command == input))) continue;
+                var target = ResolveTransition(m, owner, name, args[0], command).RequireDefinition();
+                if (!rules.TryGetValue(target, out var list)) rules[target] = list = [];
+                list.Add(spec);
+            }
+            catch (Unsupported e) { errors.Add($"Could not resolve {spec.Key}: {e.Message}"); }
+        }
+        List<MutationRow> rows = [];
+        foreach (var method in targets)
+        {
             List<Mutation> edits;
-            try { edits = MutationSites(method); }
+            var workflow = rules.GetValueOrDefault(method)?.ToArray() ?? [];
+            try { edits = workflow.Length > 0 ? GuardEdits(method) : MutationSites(method); }
             catch (Unsupported e)
             {
                 if (options.Only != null) errors.Add(method.Key + ": " + e.Message);
@@ -321,10 +351,11 @@ sealed partial class Proof
             if (edits.Count == 0 && options.Only != null) errors.Add(method.Key + ": no supported edits");
             if (edits.Count == 0) continue;
             foreach (int width in options.Widths.Distinct())
-                rows.AddRange(AnalyzeTarget(options, solver, method, width, edits, callers.GetValueOrDefault(method) ?? []));
+                rows.AddRange(workflow.Length > 0 ? AnalyzeWorkflow(options, solver, method, width, edits, workflow)
+                    : AnalyzeTarget(options, solver, method, width, edits, callers.GetValueOrDefault(method) ?? []));
         }
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
-        bool ok = errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent");
+        bool ok = errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
             Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, errors, counts, mutations = rows }));
@@ -338,7 +369,11 @@ sealed partial class Proof
                 Console.WriteLine("    " + r.message);
                 if (r.status == "survived") Console.WriteLine("    still proved: " +
                     (r.specs.Length == 0 ? "the method's own contract" : string.Join(", ", r.specs)));
-                if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
+                if (r.unresolved != null)
+                    foreach (string reason in r.unresolved) Console.WriteLine("    unresolved " + reason);
+                if (r.killedBy != null)
+                    foreach (string rule in r.killedBy) Console.WriteLine("    detected by " + rule);
+                else if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
                 if (r.failure != null) Console.WriteLine("    " + r.failure);
                 if (r.status == "uncovered") Console.WriteLine("    no direct [Prove] callers in this assembly");
             }

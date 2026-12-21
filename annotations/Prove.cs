@@ -27,6 +27,13 @@ sealed class StateMachineAttribute : Attribute
     public StateMachineAttribute(string transition, string initial, string observed) { }
 }
 
+/// <summary>Find a finite command history reaching a state that satisfies this Boolean predicate, including the initial state.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class ReachableAttribute : Attribute
+{
+    public ReachableAttribute(string transition, string initial) { }
+}
+
 /// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
 /// <remarks>Name a pure static bool method taking the state in the same type.
 /// The prover checks every named predicate initially and after each step.</remarks>
@@ -87,6 +94,10 @@ sealed class NoOverflowAttribute : Attribute;
 sealed class DeterministicAttribute : Attribute;
 
 #nullable disable annotations
+/// <summary>Assume a pure, total static string-to-string function. Equal inputs give equal text, possibly null. Proofs are conditional.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class OpaqueDeterministicAttribute : Attribute;
+
 /// <summary>Compare two pure static integer functions in the same type.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class EquivalentToAttribute(string reference) : Attribute

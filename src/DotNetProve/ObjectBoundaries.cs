@@ -38,7 +38,8 @@ sealed partial class Proof
     bool RequiredField(Slot slot, Module owner, string type) =>
         // Zeroed Result storage is Ok(default), unlike an empty option.
         slot.Cases?.First?.Nullness == 1
-        || slot.Kind is 'o' or 'a' or 'z' or 'l' && slot.Nullness == 1
+        || slot.Kind == 'D' && slot.Nullness != 2 && owner.IsFSharp && AllFSharp(type)
+        || slot.Kind is 'o' or 'a' or 'z' or 'l' or 'D' && slot.Nullness == 1
         || slot.Kind is 'o' or 'l' && slot.Nullness != 2 && owner != null && NeverNullInFSharp(owner, slot.RequireType()) && AllFSharp(type);
 
     public bool ChecksInitialization(MethodRef method)

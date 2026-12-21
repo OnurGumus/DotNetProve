@@ -79,3 +79,119 @@ can use different prover builds. Check the tools the server actually exposes.
   a skip or an unknown result leaves the question open. A counterexample
   can satisfy a test's expected failure. Read each status even when
   `expectationsMet` is true.
+
+## Radio playlists and a bounded queue
+
+The [radio example](../tests/radio/Radio.fs) checks how a station picks
+songs. A song is too late if its airtime is at or before the last song's
+airtime. For a later slot, a new code is a fresh pick. A code already in
+the catalog means either a repeat or a title mismatch. The spec
+`selection` checks each outcome of `classify` against the clock and catalog.
+`repeatPlay` also uses an [opaque helper](support.md#opaque-deterministic-helpers).
+
+`Station.advance` keeps the catalog and a `Song list` together.
+It calls `classify` before queuing a fresh pick and recording its title.
+`updatesCatalog` checks the new entry. On `Play` it checks that the queue
+shrinks by one and `LastAired` takes the first song's airtime.
+The deliberately false `neverPlays` rule gives a two-command history
+ending in `Play`.
+
+Build the example and select individual checks. The project includes
+deliberately false rules and an unreachable target, so running every check
+together returns exit code 1.
+
+```sh
+dotnet build tests/radio -c Release
+radio=tests/radio/bin/Release/net10.0/Radio.dll
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only selection
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only updatesCatalog
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only fifo
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only lockedPlaylist --report json
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only step --mutate --report json
+```
+
+The smaller `Playlist` example carries an `int64 list` and a lock flag.
+The transition queues a track only while the playlist is unlocked and
+below capacity. Playback removes the first track even after locking. Declare
+the bound with a checked invariant on each rule that uses it.
+
+```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
+let capacity state = state.Tracks.Length <= 2
+
+[<StateMachine(nameof step, nameof initial); Invariant(nameof capacity)>]
+let playsOne before command after =
+    match command, before.Tracks with
+    | Play, _ :: rest -> after.Tracks.Length = rest.Length
+    | _ -> true
+```
+
+The prover checks the bound at initialization and after every step.
+Removing the length guard lets a third track break the invariant.
+The `fifo` rule checks which track becomes the head and where a new
+track lands. With capacity two, only an empty playlist or a single track
+can accept another cue. The rule checks the exact length and track IDs
+for both cases and preserves the order when the playlist is full.
+`lockBlocksCue` checks that a locked playlist keeps every queued track.
+The bound limits queue size. Histories can have arbitrarily many commands.
+
+### Finding a reachable state
+
+Use a pure state predicate with `[Reachable]` in C# or F#. Give the
+transition and start the same names as in a state invariant.
+
+```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
+[<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
+let lockedPlaylist state = state.Locked && not state.Tracks.IsEmpty
+```
+
+A `reachable` result includes a witness such as `[Cue(0), Lock]`.
+The initial state counts, so `emptyAtStart` has witness `[]`.
+An `unreachable` result requires a complete exclusion proof. The
+`overCapacity` target gives this result and fails the expectation that a
+witness exists. When induction is inconclusive, the prover searches up to
+six commands from the initializer. A search that finds nothing leaves
+the question open. A transition error or a broken invariant is a separate
+failure and cannot serve as a witness.
+Check `[Throws]` and `[MustThrow]` on separate methods. An invariant must
+hold initially and after every step, even when it names the goal predicate.
+If the goal holds after one command and an invariant fails after two,
+the prover reports the two-command failure. It publishes a witness only
+once it has verified that transitions and the goal predicate run safely
+and all attached invariants hold across all histories, even for an empty
+witness. If induction needs a
+bound such as `capacity`, supply it as a checked invariant.
+
+Reachability requires a concrete history. The prover skips opaque helpers
+and approximate operations, such as `IndexOf` on a span of unknown length
+or more than 64 elements. It also skips `List.filter` when the predicate
+reads record fields and the number of matches is approximate.
+
+### Checking a projection against the real step
+
+Suppose a smaller model keeps only queue length and lock status. Check the
+initial states with `correspondingSeeds` and every real transition with
+`corresponds`. Define the projection and equality independently of both
+transitions. Map the command too if the model has a different command type.
+
+```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
+let project state = { Count = List.length state.Tracks; IsLocked = state.Locked }
+
+let agrees left right = left.Count = right.Count && left.IsLocked = right.IsLocked
+
+[<Prove>]
+let correspondingSeeds () = agrees (project (initial ())) (emptyModel ())
+
+[<StateMachine(nameof step, nameof initial); Invariant(nameof capacity)>]
+let corresponds before command after =
+    agrees (project after) (modelStep (project before) command)
+```
+
+Here `after` comes from the actual pure `step`. Together these checks
+establish that the model tracks the projected state throughout every
+finite history. The model's `boundedModel` rule applies to that count.
+It says nothing about item order, persistence, task scheduling or whether
+a mutable service actually calls this step. Check those obligations separately.
+The faulty `wrongModel` ignores the lock and predicts one queued item after
+`[Lock, Cue(0)]`, while the real queue stays empty. Use
+`EquivalentTo` for matching supported scalar signatures. A Boolean
+transition rule lets the two state types differ.

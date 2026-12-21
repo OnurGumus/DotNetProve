@@ -1088,7 +1088,67 @@ let filteredPositive (xs: int list) =
   the cases explicitly. This model compares field values. It does not track
   the identities of records containing these nested lists. See [filtering records by a total](proofs.md#filtering-records-by-a-total).
 
+### Comparing time values
+
+The [radio checks](../tests/radio/Radio.fs) use `DateTimeOffset`,
+`DateTime` and `TimeSpan` as scalar inputs, record fields, option payloads
+and workflow data. Equality and ordering use UTC ticks for
+`DateTimeOffset`, clock ticks for `DateTime` and signed ticks for
+`TimeSpan`. The date range is zero through 3155378975999999999 ticks.
+All signed 64-bit durations are allowed. Compare the values directly
+or read `UtcTicks` for instants and `Ticks` for dates and durations.
+The model omits offsets and `Kind`. Operations that need them, time zone
+conversions, time constructors and clock reads fall outside this model.
+The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
+The logical tick value describes comparisons and cannot represent the
+physical layout. Allocation checks count 16 bytes for each inline
+`DateTimeOffset` in a list or supported struct array. For a list created
+with an explicit capacity, the prover counts at least that much backing
+storage while the list remains live, including during `ToArray()`.
+Dates read from
+array fields, lists, maps and dictionaries have the same range as
+ordinary date arguments.
+
+### Opaque deterministic helpers
+
+Use `[<OpaqueDeterministic>]` on a static, non-generic `string -> string`
+helper without contracts when a `Prove` or `StateMachine` spec needs only
+repeatability. The C# spelling is `[OpaqueDeterministic]`. Keep the call
+visible in Release. See [titleFingerprint and sameTitle](../tests/radio/Radio.fs).
+
+The caller assumes that the helper is pure and returns normally on every
+input it receives, including null when allowed. Equal input text implies
+equal output text. Results can be null and different inputs can have equal
+results. No reference identity, output format or uniqueness is guaranteed.
+The prover skips the helper body at the call and names the assumption in
+the caller's report. A successful proof is `conditional`. Counterexamples
+also depend on the assumption. Reports include helpers used indirectly
+through a callee's contract. Discovery withholds a stronger precondition
+when checking a caller requires this assumption. The prover rejects
+`[MustThrow]` on an opaque helper because the model assumes normal return.
+The `uniqueFingerprints` negative test checks the
+limits of this model and gives no evidence about the real hash function.
+Use `[Deterministic]` to request a separate check of supported code.
+
+`Reachable` skips opaque calls in goals and transitions. Use a concrete
+helper to check reachability. Inference suppresses verified suggestions
+that depend on opaque helpers. Contract mutation treats those baselines
+as inconclusive, including dependencies checked through other contracts.
+
+Different workflow steps must agree on the output for a given input.
+When finite graph exploration finds a possible failure involving an
+opaque helper, the prover rechecks it from the initial state with one
+interpretation of the helper across the history. If induction remains
+inconclusive and no consistent failure appears within six commands,
+the result is `skipped`. See the [workflow regressions](../tests/workflow-soundness/csharp/Rules.cs).
+
 ### F# active patterns and Choice
+
+Partial patterns can return a Boolean or an option, including when
+parameterised by a catalog. The [radio example](../tests/radio/Radio.fs)
+matches `MissedSlot catalog.LastAired` and `OnFile catalog prior`.
+The prover follows the generated calls and branches. Each operation
+inside the pattern must be supported.
 
 Match a complete active pattern in a Boolean spec and check each case
 against the original input. For example, the remainder of a negative odd
@@ -1475,6 +1535,15 @@ so properties that depend on those bits can fail. See the [C#](../tests/csharp/N
 [F#](../tests/fsharp/Numbers.fs) specs for more examples.
 
 ## Dictionaries, maps and sets
+
+F# `Map<string,string>` works as an argument and as an immutable record
+field in a Boolean spec or workflow state. Use `Map.tryFind`,
+`Map.containsKey`, `Add` and a guarded indexer. String keys compare by
+content. In the [radio example](../tests/radio/Radio.fs), `mapCopy`
+checks replacement and preservation at another key. The original map
+retains its contents. `registered` checks the value after a command.
+A printed map field omits its entries. Use the command history or a
+concrete example to recover the relevant values.
 
 To check a saved object after replacement or removal, see
 [Borrow a dictionary value](how-to/borrow-dictionary-values.md).
