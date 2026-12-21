@@ -168,6 +168,8 @@ def format_tooltip(match):
     description = html.unescape(match[2])
     if signature in TOOLTIP_TEXT:
         description = TOOLTIP_TEXT[signature]
+    elif signature == 'IsEmpty: bool' and 'current span' in description:
+        description = 'True if the span contains no elements.'
     elif signature == 'Length: int' and 'dimensions' in description:
         description = 'The total number of elements across all dimensions of the array.'
     elif signature.startswith("fold: ('State -> "):

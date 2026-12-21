@@ -1,6 +1,7 @@
 """Run against real Zero libraries supplied by the caller, using the .NET 11 SDK."""
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -15,17 +16,28 @@ version, location = sdk.rstrip("]").split(" [")
 csc = Path(location) / version / "Roslyn/bincore/csc.dll"
 
 with tempfile.TemporaryDirectory() as tmp:
-    # Zero supplies NoEscape itself. Use the shipped ownership annotations.
-    source = (here.parents[1] / "annotations/Prove.cs").read_text()
-    start = source.rindex("[AttributeUsage", 0, source.index("sealed class CheckOwnershipAttribute"))
-    end = source.index(";", source.index("sealed class BorrowedAttribute")) + 1
-    markers = Path(tmp) / "Markers.cs"
-    markers.write_text("using System;\n" + source[start:end] + "\n")
     target = Path(tmp) / "Loans.dll"
-    subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-langversion:preview",
-                    "-features:updated-memory-safety-rules", "-unsafe", "-target:library",
-                    "-optimize+", f"-out:{target}", f"-r:{core}", f"-r:{lib}",
-                    here / "Loans.cs", markers], check=True)
+    compile_loans = ["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-langversion:preview",
+                     "-features:updated-memory-safety-rules", "-unsafe", "-target:library",
+                     "-optimize+", f"-out:{target}", f"-r:{core}", f"-r:{lib}", here / "Loans.cs"]
+    # Keep every marker supplied by BflatLib, including in builds with
+    # only part of the ownership API. Roslyn reports both attribute spellings.
+    build = subprocess.run(compile_loans, stdout=subprocess.PIPE, text=True)
+    missing = {name for line in build.stdout.splitlines() if "CS0246" in line
+               for name in re.findall(r"\b(CheckOwnership|Owned|BorrowedMut|Borrowed)(?:Attribute)?\b", line)}
+    if build.returncode and missing:
+        source = (here.parents[1] / "annotations/Prove.cs").read_text()
+        markers = Path(tmp) / "Markers.cs"
+        with markers.open("w") as output:
+            print("using System;", file=output)
+            for name in sorted(missing):
+                declaration = source.index(f"sealed class {name}Attribute")
+                start = source.rindex("[AttributeUsage", 0, declaration)
+                print(source[start:source.index(";", declaration) + 1], file=output)
+        subprocess.run([*compile_loans, markers], check=True)
+    else:
+        print(build.stdout, end="")
+        build.check_returncode()
     run = subprocess.run(["dotnet", tool, target, "--no-neighbours", "--corelib", core,
                           "--ref", lib, "--widths", "32,64", "--report", "json"],
                          stdout=subprocess.PIPE, text=True)
@@ -35,6 +47,7 @@ queue = "possible arena escape through a queue element store"
 growth = "possible arena escape through ArenaList backing storage"
 expected = {
     "ArrayViews": None, "ArrayOverlap": stale,
+    "ScopedArena": None, "ScopedArenaStale": stale,
     "ListFresh": None, "ListStale": stale,
     "ArenaFresh": None, "ArenaStale": stale, "ArenaRead": None, "ArenaValues": None,
     "ArenaReadStale": "possible use of a borrow after a write or mutable borrow",
