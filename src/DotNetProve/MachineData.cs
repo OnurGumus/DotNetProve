@@ -480,7 +480,10 @@ sealed partial class Proof
                     entry = _s.And(entry, _s.Compare("bvule", args[i + 1], Smt.Const(1, slot.StackWidth)));
             }
             int first = _obligations.Count;
+            int calls = _opaqueCalls.Count;
             var returns = Run(method, args, [], entry, empty.SetItem(made, ZeroMem()));
+            if (_machine is { Reach: true } && _opaqueCalls.Count != calls)
+                throw new Unsupported("[Reachable] command construction depends on an [OpaqueDeterministic] helper");
             var safe = DefinedExecution();
             _obligations.RemoveRange(first, _obligations.Count - first);
             _regions[made] = _regions[made] with { IsObject = false };

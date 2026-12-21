@@ -94,9 +94,13 @@ sealed class NoOverflowAttribute : Attribute;
 sealed class DeterministicAttribute : Attribute;
 
 #nullable disable annotations
-/// <summary>Assume a pure, total static string-to-string function. Equal inputs give equal text, possibly null. Proofs are conditional.</summary>
+/// <summary>Assume a pure, total static string-to-string function. Mark the helper or name it as "Type::Method" on a Prove spec. Proofs are conditional.</summary>
 [AttributeUsage(AttributeTargets.Method)]
-sealed class OpaqueDeterministicAttribute : Attribute;
+sealed class OpaqueDeterministicAttribute : Attribute
+{
+    public OpaqueDeterministicAttribute() { }
+    public OpaqueDeterministicAttribute(string helper) { }
+}
 
 /// <summary>Compare two pure static integer functions in the same type.</summary>
 [AttributeUsage(AttributeTargets.Method)]

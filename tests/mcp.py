@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import shutil
 import sys
 import tempfile
 
@@ -58,6 +57,9 @@ def exercise(server, root, scratch):
     assert "problems[].schedule" in info["instructions"]
     for name in ("prove_project", "prove_temporary"):
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
+        assert "opaque" in tools[name]["inputSchema"]["properties"].keys()
+        assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
+    assert "opaque" in call("prove_project", fail=True, project="TemporaryChecks.csproj", opaque=["x"])
     for description in (info["instructions"], tools["prove_project"]["description"],
                         tools["prove_temporary"]["description"], tools["discover_rules"]["description"]):
         assert all(marker in description for marker in ("NoThrow", "Throws", "MustThrow")), description
@@ -509,7 +511,58 @@ let checkSelection (catalog: Catalog) song =
     | TitleMismatch -> not late && catalog.Titles[song.Code] <> song.Title
 """)
     assert any(c["method"] == "checkSelection" and c["status"] == "proved" for c in report["checks"]), report
+
+    def check_rotation(report):
+        for width in (32, 64):
+            checks = {c["method"]: c for c in report["checks"] if c["width"] == width}
+            for name in ("nonNullTitle", "lookupAgrees", "unlistedLate", "unlistedOnTime", "unlistedLateMatch", "unlistedOnTimeMatch"):
+                row = checks[name]
+                assert row["status"] == "proved" and not row.get("opaqueAssumptions"), row
+            for name in ("freshIsOnTime", "freshIsUnlisted", "listedIsCompared", "lateHasCutoff",
+                         "sameRecording", "differentRecording"):
+                for variant in (name, name + "Match"):
+                    row = checks[variant]
+                    assert row["status"] == "conditional" and row["expectationMet"], row
+                    assert row["opaqueAssumptions"] == ["Rotation::fingerprint(String)String"], row
+            row = checks["listedAlwaysRepeats"]
+            assert row["status"] == "refuted" and row["opaqueAssumptions"] == ["Rotation::fingerprint(String)String"], row
+
+    source = (root / "cases/tests/radio/RotationChecks.fs").read_text()
+    temporary = source.replace("module RotationChecks", "module TemporaryRotation")
+    marker = '; OpaqueDeterministic("Rotation::fingerprint")'
+    unmarked = temporary.replace(marker, "")
+    check_rotation(call("prove_temporary", project=radio, widths=[32, 64], spec=unmarked,
+                        opaque=["Rotation::fingerprint"]))
+    check_rotation(call("prove_project", project="cases/tests/marked/Radio.fsproj", widths=[32, 64]))
+    # A spec-local declaration cannot make a reachable unsupported call in a sibling spec succeed.
+    report = call("prove_temporary", project=radio, spec="""module Scoped
+open Radio
+open Rotation
+[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]
+let scoped catalog song = choose catalog song <> FreshPick || not (Map.containsKey song.Code catalog.Titles)
+[<Prove>]
+let unmodelled (catalog: Catalog) song =
+    Prove.Assume(Map.containsKey song.Code catalog.Titles)
+    choose catalog song <> FreshPick
+[<Prove>]
+let noClock (n: int) =
+    Prove.Assume(n >= 0)
+    n >= 0 || System.DateTime.UtcNow = System.DateTime.MinValue
+[<Prove>]
+let readsClock (n: int) =
+    Prove.Assume(n <= 0)
+    n >= 0 || System.DateTime.UtcNow = System.DateTime.MinValue
+[<Prove; OpaqueDeterministic("Rotation::missing")>]
+let typo () = true
+""")
+    scoped = {c["method"]: c for c in report["checks"]}
+    assert scoped["scoped"]["status"] == "conditional", scoped
+    assert scoped["unmodelled"]["status"] == "skipped" and "System.Text.Encoding" in scoped["unmodelled"]["message"], scoped
+    assert scoped["noClock"]["status"] == "proved", scoped
+    assert scoped["readsClock"]["status"] == "skipped" and "UtcNow" in scoped["readsClock"]["message"], scoped
+    assert scoped["typo"]["status"] == "skipped" and "Rotation::missing" in scoped["typo"]["message"], scoped
     report = call("prove_project", project=radio, widths=[32, 64])
+    check_rotation(report)
     for width in (32, 64):
         checks = {c["method"]: c for c in report["checks"] if c["width"] == width}
         for method in ("airtimeBoundary", "calendar", "instants", "timeBounds", "broadcastTime", "remembersSchedule",
@@ -574,7 +627,7 @@ with tempfile.TemporaryDirectory() as tmp:
     repo = Path(__file__).resolve().parents[1]
     for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
                  "tests/mutation/Mutation.csproj", "tests/mutation/Discounts.cs", "tests/mutation/Rules.cs",
-                 "tests/radio/Radio.fsproj", "tests/radio/Radio.fs",
+                 "tests/radio/Radio.fsproj", "tests/radio/Radio.fs", "tests/radio/Rotation.fs", "tests/radio/RotationChecks.fs",
                  "tests/mutation-fsharp/Mutation.fsproj", "tests/mutation-fsharp/Specs.fs",
                  "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs",
                  "tests/concurrency/Specs.csproj", "tests/concurrency/Async.cs", "tests/concurrency/Symbolic.cs",
@@ -582,6 +635,18 @@ with tempfile.TemporaryDirectory() as tmp:
         target = root / "cases" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo / path, target)
+    # Exercise the same specs against an explicitly marked, non-inlined service.
+    marked = root / "cases/tests/marked"
+    shutil.copytree(root / "cases/tests/radio", marked)
+    helper = marked / "Rotation.fs"
+    helper.write_text(helper.read_text().replace("let fingerprint", """open System.Runtime.CompilerServices
+[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let fingerprint"""))
+    rules = marked / "RotationChecks.fs"
+    rules.write_text(rules.read_text().replace('; OpaqueDeterministic("Rotation::fingerprint")', ""))
+    # Only include the rules for this fixture in the second project.
+    radio_source = marked / "Radio.fs"
+    radio_source.write_text(radio_source.read_text().split("[<Prove>]")[0])
     # Reuse the actual exception specs and annotation sources in small saved projects.
     for language, ext in [("csharp", "cs"), ("fsharp", "fs")]:
         folder = root / "cases" / language

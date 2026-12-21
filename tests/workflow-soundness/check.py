@@ -27,7 +27,12 @@ def run(dll, *options, code):
 cs = build('csharp', 'Rules')
 fs = build('fsharp', 'Maps')
 checks = run(cs, code=1)['checks'] + run(fs, code=1)['checks']
-discovery = run(cs, '--suggest', '--only', 'PerTrack', code=0)['discovery']
+overridden = run(cs, '--opaque', 'Titles::Identity', code=1)['checks']
+choice_override = run(fs, '--only', 'concreteReuse', '--opaque', 'Maps/CommandReuse::label', code=0)['checks']
+unsafe_text = subprocess.run(['dotnet', tool, cs, '--only', 'UnsafeTune', '--widths', '32,64'],
+                             capture_output=True, text=True, timeout=120)
+assert unsafe_text.returncode == 1, unsafe_text
+discovery = run(cs, '--suggest', '--suggest-budget', '10000', '--only', 'PerTrack', code=0)['discovery']
 track, = discovery['methods']
 assert 'ConditionalCaller' in track['withheld'] and 'Titles::Get' in track['withheld'], track
 assert not any(s.startswith('Contract.Requires(') for s in track['suggestions']), track
@@ -53,7 +58,9 @@ for width in (32, 64):
     def expect(name, status, *details):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
         assert row['status'] == status and all(s in row['message'] for s in details), row
-        assert bool(row.get('witness')) == (status == 'reachable'), row
+        conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
+                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate')
+        assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
     for method in ('LiveCopy', 'LiveBacking'):
@@ -70,6 +77,12 @@ for width in (32, 64):
     for method in ('Reject', 'CannotReturn'):
         expect(method, 'skipped', '[OpaqueDeterministic]', '[MustThrow]')
     expect('ConditionalCaller', 'conditional', 'Titles::Get')
+    expect('Identity', 'proved')
+    expect('RepeatIdentity', 'proved')
+    helper, = (c for c in overridden if c['width'] == width and c['method'] == 'Identity')
+    caller, = (c for c in overridden if c['width'] == width and c['method'] == 'RepeatIdentity')
+    assert helper['status'] == 'proved' and not helper.get('opaqueAssumptions'), helper
+    assert caller['status'] == 'conditional' and caller['opaqueAssumptions'] == ['Titles::Identity(String)String'], caller
     for method in ('OffsetCapacity', 'StampCapacity'):
         if width == 32:
             expect(method, 'refuted', 'too large for the target address space')
@@ -80,7 +93,28 @@ for width in (32, 64):
 
     expect('ImpossibleMiss', 'skipped', 'approximate IndexOf')
     expect('ImpossibleMatch', 'skipped', 'approximate SequenceEqual')
+    expect('ConcreteRows', 'error', "unreachable decision rule 'different'")
+    expect('OpaqueRows', 'skipped', '[DecisionTable]', '[OpaqueDeterministic]', 'StationTable::Label')
     expect('OpaqueTarget', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    expect('UnsafeOpaqueSeed', 'refuted', 'throws', 'history = [Stop]', 'prior state = Off')
+    dependent = expect('DependsOnName', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    assert not dependent['expectationMet'] and not dependent['problems'], dependent
+    for method, depth in [('GuaranteedAfterSeed', 1), ('GuaranteedAfterCandidate', 2)]:
+        later_goal = expect(method, 'conditional', 'WitnessChecks::Name')
+        assert later_goal['expectationMet'] and re.search(
+            r'history = \[(Tune|Stop)' + r', (Tune|Stop)' * (depth - 1) + r'\]', later_goal['witness']), later_goal
+    expect('OnlyOneTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    expect('FirstTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    later = expect('FaultAfterCandidate', 'refuted', 'throws', 'prior state = Player(', 'WitnessChecks::Name')
+    assert re.search(r'history = \[(Tune|Stop), (Tune|Stop)\]', later['message']), later
+    assert len(later['problems']) == 1 and later['problems'][0]['answer'] == 'sat', later
+    unsafe = expect('UnsafeTune', 'refuted', 'throws', 'history = [Stop]')
+    assert len(unsafe['problems']) == 1 and unsafe['problems'][0]['answer'] == 'sat', unsafe
+    assert any(f'UnsafeTune (nint {width})' in line and 'throws' in line and 'history = [Stop]' in line
+               for line in unsafe_text.stdout.splitlines()), unsafe_text.stdout
+    for method in ('SameStation', 'AnyTrack', 'EitherTrack'):
+        row = expect(method, 'conditional', 'history = [Tune]', 'example state = ', 'WitnessChecks::Name')
+        assert row['expectationMet'] and row['opaqueAssumptions'] == ['WitnessChecks::Name(String)String'], row
     for method in ('UnsafeStart', 'UnsafeDataStart'):
         expect(method, 'refuted', 'throws', 'history = [Stop]')
     incomplete = expect('Incomplete', 'skipped', 'no counterexample through', 'WitnessChecks::Name')
@@ -96,6 +130,17 @@ for width in (32, 64):
     expect('impossible', 'unreachable')
     expect('possible', 'reachable', 'Inspect(')
     expect('stagedGoal', 'reachable', 'history = [Ignore, Ignore]')
+    expect('selected', 'conditional', 'history = [Cue("FM", 0, ', '::label(String)String')
+    pair = 'history = [Choice1Of2(7), Choice1Of2(7)]'
+    reuse = 'command 2 reuses command 1'
+    expect('concreteReuse', 'reachable', pair, reuse)
+    replay, = (r for r in choice_override if r['width'] == width and r['method'] == 'concreteReuse')
+    assert replay['status'] == 'conditional' and replay['expectationMet'], replay
+    assert replay['opaqueAssumptions'] == ['Maps/CommandReuse::label(String)String'], replay
+    assert pair in replay['witness'] and reuse in replay['witness'], replay
+    for method in ('opaqueReuse', 'opaqueDistinct'):
+        row = expect(method, 'conditional', pair, '::label(String)String')
+        assert (reuse in row['witness']) == (method == 'opaqueReuse'), row
     locked = expect('lockedTracks', 'refuted', 'transition rule fails', '), Lock, Cue(')
     tracks = re.findall(r'Cue\((-?\d+)\)', locked['message'].splitlines()[0])
     assert len(tracks) == 2 and tracks[0] != tracks[1], locked

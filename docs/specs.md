@@ -299,7 +299,10 @@ In F#, parenthesize equality predicates such as `Prove.Rule("same", (a = b))`.
 Call `Prove.Rule` directly in the spec, outside loops. Helpers may compute
 predicates inline. The prover skips tables that depend on a callee contract
 or loop summary because the summary may admit a match that cannot occur
-in the implementation. See the [C#](../tests/decisions/Specs.cs) and
+in the implementation. It also skips tables that call an opaque helper.
+Separate row queries could choose different results for the same input.
+Use a concrete helper to check row reachability.
+See the [C#](../tests/decisions/Specs.cs) and
 [F#](../tests/decisions-fsharp/Specs.fs) checks for working and faulty examples.
 
 ## Discovering contracts

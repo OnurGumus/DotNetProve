@@ -186,7 +186,7 @@ try
 {
     modules = options.Assemblies.Select(p => new Module(p)).ToList();
     shims = Shim.Bind(modules, options.Shims);
-    world = new World(modules) { Cache = SolverCache.Open(z3), ObjectLimit = options.ObjectLimit };
+    world = new World(modules) { Cache = SolverCache.Open(z3), ObjectLimit = options.ObjectLimit, Opaque = options.Opaque };
 }
 catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
 {
@@ -336,7 +336,14 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             }
             try
             {
-                result = Run(proof);
+                try { result = Run(proof); }
+                catch (Unsupported) when (proof.HasSymbolicAssumption)
+                {
+                    // Restart before pruning calls. An unsupported instruction
+                    // may have left a partially evaluated frame or constraints.
+                    proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, PruneCalls = true };
+                    result = Run(proof);
+                }
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
                     opaque.UnionWith(proof.OpaqueAssumptions);
@@ -347,7 +354,10 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 {
                     CollectDependencies();
                     proof = safety;
-                    result = Run(proof);
+                    // Safety can refute the workflow even after an inconclusive
+                    // candidate. Proving safety alone cannot settle reachability.
+                    string safetyResult = Run(proof);
+                    if (safetyResult != "proved") result = safetyResult;
                 }
             }
             catch (Unsupported)
@@ -1157,6 +1167,7 @@ sealed partial class World
 {
     public SolverCache? Cache { get; init; }
     public required int ObjectLimit { get; init; }
+    public IReadOnlyList<string> Opaque { get; init; } = [];
     public EditorContracts? Editor;
     public string? ZeroDotnetDirectory;
     public string? ZeroTargets;
@@ -2195,6 +2206,7 @@ sealed partial class Proof
         string where = m.TypeName(md.GetDeclaringType()) + "::" + m.R.GetString(md.Name);
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        ReadOpaqueTargets();
         bool reach = m.HasAttribute(h, "ReachableAttribute");
         if (reach && (m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute") ||
             m.HasAttribute(h, "ProveFailsAttribute")))
@@ -7593,6 +7605,9 @@ sealed partial class Proof
     readonly Dictionary<int, string> _texts = new();
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
+    public bool HasSymbolicAssumption { get; private set; }
+    public bool PruneCalls { get; init; }
+
     // An Assume: taken as true. In a callee's contract block run at a call
     // site it is the caller's to show, as a Requires is: nothing runs it
     // there (Prove.Assume does nothing at run time), so the caller's path
@@ -7626,6 +7641,7 @@ sealed partial class Proof
             Admit(f, st.Path);
         else
             EntryCondition(f, st, c);
+        HasSymbolicAssumption |= c.K == null;
         st.Path = _s.And(st.Path, c);
     }
 
@@ -10154,6 +10170,7 @@ sealed partial class Proof
                 return;
             case ILOpCode.Newobj:
             {
+                if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
                 if (callee.Key == TokenCtor && CancellationMember(callee))
                 {
@@ -10285,10 +10302,19 @@ sealed partial class Proof
             }
             case ILOpCode.Call or ILOpCode.Callvirt:
             {
+                if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
-                if (_machine != null && callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
-                    && callee.ReferencedAssembly == "FSharp.Core" && UnusedMachineComparer(m, r))
+                if (callee.Key == Utf8Getter && InlineFingerprint(f, pc, out var helper, out var input, out int end))
+                {
+                    if (!Feasible(st.Path)) return;
+                    var text = input.Argument >= 0 ? LoadSlot(true, input.Argument) : LoadSlot(false, input.Local);
+                    Push(OpaqueResult(helper, text, st, f));
+                    r.Offset = end;
+                    Next(); return;
+                }
+                if (callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
+                    && callee.ReferencedAssembly == "FSharp.Core" && UnusedUnionComparer(m, r))
                 {
                     Push(NullLiteral);
                     Next(); return;
@@ -10379,15 +10405,11 @@ sealed partial class Proof
                     throw new Unsupported("a call to " + key + ", not in the assemblies given");
                 if (typeArgs.Length > 0)
                     throw new Unsupported("a member of a generic type: " + Short(key));
-                if (callee.Def.M.HasAttribute(callee.Def.H, "OpaqueDeterministicAttribute"))
+                if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def))
                 {
-                    if (callee.Def.M.HasAttribute(callee.Def.H, "MustThrowAttribute"))
-                        throw new Unsupported("[OpaqueDeterministic] assumes normal return and conflicts with [MustThrow]");
-                    if (callee.HasThis || callee.Sig.GenericParameterCount != 0 ||
-                        callee.Sig.ParameterTypes is not ["String"] || callee.Sig.ReturnType != "String" ||
-                        f.NoAlloc || f.NoOverflow || Contracts(callee.Def).Has)
-                        throw new Unsupported("[OpaqueDeterministic] needs a static string -> string helper without contracts or allocation/overflow checks");
-                    Push(OpaqueResult(callee.Def, Pop(), st));
+                    if (!Feasible(st.Path)) return;
+                    CheckOpaqueHelper(callee);
+                    Push(OpaqueResult(callee.Def, Pop(), st, f));
                     Next(); return;
                 }
                 // A record's == or != with null: a null test.
@@ -11919,6 +11941,10 @@ sealed partial class Proof
     {
         ConstrainTableCounts();
         if (_machine == null) return CheckObligations(options);
+        // Force a single interpretation across the whole trace, even
+        // when the ordinary finite graph could solve the edges separately.
+        if (_machine is { Reach: true, InductiveStep: null } && OpaqueAssumptions.Count != 0)
+            return "skipped: [Reachable] requires an opaque history replay";
         string result = CheckMachine(_machine, options);
         if (!_machine.Reach || !Refuted || Found.Count == 0 ||
             Found.Any(f => f.Answer != "sat" || f.Failure != ReachGoal || f.UnderInvariant)) return result;
@@ -12106,6 +12132,7 @@ sealed partial class Proof
             PreferSmallInputs(inputs, answers);
         var problems = new List<string>();
         bool sat = false;
+        bool unconfirmedGoal = false;
         string? uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _foldNames) : null;
@@ -12205,6 +12232,13 @@ sealed partial class Proof
                 }
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
+                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 && !UniversalOpaqueWitness(model))
+                {
+                    // A candidate that depends on the helper is inconclusive.
+                    // Keep checking other witnesses and concrete safety failures.
+                    unconfirmedGoal = true;
+                    continue;
+                }
                 sat = true;
                 _listExample = null;
                 if (_listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
@@ -12228,6 +12262,11 @@ sealed partial class Proof
             }
         }
         Refuted = sat;
+        if (unconfirmedGoal && problems.Count == 0)
+        {
+            _inconclusiveWitness = true;
+            return UnconfirmedGoal;
+        }
         int incomplete = ResultPolicy.Inconclusive(problems.Count, uncertain != null, inconclusiveComparison);
         if (incomplete == 1) throw new Unsupported(uncertain!);
         if (incomplete == 2)

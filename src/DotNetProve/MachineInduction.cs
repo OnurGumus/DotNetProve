@@ -37,10 +37,17 @@ sealed partial class Proof
             var inputs = new List<string>();
             var show = DescribeData(states, initial.RequireValue(), initial.Mem, inputs);
             machine.TraceInputs = string.Join(" ", inputs);
-            machine.Trace = (model, index) => index < seedChecks ? "history = []" : "history = [], state = " + show(model);
+            machine.Trace = (model, index) => index < seedChecks ? "history = []" : "history = []" + StateLabel(machine) + show(model);
             var seed = CaseKey(states, initial.RequireValue());
             _s.Defs.Append($"(define-fun machineSeed () (_ BitVec {states.Bits}) {seed.Smt})\n");
             string status = CheckObligations(options);
+            if (status == UnconfirmedGoal)
+            {
+                // Excluding the goal did not hold at the seed. It cannot
+                // serve as an induction hypothesis for later commands.
+                _obligations.Clear();
+                return FindDataHistory(machine, apply, initial, options);
+            }
             if (status != "proved") return status;
             _obligations.Clear();
 
@@ -102,6 +109,12 @@ sealed partial class Proof
                     ? $", {CommandName(commands, watch)} seen = {(MachineValue(model, "priorFlag") == 1 ? "true" : "false")}" : "";
                 return $", hypothetical predecessor {describe(model)}{flag}";
             });
+        }
+        catch (Unsupported ex) when (_inconclusiveWitness && !Refuted)
+        {
+            // Hitting a modelling limit while extending an inconclusive
+            // history must still allow the independent safety pass to run.
+            return "skipped: " + ex.Message;
         }
         finally { _frames.Pop(); }
     }
@@ -243,7 +256,28 @@ sealed partial class Proof
         }
     }
 
-    string FindDataHistory(Machine machine, MethodRef apply, Return state, Options options, Func<string> explain)
+    readonly List<(string Name, int Width)> _witnessInputs = [];
+
+    string StateLabel(Machine machine) =>
+        machine.Reach && OpaqueAssumptions.Count != 0 ? ", example state = " : ", state = ";
+
+    // Fix the command inputs from the candidate, never the state or
+    // helper outputs. Any unprinted data stays free, as does every
+    // consistent helper interpretation. Safety is checked separately.
+    bool UniversalOpaqueWitness(string model)
+    {
+        // DataRule includes the return path in 'holds'. The history fails
+        // only when none of this step's possible returns meets the goal.
+        Cond fails = Cond.True;
+        foreach (var check in _obligations)
+            if (check.What == ReachGoal)
+                fails = _s.And(fails, check.Prop);
+        foreach (var (name, width) in _witnessInputs)
+            fails = _s.And(fails, new($"(= {name} (_ bv{StateValue(model, name)} {width}))", null));
+        return !Feasible(fails);
+    }
+
+    string FindDataHistory(Machine machine, MethodRef apply, Return state, Options options, Func<string>? explain = null)
     {
         var steps = new List<Func<string, string>>();
         var inputs = new List<string>();
@@ -281,6 +315,10 @@ sealed partial class Proof
                 if (constructible.K != true) _s.Defs.Append($"(assert {constructible.Smt})\n");
                 identities.Add(choice.Id.Smt);
                 inputs.Add(choice.Id.Smt);
+                // ShowChoice saves the tag and payload, but Sharing reports
+                // root identity separately. Keep that reuse pattern fixed too.
+                if (machine.Reach && !_safetyOnly)
+                    _witnessInputs.Add((choice.Id.Smt, choice.Id.Width));
             }
             else if (domain.DataCases.Count != 0)
             {
@@ -323,16 +361,19 @@ sealed partial class Proof
                 // A failed operation has no .NET successor. The expression
                 // for the merged return can contain arbitrary values here.
                 if (index < machine.StepChecks) return history + ", prior state = " + before(model);
-                return history + ", state = " + (machine.Edge ? before(model) + " -> " : "") + after(model) +
+                return history + StateLabel(machine) + (machine.Edge ? before(model) + " -> " : "") + after(model) +
                     (machine.Observed is { } watch ? $", {CommandName(machine.Command, watch)} seen = {(MachineValue(model, flag!) == 1 ? "true" : "false")}" : "");
             };
             string result = CheckObligations(options);
-            if (result != "proved") return result;
+            // A later prefix can reach the goal for every interpretation
+            // even if a shorter one only worked for a particular output.
+            if (result is not ("proved" or UnconfirmedGoal)) return result;
             _obligations.Clear();
         }
+        if (_inconclusiveWitness) return UnconfirmedGoal;
         if (_unverifiedConstructor is { } type)
             throw new Unsupported($"workflow induction inconclusive, could not validate every construction path for {type}");
-        throw new Unsupported($"workflow induction inconclusive{explain()}, no counterexample through {searchDepth} commands. " +
+        throw new Unsupported($"workflow induction inconclusive{explain?.Invoke()}, no counterexample through {searchDepth} commands. " +
             "Try a checked [Invariant] on the state");
     }
 
@@ -346,10 +387,14 @@ sealed partial class Proof
             payloadIds.TryAdd((type, id), payloadIds.Count + 1);
             return $"#{payloadIds[(type, id)]}";
         }
-        string Save(Val value)
+        string Save(Val value, bool direct = true)
         {
             string name = "historyValue" + _historyValue++;
             inputs.Add(name);
+            // Only direct fields of issued commands are independent inputs.
+            // Nested objects may come from a previous transition's memory.
+            if (direct && payloadIds != null && _machine is { Reach: true } && !_safetyOnly)
+                _witnessInputs.Add((name, value.Width));
             _s.Defs.Append($"(define-fun {name} () (_ BitVec {value.Width}) {value.Smt})\n");
             return name;
         }
@@ -357,7 +402,7 @@ sealed partial class Proof
         // Never ask a second solver query to reconstruct earlier commands.
         Func<string, string> Field(Val bits, Slot slot, int depth)
         {
-            string symbol = Save(bits);
+            string symbol = Save(bits, depth == 0);
             if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
                 _commandInputs.Add((symbol, slot, slot.Bits));
             if (slot.Type == "System.Guid" && FrameworkGuid())
@@ -371,9 +416,9 @@ sealed partial class Proof
             if (slot.Kind == 'z')
             {
                 StringFns();
-                string length = Save(new($"(str_len {symbol})", 32, null));
+                string length = Save(new($"(str_len {symbol})", 32, null), depth == 0);
                 var bytes = Enumerable.Range(0, 32)
-                    .Select(i => Save(new($"(str_byte {symbol} (_ bv{i} 64))", 8, null))).ToArray();
+                    .Select(i => Save(new($"(str_byte {symbol} (_ bv{i} 64))", 8, null), depth == 0)).ToArray();
                 return model =>
                 {
                     ulong id = MachineValue(model, symbol);

@@ -96,6 +96,12 @@ static class Playback
 
 static class Titles
 {
+    [NoThrow]
+    static string Identity(string input) => input;
+
+    [Prove]
+    static bool RepeatIdentity(string input) => Identity(input) == Identity(input);
+
     [OpaqueDeterministic]
     static string Get(string input) => input;
 
@@ -132,6 +138,27 @@ static class Titles
 
     [Prove]
     static bool ConditionalCaller(string title) => Get(title) == Get(title) && PerTrack(5) == 10;
+}
+
+static class StationTable
+{
+    static string Label(string code) => code;
+
+    [DecisionTable, Prove]
+    static bool ConcreteRows()
+    {
+        Prove.Rule("same", Label("fm") == "fm");
+        Prove.Rule("different", Label("fm") != "fm");
+        return true;
+    }
+
+    [DecisionTable, Prove, OpaqueDeterministic("StationTable::Label")]
+    static bool OpaqueRows()
+    {
+        Prove.Rule("same", Label("fm") == "fm");
+        Prove.Rule("different", Label("fm") != "fm");
+        return true;
+    }
 }
 
 static class WitnessChecks
@@ -176,6 +203,71 @@ static class WitnessChecks
 
     [Reachable(nameof(Tune), nameof(Stage.Off))]
     static bool OpaqueTarget(Stage state) => state == Stage.On;
+
+    [Reachable(nameof(Fault), nameof(Stage.Off))]
+    static bool UnsafeOpaqueSeed(Stage state) => Name("fm") == null;
+
+    static Stage Start(Stage state, Button button) => Stage.On;
+
+    [Reachable(nameof(Start), nameof(Stage.Off))]
+    static bool DependsOnName(Stage state) => Name("fm") == null;
+
+    [Reachable(nameof(Start), nameof(Stage.Off))]
+    static bool GuaranteedAfterSeed(Stage state) => state == Stage.On || Name("fm") == null;
+
+    static Player Advance(Player player, Button button) =>
+        new(player.Track == 0 ? 1 : 2);
+
+    [Reachable(nameof(Advance), nameof(Seed))]
+    static bool GuaranteedAfterCandidate(Player player) =>
+        player.Track == 2 || (player.Track == 1 && Name("fm") == null);
+
+    static Stage Confirm(Stage state, Button button) =>
+        button == Button.Tune && Name("fm") == Name("fm") ? Stage.On : state;
+
+    [Reachable(nameof(Confirm), nameof(Stage.Off))]
+    static bool SameStation(Stage state) => state == Stage.On;
+
+    static Player Select(Player player, Button button) =>
+        button == Button.Tune ? new(Name("fm") == null ? 1 : 2) : player;
+
+    [Reachable(nameof(Select), nameof(Seed))]
+    static bool AnyTrack(Player player) => player.Track != 0;
+
+    [Reachable(nameof(Select), nameof(Seed))]
+    static bool OnlyOneTrack(Player player) => player.Track == 1;
+
+    // Separate returns keep distinct path conditions and object memories.
+    static Player Split(Player player, Button button)
+    {
+        if (button != Button.Tune) return player;
+        if (Name("fm") == null) return new(1);
+        return new(2);
+    }
+
+    [Reachable(nameof(Split), nameof(Seed))]
+    static bool EitherTrack(Player player) => player.Track == 1 || player.Track == 2;
+
+    [Reachable(nameof(Split), nameof(Seed))]
+    static bool FirstTrack(Player player) => player.Track == 1;
+
+    static Player FaultOrTune(Player player, Button button)
+    {
+        if (button == Button.Stop) throw new ArgumentException();
+        return Name("fm") == null ? new(1) : player;
+    }
+
+    [Reachable(nameof(FaultOrTune), nameof(Seed))]
+    static bool UnsafeTune(Player player) => player.Track == 1;
+
+    static Player TuneOnce(Player player, Button button)
+    {
+        if (player.Track != 0) throw new ArgumentException();
+        return new Player(Name("fm") == null ? 1 : 2);
+    }
+
+    [Reachable(nameof(TuneOnce), nameof(Seed))]
+    static bool FaultAfterCandidate(Player player) => player.Track == 1;
 
     static Player Next(Player player, Button button) => player.Track == 1 && Name("fm") == null ? new(2) : new(3);
 

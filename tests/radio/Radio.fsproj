@@ -6,5 +6,7 @@
   <ItemGroup>
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Radio.fs" />
+    <Compile Include="Rotation.fs" />
+    <Compile Include="RotationChecks.fs" />
   </ItemGroup>
 </Project>

@@ -10,6 +10,11 @@ using ModelContextProtocol.Server;
 // processes, so a cancelled solver or a bad assembly can't poison later calls.
 sealed class ProofServer(string root)
 {
+    const string OpaqueChecks =
+        "For a pure, total static string -> string helper, use [OpaqueDeterministic] with NoInlining on the helper, " +
+        "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
+        "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. ";
+
     const string ExceptionChecks =
         "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +
         "MustThrow requires the exact type on every allowed input. ";
@@ -52,7 +57,7 @@ sealed class ProofServer(string root)
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
             ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
                 "then prove_project on the named spec to verify policy. For [Reachable] inspect the status and witness. " +
-                "Report proofs using [OpaqueDeterministic] as conditional. " +
+                OpaqueChecks +
                 "For optional mutation testing after proof, use mutate_project on the implementation " +
                 "or mutate_contracts on the callee. Check errors and inspect mutations[] or contracts[].callers at each width. " +
                 "Survivors can expose weak specs. Preserved caller proofs alone do not justify removing a guarantee. " +
@@ -75,7 +80,7 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a temporary C# or F# spec against a trusted public API. " + ExceptionChecks + OwnershipChecks +
+    [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + ExceptionChecks + OwnershipChecks +
         "Supports DecisionTable with Prove.Rule. For StateMachine define the step, spec and optional [Invariant] state predicates in the same type or module. " +
         "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
         "Builds Release, returns counterexamples and removes temporary files. No replay.")]
@@ -85,11 +90,13 @@ sealed class ProofServer(string root)
         [Description("csharp or fsharp. Defaults to the target project's language.")] string? language = null,
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
         CancellationToken cancellationToken = default)
-        => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language);
+        => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
+            opaque: opaque);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + ExceptionChecks + OwnershipChecks +
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + ExceptionChecks + OwnershipChecks +
         "Checks DecisionTable coverage and policy, plus StateMachine rules and their [Invariant] predicates over all finite command histories and symbolic user IDs. " +
         "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
@@ -97,8 +104,10 @@ sealed class ProofServer(string root)
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, framework, widths, cancellationToken);
+        => Check(project, method, framework, widths, cancellationToken,
+            opaque: opaque);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
@@ -218,9 +227,11 @@ sealed class ProofServer(string root)
 
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
-        MutationMode? mutation = null)
+        MutationMode? mutation = null, string[]? opaque = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
+            return Error("opaque entries must use Type::Method.");
         deadline.CancelAfter(TimeSpan.FromMinutes(2));
         try
         {
@@ -264,6 +275,11 @@ sealed class ProofServer(string root)
                 {
                     prove.ArgumentList.Add("--widths");
                     prove.ArgumentList.Add(string.Join(",", widths.Distinct()));
+                }
+                foreach (var name in opaque ?? [])
+                {
+                    prove.ArgumentList.Add("--opaque");
+                    prove.ArgumentList.Add(name);
                 }
                 if (mutation != null)
                     prove.ArgumentList.Add(mutation == MutationMode.Body ? "--mutate" : "--mutate-contracts");

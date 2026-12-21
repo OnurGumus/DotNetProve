@@ -48,6 +48,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 {
     public const int DefaultObjectLimit = 4;
     public int ObjectLimit { get; init; } = DefaultObjectLimit;
+    public IReadOnlyList<string> Opaque { get; init; } = [];
     public bool Mutate { get; init; }
     public bool MutateContracts { get; init; }
     public IReadOnlyList<Shim> Shims { get; init; } = [];
@@ -55,7 +56,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -86,6 +87,7 @@ static class Cli
         string? specs = null, corelib = null, z3 = null;
         var refs = new List<string>();
         var shims = new List<Shim>();
+        var opaque = new List<string>();
         int? budget = null;
         int objectLimit = Options.DefaultObjectLimit;
         bool suggestNullChecks = false, suggestSpecs = false, mutate = false, mutateContracts = false;
@@ -133,6 +135,11 @@ static class Cli
                         s_report = r;
                     break;
                 case "--widths": widthText = Next(); break;
+                case "--opaque":
+                    string helper = Next();
+                    if (!helper.Contains("::", StringComparison.Ordinal)) return Fail("--opaque needs Type::Method");
+                    opaque.Add(helper);
+                    break;
                 case "--object-limit":
                     if (!int.TryParse(Next(), out objectLimit) || objectLimit < 1)
                         return Fail("--object-limit needs a positive integer");
@@ -160,6 +167,8 @@ static class Cli
             return Fail(e.Message);
         }
         if (mutate && mutateContracts) return Fail("choose either --mutate or --mutate-contracts");
+        if (opaque.Count != 0 && (mutate || mutateContracts || replay || suggest || infer))
+            return Fail("--opaque cannot be combined with mutation, --replay, --suggest or --infer");
         if ((mutate || mutateContracts) && (shims.Count > 0 || replay || suggest || infer || fsharpPurity || s_report == "msbuild"))
             return Fail("mutation analysis cannot be combined with --shim, --replay, --suggest, --infer, --fsharp-purity or --report msbuild");
         if (shims.Count > 0 && (replay || suggest || infer))
@@ -216,7 +225,7 @@ static class Cli
                 Console.Error.WriteLine($"modeling {shim.Target} with {shim.Path}");
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+        return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, Mutate = mutate, MutateContracts = mutateContracts };
     }
 
