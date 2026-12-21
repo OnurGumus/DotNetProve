@@ -3,8 +3,7 @@ module Scores
 open System.Diagnostics.Contracts
 open System.Runtime.CompilerServices
 
-// Without NoInlining, a Release build can move the Assume into the spec,
-// where it reads as the spec's own input restriction.
+// NoInlining keeps the call visible in a Release build.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let trusted (score: int) =
     Contract.Assume((score >= 0))
@@ -50,3 +49,62 @@ let throughContract score = clean score >= 0
 
 [<Prove; ProveFails("returns false")>]
 let tooHigh score = trusted score >= 10
+
+// Release copies these helpers into their callers. The copied Assume still
+// belongs to the helper, so it cannot state a caller's inputs.
+let small (score: int) =
+    Contract.Assume((score >= 0))
+    score
+
+let inline forced (score: int) =
+    Prove.Assume(score >= 0)
+    score
+
+[<Prove>]
+let copiedSmall score = small score >= 0
+
+[<Prove>]
+let copiedInline score = forced score >= 0
+
+[<Prove>]
+let copiedFromLibrary score = Library.fromLibrary score >= 0
+
+[<Prove>]
+let copiedIntoLet score =
+    let kept = small score
+    kept >= 0
+
+// The other spec's claim covers fewer scores than this one.
+[<Prove>]
+let copiedSpec score = statedInput score
+
+[<Prove>]
+let statedAndCopied (score: int) =
+    Prove.Assume(score < 100)
+    small score >= 0
+
+[<Prove>]
+let copiedInArgument (score: int) =
+    Prove.Assume(small score < 100)
+    score >= 0
+
+// A comment, a string or a longer name is no Assume.
+[<Prove>]
+let copiedBesideText (score: int) = small score >= 0 (* Prove.Assume(score >= 0) *) && "Assume".Length > 0
+
+[<Prove>]
+let statedAndEstablished (score: int) =
+    Prove.Assume(score > 10)
+    small score > 10
+
+[<Prove>]
+let statedOverLines (score: int) =
+    Prove.Assume(
+        score >= 0 // a lower bound
+        && score < 10)
+    score >= 0
+
+[<Prove>]
+let statedByPipe (score: int) =
+    score >= 0 |> Prove.Assume
+    score >= 0

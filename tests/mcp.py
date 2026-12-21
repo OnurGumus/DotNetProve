@@ -91,6 +91,26 @@ static class Checks {
                 ([("assume", "Checks::Trusted(Int32)Int32")] if hidden else []), check
             assert check["expectationMet"] == (not hidden or not flags), check
 
+    # The server builds in Release, where F# copies the helper into the spec.
+    report = call("prove_temporary", project="Counter.fsproj", language="fsharp", widths=[32, 64], requireUnconditional=True, spec="""
+module CopiedAssume
+let small (n: int) =
+    Prove.Assume(n >= 0)
+    n
+[<Prove>]
+let copied n = small n >= 0
+[<Prove>]
+let stated (n: int) =
+    Prove.Assume(n >= 0)
+    n >= 0
+""")
+    assert not report["expectationsMet"] and len(report["checks"]) == 4, report
+    for check in report["checks"]:
+        copied = check["method"] == "copied"
+        assert check["status"] == ("conditional" if copied else "proved"), check
+        assert [a["origin"] for a in check["assumptions"]] == (["inlined"] if copied else []), check
+        assert check["expectationMet"] == (not copied), check
+
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""
 static class Checks {

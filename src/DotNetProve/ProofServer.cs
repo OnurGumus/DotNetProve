@@ -17,7 +17,7 @@ sealed class ProofServer(string root)
 
     const string AssumeChecks =
         "An Assume in the body of a Boolean spec states its inputs. An Assume in a helper or after a contract block is trusted unless the prover establishes it, " +
-        "so the proof is conditional. Report checks[].assumptions. ";
+        "so the proof is conditional. Report checks[].assumptions, including F# helpers' copies marked inlined. ";
 
     const string ExceptionChecks =
         "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +

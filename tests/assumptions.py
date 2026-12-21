@@ -1,28 +1,32 @@
 """Check that reports and exit codes expose assumptions a proof takes on trust."""
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 
-work = pathlib.Path(sys.argv[1])
+work = pathlib.Path(sys.argv[1]).resolve()
 tool = work / "tool/DotNetProve.dll"
 
 
-def run(project, *args, code=0):
+def run(project, *args, code=0, cwd=None):
     result = subprocess.run(["dotnet", tool, work / project / "Specs.dll", "--widths", "32,64", *args],
-                            text=True, capture_output=True, timeout=300)
+                            text=True, capture_output=True, timeout=300, cwd=cwd)
     assert result.returncode == code, (args, result.returncode, result.stdout, result.stderr)
     return result.stdout
 
 
-def checks(project, *args, code=0):
+def checks(project, *args, code=0, cwd=None):
     grouped = {}
-    for check in json.loads(run(project, "--report", "json", *args, code=code))["checks"]:
+    for check in json.loads(run(project, "--report", "json", *args, code=code, cwd=cwd))["checks"]:
         grouped.setdefault(check["method"], []).append(check)
     assert all(sorted(c["width"] for c in group) == [32, 64] for group in grouped.values()), grouped
     return grouped
 
 
+# Release F# copies the helper into these specs.
+copied = ("copiedSmall", "copiedInline", "copiedFromLibrary", "copiedIntoLet", "copiedSpec", "statedAndCopied",
+          "copiedInArgument", "copiedBesideText")
 # Each conditional proof and the methods whose Assume it takes on trust.
 expected = {
     "assumptions": ({
@@ -36,7 +40,10 @@ expected = {
         "hiddenInput": ["Scores::trusted(Int32)Int32"], "clean": ["Scores::clean(Int32)Int32"],
         "throughContract": ["Scores::clean(Int32)Int32"],
         "contradiction": ["Scores::contradictory(Int32)Int32"] * 2,
-    }, {"statedInput", "statedByCase", "established"}, {"tooHigh"}),
+        **{name: [f"Scores::{name}(Int32)Boolean"] for name in copied},
+        "copiedInArgument": ["Scores::copiedInArgument(Int32)Boolean"] * 2,
+    }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe"},
+        {"tooHigh"}),
 }
 for project, (conditional, proved, refuted) in expected.items():
     # The flag changes only which results are accepted, never the results.
@@ -49,6 +56,7 @@ for project, (conditional, proved, refuted) in expected.items():
                 assert check["status"] == status, check
                 assert [a["method"] for a in check["assumptions"]] == conditional.get(name, []), check
                 assert all(a["kind"] == "assume" and a["source"]["line"] > 0 for a in check["assumptions"]), check
+                assert all(a["origin"] == ("inlined" if name in copied else "written") for a in check["assumptions"]), check
                 assert check["expectationMet"] == (not flags or status != "conditional"), check
                 assert ("requires an unconditional proof" in check["message"]) == (not check["expectationMet"]), check
                 contradictory = [d for d in check["diagnostics"] if d["code"] == "PROVE011"]
@@ -60,4 +68,34 @@ output = run("assumptions", "--only", "HiddenInput", "--require-unconditional", 
 assert "error PROVE001: HiddenInput" in output and "requires an unconditional proof" in output, output
 assert "proved" in run("assumptions", "--only", "Established", "--require-unconditional")
 run("assumptions", "--require-unconditional", "--mutate", code=2)
+
+# Only the exact source that was compiled can tell a copy from a written Assume.
+fixture = work / "inlined-assumes"
+shutil.rmtree(fixture, ignore_errors=True)
+sources = pathlib.Path(__file__).resolve().parents[1]
+for path in ("annotations/Prove.fs", "tests/assumptions-library/Library.fs", "tests/assumptions-library/Library.fsproj",
+             "tests/assumptions-fsharp/Specs.fs", "tests/assumptions-fsharp/Specs.fsproj"):
+    (fixture / path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(sources / path, fixture / path)
+root = fixture.resolve()
+subprocess.run(["dotnet", "build", root / "tests/assumptions-fsharp", "-c", "Release", "-o", root / "out", "-v:q", "-nologo",
+                f"-p:PathMap={root}=/_"], check=True, stdout=subprocess.DEVNULL)
+
+
+def origins(*args, code=0):
+    # This checkout holds the same source, so search from the copy instead.
+    found = checks("inlined-assumes/out", *args, code=code, cwd=root)
+    return {name: {a["origin"] for c in group for a in c["assumptions"]} for name, group in found.items()}
+
+
+# A mapped path is found above the assembly.
+mapped = origins()
+assert mapped["copiedSmall"] == {"inlined"} and mapped["statedInput"] == set(), mapped
+source = root / "tests/assumptions-fsharp/Specs.fs"
+original = source.read_text()
+source.write_text(original + "// edited since the build\n")
+assert origins("--only", "copiedSmall") == {"copiedSmall": {"unknown"}}
+source.unlink()
+missing = origins("--require-unconditional", code=1)
+assert missing["copiedSmall"] == missing["statedInput"] == {"unknown"} and missing["hiddenInput"] == {"written"}, missing
 print("ok   unverified assumptions, their propagation and --require-unconditional")

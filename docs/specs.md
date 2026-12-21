@@ -710,9 +710,17 @@ check never depends on a trusted `Assume`.
 
 - **Contradictory assumptions.** If no execution can satisfy a trusted
   `Assume`, any claim about the code after it proves. DotNetProve warns with `PROVE011`.
-- **F# inlining.** A Release build can copy a small helper into the spec. Its
-  `Assume` then looks like the spec's own and is not reported. Mark the helper with
-  `[<MethodImpl(MethodImplOptions.NoInlining)>]` to keep it separate.
+- **F# inlining.** A Release build can copy a small helper into the spec. The
+  helper's `Assume` is still trusted, and the report adds `inlined from a helper`.
+  DotNetProve compares the compiled code with the source file to tell the two apart.
+- **F# source not found.** Without the PDB and the exact source that was compiled,
+  an `Assume` in a spec is reported as `possibly inlined from a helper` if any F#
+  helper with an `Assume` could have been copied there. Run the check where you
+  built the project, or mark those helpers with
+  `[<MethodImpl(MethodImplOptions.NoInlining)>]`.
+- **F# copies inside an `Assume`.** In `Prove.Assume(small score < 100)`, a copied
+  `small` with its own `Assume` cannot be told apart from the outer call. Both are
+  reported as inlined. Call the helper on a line of its own, or use `NoInlining`.
 - **A spec used through its contract.** Callers cannot see an `Assume` in that
   spec's body. They become conditional even though the spec itself is `proved`.
 - **No answer from the solver.** DotNetProve spends up to 10 seconds on each

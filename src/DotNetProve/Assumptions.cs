@@ -1,7 +1,12 @@
 // An Assume that a proof took on trust, at its call.
-sealed record TrustedAssume(MethodRef Method, int Pc, string Message)
+sealed record TrustedAssume(MethodRef Method, int Pc, string Message, AssumeOrigin Origin = AssumeOrigin.Written)
 {
-    public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}";
+    public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
+    {
+        AssumeOrigin.Inlined => " inlined from a helper",
+        AssumeOrigin.Unknown => " possibly inlined from a helper, source not found",
+        _ => ""
+    };
 }
 
 // The trusted assumptions behind one result, over all its input arrangements.
@@ -45,9 +50,14 @@ sealed partial class Proof
         {
             // Without a contract, callers run the body and meet the Assume
             // there. Inside the contract block they must establish it.
-            if (f.Pass == null || st.Pc < Contracts(f.Method).BlockEnd) return;
+            bool owed = f.Pass != null && st.Pc < Contracts(f.Method).BlockEnd;
+            if (owed && !_statesDomain) return;
+            // A copy of a helper's Assume is not part of the spec as written.
+            var origin = OriginOf(f.Method, st.Pc);
+            if (origin != AssumeOrigin.Written) site = site with { Origin = origin };
+            else if (f.Pass == null || owed) return;
             // After the block, a caller relying on Ensures never sees it.
-            if (_statesDomain) _hiddenAssumes.Add(site);
+            else if (_statesDomain) _hiddenAssumes.Add(site);
         }
         var (broken, kept) = _assumes.GetValueOrDefault(site, (Cond.False, Cond.False));
         _assumes[site] = (_s.Or(broken, _s.And(st.Path, _s.Not(c))), _s.Or(kept, _s.And(st.Path, c)));
