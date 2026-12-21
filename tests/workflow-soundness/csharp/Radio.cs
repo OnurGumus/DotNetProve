@@ -14,6 +14,15 @@ static class RadioStorage
     static bool OffsetCapacity() => new List<DateTimeOffset>(Capacity).Count == 0;
 
     [Prove]
+    static bool LiveCopy(List<DateTimeOffset> times)
+    {
+        if (times == null || times.Count != Capacity / 2) return true;
+        var audio = new int[Capacity * 2];
+        _ = times.ToArray();
+        return audio[0] == 0;
+    }
+
+    [Prove]
     static bool StampCapacity() => new Stamp[Capacity].Length == Capacity;
 
     [Prove]
@@ -78,4 +87,15 @@ static class Titles
 
     [Prove]
     static bool Unexpected(string input) => !Same(input);
+
+    [OpaqueDeterministic, MustThrow(typeof(ArgumentException))]
+    static string Reject(string input) => throw new ArgumentException();
+
+    [Prove]
+    static bool CannotReturn(string input) => Reject(input) == Reject(input);
+
+    public static int PerTrack(int tracks) => 50 / tracks;
+
+    [Prove]
+    static bool ConditionalCaller(string title) => Get(title) == Get(title) && PerTrack(5) == 10;
 }

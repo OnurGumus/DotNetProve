@@ -72,7 +72,10 @@ sealed partial class Proof
         var safe = new HashSet<(MethodDefinitionHandle, int)>();
         // Reuse completed caller checks across guards. Never reuse timeouts.
         string? callerFailure = null;
-        bool Proved(ProofResult r) => SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
+        string? callerCondition = null;
+        static string OpaqueReason(ProofResult r) => "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order());
+        bool Proved(ProofResult r) => r.Opaque.Count == 0 &&
+            SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
         bool SafeCaller(MethodDefinitionHandle h, int width)
         {
             if (!safe.Contains((h, width)))
@@ -83,6 +86,7 @@ sealed partial class Proof
                 if (m.HasOwnership(h) || SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
                         caller.Key.Contains("::.cctor("))) return false;
                 var result = check(h, width, solver, Trial.None);
+                if (result.Opaque.Count != 0) callerCondition = OpaqueReason(result);
                 if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";
                 if (!Proved(result)) return false;
                 safe.Add((h, width));
@@ -105,6 +109,7 @@ sealed partial class Proof
                 if (!Proved(result))
                 {
                     string reason = result.Result != "proved" ? result.Result.Split('\n')[0].Split(" when ")[0]
+                        : result.Opaque.Count != 0 ? OpaqueReason(result)
                         : result.Boundaries.Count != 0 ? "depends on object checks in " + string.Join(", ", result.Boundaries.Select(b => Short(b.Key)).Order())
                         : result.Relies.Count != 0 ? "depends on contracts in " + string.Join(", ", result.Relies.Select(b => Short(b.Key)).Order())
                         : "has outstanding diagnostics";
@@ -145,6 +150,7 @@ sealed partial class Proof
             int known = callers.GetValueOrDefault(method.Key)?.Count ?? 0;
             string? blocked = null;
             callerFailure = null;
+            callerCondition = null;
             var advice = new List<Advice>();
             bool incomplete = false;
             int verifiedWidths = 0;
@@ -175,7 +181,7 @@ sealed partial class Proof
                             // A disagreement rules out a common edit. Keep checking the
                             // remaining widths for body failures and counterexamples.
                             if (!agrees) continue;
-                            if (!SuggestionRules.SameSuggestion(r.Suggested != null, r.Boundaries.Count, r.Diagnostics.Count,
+                            if (!SuggestionRules.SameSuggestion(r.Suggested != null && r.Opaque.Count == 0, r.Boundaries.Count, r.Diagnostics.Count,
                                     common != null && r.Suggested != null && !common.SequenceEqual(r.Suggested.Lines)))
                             {
                                 common = null;
@@ -201,6 +207,7 @@ sealed partial class Proof
                                     if (!options.Widths.All(w => SafeCaller(site, w)))
                                     {
                                         blocked = "unverified caller " + world.Resolve(m, site).Key;
+                                        if (callerCondition != null) blocked += " " + callerCondition;
                                         break;
                                     }
                         }

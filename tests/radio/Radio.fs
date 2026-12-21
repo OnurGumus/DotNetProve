@@ -51,11 +51,12 @@ let classify (catalog: Catalog) song =
 
 [<Prove>]
 let selection (catalog: Catalog) song =
+    let late = missedSlot catalog.LastAired song
     match classify catalog song with
-    | TooLate -> missedSlot catalog.LastAired song
-    | FreshPick -> not (Map.containsKey song.Code catalog.Titles)
-    | Repeat -> catalog.Titles[song.Code] = song.Title
-    | TitleMismatch -> catalog.Titles[song.Code] <> song.Title
+    | TooLate -> late
+    | FreshPick -> not late && not (catalog.Titles.ContainsKey song.Code)
+    | Repeat -> not late && catalog.Titles[song.Code] = song.Title
+    | TitleMismatch -> not late && catalog.Titles[song.Code] <> song.Title
 
 [<OpaqueDeterministic>]
 [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]

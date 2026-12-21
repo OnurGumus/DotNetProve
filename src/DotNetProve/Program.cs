@@ -3718,8 +3718,8 @@ sealed partial class Proof
         Val len = sp.Length;
         string src = st.Mem.TryGetValue(sp.Mem, out string? m) ? m : Initial(sp.Mem);
         Val size = ScaledBytes(len, sp.ElemBytes);
-        StartArray(st, _regions.Count, len, sp.ElemBytes);
-        _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal, ArrayOf: ArrayElem(elemType), ArrayLen: len, ElemBytes: sp.ElemBytes,
+        StartArray(st, _regions.Count, len, ScalarStorageBytes(e));
+        _regions.Add(new("an array copied from a span", size, Logical: e.Number == NumberKind.Decimal || FrameworkTime(e.Type), ArrayOf: ArrayElem(elemType), ArrayLen: len, ElemBytes: sp.ElemBytes,
             SharedEmpty: len.K is null or 0));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, _s.MemFn($"(ite (bvult a {size.Smt}) ({src} (bvadd {sp.Start.Smt} a)) (_ bv0 8))"));
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, sp.ElemBytes));
@@ -10369,6 +10369,8 @@ sealed partial class Proof
                     throw new Unsupported("a member of a generic type: " + Short(key));
                 if (callee.Def.M.HasAttribute(callee.Def.H, "OpaqueDeterministicAttribute"))
                 {
+                    if (callee.Def.M.HasAttribute(callee.Def.H, "MustThrowAttribute"))
+                        throw new Unsupported("[OpaqueDeterministic] assumes normal return and conflicts with [MustThrow]");
                     if (callee.HasThis || callee.Sig.GenericParameterCount != 0 ||
                         callee.Sig.ParameterTypes is not ["String"] || callee.Sig.ReturnType != "String" ||
                         f.NoAlloc || f.NoOverflow || Contracts(callee.Def).Has)

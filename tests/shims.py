@@ -62,6 +62,11 @@ with tempfile.TemporaryDirectory() as tmp:
         }
         [Prove] static bool Exact(int x) => Cart.Total(x) == x + 1;
         [Prove] static bool Wrong(int x) => Cart.Total(x) == x;
+        enum State { Initial, Quoted }
+        enum Command { Quote }
+        static State Step(State before, Command command) => Price.Quote(1) == 1 ? State.Quoted : before;
+        [Reachable(nameof(Step), nameof(State.Initial))]
+        static bool HasQuote(State state) => state == State.Quoted;
         [Prove] static bool Independent(int x) => x == 0 || x != 0;
     }""", ["App", "Supplier"])
     price = build("PriceModel", api.replace("=> 0", "=> x") + data.replace("DataA", "DataB").replace("1, 2", "7, 8"))
@@ -75,6 +80,8 @@ with tempfile.TemporaryDirectory() as tmp:
     newer = build("NewSupplier", api, assembly="Supplier", version="2.0.0.0")
     baseline = json.loads(run("--report", "json", "--only", "Exact", code=1))
     assert baseline["checks"][0]["status"] == "refuted" and "shims" not in baseline
+    goal, = json.loads(run("--only", "HasQuote", "--report", "json", code=1))["checks"]
+    assert goal["status"] == "unreachable" and not goal["witness"], goal
     # A model beside the specs must not be read twice.
     local = specs.parent / "model with spaces.dll"
     shutil.copy(price, local)
@@ -82,9 +89,11 @@ with tempfile.TemporaryDirectory() as tmp:
     both = (*first, "--shim", f"Tax={tax}")
     report = json.loads(run(*both, "--widths", "32,64", "--report", "json", code=1))
     assert [s["assembly"] for s in report["shims"]] == ["Supplier", "Tax"], report
-    assert len(report["checks"]) == 8
+    assert len(report["checks"]) == 10
     for c in report["checks"]:
         assert c["status"] == ("refuted" if c["method"] == "Wrong" else "conditional"), c
+        if c["method"] == "HasQuote":
+            assert "history = [Quote]" in c["witness"], c
         assert "assuming Supplier" in c["message"] and "Tax 1.0.0.0" in c["message"]
     assert "proved (assuming" in run(*both, "--only", "Exact")
     output = run(*both, "--only", "Exact", "--report", "msbuild", editor=True)

@@ -501,11 +501,12 @@ let fixedCount () =
 open Radio
 [<Prove>]
 let checkSelection (catalog: Catalog) song =
+    let late = missedSlot catalog.LastAired song
     match classify catalog song with
-    | TooLate -> missedSlot catalog.LastAired song
-    | FreshPick -> not (catalog.Titles.ContainsKey song.Code)
-    | Repeat -> catalog.Titles[song.Code] = song.Title
-    | TitleMismatch -> catalog.Titles[song.Code] <> song.Title
+    | TooLate -> late
+    | FreshPick -> not late && not (catalog.Titles.ContainsKey song.Code)
+    | Repeat -> not late && catalog.Titles[song.Code] = song.Title
+    | TitleMismatch -> not late && catalog.Titles[song.Code] <> song.Title
 """)
     assert any(c["method"] == "checkSelection" and c["status"] == "proved" for c in report["checks"]), report
     report = call("prove_project", project=radio, widths=[32, 64])

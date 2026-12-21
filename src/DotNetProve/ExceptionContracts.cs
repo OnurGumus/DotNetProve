@@ -19,6 +19,8 @@ sealed partial class Proof
         if (m.FindAttribute(h, "MustThrowAttribute") is { } required)
         {
             if (_allowedThrows != null) throw new Unsupported("check [Throws] separately from [MustThrow]");
+            if (m.HasAttribute(h, "OpaqueDeterministicAttribute"))
+                throw new Unsupported("[OpaqueDeterministic] assumes normal return and conflicts with [MustThrow]");
             _mustThrow = ExpectedException(m, required, "[MustThrow]");
         }
         if (!TypedThrows) return false;

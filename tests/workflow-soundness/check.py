@@ -26,6 +26,10 @@ def run(dll, *options, code):
 cs = build('csharp', 'Rules')
 fs = build('fsharp', 'Maps')
 checks = run(cs, code=1)['checks'] + run(fs, code=1)['checks']
+discovery = run(cs, '--suggest', '--only', 'PerTrack', code=0)['discovery']
+track, = discovery['methods']
+assert 'ConditionalCaller' in track['withheld'] and 'Titles::Get' in track['withheld'], track
+assert not any(s.startswith('Contract.Requires(') for s in track['suggestions']), track
 mutations = run(cs, '--mutate', '--only', 'Run', code=0)
 assert mutations['expectationsMet'] and not mutations['errors'], mutations
 
@@ -36,6 +40,13 @@ for width in (32, 64):
         assert bool(row.get('witness')) == (status == 'reachable'), row
         return row
 
+    if width == 32:
+        expect('LiveCopy', 'refuted', 'keeps arrays live beyond the target address space')
+    else:
+        expect('LiveCopy', 'proved')
+    for method in ('Reject', 'CannotReturn'):
+        expect(method, 'skipped', '[OpaqueDeterministic]', '[MustThrow]')
+    expect('ConditionalCaller', 'conditional', 'Titles::Get')
     for method in ('OffsetCapacity', 'StampCapacity'):
         if width == 32:
             expect(method, 'refuted', 'too large for the target address space')

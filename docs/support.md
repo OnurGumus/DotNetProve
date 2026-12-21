@@ -1120,7 +1120,10 @@ results. No reference identity, output format or uniqueness is guaranteed.
 The prover skips the helper body at the call and names the assumption in
 the caller's report. A successful proof is `conditional`. Counterexamples
 also depend on the assumption. Reports include helpers used indirectly
-through a callee's contract. The `uniqueFingerprints` negative test checks the
+through a callee's contract. Discovery withholds a stronger precondition
+when checking a caller requires this assumption. The prover rejects
+`[MustThrow]` on an opaque helper because the model assumes normal return.
+The `uniqueFingerprints` negative test checks the
 limits of this model and gives no evidence about the real hash function.
 Use `[Deterministic]` to request a separate check of supported code.
 

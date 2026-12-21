@@ -68,7 +68,8 @@ When a dependency blocks a proof and a model is justified, use the
 [CLI shim option](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-shims) with the real application
 and original dependency available. Keep the model separate. Identify any
 omitted effects and test a faulty example. Report the `shims` list and
-`conditional` status explicitly. Counterexamples also depend on the model.
+`conditional` status explicitly. A reachability witness under a shim
+describes the model. Counterexamples also depend on the model.
 A successful model run leaves the real library behavior unverified.
 
 ## Opaque calls and workflow mutations
@@ -78,7 +79,9 @@ For a static string-to-string helper, use
 only when purity, totality and repeatable output text are justified.
 Keep the call visible in Release. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for
-helpers used indirectly through contracts. Equal inputs give equal text.
+helpers used indirectly through contracts. A caller that needs this
+assumption cannot justify a stronger precondition in discovery.
+Keep `MustThrow` separate from opaque helpers. Equal inputs give equal text.
 Distinct inputs may give equal results. Use `Deterministic` to check a
 supported implementation directly.
 For a workflow, only report a counterexample when the calls agree across

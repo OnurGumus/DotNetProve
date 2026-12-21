@@ -364,7 +364,9 @@ make successful proofs `conditional` and list the helper signatures in
 Inspect `problems` for counterexample values, histories and source locations.
 With `--shim`, the top-level `shims` array lists each original `assembly`,
 its `version` and the absolute `model` path. A full success becomes
-`conditional` and can exit 0. Bounded results, counterexamples and
+`conditional` and can exit 0. A reachability check that succeeds with a
+shim keeps the model history in `witness` and reports `conditional`.
+Bounded results, counterexamples and
 unresolved checks retain their statuses under the same assumptions.
 A witness marked `underInvariant` may describe an unreachable loop state.
 
