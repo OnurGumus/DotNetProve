@@ -1166,8 +1166,9 @@ For `Reachable`, a conditional witness requires the goal to hold for
 the same commands across all allowed deterministic interpretations.
 The prover fixes the command cases, direct inputs and reuse of F# `Choice`
 instances, leaving unprinted data free. A displayed state is an example.
-If a candidate requires a particular output, the prover searches longer
-histories through six commands and checks safety independently. Without
+If a candidate requires a particular output, the prover tries alternative
+inputs at the same depth and searches longer histories through six commands.
+It checks safety independently of these bounded retries. Without
 a confirmed witness or a concrete failure, the result stays unresolved.
 Inference suppresses verified suggestions
 that depend on opaque helpers. Contract mutation treats those baselines
