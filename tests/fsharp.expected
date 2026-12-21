@@ -377,7 +377,6 @@ ok   addOfLits (nint 64): proved
 ok   builtTree (nint 64): proved
 ok   kelvinOk (nint 64): proved
 ok   madeKelvin (nint 64): proved
-WARN PROVE005: madeKelvin (nint 64): redundant precondition: already implied by earlier conditions (IL_0014)
 ok   notPoint (nint 64): skipped, as it must: comparing an object with one a static constructor made, which it may be
 ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed when l = Red
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red

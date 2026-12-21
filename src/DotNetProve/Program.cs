@@ -626,7 +626,7 @@ for (int di = 0; di < done.Count; di++)
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
     if (d.Unverified.Count != 0)
-        result += " (conditional on the Assume in " + string.Join(", ", d.Unverified.Select(a => a.Place).Order(StringComparer.Ordinal)) + ")";
+        result += " (conditional on " + TrustedAssume.Describe(d.Unverified) + ")";
     bool conditional = shims.Length != 0 || d.Conditional;
     if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, conditional, d.MustFail))
     {
@@ -5874,6 +5874,12 @@ sealed partial class Proof
                 {
                     RegisterSite(callee.Key, end - 5);
                 }
+                // A clause that F# copied from a helper is not this method's own.
+                if (m.IsFSharp && ClauseOf(callee) != null && Copied(method, end - 5))
+                {
+                    prefix = false;
+                    continue;
+                }
                 // Typed exception checks execute guards, even in inline helpers.
                 if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                     && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
@@ -8035,6 +8041,13 @@ sealed partial class Proof
 
     void Require(State st, Cond c, Frame f, string text, int pc)
     {
+        // The helper's caller, this method, must establish a copied one.
+        if (Copied(f.Method, pc) && f.Pass is not { After: true } and not { CallSite: not null })
+        {
+            Oblige(st, c, "breaks a Requires inlined from a helper" + (text.Length > 0 ? ": " + text : ""), f.Method, pc);
+            st.Path = _s.And(st.Path, c);
+            return;
+        }
         Pass pass = f.Pass ?? throw new Unsupported("Contract.Requires in " + Short(f.Method.Key) + " outside its contract block");
         if (pass.After) return; // met before the body
 
@@ -8058,6 +8071,7 @@ sealed partial class Proof
             if (f.Method == _equivalentTo)
                 Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)} in [EquivalentTo]", f.Method, pc);
             EntryCondition(f, st, c);
+            TrustRequires(st, c, f, text, pc);
         }
         st.Path = _s.And(st.Path, c);
         if (pass.CallSite is null && st.Trace != null) Record(st, new(pc, "Requires"));
@@ -8096,6 +8110,8 @@ sealed partial class Proof
                 if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 string? message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
+                // The copied helper body shows what it returns.
+                if (Copied(f.Method, pc)) return true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.Ensures in " + Short(f.Method.Key) + " outside its contract block");
                 if (!pass.After)
                     return true;  // holds after the body
@@ -10193,6 +10209,8 @@ sealed partial class Proof
                     Oblige(st, Cond.False, "throws", method, pc);
                 else if (f.Root && _interfaceEntries.Count != 0)
                     Oblige(st, _s.Not(_interfaceDomain), "throws on an allowed interface input", method, pc);
+                else
+                    TrustGuard(st, f);
                 return;
             case ILOpCode.Newobj:
             {
@@ -11288,6 +11306,12 @@ sealed partial class Proof
         {
             string? parameter = TextOf(Pop());
             CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);
+            return true;
+        }
+        // Result means nothing outside the method that stated the Ensures.
+        if (Short(key) == ContractType + "Result" && method.M.IsFSharp && (f.Pass is null || pc >= Contracts(method).BlockEnd))
+        {
+            stack.Add(FreshResult(methodArgs[0]) ?? throw new Unsupported("an Ensures inlined from a helper. Mark the helper NoInlining"));
             return true;
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))

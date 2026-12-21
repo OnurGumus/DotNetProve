@@ -714,8 +714,8 @@ check never depends on a trusted `Assume`.
   helper's `Assume` is still trusted, and the report adds `inlined from a helper`.
   DotNetProve compares the compiled code with the source file to tell the two apart.
 - **F# source not found.** Without the PDB and the exact source that was compiled,
-  an `Assume` in a spec is reported as `possibly inlined from a helper` if any F#
-  helper with an `Assume` could have been copied there. Run the check where you
+  an `Assume` or a precondition is reported as `possibly inlined from a helper` if any F#
+  helper with the same kind of call could have been copied there. Run the check where you
   built the project, or mark those helpers with
   `[<MethodImpl(MethodImplOptions.NoInlining)>]`.
 - **F# copies inside an `Assume`.** In `Prove.Assume(small score < 100)`, a copied
@@ -740,9 +740,33 @@ tests cover each case.
   that name, so the type can't sit inside a module or namespace.
 - **`Prove.Assume` is `[<MethodImpl(MethodImplOptions.NoInlining)>]`.** fsc inlines an empty method,
   and then the call the prover looks for is gone.
+- **Small helpers with contracts.** A Release build can copy a small helper into its caller. A
+  copied `Contract.Requires` or leading guard such as `ThrowIfNegative` stays the caller's to establish:
+
+  ```fsharp
+  open System.Diagnostics.Contracts
+
+  let positive (n: int) =
+      Contract.Requires((n > 0))
+      n
+
+  [<Prove>]
+  let anyNumber n = positive n > 0
+  ```
+
+  ```text
+  FAIL anyNumber (nint 64): breaks a Requires inlined from a helper at Orders::anyNumber IL_0004 when n = 0 (0x0)
+  ```
+
+  State `Contract.Requires((n > 0))` in the spec if the claim only covers positive numbers.
+  A copied `Contract.Ensures` adds nothing to the caller's contract.
+  DotNetProve finds copies by reading the compiled source, as it does for
+  [a copied `Assume`](#special-cases).
 - **Contract helpers: `inline`, in a project of their own.** If you wrap `Contract.Requires`
   (`let inline requires c = Contract.Requires c`), keep it `inline`, so the `Contract` call lands in
-  the caller, where `CONTRACTS_FULL` decides whether it stays. Put the helpers in a separate library:
+  the caller, where `CONTRACTS_FULL` decides whether it stays. `requires (n > 0)` then counts as the
+  caller's own precondition, because the wrapper only passes the condition on. Put the helpers in a
+  separate library:
   the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
   the prover would try to prove it.
 

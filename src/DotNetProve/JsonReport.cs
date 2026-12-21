@@ -22,7 +22,7 @@ static class JsonReport
         assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, message = (string?)null, origin = (string?)null, source = (object?)null })
             .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
             {
-                kind = "assume", method = a.Method.Key, message = a.Message.Length == 0 ? null : a.Message,
+                kind = a.Clause == "Assume" ? "assume" : "requires", method = a.Method.Key, message = a.Message.Length == 0 ? null : a.Message,
                 origin = (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :

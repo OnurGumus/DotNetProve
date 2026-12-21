@@ -364,9 +364,10 @@ expectation. [Opaque deterministic calls](support.md#opaque-deterministic-helper
 make successful proofs `conditional` and list the helper signatures in
 `opaqueAssumptions`. An [`Assume` taken on trust](specs.md#which-assumptions-does-a-proof-trust)
 also makes a proof `conditional`. The `assumptions` array lists both kinds. Each entry has a `kind` of
-`assume` or `opaqueDeterministic`, the `method` signature, and for an `Assume` its
+`assume`, `requires` or `opaqueDeterministic`, the `method` signature, and for the first two its
 `source`, any `message` and an `origin`. The origin is `written`, `inlined` for a copy of an F#
-helper's `Assume`, or `unknown` when the [F# source was not found](specs.md#special-cases). Shims stay in the top-level `shims` array. Read `diagnostics` for warnings, including unreachable assertions.
+helper's `Assume`, or `unknown` when the [F# source was not found](specs.md#special-cases). A
+`requires` entry always has an `unknown` origin. Shims stay in the top-level `shims` array. Read `diagnostics` for warnings, including unreachable assertions.
 Inspect `problems` for counterexample values, histories and source locations.
 With `--shim`, the top-level `shims` array lists each original `assembly`,
 its `version` and the absolute `model` path. A full success becomes

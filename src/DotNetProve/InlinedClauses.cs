@@ -2,9 +2,14 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Security.Cryptography;
 
-// Where an Assume in a compiled F# method came from. Unknown means that the
-// matching source was not available to tell.
-enum AssumeOrigin { Written, Inlined, Unknown }
+// Where a contract call in a compiled F# method came from. Unknown means
+// that the matching source was not available to tell.
+enum ClauseOrigin { Written, Inlined, Unknown }
+
+// F# methods whose contract calls a Release build can copy, by the called
+// member. A wrapper only passes its argument on (let inline requires c =
+// Contract.Requires c), so its caller still writes the condition.
+sealed record ClauseHelpers(Dictionary<string, HashSet<(Module, MethodDefinitionHandle)>> Copied, Dictionary<string, HashSet<string>> Wrappers);
 
 // Source text with comments, strings and character literals blanked out.
 // Every other character keeps its line and column.
@@ -69,10 +74,9 @@ static class FSharpText
         return end > 0 && end - at <= 12 ? end - at + 1 : 0;
     }
 
-    // Each use of the name Assume inside a source range.
-    public static IEnumerable<(int Line, int Column)> Assumes(string[] lines, SourceSpan span)
+    // Each use of a name inside a source range.
+    public static IEnumerable<(int Line, int Column)> Uses(string[] lines, SourceSpan span, string word)
     {
-        const string word = "Assume";
         for (int line = span.line; line <= Math.Min(span.endLine, lines.Length); line++)
         {
             string text = lines[line - 1];
@@ -88,15 +92,14 @@ static class FSharpText
 sealed partial class Module
 {
     readonly Dictionary<DocumentHandle, string[]?> _sources = new();
-    // F# methods with an Assume that another method could absorb. Workers
-    // publish one complete list, so a repeated scan is harmless.
-    public MethodDefinitionHandle[]? InlinableAssumes;
+    // The answers depend only on the assemblies read, so proofs share them.
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<MethodDefinitionHandle, Dictionary<int, ClauseOrigin>> KnownOrigins = new();
 
     // The compiler gives code copied from a helper the location of the call
-    // it replaced. Such an Assume is not written at its own location.
-    public Dictionary<int, AssumeOrigin> AssumeOrigins(MethodDefinitionHandle h, IReadOnlyList<int> calls)
+    // it replaced. A copied clause is not named at its own location.
+    public Dictionary<int, ClauseOrigin> ClauseOrigins(MethodDefinitionHandle h, IReadOnlyList<int> calls, IReadOnlyCollection<string> names)
     {
-        var unknown = calls.ToDictionary(c => c, _ => AssumeOrigin.Unknown);
+        var unknown = calls.ToDictionary(c => c, _ => ClauseOrigin.Unknown);
         if (SpanAt(h, 0) is null || _pdb is not { } pdb) return unknown;
         var points = pdb.GetMethodDebugInformation(h.ToDebugInformationHandle()).GetSequencePoints()
             .Where(p => !p.IsHidden).OrderBy(p => p.Offset).ToArray();
@@ -108,15 +111,15 @@ sealed partial class Module
             // The argument has its own range inside that of the statement.
             var at = Span(before[^1]);
             claims[call] = before.Reverse().Where(p => p.Document == before[^1].Document && Contains(Span(p), at))
-                .Select(p => FSharpText.Assumes(lines, Span(p)).ToHashSet()).FirstOrDefault(found => found.Count != 0) ?? [];
+                .Select(p => names.SelectMany(name => FSharpText.Uses(lines, Span(p), name)).ToHashSet()).FirstOrDefault(found => found.Count != 0) ?? [];
         }
-        // A copy inside the argument of a written Assume shares its range.
+        // A copy inside the argument of a written clause shares its range.
         // Nothing tells those calls apart, so treat all of them as copies.
         return calls.ToDictionary(c => c, c =>
         {
             var rivals = claims.Values.Where(other => other.Overlaps(claims[c])).ToArray();
             return claims[c].Count == 0 || rivals.Length > rivals.SelectMany(r => r).Distinct().Count()
-                ? AssumeOrigin.Inlined : AssumeOrigin.Written;
+                ? ClauseOrigin.Inlined : ClauseOrigin.Written;
         });
 
         static SourceSpan Span(SequencePoint p) => new("", p.StartLine, p.StartColumn, p.EndLine, p.EndColumn);
@@ -165,32 +168,96 @@ sealed partial class Module
     }
 }
 
+sealed partial class World
+{
+    public ClauseHelpers? ClauseHelpers;
+}
+
 sealed partial class Proof
 {
-    Dictionary<int, AssumeOrigin>? _assumeOrigins;
+    // The contract member a method calls, if a copy of it would change what
+    // the caller's own contract appears to say.
+    static string? ClauseOf(Callee? callee)
+    {
+        if (callee is null) return null;
+        if (callee.Key == "Prove::Assume(Boolean)Void") return "Assume";
+        string name = Short(callee.Key);
+        if (name.StartsWith(ContractType, StringComparison.Ordinal))
+            return name[ContractType.Length..] is "Assume" or "Requires" or "Ensures" or "EndContractBlock" ? name[ContractType.Length..] : null;
+        return ArgumentGuard(callee) || name == "System.ArgumentOutOfRangeException::ThrowIfNegative" ? name[(name.IndexOf("::", StringComparison.Ordinal) + 2)..] : null;
+    }
 
-    static bool AssumeCall(Callee? callee) => callee is { } c &&
-        (c.Key == "Prove::Assume(Boolean)Void" || Short(c.Key) == ContractType + "Assume");
-
-    IEnumerable<int> AssumeCalls(MethodRef method)
+    List<(string Clause, int Pc)> Clauses(MethodRef method)
     {
         int rva = method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
         return rva == 0 ? [] : Calls(method.M, method.M.Pe.GetMethodBody(rva).GetILReader())
-            .Where(c => AssumeCall(c.Target)).Select(c => c.End - 5);
+            .Select(c => (Clause: ClauseOf(c.Target)!, Pc: c.End - 5)).Where(c => c.Clause != null).ToList();
+    }
+
+    // Workers publish one complete scan, so repeating it is harmless.
+    ClauseHelpers Helpers()
+    {
+        if (world.ClauseHelpers is { } known) return known;
+        var helpers = new ClauseHelpers(new(), new());
+        foreach (var m in world.Modules.Where(m => m.R.IsAssembly && m.IsFSharp))
+            foreach (var h in m.R.MethodDefinitions)
+            {
+                var md = m.R.GetMethodDefinition(h);
+                if ((md.ImplAttributes & System.Reflection.MethodImplAttributes.NoInlining) != 0) continue;
+                var clauses = Clauses(new(m, h, ""));
+                if (clauses.Count == 0) continue;
+                if (clauses is [("Requires" or "Assume", _)] && PassesArgument(m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader()))
+                {
+                    string? source = null;
+                    if (m.HasAttribute(h, "CompilationSourceNameAttribute")) m.Attribute(h, "CompilationSourceNameAttribute", out source);
+                    Add(helpers.Wrappers, clauses[0].Clause, source ?? m.R.GetString(md.Name));
+                }
+                else
+                    foreach (var (clause, _) in clauses) Add(helpers.Copied, clause, (m, h));
+            }
+        return world.ClauseHelpers = helpers;
+
+        static void Add<T>(Dictionary<string, HashSet<T>> sets, string clause, T item) =>
+            (sets.TryGetValue(clause, out var set) ? set : sets[clause] = []).Add(item);
+    }
+
+    // Parameters, a constant message and one call.
+    static bool PassesArgument(BlobReader il)
+    {
+        il.Offset = 0;
+        while (il.RemainingBytes > 0)
+        {
+            int op = il.ReadByte();
+            if (op == 0xfe) op = 0xfe00 | il.ReadByte();
+            var code = (ILOpCode)op;
+            if (code is not (ILOpCode.Nop or ILOpCode.Ret or ILOpCode.Ldstr or ILOpCode.Ldnull or ILOpCode.Call) &&
+                IlDecoder.ArgumentLoad(op, 0) < 0) return false;
+            il.Offset += OperandSize(code);
+        }
+        return true;
     }
 
     // Release F# can copy a helper, or even another spec, into this method.
-    AssumeOrigin OriginOf(MethodRef method, int pc)
+    ClauseOrigin OriginOf(MethodRef method, int pc)
     {
-        if (!method.M.IsFSharp) return AssumeOrigin.Written;
-        _assumeOrigins ??= method.M.AssumeOrigins(method.H, AssumeCalls(method).ToArray());
-        var origin = _assumeOrigins.GetValueOrDefault(pc, AssumeOrigin.Unknown);
-        return origin == AssumeOrigin.Unknown && !CouldInlineAssume(method) ? AssumeOrigin.Written : origin;
+        if (!method.M.IsFSharp) return ClauseOrigin.Written;
+        if (!method.M.KnownOrigins.TryGetValue(method.H, out var origins))
+        {
+            origins = [];
+            foreach (var group in Clauses(method).GroupBy(c => c.Clause, c => c.Pc))
+            {
+                var helpers = Helpers();
+                // Without the source, only the absence of any candidate settles it.
+                bool possible = helpers.Copied.TryGetValue(group.Key, out var copied) && copied.Any(c => c != (method.M, method.H));
+                var names = helpers.Wrappers.GetValueOrDefault(group.Key, []).Append(group.Key).ToHashSet();
+                foreach (var (at, origin) in possible ? method.M.ClauseOrigins(method.H, group.ToArray(), names)
+                    : group.ToDictionary(c => c, _ => ClauseOrigin.Written))
+                    origins[at] = origin;
+            }
+            method.M.KnownOrigins[method.H] = origins;
+        }
+        return origins.GetValueOrDefault(pc, ClauseOrigin.Written);
     }
 
-    // Without the source, only the absence of any candidate settles it.
-    bool CouldInlineAssume(MethodRef method) => world.Modules.Where(m => m.R.IsAssembly && m.IsFSharp).Any(m =>
-        (m.InlinableAssumes ??= m.R.MethodDefinitions.Where(h =>
-            (m.R.GetMethodDefinition(h).ImplAttributes & System.Reflection.MethodImplAttributes.NoInlining) == 0 &&
-            AssumeCalls(new(m, h, "")).Any()).ToArray()).Any(h => m != method.M || h != method.H));
+    bool Copied(MethodRef method, int pc) => OriginOf(method, pc) == ClauseOrigin.Inlined;
 }

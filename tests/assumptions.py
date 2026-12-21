@@ -98,4 +98,24 @@ assert origins("--only", "copiedSmall") == {"copiedSmall": {"unknown"}}
 source.unlink()
 missing = origins("--require-unconditional", code=1)
 assert missing["copiedSmall"] == missing["statedInput"] == {"unknown"} and missing["hiddenInput"] == {"written"}, missing
+# A copied precondition belongs to the helper as well. With the source its
+# caller must establish it. Without a PDB the proof depends on it.
+bare = work / "inlined-contracts-bare"
+shutil.rmtree(bare, ignore_errors=True)
+shutil.copytree(work / "inlined-contracts-fsharp", bare, ignore=shutil.ignore_patterns("*.pdb"))
+known = checks("inlined-contracts-fsharp")
+unknown = checks("inlined-contracts-bare", "--require-unconditional", code=1, cwd=bare)
+assert known.keys() == unknown.keys()
+for name, group in known.items():
+    for check in group:
+        assert check["status"] == ("refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
+        assert check["expectationMet"] and not check["assumptions"], check
+    for check in unknown[name]:
+        if name.startswith("copied"):
+            assert check["status"] != "proved" and not check["expectationMet"], check
+        assert {(a["kind"], a["origin"]) for a in check["assumptions"]} <= {("requires", "unknown")}, check
+        assert (check["status"] == "conditional") == bool(check["assumptions"]), check
+for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThrow", "copiedIntoContract", "ownRequires", "ownGuard"):
+    assert all(c["status"] == "conditional" for c in unknown[name]), unknown[name]
+
 print("ok   unverified assumptions, their propagation and --require-unconditional")
