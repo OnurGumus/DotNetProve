@@ -81,7 +81,8 @@ Keep the call visible in Release. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for
 helpers used indirectly through contracts. A caller that needs this
 assumption cannot justify a stronger precondition in discovery.
-Keep `MustThrow` separate from opaque helpers. Equal inputs give equal text.
+Keep `MustThrow` separate from opaque helpers. Use a concrete helper for
+`Reachable`, verified suggestions and contract mutation. Equal inputs give equal text.
 Distinct inputs may give equal results. Use `Deterministic` to check a
 supported implementation directly.
 For a workflow, only report a counterexample when the calls agree across

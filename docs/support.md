@@ -1109,7 +1109,7 @@ ordinary date arguments.
 ### Opaque deterministic helpers
 
 Use `[<OpaqueDeterministic>]` on a static, non-generic `string -> string`
-helper without contracts when a Boolean or workflow spec needs only
+helper without contracts when a `Prove` or `StateMachine` spec needs only
 repeatability. The C# spelling is `[OpaqueDeterministic]`. Keep the call
 visible in Release. See [titleFingerprint and sameTitle](../tests/radio/Radio.fs).
 
@@ -1126,6 +1126,11 @@ when checking a caller requires this assumption. The prover rejects
 The `uniqueFingerprints` negative test checks the
 limits of this model and gives no evidence about the real hash function.
 Use `[Deterministic]` to request a separate check of supported code.
+
+`Reachable` skips opaque calls in goals and transitions. Use a concrete
+helper to check reachability. Inference suppresses verified suggestions
+that depend on opaque helpers. Contract mutation treats those baselines
+as inconclusive, including dependencies checked through other contracts.
 
 Different workflow steps must agree on the output for a given input.
 When finite graph exploration finds a possible failure involving an

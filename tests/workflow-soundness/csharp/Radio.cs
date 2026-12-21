@@ -86,6 +86,16 @@ static class Titles
     static bool Expected(string input) => Same(input);
 
     [Prove]
+    static bool Relayed(string input)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return Same(input);
+    }
+
+    [Prove]
+    static bool Direct() => Get("fm") == Get("fm");
+
+    [Prove]
     static bool Unexpected(string input) => !Same(input);
 
     [OpaqueDeterministic, MustThrow(typeof(ArgumentException))]
@@ -98,4 +108,71 @@ static class Titles
 
     [Prove]
     static bool ConditionalCaller(string title) => Get(title) == Get(title) && PerTrack(5) == 10;
+}
+
+static class WitnessChecks
+{
+    enum Stage { Off, On }
+    enum Button { Tune, Stop }
+
+    static Stage Scan(Stage state, Button button) =>
+        new int[65].AsSpan().IndexOf(0) == -1 ? Stage.On : state;
+
+    [Reachable(nameof(Scan), nameof(Stage.Off))]
+    static bool ImpossibleMiss(Stage state) => state == Stage.On;
+
+    static Stage Compare(Stage state, Button button)
+    {
+        var a = new int[65];
+        a[0] = 1;
+        return a.AsSpan().SequenceEqual(new int[65]) ? Stage.On : state;
+    }
+
+    [Reachable(nameof(Compare), nameof(Stage.Off))]
+    static bool ImpossibleMatch(Stage state) => state == Stage.On;
+
+    static Stage Fault(Stage state, Button button) =>
+        button == Button.Stop ? throw new ArgumentException() : state;
+
+    [Reachable(nameof(Fault), nameof(Stage.Off))]
+    static bool UnsafeStart(Stage state) => state == Stage.Off;
+
+    sealed record Player(int Track);
+    static Player Seed() => new(0);
+    static Player FaultData(Player player, Button button) =>
+        button == Button.Stop ? throw new ArgumentException() : player;
+
+    [Reachable(nameof(FaultData), nameof(Seed))]
+    static bool UnsafeDataStart(Player player) => player.Track == 0;
+
+    [OpaqueDeterministic]
+    static string Name(string code) => code;
+
+    static Stage Tune(Stage state, Button button) => Name("fm") == null ? Stage.On : state;
+
+    [Reachable(nameof(Tune), nameof(Stage.Off))]
+    static bool OpaqueTarget(Stage state) => state == Stage.On;
+
+    static Player Next(Player player, Button button) => player.Track == 1 && Name("fm") == null ? new(2) : new(3);
+
+    [StateMachine(nameof(Next), nameof(Seed))]
+    static bool Incomplete(Player player) => player.Track != 2;
+}
+
+static class Channels
+{
+    enum Band { AM, FM }
+    enum Power { Off, On }
+    enum Switch { Up, Down }
+    enum Dial { Left, Right }
+    static Band Set(Band band, Switch button) => button == Switch.Up ? Band.FM : band;
+    static Power Set(Power power, Switch button) => button == Switch.Up ? Power.On : power;
+    static Power Set(Power power, Dial dial) => dial == Dial.Left ? Power.Off : power;
+
+    [StateMachine(nameof(Set), nameof(Band.AM))]
+    static bool SetsBand(Band before, Switch button, Band after) =>
+        after == (button == Switch.Up ? Band.FM : before);
+
+    [StateMachine(nameof(Set), nameof(Power.Off))]
+    static bool Ambiguous(Power state) => state == Power.Off;
 }

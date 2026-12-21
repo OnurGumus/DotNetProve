@@ -33,6 +33,21 @@ assert not any(s.startswith('Contract.Requires(') for s in track['suggestions'])
 mutations = run(cs, '--mutate', '--only', 'Run', code=0)
 assert mutations['expectationsMet'] and not mutations['errors'], mutations
 
+for method in ('Direct', 'Expected'):
+    inferred = run(cs, '--infer', '--only', method, code=0)['checks']
+    rows = [row for row in inferred if row['method'] == method]
+    assert {row['width'] for row in rows} == {32, 64}
+    assert all(row['status'] == 'conditional' and not row['suggestions'] for row in rows), rows
+for method in ('Same', 'Relayed'):
+    clauses = run(cs, '--mutate-contracts', '--only', method, code=1)['contracts']
+    assert {row['width'] for row in clauses} == {32, 64}
+    assert all(row['status'] == 'inconclusive' and 'Titles::Get' in row['message'] for row in clauses), clauses
+
+selected = run(cs, '--mutate', '--only', 'Channels::Set(Channels/Band,Channels/Switch)Channels/Band', code=0)
+assert selected['counts'] == {'killed': 4} and not selected['errors'], selected
+ambiguous = run(cs, '--mutate', '--only', 'Channels::Set(Channels/Power,Channels/Switch)Channels/Power', code=1)
+assert any('ambiguous' in e for e in ambiguous['errors']), ambiguous
+
 for width in (32, 64):
     def expect(name, status, *details):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
@@ -55,6 +70,14 @@ for width in (32, 64):
     for method in ('SmallerCapacity', 'DateCapacity', 'BroadcastCapacity', 'LocalRange', 'OffsetRange'):
         expect(method, 'proved')
 
+    expect('ImpossibleMiss', 'skipped', 'approximate IndexOf')
+    expect('ImpossibleMatch', 'skipped', 'approximate SequenceEqual')
+    expect('OpaqueTarget', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    for method in ('UnsafeStart', 'UnsafeDataStart'):
+        expect(method, 'refuted', 'throws', 'history = [Stop]')
+    incomplete = expect('Incomplete', 'skipped', 'no counterexample through', 'WitnessChecks::Name')
+    assert incomplete['opaqueAssumptions'] == ['WitnessChecks::Name(String)String'], incomplete
+    expect('Ambiguous', 'skipped', 'ambiguous')
     for method in ('RawDate', 'RawOffset', 'RawInput'):
         expect(method, 'skipped', 'physical layout')
     for method in ('ValidDate', 'ValidList', 'validDate', 'count', 'replacement', 'Closes', 'Opens'):

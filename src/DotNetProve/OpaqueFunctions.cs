@@ -19,6 +19,8 @@ sealed partial class Proof
     // imply equal contents, without assuming reference identity or injectivity.
     Val OpaqueResult(MethodRef method, Val argument, State st)
     {
+        if (_machine is { Reach: true })
+            throw new Unsupported("[Reachable] requires concrete helpers in the goal and transition. [OpaqueDeterministic] is supported for [Prove] and [StateMachine].");
         if (_indices.Count != 0 || _mutation != null || _omitEnsures != null ||
             !(_code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "StateMachineAttribute")))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec outside quantifiers");

@@ -39,16 +39,22 @@ sealed partial class Proof
     const string ReachGoal = "reachability goal holds";
     public string? ReachWitness { get; private set; }
 
-    // A witness can end the existential search, but the helpers must
-    // still hold on every history. Start afresh so exclusion of the goal
+    void RequireExactWitness(string operation)
+    {
+        if (_machine is { Reach: true })
+            throw new Unsupported($"[Reachable] cannot establish a concrete history with approximate {operation}");
+    }
+
+    // Even an empty witness requires safe transitions and valid helpers
+    // on every history. Start afresh so exclusion of the goal
     // cannot restrict either the graph or the induction hypothesis.
-    bool _invariantsOnly;
-    public Proof? InvariantsAfterWitness() =>
-        ReachWitness != null && _machine is { Invariants.Length: > 0 } && !_invariantsOnly
+    bool _safetyOnly;
+    public Proof? SafetyAfterWitness() =>
+        ReachWitness != null && !_safetyOnly
             ? new Proof(world, nativeWidth)
             {
                 AliasCase = AliasCase, RecursivePeers = RecursivePeers,
-                ReachWitness = ReachWitness, _invariantsOnly = true
+                ReachWitness = ReachWitness, _safetyOnly = true
             }
             : null;
 
@@ -210,7 +216,7 @@ sealed partial class Proof
             CheckMachineInvariants(machine, new(Cond.True, before, memory));
             machine.InvariantChecks = _obligations.Count - machine.StepChecks;
         }
-        if (checkSpec && !_invariantsOnly)
+        if (checkSpec && !_safetyOnly)
         {
             Cond holds = Cond.False;
             void Predicate(Val[] inputs, Cond path, ImmutableDictionary<int, string> mem)

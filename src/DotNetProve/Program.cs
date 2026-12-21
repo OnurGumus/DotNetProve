@@ -343,7 +343,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     proof = replay;
                     result = Run(proof);
                 }
-                if (proof.InvariantsAfterWitness() is { } safety)
+                if (proof.SafetyAfterWitness() is { } safety)
                 {
                     CollectDependencies();
                     proof = safety;
@@ -384,6 +384,9 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     {
         result = "skipped: " + e.Message + (proof.AliasNote is string note ? $" (when {note})" : "");
     }
+    // An unsupported instruction can interrupt a trial after an opaque
+    // call but before its dependencies were collected.
+    opaque.UnionWith(proof.OpaqueAssumptions);
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var suggested = ProofRules.CanInfer(infer, result, proof.Refuted, proof.Found.Any(f => f.Answer == "unknown"))
         ? proof.SuggestContracts(result == "proved", !options.Suggest || options.SuggestNullChecks) : null;
@@ -605,7 +608,7 @@ for (int di = 0; di < done.Count; di++)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
     if (!ok)
         failures++;
-    var suggested = d.Suggested;
+    var suggested = d.Opaque.Count == 0 ? d.Suggested : null;
     if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && ResultPolicy.VerifiedAt(d.Width, o.Width, o.Result))))
         suggested = null;
     if (options.Json)
@@ -3746,6 +3749,7 @@ sealed partial class Proof
                 all = _s.And(all, _s.Compare("=", ElementOf(st, x, Smt.Const(k, 32)), ElementOf(st, y, Smt.Const(k, 32))));
             return all;
         }
+        RequireExactWitness("SequenceEqual");
         int no = _sameSpans++;
         Cond same = _s.FreshBool($"same_span{no}");
         Val w = _s.Fresh($"span_diff{no}", 32);
@@ -3769,6 +3773,7 @@ sealed partial class Proof
                 r = _s.Ite(_s.Compare("=", ElementOf(st, x, Smt.Const((ulong)k, 32)), v), Smt.Const((ulong)k, 32), r);
             return r;
         }
+        RequireExactWitness("IndexOf");
         r = _s.Fresh($"index_of{_sameSpans++}", 32);
         Cond found = _s.And(_s.Compare("bvult", r, x.Length), _s.Compare("=", ElementOf(st, x, r), v));
         _s.Defs.Append($"(assert (or (= {r.Smt} #xffffffff) {found.Smt}))\n");
@@ -11618,7 +11623,10 @@ sealed partial class Proof
                 return same;  // its witness said already
         }
         else
+        {
+            RequireExactWitness("string comparison");
             same = _s.FreshBool("same_text" + _sameTexts++);
+        }
         _s.Defs.Append($"(assert (=> (and {when.Smt} {same.Smt}) {sameLen.Smt}))\n");
         Val w = _s.Fresh("text_diff" + _textDiffs++, 32);
         Val wAt = _s.Binary("bvmul", _s.Resize(w, 64, false), Smt.Const(2, 64));

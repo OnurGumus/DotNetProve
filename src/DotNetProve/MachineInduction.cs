@@ -153,7 +153,7 @@ sealed partial class Proof
     void CheckStateRules(Machine machine, Return state, Cond seen)
     {
         CheckMachineInvariants(machine, state);
-        if (machine.Edge || _invariantsOnly) return;
+        if (machine.Edge || _safetyOnly) return;
         var value = state.RequireValue();
         DataRule(_self, machine.Observed != null ? [value, _s.FromCond(seen)] : [value], state,
             "state invariant fails", reach: machine.Reach);

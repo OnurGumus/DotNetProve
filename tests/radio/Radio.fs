@@ -106,10 +106,17 @@ let playsOne before command after =
     | Play, _ :: rest -> after.Tracks.Length = rest.Length
     | _ -> true
 
+// The capacity invariant makes these the only possible positions.
+let sameTracks before after =
+    let n = before.Tracks.Length
+    after.Tracks.Length = n &&
+    (n = 0 || after.Tracks[0] = before.Tracks[0]) &&
+    (n < 2 || after.Tracks[1] = before.Tracks[1])
+
 [<StateMachine(nameof step, nameof initial); Invariant(nameof capacity)>]
 let lockBlocksCue before command after =
     match command with
-    | Cue _ when before.Locked -> after.Tracks.Length = before.Tracks.Length
+    | Cue _ when before.Locked -> sameTracks before after
     | _ -> true
 
 [<StateMachine(nameof step, nameof initial); ProveFails("transition rule fails")>]
@@ -121,10 +128,10 @@ let hasAired (catalog: UnsupportedStation) = catalog.LastAired.IsSome
 [<Prove; ProveFails("skipped: UnsupportedStation.LastAired")>]
 let unsupportedField catalog = hasAired catalog
 
-[<Reachable(nameof step, nameof initial)>]
+[<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
 let lockedPlaylist state = state.Locked && not state.Tracks.IsEmpty
 
-[<Reachable(nameof step, nameof initial)>]
+[<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
 let emptyAtStart state = not state.Locked && state.Tracks.IsEmpty
 
 [<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
@@ -208,11 +215,16 @@ let patterns (titles: Map<string,string>) song =
 
 [<StateMachine(nameof step, nameof initial); Invariant(nameof capacity)>]
 let fifo before command after =
-    match command, before.Tracks with
-    | Play, _ :: next :: _ -> after.Tracks.Head = next
-    | Cue n, _ when not before.Locked && before.Tracks.Length < 2 ->
-        after.Tracks[before.Tracks.Length] = n
-    | _ -> true
+    match command with
+    | Cue _ when before.Locked || before.Tracks.Length = 2 -> sameTracks before after
+    | Cue n when before.Tracks.IsEmpty ->
+        after.Tracks.Length = 1 && after.Tracks[0] = n
+    | Cue n ->
+        after.Tracks.Length = 2 && after.Tracks[0] = before.Tracks[0] && after.Tracks[1] = n
+    | Play when before.Tracks.Length = 2 ->
+        after.Tracks.Length = 1 && after.Tracks[0] = before.Tracks[1]
+    | Play -> after.Tracks.IsEmpty
+    | Lock -> sameTracks before after
 
 [<StateMachine(nameof step, nameof initial); ProveFails("transition rule fails")>]
 let nonpositiveCodes (_: Playlist) command (_: Playlist) =

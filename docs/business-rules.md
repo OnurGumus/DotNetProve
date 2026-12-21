@@ -127,9 +127,12 @@ let playsOne before command after =
 
 The prover checks the bound at initialization and after every step.
 Removing the length guard lets a third track break the invariant.
-The separate `fifo` rule checks which item becomes the head and where
-the new item lands. The bound limits queue size. Histories can have
-arbitrarily many commands.
+The `fifo` rule checks which track becomes the head and where a new
+track lands. With capacity two, only an empty playlist or a single track
+can accept another cue. The rule checks the exact length and track IDs
+for both cases and preserves the order when the playlist is full.
+`lockBlocksCue` checks that a locked playlist keeps every queued track.
+The bound limits queue size. Histories can have arbitrarily many commands.
 
 ### Finding a reachable state
 
@@ -137,7 +140,7 @@ Use a pure state predicate with `[Reachable]` in C# or F#. Give the
 transition and start the same names as in a state invariant.
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
-[<Reachable(nameof step, nameof initial)>]
+[<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
 let lockedPlaylist state = state.Locked && not state.Tracks.IsEmpty
 ```
 
@@ -153,7 +156,13 @@ Check `[Throws]` and `[MustThrow]` on separate methods. An invariant must
 hold initially and after every step, even when it names the goal predicate.
 If the goal holds after one command and an invariant fails after two,
 the prover reports the two-command failure. It publishes a witness only
-once it has verified all attached invariants across all histories.
+once it has verified transition safety and all attached invariants
+across all histories, even for an empty witness. If induction needs a
+bound such as `capacity`, supply it as a checked invariant.
+
+Reachability requires a concrete history. The prover skips opaque helpers
+and approximate comparisons or searches, such as `IndexOf` on a span
+of unknown length or more than 64 elements.
 
 ### Checking a projection against the real step
 

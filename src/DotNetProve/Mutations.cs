@@ -191,6 +191,8 @@ sealed partial class Proof
                     if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
             string result = proof.Check(options);
+            if (proof.OpaqueAssumptions.Count != 0)
+                return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
@@ -322,7 +324,14 @@ sealed partial class Proof
                 var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(spec.H).GetDeclaringType());
                 var args = world.Resolve(m, spec.H).Sig.ParameterTypes;
                 if (args.Length is < 1 or > 3) throw new Unsupported("invalid workflow rule signature");
-                var target = ResolveTransition(m, owner, name, args[0], args.Length == 3 ? args[1] : null).RequireDefinition();
+                // Filter unrelated rules before resolving. A matching rule must
+                // still select one definition across all overloads.
+                string? command = args.Length == 3 ? args[1] : null;
+                if (options.Only != null && !targets.Any(t =>
+                    DeclaringType(t) == DeclaringType(spec) && MethodName(t.Key) == name &&
+                    world.Resolve(m, t.H).Sig.ParameterTypes is [var state, var input] &&
+                    state == args[0] && (command == null || command == input))) continue;
+                var target = ResolveTransition(m, owner, name, args[0], command).RequireDefinition();
                 if (!rules.TryGetValue(target, out var list)) rules[target] = list = [];
                 list.Add(spec);
             }
