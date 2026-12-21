@@ -80,3 +80,23 @@ module Playlist =
             (n = 0 || after.Tracks[0] = before.Tracks[0]) &&
             (n < 2 || after.Tracks[1] = before.Tracks[1])
         | _ -> true
+
+module Filters =
+    type Track = { Enabled: bool }
+    type Batch = { Songs: Track list }
+    type Player = Silent | Playing
+    type Action = Load of Batch | Pause
+    let enabled tracks = List.filter (fun track -> track.Enabled) tracks
+    let tune state = function
+        | Load batch when (enabled batch.Songs).Length <> (enabled batch.Songs).Length -> Playing
+        | _ -> state
+
+    [<Reachable(nameof tune, nameof Silent)>]
+    let inconsistentFilter state = state = Playing
+
+    let keep state = function
+        | Load batch when (List.filter (fun _ -> true) batch.Songs).Length <> batch.Songs.Length -> Playing
+        | _ -> state
+
+    [<Reachable(nameof keep, nameof Silent)>]
+    let uniformFilter state = state = Playing

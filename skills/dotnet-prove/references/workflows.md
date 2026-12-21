@@ -46,9 +46,10 @@ effects and payloads the projection omits.
 For an existential state predicate use `[<Reachable(nameof step, nameof initial)>]`
 or `[Reachable(nameof(Step), nameof(Initial))]` on the Boolean function of
 state. Read the `reachable` witness, including the empty history.
-Even an empty witness requires safe transitions. Supply a checked
-invariant if induction needs a bound. Opaque helpers and approximate
-sequence searches leave reachability unresolved.
+Transitions and the goal predicate must run safely even after the first
+witness. Supply a checked invariant if induction needs a bound. Opaque
+helpers, approximate sequence searches and approximate record filters
+leave reachability unresolved.
 `unreachable` requires a complete exclusion proof. A skipped search without
 a witness leaves reachability open. For a transition failure, replay the
 last command from the named prior fields.

@@ -156,13 +156,15 @@ Check `[Throws]` and `[MustThrow]` on separate methods. An invariant must
 hold initially and after every step, even when it names the goal predicate.
 If the goal holds after one command and an invariant fails after two,
 the prover reports the two-command failure. It publishes a witness only
-once it has verified transition safety and all attached invariants
-across all histories, even for an empty witness. If induction needs a
+once it has verified that transitions and the goal predicate run safely
+and all attached invariants hold across all histories, even for an empty
+witness. If induction needs a
 bound such as `capacity`, supply it as a checked invariant.
 
 Reachability requires a concrete history. The prover skips opaque helpers
-and approximate comparisons or searches, such as `IndexOf` on a span
-of unknown length or more than 64 elements.
+and approximate operations, such as `IndexOf` on a span of unknown length
+or more than 64 elements. It also skips `List.filter` when the predicate
+reads record fields and the number of matches is approximate.
 
 ### Checking a projection against the real step
 

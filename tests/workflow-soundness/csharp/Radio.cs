@@ -14,6 +14,22 @@ static class RadioStorage
     static bool OffsetCapacity() => new List<DateTimeOffset>(Capacity).Count == 0;
 
     [Prove]
+    static bool LiveBacking()
+    {
+        var times = new List<DateTimeOffset>(Capacity / 2);
+        var samples = new int[Capacity * 2];
+        return times.Count == 0 && samples[0] == 0;
+    }
+
+    [Prove]
+    static bool BackingFits()
+    {
+        var times = new List<DateTimeOffset>(Capacity / 2);
+        var samples = new int[Capacity];
+        return times.Count == 0 && samples[0] == 0;
+    }
+
+    [Prove]
     static bool LiveCopy(List<DateTimeOffset> times)
     {
         if (times == null || times.Count != Capacity / 2) return true;
@@ -51,6 +67,10 @@ static class Playback
     static bool Safe(Phase phase) => phase != Phase.Bad;
     static bool Valid(Phase phase) => phase == Phase.Start || phase == Phase.Hit || phase == Phase.Bad;
 
+    [Reachable(nameof(Next), nameof(Phase.Start))]
+    static bool LateGoalFault(Phase phase) =>
+        phase == Phase.Bad ? throw new ArgumentException() : phase == Phase.Start;
+
     [Reachable(nameof(Next), nameof(Phase.Start)), Invariant(nameof(Safe))]
     static bool EarlyGoal(Phase phase) => phase == Phase.Hit;
 
@@ -62,6 +82,10 @@ static class Playback
     static Queue Play(Queue queue, Command command) => new(queue.Played == 0 ? 1 : 2);
     static bool WithinOne(Queue queue) => queue.Played <= 1;
     static bool WithinTwo(Queue queue) => queue.Played <= 2;
+
+    [Reachable(nameof(Play), nameof(Seed))]
+    static bool LateDataFault(Queue queue) =>
+        queue.Played == 2 ? throw new ArgumentException() : queue.Played == 0;
 
     [Reachable(nameof(Play), nameof(Seed)), Invariant(nameof(WithinOne))]
     static bool InitialGoal(Queue queue) => queue.Played == 0;

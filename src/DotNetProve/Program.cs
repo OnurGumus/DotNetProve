@@ -3404,7 +3404,11 @@ sealed partial class Proof
                 "makes a list of negative capacity", f, pc);
             NumericGuard(st, _s.Compare("bvule", capacity, Smt.Const(MaxArrayLength, capacity.Width)),
                 "makes a list with capacity above Array.MaxLength", f, pc);
-            CheckPayload(st, capacity, ListStorageBytes(SlotOf(elem)), f.Method, pc);
+            int stride = ListStorageBytes(SlotOf(elem));
+            CheckPayload(st, capacity, stride, f.Method, pc);
+            // The list owns this backing array. Supported operations may
+            // grow it but never shrink it below the requested capacity.
+            StartArray(st, _regions.Count, capacity, stride);
         }
         if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
@@ -3507,6 +3511,7 @@ sealed partial class Proof
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
+        UseArray(st, k, method, pc);
         if (key == "System.Collections.Generic.List`1::AsReadOnly()System.Collections.ObjectModel.ReadOnlyCollection`1<!0>")
         {
             if (_regions[k].Fields?.Type != ListPrefix + elemType + ">" || !ExactCollection(st, k))
@@ -3598,6 +3603,8 @@ sealed partial class Proof
                     Allocates(st, "new array from ToArray", f, pc, _s.Not(_s.NonZero(count)));
                 CheckPayload(st, count, storageBytes, method, pc);
                 stack.Add(strings ? NewStrings(st, count, st.Mem[k]) : ArrayOfSpan(st, items, elemType));
+                // The source is still live when the copy is allocated.
+                UseArray(st, k, method, pc);
                 return true;
         }
         throw new Unsupported($"List.{name}");

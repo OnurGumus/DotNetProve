@@ -1102,7 +1102,10 @@ conversions, time constructors and clock reads fall outside this model.
 The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
 The logical tick value describes comparisons and cannot represent the
 physical layout. Allocation checks count 16 bytes for each inline
-`DateTimeOffset` in a list or supported struct array. Dates read from
+`DateTimeOffset` in a list or supported struct array. For a list created
+with an explicit capacity, the prover counts at least that much backing
+storage while the list remains live, including during `ToArray()`.
+Dates read from
 array fields, lists, maps and dictionaries have the same range as
 ordinary date arguments.
 

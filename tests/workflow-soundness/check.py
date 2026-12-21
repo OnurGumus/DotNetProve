@@ -56,10 +56,17 @@ for width in (32, 64):
         assert bool(row.get('witness')) == (status == 'reachable'), row
         return row
 
-    if width == 32:
-        expect('LiveCopy', 'refuted', 'keeps arrays live beyond the target address space')
-    else:
-        expect('LiveCopy', 'proved')
+    for method in ('LiveCopy', 'LiveBacking'):
+        if width == 32:
+            expect(method, 'refuted', 'keeps arrays live beyond the target address space')
+        else:
+            expect(method, 'proved')
+    expect('BackingFits', 'proved')
+    expect('inconsistentFilter', 'skipped', '[Reachable]', 'approximate List.filter')
+    # The exact filter still exposes a null list in the command payload.
+    expect('uniformFilter', 'refuted', 'enumerates a null collection', 'history = [Load(Batch(null)')
+    for method in ('LateGoalFault', 'LateDataFault'):
+        expect(method, 'refuted', 'throws', 'history = [Go, Go]')
     for method in ('Reject', 'CannotReturn'):
         expect(method, 'skipped', '[OpaqueDeterministic]', '[MustThrow]')
     expect('ConditionalCaller', 'conditional', 'Titles::Get')

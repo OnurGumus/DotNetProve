@@ -215,9 +215,6 @@ sealed partial class Proof
             // Check the helpers at those nodes without pruning any edge.
             CheckMachineInvariants(machine, new(Cond.True, before, memory));
             machine.InvariantChecks = _obligations.Count - machine.StepChecks;
-        }
-        if (checkSpec && !_safetyOnly)
-        {
             Cond holds = Cond.False;
             void Predicate(Val[] inputs, Cond path, ImmutableDictionary<int, string> mem)
             {
@@ -233,8 +230,11 @@ sealed partial class Proof
             }
             else if (edge) Predicate([before, cmd, states.Argument(_s, after)], returned, memory);
             else Predicate(machine.Observed != null ? [before, _s.FromCond(seen)] : [before], Cond.True, memory);
-            _obligations.Add(new(DefinedExecution(), machine.Reach ? _s.Not(holds) : holds,
-                machine.Reach ? ReachGoal : edge ? "transition rule fails" : "state invariant fails", Short(_self.Key), _self, -1));
+            // The goal must be safe to evaluate even after the first
+            // witness. Only the search pass tries to exclude it.
+            if (!_safetyOnly)
+                _obligations.Add(new(DefinedExecution(), machine.Reach ? _s.Not(holds) : holds,
+                    machine.Reach ? ReachGoal : edge ? "transition rule fails" : "state invariant fails", Short(_self.Key), _self, -1));
         }
         _frames.Pop();
         // An overapproximation may invent an edge. Never use such an edge

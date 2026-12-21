@@ -153,7 +153,7 @@ sealed partial class Proof
     void CheckStateRules(Machine machine, Return state, Cond seen)
     {
         CheckMachineInvariants(machine, state);
-        if (machine.Edge || _safetyOnly) return;
+        if (machine.Edge) return;
         var value = state.RequireValue();
         DataRule(_self, machine.Observed != null ? [value, _s.FromCond(seen)] : [value], state,
             "state invariant fails", reach: machine.Reach);
@@ -166,6 +166,8 @@ sealed partial class Proof
         foreach (var ret in Run(predicate, args, [], state.Path, state.Mem))
             holds = _s.Or(holds, _s.And(ret.Path, _s.NonZero(ret.RequireValue())));
         _frames.Pop();
+        // Retain any failures from evaluating the goal on later states.
+        if (reach && _safetyOnly) return;
         // Exclusion of the target is an inductive invariant candidate. A
         // failure at an arbitrary predecessor must still be replayed from seed.
         _obligations.Add(new(_s.And(DefinedExecution(), state.Path), reach ? _s.Not(holds) : holds,

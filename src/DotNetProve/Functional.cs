@@ -723,13 +723,14 @@ sealed partial class Proof
     bool ExactCollection(State st, int region) => _regions[region].Exact ||
         _exactCollections.TryGetValue(region, out var exact) && !Feasible(_s.And(st.Path, _s.Not(exact)));
 
-    ListV MutableListItems(State st, Val source, string type, string member)
+    ListV MutableListItems(State st, Val source, string type, string member, Frame f, int pc)
     {
         Slot element = FunctionalScalar(type);
         if (source.Ref is not { Offset.K: 0 } at || _regions[at.Mem].Fields?.Type != ListPrefix + type + ">")
             throw new Unsupported("LINQ on an unknown sequence");
         if (!ExactCollection(st, at.Mem))
             throw new Unsupported("LINQ requires an exact List<T> to rule out custom enumeration");
+        UseArray(st, at.Mem, f.Method, pc);
         SpanV items = ListElements(st, at.Mem, ListElementBytes(element), member, ListStorageBytes(element));
         return new(items.Length, i => ReadScalar(ElementOf(st, items, i), element));
     }
@@ -791,7 +792,7 @@ sealed partial class Proof
         else if (linq)
         {
             list = MutableListItems(st, source, Subst(c.MethodArgs[0], f.TypeArgs),
-                n == 1 ? "get_Count" : MethodName(c.Key));
+                n == 1 ? "get_Count" : MethodName(c.Key), f, pc);
         }
         else throw new Unsupported("a predicate over an unknown list");
         // Filtering can build fresh list cells. LINQ can also allocate

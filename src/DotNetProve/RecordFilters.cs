@@ -34,6 +34,7 @@ sealed partial class Proof
         if (!readsRecord)
             return ListValue(new(_s.Ite(test(NullLiteral), source.Length, ZeroIndex), source.At) { Records = reads });
 
+        RequireExactWitness("List.filter over records");
         // rank(p) counts retained entries in [0,p). Instantiate the prefix
         // laws at observed indices only. Between observations the count can
         // grow by any amount from zero to the size of the gap.
