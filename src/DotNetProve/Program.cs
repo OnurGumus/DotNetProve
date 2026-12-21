@@ -503,6 +503,11 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // Publish each wave in discovery order before scheduling its dependencies.
 // Replay executes user code, so preserve the original serial order there.
 using var progress = options.Json ? ProofProgress.Open() : null;
+object DescribeProgress(ProofResult result)
+{
+    var (message, ok) = DescribeCheck(result);
+    return JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Opaque.Count != 0);
+}
 var scheduled = pending.ToHashSet();
 while (pending.Count > 0)
 {
@@ -518,17 +523,7 @@ while (pending.Count > 0)
             var (m, h, width) = pending[i];
             progress?.Write(world.Resolve(m, h).RequireDefinition(), width);
             var result = results[i] = ProveMethod(m, h, width, solver);
-            if (progress != null)
-            {
-                if (result.Relies.Count != 0 || result.Boundaries.Count != 0)
-                    progress.Write(result.Ref, width, pending: true);
-                else
-                {
-                    var (message, ok) = DescribeCheck(result);
-                    progress.Write(result.Ref, width, JsonReport.Check(result, message, ok, null,
-                        shims.Length != 0 || result.Opaque.Count != 0));
-                }
-            }
+            progress?.Finish(result, DescribeProgress);
         }
     });
     done.AddRange(results);

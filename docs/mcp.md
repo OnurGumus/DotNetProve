@@ -433,8 +433,10 @@ For the two proof tools, `budgetMs` sets the total build and proof deadline
 in milliseconds. Set `objectLimit` to raise the default of four additional
 objects per type and four arrays per element type. Both limits must be positive.
 
-If the proof deadline expires, read the completed independent results in
-`checks`. The report sets `partial` and `timedOut` to true and
+If the proof deadline expires, read the completed results in `checks`.
+These include rules whose dependencies have already been verified, with
+any inherited assumptions in `opaqueAssumptions`. The report sets
+`partial` and `timedOut` to true and
 `expectationsMet` to false. `running` lists active signatures and widths.
 `pendingDependencies` lists results still awaiting other checks. Treat
 these and any missing checks as unresolved. If the build itself times out,

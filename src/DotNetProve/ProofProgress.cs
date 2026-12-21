@@ -1,18 +1,54 @@
 using System.Text.Json;
 
 // The MCP parent may need to stop this process in the middle of a solver
-// query. Journal independent results as each worker finishes. A caller
-// still waiting for dependency checks must never appear as proved.
+// query. Journal results once their dependencies have also been verified.
 sealed class ProofProgress : IDisposable
 {
     public const string Variable = "DOTNETPROVE_MCP_PROGRESS";
     readonly StreamWriter _output;
+    readonly Dictionary<(MethodRef, int), HashSet<string>> _verified = [];
+    readonly Dictionary<(MethodRef, int), List<ProofResult>> _waiting = [];
 
     ProofProgress(string path) =>
         _output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
 
     public static ProofProgress? Open() => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } path
         ? new(path) : null;
+
+    // A slow sibling can outlive both a rule and its constructor checks.
+    // Release callers in dependency order within each width. Cycles cannot
+    // enter _verified and stay pending until the normal recursion pass.
+    public void Finish(ProofResult result, Func<ProofResult, object> describe)
+    {
+        lock (_output)
+        {
+            var ready = new Queue<ProofResult>();
+            ready.Enqueue(result);
+            while (ready.TryDequeue(out var row))
+            {
+                var dependencies = row.Relies.Union(row.Boundaries);
+                var missing = dependencies.FirstOrDefault(d => !_verified.ContainsKey((d, row.Width)));
+                if (missing != null)
+                {
+                    var key = (missing, row.Width);
+                    if (!_waiting.TryGetValue(key, out var callers)) _waiting[key] = callers = [];
+                    callers.Add(row);
+                    if (ReferenceEquals(row, result)) Write(row.Ref, row.Width, pending: true);
+                    continue;
+                }
+
+                // Keep the actual proof results untouched for the final report.
+                var assumptions = new HashSet<string>(row.Opaque);
+                foreach (var dependency in dependencies)
+                    assumptions.UnionWith(_verified[(dependency, row.Width)]);
+                Write(row.Ref, row.Width, describe(row with { Opaque = assumptions }));
+                if (row.Result != "proved") continue;
+                _verified[(row.Ref, row.Width)] = assumptions;
+                if (_waiting.Remove((row.Ref, row.Width), out var waiting))
+                    foreach (var caller in waiting) ready.Enqueue(caller);
+            }
+        }
+    }
 
     public void Write(MethodRef method, int width, object? check = null, bool pending = false)
     {

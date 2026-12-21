@@ -45,13 +45,28 @@ def exercise(server, root, scratch, deadline=False):
     send("notifications/initialized", {})
     if deadline:
         report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=15000, spec="""
+using System.Diagnostics.Contracts;
 static class Budget {
     [Prove] static bool Quick(int x) => x == x;
-    [Prove] static bool Slow(int slowInput) => slowInput > 0;
+    [OpaqueDeterministic] static string Label(string text) => text;
+    [Prove] static bool UsesLabel(string text) => Same(text);
+    [Prove] static bool Same(string text) {
+        Contract.Ensures(Contract.Result<bool>());
+        return Label(text) == Label(text);
+    }
+    [Prove] static bool NeedsSlow(int x) => Slow(x);
+    [Prove] static bool Slow(int slowInput) {
+        Contract.Ensures(Contract.Result<bool>());
+        return slowInput > 0;
+    }
 }
 """)
         assert report["partial"] and report["timedOut"] and not report["expectationsMet"], report
         assert any(c["method"] == "Quick" and c["status"] == "proved" for c in report["checks"]), report
+        caller, = (c for c in report["checks"] if c["method"] == "UsesLabel")
+        assert caller["status"] == "conditional" and caller["opaqueAssumptions"] == ["Budget::Label(String)String"], caller
+        assert not any(c["method"] == "NeedsSlow" for c in report["checks"]), report
+        assert any("Budget::NeedsSlow" in c["signature"] for c in report["pendingDependencies"]), report
         assert any("Budget::Slow" in c["signature"] for c in report["running"]), report
         return
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
