@@ -26,13 +26,15 @@ sealed partial class Proof
             && FrameworkGuid();
     }
 
-    bool EmptyGuid(Module m, int token)
+    bool EmptyGuid(Module m, int token) => FrameworkFieldReference(m, token, "System.Guid", "Empty") && FrameworkGuid();
+
+    static bool FrameworkFieldReference(Module m, int token, string type, string name)
     {
         var h = MetadataTokens.EntityHandle(token);
         if (h.Kind != HandleKind.MemberReference) return false;
         var field = m.R.GetMemberReference((MemberReferenceHandle)h);
-        if (!m.R.StringComparer.Equals(field.Name, "Empty") || field.Parent.Kind != HandleKind.TypeReference ||
-            m.TypeName(field.Parent) != "System.Guid" || !FrameworkGuid()) return false;
+        if (!m.R.StringComparer.Equals(field.Name, name) || field.Parent.Kind != HandleKind.TypeReference ||
+            m.TypeName(field.Parent) != type) return false;
         var scope = m.R.GetTypeReference((TypeReferenceHandle)field.Parent).ResolutionScope;
         if (scope.Kind != HandleKind.AssemblyReference) return false;
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);

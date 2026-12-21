@@ -496,6 +496,52 @@ let fixedCount () =
         assert entry["name"] == method and expected in entry["suggestions"], report
         assert all("MustThrow" not in s for s in entry["suggestions"]), report
 
+    radio = "cases/tests/radio/Radio.fsproj"
+    report = call("prove_temporary", project=radio, spec="""module TemporaryRadio
+open Radio
+[<Prove>]
+let checkSelection (catalog: Catalog) song =
+    match classify catalog song with
+    | TooLate -> missedSlot catalog.LastAired song
+    | FreshPick -> not (catalog.Titles.ContainsKey song.Code)
+    | Repeat -> catalog.Titles[song.Code] = song.Title
+    | TitleMismatch -> catalog.Titles[song.Code] <> song.Title
+""")
+    assert any(c["method"] == "checkSelection" and c["status"] == "proved" for c in report["checks"]), report
+    report = call("prove_project", project=radio, widths=[32, 64])
+    for width in (32, 64):
+        checks = {c["method"]: c for c in report["checks"] if c["width"] == width}
+        for method in ("airtimeBoundary", "calendar", "instants", "timeBounds", "broadcastTime", "remembersSchedule",
+                       "titleLookup", "mapCopy", "selection", "patterns", "registered", "playsOne", "fifo",
+                       "lockBlocksCue", "lockRequired", "boundedModel", "correspondingSeeds", "corresponds",
+                       "updatesCatalog", "validAirtime"):
+            assert checks[method]["status"] == "proved", checks[method]
+        for method in ("sameTitle", "repeatPlay"):
+            assert checks[method]["status"] == "conditional" and "titleFingerprint" in checks[method]["message"], checks[method]
+            assert any("::titleFingerprint(" in s for s in checks[method]["opaqueAssumptions"]), checks[method]
+        for method in ("uniqueFingerprints", "equalTimeAllowed", "retainsOldTitle", "nonpositiveCodes", "neverLocks",
+                       "cannotLock", "wrongModel", "neverPlays"):
+            assert checks[method]["status"] == "refuted" and checks[method]["expectationMet"], checks[method]
+        assert "Cue(1)" in checks["nonpositiveCodes"]["message"], checks["nonpositiveCodes"]
+        assert "history = [Lock]" in checks["cannotLock"]["message"], checks["cannotLock"]
+        play = checks["neverPlays"]["message"]
+        assert "history = [Cue(Song(" in play and ", Play]" in play and "LastAired = Some" in play, play
+        trace = checks["neverLocks"]["message"]
+        assert ", Lock]" in trace and "Locked = false" in trace and "Locked = true" in trace, trace
+        assert "[Lock, Cue(" in checks["wrongModel"]["message"], checks["wrongModel"]
+        assert checks["unsupportedField"]["status"] == "skipped" and "UnsupportedStation.LastAired" in checks["unsupportedField"]["message"]
+        assert checks["lockedPlaylist"]["status"] == "reachable" and ", Lock]" in checks["lockedPlaylist"]["witness"]
+        assert checks["emptyAtStart"]["status"] == "reachable" and "history = []" in checks["emptyAtStart"]["witness"]
+        assert checks["overCapacity"]["status"] == "unreachable" and not checks["overCapacity"]["expectationMet"]
+    report = call("discover_rules", project=radio, method="classify")
+    entry, = report["discovery"]["methods"]
+    assert any(a["level"] == "No suggestion" and "object checks" in a["text"] for a in entry["advice"]), entry
+    report = call("mutate_project", project=radio, method="step")
+    assert not report["errors"] and any(
+        m["status"] == "killed" and "[Lock, Cue(" in m["message"] and
+        {"lockBlocksCue", "corresponds"} <= {s.split("::")[1].split("(")[0] for s in m["killedBy"]}
+        for m in report["mutations"]), report
+
     decisions = "cases/tests/decisions/Specs.csproj"
     expenses = "cases/tests/histories-identities/Specs.fsproj"
     verify(decisions, "Approval", "proved", "decision table")
@@ -527,6 +573,7 @@ with tempfile.TemporaryDirectory() as tmp:
     repo = Path(__file__).resolve().parents[1]
     for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
                  "tests/mutation/Mutation.csproj", "tests/mutation/Discounts.cs", "tests/mutation/Rules.cs",
+                 "tests/radio/Radio.fsproj", "tests/radio/Radio.fs",
                  "tests/mutation-fsharp/Mutation.fsproj", "tests/mutation-fsharp/Specs.fs",
                  "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs",
                  "tests/concurrency/Specs.csproj", "tests/concurrency/Async.cs", "tests/concurrency/Symbolic.cs",

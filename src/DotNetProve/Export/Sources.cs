@@ -16,7 +16,7 @@ static class Sources
     public static bool MightContainProof(string text) =>
         text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
         || text.Contains("NoOverflow") || text.Contains("NoThrow") || text.Contains("MustThrow") || text.Contains("Throws") || text.Contains("EquivalentTo") || text.Contains("Deterministic")
-        || text.Contains("DecisionTable") || text.Contains("StateMachine")
+        || text.Contains("DecisionTable") || text.Contains("StateMachine") || text.Contains("Reachable")
         || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer")
         || text.Contains("Owned") || text.Contains("Borrowed") || text.Contains("CheckOwnership");
 
@@ -41,14 +41,16 @@ static class Sources
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
                 if (fsharp
-                    ? hash is "9220B139A2E558D174C2C65C14253859BBB3EA33DB2C17D976EA3984761664D3"
+                    ? hash is "3D6C649387D5A7E9DC5E9268AC32E95D673E8E0CFA86969750E579605EB16DAE"
+                           or "9220B139A2E558D174C2C65C14253859BBB3EA33DB2C17D976EA3984761664D3"
                            or "6B3754B535887845F7BBB589F3FFFCE9F1E0F8D3E9C7F62DE19B1268E7889131"
                            or "4AA35104678287576D68FABB4CAD150253ED6EAEEBCD95A602C9A281A9B09C83"
                            or "240A4FE1CF18DFA8483F3549969113456BF806FF0E5B4880B7EF9F5D6C25A71B"
                            or "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F"
                            or "BE998E95766F825BDEAD3035B72EB42C977921756E36FE21AEF35EBEC437C9D7"
                            or "D0DF7F11770E402EC0DE869FBAF795B929A85BFAD8173840A6EFE62AACC93C69"
-                    : hash is "AD65C0401F29D4C147514D8487BA03B58D2590CF92C1D0B24D58B0E521FA50DE"
+                    : hash is "9E4E362CF76BA21AA05D3955AD6DF94C8ABD02970FF284754C4636FAE00D3B42"
+                           or "AD65C0401F29D4C147514D8487BA03B58D2590CF92C1D0B24D58B0E521FA50DE"
                            or "61F2EA38DB4350D6FBB2F026BF58631ECA484B4374EE758377A83E3E24803C2C"
                            or "6B3012EF5F33FE5013C76168718C24481D2A5D53D1B76D983BD5506B92784E3C"
                            or "71B861D5EE260F2C3EED9348F0582339D28B23B350DCF676D495B5CBECFA6DDC"

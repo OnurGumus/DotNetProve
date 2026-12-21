@@ -20,6 +20,8 @@ sealed partial class Proof
         public bool Uses(string type) => State.Slot.Type == type || Command.Slot.Type == type ||
             State.Record?.Fields.Any(f => f.Domain.Slot.Type == type) == true ||
             Command.Payloads.Values.Any(p => p.Domain.Slot.Type == type);
+        public bool Reach { get; init; }
+        public MethodRef? Transition { get; init; }
         public MethodRef? InductiveStep;
         public MethodRef[] Invariants { get; init; } = [];
         public int InvariantChecks;
@@ -34,7 +36,48 @@ sealed partial class Proof
 
     bool EnumType(string t) => world.Enums.ContainsKey(t) && world.Types.GetValueOrDefault(t) != null;
 
-    void PrepareMachine(CustomAttribute attr, MethodSignature<string> sig)
+    const string ReachGoal = "reachability goal holds";
+    public string? ReachWitness { get; private set; }
+
+    // A witness can end the existential search, but the helpers must
+    // still hold on every history. Start afresh so exclusion of the goal
+    // cannot restrict either the graph or the induction hypothesis.
+    bool _invariantsOnly;
+    public Proof? InvariantsAfterWitness() =>
+        ReachWitness != null && _machine is { Invariants.Length: > 0 } && !_invariantsOnly
+            ? new Proof(world, nativeWidth)
+            {
+                AliasCase = AliasCase, RecursivePeers = RecursivePeers,
+                ReachWitness = ReachWitness, _invariantsOnly = true
+            }
+            : null;
+
+    bool WorkflowType(string type) => IsChoiceType(type) || MachineType(type) || RecordState(type) ||
+        DataClass(type) || UnionCases(type) is { Count: > 0 };
+
+    // Proving and mutation must bind the same definition, including the
+    // command type supplied by a three-argument transition rule.
+    Callee ResolveTransition(Module module, TypeDefinition owner, string transition, string state, string? command)
+    {
+        Callee? step = null;
+        foreach (var h in owner.GetMethods())
+        {
+            var candidate = module.R.GetMethodDefinition(h);
+            if (!module.R.StringComparer.Equals(candidate.Name, transition)) continue;
+            var fn = world.Resolve(module, h);
+            var args = fn.Sig.ParameterTypes;
+            if (!MachineRules.Transition(fn.HasThis, fn.Sig.GenericParameterCount, args.Length, fn.Sig.ReturnType == state,
+                args.Length == 2 && args[0] == state, command == null || args.Length == 2 && args[1] == command)
+                || !WorkflowType(args[1])) continue;
+            if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
+            step = fn;
+        }
+        if (step == null)
+            throw new Unsupported($"[StateMachine] needs a static '{transition}(State, Command)' returning State in the same type");
+        return step;
+    }
+
+    void PrepareMachine(CustomAttribute attr, MethodSignature<string> sig, bool reach)
     {
         var md = _code.R.GetMethodDefinition(_self.H);
         var owner = _code.R.GetTypeDefinition(md.GetDeclaringType());
@@ -58,35 +101,19 @@ sealed partial class Proof
         if (blob.ReadUInt16() != 0 || blob.RemainingBytes != 0)
             throw new Unsupported("unexpected [StateMachine] arguments");
 
-        bool WorkflowType(string type) => IsChoiceType(type) || MachineType(type) || RecordState(type) ||
-            DataClass(type) || UnionCases(type) is { Count: > 0 };
         string state = parameters[0];
         bool edge = parameters.Length == 3;
         if (!HistoryChecks.Predicate(WorkflowType(state), parameters.Length, observed != null, parameters.Length == 2 && parameters[1] == "Boolean",
                 edge && parameters[2] == state))
             throw new Unsupported("[StateMachine] expects (State), (State, Command, State) or (State, bool) with an observed command");
 
-        Callee? step = null;
-        foreach (var h in owner.GetMethods())
-        {
-            var candidate = _code.R.GetMethodDefinition(h);
-            if (!_code.R.StringComparer.Equals(candidate.Name, transition)) continue;
-            var fn = world.Resolve(_code, h);
-            var args = fn.Sig.ParameterTypes;
-            if (!MachineRules.Transition(fn.HasThis, fn.Sig.GenericParameterCount, args.Length, fn.Sig.ReturnType == state,
-                args.Length == 2 && args[0] == state, !edge || args.Length == 2 && args[1] == parameters[1])
-                || !WorkflowType(args[1])) continue;
-            if (step != null) throw new Unsupported($"ambiguous [StateMachine] transition '{transition}'");
-            step = fn;
-        }
-        if (step == null)
-            throw new Unsupported($"[StateMachine] needs a static '{transition}(State, Command)' returning State in the same type");
+        var step = ResolveTransition(_code, owner, transition, state, edge ? parameters[1] : null);
         var apply = step.RequireDefinition();
         string command = step.Sig.ParameterTypes[1];
         // The finite graph takes a member name or a packed record seed.
         // Evaluate other initializer methods even for fieldless workflows.
         bool initializer = Initializers(apply, state, initial).Any();
-        bool induction = NeedsInduction(state, false) || NeedsInduction(command, true) ||
+        bool induction = _replayOpaqueHistory || NeedsInduction(state, false) || NeedsInduction(command, true) ||
             initializer && !RecordState(state);
         var states = induction ? DataDomain(state) : StateDomain(state);
         // nameof erases whether the source named a method or a case.
@@ -102,6 +129,8 @@ sealed partial class Proof
         }
         _machine = new(states, commands, initial, observed == null ? null : Watch(observed), edge)
         {
+            Reach = reach,
+            Transition = apply,
             Invariants = MachineInvariants(md, owner, state).ToArray()
         };
         if (induction) _machine.InductiveStep = apply;
@@ -180,6 +209,9 @@ sealed partial class Proof
             // Check the helpers at those nodes without pruning any edge.
             CheckMachineInvariants(machine, new(Cond.True, before, memory));
             machine.InvariantChecks = _obligations.Count - machine.StepChecks;
+        }
+        if (checkSpec && !_invariantsOnly)
+        {
             Cond holds = Cond.False;
             void Predicate(Val[] inputs, Cond path, ImmutableDictionary<int, string> mem)
             {
@@ -195,7 +227,8 @@ sealed partial class Proof
             }
             else if (edge) Predicate([before, cmd, states.Argument(_s, after)], returned, memory);
             else Predicate(machine.Observed != null ? [before, _s.FromCond(seen)] : [before], Cond.True, memory);
-            _obligations.Add(new(DefinedExecution(), holds, edge ? "transition rule fails" : "state invariant fails", Short(_self.Key), _self, -1));
+            _obligations.Add(new(DefinedExecution(), machine.Reach ? _s.Not(holds) : holds,
+                machine.Reach ? ReachGoal : edge ? "transition rule fails" : "state invariant fails", Short(_self.Key), _self, -1));
         }
         _frames.Pop();
         // An overapproximation may invent an edge. Never use such an edge
@@ -205,6 +238,10 @@ sealed partial class Proof
 
     void RequireConcreteMachine()
     {
+        // Induction materializes field maps and observes new keys after
+        // Check starts, including at each fresh command during replay.
+        if (_machine?.InductiveStep != null && _initialMaps.Count != 0)
+            ConstrainTableCounts();
         if (!ProofRules.ConcreteMachine(_staticInputs.Count, Relies.Count, Bound != null,
             _s.Quantifiers.Count, _loopValues.Count, _loopMemory.Count))
             throw new Unsupported("[StateMachine] needs inline code without mutable static inputs, summaries, bounds or quantifiers");

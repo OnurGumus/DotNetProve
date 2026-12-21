@@ -125,7 +125,13 @@ def check_selection(dll, code, *, only=None, examined=None, status=None, error=N
         expected = [] if status is None else [(only, w, status, code == 0) for w in (32, 64)]
         if rows != expected:
             sys.exit(f"Unexpected checks: {result}")
-        discovery = None if examined is None else {"widths": [32, 64], "examined": examined, "methods": []}
+        methods = result["discovery"]["methods"] if examined else []
+        if examined and (len(methods) != examined or any(
+                entry["name"] != "Read" or entry["suggestions"] or
+                not any(a["level"] == "No suggestion" and "skipped" in a["text"] for a in entry["advice"])
+                for entry in methods)):
+            sys.exit(f"Missing discovery reason: {result}")
+        discovery = None if examined is None else {"widths": [32, 64], "examined": examined, "methods": methods}
         if result["discovery"] != discovery:
             sys.exit(f"Wrong discovery coverage: {result}")
 

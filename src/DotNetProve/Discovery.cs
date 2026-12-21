@@ -55,7 +55,7 @@ sealed partial class Proof
                 || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
                 || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
-                || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute")
+                || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ReachableAttribute")
                 || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute") || m.HasOwnership(h)
@@ -98,9 +98,23 @@ sealed partial class Proof
             var source = m.SourceAt(h, 0);
             var lines = new List<string>();
             bool Has(string attr) => m.HasAttribute(h, attr + "Attribute");
+            var reasons = new List<(string Trial, string Reason)>();
+            ProofResult Attempt(int width, Trial trial)
+            {
+                var result = check(h, width, solver, trial);
+                if (!Proved(result))
+                {
+                    string reason = result.Result != "proved" ? result.Result.Split('\n')[0].Split(" when ")[0]
+                        : result.Boundaries.Count != 0 ? "depends on object checks in " + string.Join(", ", result.Boundaries.Select(b => Short(b.Key)).Order())
+                        : result.Relies.Count != 0 ? "depends on contracts in " + string.Join(", ", result.Relies.Select(b => Short(b.Key)).Order())
+                        : "has outstanding diagnostics";
+                    reasons.Add(($"{trial} (nint {width})", reason));
+                }
+                return result;
+            }
             void Attribute(Trial trial)
             {
-                if (options.Widths.All(w => Proved(check(h, w, solver, trial))))
+                if (options.Widths.All(w => Proved(Attempt(w, trial))))
                     lines.Add(m.IsFSharp ? $"[<{trial}>]" : $"[{trial}]");
             }
             void Exceptions()
@@ -110,7 +124,7 @@ sealed partial class Proof
                 var types = new SortedSet<string>(StringComparer.Ordinal);
                 foreach (int width in options.Widths)
                 {
-                    var result = check(h, width, solver, Trial.Throws);
+                    var result = Attempt(width, Trial.Throws);
                     if (!Proved(result))
                     {
                         Attribute(Trial.NoThrow);
@@ -152,7 +166,7 @@ sealed partial class Proof
                         bool agrees = true, dependsOnContract = false;
                         foreach (int width in options.Widths)
                         {
-                            var r = check(h, width, solver, Trial.Contracts);
+                            var r = Attempt(width, Trial.Contracts);
                             incomplete |= r.Result.Contains("calls nest too deep") || r.Result.Contains("a loop still runs")
                                 || r.HasUnknown;
                             if (r.Refuted) witness = $"Unguarded execution (nint {width}): {r.Result.Split('\n')[0]}";
@@ -228,6 +242,13 @@ sealed partial class Proof
                     }
                 }
                 catch (Unsupported) { /* No pattern match on unsupported IL. */ }
+            }
+            if ((report != null || options.Only != null) && !SuggestionRules.ReportMethod(blocked != null, lines.Count, advice.Count))
+            {
+                string detail = reasons.Count > 0 ? string.Join(". ", reasons.GroupBy(r => r.Reason)
+                    .Select(group => $"{string.Join(", ", group.Select(r => r.Trial).Distinct())} — {group.Key}"))
+                    : "No supported inference pattern produced a candidate for this signature and body.";
+                advice.Add(new("No suggestion", detail.TrimEnd('.') + ". Try an explicit Boolean spec for the intended rule."));
             }
             object Entry() => new
             {

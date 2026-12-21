@@ -11,6 +11,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
+    public Func<Val, Cond>? IsNullAt { get; init; }
 }
 sealed record DecimalList(string Field, Val Owner)
 {
@@ -56,6 +57,7 @@ sealed partial class Proof
             Slot s = FunctionalScalar(type);
             int bits = s.Type == "Boolean" ? 1 : s.Bits;
             Val v = _s.Fresh(name + field, bits);
+            AssumeTicks(v.Smt, s.Type);
             _inputs.Add((v.Smt, s, bits));
             return ReadScalar(v, s);
         }
@@ -307,6 +309,7 @@ sealed partial class Proof
             return true;
         }
         if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
+        if (CompareTimeValues(callee, methodArgs, st)) return true;
         if (methodArgs is ["Int32"] && GenericComparison(callee) is string comparison)
         {
             CheckElementName(methodArgs[0]);
@@ -459,7 +462,9 @@ sealed partial class Proof
             Val RightIndex(Val i) => _s.Binary("bvsub", i, xs.Length);
             Cond Keep(Val i) => _s.Or(SelectedAt(xs, i), _s.And(_s.Not(Left(i)), SelectedAt(ys, RightIndex(i))));
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
-                _s.Ite(Left(i), xs.At(i), ys.At(RightIndex(i))), filtered ? Keep : null)));
+                _s.Ite(Left(i), xs.At(i), ys.At(RightIndex(i))), filtered ? Keep : null)
+                { IsNullAt = i => _s.Or(_s.And(Left(i), ListElementNull(xs, i)),
+                    _s.And(_s.Not(Left(i)), ListElementNull(ys, RightIndex(i)))) }));
         }
         else
         {
@@ -492,7 +497,9 @@ sealed partial class Proof
                     break;
                 case "get_TailOrNull": case "get_Tail": case "Tail":
                     if (op != "get_TailOrNull") Guard(nonempty, "takes the tail of an empty list");
-                    stack.Add(ListValue(new(Last(), i => xs.At(_s.Binary("bvadd", i, OneIndex)))) with { Null = _s.Not(nonempty) });
+                    Val TailIndex(Val i) => _s.Binary("bvadd", i, OneIndex);
+                    stack.Add(ListValue(new(Last(), i => xs.At(TailIndex(i)))
+                        { IsNullAt = i => ListElementNull(xs, TailIndex(i)) }) with { Null = _s.Not(nonempty) });
                     break;
                 default:
                     if (op != "get_HeadOrDefault") Guard(nonempty, "takes the head of an empty list");
@@ -723,7 +730,7 @@ sealed partial class Proof
             throw new Unsupported("LINQ on an unknown sequence");
         if (!ExactCollection(st, at.Mem))
             throw new Unsupported("LINQ requires an exact List<T> to rule out custom enumeration");
-        SpanV items = ListElements(st, at.Mem, element.Bits / 8, member);
+        SpanV items = ListElements(st, at.Mem, ListElementBytes(element), member, ListStorageBytes(element));
         return new(items.Length, i => ReadScalar(ElementOf(st, items, i), element));
     }
 

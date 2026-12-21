@@ -75,7 +75,8 @@ module FSharpSource =
     let private isTable = function "DecisionTable" | "DecisionTableAttribute" -> true | _ -> false
     let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute"
                                 | "ConcurrentProve" | "ConcurrentProveAttribute"
-                                | "StateMachine" | "StateMachineAttribute" -> true | a -> isTable a
+                                | "StateMachine" | "StateMachineAttribute"
+                                | "Reachable" | "ReachableAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
         | SynExpr.Paren(expr = inner) -> endsInRule inner
@@ -127,8 +128,8 @@ module FSharpSource =
         let isMark attribute =
             match attribute with
             | "Impure" | "ImpureAttribute"
-            | "NoAlloc" | "NoEscape" | "NoOverflow" | "NoThrow" | "MustThrow" | "Throws" | "EquivalentTo" | "Deterministic" | "SeparateInputs" | "DefaultComparer"
-            | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "NoThrowAttribute" | "MustThrowAttribute" | "ThrowsAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
+            | "NoAlloc" | "NoEscape" | "NoOverflow" | "NoThrow" | "MustThrow" | "Throws" | "EquivalentTo" | "Deterministic" | "OpaqueDeterministic" | "SeparateInputs" | "DefaultComparer"
+            | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "NoThrowAttribute" | "MustThrowAttribute" | "ThrowsAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "OpaqueDeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
             | "CheckOwnership" | "Owned" | "OwnedElements" | "Borrowed" | "BorrowedMut" | "BorrowedFrom" | "BorrowedMutFrom"
             | "CheckOwnershipAttribute" | "OwnedAttribute" | "OwnedElementsAttribute" | "BorrowedAttribute" | "BorrowedMutAttribute" | "BorrowedFromAttribute" | "BorrowedMutFromAttribute" -> true
             | _ -> false

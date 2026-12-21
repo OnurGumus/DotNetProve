@@ -36,15 +36,15 @@ static class StorageLayout
         return StorageLimits.StorageBytes(0, true, width);
     }
 
-    // Physical bytes per array or list element. Only inline values ('s')
-    // use their logical stride. String IDs ('t') and class rows ('r') model
+    // The caller supplies the physical size for inline values ('s').
+    // String IDs ('t') and class rows ('r') model
     // the contents of a reference, which occupies one target pointer.
-    public static int SequenceStride(int width, char kind, int logicalBytes)
+    public static int SequenceStride(int width, char kind, int inlineBytes)
     {
         Contract.Requires(width == 16 || width == 32 || width == 64);
         Contract.Requires(kind == 's' || kind == 't' || kind == 'r');
-        Contract.Ensures(kind == 's' ? Contract.Result<int>() == logicalBytes : Contract.Result<int>() * 8L == width);
-        return kind is 't' or 'r' ? ReferenceBytes(width) : logicalBytes;
+        Contract.Ensures(kind == 's' ? Contract.Result<int>() == inlineBytes : Contract.Result<int>() * 8L == width);
+        return kind is 't' or 'r' ? ReferenceBytes(width) : inlineBytes;
     }
 
     public static ulong ArrayLimit(int width, bool zeroCore, ulong count, int stride)

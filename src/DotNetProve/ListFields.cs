@@ -25,6 +25,16 @@ sealed partial class Proof
 
     int _listChecks;
 
+    // Reuse the element guarantee for the unchanged part of a queue.
+    // A null check alone need not materialize another symbolic record.
+    Cond ListElementNull(ListV list, Val index)
+    {
+        if (list.Records != null || list.Length.K == 0) return Cond.False;
+        if (list.IsNullAt != null) return list.IsNullAt(index);
+        var id = ObjectId(list.At(index)) ?? throw new Unsupported("checking a record list element");
+        return _s.Not(_s.NonZero(id));
+    }
+
     // The callee models a non-null element at every valid position. Look
     // for a counterexample at a fresh, unrestricted index before allowing
     // this assumption to cross a contract or a field store.
@@ -36,9 +46,8 @@ sealed partial class Proof
         var list = Indexed(value.List);
         if (list.Length.K == 0 || list.Records?.Type == item) return;
         var index = list.Length.K == 1 ? ZeroIndex : _s.Fresh($"listCheck{_listChecks++}", 32);
-        var id = ObjectId(list.At(index)) ?? throw new Unsupported("checking a record list element");
         var present = _s.And(_s.Not(Smt.NullOf(value)), _s.Compare("bvult", index, list.Length));
-        Oblige(st, _s.Or(_s.Not(present), _s.NonZero(id)), message, method, pc);
+        Oblige(st, _s.Or(_s.Not(present), _s.Not(ListElementNull(list, index))), message, method, pc);
     }
 
     // Read a record lazily, using the same object pool as an ordinary
@@ -50,8 +59,16 @@ sealed partial class Proof
         Val old = _s.Binary("bvand", raw, Smt.Const(NewIds - 1, 32));
         if (required) old = _s.Ite(_s.NonZero(old), old, OneIndex);
         var id = _s.Ite(initial, old, raw);
-        return ObjectFrom(id, type, "list " + where,
+        var value = ObjectFrom(id, type, "list " + where,
             initial.K == true ? null : Enumerable.Range(0, _regions.Count));
+        // Lazy element reads occur after the machine's initial walk of
+        // record fields. Apply the same domain to each original element
+        // so a non-object ID cannot appear to make the step partial.
+        // Past the pool limit Split checks the actual dereference path.
+        // Never narrow it to the set of already-modelled references.
+        if (_machine != null && initial.K != false && value.Obj?.Beyond == null)
+            ConstrainDataRegions(ConstrainDataReference(initial, type, value));
+        return value;
     }
 
     // A field's low word holds the length with a presence bit for [].

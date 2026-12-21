@@ -22,7 +22,7 @@ sealed partial class Proof
             _mustThrow = ExpectedException(m, required, "[MustThrow]");
         }
         if (!TypedThrows) return false;
-        foreach (string other in new[] { "NoThrow", "Prove", "DecisionTable", "StateMachine", "ConcurrentProve", "EquivalentTo", "Deterministic" })
+        foreach (string other in new[] { "NoThrow", "Prove", "DecisionTable", "StateMachine", "Reachable", "ConcurrentProve", "EquivalentTo", "Deterministic" })
             if (m.HasAttribute(h, other + "Attribute"))
                 throw new Unsupported($"check [{other}] separately from {ExceptionMarker}");
         return true;

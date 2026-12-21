@@ -43,6 +43,8 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
+    [OpaqueDeterministic]
+    static string Key(string value) => value;
     [MustThrow(typeof(System.ArgumentException))]
     static void Reject() => throw new System.ArgumentException();
     [Throws(typeof(System.ArgumentException))]
@@ -99,6 +101,9 @@ static class Specs
     [Invariant("ValidState")]
     static bool Order(System.DayOfWeek state) => state != System.DayOfWeek.Sunday;
 
+    [Reachable("Apply", "Pending")]
+    static bool Sunday(System.DayOfWeek state) => state == System.DayOfWeek.Sunday;
+
     [ConcurrentProve]
     static bool TwoWorkers()
     {
@@ -140,6 +145,7 @@ test "$(git rev-parse review:Demo.csproj)" = "$(git rev-parse main:Demo.csproj)"
 test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
+git show 'review:Price list.cs' | grep -q 'static string Key(string value) => value;'
 # Ownership marks leave with the annotation file. An ORM's class marker stays.
 git show review:Buffers.cs | grep -q '    \[Owned\] public sealed class Address { }'
 git show review:Buffers.cs | grep -q 'public sealed class Box { public byte\[\] Data; }'
@@ -219,6 +225,9 @@ sed '/<Compile Include="Demo.fs"/i\
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
+[<OpaqueDeterministic>]
+let key (value: string) = value
+
 [<MustThrow(typeof<System.ArgumentException>)>]
 let reject () : unit = raise (System.ArgumentException())
 
@@ -250,6 +259,9 @@ let branched flag =
 [<StateMachine("Apply", "Pending"); Invariant("validState")>]
 let order (state: System.DayOfWeek) = state <> System.DayOfWeek.Sunday
 
+[<Reachable("Apply", "Pending")>]
+let sunday (state: System.DayOfWeek) = state = System.DayOfWeek.Sunday
+
 [<ConcurrentProve>]
 let twoWorkers () =
     Prove.Concurrent(System.Action(ignore), System.Action(ignore))
@@ -258,7 +270,7 @@ FS
 record "Add increment"
 export_branch --branch clean
 test "$(git rev-parse clean:Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
-test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet reject () : unit = raise (System.ArgumentException())\n\nlet reference (n: int) = 1 + n\n\nlet next (n: int) =\n    n + 1')"
+test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet key (value: string) = value\n\nlet reject () : unit = raise (System.ArgumentException())\n\nlet reference (n: int) = 1 + n\n\nlet next (n: int) =\n    n + 1')"
 test "$(git ls-tree --name-only clean | wc -l | tr -d ' ')" = 2
 cat >> Demo.fs <<'FS'
 

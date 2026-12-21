@@ -17,7 +17,9 @@ static class JsonReport
     public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
-        status = ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
+        witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
+        opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
+        status = d.ReachStatus ?? ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
             d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "),
             d.HasUnknown, d.Refuted),
         expectedFailure = d.MustFail, expectationMet = ok, message,

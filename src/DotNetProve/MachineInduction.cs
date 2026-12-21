@@ -153,19 +153,23 @@ sealed partial class Proof
     void CheckStateRules(Machine machine, Return state, Cond seen)
     {
         CheckMachineInvariants(machine, state);
-        if (machine.Edge) return;
+        if (machine.Edge || _invariantsOnly) return;
         var value = state.RequireValue();
-        DataRule(_self, machine.Observed != null ? [value, _s.FromCond(seen)] : [value], state, "state invariant fails");
+        DataRule(_self, machine.Observed != null ? [value, _s.FromCond(seen)] : [value], state,
+            "state invariant fails", reach: machine.Reach);
     }
 
-    void DataRule(MethodRef predicate, Val[] args, Return state, string message)
+    void DataRule(MethodRef predicate, Val[] args, Return state, string message, bool reach = false)
     {
         Cond holds = Cond.False;
         _frames.Push(new WriteFrame(state.Mem) { Pure = true });
         foreach (var ret in Run(predicate, args, [], state.Path, state.Mem))
             holds = _s.Or(holds, _s.And(ret.Path, _s.NonZero(ret.RequireValue())));
         _frames.Pop();
-        _obligations.Add(new(_s.And(DefinedExecution(), state.Path), holds, message, Short(predicate.Key), predicate, -1));
+        // Exclusion of the target is an inductive invariant candidate. A
+        // failure at an arbitrary predecessor must still be replayed from seed.
+        _obligations.Add(new(_s.And(DefinedExecution(), state.Path), reach ? _s.Not(holds) : holds,
+            reach ? ReachGoal : message, Short(predicate.Key), predicate, -1));
     }
 
     Return DataStep(Machine machine, MethodRef apply, Return before, Val command, Cond seen)
@@ -352,6 +356,8 @@ sealed partial class Proof
         Func<string, string> Field(Val bits, Slot slot, int depth)
         {
             string symbol = Save(bits);
+            if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
+                _commandInputs.Add((symbol, slot, slot.Bits));
             if (slot.Type == "System.Guid" && FrameworkGuid())
                 return model =>
                 {
@@ -412,11 +418,13 @@ sealed partial class Proof
             if (depth > 0 && _staticObjects.Contains(region) && FSharpUnion(layout.Type) is { } union &&
                 DataNames(union).Singletons.TryGetValue(region, out string? label))
                 return displays[(region, depth)] = _ => label;
+            bool record = payloadIds == null && RecordState(layout.Type);
             var fields = layout.Fields.Where(f => !MachineDiscriminator(layout.Type, f.Name, f.Offset))
-                .Select(f => Field(DataField(region, f.Offset, f.Slot, mem), f.Slot, depth)).ToList();
+                .Select(f => (Name: record ? FieldShown(f.Name) + " = " : "",
+                    Show: Field(DataField(region, f.Offset, f.Slot, mem), f.Slot, depth))).ToList();
             string name = depth == 0 ? "" : TypeShort(layout.Type);
             return displays[(region, depth)] = model => fields.Count == 0 ? name :
-                name + "(" + string.Join(", ", fields.Select(show => show(model))) + ")";
+                name + "(" + string.Join(", ", fields.Select(field => field.Name + field.Show(model))) + ")";
         }
 
         Func<string, string> ShowChoice(Val value, bool nested = false)

@@ -138,7 +138,9 @@ sealed partial class Proof
     // An unobserved key may account for the rest of the count.
     void ConstrainTableCounts()
     {
-        var inputs = _tableInputs.Values.ToLookup(t => t.KeyType);
+        var inputs = _tableInputs.Values.Select(t => (t.Version, t.KeyType))
+            .Concat(_initialMaps.Select(m => (Version: m.Value, KeyType: FunctionalTypes(m.Key.Type)[0])))
+            .ToLookup(t => t.KeyType, t => t.Version);
         foreach (string key in inputs.Select(g => g.Key).Union(_setDomains.Keys))
         {
             var keys = _observedKeys.Where(k => k.Key.Type == key).Select(k => k.Value).ToArray();
@@ -159,7 +161,7 @@ sealed partial class Proof
                     first[i] = _s.And(first[i], _s.Not(_s.Compare("=", keys[i], keys[j])));
             }
             if (sets != null) ConstrainSetSizes(sets, keys, first, slot.Kind == 's' ? bits : 64);
-            foreach (var (_, version, _) in inputs[key])
+            foreach (string version in inputs[key])
             {
                 if (sets?.Inputs.Contains(version) == true) continue;
                 Val count = TableCount(version);

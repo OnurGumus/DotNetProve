@@ -34,12 +34,12 @@ sealed partial class Proof
 
     // A singleton's CLR type may be shared by several fieldless cases.
     // Resolve the generated getters once, including for nested payloads.
-    readonly Dictionary<string, (Dictionary<string, int> Cases, Dictionary<int, string> Singletons)> _dataNames = new();
+    readonly Dictionary<string, (Dictionary<string, (int Fields, int Tag)> Cases, Dictionary<int, string> Singletons)> _dataNames = new();
 
-    (Dictionary<string, int> Cases, Dictionary<int, string> Singletons) DataNames(string type)
+    (Dictionary<string, (int Fields, int Tag)> Cases, Dictionary<int, string> Singletons) DataNames(string type)
     {
         if (_dataNames.TryGetValue(type, out var names)) return names;
-        var caseNames = new Dictionary<string, int>();
+        var caseNames = new Dictionary<string, (int Fields, int Tag)>();
         var singletons = new Dictionary<int, string>();
         if (FSharpUnion(type) == type)
         {
@@ -47,14 +47,15 @@ sealed partial class Proof
             foreach (var method in m.R.GetTypeDefinition(h).GetMethods())
             {
                 var md = m.R.GetMethodDefinition(method);
-                if (!m.FSharpMapping(md.GetCustomAttributes(), Module.FSharpKind.UnionCase, out _)) continue;
+                if (!m.FSharpMapping(md.GetCustomAttributes(), Module.FSharpKind.UnionCase, out int? tag)) continue;
                 var fn = world.Resolve(m, method);
                 string name = m.R.GetString(md.Name);
                 if (fn.Sig.ParameterTypes.Length != 0)
                 {
-                    if (!name.StartsWith("New", StringComparison.Ordinal) || !IsGenerated(fn.RequireDefinition()))
+                    if (tag == null || fn.HasThis || fn.Sig.ReturnType != type ||
+                        !name.StartsWith("New", StringComparison.Ordinal) || !IsGenerated(fn.RequireDefinition()))
                         throw new Unsupported($"unrecognized union case {type}.{name}");
-                    caseNames.Add(name[3..], fn.Sig.ParameterTypes.Length);
+                    caseNames.Add(name[3..], (fn.Sig.ParameterTypes.Length, tag.Value));
                     continue;
                 }
                 if (!name.StartsWith("get_", StringComparison.Ordinal) || !IsGenerated(fn.RequireDefinition()) ||
@@ -99,7 +100,7 @@ sealed partial class Proof
         var data = new Dictionary<string, ulong>();
         var selectors = new Dictionary<ulong, (MachineDomain Domain, string Symbol)>();
         var (declared, singletons) = DataNames(type);
-        var caseNames = new Dictionary<string, int>(declared);
+        var caseNames = new Dictionary<string, (int Fields, int Tag)>(declared);
         foreach (string concrete in types)
         {
             if (Singletons(concrete) is { } singles)
@@ -120,10 +121,10 @@ sealed partial class Proof
             // A generated case containing just its payload has no hidden
             // tag to reconstruct. All field values are possible, including
             // every packed decimal. Avoid packing and unpacking it in Z3.
-            bool raw = caseNames.Remove(label, out int count);
+            bool raw = caseNames.Remove(label, out var info);
             if (!raw && FSharpUnion(type) == type)
                 throw new Unsupported($"unrecognized [StateMachine] case {concrete}");
-            int region = MakeObject(TypeShort(concrete), concrete, true, replayConstructor: !raw || layout.Fields.Count != count);
+            int region = MakeObject(TypeShort(concrete), concrete, true, replayConstructor: !raw || layout.Fields.Count != info.Fields);
             regions.Add(region);
             ulong key = IdOf(region).K!.Value;
             data.Add(concrete, key);
@@ -198,27 +199,43 @@ sealed partial class Proof
             if (!_regions[r].PreExisting || !_dataInputs.Add(r)) continue;
             var layout = _regions[r].RequireLayout();
             ConstrainBooleanFields(layout, (offset, slot) => DataField(r, offset, slot, empty));
-            foreach (var (_, offset, slot) in layout.Fields)
+            foreach (var (name, offset, slot) in layout.Fields)
             {
+                // A generated match may dispatch on _tag while the history
+                // uses the concrete case type. Constructor replay is optional
+                // and can give up on option arguments. Keep the two in sync
+                // even then, including for nested and freshly issued commands.
+                if (!_staticObjects.Contains(r) && MachineDiscriminator(layout.Type, name, offset))
+                {
+                    string union = FSharpUnion(layout.Type)!;
+                    var cases = DataNames(union).Cases;
+                    string label = layout.Type == union && cases.Count == 1 ? cases.Keys.Single() : TypeShort(layout.Type);
+                    if (slot.Bits != 32 || !cases.TryGetValue(label, out var info))
+                        throw new Unsupported($"unknown discriminator for {layout.Type}");
+                    var tag = DataField(r, offset, slot, empty);
+                    _s.Defs.Append($"(assert (= {tag.Smt} (_ bv{info.Tag} 32)))\n");
+                }
                 if (slot.Kind == 'a')
                     throw new Unsupported("[StateMachine] array fields need an immutable representation");
                 foreach (var (active, part, value) in DataReferences(r, offset, slot))
-                {
-                    string field = part.RequireType();
-                    if (ConcreteTypes(field) == null || InvariantOf(field) != null)
-                        throw new Unsupported($"[StateMachine] needs a closed payload without a type invariant for {field}");
-                    if (value.Obj?.Beyond is { } beyond) throw new Unsupported(beyond);
-                    var id = ObjectId(value)!;
-                    var valid = _s.Or(_s.Not(active), Smt.NullOf(value));
-                    foreach (int child in ObjectRegions(value))
-                    {
-                        valid = _s.Or(valid, _s.Compare("=", id, IdOf(child)));
+                    foreach (int child in ConstrainDataReference(active, part.RequireType(), value))
                         pending.Enqueue(child);
-                    }
-                    _s.Defs.Append($"(assert {valid.Smt})\n");
-                }
             }
         }
+    }
+
+    int[] ConstrainDataReference(Cond active, string type, Val value)
+    {
+        if (ConcreteTypes(type) == null || InvariantOf(type) != null)
+            throw new Unsupported($"[StateMachine] needs a closed payload without a type invariant for {type}");
+        if (value.Obj?.Beyond is { } beyond) throw new Unsupported(beyond);
+        var id = ObjectId(value)!;
+        var valid = _s.Or(_s.Not(active), Smt.NullOf(value));
+        var children = ObjectRegions(value);
+        foreach (int child in children)
+            valid = _s.Or(valid, _s.Compare("=", id, IdOf(child)));
+        _s.Defs.Append($"(assert {valid.Smt})\n");
+        return children;
     }
 
     Val DataField(int region, int offset, Slot slot, ImmutableDictionary<int, string> memory) =>

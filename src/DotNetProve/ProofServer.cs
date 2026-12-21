@@ -51,7 +51,8 @@ sealed class ProofServer(string root)
         {
             ServerInfo = new() { Name = "dotnet-prove", Version = typeof(ProofServer).Assembly.GetName().Version!.ToString() },
             ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
-                "then prove_project on the named spec to verify policy. " +
+                "then prove_project on the named spec to verify policy. For [Reachable] inspect the status and witness. " +
+                "Report proofs using [OpaqueDeterministic] as conditional. " +
                 "For optional mutation testing after proof, use mutate_project on the implementation " +
                 "or mutate_contracts on the callee. Check errors and inspect mutations[] or contracts[].callers at each width. " +
                 "Survivors can expose weak specs. Preserved caller proofs alone do not justify removing a guarantee. " +
@@ -101,7 +102,7 @@ sealed class ProofServer(string root)
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
-        "Select the implementation method. Inspect mutations[] for surviving changes and distinguishing inputs. " +
+        "Select the implementation method. For StateMachine transitions check killedBy and unresolved for each branch. Inspect mutations[] for surviving changes and distinguishing inputs. " +
         "Run prove_project separately. Does not edit source or assemblies.")]
     public Task<CallToolResult> MutateProject(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
@@ -128,7 +129,7 @@ sealed class ProofServer(string root)
         "conditions for a decision method, or NoThrow and Throws declarations in discovery.methods[].suggestions. " +
         "Keep the full exception list together. Discovery cannot establish MustThrow. " +
         "Supports F# records, union commands and uint64 identities. Review discovery.methods[].advice and the initial state. " +
-        "Empty or incomplete discovery is inconclusive. Compile and verify accepted specs with prove_project. Does not edit source.")]
+        "Read No suggestion reasons. Empty or incomplete discovery is inconclusive. Compile and verify accepted specs with prove_project. Does not edit source.")]
     public Task<CallToolResult> Discover(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Exact method name, e.g. Apply or apply.")] string method,

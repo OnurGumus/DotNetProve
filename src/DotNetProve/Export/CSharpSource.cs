@@ -28,7 +28,7 @@ static class CSharpSource
 
     static bool IsMark(AttributeSyntax a) => AttributeName(a) switch
     {
-        "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs" or "DefaultComparer" => true,
+        "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs" or "DefaultComparer" => true,
         "CheckOwnership" or "OwnedElements" or "Borrowed" or "BorrowedMut" or "BorrowedFrom" or "BorrowedMutFrom" => true,
         // An ORM uses the same name to mark an entity class.
         "Owned" => a.Parent?.Parent is not BaseTypeDeclarationSyntax,
@@ -103,13 +103,13 @@ static class CSharpSource
                 case MethodDeclarationSyntax method:
                     Add(method, "member");
                     var attrs = method.AttributeLists.SelectMany(l => l.Attributes).Select(AttributeName).ToList();
-                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ConcurrentProve" or "ContractInvariantMethod"))
+                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "Reachable" or "ConcurrentProve" or "ContractInvariantMethod"))
                     {
                         string risk = "";
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
-                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ConcurrentProve" or "ContractInvariantMethod"
-                            or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "SeparateInputs")))
+                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "Reachable" or "ConcurrentProve" or "ContractInvariantMethod"
+                            or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
                         {
@@ -132,7 +132,7 @@ static class CSharpSource
                     }
                     break;
                 case AttributeListSyntax list when list.Parent is not MethodDeclarationSyntax &&
-                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "ConcurrentProve" or "ContractInvariantMethod"):
+                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "Reachable" or "ConcurrentProve" or "ContractInvariantMethod"):
                     Add(list, "unsupported", "proof attribute outside a method");
                     break;
                 case AttributeListSyntax list when list.Attributes.Any(IsMark):

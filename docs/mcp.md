@@ -357,7 +357,10 @@ allowlist in the client configuration.
   `Throws` declaration in `discovery.methods[].suggestions`. Check `MustThrow` explicitly.
   Choose a workflow start by enum member, union case or initializer
   name. The default budget is 15,000 ms per method. Review and compile
-  accepted drafts before calling `prove_project`. An empty result is inconclusive.
+  accepted drafts before calling `prove_project`. A method with no findings
+  has a `No suggestion` entry in `discovery.methods[].advice`. It lists
+  failed trials or explains that no inference pattern matched. Discovery
+  success alone leaves the policy unverified.
 
 ### Temporary and saved specs
 
@@ -382,10 +385,17 @@ allowlist in the client configuration.
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
 
+For [workflow reachability](business-rules.md#finding-a-reachable-state)
+read `checks[].status` and `checks[].witness`. A spec calling an opaque
+deterministic helper can prove conditionally. Read the helper signatures
+in `checks[].opaqueAssumptions` and the assumption in the message.
+
 ### Mutation checks
 
 - `mutate_project(project, method?, framework?, widths?)` tests symbolic edits
   to an implementation against its contracts and direct specs. Read `mutations`.
+  For a StateMachine transition, inspect `killedBy` and `unresolved` on
+  each [guard mutation](specs.md#workflow-guard-mutations).
 - `mutate_contracts(project, method?, framework?, widths?)` withholds one
   callee guarantee at a time from direct checked callers. It keeps all
   `Requires` in force. Build with `CONTRACTS_FULL` and read `contracts`.

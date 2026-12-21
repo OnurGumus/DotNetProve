@@ -226,3 +226,13 @@ independent condition. Equal counts can hide a replacement. Include
 overlap and empty inputs. Algebra supports up to ten input sets per key
 type. Replay a concrete failure with sets built from literals when a
 reported input count leaves the keys unknown.
+
+## F# song selection
+
+Keep [time values](https://onurgumus.github.io/DotNetProve/reference/support.html#comparing-time-values)
+in records and options for comparisons. Compare `DateTimeOffset` by UTC
+instant, `DateTime` by ticks and `TimeSpan` by signed duration. Check equality
+at the last airtime. For `Map<string,string>` check replacement and a
+distinct key, and guard indexer reads. Use partial active patterns directly,
+including Boolean and parameterised forms. On a skip, follow the field path
+and check the operations in each pattern.

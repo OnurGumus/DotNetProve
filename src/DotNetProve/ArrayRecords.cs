@@ -148,7 +148,9 @@ sealed partial class Proof
                 m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute"),
                 bits, layout.Fields.Any(f => f.Slot.Bits != bits)))
             return null;
-        return layout.Size;
+        // DateTimeOffset expands from 8 to 16 bytes. In a row of 8-byte
+        // fields this preserves alignment without extra inter-field padding.
+        return layout.Fields.Sum(f => ScalarStorageBytes(f.Slot));
     }
 
     Val ReadArrayItem(ImmutableDictionary<int, string> memory, RefV at, Slot? slot)

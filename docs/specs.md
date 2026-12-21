@@ -1024,6 +1024,26 @@ the site and witness before changing a spec. Detecting all generated edits
 still leaves other mistakes possible. See [mutation reports](cli.md#mutation-reports)
 for JSON fields and exit codes.
 
+### Workflow guard mutations
+
+Select the transition named by one or more `StateMachine` rules in the same
+type. The [queue example](business-rules.md#radio-playlists-and-a-bounded-queue)
+uses `--mutate --only step`. The checker first verifies each original rule.
+It then forces each supported conditional branch in the transition to
+take each successor in turn, keeping the evaluation of its operands.
+This covers compiled guards in loop-free transitions without contracts.
+Switch dispatch, branches immediately after a type test and guards inside
+other methods are outside this check. Expected failures are excluded.
+When transitions are overloaded, a three-argument rule selects its
+transition by the state and command types. A state-only rule needs a
+unique matching transition.
+
+Forcing the lock guard to allow another track gives
+`[Lock, Cue(0)]`. Both `lockBlocksCue` and `corresponds` detect the edit.
+Read every rule in `killedBy` and check `unresolved` separately.
+An `undetected` change passed every selected rule. It could be equivalent
+or the rules could be too weak to catch it.
+
 ## Which guarantees do callers need?
 
 Consider a discount of ten percent, rounded down to whole units. This

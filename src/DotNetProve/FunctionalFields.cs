@@ -74,8 +74,9 @@ sealed partial class Proof
         if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
         void Assume(Slot part, int at)
         {
-            if (part.Kind == 's' && part.Type != "Boolean") return;
+            if (part.Kind == 's' && part.Type != "Boolean" && !TimeType(part.Type)) return;
             Val raw = CaseBits(bits, at, part.Bits);
+            AssumeTicks(raw.Smt, part.Type);
             if (part.Kind == 'o')
                 _s.Defs.Append($"(assert (bvult {raw.Smt} (_ bv{NewIds} 32)))\n");
             if (part.Type == "Boolean")

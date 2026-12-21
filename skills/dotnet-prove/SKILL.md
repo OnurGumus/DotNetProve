@@ -12,7 +12,7 @@ description: >-
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
   composition, partial application, list pipelines, folds,
   closures and computation expressions. Use for contract discovery and
-  inference, equivalence, mutation testing, MCP or diagnosing a failed,
+  inference, equivalence, workflow reachability, opaque deterministic calls, mutation testing, MCP or diagnosing a failed,
   missing or skipped dotnet prove check.
 ---
 
@@ -179,6 +179,14 @@ dotnet prove bin/proof/Specs.dll
   describe the main branch.
 
 ## Interpret and iterate
+
+- **Workflow checks** — For a state that should be possible, use
+  `[Reachable]` and inspect the history in `witness`. For a list-backed
+  queue, check capacity with `[Invariant]`. Tie model results to the actual
+  transition by [checking a projection](references/workflows.md).
+- **Conditional results** — Name every assumption, including
+  [opaque helpers](references/checks.md). A successful check under those
+  assumptions leaves the real helper's behavior unverified.
 
 - **Counterexample** — Record the input and failing obligation. Check the
   requirement, assumptions, integer widths and rounding. Read each JSON
