@@ -73,8 +73,10 @@ sealed partial class Proof
         // Reuse completed caller checks across guards. Never reuse timeouts.
         string? callerFailure = null;
         string? callerCondition = null;
-        static string OpaqueReason(ProofResult r) => "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order());
-        bool Proved(ProofResult r) => r.Opaque.Count == 0 &&
+        static string Condition(ProofResult r) => r.Opaque.Count != 0
+            ? "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order())
+            : "depends on the unverified Assume in " + string.Join(", ", r.Unverified.Select(a => a.Place).Order(StringComparer.Ordinal));
+        bool Proved(ProofResult r) => !r.Conditional &&
             SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
         bool SafeCaller(MethodDefinitionHandle h, int width)
         {
@@ -86,7 +88,7 @@ sealed partial class Proof
                 if (m.HasOwnership(h) || SuggestionRules.ExcludedCaller(m.HasAttribute(h, "ProveFailsAttribute"), m.HasAttribute(h, "NoEscapeAttribute"),
                         caller.Key.Contains("::.cctor("))) return false;
                 var result = check(h, width, solver, Trial.None);
-                if (result.Opaque.Count != 0) callerCondition = OpaqueReason(result);
+                if (result.Conditional) callerCondition = Condition(result);
                 if (result.Refuted) callerFailure = $"Caller {caller.Key} (nint {width}): {result.Result.Split('\n')[0]}";
                 if (!Proved(result)) return false;
                 safe.Add((h, width));
@@ -109,7 +111,7 @@ sealed partial class Proof
                 if (!Proved(result))
                 {
                     string reason = result.Result != "proved" ? result.Result.Split('\n')[0].Split(" when ")[0]
-                        : result.Opaque.Count != 0 ? OpaqueReason(result)
+                        : result.Conditional ? Condition(result)
                         : result.Boundaries.Count != 0 ? "depends on object checks in " + string.Join(", ", result.Boundaries.Select(b => Short(b.Key)).Order())
                         : result.Relies.Count != 0 ? "depends on contracts in " + string.Join(", ", result.Relies.Select(b => Short(b.Key)).Order())
                         : "has outstanding diagnostics";
@@ -181,7 +183,7 @@ sealed partial class Proof
                             // A disagreement rules out a common edit. Keep checking the
                             // remaining widths for body failures and counterexamples.
                             if (!agrees) continue;
-                            if (!SuggestionRules.SameSuggestion(r.Suggested != null && r.Opaque.Count == 0, r.Boundaries.Count, r.Diagnostics.Count,
+                            if (!SuggestionRules.SameSuggestion(r.Suggested != null && !r.Conditional, r.Boundaries.Count, r.Diagnostics.Count,
                                     common != null && r.Suggested != null && !common.SequenceEqual(r.Suggested.Lines)))
                             {
                                 common = null;

@@ -157,6 +157,7 @@ dotnet prove skill
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
 | `--opaque Type::Method` | Assume a static string-to-string helper is pure, total and deterministic for this proof run. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](support.md#opaque-deterministic-helpers). |
+| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
@@ -361,7 +362,10 @@ width, dependencies, source position when available and a `status` of
 also return `reachable` with a `witness` or `unreachable` with a failed
 expectation. [Opaque deterministic calls](support.md#opaque-deterministic-helpers)
 make successful proofs `conditional` and list the helper signatures in
-`opaqueAssumptions`. Read `diagnostics` for warnings, including unreachable assertions.
+`opaqueAssumptions`. An [`Assume` taken on trust](specs.md#which-assumptions-does-a-proof-trust)
+also makes a proof `conditional`. The `assumptions` array lists both kinds. Each entry has a `kind` of
+`assume` or `opaqueDeterministic`, the `method` signature, and for an `Assume` its
+`source` and any `message`. Shims stay in the top-level `shims` array. Read `diagnostics` for warnings, including unreachable assertions.
 Inspect `problems` for counterexample values, histories and source locations.
 With `--shim`, the top-level `shims` array lists each original `assembly`,
 its `version` and the absolute `model` path. A full success becomes
@@ -437,6 +441,7 @@ The [vacuous proof checks](specs.md#checking-for-vacuous-proofs) run automatical
 | `PROVE007` | Error | The solver could not decide whether an input is allowed. The proof is skipped. |
 | `PROVE008` | Error | No allowed input matches this [decision rule](specs.md#checking-decision-tables). |
 | `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
+| `PROVE011` | Warning | No execution reaching this [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust) can satisfy it. |
 
 Warnings alone leave the exit code at 0.
 
@@ -500,7 +505,8 @@ returns 1. See [expected failures](specs.md) for how `[ProveFails]` changes the 
 
 For CI that requires a proof, run without `--suggest` and check the
 [JSON report](#json-reports) for the intended signature, each required width
-and status `proved`. A blank `--only` value or a repeated `--only` option
+and status `proved`. Add `--require-unconditional` to fail the run on a
+`conditional` proof. A blank `--only` value or a repeated `--only` option
 gives exit 2. The command-line name overrides `PROVE_ONLY`, which also
 requires a nonblank name when used. See the
 [worked examples](self-verification.md#when-can-a-run-with-no-checks-succeed).

@@ -15,6 +15,10 @@ sealed class ProofServer(string root)
         "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
         "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. ";
 
+    const string AssumeChecks =
+        "An Assume in the body of a Boolean spec states its inputs. An Assume in a helper or after a contract block is trusted unless the prover establishes it, " +
+        "so the proof is conditional. Report checks[].assumptions. ";
+
     const string ExceptionChecks =
         "NoThrow forbids modeled exceptions from escaping. Throws allows normal returns or the listed exact types. " +
         "MustThrow requires the exact type on every allowed input. ";
@@ -80,7 +84,7 @@ sealed class ProofServer(string root)
     }
 
     [McpServerTool(Name = "prove_temporary")]
-    [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + ExceptionChecks + OwnershipChecks +
+    [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
         "Supports DecisionTable with Prove.Rule. For StateMachine define the step, spec and optional [Invariant] state predicates in the same type or module. " +
         "Use [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync for races and deadlocks. " +
         "Builds Release, returns counterexamples and removes temporary files. No replay.")]
@@ -91,12 +95,13 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
-            opaque: opaque);
+            opaque: opaque, requireUnconditional: requireUnconditional);
 
     [McpServerTool(Name = "prove_project")]
-    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + ExceptionChecks + OwnershipChecks +
+    [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
         "Checks DecisionTable coverage and policy, plus StateMachine rules and their [Invariant] predicates over all finite command histories and symbolic user IDs. " +
         "For [ConcurrentProve] with Prove.Concurrent or Prove.ConcurrentAsync select the spec method. Returns counterexamples and dependencies.")]
     public Task<CallToolResult> Project(
@@ -105,9 +110,10 @@ sealed class ProofServer(string root)
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
         [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
-            opaque: opaque);
+            opaque: opaque, requireUnconditional: requireUnconditional);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
@@ -227,7 +233,7 @@ sealed class ProofServer(string root)
 
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
-        MutationMode? mutation = null, string[]? opaque = null)
+        MutationMode? mutation = null, string[]? opaque = null, bool requireUnconditional = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
@@ -281,6 +287,7 @@ sealed class ProofServer(string root)
                     prove.ArgumentList.Add("--opaque");
                     prove.ArgumentList.Add(name);
                 }
+                if (requireUnconditional) prove.ArgumentList.Add("--require-unconditional");
                 if (mutation != null)
                     prove.ArgumentList.Add(mutation == MutationMode.Body ? "--mutate" : "--mutate-contracts");
                 if (discovery != null)

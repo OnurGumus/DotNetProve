@@ -59,6 +59,8 @@ def exercise(server, root, scratch):
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
         assert "opaque" in tools[name]["inputSchema"]["properties"].keys()
         assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
+        assert "requireUnconditional" in tools[name]["inputSchema"]["properties"].keys()
+        assert "checks[].assumptions" in tools[name]["description"]
     assert "opaque" in call("prove_project", fail=True, project="TemporaryChecks.csproj", opaque=["x"])
     for description in (info["instructions"], tools["prove_project"]["description"],
                         tools["prove_temporary"]["description"], tools["discover_rules"]["description"]):
@@ -72,6 +74,22 @@ def exercise(server, root, scratch):
     assert "language" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="x", language="unknown")
     assert "widths" in call("prove_project", fail=True, project="TemporaryChecks.csproj", widths=[24])
     assert "Build failed" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="bad code!")
+
+    # A helper's Assume runs no check, so the caller's proof has to name it.
+    for flags in ({}, {"requireUnconditional": True}):
+        report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], spec="""
+static class Checks {
+    static int Trusted(int n) { Prove.Assume(n >= 0); return n; }
+    [Prove] static bool Hidden(int n) => Trusted(n) >= 0;
+    [Prove] static bool Stated(int n) { Prove.Assume(n >= 0); return Trusted(n) >= 0; }
+}""", **flags)
+        assert report["expectationsMet"] == (not flags) and len(report["checks"]) == 4, report
+        for check in report["checks"]:
+            hidden = check["method"] == "Hidden"
+            assert check["status"] == ("conditional" if hidden else "proved"), check
+            assert [(a["kind"], a["method"]) for a in check["assumptions"]] == \
+                ([("assume", "Checks::Trusted(Int32)Int32")] if hidden else []), check
+            assert check["expectationMet"] == (not hidden or not flags), check
 
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""

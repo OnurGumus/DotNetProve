@@ -382,7 +382,7 @@ allowlist in the client configuration.
 
 ### Temporary and saved specs
 
-- `prove_temporary(project, spec, language?, framework?, widths?, opaque?)` creates a temporary
+- `prove_temporary(project, spec, language?, framework?, widths?, opaque?, requireUnconditional?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
@@ -398,7 +398,7 @@ allowlist in the client configuration.
   The extra `--infer` report is available through the CLI.
   A hypothetical predecessor on a `skipped` check leaves
   the rule unresolved. Look for a history on a `refuted` check.
-- `prove_project(project, method?, framework?, widths?, opaque?)` checks the project's existing
+- `prove_project(project, method?, framework?, widths?, opaque?, requireUnconditional?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
@@ -407,6 +407,8 @@ For [workflow reachability](business-rules.md#finding-a-reachable-state)
 read `checks[].status` and `checks[].witness`. A spec calling an opaque
 deterministic helper can prove conditionally. Read the helper signatures
 in `checks[].opaqueAssumptions` and the assumption in the message.
+`checks[].assumptions` also lists each [`Assume` the proof takes on trust](specs.md#which-assumptions-does-a-proof-trust).
+Pass `requireUnconditional: true` to set `expectationMet` to false on conditional proofs.
 
 ### Mutation checks
 

@@ -190,7 +190,8 @@ type Prove =
         raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
 
     /// <summary>DotNetProve considers only paths where this condition is true.</summary>
-    /// <remarks>If the assumption appears in the contract block, callers must establish it.</remarks>
+    /// <remarks>If the assumption appears in the contract block, callers must establish it.
+    /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
 

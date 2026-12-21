@@ -300,6 +300,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
+    var assumed = new TrustedAssumes();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
@@ -368,6 +369,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (result == "proved")
             {
                 proof.CheckCoverage(coverage, r);
+                proof.CollectAssumes(assumed);
                 if (thrown != null) proof.CollectThrows(thrown);
             }
             CollectDependencies();
@@ -379,6 +381,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             diagnostics = coverage.Diagnostics();
             if (proof.CoverageMethod is { } site)
                 diagnostics = diagnostics.ConvertAll(d => d with { Site = site });
+            diagnostics.AddRange(assumed.Diagnostics());
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
@@ -412,7 +415,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { InferredBounds = proof.InferredBounds, Opaque = opaque, ReachWitness = proof.ReachWitness };
+        { InferredBounds = proof.InferredBounds, Opaque = opaque, Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
 }
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 var (examined, foundName) = options.Suggest
@@ -530,10 +533,16 @@ for (bool changed = true; changed;)
         var d = done[i];
         // A counterexample can rely on a conditional contract too.
         if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
-        foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
+        foreach (var dependency in done.Where(o => o.Width == d.Width &&
+            (o.Opaque.Count > 0 || o.Assumed.Count > 0 || o.HiddenAssumes.Count > 0) &&
             (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
+        {
             foreach (var assumption in dependency.Opaque)
                 changed |= d.Opaque.Add(assumption);
+            // A recursive method relies on its own contract as well.
+            foreach (var assumption in dependency.Assumed.Concat(dependency.HiddenAssumes).ToArray())
+                changed |= d.Assumed.Add(assumption);
+        }
         if (!d.Result.StartsWith("proved")) continue;
         // Proved only for spans up to some length is not proved: a caller
         // may pass a longer one.
@@ -616,14 +625,22 @@ for (int di = 0; di < done.Count; di++)
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
+    if (d.Unverified.Count != 0)
+        result += " (conditional on the Assume in " + string.Join(", ", d.Unverified.Select(a => a.Place).Order(StringComparer.Ordinal)) + ")";
+    bool conditional = shims.Length != 0 || d.Conditional;
+    if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, conditional, d.MustFail))
+    {
+        ok = false;
+        result = "requires an unconditional proof: " + result;
+    }
     if (!ok)
         failures++;
-    var suggested = d.Opaque.Count == 0 ? d.Suggested : null;
+    var suggested = d.Conditional ? null : d.Suggested;
     if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && ResultPolicy.VerifiedAt(d.Width, o.Width, o.Result))))
         suggested = null;
     if (options.Json)
     {
-        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Opaque.Count != 0));
+        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, conditional));
         continue;
     }
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
@@ -642,7 +659,7 @@ for (int di = 0; di < done.Count; di++)
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
             bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines,
-            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count, ok, d.MustFail, d.Result), ok
+            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count + d.Unverified.Count, ok, d.MustFail, d.Result), ok
         }));
     }
     foreach (string replay in d.Replays)
@@ -729,6 +746,12 @@ sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, 
     public string? ReachStatus => Result == "proved" && Ref.M.HasAttribute(Ref.H, "ReachableAttribute")
         ? ReachWitness == null ? "unreachable" : "reachable" : null;
     public HashSet<string> Opaque { get; init; } = [];
+    public HashSet<TrustedAssume> Assumed { get; init; } = [];
+    public HashSet<TrustedAssume> HiddenAssumes { get; init; } = [];
+    // An execution that breaks an Assume is never part of a counterexample.
+    // Only a proof depends on the executions it left out.
+    public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal) ? Assumed : [];
+    public bool Conditional => Opaque.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
 }
@@ -2300,6 +2323,7 @@ sealed partial class Proof
         // A spec of another type is checked only for what fails on the way.
         bool taskSpec = marked && TaskResult(sig.ReturnType) == "Boolean" && (UsesZeroCore() || world.ZeroDotnetDirectory is { Length: > 0 });
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec) && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
+        _statesDomain = returnsBool;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
@@ -7632,6 +7656,8 @@ sealed partial class Proof
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.Caller, f.Pass.CallSitePc));
+        else
+            TrustAssume(st, c, f, text);
         // The compiler can keep a previous statement's result on the
         // stack across Assume. Its allocation already happened in the body.
         // An async display class may stay on the stack across the first
@@ -8429,7 +8455,7 @@ sealed partial class Proof
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path, int limitMs = 60000, string hints = "")
+    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -8437,7 +8463,7 @@ sealed partial class Proof
         int seconds = QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         try
         {
-            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}{hints}(assert {path.Smt})\n{_s.CheckSat}\n");
+            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{defs ?? _s.Defs.ToString()}{hints}(assert {path.Smt})\n{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)

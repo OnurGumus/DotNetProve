@@ -1,0 +1,19 @@
+ok   clean (nint 32): proved (conditional on the Assume in Scores::clean IL_0017)
+ok   clean (nint 64): proved (conditional on the Assume in Scores::clean IL_0017)
+ok   statedInput (nint 32): proved
+ok   statedInput (nint 64): proved
+ok   statedByCase (nint 32): proved
+ok   statedByCase (nint 64): proved
+ok   hiddenInput (nint 32): proved (conditional on the Assume in Scores::trusted IL_0007)
+ok   hiddenInput (nint 64): proved (conditional on the Assume in Scores::trusted IL_0007)
+ok   established (nint 32): proved
+ok   established (nint 64): proved
+ok   contradiction (nint 32): proved (conditional on the Assume in Scores::contradictory IL_0004, Scores::contradictory IL_000e)
+tests/assumptions-fsharp/Specs.fs(16,5): warning PROVE011: contradiction (nint 32): contradictory assumption: no execution reaching the Assume in Scores::contradictory satisfies it (IL_000e)
+ok   contradiction (nint 64): proved (conditional on the Assume in Scores::contradictory IL_0004, Scores::contradictory IL_000e)
+tests/assumptions-fsharp/Specs.fs(16,5): warning PROVE011: contradiction (nint 64): contradictory assumption: no execution reaching the Assume in Scores::contradictory satisfies it (IL_000e)
+ok   throughContract (nint 32): proved (with the contracts of Scores::clean) (conditional on the Assume in Scores::clean IL_0017)
+ok   throughContract (nint 64): proved (with the contracts of Scores::clean) (conditional on the Assume in Scores::clean IL_0017)
+ok   tooHigh (nint 32): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
+ok   tooHigh (nint 64): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
+exit 0

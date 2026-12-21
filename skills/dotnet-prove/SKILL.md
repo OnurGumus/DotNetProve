@@ -137,6 +137,10 @@ For a pure, total static string-to-string helper, pass
 `[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
 [`opaqueAssumptions` and conditional verdicts](references/checks.md)
 even on refutations.
+Put justified input restrictions in the spec's own body. An `Assume` in a helper
+or after a contract block makes the proof `conditional`. Report every entry in
+`checks[].assumptions`, and pass `requireUnconditional: true` or
+`--require-unconditional` when the user needs a proof without them.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
