@@ -87,6 +87,33 @@ A copied `Requires` or guard fails as
 Write the clause as `Contract.Requires` or `Prove.Assume`, prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
 
+## Trusted contracts
+
+Use [AssumeContract](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html)
+for a static method the prover can't read, such as a remote call:
+
+```csharp
+[AssumeContract("ExternalScoring::Calculate")]
+static int Scoring(int customer)
+{
+    Contract.Requires(customer > 0);
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+    return 0;
+}
+```
+
+Match the target's parameters and result: strings, bools, chars, integers or
+enums. The body must return one result that meets the `Ensures` for every
+allowed input. If it can't, the contract is impossible. Fix the contract and
+never add an `Assume` to its body.
+
+A proof of the contract says nothing about the target. Report each
+`trustedContract` in `checks[].assumptions` and suggest a test of the real
+method. Add `OpaqueDeterministic` only if equal inputs always give equal
+results, and `NoThrow` only if the target never throws. Workflow specs can't
+use these contracts. Keep an F# target in your own code callable with
+`MethodImplOptions.NoInlining`.
+
 ## Opaque calls and workflow mutations
 
 For a static helper whose arguments and result are strings, bools, chars,

@@ -1,0 +1,13 @@
+ok   scoreContract (nint 32): proved (the contract is possible, Orders/External::score(String,Int32)Int32 is not checked)
+ok   scoreContract (nint 64): proved (the contract is possible, Orders/External::score(String,Int32)Int32 is not checked)
+ok   pickContract (nint 32): proved (the contract is possible, Orders/External::pick(Int32)Int32 is not checked)
+ok   pickContract (nint 64): proved (the contract is possible, Orders/External::pick(Int32)Int32 is not checked)
+ok   inRange (nint 32): proved (conditional on the trusted contract Orders::scoreContract for Orders/External::score(String,Int32)Int32)
+ok   inRange (nint 64): proved (conditional on the trusted contract Orders::scoreContract for Orders/External::score(String,Int32)Int32)
+ok   emptyCustomer (nint 32): fails, as it must: breaks the Requires of Orders::scoreContract at Orders::emptyCustomer IL_0002 when region = 0 (0x0), customer = null (conditional on the trusted contract Orders::scoreContract for Orders/External::score(String,Int32)Int32)
+ok   emptyCustomer (nint 64): fails, as it must: breaks the Requires of Orders::scoreContract at Orders::emptyCustomer IL_0002 when region = 0 (0x0), customer = null (conditional on the trusted contract Orders::scoreContract for Orders/External::score(String,Int32)Int32)
+ok   below (nint 32): proved (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
+ok   below (nint 64): proved (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
+ok   notNegative (nint 32): fails, as it must: returns false at Orders::notNegative when count = 33554432 (0x2000000) (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
+ok   notNegative (nint 64): fails, as it must: returns false at Orders::notNegative when count = 33554432 (0x2000000) (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
+exit 0

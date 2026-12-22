@@ -61,6 +61,19 @@ static class Budget {
         Prove.Assume(quantity > 0);
         return quantity > 0;
     }
+    static int Score(int n) => (int)System.Math.Tan(n);
+    static int Rank(int n) => (int)System.Math.Tan(n);
+    [AssumeContract("Budget::Score")] static int Scored(int n) {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+    [AssumeContract("Budget::Rank")] static int Ranked(int n) {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Prove.Assume(n < int.MaxValue);
+        return n + 1;
+    }
+    [Prove] static bool UsesScore(int n) => Score(n) >= 0;
+    [Prove] static bool UsesRank(int n) => Rank(n) > n;
     [Prove] static bool NeedsSlow(int x) => Slow(x);
     [Prove] static bool Slow(int slowInput) {
         Contract.Ensures(Contract.Result<bool>());
@@ -78,6 +91,12 @@ static class Budget {
         caller, = (c for c in report["checks"] if c["method"] == "UsesTrusted")
         assert caller["status"] == "conditional" and [a["method"] for a in caller["assumptions"]] == [
             "Budget::Trusted(Int32)Boolean"], caller
+        complete = {c["method"]: c for c in report["checks"]}
+        assert complete["UsesScore"]["status"] == "conditional", report
+        assert [(a["kind"], a["contract"]) for a in complete["UsesScore"]["assumptions"]] == [
+            ("trustedContract", "Budget::Scored(Int32)Int32")], report
+        # A contract that needs an Assume never releases its callers.
+        assert complete["Ranked"]["status"] == "skipped" and "UsesRank" not in complete, report
         assert not any(c["method"] == "NeedsSlow" for c in report["checks"]), report
         assert any("Budget::NeedsSlow" in c["signature"] for c in report["pendingDependencies"]), report
         assert any("Budget::Slow" in c["signature"] for c in report["running"]), report
@@ -226,6 +245,25 @@ static class Rates {
     for check in report["checks"]:
         assert check["status"] == ("conditional" if check["method"] == "Same" else "refuted"), check
         assert check["opaqueAssumptions"] == [rate], check
+
+    # A trusted contract stands in for a method the prover cannot read.
+    report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], spec="""
+using System.Diagnostics.Contracts;
+static class External { public static int Score(int n) => (int)System.Math.Tan(n); }
+static class Checks {
+    [AssumeContract("External::Score")] static int Trusted(int n) {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+    [Prove] static bool Stated(int n) => n <= 0 || External.Score(n) >= 0;
+    [Prove, ProveFails("breaks the Requires of Checks::Trusted")] static bool Unmet(int n) => External.Score(n) >= 0;
+}""")
+    assert report["expectationsMet"] and len(report["checks"]) == 6, report
+    for check in report["checks"]:
+        assert check["status"] == {"Trusted": "proved", "Stated": "conditional", "Unmet": "refuted"}[check["method"]], check
+        assert [(a["kind"], a["method"], a["contract"]) for a in check["assumptions"]] == ([] if check["method"] == "Trusted" else
+            [("trustedContract", "External::Score(Int32)Int32", "Checks::Trusted(Int32)Int32")]), check
 
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""

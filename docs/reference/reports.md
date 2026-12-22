@@ -79,14 +79,16 @@ the real loop may never get there.
 
 ### Assumptions
 
-The `assumptions` array lists each opaque helper and each
-[`Assume` taken on trust](../topics/assumptions.md). [Shims](../topics/shims.md)
+The `assumptions` array lists each opaque helper, each
+[`Assume` taken on trust](../topics/assumptions.md) and each
+[trusted contract](../topics/trusted-contracts.md). [Shims](../topics/shims.md)
 stay in the top-level `shims` array.
 
 | Field | Contents |
 | --- | --- |
-| `kind` | `assume`, `requires` or `opaqueDeterministic`. |
-| `method` | The signature of the method that contains the call, or of the opaque helper. |
+| `kind` | `assume`, `requires`, `opaqueDeterministic` or `trustedContract`. |
+| `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
+| `contract` | For `trustedContract`, the method that describes the real one. Its position is in `source`. |
 | `source`, `message` | For `assume` and `requires`, the source position and any message. |
 | `origin` | For `assume` and `requires`: `written`, `inlined` for a copy of an F# helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](../topics/assumptions.md#copied-f-helpers). A `requires` entry always has an `unknown` origin. |
 
@@ -95,7 +97,7 @@ stay in the top-level `shims` array.
 | Status | Meaning |
 | --- | --- |
 | `proved` | The full claim holds, under the stated assumptions and supported model. |
-| `conditional` | The proof succeeded, and depends on a [shim](../topics/shims.md), an [opaque helper](fsharp.md#opaque-deterministic-helpers) or a [trusted `Assume`](../topics/assumptions.md). |
+| `conditional` | The proof succeeded, and depends on a [shim](../topics/shims.md), an [opaque helper](fsharp.md#opaque-deterministic-helpers), a [trusted `Assume`](../topics/assumptions.md) or a [trusted contract](../topics/trusted-contracts.md). |
 | `bounded` | Proved only up to a length set with `Prove.UpTo`. |
 | `refuted` | A counterexample breaks the claim. |
 | `skipped`, `unknown` | Undecided. The claim is unchecked. |

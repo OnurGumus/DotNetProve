@@ -663,7 +663,7 @@ These notes apply to both proof tools.
 | Failed workflow rules | Look for a history on a `refuted` check. A hypothetical predecessor on a `skipped` check, meaning a state that may never occur, leaves the rule unresolved. |
 | [Workflow reachability](business-rules.md#finding-a-reachable-state) | Read `checks[].status` and `checks[].witness`. |
 | Opaque helpers | A spec calling an opaque deterministic helper can prove conditionally. Read the helper signatures in `checks[].opaqueAssumptions` and the assumption in the message. |
-| Trusted assumptions | `checks[].assumptions` lists opaque helpers and each [`Assume` the proof takes on trust](topics/assumptions.md). |
+| Trusted assumptions | `checks[].assumptions` lists opaque helpers, each [`Assume` the proof takes on trust](topics/assumptions.md) and each [trusted contract](topics/trusted-contracts.md). |
 | Preserved fields | Write an edge spec, a rule comparing the state before and after a command, for [identity preservation](topics/workflow-identities.md#identity-retries-and-balances). The extra `--infer` report is available through the CLI. |
 
 ### Mutation checks

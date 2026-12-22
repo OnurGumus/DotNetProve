@@ -162,23 +162,30 @@ sealed partial class Proof
     // reference identity or injectivity.
     Val OpaqueResult(Callee callee, Val[] arguments, State st, Frame frame)
     {
+        var result = callee.Sig.ReturnType == "String" ? StringOf(_s.Fresh("opaque" + _opaqueCalls.Count, 32))
+            : FreshResult(callee.Sig.ReturnType) ?? throw new Unsupported("[OpaqueDeterministic] result of " + callee.Key);
+        SameResults(callee, callee.Key, arguments, result, st, frame);
+        return result;
+    }
+
+    void SameResults(Callee callee, string name, Val[] arguments, Val result, State st, Frame frame)
+    {
         var method = callee.RequireDefinition();
         // Separate row queries could choose incompatible interpretations.
         if (_rules != null)
-            throw new Unsupported($"[DecisionTable] row reachability needs a concrete helper instead of [OpaqueDeterministic] {method.Key}");
+            throw new Unsupported($"[DecisionTable] row reachability needs a concrete helper instead of [OpaqueDeterministic] {name}");
         if (_machine is { Reach: true } && _constructing > 0)
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
         if (frame.NoAlloc || frame.NoOverflow)
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
         if (_indices.Count != 0 || _mutation != null || _omitEnsures != null || !AllowsOpaque)
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec outside quantifiers");
-        OpaqueAssumptions.Add(method.Key);
+        OpaqueAssumptions.Add(name);
+        arguments = [.. arguments];
         // The callee sees each argument converted to its parameter's type.
         for (int i = 0; i < arguments.Length; i++)
             if (callee.Sig.ParameterTypes[i] != "String")
                 arguments[i] = StoreTo(arguments[i], SlotOf(callee.Sig.ParameterTypes[i]));
-        var result = callee.Sig.ReturnType == "String" ? StringOf(_s.Fresh("opaque" + _opaqueCalls.Count, 32))
-            : FreshResult(callee.Sig.ReturnType) ?? throw new Unsupported("[OpaqueDeterministic] result of " + method.Key);
         foreach (var old in _opaqueCalls)
         {
             if (old.Method != method) continue;
@@ -189,7 +196,6 @@ sealed partial class Proof
             _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
         }
         _opaqueCalls.Add((method, arguments, result, st.Path));
-        return result;
 
         Cond Same(string type, Val a, Val b, Cond path) =>
             type == "String" ? StringsEqual(a, b, st.Mem, path) : _s.Compare("=", a, b);

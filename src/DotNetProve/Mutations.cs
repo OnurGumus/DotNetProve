@@ -118,7 +118,7 @@ sealed partial class Proof
         var m = method.M;
         if (!MutationSignature(method, false) || DeclaringType(method) == "Prove"
             || m.HasAttribute(method.H, "ProveAttribute") || m.HasAttribute(method.H, "ProveFailsAttribute")
-            || m.HasAttribute(method.H, "EquivalentToAttribute") || m.HasAttribute(method.H, "DeterministicAttribute")
+            || m.HasAttribute(method.H, "EquivalentToAttribute") || m.HasAttribute(method.H, "DeterministicAttribute") || TrustedContract(method)
             || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
             || m.HasAttribute(method.H, "DecisionTableAttribute") || m.HasAttribute(method.H, "NoOverflowAttribute")
             || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute") || m.HasOwnership(method.H))
@@ -193,6 +193,8 @@ sealed partial class Proof
             string result = proof.Check(options);
             if (proof.OpaqueAssumptions.Count != 0)
                 return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
+            if (proof.TrustedContracts.Any())
+                return new("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can

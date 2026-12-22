@@ -45,7 +45,7 @@ SECTIONS = {
         'topics/type-contracts', 'topics/compare-implementations', 'topics/discover-contracts',
         'topics/assumptions', 'topics/spec-strength', 'topics/ownership-transfers', 'topics/arena-lifetimes',
         'topics/linked-lists', 'topics/binary-trees', 'topics/prefix-sets-and-grids',
-        'topics/replay', 'topics/shims', 'topics/review-branch',
+        'topics/replay', 'topics/trusted-contracts', 'topics/shims', 'topics/review-branch',
     ],
     'agents': ['agents/index', 'agents/codex', 'agents/claude-code', 'agents/prompts'],
     'reference': [

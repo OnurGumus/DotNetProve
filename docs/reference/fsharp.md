@@ -171,7 +171,8 @@ ok   SameFee (nint 64): proved (conditional on pure, total, deterministic Shippi
 
 `SameFee` holds because both calls have equal arguments. `IgnoresWeight` fails,
 since different weights may give different fees. Nothing else is known about a
-result, so a claim such as `Fee(grams, service) >= 0` fails too.
+result, so a claim such as `Fee(grams, service) >= 0` fails too. To state facts
+about the result, write a [trusted contract](../topics/trusted-contracts.md).
 
 Strings compare by their text. Other values compare after conversion to the
 parameter's type.

@@ -123,4 +123,31 @@ for name, group in known.items():
 for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThrow", "copiedIntoContract", "ownRequires", "ownGuard"):
     assert all(c["status"] == "conditional" for c in unknown[name]), unknown[name]
 
+# Every caller names the trusted contract. The contract's own proof shows only
+# that it is possible, so that stays proved.
+trusted = checks("trusted-contracts")
+strict = checks("trusted-contracts", "--require-unconditional", code=1)
+contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
+uses = {"InRange": "Score", "RatesAgree": "Rate", "CodeHasTwoLetters": "Code", "Framework": "Processors", "PickSafely": "Pick",
+        "Discount": "Pick", "ThroughContract": "Pick", "InLoop": "Pick", "EmptyCustomer": "Score", "TooStrong": "Pick",
+        "PlaceholderStaysPrivate": "Leaky"}
+for name, group in trusted.items():
+    for check in group:
+        assert check["expectationMet"], check
+        found = [a for a in check["assumptions"] if a["kind"] == "trustedContract"]
+        if name in contracts:
+            assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif name in uses:
+            assert [a["contract"].split("(")[0] for a in found] == ["Trusted::" + uses[name]] and found[0]["source"]["line"] > 0, check
+            assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check
+        elif name == "Next":
+            assert check["status"] == "conditional" and not found, check
+        else:
+            assert check["status"] in ("refuted", "skipped", "dependency_unproved"), check
+        assert all(c["expectationMet"] == (check["status"] != "conditional") for c in strict[name]), strict[name]
+# A placeholder's body is no evidence about the real method.
+suggested = run("trusted-contracts", "--suggest")
+assert not any("Suggestions for Trusted::" + name + "(" in suggested for name in contracts), suggested
+assert "Trusted::Leaky" not in run("trusted-contracts", "--mutate", code=1)
+
 print("ok   unverified assumptions, their propagation and --require-unconditional")

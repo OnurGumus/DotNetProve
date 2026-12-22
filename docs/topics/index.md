@@ -72,5 +72,6 @@ updates and deadlocks, with threads and with `async` code.
 | Question | Page |
 | --- | --- |
 | Can I run the failing input in .NET? | [Replay a counterexample](replay.md) |
+| How do I check code that calls a method DotNetProve can't read? | [Trust a contract for outside code](trusted-contracts.md) |
 | How do I check code that calls a third-party library? | [Model a library with a proof shim](shims.md) |
 | How do I share code for review without the proofs? | [Export a review branch](review-branch.md) |

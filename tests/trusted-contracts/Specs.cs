@@ -1,0 +1,268 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Diagnostics.Contracts;
+using System.Linq;
+
+enum Tier { Basic, Gold }
+
+// Stands for code the prover cannot read, such as a remote call.
+static class Scoring
+{
+    static readonly Dictionary<string, double> weights = new();
+
+    public static int Score(string customer, Tier tier) =>
+        (int)(Math.Sin(weights[customer]) * 100) + (int)tier;
+    public static int Score(string customer) => Score(customer, Tier.Basic);
+    public static int Pick(int count) => Random.Shared.Next(count);
+    public static int Rate(int region) => (int)Math.Tan(region);
+    public static int Broken(int n) => (int)Math.Tan(n);
+    public static int Partial(int n) => (int)Math.Tan(n);
+    public static int Circular(int n) => (int)Math.Tan(n);
+    public static int Twice(int n) => (int)Math.Tan(n);
+    public static int Unstated(int n) => (int)Math.Tan(n);
+    public static int Leaky(int n) => (int)Math.Tan(n);
+    public static int Loose(int n) => (int)Math.Tan(n);
+    public static int Hidden(int n) => (int)Math.Tan(n);
+    public static int Deep(int n) => (int)Math.Tan(n);
+    public static bool Flag(int n) => Math.Tan(n) > 0;
+    public static int Ended(int n) => (int)Math.Tan(n);
+    public static int Instance(int n) => (int)Math.Tan(n);
+    public static bool Valid(int n) => Math.Tan(n) > 0;
+    public static string? Code(int n) => Math.Tan(n).ToString();
+}
+
+class Trusted
+{
+    [AssumeContract("Scoring::Score")]
+    static int Score(string customer, Tier tier)
+    {
+        Contract.Requires(customer.Length > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+        return 0;
+    }
+
+    [AssumeContract("Scoring::Pick"), NoThrow]
+    static int Pick(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() < count);
+        return 0;
+    }
+
+    // The same region always gets the same rate.
+    [AssumeContract("Scoring::Rate"), OpaqueDeterministic]
+    static int Rate(int region)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 1);
+        return 1;
+    }
+
+    [AssumeContract("Scoring::Code")]
+    static string? Code(int n)
+    {
+        Contract.Ensures(Contract.Result<string?>() != null && Contract.Result<string>().Length == 2);
+        return "ok";
+    }
+
+    // The placeholder returns 7, which the contract does not promise.
+    [AssumeContract("Scoring::Leaky")]
+    static int Leaky(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return 7;
+    }
+
+    // No result can satisfy this.
+    [AssumeContract("Scoring::Broken"), ProveFails("breaks its Ensures")]
+    static int Broken(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Contract.Ensures(Contract.Result<int>() < n);
+        return n;
+    }
+
+    // Possible for most inputs, but not for the largest one.
+    [AssumeContract("Scoring::Partial"), ProveFails("breaks its Ensures")]
+    static int Partial(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        return n == int.MaxValue ? n : n + 1;
+    }
+
+    // An Assume would leave out the inputs where the contract is impossible.
+    [AssumeContract("Scoring::Hidden"), ProveFails("skipped: [AssumeContract] Trusted::Hidden must hold without the Assume in Trusted::Hidden")]
+    static int Hidden(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Prove.Assume(n < int.MaxValue);
+        return n + 1;
+    }
+
+    static int Next(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Prove.Assume(n < int.MaxValue);
+        return n + 1;
+    }
+
+    [AssumeContract("Scoring::Deep"), ProveFails("skipped: [AssumeContract] Trusted::Deep must hold without the Assume in Trusted::Next")]
+    static int Deep(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        return Next(n);
+    }
+
+    // It is not a Boolean spec that states its own inputs.
+    [AssumeContract("Scoring::Flag"), ProveFails("skipped: [AssumeContract] Trusted::Flag must hold without the Assume in Trusted::Flag")]
+    static bool Flag(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>() && n > 0);
+        Prove.Assume(n > 0);
+        return true;
+    }
+
+    [AssumeContract("Scoring::Ended"), ProveFails("skipped: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures")]
+    static int Ended(int n)
+    {
+        Contract.EndContractBlock();
+        return 0;
+    }
+
+    [AssumeContract("Scoring::Instance"), ProveFails("skipped: [AssumeContract] needs a static method")]
+    int Instance(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
+
+    [AssumeContract("Scoring::Valid")]
+    static bool Valid(int n) { Contract.Requires(n >= 0); return true; }
+
+    // Its placeholder may not assume what it has to show.
+    [AssumeContract("Scoring::Circular"), ProveFails("no Prove.Decreases")]
+    static int Circular(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n && Contract.Result<int>() < n);
+        return Scoring.Circular(n);
+    }
+
+    [AssumeContract("Scoring::Twice"), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int First(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
+
+    [AssumeContract("Scoring::Twice"), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int Second(int n) { Contract.Ensures(Contract.Result<int>() < 0); return -1; }
+
+    [AssumeContract("Scoring::Unstated"), ProveFails("skipped: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures")]
+    static int Unstated(int n) => 0;
+
+    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32")]
+    static int Typo(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
+
+    [AssumeContract("Scoring::Loose"), ProveFails("skipped: [AssumeContract] cannot model")]
+    static double Loose(double n) { Contract.Ensures(Contract.Result<double>() > 0); return 1; }
+
+    // Framework methods work too.
+    [AssumeContract("System.Environment::get_ProcessorCount")]
+    static int Processors() { Contract.Ensures(Contract.Result<int>() >= 1); return 1; }
+}
+
+static class Specs
+{
+    [Prove]
+    static bool InRange(string customer, Tier tier)
+    {
+        Contract.Requires(customer.Length > 0);
+        return Scoring.Score(customer, tier) is >= 0 and <= 100;
+    }
+
+    [ProveFails("breaks the Requires of Trusted::Score")]
+    static bool EmptyCustomer(string customer) => Scoring.Score(customer, Tier.Gold) >= 0;
+
+    [ProveFails("returns false")]
+    static bool TooStrong(int count) => count <= 0 || Scoring.Pick(count) == 0;
+
+    // Each call can give a new result unless the contract says otherwise.
+    [ProveFails("returns false")]
+    static bool PicksDiffer(int count) => count <= 0 || Scoring.Pick(count) == Scoring.Pick(count);
+
+    [Prove]
+    static bool RatesAgree(int region) => Scoring.Rate(region) == Scoring.Rate(region) && Scoring.Rate(region) > 0;
+
+    [ProveFails("returns false")]
+    static bool RatesIgnoreRegion(int a, int b) => Scoring.Rate(a) == Scoring.Rate(b);
+
+    [Prove]
+    static bool CodeHasTwoLetters(int n) => Scoring.Code(n)!.Length == 2;
+
+    [ProveFails("returns false")]
+    static bool PlaceholderStaysPrivate(int n) => Scoring.Leaky(n) == 7;
+
+    [Prove]
+    static bool Framework() => Environment.ProcessorCount > 0;
+
+    [NoThrow]
+    static int PickSafely(int count) => count > 0 ? Scoring.Pick(count) : 0;
+
+    // A checked method in between passes the assumption on.
+    static int Discount(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() < count);
+        return Scoring.Pick(count);
+    }
+
+    [Prove]
+    static bool ThroughContract(int count) => count <= 0 || Discount(count) < count;
+
+    [Prove]
+    static bool InLoop(int count)
+    {
+        Contract.Requires(count > 0);
+        int total = 0;
+        for (int i = 0; i < 3; i++) total += Scoring.Pick(count) >= 0 ? 1 : 0;
+        return total == 3;
+    }
+
+    // A contract that may be impossible proves nothing.
+    [ProveFails("relies on the contract of Trusted::Broken, which is not proved")]
+    static bool FromBroken(int n) => Scoring.Broken(n) == 42;
+
+    [ProveFails("relies on the contract of Trusted::Partial, which is not proved")]
+    static bool FromPartial(int n) => Scoring.Partial(n) > n;
+
+    [ProveFails("relies on the contract of Trusted::Circular, which is not proved")]
+    static bool FromCircular(int n) => Scoring.Circular(n) == 42;
+
+    [ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static bool FromTwo(int n) => Scoring.Twice(n) != 0;
+
+    [ProveFails("skipped: [AssumeContract] Trusted::Unstated has no")]
+    static bool FromUnstated(int n) => Scoring.Unstated(n) == 0;
+
+    [ProveFails("relies on the contract of Trusted::Hidden, which is not proved")]
+    static bool FromHidden(int n) => Scoring.Hidden(n) > n;
+
+    [ProveFails("relies on the contract of Trusted::Deep, which is not proved")]
+    static bool FromDeep(int n) => Scoring.Deep(n) > n;
+
+    [ProveFails("relies on the contract of Trusted::Flag, which is not proved")]
+    static bool FromFlag(int n) => Scoring.Flag(n) && n > 0;
+
+    [ProveFails("skipped: [AssumeContract] Trusted::Ended has no")]
+    static bool FromEnded(int n) => Scoring.Ended(n) == 0;
+
+    [ProveFails("skipped: [AssumeContract] needs a static method")]
+    static bool FromInstance(int n) => Scoring.Instance(n) > 0;
+
+    // A callback would run the placeholder, which always returns true.
+    [ProveFails("skipped: [AssumeContract] cannot use Trusted::Valid as a callback")]
+    static bool AsPredicate() => Contract.ForAll(0, 3, new Predicate<int>(Scoring.Valid));
+
+    [ProveFails("skipped: [AssumeContract] cannot use Trusted::Valid as a callback")]
+    static bool AsFilter(int[] values)
+    {
+        Contract.Requires(values != null);
+        return values.All(new Func<int, bool>(Scoring.Valid));
+    }
+
+    // The other overload has no contract, so its body is still read.
+    [ProveFails("skipped: the static constructor of Scoring")]
+    static bool OtherOverload(string customer) => Scoring.Score(customer) >= 0;
+}
