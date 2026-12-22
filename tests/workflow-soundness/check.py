@@ -130,7 +130,7 @@ for width in (32, 64):
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
                                  'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan',
-                                 'GuaranteedDial', 'NamedOnReachable')
+                                 'GuaranteedDial', 'NamedOnReachable', 'canFail', 'canReplay', 'canRetry')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -237,6 +237,18 @@ for width in (32, 64):
     locked = expect('lockedTracks', 'refuted', 'transition rule fails', '), Lock, Cue(')
     tracks = re.findall(r'Cue\((-?\d+)\)', locked['message'].splitlines()[0])
     assert len(tracks) == 2 and tracks[0] != tracks[1], locked
+
+    # A transition that calls real admission code used to repeat hundreds of
+    # slow questions per command and not return for many minutes.
+    for method in ('secondNeedsFirst', 'queuedHasTime', 'failureStays'):
+        expect(method, 'conditional', 'all finite histories', 'Outbox::hash')
+    text, time = r'(?:null|"[^"]*")', r'[0-8]'
+    submit = rf'Submit\({text}, {text}, {time}\)'
+    for method, history in (('canFail', rf'{submit}, DropFail'),
+                            ('canReplay', rf'Submit\(({text}, {text}), {time}\), Submit\(\1, {time}\)'),
+                            ('canRetry', rf'{submit}, (?:{submit}, DropFail|DropFail, {submit}), DropOk')):
+        row = expect(method, 'conditional', 'Outbox::hash')
+        assert row['expectationMet'] and re.search(rf'history = \[{history}\]', row['witness']), row
 
     for marker in ('Throws', 'MustThrow'):
         expect('With' + marker, 'skipped', '[Reachable]', '[' + marker + ']')

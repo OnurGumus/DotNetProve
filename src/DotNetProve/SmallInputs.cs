@@ -4,18 +4,23 @@ using System.Text.RegularExpressions;
 
 sealed partial class Proof
 {
-    readonly List<(string Name, Slot Slot, int Bits)> _commandInputs = [];
+    // Numbers and string lengths in a history's commands.
+    readonly List<(string Name, int Bits, bool Signed)> _commandInputs = [];
 
     // Presentation only. The original unconstrained query must have failed.
     // Never use a restricted query to prove an obligation or populate the cache.
     void PreferSmallInputs(string inputs, Dictionary<int, (string Answer, string Model)> answers)
     {
-        // For a workflow keep the complete history in the model request.
-        // Only constrain numeric payloads, never tags or object identities.
-        var words = _machine == null ? _inputs : _commandInputs;
+        if (_machine != null)
+        {
+            foreach (int index in answers.Where(a => a.Value.Answer == "sat").Select(a => a.Key).Order().Take(3).ToList())
+                if (SmallHistory(index, inputs) is { } model) answers[index] = ("sat", model);
+            return;
+        }
+        var words = _inputs;
         if (!EvidenceRules.SmallInputs(_s.Nested, _s.Quantifiers.Count, _s.MixedTheory, words.Count)
-            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null && !TimeType(i.Slot.Type), i.Slot.Number == NumberKind.Bits, i.Bits))
-            || _machine == null && inputs != string.Join(" ", words.Select(i => i.Name))) return;
+            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null, i.Slot.Number == NumberKind.Bits, i.Bits))
+            || inputs != string.Join(" ", words.Select(i => i.Name))) return;
 
         BigInteger? Size(string model)
         {
@@ -71,4 +76,58 @@ sealed partial class Proof
             // The initial counterexample remains valid if refinement is unavailable.
         }
     }
+
+    static string AtMost((string Name, int Bits, bool Signed) word, int bound)
+    {
+        string upper = $"(bvule {word.Name} (_ bv{bound} {word.Bits}))";
+        return !word.Signed || bound == 0 ? $"(assert {upper})\n"
+            : $"(assert (or {upper} (bvuge {word.Name} {Smt.Const(QueryRules.NegativeBound(bound, word.Bits), word.Bits).Smt})))\n";
+    }
+
+    // Keep the complete history in the model request. Only constrain numbers
+    // and text lengths, never tags or object identities.
+    string? SmallHistory(int index, string inputs)
+    {
+        if (_s.Nested || _s.MixedTheory || _s.Quantifiers.Count != 0 || _commandInputs.Count == 0) return null;
+        var o = _obligations[index];
+        string start = $"(set-option :produce-models true)\n(set-option :rlimit {SmallWork})\n{_s.Defs}" +
+            $"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n";
+        string? found = null;
+        bool answered = false;
+        // Bound everything at once. If one value has to be large, for example
+        // a date, shrink what remains one value at a time.
+        if (Try("", bound => string.Concat(_commandInputs.Select(word => AtMost(word, bound)))) != null) return found;
+        if (!answered) return null;
+        string kept = "";
+        foreach (var word in _commandInputs.Take(12))
+            if (Try(kept, bound => AtMost(word, bound)) is { } bounds) kept += bounds;
+        return found;
+
+        // Presentation only, so an unknown or failed answer changes nothing.
+        string? Try(string kept, Func<int, string> limit)
+        {
+            int[] bounds = [0, 1, 2, 8];
+            var script = new StringBuilder(start).Append(kept);
+            for (int i = 0; i < bounds.Length; i++)
+                script.Append($"(push)\n{limit(bounds[i])}(echo \"#{i}\")\n(check-sat)\n(get-value ({ModelTerms(inputs, index)}))\n(pop)\n");
+            script.Append(NoWorkLimit);
+            var ids = Enumerable.Range(0, bounds.Length).ToList();
+            try
+            {
+                var trials = Solve(script.ToString(), ids, null, out string? error, ids.ToHashSet());
+                if (error != null) return null;
+                answered |= trials.Values.Any(t => t.Answer != "unknown");
+                foreach (int i in ids)
+                    if (trials[i].Answer == "sat")
+                    {
+                        found = trials[i].Model;
+                        return limit(bounds[i]);
+                    }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception) { }
+            return null;
+        }
+    }
+
+    const int SmallWork = 10_000_000;
 }

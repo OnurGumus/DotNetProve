@@ -8560,7 +8560,15 @@ sealed partial class Proof
         int seconds = QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         try
         {
-            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{defs ?? _s.Defs.ToString()}{hints}(assert {path.Smt})\n{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
+            string budget = $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n";
+            string question = $"{defs ?? _s.Defs.ToString()}{hints}(assert {path.Smt})\n";
+            // As for a history's obligations, try the default solver first.
+            if (_machine != null && defs == null && !_s.MixedTheory)
+            {
+                var quick = _solver.Run($"{budget}(set-option :rlimit {QuickWork})\n{question}(check-sat)\n{NoWorkLimit}");
+                if (quick.Clean && quick.Output.Trim() is "sat" or "unsat") return quick.Output.Trim();
+            }
+            var response = _solver.Run($"{budget}{question}{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
@@ -12142,6 +12150,16 @@ sealed partial class Proof
         if (_loopPrefixSites is { } sites)
             all = all.Where(i => sites.Contains((_obligations[i].AtMethod, _obligations[i].AtPc, _obligations[i].What)));
         var answers = all.ToDictionary(i => i, _ => (Answer: "unknown", Model: ""));
+        // A history repeats the transition's checks at every command, and most
+        // hold for simple reasons. Z3's default solver settles those much faster
+        // than bit-blasting each one. Limit its work, not its time, so that
+        // every machine leaves the same questions to the usual tactic.
+        bool quick = _machine != null && dependencies == null && !_s.MixedTheory && !_s.Nested;
+        if (quick)
+        {
+            answers = Ask(defs, all, "(check-sat)", seconds, inputs, out var error, work: QuickWork);
+            if (error != null) return error;
+        }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
         // counterexample suffices, but never accept a proof from this subset.
@@ -12167,12 +12185,12 @@ sealed partial class Proof
                 dependencies = null;
             }
         }
-        if (!_s.Nested && !answers.Values.Any(a => a.Answer == "sat"))
+        if (!_s.Nested && (quick || !answers.Values.Any(a => a.Answer == "sat")))
         {
             // Local instances are a weaker question. Keep only unsat, and
             // retry everything else with the usual shared hints and models.
             bool loop = _loopValues.Count > 0 && _nestedDecimalScan == null;
-            if (SolverRules.LocalInstances(_s.TryLocalInstances(loop) || _nestedDecimalScan != null,
+            if (!quick && SolverRules.LocalInstances(_s.TryLocalInstances(loop) || _nestedDecimalScan != null,
                 _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
             {
                 int budget = QueryPlan.LocalSeconds(seconds);
@@ -12213,7 +12231,7 @@ sealed partial class Proof
                     }
                 }
             }
-            var remaining = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer)).ToList();
+            var remaining = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer) && !(quick && answers[i].Answer == "sat")).ToList();
             if (remaining.Count > 0)
             {
                 // Share large sets of instances across push/pop. For nested
@@ -12483,15 +12501,22 @@ sealed partial class Proof
     const int MaxPairedQuantifiers = 10;
     enum Instances { Goals, Focused, All }
 
+    // Z3's own work count for one question to its default solver, a few
+    // seconds on a fast machine. Past that, the usual tactic takes over.
+    const int QuickWork = 25_000_000;
+    // Z3 keeps the limit after (reset), where it would stop later questions.
+    const string NoWorkLimit = "(set-option :rlimit 0)\n";
+
     // Asks z3 each of the given obligations on these definitions: its
     // answer and, for sat, the model's values of the inputs. failure is set
     // when z3 didn't answer them all.
     Dictionary<int, (string Answer, string Model)> Ask(string defs, IEnumerable<int> which, string checkSat, int seconds, string inputs, out string? failure,
-        Func<string, HashSet<string>>? dependencies = null, Instances instances = Instances.Goals)
+        Func<string, HashSet<string>>? dependencies = null, Instances instances = Instances.Goals, int work = 0)
     {
         failure = null;
         var sb = new StringBuilder();
         sb.Append($"(set-option :produce-models true)\n(set-option :timeout {SolverTimeout.Milliseconds(seconds)})\n");
+        if (work > 0) sb.Append($"(set-option :rlimit {work})\n");
         sb.Append(defs);
         var asked = which.ToList();
         HashSet<int>? models = null;
@@ -12544,6 +12569,7 @@ sealed partial class Proof
             }
             sb.Append("(pop)\n");
         }
+        if (work > 0) sb.Append(NoWorkLimit);
         return Solve(sb.ToString(), asked, "unsat", out failure, models);
     }
 

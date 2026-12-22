@@ -282,33 +282,34 @@ sealed partial class Proof
         // Exclude the entire rejected tuple only from the next candidate
         // search. Never restrict the universal check or the safety queries.
         string excluded = "";
+        // First try small values without a collision between helper results,
+        // then any values without one, then every input the helper allows.
+        string distinct = string.Concat(_collisions.Where(c => c.K != false).Select(c => $"(assert (not {c.Smt}))\n"));
+        string small = string.Concat(_commandInputs.Select(word => AtMost(word, 2)));
+        var preferences = new Queue<string>(new[] { distinct + small, distinct, small, "" }.Distinct());
         while (true)
         {
             Cond same = Cond.True;
             foreach (var (name, width) in _witnessInputs)
                 same = _s.And(same, new($"(= {name} (_ bv{StateValue(model, name)} {width}))", null));
-            string answer = Answer(_s.And(fails, same), excluded.Length == 0 ? 60000 : 1000);
+            string answer = Answer(_s.And(fails, same), excluded.Length == 0 ? 60000 : 5000);
             if (answer == "unsat") return true;
             if (answer != "sat" || retries == 0) return false;
 
-            // Try small numeric alternatives first, then lift the bounds.
             // The budget is shared by all goal paths at this history depth.
-            string small = excluded.Length == 0 ? string.Concat(_commandInputs.Select(word =>
-                $"(assert (bvule {word.Name} (_ bv1 {word.Bits})))\n")) : "";
+            retries--;
             excluded += $"(assert (not {same.Smt}))\n";
             while (true)
             {
-                retries--;
-                var trial = Ask(_s.Defs.ToString() + excluded + small, [index], _s.CheckSat, 1, inputs, out var error);
+                var trial = Ask(_s.Defs.ToString() + excluded + preferences.Peek(), [index], "(check-sat)", 60, inputs, out var error, work: QuickWork);
                 if (error != null) return false;
-                var next = trial[index];
-                if (next.Answer == "sat")
+                if (trial[index].Answer == "sat")
                 {
-                    model = next.Model;
+                    model = trial[index].Model;
                     break;
                 }
-                if (small.Length == 0 || retries == 0 || next.Answer != "unsat") return false;
-                small = "";
+                if (preferences.Count == 1) return false;
+                preferences.Dequeue();
             }
         }
     }
@@ -453,7 +454,7 @@ sealed partial class Proof
         {
             string symbol = Save(bits, depth == 0);
             if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
-                _commandInputs.Add((symbol, slot, slot.Bits));
+                _commandInputs.Add((symbol, slot.Bits, slot.Signed));
             if (slot.Type == "System.Guid" && FrameworkGuid())
                 return model =>
                 {
@@ -466,6 +467,7 @@ sealed partial class Proof
             {
                 StringFns();
                 string length = Save(new($"(str_len {symbol})", 32, null), depth == 0);
+                if (payloadIds != null) _commandInputs.Add((length, 32, false));
                 var bytes = Enumerable.Range(0, 32)
                     .Select(i => Save(new($"(str_byte {symbol} (_ bv{i} 64))", 8, null), depth == 0)).ToArray();
                 return model =>
