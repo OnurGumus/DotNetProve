@@ -852,6 +852,11 @@ static class Rates
   `NoAlloc` or `NoOverflow` method, the contract needs the same attribute.
   `Throws` and `MustThrow` aren't accepted.
 - **One contract per method.** With two, every spec that calls it is skipped.
+- **Assumptions.** The body can't rely on an `Assume`, even one in a helper. It
+  would leave out the inputs where the contract is impossible. State the
+  restriction as a `Requires` instead.
+- **Callbacks.** You can't pass the real method as a callback, as in
+  `values.All(External.IsValid)`. A spec that does is skipped.
 - **`CONTRACTS_FULL`.** Without it the compiler removes the clauses, and specs
   that use the contract are skipped. See [how to set it](#set-up-contracts).
 - **F# inlining.** A Release build copies a small F# function into its callers,

@@ -14,6 +14,20 @@ ok   Broken (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Truste
        breaks its Ensures (IL_0015) at Trusted::Broken when n = -25165824 (0xFE800000)
 ok   Partial (nint 32): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Partial when n = 2147483647 (0x7FFFFFFF)
 ok   Partial (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Trusted::Partial when n = 2147483647 (0x7FFFFFFF)
+ok   Hidden (nint 32): skipped, as it must: [AssumeContract] Trusted::Hidden must hold without the Assume in Trusted::Hidden IL_0015
+ok   Hidden (nint 64): skipped, as it must: [AssumeContract] Trusted::Hidden must hold without the Assume in Trusted::Hidden IL_0015
+ok   Next (nint 32): proved (conditional on the Assume in Trusted::Next IL_0015)
+ok   Next (nint 64): proved (conditional on the Assume in Trusted::Next IL_0015)
+ok   Deep (nint 32): skipped, as it must: [AssumeContract] Trusted::Deep must hold without the Assume in Trusted::Next IL_0015
+ok   Deep (nint 64): skipped, as it must: [AssumeContract] Trusted::Deep must hold without the Assume in Trusted::Next IL_0015
+ok   Flag (nint 32): skipped, as it must: [AssumeContract] Trusted::Flag must hold without the Assume in Trusted::Flag IL_0017
+ok   Flag (nint 64): skipped, as it must: [AssumeContract] Trusted::Flag must hold without the Assume in Trusted::Flag IL_0017
+ok   Ended (nint 32): skipped, as it must: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   Ended (nint 64): skipped, as it must: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   Instance (nint 32): skipped, as it must: [AssumeContract] needs a static method, unlike Trusted::Instance(Int32)Int32
+ok   Instance (nint 64): skipped, as it must: [AssumeContract] needs a static method, unlike Trusted::Instance(Int32)Int32
+ok   Valid (nint 32): proved (the contract is possible, Scoring::Valid(Int32)Boolean is not checked)
+ok   Valid (nint 64): proved (the contract is possible, Scoring::Valid(Int32)Boolean is not checked)
 ok   Circular (nint 32): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Trusted::Circular IL_0019 when n = 0 (0x0) (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
 ok   Circular (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Trusted::Circular IL_0019 when n = 0 (0x0) (conditional on the trusted contract Trusted::Circular for Scoring::Circular(Int32)Int32)
 ok   First (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
@@ -64,6 +78,20 @@ ok   FromTwo (nint 32): skipped, as it must: [AssumeContract] found more than on
 ok   FromTwo (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
 ok   FromUnstated (nint 32): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
 ok   FromUnstated (nint 64): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   FromHidden (nint 32): fails, as it must: relies on the contract of Trusted::Hidden, which is not proved (conditional on the trusted contract Trusted::Hidden for Scoring::Hidden(Int32)Int32)
+ok   FromHidden (nint 64): fails, as it must: relies on the contract of Trusted::Hidden, which is not proved (conditional on the trusted contract Trusted::Hidden for Scoring::Hidden(Int32)Int32)
+ok   FromDeep (nint 32): fails, as it must: relies on the contract of Trusted::Deep, which is not proved (conditional on the trusted contract Trusted::Deep for Scoring::Deep(Int32)Int32)
+ok   FromDeep (nint 64): fails, as it must: relies on the contract of Trusted::Deep, which is not proved (conditional on the trusted contract Trusted::Deep for Scoring::Deep(Int32)Int32)
+ok   FromFlag (nint 32): fails, as it must: relies on the contract of Trusted::Flag, which is not proved (conditional on the trusted contract Trusted::Flag for Scoring::Flag(Int32)Boolean)
+ok   FromFlag (nint 64): fails, as it must: relies on the contract of Trusted::Flag, which is not proved (conditional on the trusted contract Trusted::Flag for Scoring::Flag(Int32)Boolean)
+ok   FromEnded (nint 32): skipped, as it must: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   FromEnded (nint 64): skipped, as it must: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
+ok   FromInstance (nint 32): skipped, as it must: [AssumeContract] needs a static method, unlike Trusted::Instance(Int32)Int32
+ok   FromInstance (nint 64): skipped, as it must: [AssumeContract] needs a static method, unlike Trusted::Instance(Int32)Int32
+ok   AsPredicate (nint 32): skipped, as it must: [AssumeContract] cannot use Trusted::Valid as a callback
+ok   AsPredicate (nint 64): skipped, as it must: [AssumeContract] cannot use Trusted::Valid as a callback
+ok   AsFilter (nint 32): skipped, as it must: [AssumeContract] cannot use Trusted::Valid as a callback
+ok   AsFilter (nint 64): skipped, as it must: [AssumeContract] cannot use Trusted::Valid as a callback
 ok   OtherOverload (nint 32): skipped, as it must: the static constructor of Scoring
 ok   OtherOverload (nint 64): skipped, as it must: the static constructor of Scoring
 exit 0

@@ -127,7 +127,7 @@ for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThr
 # that it is possible, so that stays proved.
 trusted = checks("trusted-contracts")
 strict = checks("trusted-contracts", "--require-unconditional", code=1)
-contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors"}
+contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 uses = {"InRange": "Score", "RatesAgree": "Rate", "CodeHasTwoLetters": "Code", "Framework": "Processors", "PickSafely": "Pick",
         "Discount": "Pick", "ThroughContract": "Pick", "InLoop": "Pick", "EmptyCustomer": "Score", "TooStrong": "Pick",
         "PlaceholderStaysPrivate": "Leaky"}
@@ -140,6 +140,8 @@ for name, group in trusted.items():
         elif name in uses:
             assert [a["contract"].split("(")[0] for a in found] == ["Trusted::" + uses[name]] and found[0]["source"]["line"] > 0, check
             assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check
+        elif name == "Next":
+            assert check["status"] == "conditional" and not found, check
         else:
             assert check["status"] in ("refuted", "skipped", "dependency_unproved"), check
         assert all(c["expectationMet"] == (check["status"] != "conditional") for c in strict[name]), strict[name]

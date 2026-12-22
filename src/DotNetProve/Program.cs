@@ -531,6 +531,13 @@ for (bool changed = true; changed;)
     for (int i = 0; i < done.Count; i++)
     {
         var d = done[i];
+        var possible = d.WithoutTrustedAssumes();
+        if (possible != d)
+        {
+            done[i] = possible;
+            changed = true;
+            continue;
+        }
         // A counterexample can rely on a conditional contract too.
         if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
         foreach (var dependency in done.Where(o => o.Width == d.Width &&
@@ -746,7 +753,7 @@ sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Re
     string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false, ConcurrentSchedule? Schedule = null,
     string? Failure = null);
 
-sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
+sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
@@ -2907,6 +2914,7 @@ sealed partial class Proof
         if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
             && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
             throw StaticInitializationError(m, md.GetDeclaringType());
+        KeepPlaceholderPrivate(method, pass);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (!sequential && !asyncMoveNext && body.ExceptionRegions.Length > 0 && (!concurrentWorker || body.ExceptionRegions.Any(r => r.Kind != ExceptionRegionKind.Finally)))
             throw new Unsupported("try blocks in " + method.Key);

@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 enum Tier { Basic, Gold }
 
@@ -22,10 +23,16 @@ static class Scoring
     public static int Unstated(int n) => (int)Math.Tan(n);
     public static int Leaky(int n) => (int)Math.Tan(n);
     public static int Loose(int n) => (int)Math.Tan(n);
+    public static int Hidden(int n) => (int)Math.Tan(n);
+    public static int Deep(int n) => (int)Math.Tan(n);
+    public static bool Flag(int n) => Math.Tan(n) > 0;
+    public static int Ended(int n) => (int)Math.Tan(n);
+    public static int Instance(int n) => (int)Math.Tan(n);
+    public static bool Valid(int n) => Math.Tan(n) > 0;
     public static string? Code(int n) => Math.Tan(n).ToString();
 }
 
-static class Trusted
+class Trusted
 {
     [AssumeContract("Scoring::Score")]
     static int Score(string customer, Tier tier)
@@ -82,6 +89,51 @@ static class Trusted
         Contract.Ensures(Contract.Result<int>() > n);
         return n == int.MaxValue ? n : n + 1;
     }
+
+    // An Assume would leave out the inputs where the contract is impossible.
+    [AssumeContract("Scoring::Hidden"), ProveFails("skipped: [AssumeContract] Trusted::Hidden must hold without the Assume in Trusted::Hidden")]
+    static int Hidden(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Prove.Assume(n < int.MaxValue);
+        return n + 1;
+    }
+
+    static int Next(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        Prove.Assume(n < int.MaxValue);
+        return n + 1;
+    }
+
+    [AssumeContract("Scoring::Deep"), ProveFails("skipped: [AssumeContract] Trusted::Deep must hold without the Assume in Trusted::Next")]
+    static int Deep(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() > n);
+        return Next(n);
+    }
+
+    // It is not a Boolean spec that states its own inputs.
+    [AssumeContract("Scoring::Flag"), ProveFails("skipped: [AssumeContract] Trusted::Flag must hold without the Assume in Trusted::Flag")]
+    static bool Flag(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>() && n > 0);
+        Prove.Assume(n > 0);
+        return true;
+    }
+
+    [AssumeContract("Scoring::Ended"), ProveFails("skipped: [AssumeContract] Trusted::Ended has no Contract.Requires or Contract.Ensures")]
+    static int Ended(int n)
+    {
+        Contract.EndContractBlock();
+        return 0;
+    }
+
+    [AssumeContract("Scoring::Instance"), ProveFails("skipped: [AssumeContract] needs a static method")]
+    int Instance(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
+
+    [AssumeContract("Scoring::Valid")]
+    static bool Valid(int n) { Contract.Requires(n >= 0); return true; }
 
     // Its placeholder may not assume what it has to show.
     [AssumeContract("Scoring::Circular"), ProveFails("no Prove.Decreases")]
@@ -183,6 +235,32 @@ static class Specs
 
     [ProveFails("skipped: [AssumeContract] Trusted::Unstated has no")]
     static bool FromUnstated(int n) => Scoring.Unstated(n) == 0;
+
+    [ProveFails("relies on the contract of Trusted::Hidden, which is not proved")]
+    static bool FromHidden(int n) => Scoring.Hidden(n) > n;
+
+    [ProveFails("relies on the contract of Trusted::Deep, which is not proved")]
+    static bool FromDeep(int n) => Scoring.Deep(n) > n;
+
+    [ProveFails("relies on the contract of Trusted::Flag, which is not proved")]
+    static bool FromFlag(int n) => Scoring.Flag(n) && n > 0;
+
+    [ProveFails("skipped: [AssumeContract] Trusted::Ended has no")]
+    static bool FromEnded(int n) => Scoring.Ended(n) == 0;
+
+    [ProveFails("skipped: [AssumeContract] needs a static method")]
+    static bool FromInstance(int n) => Scoring.Instance(n) > 0;
+
+    // A callback would run the placeholder, which always returns true.
+    [ProveFails("skipped: [AssumeContract] cannot use Trusted::Valid as a callback")]
+    static bool AsPredicate() => Contract.ForAll(0, 3, new Predicate<int>(Scoring.Valid));
+
+    [ProveFails("skipped: [AssumeContract] cannot use Trusted::Valid as a callback")]
+    static bool AsFilter(int[] values)
+    {
+        Contract.Requires(values != null);
+        return values.All(new Func<int, bool>(Scoring.Valid));
+    }
 
     // The other overload has no contract, so its body is still read.
     [ProveFails("skipped: the static constructor of Scoring")]
