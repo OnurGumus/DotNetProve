@@ -91,7 +91,13 @@ sealed class Solver(string path) : IDisposable
     (string Output, string Errors, bool Clean) RunBudgeted(string script)
     {
         Budget.ThrowIfCancellationRequested();
-        try { return RunCore(script); }
+        try
+        {
+            var result = RunCore(script);
+            // A solver stopped with this process has not answered.
+            if (stopping) AwaitExit();
+            return result;
+        }
         catch (OperationCanceledException) when (Budget.IsCancellationRequested)
         {
             // A partial response must never reach the next method.
