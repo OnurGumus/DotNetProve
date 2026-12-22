@@ -294,3 +294,64 @@ let validAirtime (times: DateTimeOffset list) =
     match times with
     | [] -> true
     | head :: _ -> head >= DateTimeOffset.MinValue && head <= DateTimeOffset.MaxValue
+
+module Deck =
+    type State = { Catalog: Catalog; Current: Song option; Next: Song option }
+    type Action = Queue of string * DateTimeOffset * string | Play
+    let start () = { Catalog = emptyCatalog (); Current = None; Next = None }
+
+    let advance state command =
+        match command with
+        | Queue (code, time, title) when state.Next.IsNone ->
+            let song = { Code = code; Title = title; Airtime = time }
+            if classify state.Catalog song <> FreshPick then state
+            else
+                let titles = state.Catalog.Titles.Add(code, title)
+                { state with Catalog = { state.Catalog with Titles = titles }; Next = Some song }
+        | Play -> { state with Current = state.Next; Next = None }
+        | _ -> state
+
+    let staysOnDeck before command after =
+        match command with
+        | Play -> obj.ReferenceEquals(before.Next, after.Current)
+        | Queue _ -> obj.ReferenceEquals(before.Current, after.Current)
+
+    [<StateMachine(nameof advance, nameof start)>]
+    let movesNext before command after = staysOnDeck before command after
+
+    // Same song, but a freshly allocated option breaks the transfer rule.
+    let rewrap state command =
+        match command, state.Next with
+        | Play, Some song -> { state with Current = Some song; Next = None }
+        | _ -> advance state command
+
+    [<StateMachine(nameof rewrap, nameof start); ProveFails("transition rule fails")>]
+    let losesWrapper before command after = staysOnDeck before command after
+
+    [<Prove>]
+    let sharedSong state =
+        match state.Current, state.Next with
+        | Some a, Some b -> not (obj.ReferenceEquals(state.Current, state.Next)) || obj.ReferenceEquals(a, b)
+        | _ -> obj.ReferenceEquals(state.Current, state.Next) = (state.Current.IsNone && state.Next.IsNone)
+
+    [<Prove; ProveFails("returns false")>]
+    let neverShared state =
+        state.Current.IsNone || not (obj.ReferenceEquals(state.Current, state.Next))
+
+    [<Prove>]
+    let freshSlot state (previous: Song option) (song: Song) =
+        let fresh = Some song
+        not (obj.ReferenceEquals(state.Next, fresh)) && not (obj.ReferenceEquals(previous, fresh))
+
+    [<Prove>]
+    let selectTime (catalog: Catalog) (time: DateTimeOffset option) useCatalog =
+        let selected = if useCatalog then catalog.LastAired else time
+        let copy = { catalog with LastAired = selected }
+        (if useCatalog then obj.ReferenceEquals(copy.LastAired, catalog.LastAired)
+         else obj.ReferenceEquals(copy.LastAired, time)) &&
+        (not (obj.ReferenceEquals(catalog.LastAired, time)) || catalog.LastAired = time)
+
+    [<Prove>]
+    let separateTitles (title: string) =
+        let a, b = Some title, Some title
+        a = b && not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, None))

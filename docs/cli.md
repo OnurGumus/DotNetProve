@@ -22,6 +22,11 @@ Use `dotnet prove mcp --root /path/to/trusted/repo` to start the
 containing `SKILL.md` and the C# and F# examples. Copy that directory into
 `~/.agents/skills/` or `~/.claude/skills/`. Refresh the copy after tool updates.
 
+Run `dotnet prove annotations fsharp` or `dotnet prove annotations csharp`
+to create `Prove.fs` or `Prove.cs` from the installed tool. An optional
+output file selects a different path. The command refuses to overwrite
+existing files. In F# compile the file before any code using the markers.
+
 Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
 wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
 Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.
@@ -141,6 +146,7 @@ dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll]
                          [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
+dotnet prove annotations <fsharp|csharp> [output-file]
 ```
 
 | Option | Effect |

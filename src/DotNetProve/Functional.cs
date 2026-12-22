@@ -64,7 +64,14 @@ sealed partial class Proof
         if (slot.Kind == 'l')
             return SymbolicList(slot, name, input: true, required, nonNullElements);
         if (slot.Kind == 'p')
-            return new Val("option", 0, null, Null: NullInput(name)) { Some = Input("Value", types[0]) };
+        {
+            var value = Input("Value", types[0]);
+            var nil = NullInput(name);
+            var id = _s.Fresh("optionId_" + name, 32);
+            _s.Defs.Append($"(assert (= {nil.Smt} (= {id.Smt} (_ bv0 32))))\n");
+            AssumeOptionInput(id, types[0], _s.Resize(value, FunctionalScalar(types[0]).Bits, false));
+            return new Val("option", 0, null, Null: nil) { Option = new(id, value) };
+        }
 
         Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
@@ -376,7 +383,7 @@ sealed partial class Proof
             if (op == "Some")
             {
                 Allocates(st, "calls " + key, f, pc);
-                stack.Add(new Val("option", 0, null) { Some = Pop() });
+                stack.Add(NewOption(Pop()));
             }
             else if (op == "get_None") stack.Add(NullLiteral);
             else if (op == "get_Value")
@@ -493,7 +500,7 @@ sealed partial class Proof
                     stack.Add(xs.At(index)); break;
                 case "TryHead":
                     Allocates(st, "calls " + key, f, pc, _s.Not(nonempty));
-                    stack.Add(new Val("option", 0, null, Null: _s.Not(nonempty)) { Some = xs.At(ZeroIndex) });
+                    stack.Add(NewOption(xs.At(ZeroIndex), _s.Not(nonempty)));
                     break;
                 case "get_TailOrNull": case "get_Tail": case "Tail":
                     if (op != "get_TailOrNull") Guard(nonempty, "takes the tail of an empty list");
@@ -751,7 +758,7 @@ sealed partial class Proof
         var first = Quantify(ZeroIndex, index, st, f, false, false, (i, _) => _s.Not(Hit(i)));
         st.Path = _s.And(st.Path, _s.Or(_s.Not(found), _s.And(Hit(index), first)));
         Allocates(st, "calls " + ListModule + "::TryFind", f, pc, _s.Not(found));
-        return new Val("option", 0, null, Null: _s.Not(found)) { Some = list.At(index) };
+        return NewOption(list.At(index), _s.Not(found));
     }
 
     bool TryCollectionQuantifier(Callee c, State st, Frame f, int pc)
@@ -849,7 +856,7 @@ sealed partial class Proof
             else if (c.Key == ListTryFindCall)
             {
                 Allocates(st, "calls " + key, f, pc, _s.Not(found));
-                stack.Add(new Val("option", 0, null, Null: _s.Not(found)) { Some = item });
+                stack.Add(NewOption(item, _s.Not(found)));
             }
             else
             {
