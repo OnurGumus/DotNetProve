@@ -565,3 +565,31 @@ let mapOfUnmarked ([<Borrowed>] items: Map<int, byte[]>) =
     let saved = Map.add 1 data items
     data[0] <- 7uy
     int saved[1].[0]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let stampScoped ([<ScopedRef>] words: Span<int>) =
+    if not words.IsEmpty then words[0] <- 7
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readScoped ([<ScopedRef>] words: ReadOnlySpan<int>) = words.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedEdit ([<BorrowedMut>] words: Span<int>) =
+    stampScoped words
+    readScoped (Span.op_Implicit words)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedSharedWrite ([<Borrowed>] words: Span<int>) = stampScoped words
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedCSharp ([<BorrowedMut>] words: Span<int>) = ScopedSpans.Stamp words
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedCSharpAlias ([<BorrowedMut>] words: Span<int>) = ScopedSpans.CopyFirst(words, words)
+
+// A manually applied attribute does not establish non-escape.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedIdentity ([<ScopedRef>] words: Span<int>) = words
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedResult ([<BorrowedMut>] words: Span<int>) = (scopedIdentity words).Length

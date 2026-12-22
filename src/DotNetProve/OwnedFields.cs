@@ -114,6 +114,14 @@ sealed partial class Proof
             return views;
         }
 
+        public Lifetime RangeRoots(Lifetime value)
+        {
+            Lifetime roots = 0;
+            foreach (var (range, bit) in ranges)
+                if ((value & bit) != 0) roots |= range.Root;
+            return roots;
+        }
+
         public Lifetime Descendants(Lifetime parent)
         {
             Lifetime children = 0;

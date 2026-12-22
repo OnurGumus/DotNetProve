@@ -5,7 +5,7 @@ description: >-
   check callers, prove properties or find counterexamples. Use for Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership transfers, shared and mutable borrows,
-  Owned, Borrowed, BorrowedMut, CheckOwnership, NoEscape, Zero temporary
+  Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
   scopes, awaited request helpers, arena lifetimes, use after move and stale
   views. Also use for business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
@@ -98,6 +98,10 @@ ownership markers. For F#, use `[<CheckOwnership>]` and keep ownership
 signatures visible with `MethodImplOptions.NoInlining`. Try using an old
 alias after a move and a saved view after an edit. Verify bounds,
 exceptions and the values written separately.
+
+For a static helper taking `scoped` spans or F# `[<ScopedRef>]` spans,
+[check the caller](references/ownership.md#arrays-and-slices) to infer which
+inputs need exclusive access. Keep explicit markers on proof entry points.
 
 ## Choose a claim
 

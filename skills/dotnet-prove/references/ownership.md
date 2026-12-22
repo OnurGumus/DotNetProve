@@ -39,6 +39,15 @@ primitive elements. Tie a returned `Slice` to the named span parameter.
 Test a nonzero parent offset, overlapping arguments and parent reuse
 before and after the last child access. Unknown offsets may overlap.
 
+With scoped span inference, select the checked caller. An unmarked static
+helper can take primitive scalars and by-value `scoped Span<T>` or
+`scoped ReadOnlySpan<T>` of primitive elements and return a scalar or void.
+For F#, use `[<ScopedRef>]` and keep the call visible with `NoInlining`.
+Test a shared read, a write through a shared input and overlapping arguments.
+The checker follows the body and propagates mutable loans through calls.
+A scoped parameter alone selects no check. Keep explicit borrow contracts
+for returned views and for independently checked methods.
+
 ## Zero temporary scopes
 
 For one synchronous round, start with `using var scope = Temporary.Open();`
