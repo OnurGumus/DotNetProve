@@ -67,3 +67,7 @@ let canReplay state = state.Replayed
 // Needs four commands, with two requests in the queue.
 [<Reachable(nameof step, nameof initial)>]
 let canRetry state = state.Retried
+
+// Shown with small values when the caller asks for them, times included.
+[<ProveFails>]
+let shortDelay (delay: TimeSpan) (retries: int) = delay.Ticks < 1L || retries < 1

@@ -32,6 +32,9 @@ fs = build('fsharp', 'Maps')
 checks = run(cs, code=1)['checks'] + run(fs, code=1)['checks']
 overridden = run(cs, '--opaque', 'Titles::Identity', '--opaque', 'Titles::Strict', code=1)['checks']
 choice_override = run(fs, '--only', 'concreteReuse', '--opaque', 'Maps/CommandReuse::label', code=0)['checks']
+small = subprocess.run(['dotnet', tool, fs, '--only', 'shortDelay', '--widths', '64'], capture_output=True, text=True,
+                       env=os.environ | {'DOTNETPROVE_SMALL_INPUTS': '1'}, timeout=120)
+assert small.returncode == 0 and 'delay = 1, retries = 1 ' in small.stdout, small
 unsafe_text = subprocess.run(['dotnet', tool, cs, '--only', 'UnsafeTune', '--widths', '32,64'],
                              capture_output=True, text=True, timeout=120)
 assert unsafe_text.returncode == 1, unsafe_text
@@ -65,6 +68,13 @@ if os.name != 'nt':
     scripts = [path.read_text() for path in wrappers.glob('script-*')]
     assert scripts and all('(check-sat' in script for script in scripts), len(scripts)
     assert len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
+
+    # Every question of a workflow search respects a short --timeout.
+    limited = wrap('limited-solver', r'{ grep -o ":timeout [0-9]*" "$1" || echo none; } >> "$Z3_LOG/limits"')
+    subprocess.run(['dotnet', tool, fs, '--only', 'canReplay', '--widths', '64', '--timeout', '1', '--z3', limited],
+                   env=env, capture_output=True, text=True, timeout=120)
+    limits = (wrappers / 'limits').read_text().split('\n')[:-1]
+    assert limits and all(re.fullmatch(r':timeout \d+', x) and int(x.split()[1]) <= 1000 for x in limits), limits
 
     # The limit on extending an unconfirmed witness counts Z3's own work, so a
     # slow solver must give the same answers. Here, one command alone takes

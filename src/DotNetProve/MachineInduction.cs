@@ -301,7 +301,7 @@ sealed partial class Proof
             excluded += $"(assert (not {same.Smt}))\n";
             while (true)
             {
-                var trial = Ask(_s.Defs.ToString() + excluded + preferences.Peek(), [index], "(check-sat)", 60, inputs, out var error, work: QuickWork);
+                var trial = Ask(_s.Defs.ToString() + excluded + preferences.Peek(), [index], "(check-sat)", ShortTimeout, inputs, out var error, work: QuickWork);
                 if (error != null) return false;
                 if (trial[index].Answer == "sat")
                 {

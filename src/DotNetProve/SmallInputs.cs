@@ -19,7 +19,7 @@ sealed partial class Proof
         }
         var words = _inputs;
         if (!EvidenceRules.SmallInputs(_s.Nested, _s.Quantifiers.Count, _s.MixedTheory, words.Count)
-            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null, i.Slot.Number == NumberKind.Bits, i.Bits))
+            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null && !TimeType(i.Slot.Type), i.Slot.Number == NumberKind.Bits, i.Bits))
             || inputs != string.Join(" ", words.Select(i => i.Name))) return;
 
         BigInteger? Size(string model)
@@ -90,7 +90,7 @@ sealed partial class Proof
     {
         if (_s.Nested || _s.MixedTheory || _s.Quantifiers.Count != 0 || _commandInputs.Count == 0) return null;
         var o = _obligations[index];
-        string start = $"(set-option :produce-models true)\n(set-option :rlimit {SmallWork})\n{_s.Defs}" +
+        string start = $"(set-option :produce-models true)\n(set-option :timeout {ShortTimeout * 1000})\n(set-option :rlimit {SmallWork})\n{_s.Defs}" +
             $"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n";
         string? found = null;
         bool answered = false;

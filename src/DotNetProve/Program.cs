@@ -8550,14 +8550,17 @@ sealed partial class Proof
     // Is the path still possible? Asked of Z3 while a loop unrolls.
     bool Feasible(Cond path) => Answer(path) != "unsat";
 
+    // --timeout in seconds, but a minute at most.
+    static int ShortTimeout => QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
+
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
     string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
-        // A minute at most: no answer only keeps the path.
-        int seconds = QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
+        // No answer only keeps the path.
+        int seconds = ShortTimeout;
         try
         {
             string budget = $"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n";
