@@ -1,0 +1,47 @@
+ok   clean (nint 32): proved (conditional on the Assume in Scores::clean IL_0017)
+ok   clean (nint 64): proved (conditional on the Assume in Scores::clean IL_0017)
+ok   statedInput (nint 32): proved
+ok   statedInput (nint 64): proved
+ok   statedThroughWrapper (nint 32): proved
+ok   statedThroughWrapper (nint 64): proved
+ok   statedByCase (nint 32): proved
+ok   statedByCase (nint 64): proved
+ok   hiddenInput (nint 32): proved (conditional on the Assume in Scores::trusted IL_0007)
+ok   hiddenInput (nint 64): proved (conditional on the Assume in Scores::trusted IL_0007)
+ok   established (nint 32): proved
+ok   established (nint 64): proved
+ok   contradiction (nint 32): proved (conditional on the Assume in Scores::contradictory IL_0004, Scores::contradictory IL_000e)
+tests/assumptions-fsharp/Specs.fs(16,5): warning PROVE011: contradiction (nint 32): contradictory assumption: no execution reaching the Assume in Scores::contradictory satisfies it (IL_000e)
+ok   contradiction (nint 64): proved (conditional on the Assume in Scores::contradictory IL_0004, Scores::contradictory IL_000e)
+tests/assumptions-fsharp/Specs.fs(16,5): warning PROVE011: contradiction (nint 64): contradictory assumption: no execution reaching the Assume in Scores::contradictory satisfies it (IL_000e)
+ok   throughContract (nint 32): proved (with the contracts of Scores::clean) (conditional on the Assume in Scores::clean IL_0017)
+ok   throughContract (nint 64): proved (with the contracts of Scores::clean) (conditional on the Assume in Scores::clean IL_0017)
+ok   tooHigh (nint 32): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
+ok   tooHigh (nint 64): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
+ok   unsettledName (nint 32): proved (conditional on the Assume in Scores::unsettledName IL_0007 possibly inlined from a helper)
+ok   unsettledName (nint 64): proved (conditional on the Assume in Scores::unsettledName IL_0007 possibly inlined from a helper)
+ok   copiedSmall (nint 32): proved (conditional on the Assume in Scores::copiedSmall IL_0007 inlined from a helper)
+ok   copiedSmall (nint 64): proved (conditional on the Assume in Scores::copiedSmall IL_0007 inlined from a helper)
+ok   copiedInline (nint 32): proved (conditional on the Assume in Scores::copiedInline IL_0007 inlined from a helper)
+ok   copiedInline (nint 64): proved (conditional on the Assume in Scores::copiedInline IL_0007 inlined from a helper)
+ok   copiedFromLibrary (nint 32): proved (conditional on the Assume in Scores::copiedFromLibrary IL_0007 inlined from a helper)
+ok   copiedFromLibrary (nint 64): proved (conditional on the Assume in Scores::copiedFromLibrary IL_0007 inlined from a helper)
+ok   copiedIntoLet (nint 32): proved (conditional on the Assume in Scores::copiedIntoLet IL_0007 inlined from a helper)
+ok   copiedIntoLet (nint 64): proved (conditional on the Assume in Scores::copiedIntoLet IL_0007 inlined from a helper)
+ok   copiedSpec (nint 32): proved (conditional on the Assume in Scores::copiedSpec IL_0007 inlined from a helper)
+ok   copiedSpec (nint 64): proved (conditional on the Assume in Scores::copiedSpec IL_0007 inlined from a helper)
+ok   statedAndCopied (nint 32): proved (conditional on the Assume in Scores::statedAndCopied IL_0012 inlined from a helper)
+ok   statedAndCopied (nint 64): proved (conditional on the Assume in Scores::statedAndCopied IL_0012 inlined from a helper)
+ok   copiedInArgument (nint 32): proved (conditional on the Assume in Scores::copiedInArgument IL_0007 inlined from a helper, Scores::copiedInArgument IL_0011 inlined from a helper)
+ok   copiedInArgument (nint 64): proved (conditional on the Assume in Scores::copiedInArgument IL_0007 inlined from a helper, Scores::copiedInArgument IL_0011 inlined from a helper)
+ok   copiedBesideText (nint 32): proved (conditional on the Assume in Scores::copiedBesideText IL_0007 inlined from a helper)
+ok   copiedBesideText (nint 64): proved (conditional on the Assume in Scores::copiedBesideText IL_0007 inlined from a helper)
+ok   statedAndEstablished (nint 32): proved
+tests/assumptions-fsharp/Specs.fs(111,5): warning PROVE005: statedAndEstablished (nint 32): redundant precondition: already implied by earlier conditions (IL_0012)
+ok   statedAndEstablished (nint 64): proved
+tests/assumptions-fsharp/Specs.fs(111,5): warning PROVE005: statedAndEstablished (nint 64): redundant precondition: already implied by earlier conditions (IL_0012)
+ok   statedOverLines (nint 32): proved
+ok   statedOverLines (nint 64): proved
+ok   statedByPipe (nint 32): proved
+ok   statedByPipe (nint 64): proved
+exit 0

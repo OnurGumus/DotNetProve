@@ -19,6 +19,12 @@ static class JsonReport
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
         opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
+        assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, message = (string?)null, origin = (string?)null, source = (object?)null })
+            .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
+            {
+                kind = a.Clause == "Assume" ? "assume" : "requires", method = a.Method.Key, message = a.Message.Length == 0 ? null : a.Message,
+                origin = (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
+            })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :
             d.ReachStatus ?? ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
             d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "),

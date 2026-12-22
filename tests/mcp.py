@@ -55,6 +55,12 @@ static class Budget {
         Contract.Ensures(Contract.Result<bool>());
         return Label(text) == Label(text);
     }
+    [Prove] static bool UsesTrusted(int quantity) => Trusted(quantity);
+    [Prove] static bool Trusted(int quantity) {
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.Assume(quantity > 0);
+        return quantity > 0;
+    }
     [Prove] static bool NeedsSlow(int x) => Slow(x);
     [Prove] static bool Slow(int slowInput) {
         Contract.Ensures(Contract.Result<bool>());
@@ -66,6 +72,12 @@ static class Budget {
         assert any(c["method"] == "Quick" and c["status"] == "proved" for c in report["checks"]), report
         caller, = (c for c in report["checks"] if c["method"] == "UsesLabel")
         assert caller["status"] == "conditional" and caller["opaqueAssumptions"] == ["Budget::Label(String)String"], caller
+        # The method states its own domain. Its caller never sees the Assume.
+        trusted, = (c for c in report["checks"] if c["method"] == "Trusted")
+        assert trusted["status"] == "proved" and not trusted.get("assumptions"), trusted
+        caller, = (c for c in report["checks"] if c["method"] == "UsesTrusted")
+        assert caller["status"] == "conditional" and [a["method"] for a in caller["assumptions"]] == [
+            "Budget::Trusted(Int32)Boolean"], caller
         assert not any(c["method"] == "NeedsSlow" for c in report["checks"]), report
         assert any("Budget::NeedsSlow" in c["signature"] for c in report["pendingDependencies"]), report
         assert any("Budget::Slow" in c["signature"] for c in report["running"]), report
@@ -84,6 +96,7 @@ static class Cycle {
     [Prove] static bool Right(int n) {
         Prove.Decreases(n);
         Contract.Ensures(Contract.Result<bool>());
+        Prove.Assume(n < 1000);
         return n <= 0 ? Label("a") == Label("a") : Left(n - 1);
     }
     [Prove] static bool Blocked(int n) => BadLeft(n);
@@ -113,6 +126,8 @@ static class Cycle {
         for name in ("Left", "Right", "Caller"):
             assert complete[name]["status"] == "conditional" and complete[name]["opaqueAssumptions"] == [
                 "Cycle::Label(String)String"], report
+            assert [a["method"] for a in complete[name]["assumptions"] if a["kind"] == "assume"] == [
+                "Cycle::Right(Int32)Boolean"], report
         for name in ("BadLeft", "BadRight"):
             assert complete[name]["status"] == "refuted" and "Prove.Decreases" in complete[name]["message"], report
         assert complete["Blocked"]["status"] == "dependency_unproved", report
@@ -136,6 +151,8 @@ static class Cycle {
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
         assert {"objectLimit", "budgetMs", "opaque"} <= tools[name]["inputSchema"]["properties"].keys()
         assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
+        assert "requireUnconditional" in tools[name]["inputSchema"]["properties"].keys()
+        assert "checks[].assumptions" in tools[name]["description"]
     assert "objectLimit" in call("prove_project", fail=True, project="TemporaryChecks.csproj", objectLimit=0)
     assert "budgetMs" in call("prove_temporary", fail=True, project="Counter.fsproj", spec="x", budgetMs=0)
     assert "opaque" in call("prove_project", fail=True, project="TemporaryChecks.csproj", opaque=["x"])
@@ -159,6 +176,56 @@ static class Cycle {
     assert "language" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="x", language="unknown")
     assert "widths" in call("prove_project", fail=True, project="TemporaryChecks.csproj", widths=[24])
     assert "Build failed" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="bad code!")
+
+    # A helper's Assume runs no check, so the caller's proof has to name it.
+    for flags in ({}, {"requireUnconditional": True}):
+        report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], spec="""
+static class Checks {
+    static int Trusted(int n) { Prove.Assume(n >= 0); return n; }
+    [Prove] static bool Hidden(int n) => Trusted(n) >= 0;
+    [Prove] static bool Stated(int n) { Prove.Assume(n >= 0); return Trusted(n) >= 0; }
+}""", **flags)
+        assert report["expectationsMet"] == (not flags) and len(report["checks"]) == 4, report
+        for check in report["checks"]:
+            hidden = check["method"] == "Hidden"
+            assert check["status"] == ("conditional" if hidden else "proved"), check
+            assert [(a["kind"], a["method"]) for a in check["assumptions"]] == \
+                ([("assume", "Checks::Trusted(Int32)Int32")] if hidden else []), check
+            assert check["expectationMet"] == (not hidden or not flags), check
+
+    # The server builds in Release, where F# copies the helper into the spec.
+    report = call("prove_temporary", project="Counter.fsproj", language="fsharp", widths=[32, 64], requireUnconditional=True, spec="""
+module CopiedAssume
+let small (n: int) =
+    Prove.Assume(n >= 0)
+    n
+[<Prove>]
+let copied n = small n >= 0
+[<Prove>]
+let stated (n: int) =
+    Prove.Assume(n >= 0)
+    n >= 0
+""")
+    assert not report["expectationsMet"] and len(report["checks"]) == 4, report
+    for check in report["checks"]:
+        copied = check["method"] == "copied"
+        assert check["status"] == ("conditional" if copied else "proved"), check
+        assert [a["origin"] for a in check["assumptions"]] == (["inlined"] if copied else []), check
+        assert check["expectationMet"] == (not copied), check
+
+    # Name an overload with several arguments by its full signature.
+    rate = "Rates::Rate(Int32,Boolean)Int32"
+    report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], opaque=[rate], spec="""
+static class Rates {
+    static int Rate(int grams) => grams;
+    static int Rate(int grams, bool express) => express ? grams : grams / 7;
+    [Prove] static bool Same(int grams) => Rate(grams, true) == Rate(grams, true);
+    [Prove, ProveFails("returns false")] static bool HidesBody(int grams) => Rate(grams, true) == grams;
+}""")
+    assert report["expectationsMet"] and len(report["checks"]) == 4, report
+    for check in report["checks"]:
+        assert check["status"] == ("conditional" if check["method"] == "Same" else "refuted"), check
+        assert check["opaqueAssumptions"] == [rate], check
 
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""

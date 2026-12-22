@@ -84,7 +84,7 @@ type NoOverflowAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type DeterministicAttribute() = inherit Attribute()
 
-/// <summary>Assume a pure, total static string-to-string function. Mark the helper or name it as "Module::function" on a Prove, StateMachine or Reachable spec. Proofs are conditional.</summary>
+/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Module::function" on a Prove, ProveFails, StateMachine or Reachable spec. Proofs are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type OpaqueDeterministicAttribute(helper: string | null) =
     inherit Attribute()
@@ -190,7 +190,8 @@ type Prove =
         raise (NotSupportedException("Prove.ConcurrentAsync is a proof marker"))
 
     /// <summary>DotNetProve considers only paths where this condition is true.</summary>
-    /// <remarks>If the assumption appears in the contract block, callers must establish it.</remarks>
+    /// <remarks>If the assumption appears in the contract block, callers must establish it.
+    /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
 

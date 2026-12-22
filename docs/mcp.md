@@ -598,6 +598,7 @@ These parameters mean the same in every tool that has them:
 | `framework` | The target framework, such as `net10.0`. Specify it for multi-targeted projects. |
 | `widths` | Native integer sizes to check, such as `[32, 64]`. The default is the host's native width. |
 | `opaque` | Helpers to treat as [opaque](reference/fsharp.md#opaque-deterministic-helpers), such as `["Rotation::fingerprint"]`. |
+| `requireUnconditional` | Pass `true` to set `expectationMet` to false on [conditional](topics/assumptions.md) proofs. |
 | `objectLimit`, `budgetMs` | See [build settings and time limits](#build-settings-and-time-limits). |
 
 ### Rule discovery
@@ -624,7 +625,7 @@ success alone leaves the policy unverified.
 
 #### `prove_temporary`
 
-`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?)`
+`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
 creates a temporary SDK project referencing the target and checks its specs
 against the target's public API.
 
@@ -645,7 +646,7 @@ in the same type or module.
 
 #### `prove_project`
 
-`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?)`
+`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
 checks the project's existing specs and contracts.
 
 - An exact method name selects all matching overloads and their proof
@@ -662,6 +663,7 @@ These notes apply to both proof tools.
 | Failed workflow rules | Look for a history on a `refuted` check. A hypothetical predecessor on a `skipped` check, meaning a state that may never occur, leaves the rule unresolved. |
 | [Workflow reachability](business-rules.md#finding-a-reachable-state) | Read `checks[].status` and `checks[].witness`. |
 | Opaque helpers | A spec calling an opaque deterministic helper can prove conditionally. Read the helper signatures in `checks[].opaqueAssumptions` and the assumption in the message. |
+| Trusted assumptions | `checks[].assumptions` lists opaque helpers and each [`Assume` the proof takes on trust](topics/assumptions.md). |
 | Preserved fields | Write an edge spec, a rule comparing the state before and after a command, for [identity preservation](topics/workflow-identities.md#identity-retries-and-balances). The extra `--infer` report is available through the CLI. |
 
 ### Mutation checks

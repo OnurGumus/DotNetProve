@@ -131,9 +131,37 @@ See also [array element nullability](../topics/arrays.md#invoice-lines-as-record
 `let inline requires c = Contract.Requires c`:
 
 - Keep the helper `inline`. The `Contract` call then lands in the caller, where `CONTRACTS_FULL` decides whether it
-  stays.
+  stays. `requires (n > 0)` then counts as the caller's own precondition, because the wrapper only passes the condition
+  on.
 - Put the helpers in a separate library. A helper is still compiled as a method with a `Requires` of its own, and in the
   specs assembly the prover would try to prove it.
+- Give each wrapper a name that nothing else in the program uses, and call it as `requires (condition)`. Otherwise the
+  proof can become [conditional](../topics/assumptions.md#copied-f-helpers) on that precondition.
+
+### Small helpers with contracts
+
+An F# Release build can copy a small helper into its caller, which is called inlining. A copied `Contract.Requires`, or a
+leading guard such as `ThrowIfNegative`, is still something the caller must establish:
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let positive (n: int) =
+    Contract.Requires((n > 0))
+    n
+
+[<Prove>]
+let anyNumber n = positive n > 0
+```
+
+```text
+FAIL anyNumber (nint 64): breaks a Requires inlined from a helper at Orders::anyNumber IL_0004 when n = 0 (0x0)
+```
+
+State `Contract.Requires((n > 0))` in the spec if the claim only covers positive numbers.
+
+A copied `Contract.Ensures` adds nothing to the caller's contract. DotNetProve finds copies by reading the compiled
+source, as it does for [a copied `Assume`](../topics/assumptions.md#copied-f-helpers).
 
 ### F# classes and records
 

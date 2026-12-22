@@ -48,7 +48,7 @@ the method. The [tutorial](../tutorial/index.md) builds one of each, and
 | Counterexample | An allowed input (or command history, or schedule of threads) that breaks a claim. |
 | Precondition | What a method needs from its caller: `Contract.Requires`, or a standard guard such as `ArgumentNullException.ThrowIfNull` at the start of the method. |
 | Postcondition | What a method promises when it returns: `Contract.Ensures`. |
-| Assumption | `Prove.Assume` in a spec: the inputs the spec covers. |
+| Assumption | `Prove.Assume` in a spec: the inputs the spec covers. In a helper it is [taken on trust](../topics/assumptions.md). |
 | Obligation | Something a check must establish, such as a callee's precondition at a call. |
 | Symbolic | Standing for any value. DotNetProve checks a method with a symbolic `n` instead of trying numbers one by one. |
 | Witness | A concrete example that shows something can happen, such as the commands that lead to a state. |

@@ -998,6 +998,8 @@ ok   Expected (nint 32): proved (with the contracts of ProofRules::ExpectedFailu
 ok   Expected (nint 64): proved (with the contracts of ProofRules::ExpectedFailure)
 ok   EditorProof (nint 32): proved
 ok   EditorProof (nint 64): proved
+ok   NeedsUnconditional (nint 32): proved
+ok   NeedsUnconditional (nint 64): proved
 ok   Status (nint 32): proved
 ok   Status (nint 64): proved
 ok   Missing (nint 32): proved (with the contracts of ProofRules::Matched)
@@ -1438,6 +1440,8 @@ ok   FailureExpectation (nint 32): proved (with the contracts of ResultPolicy::E
 ok   FailureExpectation (nint 64): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
 ok   ObligationOutcome (nint 32): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
 ok   ObligationOutcome (nint 64): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
+ok   UnconditionalPolicy (nint 32): proved (with the contracts of ResultPolicy::NeedsUnconditional, ResultPolicy::Status)
+ok   UnconditionalPolicy (nint 64): proved (with the contracts of ResultPolicy::NeedsUnconditional, ResultPolicy::Status)
 ok   ReportedOutcome (nint 32): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
 ok   ReportedOutcome (nint 64): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
 ok   DependencyEvidence (nint 32): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)

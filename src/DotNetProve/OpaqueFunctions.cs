@@ -4,7 +4,7 @@ using System.Reflection.Metadata.Ecma335;
 sealed partial class Proof
 {
     public HashSet<string> OpaqueAssumptions { get; } = [];
-    readonly List<(MethodRef Method, Val Argument, Val Result, Cond Path)> _opaqueCalls = [];
+    readonly List<(MethodRef Method, Val[] Arguments, Val Result, Cond Path)> _opaqueCalls = [];
     readonly HashSet<MethodRef> _opaqueTargets = [];
 
     // The parameterless form marks the implementation. The other form is
@@ -31,17 +31,23 @@ sealed partial class Proof
             blob.ReadSerializedString() is not { Length: > 0 } name ||
             blob.ReadUInt16() != 0 || blob.RemainingBytes != 0 ||
             !AllowsOpaque)
-            throw new Unsupported("[OpaqueDeterministic] with a helper name such as Type::Method belongs on a [Prove], [StateMachine] or [Reachable] spec");
+            throw new Unsupported("[OpaqueDeterministic] with a helper name such as Type::Method belongs on a [Prove], [ProveFails], [StateMachine] or [Reachable] spec");
         AddOpaqueTarget(name, global: false);
     }
 
-    bool AllowsOpaque => _code.HasAttribute(_self.H, "ProveAttribute") ||
-        _code.HasAttribute(_self.H, "StateMachineAttribute") || _code.HasAttribute(_self.H, "ReachableAttribute");
+    bool AllowsOpaque => Marked("ProveAttribute") || Marked("StateMachineAttribute") || Marked("ReachableAttribute") || NegativeSpec;
+
+    // [ProveFails] alone denotes a spec. Beside another check, or on a method
+    // with a contract, it expects that check to fail on the real helper.
+    bool NegativeSpec => Marked("ProveFailsAttribute") && !Marked("NoThrowAttribute") && !Marked("ThrowsAttribute") &&
+        !Marked("MustThrowAttribute") && !Marked("DeterministicAttribute") && !Marked("EquivalentToAttribute") &&
+        (_code.R.GetMethodDefinition(_self.H).DecodeSignature(new TypeText(_code), null).ReturnType == "Boolean" || !StatedContract(_self).Has);
+
+    bool Marked(string attribute) => _code.HasAttribute(_self.H, attribute);
 
     void AddOpaqueTarget(string name, bool global)
     {
-        var target = world.ByKey(name + "(String)String") ??
-            throw new Unsupported($"[OpaqueDeterministic] cannot resolve a unique {name}(String)String");
+        var target = OpaqueTarget(name);
         // A run-wide override applies to callers. Verify the helper's own
         // obligations against its implementation without assuming its result.
         if (global && target == _self) return;
@@ -52,14 +58,38 @@ sealed partial class Proof
         if (!global || AllowsOpaque) _opaqueTargets.Add(target);
     }
 
+    // A name selects the only overload with a supported signature. The full
+    // signature, as reports print it, selects one of several.
+    MethodRef OpaqueTarget(string name)
+    {
+        if (name.Contains('('))
+            return world.ByKey(name) ?? throw new Unsupported($"[OpaqueDeterministic] cannot resolve a unique {name}");
+        if (world.ByKey(name + "(String)String") is { } text && OpaqueSignature(world.Resolve(text.M, text.H))) return text;
+        var overloads = world.Overloads(name);
+        var supported = overloads.Where(o => OpaqueSignature(world.Resolve(o.M, o.H))).ToList();
+        if (supported is [var only]) return only;
+        throw new Unsupported("[OpaqueDeterministic] " + (supported.Count > 1
+            ? $"cannot resolve a unique {name}. Use one full signature: " + string.Join(" or ", supported.Select(o => o.Key).Order(StringComparer.Ordinal))
+            : overloads.Count > 0 ? $"cannot model {name}. " + OpaqueShape : $"cannot resolve a unique {name}"));
+    }
+
+    const string OpaqueShape = "It needs a static method that takes and returns only string, bool, char, integer or enum values";
+
+    bool OpaqueSignature(Callee callee) => !callee.HasThis && callee.Sig.GenericParameterCount == 0 &&
+        callee.Sig.ParameterTypes.Length > 0 && callee.Sig.ParameterTypes.Append(callee.Sig.ReturnType).All(OpaqueValue);
+
+    bool OpaqueValue(string type) => world.Enums.ContainsKey(type) || Primitive(type) is "String" or "Boolean" or "Char" or
+        "SByte" or "Byte" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr";
+
     void CheckOpaqueHelper(Callee callee)
     {
         var method = callee.RequireDefinition();
         if (method.M.HasAttribute(method.H, "MustThrowAttribute"))
             throw new Unsupported("[OpaqueDeterministic] assumes normal return and conflicts with [MustThrow]");
-        if (callee.HasThis || callee.Sig.GenericParameterCount != 0 ||
-            callee.Sig.ParameterTypes is not ["String"] || callee.Sig.ReturnType != "String" || Contracts(method).Has)
-            throw new Unsupported("[OpaqueDeterministic] needs a static string -> string helper without contracts or allocation/overflow checks");
+        if (!OpaqueSignature(callee))
+            throw new Unsupported("[OpaqueDeterministic] cannot model " + method.Key + ". " + OpaqueShape);
+        if (Contracts(method).Has)
+            throw new Unsupported("[OpaqueDeterministic] needs a helper without contracts or allocation/overflow checks");
     }
 
     const string Utf8Getter = "System.Text.Encoding::get_UTF8()System.Text.Encoding";
@@ -85,7 +115,7 @@ sealed partial class Proof
     {
         input = null!;
         end = 0;
-        if (target.M != frame.Method.M || !target.M.IsFSharp) return false;
+        if (target.M != frame.Method.M || !target.M.IsFSharp || !target.Key.EndsWith("(String)String", StringComparison.Ordinal)) return false;
         var m = target.M;
         var md = m.R.GetMethodDefinition(target.H);
         if (md.RelativeVirtualAddress == 0) return false;
@@ -127,10 +157,12 @@ sealed partial class Proof
             }
             : null;
 
-    // Finite congruence over the applications in this proof. Equal contents
-    // imply equal contents, without assuming reference identity or injectivity.
-    Val OpaqueResult(MethodRef method, Val argument, State st, Frame frame)
+    // Finite congruence over the applications in this proof. Equal arguments
+    // imply equal results. Strings compare by contents, without assuming
+    // reference identity or injectivity.
+    Val OpaqueResult(Callee callee, Val[] arguments, State st, Frame frame)
     {
+        var method = callee.RequireDefinition();
         // Separate row queries could choose incompatible interpretations.
         if (_rules != null)
             throw new Unsupported($"[DecisionTable] row reachability needs a concrete helper instead of [OpaqueDeterministic] {method.Key}");
@@ -141,16 +173,25 @@ sealed partial class Proof
         if (_indices.Count != 0 || _mutation != null || _omitEnsures != null || !AllowsOpaque)
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec outside quantifiers");
         OpaqueAssumptions.Add(method.Key);
-        var result = StringOf(_s.Fresh("opaque" + _opaqueCalls.Count, 32));
+        // The callee sees each argument converted to its parameter's type.
+        for (int i = 0; i < arguments.Length; i++)
+            if (callee.Sig.ParameterTypes[i] != "String")
+                arguments[i] = StoreTo(arguments[i], SlotOf(callee.Sig.ParameterTypes[i]));
+        var result = callee.Sig.ReturnType == "String" ? StringOf(_s.Fresh("opaque" + _opaqueCalls.Count, 32))
+            : FreshResult(callee.Sig.ReturnType) ?? throw new Unsupported("[OpaqueDeterministic] result of " + method.Key);
         foreach (var old in _opaqueCalls)
         {
             if (old.Method != method) continue;
-            var both = _s.And(old.Path, st.Path);
-            var same = _s.And(both, StringsEqual(old.Argument, argument, st.Mem, both));
-            var equal = StringsEqual(old.Result, result, st.Mem, same);
+            var same = _s.And(old.Path, st.Path);
+            for (int i = 0; i < arguments.Length; i++)
+                same = _s.And(same, Same(callee.Sig.ParameterTypes[i], old.Arguments[i], arguments[i], same));
+            var equal = Same(callee.Sig.ReturnType, old.Result, result, same);
             _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
         }
-        _opaqueCalls.Add((method, argument, result, st.Path));
+        _opaqueCalls.Add((method, arguments, result, st.Path));
         return result;
+
+        Cond Same(string type, Val a, Val b, Cond path) =>
+            type == "String" ? StringsEqual(a, b, st.Mem, path) : _s.Compare("=", a, b);
     }
 }

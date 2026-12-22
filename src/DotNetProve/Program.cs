@@ -324,6 +324,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
+    var assumed = new TrustedAssumes();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
@@ -396,6 +397,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (result == "proved")
             {
                 proof.CheckCoverage(coverage, r);
+                proof.CollectAssumes(assumed);
                 if (thrown != null) proof.CollectThrows(thrown);
             }
             CollectDependencies();
@@ -407,6 +409,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             diagnostics = coverage.Diagnostics();
             if (proof.CoverageMethod is { } site)
                 diagnostics = diagnostics.ConvertAll(d => d with { Site = site });
+            diagnostics.AddRange(assumed.Diagnostics());
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
@@ -440,7 +443,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { InferredBounds = proof.InferredBounds, Opaque = opaque, ReachWitness = proof.ReachWitness };
+        { InferredBounds = proof.InferredBounds, Opaque = opaque, Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
 }
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 var (examined, foundName) = options.Suggest
@@ -510,7 +513,7 @@ using var progress = options.Json ? ProofProgress.Open() : null;
 object DescribeProgress(ProofResult result)
 {
     var (message, ok) = DescribeCheck(result);
-    return JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Opaque.Count != 0);
+    return JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Conditional);
 }
 var scheduled = pending.ToHashSet();
 while (pending.Count > 0)
@@ -578,10 +581,16 @@ static void ResolveDependencies(List<ProofResult> done)
             var d = done[i];
             // A counterexample can rely on a conditional contract too.
             if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
-            foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
+            foreach (var dependency in done.Where(o => o.Width == d.Width &&
+                (o.Opaque.Count > 0 || o.Assumed.Count > 0 || o.HiddenAssumes.Count > 0) &&
                 (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
+            {
                 foreach (var assumption in dependency.Opaque)
                     changed |= d.Opaque.Add(assumption);
+                // A recursive method relies on its own contract as well.
+                foreach (var assumption in dependency.Assumed.Concat(dependency.HiddenAssumes).ToArray())
+                    changed |= d.Assumed.Add(assumption);
+            }
             if (!d.Result.StartsWith("proved")) continue;
             // Proved only for spans up to some length is not proved: a caller
             // may pass a longer one.
@@ -663,6 +672,13 @@ static bool ExpectedFailure(ProofResult check)
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
+    if (d.Unverified.Count != 0)
+        result += " (conditional on " + TrustedAssume.Describe(d.Unverified) + ")";
+    if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, shims.Length != 0 || d.Conditional, d.MustFail))
+    {
+        ok = false;
+        result = "requires an unconditional proof: " + result;
+    }
     return (result, ok);
 }
 
@@ -673,12 +689,12 @@ for (int di = 0; di < done.Count; di++)
     var (result, ok) = DescribeCheck(d);
     if (!ok)
         failures++;
-    var suggested = d.Opaque.Count == 0 ? d.Suggested : null;
+    var suggested = d.Conditional ? null : d.Suggested;
     if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && ResultPolicy.VerifiedAt(d.Width, o.Width, o.Result))))
         suggested = null;
     if (options.Json)
     {
-        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Opaque.Count != 0));
+        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Conditional));
         continue;
     }
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
@@ -697,7 +713,7 @@ for (int di = 0; di < done.Count; di++)
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
             bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines,
-            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count, ok, d.MustFail, d.Result), ok
+            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count + d.Unverified.Count, ok, d.MustFail, d.Result), ok
         }));
     }
     foreach (string replay in d.Replays)
@@ -784,6 +800,12 @@ sealed record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, 
     public string? ReachStatus => Result == "proved" && Ref.M.HasAttribute(Ref.H, "ReachableAttribute")
         ? ReachWitness == null ? "unreachable" : "reachable" : null;
     public HashSet<string> Opaque { get; init; } = [];
+    public HashSet<TrustedAssume> Assumed { get; init; } = [];
+    public HashSet<TrustedAssume> HiddenAssumes { get; init; } = [];
+    // An execution that breaks an Assume is never part of a counterexample.
+    // Only a proof depends on the executions it left out.
+    public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal) ? Assumed : [];
+    public bool Conditional => Opaque.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
 }
@@ -1511,6 +1533,9 @@ sealed partial class World
     }
 
     public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
+
+    public List<MethodRef> Overloads(string name) => _byKey
+        .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.Contains(k.Key)).Select(k => k.Value).ToList();
 
     public MethodRef? ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
 
@@ -2356,6 +2381,7 @@ sealed partial class Proof
         // A spec of another type is checked only for what fails on the way.
         bool taskSpec = marked && TaskResult(sig.ReturnType) == "Boolean" && (UsesZeroCore() || world.ZeroDotnetDirectory is { Length: > 0 });
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec) && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
+        _statesDomain = returnsBool;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
@@ -5907,6 +5933,12 @@ sealed partial class Proof
                 {
                     RegisterSite(callee.Key, end - 5);
                 }
+                // A clause that F# copied from a helper is not this method's own.
+                if (m.IsFSharp && ClauseOf(callee) != null && Copied(method, end - 5))
+                {
+                    prefix = false;
+                    continue;
+                }
                 // Typed exception checks execute guards, even in inline helpers.
                 if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                     && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
@@ -7689,6 +7721,8 @@ sealed partial class Proof
             _quietDoubts++;  // a replay may not narrow on what no one checked
         else if (f.Pass?.CallSite is string site && st.Path.K != false && c.K != true && _quiet == 0)
             _obligations.Add(new(st.Path, c, $"breaks the Assume of {Short(f.Method.Key)}" + (text.Length > 0 ? ": " + text : ""), site, f.Pass.Caller, f.Pass.CallSitePc));
+        else
+            TrustAssume(st, c, f, text);
         // The compiler can keep a previous statement's result on the
         // stack across Assume. Its allocation already happened in the body.
         // An async display class may stay on the stack across the first
@@ -7708,7 +7742,9 @@ sealed partial class Proof
     // failure, reported as any throw.
     // Only in a method that states a contract: a block that only Decreases
     // ends (a method keeping its type's invariant) has no if-throw Requires.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method)
+        // A guard copied with its EndContractBlock is a check on this method.
+        && !(f.Method.M.IsFSharp && GuardEnd(f.Method, pc) is (_, ClauseOrigin.Inlined));
     readonly Dictionary<MethodRef, bool> _stated = new();
     bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
 
@@ -8066,6 +8102,13 @@ sealed partial class Proof
 
     void Require(State st, Cond c, Frame f, string text, int pc)
     {
+        // The helper's caller, this method, must establish a copied one.
+        if (Copied(f.Method, pc) && f.Pass is not { After: true } and not { CallSite: not null })
+        {
+            Oblige(st, c, "breaks a Requires inlined from a helper" + (text.Length > 0 ? ": " + text : ""), f.Method, pc);
+            st.Path = _s.And(st.Path, c);
+            return;
+        }
         Pass pass = f.Pass ?? throw new Unsupported("Contract.Requires in " + Short(f.Method.Key) + " outside its contract block");
         if (pass.After) return; // met before the body
 
@@ -8089,6 +8132,7 @@ sealed partial class Proof
             if (f.Method == _equivalentTo)
                 Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)} in [EquivalentTo]", f.Method, pc);
             EntryCondition(f, st, c);
+            TrustRequires(st, c, f, text, pc);
         }
         st.Path = _s.And(st.Path, c);
         if (pass.CallSite is null && st.Trace != null) Record(st, new(pc, "Requires"));
@@ -8124,9 +8168,11 @@ sealed partial class Proof
             }
             case "Ensures":
             {
-                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 string? message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
+                // The copied helper body shows what it returns.
+                if (Copied(f.Method, pc)) return true;
+                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.Ensures in " + Short(f.Method.Key) + " outside its contract block");
                 if (!pass.After)
                     return true;  // holds after the body
@@ -8486,7 +8532,7 @@ sealed partial class Proof
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path, int limitMs = 60000, string hints = "")
+    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -8494,7 +8540,7 @@ sealed partial class Proof
         int seconds = QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         try
         {
-            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{_s.Defs}{hints}(assert {path.Smt})\n{_s.CheckSat}\n");
+            var response = _solver.Run($"(set-option :timeout {Math.Min(limitMs, seconds * 1000)})\n{defs ?? _s.Defs.ToString()}{hints}(assert {path.Smt})\n{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
@@ -10233,6 +10279,8 @@ sealed partial class Proof
                     Oblige(st, Cond.False, "throws", method, pc);
                 else if (f.Root && _interfaceEntries.Count != 0)
                     Oblige(st, _s.Not(_interfaceDomain), "throws on an allowed interface input", method, pc);
+                else
+                    TrustGuard(st, f);
                 return;
             case ILOpCode.Newobj:
             {
@@ -10375,7 +10423,7 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     var text = input.Argument >= 0 ? LoadSlot(true, input.Argument) : LoadSlot(false, input.Local);
-                    Push(OpaqueResult(helper, text, st, f));
+                    Push(OpaqueResult(world.Resolve(helper.M, helper.H), [text], st, f));
                     r.Offset = end;
                     Next(); return;
                 }
@@ -10475,7 +10523,9 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
-                    Push(OpaqueResult(callee.Def, Pop(), st, f));
+                    var arguments = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
+                    Push(OpaqueResult(callee, arguments, st, f));
                     Next(); return;
                 }
                 // A record's == or != with null: a null test.
@@ -11328,6 +11378,14 @@ sealed partial class Proof
         {
             string? parameter = TextOf(Pop());
             CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);
+            return true;
+        }
+        // Result means nothing outside the method that stated the Ensures.
+        if (Short(key) == ContractType + "Result" && method.M.IsFSharp
+            // A predicate of the Ensures sees its method's result.
+            && (f.Pass is null ? !_lambdaResult.TryPeek(out var outer) || outer is null : pc >= Contracts(method).BlockEnd))
+        {
+            stack.Add(FreshResult(methodArgs[0]) ?? throw new Unsupported("an Ensures inlined from a helper. Mark the helper NoInlining"));
             return true;
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))

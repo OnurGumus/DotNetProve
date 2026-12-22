@@ -45,7 +45,8 @@ sealed class EditorContracts(Module specs)
     public object? Bindings(MethodRef method)
     {
         if (!clauses.TryGetValue(method, out var rows) || !calls.TryGetValue(method, out var sites)) return null;
-        var conditions = rows.Select(c => new { kind = c.Kind, pc = c.Pc, at = method.M.SpanAt(method.H, c.Pc) })
+        var origins = method.M.KnownOrigins.GetValueOrDefault(method.H);
+        var conditions = rows.Where(c => origins?.GetValueOrDefault(c.Pc) != ClauseOrigin.Inlined).Select(c => new { kind = c.Kind, pc = c.Pc, at = method.M.SpanAt(method.H, c.Pc) })
             .Where(c => c.at != null).ToList();
         if (conditions.Count == 0) return null;
         var locations = sites.OrderBy(s => MetadataTokens.GetRowNumber(s.Caller)).ThenBy(s => s.Pc)

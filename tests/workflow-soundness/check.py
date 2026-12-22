@@ -30,7 +30,7 @@ def run(dll, *options, code):
 cs = build('csharp', 'Rules')
 fs = build('fsharp', 'Maps')
 checks = run(cs, code=1)['checks'] + run(fs, code=1)['checks']
-overridden = run(cs, '--opaque', 'Titles::Identity', code=1)['checks']
+overridden = run(cs, '--opaque', 'Titles::Identity', '--opaque', 'Titles::Strict', code=1)['checks']
 choice_override = run(fs, '--only', 'concreteReuse', '--opaque', 'Maps/CommandReuse::label', code=0)['checks']
 unsafe_text = subprocess.run(['dotnet', tool, cs, '--only', 'UnsafeTune', '--widths', '32,64'],
                              capture_output=True, text=True, timeout=120)
@@ -131,10 +131,15 @@ for width in (32, 64):
         expect(method, 'proved')
         kept, = (c for c in overridden if c['width'] == width and c['method'] == method)
         assert kept['status'] == 'proved' and not kept.get('opaqueAssumptions'), kept
+    for method, details in (('StrictThrows', 'throws'), ('ShortIdentity', 'breaks its Ensures'), ('OneIdentity', 'returns false')):
+        expect(method, 'refuted', details)
+        kept, = (c for c in overridden if c['width'] == width and c['method'] == method)
+        assumed = ['Titles::Identity(String)String'] if method == 'OneIdentity' else []
+        assert kept['status'] == 'refuted' and kept['expectationMet'] and (kept.get('opaqueAssumptions') or []) == assumed, kept
     for method in ('NamedOnMachine', 'NamedOnReachable'):
         row = expect(method, 'conditional', 'WitnessChecks::Code')
         assert row['expectationMet'] and row['opaqueAssumptions'] == ['WitnessChecks::Code(String)String'], row
-    expect('NamedElsewhere', 'skipped', 'belongs on a [Prove], [StateMachine] or [Reachable] spec')
+    expect('NamedElsewhere', 'skipped', 'belongs on a [Prove], [ProveFails], [StateMachine] or [Reachable] spec')
     expect('Unbounded', 'skipped', 'cannot bound every partial sum')
     for method in ('OffsetCapacity', 'StampCapacity'):
         if width == 32:

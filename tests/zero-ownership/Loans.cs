@@ -45,6 +45,31 @@ static class Loans
         }
     }
 
+    static void Stamp(scoped Span<int> words)
+    {
+        if (!words.IsEmpty) words[0] = 7;
+    }
+
+    static int ScopedArena([BorrowedMut] ArenaList<int> items)
+    {
+        unsafe
+        {
+            var words = items.AsSpan();
+            Stamp(words);
+            return words.Length;
+        }
+    }
+
+    static void ScopedArenaStale([BorrowedMut] ArenaList<int> items)
+    {
+        unsafe
+        {
+            var words = items.AsSpan();
+            items.Clear();
+            Stamp(words);
+        }
+    }
+
     static int ArenaStale([BorrowedMut] ArenaList<int> items)
     {
         unsafe

@@ -5,7 +5,7 @@ description: >-
   check callers, prove properties or find counterexamples. Use for Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership transfers, shared and mutable borrows,
-  Owned, Borrowed, BorrowedMut, CheckOwnership, NoEscape, Zero temporary
+  Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
   scopes, awaited request helpers, arena lifetimes, use after move and stale
   views. Also use for business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
@@ -99,6 +99,10 @@ signatures visible with `MethodImplOptions.NoInlining`. Try using an old
 alias after a move and a saved view after an edit. Verify bounds,
 exceptions and the values written separately.
 
+For a static helper taking `scoped` spans or F# `[<ScopedRef>]` spans,
+[check the caller](references/ownership.md#arrays-and-slices) to infer which
+inputs need exclusive access. Keep explicit markers on proof entry points.
+
 ## Choose a claim
 
 State the guarantee, the allowed inputs and the source of each assumption.
@@ -136,13 +140,17 @@ or `dotnet prove annotations csharp`. The command creates a new file.
 `dotnet prove skill` prints the packaged directory. Refresh any separate
 skill copy after updating the tool.
 
-For a pure, total static string-to-string helper, pass
+For a pure, total static helper over strings, bools, chars, integers or enums, pass
 `opaque: ["Rotation::fingerprint"]` to either tool or use
 `[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
 [`opaqueAssumptions` and conditional verdicts](references/checks.md)
 even on refutations. Both tools accept `objectLimit` (default 4) and a
 total `budgetMs` (default 120000). On a partial report, inspect `checks`.
 Treat `running`, `pendingDependencies` and missing checks as unresolved.
+Put justified input restrictions in the spec's own body. An `Assume` in a helper
+or after a contract block makes the proof `conditional`. Report every entry in
+`checks[].assumptions`, and pass `requireUnconditional: true` or
+`--require-unconditional` when the user needs a proof without them.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.

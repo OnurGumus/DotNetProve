@@ -18,6 +18,7 @@ how to test that a check can fail.
 | Pick the right attribute | [Choose a check](#choose-a-check) |
 | Check calls to a library that has no contracts | [Argument guards](#argument-guards) |
 | Limit the inputs a spec covers | `Prove.Assume`, shown in the examples. Then check for [assumptions that leave no input at all](topics/spec-strength.md#checking-for-vacuous-proofs). |
+| See what a proof takes on trust | [Which assumptions does a proof trust?](topics/assumptions.md) |
 | Find mistakes your specs would miss | [Mutation testing](topics/spec-strength.md#checking-spec-strength-with-mutations) and [which guarantees callers need](topics/spec-strength.md#which-guarantees-do-callers-need) |
 | Start from code with no specs | [Discover and infer contracts](topics/discover-contracts.md) |
 | Check loops, lists, workflows or threads | [Topics](topics/index.md) |

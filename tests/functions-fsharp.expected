@@ -160,8 +160,8 @@ ok   mutableCapture (nint 32): proved
 ok   mutableCapture (nint 64): proved
 ok   opt (nint 32): proved
 ok   opt (nint 64): proved
-ok   assumeInside (nint 32): proved
-ok   assumeInside (nint 64): proved
+ok   assumeInside (nint 32): proved (conditional on the Assume in Functions/answer@93::Invoke IL_0004)
+ok   assumeInside (nint 64): proved (conditional on the Assume in Functions/answer@93::Invoke IL_0004)
 ok   errorEscapesAssumption (nint 32): fails, as it must: returns false at Functions::errorEscapesAssumption when a = Error string #1
 ok   errorEscapesAssumption (nint 64): fails, as it must: returns false at Functions::errorEscapesAssumption when a = Error string #1
 ok   skippedContinuation (nint 32): proved

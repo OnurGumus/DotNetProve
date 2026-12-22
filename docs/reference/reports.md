@@ -68,6 +68,7 @@ Each entry in `checks`:
 | `problems` | Counterexample values, histories and source locations. |
 | `diagnostics` | Warnings, including unreachable assertions. |
 | `witness` | For a [reachability check](../business-rules.md#finding-a-reachable-state), the history that reaches the state. |
+| `assumptions` | What the proof takes on trust. See [assumptions](#assumptions). |
 | `opaqueAssumptions` | The signatures of [opaque helpers](fsharp.md#opaque-deterministic-helpers) that the proof makes an assumption about. |
 | `explanations` | The path to a failure. See [counterexamples](#counterexamples-and-source-locations). |
 | `concurrency` | The model used by a [concurrent check](#concurrent-checks). |
@@ -76,12 +77,25 @@ A problem marked `underInvariant` may describe a loop state that is unreachable.
 The prover starts such a check from any state the loop's invariant allows, and
 the real loop may never get there.
 
+### Assumptions
+
+The `assumptions` array lists each opaque helper and each
+[`Assume` taken on trust](../topics/assumptions.md). [Shims](../topics/shims.md)
+stay in the top-level `shims` array.
+
+| Field | Contents |
+| --- | --- |
+| `kind` | `assume`, `requires` or `opaqueDeterministic`. |
+| `method` | The signature of the method that contains the call, or of the opaque helper. |
+| `source`, `message` | For `assume` and `requires`, the source position and any message. |
+| `origin` | For `assume` and `requires`: `written`, `inlined` for a copy of an F# helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](../topics/assumptions.md#copied-f-helpers). A `requires` entry always has an `unknown` origin. |
+
 ### Statuses
 
 | Status | Meaning |
 | --- | --- |
 | `proved` | The full claim holds, under the stated assumptions and supported model. |
-| `conditional` | The proof succeeded, and depends on a [shim](../topics/shims.md) or an [opaque helper](fsharp.md#opaque-deterministic-helpers). |
+| `conditional` | The proof succeeded, and depends on a [shim](../topics/shims.md), an [opaque helper](fsharp.md#opaque-deterministic-helpers) or a [trusted `Assume`](../topics/assumptions.md). |
 | `bounded` | Proved only up to a length set with `Prove.UpTo`. |
 | `refuted` | A counterexample breaks the claim. |
 | `skipped`, `unknown` | Undecided. The claim is unchecked. |
@@ -201,6 +215,7 @@ All codes:
 | `PROVE008` | Error | No allowed input matches this [decision rule](../topics/decision-tables.md). |
 | `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
 | `PROVE010` | Warning | The results are conditional on [proof shims](../topics/shims.md). |
+| `PROVE011` | Warning | No execution reaching this [trusted `Assume`](../topics/assumptions.md) can satisfy it. |
 
 Codes 004 to 009 come from the [vacuous proof checks](../topics/spec-strength.md#checking-for-vacuous-proofs),
 which run automatically. A vacuous proof is one that would pass only because its

@@ -1,0 +1,69 @@
+ok   positive (nint 32): proved
+ok   positive (nint 64): proved
+ok   guarded (nint 32): proved
+ok   guarded (nint 64): proved
+ok   ended (nint 32): proved
+ok   ended (nint 64): proved
+ok   same (nint 32): proved
+ok   same (nint 64): proved
+ok   identity (nint 32): proved
+ok   identity (nint 64): proved
+ok   requirePositive (nint 32): proved
+ok   requirePositive (nint 64): proved
+ok   requires (nint 32): proved
+ok   requires (nint 64): proved
+ok   copiedRequires (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedRequires IL_0004 when quantity = 0 (0x0)
+ok   copiedRequires (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedRequires IL_0004 when quantity = 0 (0x0)
+ok   copiedIntoLet (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoLet IL_0004 when quantity = 0 (0x0)
+ok   copiedIntoLet (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoLet IL_0004 when quantity = 0 (0x0)
+ok   copiedAfterWork (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedAfterWork IL_0008 when quantity = 0 (0x0)
+ok   copiedAfterWork (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedAfterWork IL_0008 when quantity = 0 (0x0)
+ok   copiedOnBranch (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedOnBranch IL_0009 when quantity = 0 (0x0)
+ok   copiedOnBranch (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedOnBranch IL_0009 when quantity = 0 (0x0)
+ok   copiedAfterOwn (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedAfterOwn IL_000e when quantity = 0 (0x0)
+ok   copiedAfterOwn (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedAfterOwn IL_000e when quantity = 0 (0x0)
+ok   copiedGuard (nint 32): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfNegative at Orders::copiedGuard IL_0002 when quantity = -2147483648 (0x80000000)
+ok   copiedGuard (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfNegative at Orders::copiedGuard IL_0002 when quantity = -2147483648 (0x80000000)
+ok   copiedEndBlock (nint 32): fails, as it must: throws at Orders::copiedEndBlock IL_000e when quantity = -2147483648 (0x80000000)
+ok   copiedEndBlock (nint 64): fails, as it must: throws at Orders::copiedEndBlock IL_000e when quantity = -2147483648 (0x80000000)
+ok   copiedIntoNoThrow (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoNoThrow IL_0004 when quantity = 0 (0x0)
+ok   copiedIntoNoThrow (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoNoThrow IL_0004 when quantity = 0 (0x0)
+ok   copiedIntoContract (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoContract IL_0011 when quantity = 0 (0x0)
+ok   copiedIntoContract (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedIntoContract IL_0011 when quantity = 0 (0x0)
+ok   copiedEndBlockThenRequires (nint 32): fails, as it must: throws at Orders::copiedEndBlockThenRequires IL_000e when quantity = -2147483648 (0x80000000)
+ok   copiedEndBlockThenRequires (nint 64): fails, as it must: throws at Orders::copiedEndBlockThenRequires IL_000e when quantity = -2147483648 (0x80000000)
+ok   copiedPredicate (nint 32): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedPredicate IL_0006 when quantity = 0 (0x0)
+ok   copiedPredicate (nint 64): fails, as it must: breaks a Requires inlined from a helper at Orders::copiedPredicate IL_0006 when quantity = 0 (0x0)
+ok   sharedEnsures (nint 32): skipped, as it must: a contract block that sets local 0 for code outside its statement (IL_0005)
+ok   sharedEnsures (nint 64): skipped, as it must: a contract block that sets local 0 for code outside its statement (IL_0005)
+ok   unsettledAssume (nint 32): proved (conditional on the Assume in Orders::unsettledAssume IL_0007 possibly inlined from a helper)
+ok   unsettledAssume (nint 64): proved (conditional on the Assume in Orders::unsettledAssume IL_0007 possibly inlined from a helper)
+ok   unsettledRequires (nint 32): proved (conditional on the Requires in Orders::unsettledRequires IL_0004 possibly inlined from a helper)
+ok   unsettledRequires (nint 64): proved (conditional on the Requires in Orders::unsettledRequires IL_0004 possibly inlined from a helper)
+ok   unsettledName (nint 32): proved (conditional on the Requires in Orders::unsettledName IL_0004 possibly inlined from a helper)
+ok   unsettledName (nint 64): proved (conditional on the Requires in Orders::unsettledName IL_0004 possibly inlined from a helper)
+ok   unsettledThrow (nint 32): proved (conditional on the throw in Orders::unsettledThrow IL_000e possibly inlined from a helper)
+ok   unsettledThrow (nint 64): proved (conditional on the throw in Orders::unsettledThrow IL_000e possibly inlined from a helper)
+ok   ownRequires (nint 32): proved
+ok   ownRequires (nint 64): proved
+ok   ownGuard (nint 32): proved
+ok   ownGuard (nint 64): proved
+ok   ownThrow (nint 32): proved
+ok   ownThrow (nint 64): proved
+ok   unsettledWrapper (nint 32): proved (conditional on the Requires in Orders::unsettledWrapper IL_0004 possibly inlined from a helper)
+ok   unsettledWrapper (nint 64): proved (conditional on the Requires in Orders::unsettledWrapper IL_0004 possibly inlined from a helper)
+ok   unsettledAssuming (nint 32): proved (conditional on the Assume in Orders::unsettledAssuming IL_0004 possibly inlined from a helper)
+ok   unsettledAssuming (nint 64): proved (conditional on the Assume in Orders::unsettledAssuming IL_0004 possibly inlined from a helper)
+ok   establishedByOwn (nint 32): proved
+ok   establishedByOwn (nint 64): proved
+ok   establishedOnBranch (nint 32): proved
+ok   establishedOnBranch (nint 64): proved
+ok   copiedEnsures (nint 32): proved
+ok   copiedEnsures (nint 64): proved
+ok   next (nint 32): proved
+ok   next (nint 64): proved
+ok   usesNext (nint 32): proved (with the contracts of Orders::next)
+ok   usesNext (nint 64): proved (with the contracts of Orders::next)
+ok   resultInPredicate (nint 32): proved
+ok   resultInPredicate (nint 64): proved
+exit 0

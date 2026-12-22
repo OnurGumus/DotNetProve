@@ -94,7 +94,7 @@ sealed class NoOverflowAttribute : Attribute;
 sealed class DeterministicAttribute : Attribute;
 
 #nullable disable annotations
-/// <summary>Assume a pure, total static string-to-string function. Mark the helper or name it as "Type::Method" on a Prove, StateMachine or Reachable spec. Proofs are conditional.</summary>
+/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Type::Method" on a Prove, ProveFails, StateMachine or Reachable spec. Proofs are conditional.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class OpaqueDeterministicAttribute : Attribute
 {
@@ -318,7 +318,8 @@ static class Prove
         throw new NotSupportedException("Prove.ConcurrentAsync is a proof marker");
 
     /// <summary>DotNetProve considers only paths where this condition is true.</summary>
-    /// <remarks>If the assumption appears in the contract block, callers must establish it.</remarks>
+    /// <remarks>If the assumption appears in the contract block, callers must establish it.
+    /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     public static void Assume(bool c) { }
 
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>

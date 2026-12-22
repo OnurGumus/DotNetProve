@@ -118,6 +118,25 @@ static class Titles
     [Prove]
     static bool UsesIdentityLength(string input) => input == null || IdentityLength(input) >= 0;
 
+    static string Strict(string input) => input == "" ? throw new ArgumentException("empty") : input;
+
+    // [ProveFails] beside another check expects that check to fail on the
+    // real helper. Assuming that Strict returns would hide the exception.
+    [NoThrow, ProveFails("throws")]
+    static bool StrictThrows(string input) => Strict(input) == input;
+
+    [ProveFails("breaks its Ensures")]
+    static int ShortIdentity(string input)
+    {
+        Contract.Requires(input != null);
+        Contract.Ensures(Contract.Result<int>() < 100);
+        return Identity(input).Length;
+    }
+
+    // Alone it is a spec, so the assumption applies.
+    [ProveFails("returns false")]
+    static bool OneIdentity(string first, string second) => Identity(first) == Identity(second);
+
     [OpaqueDeterministic]
     static string Get(string input) => input;
 

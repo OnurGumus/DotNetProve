@@ -112,7 +112,8 @@ sealed partial class Proof
     }
 
     readonly record struct OwnershipContract(Lifetime Owned, Lifetime Mutable, Lifetime Borrowed,
-        Lifetime Spans, Lifetime DefaultTables, Lifetime OwnedElements, Lifetime Returns, bool ReturnsOwner, bool ReturnsLoan, bool ReturnsSpan, bool Checked = true)
+        Lifetime Spans, Lifetime DefaultTables, Lifetime OwnedElements, Lifetime Returns,
+        bool ReturnsOwner, bool ReturnsLoan, bool ReturnsSpan, bool Checked = true, Lifetime InferMutable = 0)
     {
         public bool NeedsOwnedElements(int slot) => OwnedElements != 0 && (OwnedElements & Origin(slot)) != 0;
         public bool NeedsDefaultTable(int slot) =>
@@ -150,19 +151,54 @@ sealed partial class Proof
         return found.Length == 0 ? null : found;
     }
 
+    bool ScalarSpan(string type) => type.EndsWith('>') &&
+        TrySlotOf(type) is { Kind: 'S', Elem: { } element } && PrimitiveRules.Scalar(element);
+
+    // Only an unmarked helper can acquire an inferred requirement. A checked
+    // entry point must never silently assume exclusive access to an input.
+    // ScopedRef selects candidates. We still check the entire executable body.
+    OwnershipContract ScopedHelper(MethodRef method)
+    {
+        var m = method.M;
+        var md = m.R.GetMethodDefinition(method.H);
+        const string scoped = "System.Runtime.CompilerServices.ScopedRefAttribute";
+        if (!md.Attributes.HasFlag(MethodAttributes.Static)) return default;
+        Lifetime spans = 0, writable = 0;
+        foreach (var h in md.GetParameters())
+        {
+            var p = m.R.GetParameter(h);
+            if (p.SequenceNumber == 0 || !m.Has(p.GetCustomAttributes(), scoped, exact: true)) continue;
+            spans |= Origin(p.SequenceNumber - 1);
+        }
+        if (spans == 0 || m.HasAttribute(method.H, "NoEscapeAttribute")) return default;
+        var sig = md.DecodeSignature(new TypeText(m), null);
+        if (sig.ReturnType != "Void" && !PrimitiveRules.Scalar(sig.ReturnType)) return default;
+        for (int k = 0; k < sig.ParameterTypes.Length; k++)
+        {
+            var type = sig.ParameterTypes[k];
+            var id = Origin(k);
+            if ((spans & id) == 0)
+            {
+                if (!PrimitiveRules.Scalar(type)) return default;
+                continue;
+            }
+            if (!ScalarSpan(type)) return default;
+            if (type.StartsWith("System.Span`1<", StringComparison.Ordinal)) writable |= id;
+        }
+        return new OwnershipContract { Checked = true, Borrowed = spans, Spans = spans, InferMutable = writable };
+    }
+
     OwnershipContract OwnershipOf(MethodRef method)
     {
         if (_ownership.TryGetValue(method, out var known)) return known;
         var m = method.M;
-        if (!m.HasOwnership(method.H)) return _ownership[method] = default;
+        if (!m.HasOwnership(method.H)) return _ownership[method] = ScopedHelper(method);
         if (ErasedBoundary() is { } problem) throw new Unsupported(problem);
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
         int offset = sig.Header.IsInstance ? 1 : 0;
         Lifetime owned = 0, mutable = 0, borrowed = 0, spans = 0, defaults = 0, elements = 0, returns = 0;
         bool returnsOwner = false, returnsLoan = false, returnsSpan = false;
-        bool ScalarSpan(string type) => type.EndsWith('>') &&
-            TrySlotOf(type) is { Kind: 'S', Elem: { } element } && PrimitiveRules.Scalar(element);
         bool Reference(string type) => !type.EndsWith('&') && OwnershipReference(type);
         bool ExclusiveType(string type) => type is not ("String" or "System.String") && Reference(type);
         var sources = new Dictionary<string, Lifetime>(StringComparer.Ordinal);

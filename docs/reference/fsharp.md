@@ -145,13 +145,44 @@ ok   sameTitle (nint 64): proved (conditional on pure, total, deterministic Radi
 the status is `conditional`: the proof is only as good as the assumption about
 the helper.
 
+### Numbers, enums and several arguments
+
+A helper can take one or more arguments. Each argument and the result must be a
+string, `bool`, `char`, integer or enum. This C# example uses a weight and a
+service name:
+
+```csharp
+static class Shipping
+{
+    [OpaqueDeterministic]
+    static int Fee(int grams, string service) => HashCode.Combine(grams, service);
+
+    [Prove]
+    static bool SameFee(int grams, string service) => Fee(grams, service) == Fee(grams, service);
+
+    [Prove]
+    static bool IgnoresWeight(int first, int second) => Fee(first, "air") == Fee(second, "air");
+}
+```
+
+```text
+ok   SameFee (nint 64): proved (conditional on pure, total, deterministic Shipping::Fee(Int32,String)Int32)
+```
+
+`SameFee` holds because both calls have equal arguments. `IgnoresWeight` fails,
+since different weights may give different fees. Nothing else is known about a
+result, so a claim such as `Fee(grams, service) >= 0` fails too.
+
+Strings compare by their text. Other values compare after conversion to the
+parameter's type.
+
 ### What the prover assumes
 
 | Assumed about the helper | Not assumed |
 | --- | --- |
 | It is pure: it changes nothing. | Equal results are the same string object. |
-| It returns normally on every input it receives, including null when allowed. | The output has a certain format. |
-| Equal input text gives equal output text. | The result is non-null. |
+| It returns normally on every input it receives, including null when allowed. | The output has a certain format or range. |
+| Equal arguments give equal results. | A string result is non-null. |
 | | Different inputs give different results. |
 
 Counterexamples also depend on the assumption, so one may use an output that the
@@ -163,9 +194,10 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
 
 ### Which helpers qualify
 
-- The helper must be a static, non-generic `string -> string` function without
-  contracts.
-- The spec must be a `Prove` or `StateMachine` spec that needs only
+- The helper must be a static, non-generic function without contracts. Its
+  arguments and result must be
+  [strings, `bool`, `char`, integers or enums](#numbers-enums-and-several-arguments).
+- The spec must be a `Prove`, `ProveFails` or `StateMachine` spec that needs only
   repeatability. [`Reachable`](#reachable-states) checks have extra rules.
 - The prover rejects `[MustThrow]` on an opaque helper because the model assumes
   normal return.
@@ -176,15 +208,18 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
 | --- | --- | --- |
 | The helper | F#: `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`, after opening `System.Runtime.CompilerServices`. C#: `[OpaqueDeterministic]`. | Calls to that helper. |
 | One spec | F#: `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`. C#: `[Prove, OpaqueDeterministic("Rotation::fingerprint")]`. It works the same way next to `StateMachine` or `Reachable`. | That spec. The implementation stays as it is. |
-| The whole run | CLI option `--opaque Rotation::fingerprint` or MCP argument `"opaque": ["Rotation::fingerprint"]`. | Every `Prove`, `StateMachine` and `Reachable` spec in the run. |
+| The whole run | CLI option `--opaque Rotation::fingerprint` or MCP argument `"opaque": ["Rotation::fingerprint"]`. | Every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec in the run. |
 
-When you name a helper, use the exact compiled type and method name. The name
-must resolve to one helper.
+When you name a helper, use the exact compiled type and method name. If several
+overloads qualify, give the full signature that the error lists, such as
+`Shipping::Fee(Int32,String)Int32`. A `string -> string` overload is chosen
+without one.
 
 A run-wide override changes only those specs. Other checked methods, such as a
 `[NoThrow]` method or one with contracts, can't report the assumption. The prover
 reads the helper's real code there, including in the helper's own checks. If it
 can't follow that code, the method is skipped, as it is without the override.
+Adding `[ProveFails]` to such a method doesn't change this.
 
 The attribute must exist in your project. Run `dotnet prove annotations fsharp`
 or `dotnet prove annotations csharp` for the matching declarations. Temporary

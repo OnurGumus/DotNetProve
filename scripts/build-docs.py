@@ -43,7 +43,7 @@ SECTIONS = {
         'topics/state-machines', 'topics/workflow-invariants', 'topics/workflow-identities',
         'topics/decision-tables', 'topics/exceptions', 'topics/integer-overflow', 'topics/side-effects',
         'topics/type-contracts', 'topics/compare-implementations', 'topics/discover-contracts',
-        'topics/spec-strength', 'topics/ownership-transfers', 'topics/arena-lifetimes',
+        'topics/assumptions', 'topics/spec-strength', 'topics/ownership-transfers', 'topics/arena-lifetimes',
         'topics/linked-lists', 'topics/binary-trees', 'topics/prefix-sets-and-grids',
         'topics/replay', 'topics/shims', 'topics/review-branch',
     ],
@@ -187,6 +187,8 @@ def format_tooltip(match):
     description = html.unescape(match[2])
     if signature in TOOLTIP_TEXT:
         description = TOOLTIP_TEXT[signature]
+    elif signature == 'IsEmpty: bool' and 'current span' in description:
+        description = 'True if the span contains no elements.'
     elif signature == 'Length: int' and 'dimensions' in description:
         description = 'The total number of elements across all dimensions of the array.'
     elif signature.startswith("fold: ('State -> "):

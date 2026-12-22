@@ -49,6 +49,7 @@ updates and deadlocks, with threads and with `async` code.
 | Question | Page |
 | --- | --- |
 | Which contracts could I add to code that has none? | [Discover and infer contracts](discover-contracts.md) |
+| What does this proof take on trust? | [Which assumptions does a proof trust?](assumptions.md) |
 | Would my specs notice a bug? | [Check that your specs are strong enough](spec-strength.md) |
 
 ## Buffers and lifetimes (experimental)

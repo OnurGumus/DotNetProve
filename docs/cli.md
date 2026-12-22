@@ -194,13 +194,14 @@ which checks notice. Your source and DLL stay as they are.
 
 ### Handle code the prover can't follow
 
-Both options add an assumption to the run, so read the linked page before you
-rely on a result.
+The first two options add an assumption to the run, so read the linked page before
+you rely on a result. The third one rejects proofs that depend on an assumption.
 
 | Option | Effect |
 | --- | --- |
-| `--opaque Type::Method` | Assume a static string-to-string helper is pure, total and deterministic in every `Prove`, `StateMachine` and `Reachable` spec of this run. That means it has no side effects, always returns normally, and gives equal results for equal inputs. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](reference/fsharp.md#opaque-deterministic-helpers). |
+| `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic in every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec of this run. That means it has no side effects, always returns normally, and gives equal results for equal inputs. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](reference/fsharp.md#opaque-deterministic-helpers). |
 | `--shim Name=model.dll` | Substitute a [proof model](topics/shims.md) for one dependency. Repeat for multiple dependencies. |
+| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](topics/assumptions.md), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
 
 ### Point to assemblies and Z3
 
@@ -363,6 +364,9 @@ that requires a proof, run without `--suggest` and look in the
 - the intended signature
 - each required width
 - status `proved`
+
+Add `--require-unconditional` to fail the run on a
+[`conditional` proof](topics/assumptions.md).
 
 You can also select a spec with the environment variable `PROVE_ONLY`, which
 requires a nonblank name when used. The command-line `--only` name overrides it.

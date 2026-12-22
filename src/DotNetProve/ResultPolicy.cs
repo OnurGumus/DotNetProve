@@ -49,6 +49,13 @@ static class ResultPolicy
         return shims == 0 && ok && !mustFail && result == "proved";
     }
 
+    // An expected refutation makes no claim that a proof could weaken.
+    public static bool NeedsUnconditional(bool required, bool ok, bool conditional, bool mustFail)
+    {
+        Contract.Ensures(!Contract.Result<bool>() == (!required || !ok || !conditional || mustFail));
+        return required && ok && conditional && !mustFail;
+    }
+
     public static string Status(bool exact, bool conditional, bool bounded, bool skipped, bool dependency, bool unknown, bool refuted)
     {
         Contract.Ensures((Contract.Result<string>() == "proved") == (exact && !conditional));

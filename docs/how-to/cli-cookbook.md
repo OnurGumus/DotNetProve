@@ -247,5 +247,7 @@ Keep the prover's exit code and save the report even on failure.
 Exit 0 means expectations were met. That is weaker than "everything was proved": a
 checker test marked `ProveFails` can meet its expectation by failing. For a required
 full proof, check that each required signature and width appears in
-[the report](../reference/reports.md#json-reports) with status `proved`. Review
-warnings and dependencies too.
+[the report](../reference/reports.md#json-reports) with status `proved`. Add
+`--require-unconditional` to fail the run on a
+[`conditional` proof](../topics/assumptions.md). Review warnings and dependencies
+too.

@@ -1,0 +1,45 @@
+ok   StatedInput (nint 32): proved
+ok   StatedInput (nint 64): proved
+ok   StatedInBody (nint 32): proved
+ok   StatedInBody (nint 64): proved
+ok   HiddenInput (nint 32): proved (conditional on the Assume in Scores::Trusted IL_000c)
+ok   HiddenInput (nint 64): proved (conditional on the Assume in Scores::Trusted IL_000c)
+ok   HiddenByProve (nint 32): proved (conditional on the Assume in Scores::TrustedByProve IL_0007)
+ok   HiddenByProve (nint 64): proved (conditional on the Assume in Scores::TrustedByProve IL_0007)
+ok   Established (nint 32): proved
+ok   Established (nint 64): proved
+ok   EstablishedInLoop (nint 32): proved
+ok   EstablishedInLoop (nint 64): proved
+ok   EstablishedByForAll (nint 32): proved
+ok   EstablishedByForAll (nint 64): proved
+ok   Contradiction (nint 32): proved (conditional on the Assume in Scores::Contradictory IL_000b)
+tests/assumptions/Specs.cs(65,9): warning PROVE011: Contradiction (nint 32): contradictory assumption: no execution reaching the Assume in Scores::Contradictory satisfies it (IL_000b)
+ok   Contradiction (nint 64): proved (conditional on the Assume in Scores::Contradictory IL_000b)
+tests/assumptions/Specs.cs(65,9): warning PROVE011: Contradiction (nint 64): contradictory assumption: no execution reaching the Assume in Scores::Contradictory satisfies it (IL_000b)
+ok   TooHigh (nint 32): fails, as it must: returns false at Scores::TooHigh when score = 0 (0x0)
+ok   TooHigh (nint 64): fails, as it must: returns false at Scores::TooHigh when score = 0 (0x0)
+ok   Share (nint 32): proved (conditional on the Assume in Scores::Trusted IL_000c)
+ok   Share (nint 64): proved (conditional on the Assume in Scores::Trusted IL_000c)
+ok   Clean (nint 32): proved (conditional on the Assume in Contracts::Clean IL_0017)
+ok   Clean (nint 64): proved (conditional on the Assume in Contracts::Clean IL_0017)
+ok   Weighted (nint 32): proved (with the contracts of Contracts::Clean) (conditional on the Assume in Contracts::Clean IL_0017)
+ok   Weighted (nint 64): proved (with the contracts of Contracts::Clean) (conditional on the Assume in Contracts::Clean IL_0017)
+ok   ThroughTwoContracts (nint 32): proved (with the contracts of Contracts::Weighted) (conditional on the Assume in Contracts::Clean IL_0017)
+ok   ThroughTwoContracts (nint 64): proved (with the contracts of Contracts::Weighted) (conditional on the Assume in Contracts::Clean IL_0017)
+ok   Implied (nint 32): proved
+tests/assumptions/Specs.cs(103,9): warning PROVE005: Implied (nint 32): redundant precondition: already implied by earlier conditions (IL_0020)
+ok   Implied (nint 64): proved
+tests/assumptions/Specs.cs(103,9): warning PROVE005: Implied (nint 64): redundant precondition: already implied by earlier conditions (IL_0020)
+ok   ThroughRequires (nint 32): proved (with the contracts of Contracts::Implied)
+ok   ThroughRequires (nint 64): proved (with the contracts of Contracts::Implied)
+ok   Owed (nint 32): proved
+ok   Owed (nint 64): proved
+ok   OwedByCaller (nint 32): fails, as it must: breaks the Assume of Contracts::Owed at Contracts::OwedByCaller IL_0001 when score = -2147483648 (0x80000000)
+ok   OwedByCaller (nint 64): fails, as it must: breaks the Assume of Contracts::Owed at Contracts::OwedByCaller IL_0001 when score = -2147483648 (0x80000000)
+ok   PaidByCaller (nint 32): proved (with the contracts of Contracts::Owed)
+ok   PaidByCaller (nint 64): proved (with the contracts of Contracts::Owed)
+ok   Positive (nint 32): proved
+ok   Positive (nint 64): proved
+ok   ReliesOnSpec (nint 32): proved (with the contracts of Contracts::Positive) (conditional on the Assume in Contracts::Positive IL_0018)
+ok   ReliesOnSpec (nint 64): proved (with the contracts of Contracts::Positive) (conditional on the Assume in Contracts::Positive IL_0018)
+exit 0

@@ -128,6 +128,73 @@ Two points are specific to F#:
 - A stable `let` binding can hold a view whose loan has ended. `let` stops you
   from rebinding `child`. It doesn't stop `words` from changing the data.
 
+## Infer access inside a scoped helper
+
+In the development build, a checked caller can call a static helper that has no
+ownership attributes. DotNetProve reads the helper's body to find out which
+spans it writes to.
+
+In this [C# example](../../tests/no-escape/ScopedSpans.cs), both spans have the
+same type. Only the destination needs an exclusive loan, meaning that nobody
+else may use those words during the call.
+
+```csharp
+public static void CopyFirst(scoped Span<int> source, scoped Span<int> destination)
+{
+    if (source.Length > 0 && destination.Length > 0) destination[0] = source[0];
+}
+
+static void ScopedCopyFirst([Borrowed] Span<int> source, [BorrowedMut] Span<int> destination) =>
+    CopyFirst(source, destination);
+
+static void ScopedAlias([Owned] int[] data)
+{
+    var words = data.AsSpan();
+    CopyFirst(words, words);
+}
+```
+
+Run the prover on **the caller**:
+
+- `ScopedCopyFirst` proves, because it requires exclusive access to the
+  destination.
+- `ScopedAlias` fails, because it passes the same storage twice. Two readers can
+  share a span, but `CopyFirst` writes.
+
+A write, a writable slice or a call that requires a mutable loan triggers an
+exclusivity check at every affected call site. A later use of a shared view can
+then fail. A `scoped` parameter alone grants no permission to write.
+
+For [F#](../../tests/no-escape-fsharp/Rows.fs), put
+`System.Runtime.CompilerServices.ScopedRefAttribute` on the parameter and keep
+the call visible with `NoInlining`:
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let stampScoped ([<ScopedRef>] words: Span<int>) =
+    if not words.IsEmpty then words[0] <- 7
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedSharedWrite ([<Borrowed>] words: Span<int>) = stampScoped words
+```
+
+`scopedSharedWrite` fails because the caller has only shared access. The checker
+also follows an F# call to a C# scoped helper.
+
+### Which helpers it can read
+
+- The call must be direct, to a static helper without ownership attributes whose
+  IL (its compiled code) is available.
+- Each argument must be a scalar, or a scoped by-value `Span<T>` or
+  `ReadOnlySpan<T>` of primitive elements. The result must be a scalar or `void`.
+- Keep explicit annotations on checked entry points and on helpers that return
+  views.
+- Adding `[CheckOwnership]` to the helper selects it for an independent check.
+  Unmarked inputs have only shared access there.
+
 ## Run the examples
 
 From the repository root, build the [C# examples](../../tests/no-escape/SpanInputs.cs)

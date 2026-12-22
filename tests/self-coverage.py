@@ -881,6 +881,10 @@ callers = {
         "ResultPolicy::Inconclusive(Int32,Boolean,Boolean)Int32",
         "ResultPolicy::UncertainComparison(Boolean,Int32,Int32,Int32)Boolean",
     },
+    "CallerProofs::UnconditionalPolicy(String,Int32,Boolean,Boolean,Boolean)Boolean": {
+        "ResultPolicy::NeedsUnconditional(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "ResultPolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+    },
     "CallerProofs::ReportedOutcome(String,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
         "ResultPolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
         "ResultPolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
