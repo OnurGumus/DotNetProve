@@ -101,7 +101,8 @@ for width in (32, 64):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
-                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'NamedOnReachable')
+                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan',
+                                 'GuaranteedDial', 'NamedOnReachable')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -158,6 +159,11 @@ for width in (32, 64):
     expect('GuaranteedAfterScan', 'conditional', 'WitnessChecks::Name')
     expect('OnlyOneTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     expect('FirstTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    dial = expect('GuaranteedDial', 'conditional', 'WitnessChecks::Name')
+    assert dial['expectationMet'] and 'history = [Dial(1)]' in dial['witness'], dial
+    expect('UncertainDial', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    dial_fault = expect('UnsafeDial', 'refuted', 'throws', 'prior state = Power(true)')
+    assert re.search(r'history = \[Dial\(-?\d+\), Dial\(-?\d+\)\]', dial_fault['message']), dial_fault
     later = expect('FaultAfterCandidate', 'refuted', 'throws', 'prior state = Player(', 'WitnessChecks::Name')
     assert re.search(r'history = \[(Tune|Stop), (Tune|Stop)\]', later['message']), later
     assert len(later['problems']) == 1 and later['problems'][0]['answer'] == 'sat', later

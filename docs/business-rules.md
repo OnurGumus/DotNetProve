@@ -322,6 +322,8 @@ The result is marked `conditional` because it depends on the assumption about
 the helper.
 
 If a history works only when the helper returns one particular value, the prover
+first tries up to three other inputs for the same number of commands. For
+example, `Dial(0)` may depend on the helper while `Dial(1)` always works. It then
 tries longer histories for about five seconds, up to six commands. If it finds
 nothing better, the question stays unresolved. It checks for errors separately
 and without that time limit, so an exception in a later command still fails the

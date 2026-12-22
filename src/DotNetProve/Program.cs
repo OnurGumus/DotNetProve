@@ -12199,6 +12199,7 @@ sealed partial class Proof
         var problems = new List<string>();
         bool sat = false;
         bool unconfirmedGoal = false;
+        int witnessRetries = 3;
         string? uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _foldNames) : null;
@@ -12298,7 +12299,8 @@ sealed partial class Proof
                 }
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
-                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 && !UniversalOpaqueWitness(model))
+                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 &&
+                    !TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
                 {
                     // A candidate that depends on the helper is inconclusive.
                     // Keep checking other witnesses and concrete safety failures.

@@ -264,7 +264,7 @@ sealed partial class Proof
     // Fix the command inputs from the candidate, never the state or
     // helper outputs. Any unprinted data stays free, as does every
     // consistent helper interpretation. Safety is checked separately.
-    bool UniversalOpaqueWitness(string model)
+    bool TryOpaqueWitness(int index, string inputs, ref string model, ref int retries)
     {
         // DataRule includes the return path in 'holds'. The history fails
         // only when none of this step's possible returns meets the goal.
@@ -272,9 +272,41 @@ sealed partial class Proof
         foreach (var check in _obligations)
             if (check.What == ReachGoal)
                 fails = _s.And(fails, check.Prop);
-        foreach (var (name, width) in _witnessInputs)
-            fails = _s.And(fails, new($"(= {name} (_ bv{StateValue(model, name)} {width}))", null));
-        return !Feasible(fails);
+        if (_witnessInputs.Count == 0) return !Feasible(fails);
+
+        // A minimized payload can depend on a particular helper result.
+        // Exclude the entire rejected tuple only from the next candidate
+        // search. Never restrict the universal check or the safety queries.
+        string excluded = "";
+        while (true)
+        {
+            Cond same = Cond.True;
+            foreach (var (name, width) in _witnessInputs)
+                same = _s.And(same, new($"(= {name} (_ bv{StateValue(model, name)} {width}))", null));
+            string answer = Answer(_s.And(fails, same), excluded.Length == 0 ? 60000 : 1000);
+            if (answer == "unsat") return true;
+            if (answer != "sat" || retries == 0) return false;
+
+            // Try small numeric alternatives first, then lift the bounds.
+            // The budget is shared by all goal paths at this history depth.
+            string small = excluded.Length == 0 ? string.Concat(_commandInputs.Select(word =>
+                $"(assert (bvule {word.Name} (_ bv1 {word.Bits})))\n")) : "";
+            excluded += $"(assert (not {same.Smt}))\n";
+            while (true)
+            {
+                retries--;
+                var trial = Ask(_s.Defs.ToString() + excluded + small, [index], _s.CheckSat, 1, inputs, out var error);
+                if (error != null) return false;
+                var next = trial[index];
+                if (next.Answer == "sat")
+                {
+                    model = next.Model;
+                    break;
+                }
+                if (small.Length == 0 || retries == 0 || next.Answer != "unsat") return false;
+                small = "";
+            }
+        }
     }
 
     string FindDataHistory(Machine machine, MethodRef apply, Return state, Options options, Func<string>? explain = null)
