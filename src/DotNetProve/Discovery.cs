@@ -58,6 +58,8 @@ sealed partial class Proof
                 || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ReachableAttribute")
                 || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
+                // A guarantee of the placeholder would be trusted for its target.
+                || m.HasAttribute(h, "AssumeContractAttribute")
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute") || m.HasOwnership(h)
                 || m.HasAttribute(h, "IteratorStateMachineAttribute") || m.HasAttribute(h, "AsyncStateMachineAttribute"))
                 continue;
@@ -75,6 +77,7 @@ sealed partial class Proof
         string? callerCondition = null;
         static string Condition(ProofResult r) => r.Opaque.Count != 0
             ? "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order())
+            : r.Trusted.Count != 0 ? "depends on [AssumeContract] " + string.Join(", ", r.Trusted.Select(t => t.Key).Order())
             : "depends on an unverified assumption: " + TrustedAssume.Describe(r.Unverified);
         bool Proved(ProofResult r) => !r.Conditional &&
             SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);

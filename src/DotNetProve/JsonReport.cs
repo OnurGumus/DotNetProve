@@ -14,15 +14,19 @@ static class JsonReport
         method?.M.SourceAt(method.H, Math.Max(pc, 0)) is { } s
             ? new { file = s.File, line = s.Line, column = s.Column } : null;
 
-    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional) => new
+    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional, Func<MethodRef, string> target) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
         opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
-        assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, message = (string?)null, origin = (string?)null, source = (object?)null })
+        assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, contract = (string?)null, message = (string?)null, origin = (string?)null, source = (object?)null })
+            .Concat(d.Trusted.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => new
+            {
+                kind = "trustedContract", method = target(t), contract = (string?)t.Key, message = (string?)null, origin = (string?)null, source = Source(t, 0)
+            }))
             .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
             {
-                kind = a.Clause == "Assume" ? "assume" : "requires", method = a.Method.Key, message = a.Message.Length == 0 ? null : a.Message,
+                kind = a.Clause == "Assume" ? "assume" : "requires", method = a.Method.Key, contract = (string?)null, message = a.Message.Length == 0 ? null : a.Message,
                 origin = (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :

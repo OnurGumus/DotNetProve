@@ -43,6 +43,12 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
+    [AssumeContract("System.Math::Abs")]
+    static int Magnitude(int value)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
     [OpaqueDeterministic]
     static string Key(string value) => value;
     [MustThrow(typeof(System.ArgumentException))]
@@ -224,6 +230,11 @@ sed '/<Compile Include="Demo.fs"/i\
 ' Demo.fsproj > temp && mv temp Demo.fsproj
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
+
+[<AssumeContract("System.Math::Abs")>]
+let magnitude (value: int) : int =
+    Contract.Ensures((Contract.Result<int>() >= 0))
+    0
 
 [<OpaqueDeterministic>]
 let key (value: string) = value

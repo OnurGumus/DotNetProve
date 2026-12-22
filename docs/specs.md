@@ -734,6 +734,140 @@ check never depends on a trusted `Assume`.
 The [C#](../tests/assumptions/Specs.cs) and [F#](../tests/assumptions-fsharp/Specs.fs)
 tests cover each case.
 
+## Trusting a contract for outside code
+
+DotNetProve reads compiled .NET code. It can't read a remote service, native
+code or some framework methods, so a spec that reaches one is skipped.
+
+A **trusted contract** says what such a method needs and what it returns.
+DotNetProve then uses the contract at each call and never looks at the method.
+
+```csharp
+static class ExternalScoring
+{
+    // Too complex to prove. Imagine a remote call.
+    public static int Calculate(int customer) => (int)(Math.Sin(customer) * 100);
+}
+
+static class TrustedContracts
+{
+    [AssumeContract("ExternalScoring::Calculate")]
+    static int Scoring(int customer)
+    {
+        Contract.Requires(customer > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        Contract.Ensures(Contract.Result<int>() <= 100);
+        return 0;
+    }
+}
+
+static class Checks
+{
+    [Prove]
+    static bool InRange(int customer)
+    {
+        Prove.Assume(customer > 0);
+        return ExternalScoring.Calculate(customer) <= 100;
+    }
+
+    [Prove]
+    static bool AnyCustomer(int customer) => ExternalScoring.Calculate(customer) <= 100;
+}
+```
+
+The attribute names the real method. `Scoring` has the same parameters and
+result, and its `Requires` and `Ensures` are the contract. The specs call the
+real method as usual.
+
+```text
+ok   Scoring (nint 64): proved (the contract is possible, ExternalScoring::Calculate(Int32)Int32 is not checked)
+ok   InRange (nint 64): proved (conditional on the trusted contract TrustedContracts::Scoring for ExternalScoring::Calculate(Int32)Int32)
+FAIL AnyCustomer (nint 64): breaks the Requires of TrustedContracts::Scoring at Checks::AnyCustomer IL_0001 when customer = 0 (0x0) (conditional on the trusted contract TrustedContracts::Scoring for ExternalScoring::Calculate(Int32)Int32)
+```
+
+- `InRange` is **conditional**. It holds if the real method keeps the contract.
+- `AnyCustomer` fails, since the contract needs a positive customer.
+- `Scoring` itself is proved, which only shows that the contract is possible.
+
+Here the contract is wrong: the real method returns a negative number for some
+customers. DotNetProve can't tell you that. Test the real method against the
+contract, or check its result at run time.
+
+The same contract in F#:
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<AssumeContract("ExternalScoring::calculate")>]
+let scoring (customer: int) : int =
+    Contract.Requires((customer > 0))
+    Contract.Ensures((Contract.Result<int>() >= 0))
+    Contract.Ensures((Contract.Result<int>() <= 100))
+    0
+```
+
+### Why the contract has a body
+
+A contract such as "greater than 5 and less than 3" can't be met by any
+result. Trusting it would let you prove anything. The body prevents that by
+giving one result that meets the `Ensures` for every input the `Requires`
+allows. If the body doesn't, the contract fails, and so does every spec that
+uses it.
+
+Callers never see the value the body returns. They know only the `Ensures`.
+
+### When the same input gives the same result
+
+Two calls can return different results, even for equal arguments. Add
+`OpaqueDeterministic` if the real method always gives the same answer:
+
+```csharp
+static class Rates
+{
+    public static int Rate(int region) => (int)Math.Tan(region);
+
+    [AssumeContract("Rates::Rate"), OpaqueDeterministic]
+    static int TrustedRate(int region)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 1);
+        return 1;
+    }
+
+    [Prove]
+    static bool SameRate(int region) => Rate(region) == Rate(region);
+}
+```
+
+### Rules for trusted contracts
+
+- **Names.** Use the compiled name, `Type::Method`. Add the namespace if there
+  is one. A nested type or F# submodule uses `/`, as in
+  `Orders/External::score`. A property is its getter, such as
+  `System.Environment::get_ProcessorCount`. The parameters and result select
+  the overload.
+- **Methods.** The real method must be static and not generic. Parameters and
+  the result must be strings, `bool`, `char`, integers or enums.
+- **What else is trusted.** The method is taken to return normally and change
+  nothing the spec can see. In a [`NoThrow`](#checking-for-exceptions),
+  `NoAlloc` or `NoOverflow` method, the contract needs the same attribute.
+  `Throws` and `MustThrow` aren't accepted.
+- **One contract per method.** With two, every spec that calls it is skipped.
+- **Assumptions.** The body can't rely on an `Assume`, even one in a helper. It
+  would leave out the inputs where the contract is impossible. State the
+  restriction as a `Requires` instead.
+- **Callbacks.** You can't pass the real method as a callback, as in
+  `values.All(External.IsValid)`. A spec that does is skipped.
+- **`CONTRACTS_FULL`.** Without it the compiler removes the clauses, and specs
+  that use the contract are skipped. See [how to set it](#set-up-contracts).
+- **F# inlining.** A Release build copies a small F# function into its callers,
+  so there is no call left to match. Put
+  `[<MethodImpl(MethodImplOptions.NoInlining)>]` on a target in your own code.
+- **Workflows.** `StateMachine` and `Reachable` specs can't use one yet.
+- **Mutations.** Specs that use a trusted contract are not used as evidence.
+
+Use [`--require-unconditional`](cli.md) to fail any proof that relies on a
+trusted contract.
+
 ## F# compiler and type rules
 
 - **Nullability.** The prover treats ordinary F# record, union and class parameters

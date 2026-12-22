@@ -1136,6 +1136,8 @@ ok   SameFee (nint 64): proved (conditional on pure, total, deterministic Shippi
 `SameFee` holds because both calls have equal arguments. `IgnoresWeight`
 fails, since different weights may give different fees. Nothing else is
 known about a result, so a claim such as `Fee(grams, service) >= 0` fails too.
+To state facts about the result, write a
+[trusted contract](specs.md#trusting-a-contract-for-outside-code).
 
 Use it on a static, non-generic helper without contracts in a `Prove` or
 `StateMachine` spec. It can take one or more arguments. Each argument and

@@ -102,6 +102,13 @@ sealed class OpaqueDeterministicAttribute : Attribute
     public OpaqueDeterministicAttribute(string helper) { }
 }
 
+/// <summary>Trust this method's Requires and Ensures for "Type::Method", which has the same parameters and result. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class AssumeContractAttribute(string target) : Attribute
+{
+    public string Target { get; } = target;
+}
+
 /// <summary>Compare two pure static integer functions in the same type.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class EquivalentToAttribute(string reference) : Attribute

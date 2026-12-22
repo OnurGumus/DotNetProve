@@ -76,7 +76,8 @@ module FSharpSource =
     let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute"
                                 | "ConcurrentProve" | "ConcurrentProveAttribute"
                                 | "StateMachine" | "StateMachineAttribute"
-                                | "Reachable" | "ReachableAttribute" -> true | a -> isTable a
+                                | "Reachable" | "ReachableAttribute"
+                                | "AssumeContract" | "AssumeContractAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
         | SynExpr.Paren(expr = inner) -> endsInRule inner
@@ -176,6 +177,7 @@ module FSharpSource =
                 let invariant = List.exists isInvariant names
                 if invariant || List.exists isSpec names then
                     let table = List.exists isTable names && endsInRule body
+                    let contract = names |> List.exists (fun a -> a = "AssumeContract" || a = "AssumeContractAttribute")
                     let boolean =
                         match ret with
                         | Some (SynBindingReturnInfo(typeName = ty)) -> booleanType ty
@@ -183,11 +185,11 @@ module FSharpSource =
                     let risk =
                         match pat, path with
                         | _ when bindingName b = "new" -> "proof attribute on a constructor"
-                        | _ when not invariant && ((flags |> Option.exists _.IsInstance) || (not boolean && not table)) ->
+                        | _ when not invariant && ((flags |> Option.exists _.IsInstance) || (not boolean && not table && not contract)) ->
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a || a = "Invariant" || a = "InvariantAttribute" ||
-                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "NoThrow"; "NoThrowAttribute"; "MustThrow"; "MustThrowAttribute"; "Throws"; "ThrowsAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
+                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "NoThrow"; "NoThrowAttribute"; "MustThrow"; "MustThrowAttribute"; "Throws"; "ThrowsAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "OpaqueDeterministic"; "OpaqueDeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
                         | _ when invariant && not (onlyInvariants body) -> "invariant contains other statements"
                         | SynPat.LongIdent _, SyntaxNode.SynModule(SynModuleDecl.Let(bindings = [_])) :: _

@@ -409,7 +409,8 @@ For [workflow reachability](business-rules.md#finding-a-reachable-state)
 read `checks[].status` and `checks[].witness`. A spec calling an opaque
 deterministic helper can prove conditionally. Read the helper signatures
 in `checks[].opaqueAssumptions` and the assumption in the message.
-`checks[].assumptions` also lists each [`Assume` the proof takes on trust](specs.md#which-assumptions-does-a-proof-trust).
+`checks[].assumptions` also lists each [`Assume` the proof takes on trust](specs.md#which-assumptions-does-a-proof-trust)
+and each [trusted contract](specs.md#trusting-a-contract-for-outside-code).
 Pass `requireUnconditional: true` to set `expectationMet` to false on conditional proofs.
 
 ### Mutation checks
