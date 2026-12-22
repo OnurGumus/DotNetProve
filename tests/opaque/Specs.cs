@@ -117,3 +117,16 @@ static class Orders
     [StateMachine(nameof(Stable), nameof(State.Open))]
     static bool StableAnswer(State state) => state != State.Lost;
 }
+
+// The instance overload can't be opaque, so the name means the static one.
+class Postage
+{
+    public string Rate(string zone) => zone + "!";
+    public static int Rate(int grams) => HashCode.Combine(grams);
+}
+
+static class PostageSpecs
+{
+    [Prove, OpaqueDeterministic("Postage::Rate")]
+    static bool SkipsInstanceOverload(int grams) => Postage.Rate(grams) == Postage.Rate(grams);
+}

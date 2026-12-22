@@ -38,4 +38,6 @@ ok   NeverLost (nint 32): skipped, as it must: workflow induction inconclusive, 
 ok   NeverLost (nint 64): skipped, as it must: workflow induction inconclusive, hypothetical predecessor Shipped, no counterexample through 6 commands. Try a checked [Invariant] on the state (conditional on pure, total, deterministic Orders::InStock(Int32,Orders/Command)Boolean)
 ok   StableAnswer (nint 32): proved (all finite histories) (conditional on pure, total, deterministic Orders::InStock(Int32,Orders/Command)Boolean)
 ok   StableAnswer (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Orders::InStock(Int32,Orders/Command)Boolean)
+ok   SkipsInstanceOverload (nint 32): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
+ok   SkipsInstanceOverload (nint 64): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
 exit 0

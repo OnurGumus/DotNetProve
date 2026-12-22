@@ -54,7 +54,7 @@ sealed partial class Proof
     {
         if (name.Contains('('))
             return world.ByKey(name) ?? throw new Unsupported($"[OpaqueDeterministic] cannot resolve a unique {name}");
-        if (world.ByKey(name + "(String)String") is { } text) return text;
+        if (world.ByKey(name + "(String)String") is { } text && OpaqueSignature(world.Resolve(text.M, text.H))) return text;
         var overloads = world.Overloads(name);
         var supported = overloads.Where(o => OpaqueSignature(world.Resolve(o.M, o.H))).ToList();
         if (supported is [var only]) return only;
