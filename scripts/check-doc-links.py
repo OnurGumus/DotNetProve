@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check local links, assets, fragments and code tooltips in the generated docs."""
+import json
 import re
 import sys
 from html.parser import HTMLParser
@@ -53,6 +54,13 @@ def main():
     if not pages:
         raise SystemExit('No generated documentation; run scripts/build-docs.py first.')
     errors = set()
+    # Forwarded headings are only in a script, so check them as links from the old page.
+    moved = json.loads((ROOT / 'content/moved.json').read_text(encoding='utf-8'))
+    for name, targets in moved.items():
+        old = pages[(ROOT / name).resolve()]
+        old.links += targets.values()
+        for anchor in targets.keys() & old.ids:
+            errors.add(f'{name}: #{anchor} is still on the page but moved.json forwards it')
     for path, page in pages.items():
         for tip in page.broken_tips:
             errors.add(f'{path.relative_to(ROOT)}: incomplete tooltip {tip!r}')

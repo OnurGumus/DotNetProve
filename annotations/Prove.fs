@@ -84,7 +84,7 @@ type NoOverflowAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type DeterministicAttribute() = inherit Attribute()
 
-/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Module::function" on a Prove spec. Proofs are conditional.</summary>
+/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Module::function" on a Prove, ProveFails, StateMachine or Reachable spec. Proofs are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type OpaqueDeterministicAttribute(helper: string | null) =
     inherit Attribute()

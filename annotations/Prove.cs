@@ -94,7 +94,7 @@ sealed class NoOverflowAttribute : Attribute;
 sealed class DeterministicAttribute : Attribute;
 
 #nullable disable annotations
-/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Type::Method" on a Prove spec. Proofs are conditional.</summary>
+/// <summary>Assume a pure, total static function over string, bool, char, integer and enum values. Mark the helper or name it as "Type::Method" on a Prove, ProveFails, StateMachine or Reachable spec. Proofs are conditional.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class OpaqueDeterministicAttribute : Attribute
 {

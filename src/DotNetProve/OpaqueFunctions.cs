@@ -18,10 +18,10 @@ sealed partial class Proof
             ? m.R.GetMemberReference((MemberReferenceHandle)attr.Constructor).DecodeMethodSignature(new TypeText(m), null).ParameterTypes
             : m.R.GetMethodDefinition((MethodDefinitionHandle)attr.Constructor).DecodeSignature(new TypeText(m), null).ParameterTypes;
 
-    bool BooleanSpec => _code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "ProveFailsAttribute");
-
     void ReadOpaqueTargets()
     {
+        // A run-wide name still has to be valid everywhere, but only specs can
+        // report its assumption. Other checked methods run the real helper.
         foreach (string helper in world.Opaque) AddOpaqueTarget(helper, global: true);
         if (_code.FindAttribute(_self.H, "OpaqueDeterministicAttribute") is not { } attr) return;
         var parameters = OpaqueParameters(_code, attr);
@@ -30,10 +30,20 @@ sealed partial class Proof
         if (parameters is not ["String"] || blob.ReadUInt16() != 1 ||
             blob.ReadSerializedString() is not { Length: > 0 } name ||
             blob.ReadUInt16() != 0 || blob.RemainingBytes != 0 ||
-            !BooleanSpec)
-            throw new Unsupported("[OpaqueDeterministic] on a [Prove] spec needs a helper name such as Type::Method");
+            !AllowsOpaque)
+            throw new Unsupported("[OpaqueDeterministic] with a helper name such as Type::Method belongs on a [Prove], [ProveFails], [StateMachine] or [Reachable] spec");
         AddOpaqueTarget(name, global: false);
     }
+
+    bool AllowsOpaque => Marked("ProveAttribute") || Marked("StateMachineAttribute") || Marked("ReachableAttribute") || NegativeSpec;
+
+    // [ProveFails] alone denotes a spec. Beside another check, or on a method
+    // with a contract, it expects that check to fail on the real helper.
+    bool NegativeSpec => Marked("ProveFailsAttribute") && !Marked("NoThrowAttribute") && !Marked("ThrowsAttribute") &&
+        !Marked("MustThrowAttribute") && !Marked("DeterministicAttribute") && !Marked("EquivalentToAttribute") &&
+        (_code.R.GetMethodDefinition(_self.H).DecodeSignature(new TypeText(_code), null).ReturnType == "Boolean" || !StatedContract(_self).Has);
+
+    bool Marked(string attribute) => _code.HasAttribute(_self.H, attribute);
 
     void AddOpaqueTarget(string name, bool global)
     {
@@ -45,7 +55,7 @@ sealed partial class Proof
         if (target == _self || target.M.R.GetTypeDefinition(target.M.R.GetMethodDefinition(target.H).GetDeclaringType()).GetGenericParameters().Count != 0)
             throw new Unsupported("[OpaqueDeterministic] needs a separate helper on a non-generic type");
         CheckOpaqueHelper(call);
-        _opaqueTargets.Add(target);
+        if (!global || AllowsOpaque) _opaqueTargets.Add(target);
     }
 
     // A name selects the only overload with a supported signature. The full
@@ -168,8 +178,7 @@ sealed partial class Proof
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
         if (frame.NoAlloc || frame.NoOverflow)
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
-        if (_indices.Count != 0 || _mutation != null || _omitEnsures != null ||
-            !(BooleanSpec || _code.HasAttribute(_self.H, "StateMachineAttribute") || _machine?.Reach == true))
+        if (_indices.Count != 0 || _mutation != null || _omitEnsures != null || !AllowsOpaque)
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec outside quantifiers");
         OpaqueAssumptions.Add(name);
         arguments = [.. arguments];

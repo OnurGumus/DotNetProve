@@ -15,6 +15,10 @@ CONTENT = ROOT / '.livedocs/content'
 OUTPUT = ROOT / 'output'
 CONFIG = json.loads((ROOT / '.livedocs/config.json').read_text(encoding='utf-8'))
 
+# Sections that moved out of long pages. Links to the old headings still arrive
+# at the original page, which forwards them. Keep entries for published URLs.
+MOVED = json.loads((DOCS / 'content/moved.json').read_text(encoding='utf-8'))
+
 # Sidebar order. Keep existing guides at their original paths for GitHub, the
 # extension and agent skills. New pages live in the corresponding section.
 SECTIONS = {
@@ -33,8 +37,23 @@ SECTIONS = {
         'how-to/prove-a-loop', 'how-to/preserve-duplicates',
         'specs', 'business-rules', 'concurrency', 'examples',
     ],
+    'topics': [
+        'topics/index',
+        'topics/recursion', 'topics/loops', 'topics/arrays', 'topics/totals', 'topics/list-pipelines',
+        'topics/state-machines', 'topics/workflow-invariants', 'topics/workflow-identities',
+        'topics/decision-tables', 'topics/exceptions', 'topics/integer-overflow', 'topics/side-effects',
+        'topics/type-contracts', 'topics/compare-implementations', 'topics/discover-contracts',
+        'topics/assumptions', 'topics/spec-strength', 'topics/ownership-transfers', 'topics/arena-lifetimes',
+        'topics/linked-lists', 'topics/binary-trees', 'topics/prefix-sets-and-grids',
+        'topics/replay', 'topics/trusted-contracts', 'topics/shims', 'topics/review-branch',
+    ],
     'agents': ['agents/index', 'agents/codex', 'agents/claude-code', 'agents/prompts'],
-    'reference': ['reference/index', 'cli', 'mcp', 'support'],
+    'reference': [
+        'reference/index', 'cli', 'reference/reports', 'mcp', 'support',
+        'reference/objects', 'reference/arrays-and-spans', 'reference/collections',
+        'reference/linked-structures', 'reference/fsharp', 'reference/fsharp-lists',
+        'reference/text-and-numbers', 'reference/types-and-nullability',
+    ],
 }
 
 
@@ -208,6 +227,13 @@ def finish(expected):
         text = text.replace('</body>', f'<script src="{up}content/highlight.min.js" defer></script>'
                                        f'<script src="{up}content/csharp.js" defer></script>'
                                        f'<script src="{up}content/tables.js" defer></script></body>')
+        moved = MOVED.get(path.relative_to(OUTPUT).as_posix())
+        if moved:
+            text = text.replace('<head>', '<head><script>(m => { const go = () => {'
+                                'const to = m[decodeURIComponent(location.hash.slice(1))];'
+                                'if (to) location.replace(to); };'
+                                "go(); addEventListener('hashchange', go); })("
+                                f'{json.dumps(moved)})</script>', 1)
         text = text.replace(' md:prose-lg', '')
         text = text.replace('<main ', '<main data-pagefind-body ', 1)
         path.write_text(text, encoding='utf-8')

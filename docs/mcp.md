@@ -1,133 +1,105 @@
 # DotNetProve over MCP
 
-The local Model Context Protocol (MCP) server lets an agent build a saved
-project and ask DotNetProve to check it. Start with [the skill and a first
+MCP (Model Context Protocol) is a standard way for an AI agent to call tools
+that another program provides. DotNetProve includes a local MCP server, so an
+agent such as Codex or Claude Code can build your saved project, ask the prover
+to check it, and read back a structured result.
+
+If you are new to this, start with [the skill and a first
 proof](agents/index.md), or follow the setup for [Codex](agents/codex.md)
-or [Claude Code](agents/claude-code.md). Use only trusted projects and spec
-source. Builds can execute code with your permissions.
+or [Claude Code](agents/claude-code.md). This page covers the server itself:
 
-[Connect a client](#connect-a-client) · [Temporary specs](#check-a-temporary-spec) · [Mutation testing](#check-specification-strength) · [Workflows](#discover-and-verify-a-workflow) · [Races and deadlocks](#check-a-race-and-its-fix) · [Tools](#tools)
+1. [Connect a client](#connect-a-client)
+2. [Check a temporary spec](#check-a-temporary-spec), the simplest walkthrough
+3. More walkthroughs: [exceptions](#check-exception-contracts),
+   [spec strength](#check-specification-strength),
+   [workflows](#discover-and-verify-a-workflow) and
+   [races and deadlocks](#check-a-race-and-its-fix)
+4. [Tool reference](#tools), for looking up a parameter or a result field
 
-## Check specification strength
+**Use only trusted projects and spec source.** Builds can execute code with your
+permissions. See [trust boundaries](#results-and-trust-boundaries).
 
-An applicant qualifies with income **at most 10,000**. Would
-`rejectsHighIncome` catch a bug in `eligible` that rejects someone earning
-exactly 10,000? With this checkout as the server root, call
-`prove_project` on the [F# spec](../tests/mutation-fsharp/Specs.fs).
+## Connect a client
 
-```json
-{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"rejectsHighIncome","widths":[32,64]}
+The client is the program your agent runs in, such as Codex. It starts the
+server for you and talks to it over stdin and stdout, which is called a stdio
+server. You give the client this command:
+
+```sh
+dotnet prove mcp --root /path/to/trusted/repo
 ```
 
-`rejectsHighIncome` proves at both widths. Now call `mutate_project` with
-`"method":"eligible"`. DotNetProve tries changes inside `eligible` and
-rechecks the unchanged `rejectsHighIncome` spec.
+`--root` is the folder the server accepts projects from. It defaults to the
+working directory. If you run the command in a terminal yourself, it waits
+silently for a protocol message, so it can look as if nothing happens.
 
-```json
-{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"eligible","widths":[32,64]}
+### Register the installed tool
+
+You need an [installed CLI](cli.md#install-as-a-net-tool) that includes MCP.
+For Codex, run this from a trusted repository:
+
+```sh
+codex mcp add dotnet-prove -- dotnet prove mcp --root "$PWD"
 ```
 
-Find `decimal <= -> <` in `mutations`. At `income = 10000`, the original
-`eligible` returns `true` and the version with `<` returns `false`.
-`rejectsHighIncome` returns `true` without calling `eligible` at that income.
-The mutation `survived` at both widths.
+For Claude Code, use the [command in its setup guide](agents/claude-code.md#connect-the-server).
 
-Repeat the `mutate_project` request with `"method":"exact"`. The function
-`exact` makes the same decision as `eligible`, but its spec `cutoff` checks
-both acceptance and rejection. Expect four `killed` results per width.
-[Compare the two specs](specs.md#checking-spec-strength-with-mutations).
-
-### Which guarantees do callers use?
-
-Call `mutate_contracts` on the [C# callee](../tests/mutation/Discounts.cs).
-The project enables `CONTRACTS_FULL` so the compiled assembly retains the
-contracts.
-
-```json
-{"project":"tests/mutation/Mutation.csproj","method":"Discounts::TwoGuarantees","widths":[32,64]}
-```
-
-Read `contracts[].callers` for each omitted `Ensures` clause. Both
-`Receipt` and `Limit` check that the discount is at most the price.
-
-| Guarantee withheld | Effect on the two caller proofs |
-| --- | --- |
-| Discount is nonnegative | `preserved` at both widths. These callers only use the upper bound. |
-| Discount is at most the price | `required` at both widths. The remaining contract permits a larger discount. |
-
-Other callers may rely on nonnegativity. Keep the public guarantees intact.
-A failure under the weaker contract does not establish a bug in the
-[actual calculation](specs.md#which-guarantees-do-callers-need).
-
-Both analyses are opt-in. They change what the prover evaluates symbolically
-and leave source and assemblies untouched. Inspect `errors`, `counts` and
-the individual rows even when `expectationsMet` is false. A surviving
-change or preserved proof is a normal [mutation result](cli.md#mutation-reports).
-Missing, uncovered or inconclusive results leave the question open.
-
-## Discover and verify a workflow
-
-Can a requester approve their own expense after a colleague reopens it?
-With this checkout as the trusted server root, call `discover_rules` on the
-[expense transition](../tests/histories-identities/Orders.fs).
+For a client using an `mcpServers` configuration, replace the example path
+with your trusted repository.
 
 ```json
 {
-  "project": "tests/histories-identities/Specs.fsproj",
-  "method": "apply",
-  "initial": "initial",
-  "widths": [32, 64]
+  "mcpServers": {
+    "dotnet-prove": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["prove", "mcp", "--root", "/path/to/trusted/repo"],
+      "tools": ["discover_rules", "prove_project", "prove_temporary", "mutate_project", "mutate_contracts"]
+    }
+  }
 }
 ```
 
-Inspect `discovery.methods[0].advice`. The `Workflow` entry describes the
-starting record. Look for the `Invariant` entry
-`When Status = Approved, Requester <> Approver.` Review its draft `spec`
-against the policy. A `Witness` shows a concrete path. An `Incomplete`
-entry leaves part of the analysis unresolved.
+Other stdio clients can launch the same command with an absolute root.
 
-The project already contains a spec named `separation` that checks the
-requester and approver IDs. Pass that name to `prove_project`.
+### Use a server built from source
 
-```json
-{
-  "project": "tests/histories-identities/Specs.fsproj",
-  "method": "separation",
-  "widths": [32, 64]
-}
-```
+You can skip this unless you work from a clone of the DotNetProve repository.
 
-Expect `separation` to prove at both widths. Repeat the request with
-`"method":"preservesRequester"` to verify that reopening keeps the
-original requester. Then use `"method":"selfApproval"` to check the
-faulty transition named `broken`. Look for `refuted` and a history in
-`problems[0].counterexample`.
+1. Run `dotnet build src/DotNetProve -c Release` once.
+2. In the arguments above, replace `"prove"` with the absolute path to
+   `src/DotNetProve/bin/Release/net10.0/DotNetProve.dll`.
+3. Make Z3, the solver DotNetProve uses, available to the server through PATH or
+   an absolute `Z3` path.
 
-```text
-Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
-```
+### After an upgrade
 
-With DotNetProve 0.1.8 or newer, use `prove_project` to check a
-[workflow with data](proofs.md#guards-and-data-carrying-states).
-For `tests/histories-data-fsharp/Specs.fsproj`, compare `positiveAmount`
-with `zeroShipment`. The second rule fails when the guard accepts a zero
-payment followed by a shipment. Look for both commands in the history.
+Reconnect the client and check `tools/list`, the client's list of what the
+server offers. It should show all five tools and their `widths` arguments.
 
-For [experimental ownership checks](specs.md#checking-ownership-transfers),
-try `tests/no-escape/Specs.csproj` with `LastUse` and `ReuseView`.
-Use matching annotations and check the individual verdicts at both widths.
-
-For a C# [decision table](specs.md#checking-decision-tables), use
-`tests/decisions/Specs.csproj` with `prove_project`. The `Approval` check
-passes. The `Conflict` check reports overlapping rules for a reviewer
-handling their own request.
+A client can cache the older tool list. If necessary, start a new session and
+check the executable path and tool allowlist in the client configuration.
 
 ## Check a temporary spec
 
+Does adding one to a number always make it larger? Suppose your project
+`src/Counter/Counter.csproj` contains this method:
+
+```csharp
+public static class Counter
+{
+    public static int Next(int n) => n + 1;
+}
+```
+
 Ask a coding agent to *check whether every integer passed to Counter.Next gives
 a larger result, show a counterexample if it fails, and leave the project alone*.
-The agent can call `prove_temporary` with a complete source file. This example
-assumes a public `Counter.Next(int n)` that returns `n + 1` in an unchecked C# project.
+
+The agent can call `prove_temporary` with a complete source file. The server
+compiles that file in a temporary project, so nothing is added to yours. The
+`spec` value below is a whole C# file on one line. The example assumes that the
+C# project uses unchecked arithmetic, which is the default.
 
 ```json
 {
@@ -136,9 +108,15 @@ assumes a public `Counter.Next(int n)` that returns `n + 1` in an unchecked C# p
 }
 ```
 
-The result is `refuted` with `n = 2147483647`. After you [widen the result
-and convert `n` before adding one](agents/index.md#check-the-fix), send
-the same spec again. Each call rebuilds from disk. In F#, use a complete module.
+The result is `refuted` with `n = 2147483647`. That is the largest `int`, so
+adding one wraps around to a negative number, which is not larger.
+
+Now [widen the result and convert `n` before adding one](agents/index.md#check-the-fix),
+save the file, and send the same spec again. Each call rebuilds from disk, so
+the server sees the fix.
+
+In F#, use a complete module. This one checks an F# project with a function
+`Counter.next`:
 
 ```fsharp no-check reason="Temporary spec compiled against the target MCP project"
 module Checks
@@ -147,9 +125,17 @@ module Checks
 let larger (n: int) = Counter.next n > n
 ```
 
-To check the [radio example](../tests/radio/Rotation.fs) without changing
-the project, name the helper in the request. The same `opaque` argument
-works on `prove_project`.
+### Name a helper the prover can't read
+
+You can skip this on a first read. Some helpers, such as a hash function, are
+beyond what the prover can follow. You can ask it to treat one as opaque: it
+skips the body and assumes only that the helper has no side effects, always
+returns normally, and gives equal results for equal text.
+
+The [radio example](../tests/radio/Rotation.fs) hashes song titles with a helper
+named `fingerprint`. The spec below says that a song chosen as a `FreshPick`
+hasn't missed its airtime. To check it without changing the project, name the
+helper in the request. The same `opaque` argument works on `prove_project`.
 
 ```json
 {
@@ -160,31 +146,51 @@ works on `prove_project`.
 }
 ```
 
+`widths` repeats the check for 32-bit and 64-bit processes.
+
 Expect `conditional` and check `opaqueAssumptions` for the helper signature.
+`conditional` means the claim holds if the assumption about the helper does.
+
 An alternative is to put `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`
-on a single spec. Review [purity, nulls and Release inlining](support.md#opaque-deterministic-helpers)
+on a single spec. The same attribute works next to `StateMachine` and `Reachable`. Review [purity, nulls and Release inlining](reference/fsharp.md#opaque-deterministic-helpers)
 before relying on a result.
 
 ## Check exception contracts
+
+Which exceptions can a method throw, and does it always reject bad input? Three
+attributes state such claims:
+
+| Attribute | Claim |
+| --- | --- |
+| `NoThrow` | No exception the prover models escapes the method, for any allowed input. |
+| `Throws` | If the method throws, the exception is one of the listed types. Returning normally is fine. |
+| `MustThrow` | The method throws the given exception for every allowed input. |
 
 Use DotNetProve 0.1.7 or newer for these examples. The 0.1.6 server
 can omit exception checks from a project report and lacks
 the annotations for temporary specs. Check that `tools/list` describes
 all three markers on `prove_project` and `prove_temporary`.
 
-With this repository as the server root, call `discover_rules` on
-[`Examples.Divide`](../tests/discovery/Examples.cs), which returns `100 / n`.
+### Discover what can be thrown
+
+With a clone of the DotNetProve repository as the server root, call
+`discover_rules` on [`Examples.Divide`](../tests/discovery/Examples.cs), which
+returns `100 / n`.
 
 ```json
 {"project":"tests/discovery/Discovery.csproj","method":"Divide","widths":[32,64]}
 ```
 
 Look in `discovery.methods[].suggestions` for `Throws` with
-`DivideByZeroException`. Keep all types in a suggested list together.
+`DivideByZeroException`. If a suggested list has several types, keep them
+together, because the list as a whole is what was checked.
+
 A list allows normal returns. It cannot tell you that zero must be rejected.
 
-To check the three claims separately, call `prove_temporary` with the same
-`project`, `widths: [32, 64]`, and this complete C# file as `spec`.
+### Check the three claims
+
+Call `prove_temporary` with the same `project`, `widths: [32, 64]`, and this
+complete C# file as `spec`.
 
 ```csharp
 using System;
@@ -226,10 +232,17 @@ let nonzero (n: int) =
 let rejectZero () = Examples.Divide(0)
 ```
 
-Expect `proved` for each method at both widths in `checks[]`. Remove the
-nonzero assumption and the prover reports division by zero at `n = 0`.
-Change the rejection call to `Examples.Divide(1)` and the prover reports
-a normal return. Both typed checks require exact exception types.
+Expect `proved` for each method at both widths in `checks[]`.
+
+To see each check fail:
+
+- Remove the nonzero assumption, and the prover reports division by zero at `n = 0`.
+- Change the rejection call to `Examples.Divide(1)`, and the prover reports
+  a normal return.
+
+`Throws` and `MustThrow` both require exact exception types.
+
+### Check a saved exception spec
 
 For a saved spec, call `prove_project` with its method name. For example,
 [`RejectNegative`](../tests/csharp/MustThrow.cs) checks every negative input.
@@ -238,21 +251,247 @@ For a saved spec, call `prove_project` with its method name. For example,
 {"project":"tests/csharp/Specs.csproj","method":"RejectNegative","widths":[32,64]}
 ```
 
-Check the method, width and individual `status` even when
-`expectationsMet` is true. Try `AcceptsZero` in the same project.
-Its expected failure counts as a passing test, but the claim is
-`refuted` at zero. A missing check leaves the claim open.
-See [exception contracts and their limits](specs.md#allowing-specific-exceptions).
+Now try `AcceptsZero` in the same project. It claims that zero is rejected too,
+which is wrong on purpose. Its expected failure counts as a passing test, so
+`expectationsMet` is true, but the claim is `refuted` at zero.
+
+So check the method, width and individual `status` even when
+`expectationsMet` is true. A missing check leaves the claim open.
+See [exception contracts and their limits](topics/exceptions.md#allowing-specific-exceptions).
+
+## Check specification strength
+
+A spec can pass and still miss a bug. An applicant qualifies with income
+**at most 10,000**. Would `rejectsHighIncome` catch a bug in `eligible` that
+rejects someone earning exactly 10,000? Here are both, from the
+[F# example](../tests/mutation-fsharp/Specs.fs):
+
+```fsharp
+[<NoCompilerInlining>]
+let eligible (income: decimal) = income <= 10000m
+
+[<Prove>]
+let rejectsHighIncome (income: decimal) =
+    income <= 10000m || not (eligible income)
+```
+
+With a clone of the DotNetProve repository as the server root, call
+`prove_project` first:
+
+```json
+{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"rejectsHighIncome","widths":[32,64]}
+```
+
+`rejectsHighIncome` proves at both widths. Now call `mutate_project` with
+`"method":"eligible"`. DotNetProve tries small changes inside `eligible`, called
+mutations, and rechecks the unchanged `rejectsHighIncome` spec against each one.
+
+```json
+{"project":"tests/mutation-fsharp/Mutation.fsproj","method":"eligible","widths":[32,64]}
+```
+
+Find `decimal <= -> <` in `mutations`. This change replaces `<=` with `<`. At
+`income = 10000`:
+
+- The original `eligible` returns `true`, and the version with `<` returns `false`.
+- `rejectsHighIncome` returns `true` without calling `eligible`, because
+  `income <= 10000m` is already true.
+
+So the spec doesn't notice the bug. The mutation `survived` at both widths.
+
+Repeat the `mutate_project` request with `"method":"exact"`. The function
+`exact` makes the same decision as `eligible`, but its spec `cutoff` checks
+both acceptance and rejection. Expect four `killed` results per width, meaning
+the spec caught all four changes.
+[Compare the two specs](topics/spec-strength.md#checking-spec-strength-with-mutations).
+
+### Which guarantees do callers use?
+
+`mutate_contracts` asks a related question about a method's `Ensures` clauses:
+if one of them were missing, which callers could no longer be proved?
+
+The [C# example](../tests/mutation/Discounts.cs) has a method with two
+guarantees. This is part of its class:
+
+```csharp
+    public static int TwoGuarantees(int price)
+    {
+        Contract.Requires(price >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        Contract.Ensures(Contract.Result<int>() <= Contract.OldValue(price));
+        return price / 10;
+    }
+
+    static int Receipt(int price)
+    {
+        Contract.Requires(price >= 0);
+        Contract.Ensures(Contract.Result<int>() <= price);
+        return TwoGuarantees(price);
+    }
+
+    [Prove]
+    static bool Limit(int price)
+    {
+        Prove.Assume(price >= 0);
+        return TwoGuarantees(price) <= price;
+    }
+```
+
+Both `Receipt` and `Limit` check that the discount is at most the price. Call
+`mutate_contracts`:
+
+```json
+{"project":"tests/mutation/Mutation.csproj","method":"Discounts::TwoGuarantees","widths":[32,64]}
+```
+
+The project enables `CONTRACTS_FULL` so the compiled assembly retains the
+contracts. Read `contracts[].callers` for each omitted `Ensures` clause.
+
+| Guarantee withheld | Effect on the two caller proofs |
+| --- | --- |
+| Discount is nonnegative | `preserved` at both widths. These callers only use the upper bound. |
+| Discount is at most the price | `required` at both widths. The remaining contract permits a larger discount. |
+
+Other callers may rely on nonnegativity. Keep the public guarantees intact.
+A failure under the weaker contract does not establish a bug in the
+[actual calculation](topics/spec-strength.md#which-guarantees-do-callers-need).
+
+### Reading either mutation result
+
+These rules apply to `mutate_project` and `mutate_contracts`:
+
+- Both analyses are opt-in. They change what the prover evaluates symbolically,
+  that is, in its own model of the code, and leave source and assemblies untouched.
+- Inspect `errors`, `counts` and the individual rows even when
+  `expectationsMet` is false. A surviving change or preserved proof is a normal
+  [mutation result](reference/reports.md#mutation-reports).
+- Missing, uncovered or inconclusive results leave the question open.
+
+## Discover and verify a workflow
+
+Can a requester approve their own expense after a colleague reopens it? If
+nobody has written that rule down, the agent can ask the prover which rules the
+code already follows, and then check the ones you care about.
+
+The [expense workflow guide](business-rules.md#try-the-expense-workflow)
+explains this example and its vocabulary in full. Here is the transition, the
+function that takes a state and a command and returns the next state:
+
+```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
+let apply state command =
+    match state.Status, command with
+    | Draft, Submit who -> { state with Status = Pending; Requester = who }
+    | Pending, Reject who when who <> state.Requester -> { state with Status = Rejected }
+    | Rejected, Reopen _ -> { state with Status = Pending }
+    | Pending, Approve who when who <> state.Requester ->
+        { state with Status = Approved; Approver = who }
+    | _ -> state
+```
+
+### Discover rules
+
+With a clone of the DotNetProve repository as the trusted server root, call
+`discover_rules` on the [expense transition](../tests/histories-identities/Orders.fs).
+`method` names the transition and `initial` names the function that creates the
+starting state.
+
+```json
+{
+  "project": "tests/histories-identities/Specs.fsproj",
+  "method": "apply",
+  "initial": "initial",
+  "widths": [32, 64]
+}
+```
+
+Inspect `discovery.methods[0].advice`. Each entry has a label:
+
+| Label | What it tells you |
+| --- | --- |
+| `Workflow` | The starting record. Confirm that it is the right one. |
+| `Invariant` | A rule that holds in every state the workflow can reach, or for every step it takes. |
+| `Witness` | A concrete path, such as a list of commands, that reaches a state. |
+| `Incomplete` | Part of the analysis is unresolved. |
+
+Look for the `Invariant` entry `When Status = Approved, Requester <> Approver.`
+Review its draft `spec` against the policy. Discovery describes what the code
+does, and only you know whether that is what it should do.
+
+### Verify a rule
+
+The project already contains a spec named `separation` that checks the
+requester and approver IDs. Pass that name to `prove_project`.
+
+```json
+{
+  "project": "tests/histories-identities/Specs.fsproj",
+  "method": "separation",
+  "widths": [32, 64]
+}
+```
+
+Expect `separation` to prove at both widths. Repeat the request with
+`"method":"preservesRequester"` to verify that reopening keeps the
+original requester.
+
+Then use `"method":"selfApproval"` to check the faulty transition named
+`broken`. Look for `refuted` and a history, the list of commands that breaks
+the rule, in `problems[0].counterexample`.
+
+```text
+Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
+```
+
+User A submits the expense and later approves it. The faulty code compares the
+approver with user C, who reopened the expense, so it lets A through.
+
+### Other checks to try
+
+These use `prove_project` in the same way. All paths are relative to the
+repository root.
+
+| Project | Methods | What to look for |
+| --- | --- | --- |
+| `tests/histories-data-fsharp/Specs.fsproj` | `positiveAmount`, `zeroShipment` | A [workflow with data](topics/state-machines.md#guards-and-data-carrying-states). Needs DotNetProve 0.1.8 or newer. The first rule passes. The second fails because its transition's guard accepts a zero payment followed by a shipment. Look for both commands in the history. |
+| `tests/decisions/Specs.csproj` | `Approval`, `Conflict` | A C# [decision table](topics/decision-tables.md). `Approval` passes. `Conflict` reports overlapping rules for a reviewer handling their own request. |
+| `tests/no-escape/Specs.csproj` | `LastUse`, `ReuseView` | [Experimental ownership checks](topics/ownership-transfers.md). `LastUse` passes. `ReuseView` fails because it uses a view of some data after handing that data over. Use matching annotations and check the individual verdicts at both widths. |
 
 ## Check a race and its fix
 
 Try asking *“Can two callers lose an increment across an await? Show me
 the failing schedule and check the atomic version on the same counter.”*
 
+Here is a worker with that problem, from the
+[async examples](../tests/concurrency/Async.cs):
+
+```csharp
+    public async Task Increment()
+    {
+        int old = Count;
+        await Task.Yield();
+        Count = old + 1;
+    }
+```
+
+The spec creates one shared counter at zero, runs two increments at the same
+time and expects a final count of two:
+
+```csharp
+    [ConcurrentProve]
+    static bool AsyncLostUpdate()
+    {
+        var c = new AsyncCounter();
+        Prove.ConcurrentAsync(c.Increment, c.Increment);
+        return c.Count == 2;
+    }
+```
+
+### Find the failing schedule
+
 Use `prove_project` for an existing [concurrency spec](concurrency.md).
-With the checkout as the trusted root, pass the name of the Boolean spec,
-such as `AsyncLostUpdate`. The worker method `Increment` alone does not
-specify the initial count, number of callers or required result.
+With a clone of the DotNetProve repository as the trusted root, pass the name of
+the Boolean spec, such as `AsyncLostUpdate`. The worker method `Increment` alone
+does not specify the initial count, number of callers or required result.
 
 ```json
 {
@@ -273,9 +512,12 @@ have status `refuted`. The `concurrency` field identifies the model.
 }
 ```
 
-Read `problems[0].schedule` in order. A and B follow delegate order.
-This spec takes no parameters, so `inputs` is empty. The
-[spec](../tests/concurrency/Async.cs) creates one shared counter at zero.
+"Sequential consistency" means the prover assumes that reads and writes happen
+one at a time, in some order that keeps each worker's own order.
+
+Read `problems[0].schedule` in order. A and B are the two workers, in the order
+the spec passes them to `Prove.ConcurrentAsync`. This spec takes no parameters,
+so `inputs` is empty.
 
 ```json
 {
@@ -289,6 +531,9 @@ This spec takes no parameters, so `inputs` is empty. The
 ```
 
 Both workers saved zero. Each writes one, so one increment is lost.
+
+### Compare other outcomes
+
 Run the same request with these method names to compare outcomes.
 
 | Method | Status at each width | What to report |
@@ -296,6 +541,8 @@ Run the same request with these method names to compare outcomes.
 | `AsyncAtomic` | `proved` | With `Interlocked.Increment`, the final count is two and the two results differ for all modeled schedules. |
 | `AsyncUnknownWait` | `skipped` | `Task.Delay` is outside [async coverage](concurrency.md#async-coverage). Leave the claim unresolved. |
 | `DeadlockIfReversed` | `refuted` | The synchronous workers deadlock for `key = 42` and `reverse = true`. Read the lock acquisitions in `schedule.steps` and the wait cycle in `problems[0].message`. |
+
+### Check a public API without a saved spec
 
 For a public API without a spec, call `prove_temporary`. For example, set
 `project` to `tests/concurrency-fsharp/Specs.fsproj` and pass this complete
@@ -319,106 +566,112 @@ let fixedCount () =
     c.Count = 2 && a <> b
 ```
 
-Expect `lost` to be refuted and `fixedCount` to be proved. A refutation
-is a normal tool response. Inspect each status even if `expectationsMet`
-is true. A proof covers the exact worker count, shared state and allowed
-inputs under [sequential consistency](concurrency.md#what-the-proof-covers).
-The server returns one witness per distinct failure and does not replay it.
+Expect `lost` to be refuted and `fixedCount` to be proved.
 
-## Connect a client
+When you read a concurrency result:
 
-Start the local stdio server with `dotnet prove mcp --root /path/to/trusted/repo`.
-The root defaults to the working directory. The client starts the server and
-communicates over stdin and stdout. Running it in a terminal waits silently
-for a protocol message.
-
-With an installed CLI that includes MCP, register it from a trusted repository.
-
-```sh
-codex mcp add dotnet-prove -- dotnet prove mcp --root "$PWD"
-```
-
-For a client using an `mcpServers` configuration, replace the example path
-with your trusted repository.
-
-```json
-{
-  "mcpServers": {
-    "dotnet-prove": {
-      "type": "stdio",
-      "command": "dotnet",
-      "args": ["prove", "mcp", "--root", "/path/to/trusted/repo"],
-      "tools": ["discover_rules", "prove_project", "prove_temporary", "mutate_project", "mutate_contracts"]
-    }
-  }
-}
-```
-
-From source, run `dotnet build src/DotNetProve -c Release` once. Replace
-`"prove"` in the arguments with the absolute path to
-`src/DotNetProve/bin/Release/net10.0/DotNetProve.dll`. Make Z3 available to
-the server through PATH or an absolute `Z3` path. Other stdio clients can
-launch the same command with an absolute root.
-
-After upgrading, reconnect the client and check `tools/list` for all five
-tools and their `widths` arguments. A client can cache the older tool list.
-If necessary, start a new session and check the executable path and tool
-allowlist in the client configuration.
+- A refutation is a normal tool response. Inspect each status even if
+  `expectationsMet` is true.
+- A proof covers the exact worker count, shared state and allowed inputs under
+  [sequential consistency](concurrency.md#what-the-proof-covers).
+- The server returns one witness (a concrete failing schedule) per distinct
+  failure and does not replay it.
 
 ## Tools
 
+The server offers five tools. A `?` after a parameter means it is optional.
+
+| Tool | Use it to |
+| --- | --- |
+| [`discover_rules`](#rule-discovery) | Find rules or exceptions in code that has no specs. |
+| [`prove_temporary`](#temporary-and-saved-specs) | Check a new spec without adding it to the project. |
+| [`prove_project`](#temporary-and-saved-specs) | Check specs and contracts already in the project. |
+| [`mutate_project`](#mutation-checks) | See whether your specs notice changes to the code. |
+| [`mutate_contracts`](#mutation-checks) | See which guarantees callers depend on. |
+
+These parameters mean the same in every tool that has them:
+
+| Parameter | Meaning |
+| --- | --- |
+| `project` | Path to a .csproj or .fsproj under the server root. |
+| `method` | An exact, case-sensitive method name. The two mutation tools also accept a qualified name such as `Discounts::Discount` or a full signature. |
+| `framework` | The target framework, such as `net10.0`. Specify it for multi-targeted projects. |
+| `widths` | Native integer sizes to check, such as `[32, 64]`. The default is the host's native width. |
+| `opaque` | Helpers to treat as [opaque](reference/fsharp.md#opaque-deterministic-helpers), such as `["Rotation::fingerprint"]`. |
+| `requireUnconditional` | Pass `true` to set `expectationMet` to false on [conditional](topics/assumptions.md) proofs. |
+| `objectLimit`, `budgetMs` | See [build settings and time limits](#build-settings-and-time-limits). |
+
 ### Rule discovery
 
-- `discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
-  runs [discovery](specs.md#discovering-business-invariants) on the named
-  method. For [exception discovery](#check-exception-contracts), look for `NoThrow` or a complete
-  `Throws` declaration in `discovery.methods[].suggestions`. Check `MustThrow` explicitly.
-  Choose a workflow start by enum member, union case or initializer
-  name. The default budget is 15,000 ms per method. Review and compile
-  accepted drafts before calling `prove_project`. A method with no findings
-  has a `No suggestion` entry in `discovery.methods[].advice`. It lists
-  failed trials or explains that no inference pattern matched. Discovery
-  success alone leaves the policy unverified.
+`discover_rules(project, method, initial?, widths?, framework?, budgetMs?)`
+runs [discovery](topics/discover-contracts.md#discovering-business-invariants) on the named
+method.
+
+- **Workflows.** Choose the starting state with `initial`. It can be an enum
+  member, a union case or an initializer name.
+- **Exceptions.** For [exception discovery](#check-exception-contracts), look for
+  `NoThrow` or a complete `Throws` declaration in
+  `discovery.methods[].suggestions`. Check `MustThrow` explicitly, with a spec.
+- **Time.** Here `budgetMs` limits discovery for each method. The default is
+  15,000 ms per method.
+- **No findings.** A method with no findings has a `No suggestion` entry in
+  `discovery.methods[].advice`. It lists failed trials or explains that no
+  inference pattern matched.
+
+Review and compile accepted drafts before calling `prove_project`. Discovery
+success alone leaves the policy unverified.
 
 ### Temporary and saved specs
 
-- `prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)` creates a temporary
-  SDK project referencing the target. It supplies the annotations, enables
-  `CONTRACTS_FULL` in the temporary project and checks its specs against the
-  target's public API. The language defaults to the project's language
-  (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
-  then compiles the spec for the same framework with the target's evaluated
-  `Nullable` setting against the resulting DLLs. Only the temporary project
-  receives the supplied annotations.
-  Define a temporary `StateMachine` spec, its step and any
-  [checked invariant helpers](proofs.md#strengthening-a-workflow-with-a-checked-invariant)
-  in the same type or module. Specify a framework for multi-targeted projects.
-  For both proof tools, `checks[].message` includes any [inferred bounds](proofs.md#automatic-bounds-for-workflow-states)
-  used in a proof, including [comparisons between fields](proofs.md#comparing-fields-and-nested-payloads).
-  Check whether a comparison requires a non-null payload. Write an edge
-  spec for [identity preservation](proofs.md#identity-retries-and-balances).
-  The extra `--infer` report is available through the CLI.
-  A hypothetical predecessor on a `skipped` check leaves
-  the rule unresolved. Look for a history on a `refuted` check.
-- `prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)` checks the project's existing
-  specs and contracts. An exact method name selects all matching overloads
-  and their proof dependencies. Specify a framework for multi-targeted projects.
-  The project must enable `CONTRACTS_FULL` to include conditional contracts.
+#### `prove_temporary`
 
-For [workflow reachability](business-rules.md#finding-a-reachable-state)
-read `checks[].status` and `checks[].witness`. A spec calling an opaque
-deterministic helper can prove conditionally. Read the helper signatures
-in `checks[].opaqueAssumptions` and the assumption in the message.
-`checks[].assumptions` also lists each [`Assume` the proof takes on trust](specs.md#which-assumptions-does-a-proof-trust)
-and each [trusted contract](specs.md#trusting-a-contract-for-outside-code).
-Pass `requireUnconditional: true` to set `expectationMet` to false on conditional proofs.
+`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
+creates a temporary SDK project referencing the target and checks its specs
+against the target's public API.
+
+- `spec` is a complete source file.
+- `language` defaults to the project's language (`csharp` or `fsharp`).
+
+What the server does:
+
+1. It builds the target with its own NuGet settings.
+2. It compiles the spec against the resulting DLLs, for the same framework and
+   with the target's evaluated `Nullable` setting.
+3. In the temporary project only, it supplies the annotations and enables
+   `CONTRACTS_FULL`.
+
+For a `StateMachine` spec, define the spec, its step and any
+[checked invariant helpers](topics/workflow-invariants.md#strengthening-a-workflow-with-a-checked-invariant)
+in the same type or module.
+
+#### `prove_project`
+
+`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
+checks the project's existing specs and contracts.
+
+- An exact method name selects all matching overloads and their proof
+  dependencies.
+- The project must enable `CONTRACTS_FULL` to include conditional contracts.
+
+#### Reading a proof
+
+These notes apply to both proof tools.
+
+| Topic | Where to look |
+| --- | --- |
+| Inferred bounds | `checks[].message` includes any [inferred bounds](topics/workflow-invariants.md#automatic-bounds-for-workflow-states) used in a proof, including [comparisons between fields](topics/workflow-invariants.md#comparing-fields-and-nested-payloads). These are limits the prover worked out itself. Check whether a comparison requires a non-null payload. |
+| Failed workflow rules | Look for a history on a `refuted` check. A hypothetical predecessor on a `skipped` check, meaning a state that may never occur, leaves the rule unresolved. |
+| [Workflow reachability](business-rules.md#finding-a-reachable-state) | Read `checks[].status` and `checks[].witness`. |
+| Opaque helpers | A spec calling an opaque deterministic helper can prove conditionally. Read the helper signatures in `checks[].opaqueAssumptions` and the assumption in the message. |
+| Trusted assumptions | `checks[].assumptions` lists opaque helpers, each [`Assume` the proof takes on trust](topics/assumptions.md) and each [trusted contract](topics/trusted-contracts.md). |
+| Preserved fields | Write an edge spec, a rule comparing the state before and after a command, for [identity preservation](topics/workflow-identities.md#identity-retries-and-balances). The extra `--infer` report is available through the CLI. |
 
 ### Mutation checks
 
 - `mutate_project(project, method?, framework?, widths?)` tests symbolic edits
   to an implementation against its contracts and direct specs. Read `mutations`.
   For a StateMachine transition, inspect `killedBy` and `unresolved` on
-  each [guard mutation](specs.md#workflow-guard-mutations).
+  each [guard mutation](topics/spec-strength.md#workflow-guard-mutations).
 - `mutate_contracts(project, method?, framework?, widths?)` withholds one
   callee guarantee at a time from direct checked callers. It keeps all
   `Requires` in force. Build with `CONTRACTS_FULL` and read `contracts`.
@@ -430,22 +683,32 @@ the assembly for supported targets and may exceed the call deadline.
 ### Build settings and time limits
 
 All five tools build Release in a fresh temporary artifacts directory.
-The host native width is the default. Pass an array such as `[32, 64]` to
-select widths. Each solver query has 15 seconds. Calls default to two minutes.
-For the two proof tools, `budgetMs` sets the total build and proof deadline
-in milliseconds. Set `objectLimit` to raise the default of four additional
-objects per type and four arrays per element type. Both limits must be positive.
 
-If the proof deadline expires, read the completed results in `checks`.
-These include rules whose dependencies have already been verified, with
-any inherited assumptions in `opaqueAssumptions`. The report sets
-`partial` and `timedOut` to true and
-`expectationsMet` to false. `running` lists active signatures and widths.
-`pendingDependencies` lists results still awaiting other checks. Mutually
-recursive methods and their callers remain pending until the whole cycle
-has been rechecked. Treat pending, running and missing checks as unresolved.
+| Setting | Value |
+| --- | --- |
+| Native width | The host's by default. Pass an array such as `[32, 64]` to `widths` to select others. |
+| Time for each solver query | 15 seconds |
+| Time for a call | Two minutes by default. For the two proof tools, `budgetMs` sets the total build and proof deadline in milliseconds. It must be positive. |
+| Objects the prover may consider | Four additional objects per type and four arrays per element type by default. For the two proof tools, set `objectLimit` to raise this. It must be positive. |
+
+#### When time runs out
+
+If the proof deadline expires, read the completed independent results in
+`checks`. The report also contains these fields:
+
+| Field | Value |
+| --- | --- |
+| `partial`, `timedOut` | true |
+| `expectationsMet` | false |
+| `running` | Active signatures and widths. |
+| `pendingDependencies` | Results still awaiting other checks. Methods that call each other, and the callers of those methods, stay here until the whole cycle has been rechecked. |
+
+Treat running, pending and missing checks as unresolved.
+
 If the build itself times out, the call returns an error because no proof
 results exist yet.
+
+#### Temporary files
 
 The tools delete temporary projects and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
@@ -454,13 +717,18 @@ and use `prove_project`.
 
 ### Results and trust boundaries
 
-The tools return the [CLI JSON report](cli.md#json-reports) or the corresponding
-[mutation report](cli.md#mutation-reports). A refutation
+The tools return the [CLI JSON report](reference/reports.md#json-reports) or the corresponding
+[mutation report](reference/reports.md#mutation-reports). A refutation
 is a proof result. Build and setup failures return an MCP tool error.
 
 **Use only with trusted projects, dependencies and spec source.** The server
 restricts the selected project to a .csproj or .fsproj under its root and
-rejects symlink paths below it. Builds can run arbitrary MSBuild targets,
-analyzers and generators, access other projects, restore packages and write
-elsewhere. The temporary directory provides cleanup only. No tool uses
-`--replay`.
+rejects symlink paths below it. That limits which project you can name. It
+doesn't contain the build. Builds can:
+
+- run arbitrary MSBuild targets, analyzers and generators
+- access other projects
+- restore packages
+- write elsewhere
+
+The temporary directory provides cleanup only. No tool uses `--replay`.

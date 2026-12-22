@@ -1,0 +1,307 @@
+# Reports and build diagnostics
+
+Use this page to look up a field, a status or a code in DotNetProve's output.
+
+- [JSON reports](#json-reports): what a script or an AI agent reads. Start with
+  the [status table](#statuses), then [interpreting the verdict](#interpreting-the-verdict).
+- [Build diagnostics](#build-diagnostics): the `PROVE001` style codes in an
+  editor or build.
+- [Mutation reports](#mutation-reports): the output of `--mutate` and
+  `--mutate-contracts`.
+
+For what a result means and what to do next, see [read a proof
+result](../concepts/proof-results.md).
+
+## JSON reports
+
+Add `--report json` to a command to get one JSON report. It is the same report
+the [MCP tools](../mcp.md#tools) return in `structuredContent`.
+
+Here is a shortened report for `AcceptsZero`, a
+[spec](../../tests/csharp/MustThrow.cs) that is wrong on purpose. It claims that
+a method rejects zero, and the method accepts it.
+
+```json
+{
+  "expectationsMet": true,
+  "error": null,
+  "checks": [
+    {
+      "method": "AcceptsZero",
+      "signature": "RequiredExceptions::AcceptsZero(Int32)Int32",
+      "width": 64,
+      "status": "refuted",
+      "expectedFailure": true,
+      "dependencies": [],
+      "problems": [{ "counterexample": ["n = 0 (0x0)"], "underInvariant": false }],
+      "diagnostics": []
+    }
+  ]
+}
+```
+
+`status` says that the claim is false. `expectationsMet` is still true, because
+the spec is marked `[ProveFails]` and was expected to fail.
+
+### Fields
+
+The top level of the report:
+
+| Field | Contents |
+| --- | --- |
+| `checks` | One entry per method and native width. |
+| `expectationsMet` | Follows the CLI exit code. See [interpreting the verdict](#interpreting-the-verdict). |
+| `error` | A message when no check matched. |
+| `discovery` | The findings of a [`--suggest` run](#discovery-fields). |
+| `shims` | With `--shim`, each original `assembly`, its `version` and the absolute `model` path. |
+| `mutations`, `contracts` | Arrays in [mutation reports](#mutation-reports). |
+
+Each entry in `checks`:
+
+| Field | Contents |
+| --- | --- |
+| `signature` | The method, with its parameter and return types. |
+| `width` | The native integer width that the check assumed. |
+| `status` | The result, from the [table below](#statuses). |
+| `dependencies` | Other checks that this one relies on. |
+| `source` | The source position, when available. |
+| `problems` | Counterexample values, histories and source locations. |
+| `diagnostics` | Warnings, including unreachable assertions. |
+| `witness` | For a [reachability check](../business-rules.md#finding-a-reachable-state), the history that reaches the state. |
+| `assumptions` | What the proof takes on trust. See [assumptions](#assumptions). |
+| `opaqueAssumptions` | The signatures of [opaque helpers](fsharp.md#opaque-deterministic-helpers) that the proof makes an assumption about. |
+| `explanations` | The path to a failure. See [counterexamples](#counterexamples-and-source-locations). |
+| `concurrency` | The model used by a [concurrent check](#concurrent-checks). |
+
+A problem marked `underInvariant` may describe a loop state that is unreachable.
+The prover starts such a check from any state the loop's invariant allows, and
+the real loop may never get there.
+
+### Assumptions
+
+The `assumptions` array lists each opaque helper, each
+[`Assume` taken on trust](../topics/assumptions.md) and each
+[trusted contract](../topics/trusted-contracts.md). [Shims](../topics/shims.md)
+stay in the top-level `shims` array.
+
+| Field | Contents |
+| --- | --- |
+| `kind` | `assume`, `requires`, `opaqueDeterministic` or `trustedContract`. |
+| `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
+| `contract` | For `trustedContract`, the method that describes the real one. Its position is in `source`. |
+| `source`, `message` | For `assume` and `requires`, the source position and any message. |
+| `origin` | For `assume` and `requires`: `written`, `inlined` for a copy of an F# helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](../topics/assumptions.md#copied-f-helpers). A `requires` entry always has an `unknown` origin. |
+
+### Statuses
+
+| Status | Meaning |
+| --- | --- |
+| `proved` | The full claim holds, under the stated assumptions and supported model. |
+| `conditional` | The proof succeeded, and depends on a [shim](../topics/shims.md), an [opaque helper](fsharp.md#opaque-deterministic-helpers), a [trusted `Assume`](../topics/assumptions.md) or a [trusted contract](../topics/trusted-contracts.md). |
+| `bounded` | Proved only up to a length set with `Prove.UpTo`. |
+| `refuted` | A counterexample breaks the claim. |
+| `skipped`, `unknown` | Undecided. The claim is unchecked. |
+| `dependency_unproved` | The method relies on another contract that was not proved. |
+| `error` | A failure with no counterexample to show, such as contradictory preconditions. |
+| `reachable` | A [reachability check](../business-rules.md#finding-a-reachable-state) found a history. It is in `witness`. |
+| `unreachable` | No history reaches the state. The expectation fails. |
+
+A run with `--shim` reports full successes differently:
+
+- A full success becomes `conditional` and can exit 0.
+- A reachability check that succeeds with a shim keeps the model history in
+  `witness` and reports `conditional`.
+- Bounded results, counterexamples and unresolved checks retain their statuses
+  under the same assumptions.
+
+### Counterexamples and source locations
+
+For supported counterexamples, `checks[].explanations` describes a symbolic
+path: the steps the prover followed, without executing the assembly. Each entry
+pairs the displayed `input` with its own `steps`. A step can include:
+
+- a scalar `binding`, meaning a single value such as a number
+- a source range (`line`, `column`, `endLine`, `endColumn`), one-based and with
+  an exclusive end
+
+The range comes from the matching portable PDB (the debug symbols file) and may
+cover several operations. Use the matching source revision when displaying it.
+
+Two more fields help a tool turn a failure into a test:
+
+| Field | Contents |
+| --- | --- |
+| `arguments` | When available, Boolean and 32-bit or 64-bit integer inputs in parameter order. Values are strings to preserve 64-bit precision. |
+| `testableSpec` | Identifies a public Boolean spec with a false result and complete scalar arguments that passes the prover's checks for drafting a test. |
+
+The [VS Code action](../../vscode/README.md#generate-an-unquote-regression-test)
+also checks the F# declaration and target. A draft still needs to be run.
+
+### Concurrent checks
+
+For a recognized [concurrent check](../concurrency.md), `checks[].concurrency`
+reports the `marker`, `workers` and `memoryModel`.
+
+Each concrete concurrent counterexample also has a `problems[].schedule` object:
+
+- `inputs` maps spec parameters to integers and Booleans.
+- `steps` lists events in order.
+
+The `message` names the failure and includes wait sites and lock owners
+for a deadlock. A check can have concurrency metadata and still be skipped.
+See the [MCP example](../mcp.md#check-a-race-and-its-fix) for both outcomes.
+
+### Interpreting the verdict
+
+Only `proved` establishes the full claim under the stated assumptions and
+supported model.
+
+`expectationsMet` follows the CLI exit code, so it can be true for an expected
+refutation or skip. Read `status` as well.
+
+| What happened | Output | Exit code |
+| --- | --- | ---: |
+| No matching checks in a proof run | An empty `checks` list and an `error` message | 1 |
+| Invalid CLI arguments or a setup error | A message on stderr | 2 |
+
+### Discovery fields
+
+With `--suggest`, read `discovery.widths`, `discovery.examined` and
+`discovery.methods`. Each method with findings lists:
+
+- suggestions
+- the number of direct callers
+- any reason a precondition was withheld
+- labeled [advice](../topics/discover-contracts.md#reading-a-discovery-result)
+
+Add `--suggest-specs` to include available draft specs.
+
+Exit codes for a discovery run:
+
+| Run | Exit code |
+| --- | --- |
+| Unfiltered, with zero checks and zero candidates | Can succeed. |
+| With `--suggest --only name` | At least one proof must run or discovery must examine a matching method. An excluded helper or generic method alone gives 1. |
+| An examined method yields no suggestions | Can succeed. |
+| A proof expectation fails | 1, as usual. |
+
+## Build diagnostics
+
+`--report msbuild` prints each problem as a compiler error in your editor or build output.
+Source locations come from the portable PDB beside the assembly or embedded in it.
+
+```text
+Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
+Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
+```
+
+The location depends on what failed:
+
+| Problem | Where the error points |
+| --- | --- |
+| Broken invariant or `Ensures` | Its own line |
+| Broken `Requires` | The call |
+| A spec that returns false or is skipped | The method |
+
+All codes:
+
+| Code | Severity | Meaning |
+| --- | --- | --- |
+| `PROVE001` | Error | A check failed or was skipped. The message says which one and why. |
+| `PROVE002` | Error | Z3 is missing. |
+| `PROVE003` | Error | The prover found nothing to check. Check that `CONTRACTS_FULL` is defined. |
+| `PROVE004` | Error | Contradictory preconditions rule out every input. |
+| `PROVE005` | Warning | Earlier conditions already imply this one. |
+| `PROVE006` | Warning | No allowed input reaches this assertion. |
+| `PROVE007` | Error | The solver could not decide whether an input is allowed. The proof is skipped. |
+| `PROVE008` | Error | No allowed input matches this [decision rule](../topics/decision-tables.md). |
+| `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
+| `PROVE010` | Warning | The results are conditional on [proof shims](../topics/shims.md). |
+| `PROVE011` | Warning | No execution reaching this [trusted `Assume`](../topics/assumptions.md) can satisfy it. |
+
+Codes 004 to 009 come from the [vacuous proof checks](../topics/spec-strength.md#checking-for-vacuous-proofs),
+which run automatically. A vacuous proof is one that would pass only because its
+assumptions allow no input at all.
+
+Warnings alone leave the exit code at 0.
+
+## Mutation reports
+
+A mutation is a small change the prover makes to your code, in its own model, to
+see whether your specs notice. Agents can request the same reports through
+[`mutate_project` and `mutate_contracts` over MCP](../mcp.md#check-specification-strength).
+
+### Changes to an implementation
+
+```sh
+dotnet prove Rules.dll --mutate --only eligible --widths 32,64 --report json
+```
+
+In the [income example](../topics/spec-strength.md#checking-spec-strength-with-mutations),
+`--only eligible` tells DotNetProve to try edits inside `eligible` while
+keeping `rejectsHighIncome` fixed. Run the ordinary proof command too
+to check the rest of the assembly.
+
+Read `mutations` in this report. Each entry gives the method signature,
+native width, IL site (the position in the compiled code), source span when
+available, change, status and direct specs. These are the statuses:
+
+| Status | Meaning |
+| --- | --- |
+| `killed` | A spec or contract caught the change. |
+| `survived` | The behavior differs and the direct specs still prove. |
+| `equivalent` | The change makes no difference for any modeled input. |
+| `uncovered` | The behavior differs and no direct `[Prove]` caller was found. |
+| `inconclusive` | The comparison or a required check could not be settled. |
+
+See [reading a mutation result](../topics/spec-strength.md#reading-a-mutation-result)
+for what to do about each one.
+
+Other fields:
+
+| Field | Contents |
+| --- | --- |
+| `counterexample` | Inputs where the original and modified methods return different results. |
+| `detectedBy`, `failure` | For a killed mutation, the check that failed and why. The input that breaks a spec can differ from the input in `counterexample`. |
+| `counts` | Totals by status, for the whole report. |
+| `errors`, `expectationsMet` | Problems with the run, and whether it exits with 0. |
+
+For [workflow guards](../topics/spec-strength.md#workflow-guard-mutations), the
+conditions in a state machine's transition, some fields differ:
+
+- `counterexample` is the first failing history.
+- `killedBy` lists every detecting rule.
+- `undetected` is a further status. It means the change passed every selected rule.
+- `undetected` and nonempty `unresolved` lists return exit 1.
+
+| Exit code | When |
+| --- | --- |
+| 0 | There was at least one mutation, no errors, and every change was killed or equivalent at each requested width. |
+| 1 | There were surviving, uncovered or inconclusive changes, or an empty selection. |
+| 2 | An option was invalid. |
+
+This analysis runs serially. It accepts text and JSON output and cannot be
+combined with shims, replay, inference, discovery or `--fsharp-purity`.
+
+### Changes to a contract
+
+```sh
+dotnet prove Rules.dll --mutate-contracts --only Discount --report json
+```
+
+Run this separately from `--mutate`, and build with `CONTRACTS_FULL`.
+DotNetProve keeps the body of `Discount` intact and withholds one of its
+`Ensures` clauses at a time when checking callers.
+
+Read `contracts` for one entry per clause and width, including `site`, `source`,
+`status` and the individual `callers` with their proof results. A failure under
+a weakened contract describes what that contract allows. The real implementation
+may never produce that behavior.
+
+| Exit code | When |
+| --- | --- |
+| 0 | Every selected clause is required by at least one direct caller, and all analyses completed. |
+| 1 | There were preserved, uncovered or inconclusive clauses, errors, or an empty selection. |
+
+A 1 is not always a problem. An API can intentionally promise more than its
+current callers need.

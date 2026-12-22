@@ -4,124 +4,209 @@ Can a reviewer approve their own expense after a colleague reopens it?
 Checking the current user's role answers only part of the question. The
 workflow must also remember who submitted the expense.
 
-| What do you want to know? | Where to start |
+This page works through two examples. The [expense workflow](#try-the-expense-workflow)
+shows how to state a rule and read a failure. The
+[radio playlist](#radio-playlists-and-a-bounded-queue) adds lists, limits and
+questions such as "can this state ever happen?" The examples are in F#. For C#,
+start with the [order state machine](topics/state-machines.md), which
+shows the same kind of check in both languages.
+
+If you haven't written a spec before, do the [tutorial](tutorial/index.md)
+first. It takes a few minutes and explains `[Prove]`.
+
+## How a workflow check works
+
+You describe a workflow with ordinary code, in three parts:
+
+- A **state**: everything the workflow remembers, such as an expense's status
+  and who requested it.
+- A **command**: something a person or system asks for, such as `Approve`.
+- A **transition**: a function that takes the current state and a command and
+  returns the next state. It must be pure, meaning it only computes a result
+  and changes nothing else.
+
+You then write a rule as a function that returns `true` when all is well, and
+mark it `[<StateMachine(nameof transition, nameof start)>]`. The first name is
+the transition to check and the second is where the workflow starts.
+
+DotNetProve looks for a sequence of commands, of any length, that breaks the
+rule. These words come up in the results:
+
+| Word | Meaning |
 | --- | --- |
-| Can two policies apply, or can a request fall through? | [Decision tables](specs.md#checking-decision-tables) check coverage, overlap and reachable rows. Return a Boolean comparing the actual answer to policy to check the outcome too. |
-| Which rules does the implementation enforce today? | [Discover invariants](specs.md#discovering-business-invariants) on the transition method. Review the starting state, proposed rules and witnesses. |
-| Can any sequence violate a stated policy? | [StateMachine](proofs.md#order-state-machines) checks a state, a transition or whether a command has occurred. |
-| Can a retry replace the owner or lose track of the balance? | Check [identity preservation and balance equations](proofs.md#identity-retries-and-balances). Verify that a retry keeps the original ID even if other users remain distinct. |
-| Can each payment be checked against its own limit? | [Compare state fields](proofs.md#comparing-fields-and-nested-payloads) including amounts in nested records. Check whether a missing payment is allowed. |
-| Does induction consider a state the workflow can never reach? | Check the [automatically proved bounds](proofs.md#automatic-bounds-for-workflow-states). If the check still reports a hypothetical predecessor, supply a [checked state predicate](proofs.md#strengthening-a-workflow-with-a-checked-invariant) with `[Invariant]`. |
-| Does approval require a particular role or a different person? | Use [command payloads](proofs.md#commands-with-payloads) for roles and [symbolic identities](proofs.md#symbolic-identities) for arbitrary `uint64` users. |
-| Can retrying a command cause a second write? | [Track the decision to persist](proofs.md#retries-and-persisted-events). Identical final states can hide duplicate events. |
+| History | A sequence of commands from the starting state, such as `[Submit(UserA), Approve(UserB)]`. |
+| Reachable | Some history leads to this state. |
+| Witness | A concrete history that shows a state is reachable. |
+| Invariant | A fact that is true at the start and stays true after every command. |
+| Induction | How the prover covers histories of every length. It shows the rule holds at the start, then shows that no single command can break it. |
+
+The [glossary](concepts/index.md#words-used-in-these-docs) covers general terms
+such as proof and counterexample.
 
 ## Try the expense workflow
 
-From the repository root, use a [matching prover and annotations](cli.md#run-from-source)
-with Z3 available. The [F# example](../tests/histories-identities/Orders.fs)
-includes a correct transition and a deliberately broken one.
+An expense starts as a draft. Someone submits it, and a different person
+approves or rejects it. A rejected expense can be reopened. Here is the
+transition from the [F# example](../tests/histories-identities/Orders.fs):
+
+```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
+let apply state command =
+    match state.Status, command with
+    | Draft, Submit who -> { state with Status = Pending; Requester = who }
+    | Pending, Reject who when who <> state.Requester -> { state with Status = Rejected }
+    | Rejected, Reopen _ -> { state with Status = Pending }
+    | Pending, Approve who when who <> state.Requester ->
+        { state with Status = Approved; Approver = who }
+    | _ -> state
+```
+
+The last line ignores any command that doesn't fit the current status.
+
+### Build it
+
+You need a clone of the repository, the .NET 10 SDK and Z3, the solver that
+DotNetProve uses. [Run from source](cli.md#run-from-source) covers all three.
+Run every command on this page from the repository root.
 
 ```sh
 dotnet build tests/histories-identities -c Release
 specs=tests/histories-identities/bin/Release/net10.0/Specs.dll
-dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 \
-  --suggest --only apply --suggest-initial initial --suggest-specs --suggest-budget 15000
 ```
 
-Look for `When Status = Approved, Requester <> Approver.` Discovery describes
-what `apply` does today. The spec `separation` checks that approved expenses
-have different requester and approver IDs. If reopening an expense replaced
-the requester, the original requester could approve it and still pass that
-comparison. The spec `preservesRequester` checks that the requester ID
-stays the same after submission. Verify both specs without discovery.
+The commands below start the prover with
+`dotnet run -c Release --project src/DotNetProve --` instead of `dotnet prove`.
+That way the prover and the example come from the same version of the code.
+
+### Check two rules
+
+The first rule says that an approved expense has two different people on it:
+
+```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
+[<StateMachine(nameof apply, nameof initial)>]
+let separation (state: Expense) =
+    state.Status <> Approved || state.Requester <> state.Approver
+```
+
+Read `A <> Approved || B` as "if the expense is approved, then B must hold."
+
+That rule alone has a gap. Suppose reopening an expense replaced the
+requester with whoever reopened it. The original requester could then approve
+their own expense, and the two stored IDs would still differ. The second rule
+closes the gap by comparing the state before and after each command:
+
+```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
+[<StateMachine(nameof apply, nameof initial)>]
+let preservesRequester (before: Expense) (cmd: Command) (after: Expense) =
+    before.Status = Draft || before.Requester = after.Requester
+```
+
+Once the expense has left `Draft`, the requester never changes. Check both:
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only separation
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only preservesRequester
 ```
 
-Both specs should report `proved (all finite histories)` for `apply`.
-Now run `selfApproval`. It checks the function named `broken` in the same
-file. Expect exit code 1.
+`--only` picks one spec by name. `--widths 32,64` repeats the check for 32-bit
+and 64-bit processes, so each spec prints two lines. Times will vary.
+
+```text
+ok   separation (nint 32): proved (all finite histories) [2351 ms]
+ok   separation (nint 64): proved (all finite histories) [2268 ms]
+```
+
+"All finite histories" means the rule holds after any number of commands, sent
+by any users, in any order.
+
+### See a rule fail
+
+The same file has a faulty transition named `broken`. After an expense is
+reopened, it compares the approver with the person who reopened it instead of
+the requester. The spec `selfApproval` applies the "two different people" rule
+to it.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only selfApproval
 ```
 
+This prints `FAIL` and exits with code 1. The `history` in the message is the
+sequence that breaks the rule:
+
 ```text
 Submit(UserA) → Reject(UserB) → Reopen(UserC) → Approve(UserA)
 ```
 
-The faulty transition compares the approver with the person who reopened
-the expense. User A can approve their own request because A differs from C.
-The report assigns concrete IDs to these labels within each history.
-For a C# example, try the [cancelled order that ships without payment](examples.md#order-histories).
+1. User A submits the expense.
+2. User B rejects it.
+3. User C reopens it, so `broken` now remembers C.
+4. User A approves it. A differs from C, so the approval goes through, and A
+   has approved their own request.
 
-## Using an agent
+`UserA`, `UserB` and `UserC` are labels for three different users. The end of
+the message lists the actual ID chosen for each. For a C# failure of the same
+kind, try the [cancelled order that ships without payment](examples.md#order-histories).
 
-The [dotnet-prove skill](../skills/dotnet-prove/SKILL.md) explains how to
-choose and interpret a check. The connected MCP server and the local CLI
-can use different prover builds. Check the tools the server actually exposes.
+### Let the prover suggest rules
 
-* Call [`discover_rules`](mcp.md#discover-and-verify-a-workflow) with the
-  transition name `apply`, the initializer `initial` and `"widths":[32,64]`.
-  Read the initial state and review the proposed rules and witnesses.
-* For a trusted project with existing specs, use `prove_project`.
-  With this repository as the server root, try
-  `{"project":"tests/histories-identities/Specs.fsproj","method":"separation","widths":[32,64]}`.
-* Use `prove_temporary` for a standalone check against a trusted public API.
-  A state machine looks up its transition in the spec's own type or module.
-  An external temporary spec cannot select a different module's step by name.
-* If a server lacks discovery or width options, use the CLI commands above.
-  For “No spec named”, check the project, exact case, annotations and build.
-  Retry with the checkout CLI before deciding whether the rule holds.
-* Check that every requested method and width has a verdict. An empty list,
-  a skip or an unknown result leaves the question open. A counterexample
-  can satisfy a test's expected failure. Read each status even when
-  `expectationsMet` is true.
+If you have a workflow but no written rules, the prover can list what the code
+does today. This is called discovery.
+
+```sh
+dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 \
+  --suggest --only apply --suggest-initial initial --suggest-specs --suggest-budget 15000
+```
+
+| Option | What it does here |
+| --- | --- |
+| `--suggest` | Turns discovery on. |
+| `--only apply` | Looks at the transition named `apply`. |
+| `--suggest-initial initial` | Starts from the state returned by the function `initial`. |
+| `--suggest-specs` | Also prints each rule as a spec you can paste into your code. |
+| `--suggest-budget 15000` | Allows 15 seconds of searching. The default is 1 second. |
+
+Among the results, look for this line. It is the `separation` rule in words:
+
+```text
+Invariant  When Status = Approved, Requester <> Approver.
+```
+
+Discovery reports what the code **does**, and only you know whether that is
+what it **should** do. If the code has a bug, the bug can show up as a
+suggested rule. Compare each line with your policy before you keep it. The
+[discovery guide](topics/discover-contracts.md#discovering-business-invariants) explains the rest
+of the report.
 
 ## Radio playlists and a bounded queue
 
-The [radio example](../tests/radio/Radio.fs) checks how a station picks
-songs. A song is too late if its airtime is at or before the last song's
-airtime. For a later slot, a new code is a fresh pick. A code already in
-the catalog means either a repeat or a title mismatch. The spec
-`selection` checks each outcome of `classify` against the clock and catalog.
-`repeatPlay` also uses an [opaque helper](support.md#opaque-deterministic-helpers).
+A radio station queues songs and plays them in order. This
+[example](../tests/radio/Radio.fs) has a small queue of track numbers, so start
+there. The project also has a [fuller station](#choosing-the-next-song) with
+songs, airtimes and a catalog.
 
-The [rotation variant](../tests/radio/Rotation.fs) checks the catalog
-first. Its [eight rules](../tests/radio/RotationChecks.fs) compare
-fieldless union cases with `=` and `<>` and check the same properties by
-pattern matching. The station treats a missing title as empty text.
-`nonNullTitle` proves that the input to the fingerprint helper is non-null.
-The rules for unlisted codes use `Prove.Assume` and
-need no assumption about the fingerprint.
-
-`Station.advance` keeps the catalog and a `Song list` together.
-It calls `classify` before queuing a fresh pick and recording its title.
-`updatesCatalog` checks the new entry. On `Play` it checks that the queue
-shrinks by one and `LastAired` takes the first song's airtime.
-The deliberately false `neverPlays` rule gives a two-command history
-ending in `Play`.
-
-Build the example and select individual checks. The project includes
-deliberately false rules and an unreachable target, so running every check
-together returns exit code 1.
-
-```sh
-dotnet build tests/radio -c Release
-radio=tests/radio/bin/Release/net10.0/Radio.dll
-dotnet run -c Release --project src/DotNetProve -- "$radio" --only selection
-dotnet run -c Release --project src/DotNetProve -- "$radio" --only updatesCatalog
-dotnet run -c Release --project src/DotNetProve -- "$radio" --only fifo
-dotnet run -c Release --project src/DotNetProve -- "$radio" --only lockedPlaylist --report json
-dotnet run -c Release --project src/DotNetProve -- "$radio" --only step --mutate --report json
+```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
+type Playlist = { Tracks: int64 list; Locked: bool }
+type Command = Cue of int64 | Play | Lock
+let initial () = { Tracks = []; Locked = false }
+let step state command =
+    match command with
+    | Cue n when not state.Locked && state.Tracks.Length < 2 ->
+        { state with Tracks = state.Tracks @ [n] }
+    | Lock -> { state with Locked = true }
+    | Play ->
+        match state.Tracks with
+        | [] -> state
+        | _ :: tail -> { state with Tracks = tail }
+    | _ -> state
 ```
 
-The smaller `Playlist` example carries an `int64 list` and a lock flag.
-The transition queues a track only while the playlist is unlocked and
-below capacity. Playback removes the first track even after locking. Declare
-the bound with a checked invariant on each rule that uses it.
+`Cue` adds a track to the end, unless the playlist is locked or already holds
+two tracks. `Play` removes the first track, even when the playlist is locked.
+
+### Give the prover a limit it can rely on
+
+The code never queues more than two tracks. A rule about the queue often needs
+that fact, because the prover would otherwise have to consider queues that can
+never occur. State the fact as a function and attach it with `Invariant`:
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 let capacity state = state.Tracks.Length <= 2
@@ -133,65 +218,191 @@ let playsOne before command after =
     | _ -> true
 ```
 
-The prover checks the bound at initialization and after every step.
-Removing the length guard lets a third track break the invariant.
-The `fifo` rule checks which track becomes the head and where a new
-track lands. With capacity two, only an empty playlist or a single track
-can accept another cue. The rule checks the exact length and track IDs
-for both cases and preserves the order when the playlist is full.
-`lockBlocksCue` checks that a locked playlist keeps every queued track.
-The bound limits queue size. Histories can have arbitrarily many commands.
+You aren't asking the prover to trust `capacity`. It checks that the limit
+holds at the start and after every command. If you removed the length check from
+`step`, a third `Cue` would break the invariant and the check would fail. Add
+the attribute to each rule that needs the limit.
+
+The limit applies to the queue. The number of commands is still unlimited.
+
+Three rules describe the queue:
+
+| Spec | What it says |
+| --- | --- |
+| `playsOne` | Playing a track shortens the queue by exactly one. |
+| `lockBlocksCue` | Cueing a track on a locked playlist changes nothing in the queue. |
+| `fifo` | Tracks play in the order they were queued ("first in, first out"). It checks the exact tracks and positions for an empty queue, one track and a full queue. |
+
+### Run the checks
+
+```sh
+dotnet build tests/radio -c Release
+radio=tests/radio/bin/Release/net10.0/Radio.dll
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only playsOne
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only fifo
+```
+
+Use `--only` with this project. It includes `overCapacity`, a check that fails on
+purpose because it looks for a state that can't be reached. Checking everything at
+once therefore exits with code 1.
+
+The project also contains rules that are wrong on purpose. Those are marked
+`[<ProveFails>]`, which says that a failure is the expected result. They print `ok`
+followed by `fails, as it must`.
+
+To find out whether your rules would notice a mistake in `step`, let the prover
+make some. This command changes one condition in `step` at a time and lists the
+rules that catch each change:
+
+```sh
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only step --mutate --report json
+```
+
+`--report json` prints a report for scripts. Leave it off for readable text.
+See [workflow guard mutations](topics/spec-strength.md#workflow-guard-mutations) for how to
+read the result.
 
 ### Finding a reachable state
 
-Use a pure state predicate with `[Reachable]` in C# or F#. Give the
-transition and start the same names as in a state invariant.
+The rules so far say that something bad never happens. Sometimes you want the
+opposite: proof that something **can** happen. Can a playlist be locked while
+it still has tracks to play? Mark a function that describes the state you're
+looking for with `[<Reachable>]`, or `[Reachable]` in C#:
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 [<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
 let lockedPlaylist state = state.Locked && not state.Tracks.IsEmpty
 ```
 
-A `reachable` result includes a witness such as `[Cue(0), Lock]`.
-The initial state counts, so `emptyAtStart` has witness `[]`.
-An `unreachable` result requires a complete exclusion proof. The
-`overCapacity` target gives this result and fails the expectation that a
-witness exists. When induction is inconclusive, the prover searches up to
-six commands from the initializer. A search that finds nothing leaves
-the question open. A transition error or a broken invariant is a separate
-failure and cannot serve as a witness.
-Check `[Throws]` and `[MustThrow]` on separate methods. An invariant must
-hold initially and after every step, even when it names the goal predicate.
-If the goal holds after one command and an invariant fails after two,
-the prover reports the two-command failure. It publishes a witness only
-once it has verified that transitions and the goal predicate run safely
-and all attached invariants hold across all histories, even for an empty
-witness. If induction needs a
-bound such as `capacity`, supply it as a checked invariant.
+```sh
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only lockedPlaylist
+```
 
-With [opaque helpers](support.md#opaque-deterministic-helpers), a conditional
-witness requires the same commands to work for every allowed helper
-interpretation. For F# `Choice` commands, the history also fixes which
-commands reuse an earlier instance. Two commands with identical payloads
-can still be distinct. Different branches can return different states as
-long as all those states satisfy the goal. If a candidate depends on one
-chosen result, the prover tries other inputs at the same history length
-before searching longer histories through six commands. For example,
-`Dial(0)` may depend on the helper while `Dial(1)` always succeeds.
-The search allows up to three extra candidate queries per history length.
-Without a confirmed witness, reachability stays unresolved. The prover checks safety
-independently, so an exception on a later command still refutes the check.
-The prover skips approximate operations such as
-`IndexOf` on a span of unknown length
-or more than 64 elements. It also skips `List.filter` when the predicate
-reads record fields and the number of matches is approximate.
+```text
+ok   lockedPlaylist (nint 64): reachable when history = [Cue(0), Lock], ...
+```
+
+Yes: queue track 0, then lock the playlist. That history is the witness. There
+are three possible answers:
+
+| Answer | Meaning | Example |
+| --- | --- | --- |
+| `reachable` | Here is a history that gets there. The starting state counts too, and its witness is the empty history `[]`. | `lockedPlaylist`, `emptyAtStart` |
+| `unreachable` | The prover showed that no history gets there. The check **fails**, because `Reachable` says you expect the state to occur. | `overCapacity`, more than two tracks |
+| Unresolved | The prover couldn't decide. When it can't settle the question by induction, it tries histories of up to six commands. Finding nothing in six commands doesn't rule out a longer history. | |
+
+If a check is unresolved, a missing fact such as `capacity` may be the reason.
+Supply it as an invariant.
+
+#### Failures that come first
+
+The prover reports a witness only for a workflow that is otherwise sound. Over
+all histories, the transition and the function you marked must run without an
+error, and every attached invariant must hold. This applies even when the
+witness is `[]`. For example, if the state is reached after one command but an
+invariant breaks after two, you get the two-command failure instead of a
+witness.
+
+Naming the target itself as an invariant doesn't get around this. An invariant
+must hold at the start and after every command.
+
+Put `[Throws]` and `[MustThrow]` checks on separate methods.
+
+#### Reachability with opaque helpers
+
+You can skip this section unless your workflow uses an
+[opaque helper](reference/fsharp.md#opaque-deterministic-helpers). That is a function,
+such as a hash, whose body the prover doesn't read. It assumes that the helper
+changes nothing, always returns normally and gives equal outputs for equal inputs.
+
+The prover doesn't know what such a helper returns, so a witness has to work
+whatever it returns. The same commands must reach the goal for every possible
+helper. The final states can differ, as long as each one satisfies the goal.
+The result is marked `conditional` because it depends on the assumption about
+the helper.
+
+If a history works only when the helper returns one particular value, the prover
+first tries up to three other inputs for the same number of commands. For
+example, `Dial(0)` may depend on the helper while `Dial(1)` always works. It then
+tries longer histories, up to six commands, until it has used a fixed amount of
+solver work. That takes about five seconds on a fast machine and longer on a
+slow one, but both stop at the same point. If it finds nothing better, the
+question stays unresolved. It checks for errors separately and without that
+limit, so an exception in a later command still fails the check.
+
+For commands built with the F# `Choice` type, the witness also records when two
+commands are the same object. Two commands can hold equal values and still be
+separate objects.
+
+#### Operations it skips
+
+Finding a witness needs exact answers. The prover skips a check that depends on
+an operation it only approximates:
+
+- `IndexOf` on a span whose length is unknown or more than 64 elements.
+- `List.filter` when the condition reads record fields and the number of
+  matches is approximate.
+
+### Choosing the next song
+
+The rest of the example decides whether a song may be queued. Each song has a
+code, a title and an airtime. The station remembers when it last aired a song
+and keeps a catalog of titles by code. The function `classify` gives one of
+four answers, checking them in this order:
+
+| Answer | When |
+| --- | --- |
+| `TooLate` | The song's airtime is at or before the last song's airtime. |
+| `Repeat` | The code is in the catalog with the same title. |
+| `TitleMismatch` | The code is in the catalog with a different title. |
+| `FreshPick` | The code is new. |
+
+The spec `selection` checks each answer against the clock and the catalog. The
+spec `repeatPlay` adds a song to the catalog with a hashed title and checks that
+the same song is then a `Repeat`, or `TooLate` if its slot has passed. It uses an
+[opaque helper](reference/fsharp.md#opaque-deterministic-helpers) for the hash.
+
+`Station.advance` is the transition that uses `classify`. It queues only fresh
+picks and adds their titles to the catalog. Two specs check it:
+
+- `updatesCatalog` checks that a newly queued song is in the catalog. It also
+  checks that `Play` shortens the queue by one and sets `LastAired` to the
+  airtime of the song that was played.
+- `neverPlays` claims that no song ever airs. It is wrong on purpose, and the
+  prover answers with a two-command history that ends in `Play`.
+
+```sh
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only selection
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only updatesCatalog
+```
+
+#### Checking the catalog first
+
+The [rotation variant](../tests/radio/Rotation.fs) asks the same questions in a
+different order: it looks in the catalog before it looks at the clock. A late
+song that is already in the catalog is therefore a `Repeat` or a
+`TitleMismatch`, not `TooLate`.
+
+Its [eight rules](../tests/radio/RotationChecks.fs) are each written twice, once
+comparing answers with `=` and `<>` and once with pattern matching. Use whichever
+style you prefer.
+
+The variant hashes titles with a helper named `fingerprint`, which would throw
+on a null title. The station treats a missing title as empty text, and the spec
+`nonNullTitle` proves that the helper never receives null. The rules about songs
+missing from the catalog use `Prove.Assume` to say so. The helper is never
+called for those songs, so these proofs need no assumption about it.
 
 ### Checking a projection against the real step
 
-Suppose a smaller model keeps only queue length and lock status. Check the
-initial states with `correspondingSeeds` and every real transition with
-`corresponds`. Define the projection and equality independently of both
-transitions. Map the command too if the model has a different command type.
+A smaller model can be easier to reason about. Suppose you care only about how
+many tracks are queued and whether the playlist is locked. You could write a
+model with just a count and a flag, and prove rules about that. But the rules
+help only if the model behaves like the real code.
+
+To connect them, write a function that reduces a real state to a model state.
+This is called a projection. Then check two things: both start in matching
+states, and every command keeps them matching.
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 let project state = { Count = List.length state.Tracks; IsLocked = state.Locked }
@@ -206,12 +417,75 @@ let corresponds before command after =
     agrees (project after) (modelStep (project before) command)
 ```
 
-Here `after` comes from the actual pure `step`. Together these checks
-establish that the model tracks the projected state throughout every
-finite history. The model's `boundedModel` rule applies to that count.
-It says nothing about item order, persistence, task scheduling or whether
-a mutable service actually calls this step. Check those obligations separately.
-The faulty `wrongModel` ignores the lock and predicts one queued item after
-`[Lock, Cue(0)]`, while the real queue stays empty. Use
-`EquivalentTo` for matching supported scalar signatures. A Boolean
-transition rule lets the two state types differ.
+In `corresponds`, `after` comes from the real `step`. The rule says that you
+get the same answer whether you run the real step and then reduce the state, or
+reduce the state first and then run the model's step.
+
+Together the two specs show that the model follows the real playlist through
+every history. A rule proved for the model, such as `boundedModel` (the count
+stays between 0 and 2), then holds for the real queue length too.
+
+To see a mismatch caught, run `wrongModel`. Its model forgets the lock. After
+`[Lock, Cue(0)]` it predicts one queued track, while the real queue is empty.
+
+```sh
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only corresponds
+dotnet run -c Release --project src/DotNetProve -- "$radio" --only wrongModel
+```
+
+When you write your own:
+
+- Write `project` and `agrees` without calling either transition. Otherwise the
+  check could end up comparing the code with itself.
+- If the model has its own command type, convert the command as well.
+- If the two functions take and return the same simple types, use
+  [`EquivalentTo`](topics/compare-implementations.md) instead.
+
+The model says nothing about what it leaves out. Here that includes the order
+of tracks, saving to a database, task scheduling and whether your service
+actually calls `step`. Check those separately.
+
+## Using an agent
+
+Claude Code and Codex can run these checks for you through the
+[MCP server](agents/index.md). The [dotnet-prove skill](../skills/dotnet-prove/SKILL.md)
+tells them how to choose a check and interpret the result.
+
+For the expense example, an agent would use these tools:
+
+* [`discover_rules`](mcp.md#discover-and-verify-a-workflow) suggests rules. Pass
+  the transition name `apply`, the initializer `initial` and `"widths":[32,64]`.
+  Read the initial state and review the proposed rules and witnesses.
+* `prove_project` checks specs already in a project you trust. If the server's
+  root folder is this repository, try
+  `{"project":"tests/histories-identities/Specs.fsproj","method":"separation","widths":[32,64]}`.
+* `prove_temporary` checks a new spec without adding it to your project. It can
+  use the project's public API. Define the transition in the same type or module
+  as the temporary spec, because a state machine looks for it there. It can't
+  name a transition in another module.
+
+Before you accept an answer:
+
+* Look for a result for every method and width you asked about. An empty list, a
+  skip or an unknown result means the question is still open.
+* Read each status even when `expectationsMet` is true. A spec that expects to
+  fail meets its expectation by finding a counterexample.
+* If you see "No spec named", check the project, the exact spelling and case, the
+  annotations and the build. Then retry with the commands on this page before
+  deciding whether the rule holds.
+* The server and your command line can be different versions of DotNetProve. Check
+  which tools the server offers. If it lacks discovery or width options, use the
+  commands on this page.
+
+## Where to go next
+
+| What do you want to know? | Where to start |
+| --- | --- |
+| Can two policies apply to one request, or none? | [Decision tables](topics/decision-tables.md) check for overlaps, gaps and rows that never apply. To check the answers too, return a Boolean that compares each one with your policy. |
+| Which rules does my code enforce today? | [Discover invariants](topics/discover-contracts.md#discovering-business-invariants) from the transition. Review the starting state, proposed rules and witnesses. |
+| Can any sequence of commands break a policy? | [Order state machines](topics/state-machines.md) show the three kinds of rule: about a state, about one step, or about whether a command has happened yet. |
+| Does approval need a certain role, or a different person? | Put the role [in the command](topics/state-machines.md#commands-with-payloads). For people, use [`uint64` IDs](topics/workflow-identities.md#symbolic-identities), and the proof covers every possible user. |
+| Can a retry replace the owner or lose track of the balance? | Check [identity preservation and balance equations](topics/workflow-identities.md#identity-retries-and-balances). Verify that a retry keeps the original ID, even if the other users are still different people. |
+| Can retrying a command cause a second write? | [Track the decision to save](topics/workflow-identities.md#retries-and-persisted-events). Two runs can end in the same state even though one saved an event twice. |
+| Is each payment within its own limit? | [Compare fields of the state](topics/workflow-invariants.md#comparing-fields-and-nested-payloads), including amounts in nested records. Decide whether a missing payment is allowed. |
+| Why does the result mention a "hypothetical predecessor"? | The prover got stuck on a state that may never occur. See the [limits it works out itself](topics/workflow-invariants.md#automatic-bounds-for-workflow-states). If that isn't enough, [supply an invariant](topics/workflow-invariants.md#strengthening-a-workflow-with-a-checked-invariant). |

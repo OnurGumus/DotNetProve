@@ -1,0 +1,322 @@
+# Arrays and spans
+
+Use this page to look up which array and span code the prover can check, and
+why it skipped a check or reported a failure you didn't expect. To learn how to
+write a rule about an array, start with
+[Check every element of an array](../topics/arrays.md).
+
+| Look up | Section |
+| --- | --- |
+| Which span methods are supported | [Span operations](#span-operations) |
+| What happens when two variables hold the same array | [Aliases and input limits](#aliases-and-input-limits) |
+| Arrays of structs, classes or records | [Records in array slots](#records-in-array-slots) |
+| Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
+| `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
+| Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
+| Code shapes for a trie or a flood fill | [Array-backed prefix sets](#array-backed-prefix-sets), [Binary grid traversals](#binary-grid-traversals) |
+
+Three words appear throughout. A check is **skipped** when it uses something
+the prover doesn't support, so your question stays open. A **false failure** is a
+report of a problem that real code can't have. An **alias** is a second reference
+to the same array or object.
+
+## Span operations
+
+Spans of numbers behave as .NET defines them. Each exception that .NET throws
+is reported: a range past the end, a destination that is too short, or null.
+
+| Group | Supported |
+| --- | --- |
+| Create | `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` of arrays and strings |
+| Read | The indexer, `Length`, `Slice` and ranges such as `s[1..3]` |
+| Write | `Fill`, `Clear`, `Reverse` |
+| Copy | `CopyTo` and `TryCopyTo` (as memmove, so overlapping spans are safe), `ToArray` |
+| Compare and search | `SequenceEqual`, `StartsWith`, and `IndexOf` and `Contains` for integers and chars |
+| Arrays | `Array.Copy` between arrays of one element type |
+
+Limits:
+
+- `SequenceEqual` and `StartsWith` compare element by element when one length is
+  known and at most 64. Otherwise the prover knows only that equal spans have
+  equal lengths and that unequal spans differ somewhere.
+- `IndexOf` is exact when the span's length is a known constant of at most 64.
+  Otherwise the result is −1 or an index that holds the value. The prover doesn't
+  know that it is the first such index, or that −1 means the value is absent. This
+  can only cause false failures.
+- `ToArray` reports spans that may be longer than `Array.MaxLength`. It can reuse
+  an empty array. The prover skips reference comparisons and separation checks
+  that depend on whether such an empty array is shared.
+- On ZeroCore, pass the SDK's `BflatLib.dll` with `--ref` to check `AsSpan` calls
+  on numeric arrays. The prover follows the library code to the span constructor.
+- `stackalloc` isn't modelled (#2).
+
+## Aliases and input limits
+
+Two parameters can refer to one array. A write through one is then seen through
+the other. The prover considers this case even when a spec only reads, so the
+first rule here fails and the second is proved:
+
+```csharp
+[ProveFails("returns false")] static bool InputsDiffer(int[] xs, int[] ys) => xs != ys;
+```
+
+```csharp
+[Prove, SeparateInputs] static bool SeparateDiffer(int[] xs, int[] ys) => xs != ys;
+```
+
+`[SeparateInputs]` says that callers never pass overlapping arrays or spans. The
+examples come from [ArrayFields.cs](../../tests/csharp/ArrayFields.cs).
+
+### Arrays in fields
+
+Fields of classes and structs can hold arrays of numbers, in C# and F#. When the
+code reads such a field, the prover considers every array it could hold:
+
+- An array passed in as an argument
+- An array already met in another field
+- An array that the spec made and stored
+- An array not seen before, of any length and contents
+- Null, if the field's type allows it
+
+Two fields, or a field and an argument, may hold the same array.
+
+F#'s `Array.zeroCreate` may reuse an empty array. The prover skips reference
+comparisons and separation checks when this could matter.
+
+### Limits
+
+- **More than 4 array arguments.** A spec that only reads takes them as separate,
+  because there are too many ways in which they could be the same. Comparing two
+  of them by reference is skipped.
+- **Calls to a `[SeparateInputs]` method.** Don't pass it the same array twice, not
+  even an empty one. Don't pass a span over an array together with an argument
+  that may hold that array.
+- **Arrays met in fields.** The prover follows at most 4 arrays of each element
+  type. A spec that reaches more fails with a message such as
+  `reaches more Int32[] arrays than the 4 modelled`. Raise the limit with
+  [`--object-limit`](../cli.md#options).
+- **Span arguments.** A span may be over an array that a field holds. If a spec
+  takes a span, writes memory and reads an array field, it is skipped unless you
+  mark it `[SeparateInputs]`.
+- **`readonly` fields.** The prover may replay a constructor to learn the value of
+  a `readonly` field. If that constructor reads an array field, the prover treats
+  the value as unknown. This can produce false failures.
+
+## Records in array slots
+
+One-dimensional arrays can contain flat structs, or sealed classes derived
+directly from `object`. C# and F# records count. "Flat" means that the fields are
+single values such as integers, enums, booleans or decimals.
+[Invoice lines as records](../topics/arrays.md#invoice-lines-as-records) has a
+worked example.
+
+What works:
+
+- Reading fields and calling simple getters.
+- Replacing an array slot, and copying struct values.
+- Holding the array in a field. Two fields, or a field and an array parameter, can
+  refer to the same array.
+
+Null elements:
+
+- [Nullable annotations](types-and-nullability.md#nullable-annotations) apply
+  separately to the array and to its elements.
+- A new array of a reference type starts with null slots.
+- Without element annotations, a slot of an input array may also be null.
+- For an array reached through a field of an input object, check for null
+  elements even if the field is declared as `Line[]`.
+
+Skipped or unsupported:
+
+- The prover represents a reference element by its field values and a null flag,
+  not by its identity. It therefore skips identity comparisons, writes that could
+  change a stored object's fields through an alias, and calls or loops that
+  could make the recorded values out of date.
+- Arrays of nested records, and arrays of classes with object invariants, are
+  unsupported. Arrays of strings are unsupported here too. See
+  [strings](text-and-numbers.md#strings) for what works with them.
+- Record arrays have a logical layout, meaning that the prover tracks fields and
+  not bytes. Raw byte access, span views and replay of record array inputs are
+  unsupported.
+
+## Array predicates and invariants
+
+Numeric arrays and [arrays of records](../topics/arrays.md#invoice-lines-as-records)
+support these checks in C# and F#:
+
+- [Element predicates](../topics/arrays.md#array-predicates), such as "every
+  quantity is positive".
+- [Integer and decimal sums](../topics/totals.md#invoice-totals). A decimal sum
+  needs a proven length of at most eight.
+- [Seeded folds](../topics/totals.md#folds-over-arrays), which build up a result
+  from a starting value. For arrays of any length, folds can prove bounds on a
+  numeric running value. They can also prove
+  [state transitions](../topics/state-machines.md) over enum commands.
+
+An object invariant is a rule that a class promises to keep between calls. It can
+use an array's length. Reading the array's elements in an invariant is
+unsupported, because another reference can change them without calling a method
+on the owner.
+
+## Array literals
+
+An array literal such as `new[] { 1, 2, 3 }` works. C# and F# can store its bytes in
+the assembly and copy them into a fresh array with
+`RuntimeHelpers.InitializeArray`. The prover follows that copy for fixed-width
+integers, `bool`, `char`, `float` and `double`.
+
+Each array has its own storage, even when two literals use the same stored data.
+Assigning to an element later replaces the copied value.
+
+The prover checks the framework call, the layout of the local data field and the
+exact number of bytes. It accepts a compiler-generated storage struct only when
+the struct is a plain nested type with explicit layout, no fields and no custom
+attributes.
+
+It skips the copy when:
+
+- The data might change.
+- An instruction branches into the initializer.
+- The element type or layout is unsupported.
+
+General field handles and ZeroCore initializers are also unsupported. See the
+[C# cases](../../tests/conversions/ConstantArrays.cs) and
+[F# cases](../../tests/fsharp/ArrayPredicates.fs).
+
+## Allocation limits
+
+You can skip this section unless your arrays can get very large or you check a
+16- or 32-bit target.
+
+A fresh array must fit the prover's `Array.MaxLength` limit. On 32-bit .NET, the
+array's data must also leave at least 12 bytes for the object header, the method
+table pointer and the length. These checks apply to:
+
+- Array creation
+- Span copies
+- The smallest storage that could back a list
+
+Input lists and vectors use the same limits where their storage size is known.
+Spans over native memory can have more elements than a managed array.
+
+### Arrays that are alive at the same time
+
+On 16- and 32-bit targets, several arrays can each fit and still be too big
+together. The prover checks for fresh arrays whose lifetimes overlap in a single
+method invocation. For example, if a method allocates three 1.5 GiB arrays and
+then reads all three, the 32-bit check fails.
+
+How it counts:
+
+- An older array that is read after a new allocation must have survived that
+  allocation.
+- A second reference to the same array adds no storage.
+- A span copy can need the source and the destination at once. Only a successful,
+  nonempty copy accesses both.
+- Reading a span's stored length doesn't need its array.
+- After two branches meet, the prover keeps the allocations common to both paths
+  and remembers which path used each array.
+- In an inlined F# array scan, a predicate's reads count only when the scan
+  reaches them.
+- Different iterations of a sum or fold can read different arrays. For reductions
+  longer than eight items, the prover uses bounds or an invariant. If those allow
+  an overlap that exceeds the address space, the proof can be inconclusive.
+
+The result is a lower bound on the storage in use at one time. The check can miss
+arrays kept alive by other calls, fields or inputs. Proofs still assume that the
+heap has enough space, including alignment and other allocator overhead.
+
+### ZeroCore inputs
+
+This section applies only to code built for ZeroCore.
+
+- An input may have any nonnegative Int32 count that fits the modeled payload
+  limit.
+- The 32-bit ZeroCore and 16-bit checks count payload bytes alone.
+- The prover cannot infer a target allocator's count limit from ZeroCore metadata.
+  It checks fresh allocations against the host's `Array.MaxLength`, which is
+  conservative. Copying a ZeroCore `byte[]` can therefore report a possible failure
+  on both 32- and 64-bit targets. If callers guarantee that bound, state it as a
+  precondition.
+- The 16-bit mode requires that a managed array length fits a signed 16-bit
+  integer when it is read, to avoid sign extension.
+
+### Reference and struct arrays
+
+- Reference arrays use the native pointer size, even when the prover represents
+  each element by its fields.
+- On 16- and 32-bit targets, the prover skips new nonempty struct arrays when
+  padding or layout makes the real size of an element uncertain. For inputs of
+  that kind it keeps the element-count limit.
+
+## Array-backed prefix sets
+
+A prefix set, or trie, stores words in a tree with one node per character.
+[Prefix sets](../topics/prefix-sets-and-grids.md#prefix-sets) shows the check. This
+section lists the C# code it recognizes.
+
+- The class is compiled with optimizations and starts with a fresh root.
+- Each node contains a Boolean flag that marks the end of a word, and a fixed array
+  of nullable children. Each node constructs its own array of up to 65,536 slots.
+- The class and node definitions are in the same assembly.
+- The code walks the string with `foreach`, and uses the current character minus a
+  constant as the index.
+- The insertion can use `??=`, or a null check and an assignment.
+- Both queries call the same read-only lookup. It returns null on a miss and the
+  final node otherwise. The checker reads the actual Boolean result of each
+  wrapper.
+- The bounds are literals. The method names are literals or `nameof`.
+
+The proof assumes that allocations succeed and that the object is used by one
+caller at a time, through the named operations. It covers inserting the same word
+twice.
+
+It does not model deletion, external writes, empty keys, arbitrary recursive heaps
+or dictionary-backed nodes. Other compiled forms can be skipped.
+
+A separate verdict for a constructor checks only the initialization. Look at the
+verdict of the history spec, the one that calls `Prove.PrefixSet`, for the rest.
+
+## Binary grid traversals
+
+The [connected component check](../topics/prefix-sets-and-grids.md#counting-connected-components)
+counts groups of touching cells in a grid. This section lists the code it
+recognizes. For complete examples, see
+[GridComponents.cs](../../tests/csharp/GridComponents.cs) and
+[Number of Islands](../../examples/algorithms/NumberOfIslands/Solution.cs).
+
+The spec:
+
+- It is a static Boolean C# method with one `char[][]` parameter.
+- It starts with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`, using
+  positive integer literals.
+- It queries `Prove.Components4` once, with `'0'` or `'1'`, and then calls an inline
+  integer traversal.
+- The dimension limits must leave room for the worklist (the queue or stack of
+  cells still to visit) to double its capacity, with two 32-bit coordinates per
+  entry. As for other allocations, the model assumes enough memory.
+
+The traversal:
+
+- It is compiled with optimizations and scans the grid row by row.
+- It uses a fresh visited array, either `new bool[rows, cols]` or
+  [`new bool[rows * cols]`](../../examples/algorithms/NumberOfIslands/Solution.cs).
+- For the flat form, every read and write must use `row * cols + column`. The
+  dimension limits keep the product in range, and the coordinate checks ensure that
+  each cell has a unique in-bounds index.
+- The worklist is a `Queue<(int, int)>` or `Stack<(int, int)>`.
+- A local array holds the four offsets for up, down, left and right.
+- The code marks a cell and adds it to the worklist, then drains the worklist with a
+  `foreach` over the offsets.
+
+The checker makes sure that bounds are tested before each read, and that a cell is
+marked and inserted with the same coordinates. The input grid stays read-only.
+
+These can be skipped: other jagged-array operations, recursive fills, diagonal
+connections and different compiled control flow.
+
+The prover first checks the traversal itself, by induction. That means showing that
+each step keeps the bookkeeping correct, whatever the grid. Only then does it use
+the final count to refute the caller. If the induction fails or is incomplete, the
+comparison stays unresolved. See the
+[offset counter example](../../tests/csharp/GridComponents.cs).

@@ -89,11 +89,15 @@ a.group > span.font-black { white-space: nowrap; }
 .navbar ul.menu-horizontal > li > a { padding-inline: .65rem; white-space: nowrap; }
 .navbar .divider { margin-inline: .8rem; }
 .navbar #search-ui { min-width: 10rem; }
-@media (min-width: 1024px) and (max-width: 1179px) {
+@media (min-width: 1024px) and (max-width: 1279px) {
   .navbar ul.menu-horizontal { gap: 0; }
   .navbar ul.menu-horizontal > li > a { padding-inline: .42rem; }
   .navbar #search-ui { margin-inline: .75rem; }
   .navbar .divider { margin-inline: .35rem; }
+}
+@media (min-width: 1024px) and (max-width: 1119px) {
+  .navbar ul.menu-horizontal > li > a { padding-inline: .3rem; }
+  .navbar #search-ui { min-width: 6rem; width: 6rem; }
 }
 @media (max-width: 767px) {
   .navbar #search-ui { display: block; width: 40vw; min-width: 0; margin: 0; }

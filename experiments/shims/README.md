@@ -1,6 +1,6 @@
 # Proof-only database shims
 
-Both examples use [`--shim`](../../docs/cli.md#proof-shims) to check the
+Both examples use [`--shim`](../../docs/topics/shims.md) to check the
 original application IL with a proof-only database model. Each runner
 builds the prover from this checkout and inspects individual JSON results.
 Every model result depends on the assumptions below.

@@ -1,0 +1,485 @@
+# F# lists
+
+Use this page to look up what DotNetProve can check about an F# `list`: which
+element types it accepts, which `List` functions it follows, and what happens
+when list elements are mutable records. To learn how to write a list check, start
+with [Check F# list pipelines](../topics/list-pipelines.md).
+
+| You want to | Section |
+| --- | --- |
+| Know whether your element type is supported | [List element types](#list-element-types) |
+| Use `forall`, `exists`, `map` or `fold` | [Predicates, maps and folds](#predicates-maps-and-folds) |
+| Check what a filter keeps, or a total | [Filtering and induction](#filtering-and-induction) |
+| Change records that sit in a list | [Mutable records in lists](#mutable-records-in-lists) |
+| Map or filter with callbacks that write | [References in list callbacks](#references-in-list-callbacks) |
+| Filter, test or search a list of records | [Filtering](#filtering-lists-of-records), [predicates](#checking-record-list-predicates), [first match](#finding-the-first-record) |
+
+A list argument stands for every possible list: its length can be any
+nonnegative `Int32`, and each index holds an unknown element. The docs call such
+a value **symbolic**. Both specs below are proved for all of those lengths. You
+don't choose a maximum number of elements to try.
+
+```fsharp
+[<Prove>]
+let reverseTwice (xs: int list) =
+    List.rev (List.rev xs) = xs
+
+[<Prove>]
+let filteredPositive (xs: int list) =
+    xs |> List.filter (fun x -> x > 0) |> List.forall (fun x -> x > 0)
+```
+
+For lists of integral values, `=` checks equal lengths and equal values at every
+valid index. This is structural equality: it compares contents.
+
+## List element types
+
+| Element type | What you can do |
+| --- | --- |
+| Integers through 64 bits, enums, chars and bools | Everything in [basic operations](#basic-operations). |
+| F# reference records | Read a record at a valid index and use its fields. See [shared records](#shared-records). |
+| Decimals, and two-case reference unions with one decimal per case | Read values and match the cases. See [records with nested lists](#records-with-nested-lists). |
+| Immutable reference records with a list field alongside scalar or string fields | Read the fields. See [records with nested lists](#records-with-nested-lists). |
+
+### Basic operations
+
+Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
+`List.tryHead` and `List.rev`.
+
+- Guard partial operations, the ones that throw for some lists. For example,
+  check that a list isn't empty before you read its head.
+- When adding elements, ensure the resulting length fits in `Int32`.
+
+### Shared records
+
+For a list of supported F# reference records, a read at a valid index yields a
+reference to the record at that position. This works for list inputs and for list
+fields of F# reference records, including
+[mutable records](#mutable-records-in-lists). List fields also support the
+integral elements above.
+
+For example, [`historyAt`](../../tests/immutability-fsharp/Frames.fs) proves that
+a copy retains the same address and city at any valid index, even after a helper
+updates a ledger.
+
+- Different positions can hold the same record. An element can also be a
+  separate argument or, for `(Rate | null) list`, null. In a counterexample,
+  `rates[0] = rate` means the first element is the argument named `rate`.
+- The [object limit](objects.md#following-object-references) applies to records
+  followed during the proof. It does not bound the input list length.
+- For lists of records, whole-list structural equality remains unsupported.
+  Compare the fields you need at an arbitrary valid index or use
+  [`List.forall` and `List.exists`](#checking-record-list-predicates).
+- To return the first matching record, use
+  [`List.tryFind` or `List.find`](#finding-the-first-record).
+- For other immutable payloads such as nested lists, a record field can still
+  supply its length and emptiness.
+
+### Records with nested lists
+
+An example is a person with a name and a list of incomes. See
+[filtering records by a total](../topics/list-pipelines.md#filtering-records-by-a-total).
+
+- Each list field can contain integral values, decimals or the two-case decimal
+  unions from the table.
+- A static F# proof can also take such a record with a list field directly, along
+  with a union value of the list's element type.
+- Use non-null records, lists and cases. Read the fields and match the cases
+  explicitly.
+- This model compares field values. It does not track the identities of records
+  containing these nested lists, so it can't tell whether two of them are the
+  same object.
+
+## Predicates, maps and folds
+
+A callback is a function you pass to a `List` function. A read-only (pure)
+callback only computes a result and writes nothing. Most checks here need one.
+
+[Automatic callback purity inference](../topics/side-effects.md#automatic-purity-inference-for-f-callbacks)
+decides whether a callback is read-only, so you don't need to annotate it.
+
+- It follows named F# helpers, closed instance methods and known function
+  arguments.
+- It accepts local assignments, forward branches, arithmetic and reads of fields
+  or supported F# reference cells.
+- Generic comparison helpers can be specialized at `int`.
+- It requires an available body and rejects recursive cycles, open dispatch and
+  unrecognized effects.
+- Each invocation still runs the usual safety checks.
+
+### Predicates and searches
+
+`List.forall`, `List.exists` and LINQ `All` and `Any` on integral arrays and
+`List<T>` use quantified checks: one check covers every element, at any length.
+
+- Use pure predicates.
+- The checks stop at the first decisive element. Filters visit every element.
+- For optimized F# loops, the prover recognizes simple comparisons on the head
+  followed by a step to the tail with the other arguments unchanged.
+- A helper may receive a captured predicate.
+- For integral F# lists, `List.tryFind` returns the earliest retained match or
+  `None`. See also [record searches](#finding-the-first-record).
+
+### Maps
+
+A [filter, map and fold pipeline](../topics/list-pipelines.md#checking-a-list-pipeline)
+can use composed, read-only callbacks.
+
+- A map over a filtered scalar list (one of plain values such as integers)
+  preserves the selection and checks every retained element.
+- For lists of non-null reference records with only `int` fields, a read-only map
+  to `int` can feed a fold.
+- A record mapper that generates a safety obligation leaves this check
+  unresolved. For example, mapping `fun u -> 6 / u.Power` needs a check for
+  division by zero.
+- A later quantified scan of the projected heap records, the records a map
+  produced, can also be unsupported.
+
+[`List.map` and `List.forall2`](../topics/list-pipelines.md#comparing-a-list-before-and-after-a-map)
+support position-by-position checks on unfiltered F# lists at any supported
+length.
+
+- A read-only map can use arithmetic, immutable record copies and nested updates
+  to decimal union cases.
+- The prover checks the entire map, including exceptions.
+- A pair predicate stops at the first false pair and can encounter a length
+  mismatch.
+- Use simple inline predicates with optimized F# builds.
+- Unrecognized compiler loops, callbacks with writes and nested pair predicates
+  can be skipped.
+
+### Folds
+
+[List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit
+seed (the starting value) and a known folder (the function applied at each step).
+
+- The same rules apply to `Array.fold` and `Array.foldBack`.
+- A helper can take the folder as a parameter or capture a predicate that the
+  folder calls.
+- For induction each callback must be read-only. Induction is how the prover
+  covers long lists: it checks the seed, then one arbitrary step.
+- Some compiler-generated adapters remain unsupported.
+
+### Using a filtered list
+
+- A filtered list can feed a map, a fold, another filter, a predicate or a
+  reversal.
+- Appending filtered lists requires their combined source lengths to fit in
+  `Int32`.
+- A filtered singleton supports `List.isEmpty`.
+- General filtered lengths and indexing are unsupported. Lists of records have
+  [their own rules](#filtering-lists-of-records).
+
+### Replaying a failure
+
+[Replay](../topics/replay.md#f-list-counterexamples) runs your code on a
+counterexample. It can reconstruct complete short F# lists including records with
+nested decimal unions. Other non-null functional inputs remain unsupported.
+
+## Filtering and induction
+
+[Prove.IsFilterOf](../topics/list-pipelines.md#checking-an-exact-filter) checks
+the complete F# result, including order and duplicates.
+[Prove.IsSubsequenceOf](../topics/list-pipelines.md#raising-a-filter-cutoff)
+allows extra elements while preserving the order and multiplicity of required
+values. Multiplicity is how many times a value occurs.
+
+| Comparison | Supported lengths |
+| --- | --- |
+| Filters of the same input, when equal values give the same decisions | Every length. |
+| Separate lists, and predicates testing string identity | Underlying lengths of at most eight, with supported element comparisons. |
+
+- Use pure predicates and standard structural equality.
+- Custom equality, reference equality on records and floating-point fields are
+  unsupported.
+
+### Totals of a nested list
+
+An optimized nested `List.forall` can bound the decimal amounts in a record's
+list field, as in the
+[income filter](../topics/list-pipelines.md#filtering-records-by-a-total).
+
+- A safe per-item bound lets the prover check optimized `List.sumBy` and additive
+  `List.fold` loops with a zero seed at every list length.
+- It can infer nonnegativity and bounds proportional to the length from
+  whole-number limits.
+- Prepending one safe nonnegative amount to a record's list preserves or
+  increases its total if the new length fits in `Int32`.
+- Up to eight items can be evaluated exactly.
+- Other nested collection predicates are unsupported.
+
+### Recursive functions
+
+[List induction](../topics/recursion.md#f-list-induction) supports recursive
+contracts, including list-valued results. A single list can supply the
+termination measure, a number that gets smaller on every call. Here that is the
+list's length.
+
+See the [F# cases](../../tests/fsharp/Functional.fs) and [LINQ cases](../../tests/csharp/Quantifiers.cs).
+
+## Mutable records in lists
+
+An F# list fixes which reference each position holds. You can still change a
+mutable field through that reference. Two positions can hold the same account, so
+a write through one shows up in the other:
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/MutableLists.fs"
+[<ProveFails("returns false")>]
+let positionsAlias (accounts: Account list) =
+    Prove.Assume(accounts.Length = 2)
+    let before = accounts.[1].Balance
+    accounts.Head.Balance <- before + 1
+    accounts.[1].Balance = before
+```
+
+The [counterexample](../../tests/immutability-fsharp/MutableLists.fs) shows
+`accounts[1] = Account#1` and `accounts[0] = Account#1`. Both positions name one
+object. In the same way, after `accounts.[i].Balance <- 7`, the balance at `j` is
+also 7 whenever `obj.ReferenceEquals(accounts.[i], accounts.[j])` holds. The
+indices can be different.
+
+The same account can appear in two lists or as a separate argument.
+[`listUpdate` and `otherList`](../../tests/immutability-fsharp/MutableLists.fs)
+check arbitrary valid indices. The prover follows only the references the proof
+reads. The list length can be symbolic, and the
+[64-element limit for ordered callbacks](#known-length-of-up-to-64) does not
+apply to these reads and writes.
+
+### Helpers with contracts
+
+For a contracted helper, the prover can follow a returned element or a scalar
+write through the head, a constant index or an integer argument.
+
+- In [`listFrame`](../../tests/immutability-fsharp/MutableLists.fs), the caller
+  knows that `postAt` keeps the tag unchanged even though the contract only
+  specifies the new balance.
+- A computed index such as `accounts.Length - 1` can force the caller to forget
+  which fields were preserved. The helper's own proof still checks the access and
+  its bounds.
+
+A contract can specify the length of a returned list without describing the
+identities of its elements. In
+[`wrappedLength` and `sharedChild`](../../tests/immutability-fsharp/ListBoundaries.fs),
+the caller proves the length is one. The prover skips reading a record with
+nested object references from that symbolic result. A fresh wrapper can still
+hold the very child the caller passed in.
+
+### Null elements
+
+When a contracted helper expects a list of non-null records, the caller must
+establish that every element is non-null. The same check applies when storing a
+list in a field with that element type.
+
+In [`nullTail`](../../tests/immutability-fsharp/ListBoundaries.fs), the helper
+reads only the head, but the second element violates its input assumption. The
+check fails with `passes a list with a null element`. Use `(Leaf | null) list`
+when null elements are valid.
+
+### Limits for mutable elements
+
+- Mutable elements must be sealed, non-generic F# reference records with
+  supported fields and no object invariant.
+- The input support does not extend to arbitrary list-valued contract results
+  containing mutable records.
+- Handle empty lists and nullable elements explicitly.
+
+## References in list callbacks
+
+This section is about `List.map` and `List.filter` when the elements are objects
+and the callback may write to them. What the prover can do depends on whether it
+knows the list's length.
+
+### Known length of up to 64
+
+The prover runs the compiled F# callback once per element in order. The values and
+their identities can still be symbolic. In
+[`mappedCopies`](../../tests/immutability-fsharp/ListOwnership.fs), the callback
+returns a new record each time:
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/ListOwnership.fs"
+[<Prove>]
+let mappedCopies (a: Account) =
+    let before = a.Balance
+    let copies = [a; a] |> List.map freshAccount
+    copies.Head.Balance <- before + 1
+    a.Balance = before && copies.[1].Balance = before &&
+    not (obj.ReferenceEquals(copies.Head, copies.[1]))
+```
+
+`[a; a] |> List.map freshAccount` produces two independent accounts, so writing to
+the first copy leaves the second alone. With `List.map id`, both positions still
+refer to `a`. Writing through the first result changes what the second one sees.
+
+`List.filter` remembers which elements passed when the predicate ran:
+
+- Changing an account's tag later can change the value you read through a
+  retained reference. It cannot remove that account from the result.
+- The prover can check the filtered length, index the result and run another map
+  or filter on the retained elements.
+- In [`guardedMap`](../../tests/immutability-fsharp/ListOwnership.fs), filtering
+  out a zero tag prevents both a division by zero and a write to that account.
+
+### Any length
+
+- The prover recognizes a compiled map callback that returns its argument or a
+  captured sealed object and does nothing else. In
+  [`capturedAt`](../../tests/immutability-fsharp/ListOwnership.fs), every valid
+  index names the same account. This shortcut excludes callbacks with writes or
+  additional operations.
+- Other maps need a known list length within the limit of 64. The prover never
+  truncates a longer list.
+- For integral lists of arbitrary length, a supported read-only filter uses a
+  quantified predicate. Its result cannot be indexed or measured.
+
+## Filtering lists of records
+
+The prover can check `List.filter` at any input length for a list parameter or an
+F# reference record field such as `portfolio.Accounts`. The elements must be
+non-null F# records.
+
+You can check `Length`, guard `Head` with `IsEmpty`, read a valid index or filter
+the result again. The result keeps the original order, including repeated
+references.
+
+### A filter is a snapshot
+
+The result holds the elements that passed when the filter ran.
+[`filterAgain`](../../tests/immutability-fsharp/RecordFilters.fs) filters, changes
+the only account, and filters again:
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/RecordFilters.fs"
+[<Prove>]
+let filterAgain (accounts: Account list) =
+    Prove.Assume(accounts.Length = 1)
+    let before = accounts |> List.filter (fun x -> x.Tag > 0)
+    let first = accounts.Head
+    let old = first.Tag
+    first.Tag <- 0
+    let after = accounts |> List.filter (fun x -> x.Tag > 0)
+    after.IsEmpty && (before.IsEmpty = (old <= 0)) &&
+    (before.IsEmpty || before.Head.Tag = 0)
+```
+
+If the original tag was positive, the first result still contains that account
+and reading its tag yields zero. Running the same filter again gives an empty
+list.
+
+### Lists in mutable fields
+
+A `let` binding keeps the list it read, even if a mutable field later holds a
+different list. In
+[`portfolioBranch`](../../tests/immutability-fsharp/FieldFilters.fs), the original
+account has a positive tag and its replacement has a zero tag. Filtering the field
+for positive tags gives an empty list exactly when the caller replaces the field.
+The saved list still holds the original account.
+
+You can assign an input list, another tracked field, a supported filter result or
+`[]` to the field. In
+[`savedFilter`](../../tests/immutability-fsharp/FieldFilters.fs), writing the
+result back to the field keeps the first matching account. Changing that account
+through an earlier reference affects the next filter. If a call can replace the
+list with an unknown value, the prover can skip the filter.
+
+### Supported filter conditions
+
+- Use a direct Boolean field or a comparison of a 32-bit integer field with a
+  constant or captured threshold.
+- A captured Boolean can also select all or none of the input.
+- The prover checks the compiled callback.
+- This support excludes nullable elements, writes, calls and arithmetic that
+  could throw.
+
+### Counterexamples to replay first
+
+The prover counts matches up to each position the proof reads. It bounds the
+number of matches between those positions by the size of the gap. This can produce
+a counterexample that depends on unexamined elements. Replay such a case with a
+concrete list before treating it as a bug.
+
+## Checking record list predicates
+
+Use `List.forall` to check every record or `List.exists` to look for a match. Both
+work on arbitrary-length F# list parameters, record fields and
+[filtered lists](#filtering-lists-of-records).
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/RecordQuantifiers.fs"
+[<Prove>]
+let recordAllAt (accounts: Account list) minimum i =
+    let all = List.forall (fun x -> x.Tag >= minimum) accounts
+    if all && 0 <= i && i < accounts.Length then accounts.[i].Tag >= minimum
+    else true
+```
+
+In [`recordAllAt`](../../tests/immutability-fsharp/RecordQuantifiers.fs), a true
+`List.forall` establishes the bound for any valid index.
+
+- Conversely, reading one account above the threshold is enough to prove
+  `List.exists (fun x -> x.Tag > minimum) accounts`.
+- Filtering with the same test yields a nonempty list exactly when `List.exists`
+  returns true.
+- On an empty list `List.forall` returns true and `List.exists` returns false.
+
+### Results saved before a write
+
+A saved Boolean describes the fields when the scan ran. In
+[`recordAllBeforeWrite`](../../tests/immutability-fsharp/RecordQuantifiers.fs),
+the original result still describes the old tag after a write sets it to zero. A
+new scan sees zero and rejects the list.
+
+For a failing check, `accounts[0].Tag at scan = 0` identifies the field value the
+predicate saw.
+
+### Supported record predicates
+
+- Use non-null record elements and a direct Boolean field or simple comparisons
+  of 32-bit integer fields, constants and captured values.
+- The prover recognizes both direct F# calls and the compiler's optimized loop
+  over the head and tail.
+- Predicates that write or can throw are outside this model.
+- The prover checks a matching position for a true `List.exists` and a violating
+  position for a false `List.forall`.
+- The [object limit](objects.md#following-object-references) still applies to
+  records followed in the proof.
+
+## Finding the first record
+
+| Function | On a match | If nothing matches |
+| --- | --- | --- |
+| `List.tryFind` | `Some` with the first matching reference | `None` |
+| `List.find` | The same reference | Throws `KeyNotFoundException` |
+
+To show that `List.find` can't throw, use
+[`List.exists` with the same predicate](../../tests/immutability-fsharp/RecordFind.fs)
+to establish that a match exists. The list and relevant fields must stay unchanged
+until the search:
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/RecordFind.fs"
+[<Prove>]
+let findGuarded (portfolio: Portfolio) minimum =
+    let accounts = portfolio.Accounts
+    if List.exists (fun a -> a.Tag > minimum) accounts then
+        let found = List.find (fun a -> a.Tag > minimum) accounts
+        found.Tag > minimum
+    else true
+```
+
+### Searching again after a write
+
+In [`findAgain`](../../tests/immutability-fsharp/RecordFind.fs), both entries
+start with a tag of 1.
+
+1. The first search selects the head.
+2. The caller sets the head's tag to zero, and the saved reference sees zero.
+3. A new search for a tag of 1 selects the second account if it is distinct. If
+   both positions refer to the same account, the new search returns `None`.
+
+### Limits and exceptions
+
+- The [same predicate restrictions](#checking-record-list-predicates) apply to
+  searches over arbitrary-length inputs, record fields and filtered lists.
+- For literals and locally constructed lists with up to 64 known positions, the
+  prover checks candidates in order.
+- Ignoring the result of `List.find` still leaves the exception to handle. A
+  caller can catch `KeyNotFoundException`, allow it with `Throws`, or use
+  `MustThrow` to
+  [check that a search always fails](../../tests/immutability-fsharp/ListBoundaries.fs).

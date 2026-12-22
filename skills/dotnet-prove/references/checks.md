@@ -3,30 +3,30 @@
 | Question | Check |
 | --- | --- |
 | Does a business rule always hold? | Put a single operation's guarantee in `Contract.Ensures`. For a separate policy check, call the real operation from a Boolean spec and use `Prove.Assume` only for justified scenario constraints. |
-| Does a workflow rule hold for every finite command history? | Use [StateMachine](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#order-state-machines) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. Use a fieldless case, an enum member or a pure initializer such as `nameof initial`. Give the initializer a distinct name from every state case and enum member. For [data-carrying states and guards](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#guards-and-data-carrying-states), write an explicit spec. F# unions and closed C# record hierarchies can carry multiple fields on states and commands. Check both acceptance and rejection at a `when` boundary. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
-| Does every input match exactly one rule? | Use a [decision table](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-decision-tables) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
+| Does a workflow rule hold for every finite command history? | Use [StateMachine](https://onurgumus.github.io/DotNetProve/topics/state-machines.html) on a Boolean spec of the state, a transition, or a state and one observed-command flag. Use the actual transition function and a justified initial state. Use a fieldless case, an enum member or a pure initializer such as `nameof initial`. Give the initializer a distinct name from every state case and enum member. For [data-carrying states and guards](https://onurgumus.github.io/DotNetProve/topics/state-machines.html#guards-and-data-carrying-states), write an explicit spec. F# unions and closed C# record hierarchies can carry multiple fields on states and commands. Check both acceptance and rejection at a `when` boundary. Choose `nameof Command.Approve` for any approval or `"Approve(Manager)"` for one role. Preserve any payloads that affect decisions. |
+| Does every input match exactly one rule? | Use a [decision table](https://onurgumus.github.io/DotNetProve/topics/decision-tables.html) with `[DecisionTable]` or `[<DecisionTable>]` and a named `Prove.Rule` per predicate. Return a Boolean comparing the actual decision with the intended outcome to check policy correctness too. |
 | Can an async worker lose an update across an await? | Use [Prove.ConcurrentAsync](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#async-workers) once in a synchronous `[ConcurrentProve]` Boolean spec. Pass two to four task-returning delegates. Check the returned values and shared state after the join. |
 | Can concurrent calls race, lose an update or deadlock? | Use experimental [ConcurrentProve](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html) on a static Boolean spec. Use [symbolic inputs](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#symbolic-inputs) of type `int` or `bool` and leading `Prove.Assume` calls for the intended domain. Set up the shared object, call `Prove.Concurrent` once with [two to four delegates](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#three-and-four-workers), and check the results and final fields. |
-| Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://onurgumus.github.io/DotNetProve/how-to/specs.html#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
-| Which exceptions may escape? | Use [Throws](https://onurgumus.github.io/DotNetProve/how-to/specs.html#allowing-specific-exceptions) once per permitted exact type. Normal returns are allowed. Check that a helper used by contract has a matching or narrower list or `NoThrow`. |
-| Does every invalid input throw the expected exception? | Use [MustThrow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#requiring-an-exception) on a separate spec calling the validator. Restrict inputs to the invalid domain and check the exact exception type. A normal return, FailFast or a different exception fails the claim. |
-| Can a method throw on valid inputs? | Use [NoThrow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
-| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-integer-overflow) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
-| Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/how-to/specs.html#comparing-two-implementations) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
-| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
+| Does an implementation accept every permitted input and keep the interface guarantee? | Use a [contract class](https://onurgumus.github.io/DotNetProve/topics/type-contracts.html#interface-contracts) and check each implementation assembly. Keep base and derived invariants together. Open dispatch still needs a known receiver. |
+| Which exceptions may escape? | Use [Throws](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#allowing-specific-exceptions) once per permitted exact type. Normal returns are allowed. Check that a helper used by contract has a matching or narrower list or `NoThrow`. |
+| Does every invalid input throw the expected exception? | Use [MustThrow](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#requiring-an-exception) on a separate spec calling the validator. Restrict inputs to the invalid domain and check the exact exception type. A normal return, FailFast or a different exception fails the claim. |
+| Can a method throw on valid inputs? | Use [NoThrow](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-for-exceptions). Check the domain including entry guards. A helper used through its contract needs its own promise. A missing promise alone gives no throwing input. |
+| Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
+| Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
-| Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-determinism). Check writes separately. |
+| Can mutable state affect the result for fixed arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). Check writes separately. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
-| Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
-| Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes). |
+| Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
+| Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html). |
 
 ## Discover contracts
 
-For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://onurgumus.github.io/DotNetProve/how-to/specs.html#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
+For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.
 
 Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
 
-Read the [evidence labels](https://onurgumus.github.io/DotNetProve/how-to/specs.html#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
+Read the [evidence labels](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
 
 ## Check specification strength
 
@@ -49,7 +49,7 @@ inconclusive results separately. Check that the compiled assembly contains a
 direct `[Prove]` call, especially with F# inlining. Killing every generated
 change leaves untested operations and indirect callers open.
 
-For [contract dependencies](https://onurgumus.github.io/DotNetProve/how-to/specs.html#which-guarantees-do-callers-need),
+For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
 unchanged contracts and direct specs. Use `--mutate-contracts --only Discount
 --report json` to omit individual `Ensures` clauses in callers. Inspect
@@ -65,7 +65,7 @@ Keep `Requires` and the intended public guarantees intact.
 ## Proof shims
 
 When a dependency blocks a proof and a model is justified, use the
-[CLI shim option](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-shims) with the real application
+[CLI shim option](https://onurgumus.github.io/DotNetProve/topics/shims.html) with the real application
 and original dependency available. Keep the model separate. Identify any
 omitted effects and test a faulty example. Report the `shims` list and
 `conditional` status explicitly. A reachability witness under a shim
@@ -75,7 +75,7 @@ A successful model run leaves the real library behavior unverified.
 ## Trusted assumptions
 
 An `Assume` in a Boolean spec's body states which inputs the claim covers.
-Elsewhere it is [taken on trust](https://onurgumus.github.io/DotNetProve/how-to/specs.html#which-assumptions-does-a-proof-trust)
+Elsewhere it is [taken on trust](https://onurgumus.github.io/DotNetProve/topics/assumptions.html)
 unless the prover establishes it. Read `checks[].assumptions` for the method
 and source. To remove one, turn it into a `Requires`, check the value at run
 time or state the restriction in the spec. Treat `PROVE011` as a broken proof,
@@ -89,7 +89,7 @@ checkout or put `MethodImplOptions.NoInlining` on the helper.
 
 ## Trusted contracts
 
-Use [AssumeContract](https://onurgumus.github.io/DotNetProve/how-to/specs.html#trusting-a-contract-for-outside-code)
+Use [AssumeContract](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html)
 for a static method the prover can't read, such as a remote call:
 
 ```csharp
@@ -118,15 +118,16 @@ use these contracts. Keep an F# target in your own code callable with
 
 For a static helper whose arguments and result are strings, bools, chars,
 integers or enums, use
-[OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/support.html#opaque-deterministic-helpers)
+[OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#opaque-deterministic-helpers)
 only when purity, totality and repeatable results are justified.
 In F# put `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`
 on the helper after opening `System.Runtime.CompilerServices`. For a
-single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`.
+single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`,
+or the same attribute next to `StateMachine` or `Reachable`.
 For a whole proof call use `--opaque Rotation::fingerprint` or pass
 `opaque: ["Rotation::fingerprint"]` to `prove_temporary` or `prove_project`.
-Check the helper's own verdict separately. A run-wide override leaves
-its implementation available for independent checks such as `NoThrow`.
+Check the helper's own verdict separately. A run-wide override affects
+only those specs. `NoThrow` and contract methods still run the real helper.
 Check the compiled name and keep the call visible in Release. An inlined
 body generally loses its marker. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for
@@ -141,6 +142,6 @@ supported implementation directly.
 For a workflow, only report a counterexample when the calls agree across
 the entire history. A skipped consistency check leaves the rule open.
 
-For [workflow guard mutations](https://onurgumus.github.io/DotNetProve/how-to/specs.html#workflow-guard-mutations),
+For [workflow guard mutations](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#workflow-guard-mutations),
 select the transition in `mutate_project`. Check `killedBy`, the failing
 history and `unresolved` per edit. An `undetected` change can be equivalent.

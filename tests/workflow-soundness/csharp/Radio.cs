@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 static class RadioStorage
 {
@@ -101,6 +102,40 @@ static class Titles
 
     [Prove]
     static bool RepeatIdentity(string input) => Identity(input) == Identity(input);
+
+    // With a run-wide --opaque these cannot report an assumption, so they
+    // run the implementation. Their callers can still use the contract.
+    [NoThrow]
+    static bool QuietIdentity(string input) => Identity(input) == Identity(input);
+
+    static int IdentityLength(string input)
+    {
+        Contract.Requires(input != null);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return Identity(input).Length;
+    }
+
+    [Prove]
+    static bool UsesIdentityLength(string input) => input == null || IdentityLength(input) >= 0;
+
+    static string Strict(string input) => input == "" ? throw new ArgumentException("empty") : input;
+
+    // [ProveFails] beside another check expects that check to fail on the
+    // real helper. Assuming that Strict returns would hide the exception.
+    [NoThrow, ProveFails("throws")]
+    static bool StrictThrows(string input) => Strict(input) == input;
+
+    [ProveFails("breaks its Ensures")]
+    static int ShortIdentity(string input)
+    {
+        Contract.Requires(input != null);
+        Contract.Ensures(Contract.Result<int>() < 100);
+        return Identity(input).Length;
+    }
+
+    // Alone it is a spec, so the assumption applies.
+    [ProveFails("returns false")]
+    static bool OneIdentity(string first, string second) => Identity(first) == Identity(second);
 
     [OpaqueDeterministic]
     static string Get(string input) => input;
@@ -222,6 +257,20 @@ static class WitnessChecks
     static bool GuaranteedAfterCandidate(Player player) =>
         player.Track == 2 || (player.Track == 1 && Name("fm") == null);
 
+    // The helper itself is concrete. Only these specs name it as opaque.
+    static string Code(string code) => code;
+    static Stage Repeat(Stage state, Button button) =>
+        button == Button.Tune && Code("fm") == Code("fm") ? Stage.On : state;
+
+    [StateMachine(nameof(Repeat), nameof(Stage.Off)), OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedOnMachine(Stage before, Button button, Stage after) => button != Button.Tune || after == Stage.On;
+
+    [Reachable(nameof(Repeat), nameof(Stage.Off)), OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedOnReachable(Stage state) => state == Stage.On;
+
+    [NoThrow, OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedElsewhere(string code) => Code(code) == Code(code);
+
     static Stage Confirm(Stage state, Button button) =>
         button == Button.Tune && Name("fm") == Name("fm") ? Stage.On : state;
 
@@ -259,6 +308,22 @@ static class WitnessChecks
 
     [Reachable(nameof(FaultOrTune), nameof(Seed))]
     static bool UnsafeTune(Player player) => player.Track == 1;
+
+    // The solver checks the path to each helper call while reading this step.
+    static Player ScanThenAdvance(Player player, Button button)
+    {
+        if (button == Button.Tune)
+        {
+            Name("am");
+            Name("fm");
+            Name("dab");
+            Name("web");
+        }
+        return Advance(player, button);
+    }
+
+    [Reachable(nameof(ScanThenAdvance), nameof(Seed))]
+    static bool GuaranteedAfterScan(Player player) => GuaranteedAfterCandidate(player);
 
     static Player TuneOnce(Player player, Button button)
     {
@@ -313,4 +378,16 @@ static class Channels
 
     [StateMachine(nameof(Set), nameof(Power.Off))]
     static bool Ambiguous(Power state) => state == Power.Off;
+}
+
+static class Amounts
+{
+    // The solver cannot bound this sum. Reading the body again with
+    // infeasible calls pruned cannot help and only doubles the time.
+    [Prove]
+    static bool Unbounded(long[] amounts)
+    {
+        Prove.Assume(amounts != null);
+        return amounts.Sum() >= long.MinValue;
+    }
 }

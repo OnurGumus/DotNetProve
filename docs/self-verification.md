@@ -1,5 +1,10 @@
 # Proving parts of DotNetProve
 
+DotNetProve checks parts of its own code. This page is for contributors and for
+readers who want to know how far to trust the tool. You don't need it to use
+DotNetProve, and it assumes that you know the terms in the
+[glossary](concepts/index.md#words-used-in-these-docs).
+
 Run the prover on its own production helpers with Z3 on your path.
 
 ```sh
@@ -106,7 +111,7 @@ and `sameBoundaries = true`.
 
 ## Which postconditions support a caller proof?
 
-The self-check also tries [contract mutations](specs.md#which-guarantees-do-callers-need).
+The self-check also tries [contract mutations](topics/spec-strength.md#which-guarantees-do-callers-need).
 For example, `StorageLayout.ReferenceBytes` calls `StorageLimits.StorageBytes`
 with `reference = true`. Its proof needs the guarantee that the returned
 byte count times eight equals the native width. Withhold that clause and
@@ -554,7 +559,7 @@ and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
 40 closed C# claims on .NET and compares each result with the 32-bit and
 64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
 the symbolic location of a stack slot. The interpreter now keeps that
-location for [supported accesses](support.md#stack-addresses). Two separate
+location for [supported accesses](reference/objects.md#stack-addresses). Two separate
 checks require a skip for numeric address use and for passing the pointer
 to another method. Neither skip contributes to the proof count.
 
@@ -991,7 +996,7 @@ select the whole assembly.
 
 ### When should the editor show a proof?
 
-The [JSON report](cli.md#json-reports) answers two questions for each
+The [JSON report](reference/reports.md#json-reports) answers two questions for each
 method and width. `status` records what the prover established.
 `expectationMet` records whether the result matched the test's expectation.
 For example, a counterexample makes a matching `[ProveFails]` test pass.
@@ -1203,7 +1208,7 @@ successful proof supplies no counterexample to replay.
 ## Contract inference
 
 The full `tests/run.sh` suite also compiles the production helpers with checked
-arithmetic and their contract calls omitted. At both native widths, [inference](specs.md#inferring-contracts)
+arithmetic and their contract calls omitted. At both native widths, [inference](topics/discover-contracts.md#inferring-contracts)
 finds that `ComparisonBits` needs both arguments below `int.MaxValue` and
 returns at least as much as either argument. For `Milliseconds`, the positive
 branch already caps large timeouts. The solver finds the lower bound
@@ -1212,7 +1217,7 @@ branch already caps large timeouts. The solver finds the lower bound
 
 ## Determinism
 
-Six helpers carry [`Deterministic`](specs.md#checking-determinism) in the
+Six helpers carry [`Deterministic`](topics/side-effects.md#checking-determinism) in the
 self-proof build. DotNetProve checks `Mask`, `SignExtend`, `CanFoldSignedDivision`,
 `ArithmeticBits`, `ComparisonBits` and `Milliseconds` at both native widths.
 
@@ -1237,15 +1242,15 @@ In a temporary build, clearing the high bits for negative inputs in
 `ReferenceSignExtend` failed at both widths. With `k = 1` and `w = 1`, the
 production method returned `-1` and the changed reference returned `1`.
 The original postconditions still held, so the failure came from the
-[equivalence check](specs.md#comparing-two-implementations).
+[equivalence check](topics/compare-implementations.md).
 
 ## Exceptions
 
-The self-proof build checks [`NoThrow`](specs.md#checking-for-exceptions) on
+The self-proof build checks [`NoThrow`](topics/exceptions.md#checking-for-exceptions) on
 13 production helpers at both native widths. Six cover signed and unsigned
 division, including masking, sign extension and the signed division guard.
 Seven cover [type and method names](../src/DotNetProve/TypeNames.cs),
-including `World.FrameworkReference`. Running [discovery](specs.md#discovering-contracts)
+including `World.FrameworkReference`. Running [discovery](topics/discover-contracts.md#discovering-contracts)
 on the Release assembly identified this helper outside the original self-proof
 set. Its new check covers every pair of non-null assembly and token strings.
 
@@ -1325,7 +1330,7 @@ overload from both the helper and its contract, the helper passed,
 
 ## Purity
 
-The self-proof build checks [`[Pure]`](specs.md#checking-purity) on the
+The self-proof build checks [`[Pure]`](topics/side-effects.md#checking-purity) on the
 production helpers and reference implementations. The normal Release build
 omits the attributes.
 

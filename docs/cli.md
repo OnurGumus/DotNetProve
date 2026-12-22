@@ -1,6 +1,19 @@
 # Install and run DotNetProve
 
-[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Mutation reports](#mutation-reports) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
+[CLI cookbook](how-to/cli-cookbook.md) · [All options](#options) · [Mutation reports](reference/reports.md#mutation-reports) · [Troubleshooting](how-to/troubleshooting.md) · [AI agents](agents/index.md)
+
+DotNetProve is a command-line tool. You build your project as usual, then point
+the tool at the compiled DLL, and it checks the specs and contracts inside.
+
+This page has four parts:
+
+- how to install the tool, or [run it from source](#run-from-source)
+- a [table of every option](#options), grouped by what you want to do
+- [longer explanations](#options-in-more-detail) of the options that need one
+- how the tool [finds your assemblies](#assembly-discovery) and what its
+  [exit codes](#exit-codes) mean
+
+For ready-made commands for common tasks, use the [CLI cookbook](how-to/cli-cookbook.md).
 
 ## Install as a .NET tool
 
@@ -12,51 +25,86 @@ dotnet tool install -g DotNetProve
 dotnet prove --help
 ```
 
-Use `dotnet tool update -g DotNetProve` to update an existing installation.
-Run `dotnet prove path/to/MySpecs.dll` on the assembly containing your specs.
-[Try a first proof](get-started/index.md#try-a-first-proof) in a new C# or F# project.
+`-g` installs the tool for your user account, so `dotnet prove` works in any
+directory. The second command prints the usage text, which shows that the
+installation worked.
+
+To update later, use `dotnet tool update -g DotNetProve`.
+
+Now run `dotnet prove path/to/MySpecs.dll` on the assembly containing your
+specs. If you have none yet, [try a first proof](get-started/index.md#try-a-first-proof)
+in a new C# or F# project.
+
+### Add the annotations to your project
+
+Attributes such as `[Prove]` and helpers such as `Prove.Assume` come from a
+source file that you add to your project. The installed tool can write it for you:
+
+- `dotnet prove annotations fsharp` creates `Prove.fs`.
+- `dotnet prove annotations csharp` creates `Prove.cs`.
+
+To choose a different path, add an output file at the end. The command refuses
+to overwrite existing files. In F#, compile the file before any code that uses
+the markers.
+
+### Use it with an AI agent or an editor
 
 For a guided setup, see [Codex](agents/codex.md) or [Claude Code](agents/claude-code.md).
-Use `dotnet prove mcp --root /path/to/trusted/repo` to start the
-[MCP server](mcp.md). Run `dotnet prove skill` to print the directory
-containing `SKILL.md` and the C# and F# examples. Copy that directory into
-`~/.agents/skills/` or `~/.claude/skills/`. Refresh the copy after tool updates.
+Two commands support agents:
 
-Run `dotnet prove annotations fsharp` or `dotnet prove annotations csharp`
-to create `Prove.fs` or `Prove.cs` from the installed tool. An optional
-output file selects a different path. The command refuses to overwrite
-existing files. In F# compile the file before any code using the markers.
-
-Packages for macOS, Linux and Windows on x64 and Arm64 include Z3 from the `z3-solver`
-wheels on PyPI. Linux needs glibc 2.27 (x64) or 2.38 (Arm64). Windows packages include the
-Visual C++ runtime DLLs for `z3.exe`. The MIT license for Z3 is in `z3/z3-LICENSE.txt`.
-On other platforms the tool looks for `z3` on PATH.
+- `dotnet prove mcp --root /path/to/trusted/repo` starts the
+  [MCP server](mcp.md), which lets an agent run checks.
+- `dotnet prove skill` prints the directory containing `SKILL.md` and the C#
+  and F# examples. Those files teach an agent how to use the tool. Copy that
+  directory into `~/.agents/skills/` or `~/.claude/skills/`, and refresh the
+  copy after tool updates.
 
 The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
-includes the prover and Z3 and enables `CONTRACTS_FULL` in a separate build.
+includes the prover and Z3. It enables `CONTRACTS_FULL`, the setting that keeps
+`Contract` calls in the compiled code, in a separate build.
+
+### Supported platforms
+
+Z3 is the solver that DotNetProve asks whether any input breaks a claim. On
+these platforms the package already includes it:
+
+| System | Processors | Notes |
+| --- | --- | --- |
+| macOS | x64, Arm64 | |
+| Linux | x64, Arm64 | Needs glibc 2.27 on x64 or 2.38 on Arm64. |
+| Windows | x64, Arm64 | The package includes the Visual C++ runtime DLLs for `z3.exe`. |
+
+On other platforms the tool looks for `z3` on PATH.
+
+The bundled Z3 comes from the `z3-solver` wheels on PyPI. Its MIT license is in
+`z3/z3-LICENSE.txt`.
 
 ## Run from source
 
-To try changes on `main`, clone the repository and switch to its root directory.
+You can skip this section if you installed the tool. Run from source to try
+changes on `main`, or to run the examples with the matching version of the
+prover. Clone the repository and switch to its root directory.
 
 ```sh
 git clone https://github.com/OnurGumus/DotNetProve.git
 cd DotNetProve
 ```
 
-With `z3` on your PATH, you can run the prover directly against a compiled assembly.
+A source checkout doesn't contain Z3. Install it with `pip install z3-solver`,
+`brew install z3` or `apt install z3`. If `z3` is not on your PATH, pass
+`--z3 path/to/z3` or set the `Z3` environment variable.
+
+Then build an example and run the prover against the compiled assembly.
 
 ```sh
 dotnet build examples/quicksort -c Release
 dotnet run -c Release --project src/DotNetProve -- examples/quicksort/bin/Release/net10.0/QuickSort.dll
 ```
 
-To install Z3, use `pip install z3-solver`, `brew install z3` or `apt install z3`.
-You can also pass `--z3 path/to/z3` or set the `Z3` environment variable.
-
-In other examples, replace `dotnet prove` with
-`dotnet run -c Release --project src/DotNetProve --` from the repository root.
-Keep the assembly path and options after the final `--`.
+Other pages write `dotnet prove`. To follow them from source, replace
+`dotnet prove` with `dotnet run -c Release --project src/DotNetProve --` and
+stay in the repository root. Keep the assembly path and options after the final
+`--`, which separates the prover's arguments from those of `dotnet run`.
 
 ### Build the tool packages locally
 
@@ -68,78 +116,19 @@ dotnet pack src/DotNetProve -c Release -o packages
 dotnet tool install -g --add-source packages DotNetProve
 ```
 
-## Export a review branch
-
-Suppose your last five commits mix a pricing change, proof specs, an overflow fix,
-loop invariants and a performance improvement. Preview what reviewers would see
-on a branch called `pricing-review` with the following command.
-
-```sh
-dotnet prove export --base origin/main --branch pricing-review --dry-run
-```
-
-The preview shows each cleaned diff. If the specs and invariants were the only changes
-in two commits, those commits disappear. The other three retain their authors, author
-dates and messages. Check the messages too, since they can mention your local proofs.
-
-Run the export in a **trusted repository**. By default it builds and runs `dotnet test`
-on a temporary checkout of the final snapshot. These commands run project code.
-If either fails, the exporter leaves the branch name available for another attempt.
-
-```sh
-dotnet prove export --base origin/main --branch pricing-review
-git log -p origin/main..pricing-review
-```
-
-Git starts the new branch at the common ancestor of the base and `HEAD`. The exporter
-reads committed snapshots, leaves your branch, index and working files alone, and
-never pushes. It refuses to overwrite an existing branch. New commits have new IDs
-and do not carry the original signatures. If every commit becomes empty, no branch
-is created.
-
-| Option | Effect |
-| --- | --- |
-| `--dry-run` | Preview diffs without creating a branch or running builds. The branch name is optional for a preview. |
-| `--squash` | Clean only the final snapshot and create one commit. Required for a history with merges. |
-| `--message "Fix pricing overflow"` | Set the squash commit message. Defaults to the new branch name. |
-| `--project path/to/App.sln` | Choose the solution or project to build and test, relative to the repository root. By default the exporter looks for a single root solution, then a single root C# or F# project. |
-| `--no-verify` | Skip the build and tests. Source safety checks still run. |
-
-For example, this exports one commit with a new message.
-
-```sh
-dotnet prove export --base origin/main --branch pricing-fix \
-  --squash --message "Avoid overflow in the discount calculation" --project src/App.sln
-```
-
-### What the exporter removes
-
-The exporter compares each changed UTF-8 `.cs` and `.fs` file with its version at the
-branch point. It recognizes newly added standalone `Contract.Requires`, `Contract.Ensures`,
-invariants and `Prove` calls, proof methods marked `Prove`, `ConcurrentProve` or `ProveFails`, and marks
-such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. It also recognizes the ownership marks
-`CheckOwnership`, `Owned`, `OwnedElements`, `Borrowed`, `BorrowedMut`, `BorrowedFrom` and
-`BorrowedMutFrom` on methods, parameters, fields and results. An `[Owned]` on a C# type stays,
-since an ORM uses that name for entity classes. It removes unused proof imports, new copies of
-the bundled annotation files, and files that contain only specs in supported containers.
-It also cleans literal `Compile` entries for omitted files and added `CONTRACTS_FULL`
-definitions from changed project, props and targets files.
-
-Review the preview before sharing. Recognition uses syntax and names, so aliases, custom
-helpers, conditional code and project-specific configuration can require manual edits.
-Comments, string literals, editor settings and tool manifests may still mention the prover.
-The exporter warns about common remaining references. It stops on ambiguous changes such
-as modifying an existing contract, marking an existing method as a spec, or calling an
-unknown function inside a proof argument. It also stops if an F# file with proof references
-uses conditional compilation, since inactive branches may contain application code.
-For F# specs, use a module function or static method and annotate the result with
-`: bool` when the return expression does not show that it is Boolean. The exporter
-keeps ambiguous methods for manual review, including overloads of existing C# methods.
-It cannot establish that every property getter
-or overloaded operator is pure. Keep runtime validation and ordinary regression tests in
-the code you share.
+`<rid>` stands for a .NET platform name, such as `osx-arm64`.
 
 ## Options
+
+Most runs need only the DLL and perhaps `--only`. For example, this checks one
+spec at both native integer sizes:
+
+```sh
+dotnet prove MySpecs.dll --only MySpec --widths 32,64
+```
+
+Here is the full syntax. Square brackets mark optional parts, and `|` separates
+alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
@@ -147,376 +136,240 @@ dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
+dotnet prove export --base <ref> --branch <new-branch> [--dry-run] [--squash [--message <text>]] [--project <path> | --no-verify]
 ```
+
+The last command, `dotnet prove export`, removes proof code from a branch
+before a review. It has [its own page](topics/review-branch.md).
+
+### Choose what to check
 
 | Option | Effect |
 | --- | --- |
-| `--fsharp-purity` | [Check eligible F# functions for side effects](specs.md#checking-purity) in the input assembly. Off by default. |
-| `--suggest` | [Discover contracts](specs.md#discovering-contracts) on supported C# and F# methods, including `NoThrow` and complete `Throws` lists. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
-| `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
-| `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
-| `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](proofs.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
-| `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
-| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](specs.md#inferring-contracts). On proved data-carrying workflows, also check [which fields commands preserve](proofs.md#identity-retries-and-balances). Off by default. |
-| `--mutate` | [Check spec strength](specs.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
-| `--mutate-contracts` | [Check caller dependencies](specs.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
-| `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
-| `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic for this proof run. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](support.md#opaque-deterministic-helpers). |
-| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust), a [trusted contract](specs.md#trusting-a-contract-for-outside-code), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
-| `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
-| `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
-| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
-| `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |
-| `--shim Name=model.dll` | Substitute a [proof model](#proof-shims) for one dependency. Repeat for multiple dependencies. |
-| `--corelib p.dll` | Use a specific core library. |
-| `--no-neighbours` | Skip automatic discovery of assemblies beside the input DLL. |
-| `-v` | List the assemblies read. |
-| `--z3 path` | Choose a Z3 executable. |
-| `--replay` | Run supported counterexamples in .NET. |
-| `--report json` | Emit one [JSON report](#json-reports) for scripts and [MCP clients](mcp.md). |
-| `--report msbuild` | Emit source diagnostics for editors and builds. |
+| `--widths 32,64` | Check both native integer sizes. The default is the host process width. [More on widths](#native-integer-widths). |
+| `--fsharp-purity` | [Check eligible F# functions for side effects](topics/side-effects.md#checking-purity) in the input assembly. Off by default. |
 
-Run `dotnet prove Specs.dll --suggest --widths 32,64` for an advisory scan. Include the portable PDB next to the DLL to see source locations. A successful run can have zero suggestions. Use `--only` to limit the methods considered for edits. The caller check still scans the assembly. Discovery considers methods with fewer calls first and prints findings as it goes. `--timeout` limits individual solver queries. `--suggest-budget` bounds the speculative work for one method and leaves normal proof checks unchanged. A method that runs out of time can still receive copy-only hints. Review [range, result and collection suggestions](specs.md#discovering-contracts) with their evidence labels. Treat **Suggested** as unverified and **Incomplete** as unknown.
+### Choose the output
+
+| Option | Effect |
+| --- | --- |
+| `--report text` | Print readable lines. This is the default. |
+| `--report json` | Emit one [JSON report](reference/reports.md#json-reports) for scripts and [MCP clients](mcp.md). |
+| `--report msbuild` | Emit [source diagnostics](reference/reports.md#build-diagnostics) for editors and builds. |
+| `--replay` | Run [supported counterexamples](topics/replay.md) in .NET. This executes your code, so use it only with code you trust. |
+| `-v` | List the assemblies read. |
+
+### Set limits
+
+| Option | Effect |
+| --- | --- |
+| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
+| `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
+| `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](reference/objects.md#following-object-references). |
+
+### Get suggestions from existing code
+
+`--suggest` and `--infer` both propose contracts. [Discovery and inference](#discovery-and-inference)
+explains the difference.
+
+| Option | Effect |
+| --- | --- |
+| `--suggest` | [Discover contracts](topics/discover-contracts.md#discovering-contracts) on supported C# and F# methods, including `NoThrow` and complete `Throws` lists. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
+| `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
+| `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |
+| `--suggest-initial state` | Start workflow discovery at a named state, for example `Pending`. Defaults to the named zero enum member, the first declared F# union case or the initializer function `initial` for [record states](topics/state-machines.md#record-states). Use with `--suggest` and optionally `--only Apply`. |
+| `--suggest-specs` | Print proposed C# or F# state machine specs for manual review. Requires `--suggest`. |
+| `--infer` | Check eligible static methods even without annotations and [suggest verified contracts](topics/discover-contracts.md#inferring-contracts). On proved data-carrying workflows, also check [which fields commands preserve](topics/workflow-identities.md#identity-retries-and-balances). Off by default. |
+
+### Test your specs
+
+These options change the code or a contract in the prover's memory and see
+which checks notice. Your source and DLL stay as they are.
+
+| Option | Effect |
+| --- | --- |
+| `--mutate` | [Check spec strength](topics/spec-strength.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
+| `--mutate-contracts` | [Check caller dependencies](topics/spec-strength.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
+
+### Handle code the prover can't follow
+
+The first two options add an assumption to the run, so read the linked page before
+you rely on a result. The third one rejects proofs that depend on an assumption.
+For a single method, you can also
+[trust a contract](topics/trusted-contracts.md) in your code.
+
+| Option | Effect |
+| --- | --- |
+| `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic in every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec of this run. That means it has no side effects, always returns normally, and gives equal results for equal inputs. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](reference/fsharp.md#opaque-deterministic-helpers). |
+| `--shim Name=model.dll` | Substitute a [proof model](topics/shims.md) for one dependency. Repeat for multiple dependencies. |
+| `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](topics/assumptions.md), a [trusted contract](topics/trusted-contracts.md), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
+
+### Point to assemblies and Z3
+
+The defaults usually work. [Assembly discovery](#assembly-discovery) describes them.
+
+| Option | Effect |
+| --- | --- |
+| `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |
+| `--no-neighbours` | Skip automatic discovery of assemblies beside the input DLL. |
+| `--corelib p.dll` | Use a specific core library, the assembly that defines basic types such as `int` and `string`. |
+| `--z3 path` | Choose a Z3 executable. |
+
+## Options in more detail
+
+### Native integer widths
+
+A native integer (`nint`) is 32 bits wide in a 32-bit process and 64 bits wide
+in a 64-bit one. A claim can hold at one size and fail at the other. With
+`--widths 32,64` each check runs once per size, and each result line names the
+size it covers:
+
+```text
+ok   separation (nint 32): proved (all finite histories) [2351 ms]
+ok   separation (nint 64): proved (all finite histories) [2268 ms]
+```
+
+### Discovery and inference
+
+Both options read your code and propose contracts. Neither one edits your
+source files.
+
+| | `--suggest` (discovery) | `--infer` (inference) |
+| --- | --- | --- |
+| Good for | A broad scan of what your code already guarantees. | Trying to find a verified contract for one method. |
+| What you get | Suggestions with a label that says how strong the evidence is. | Contracts the prover has verified. |
+| Exit code | Existing checks keep their exit status. | A failing method still exits with code 1, even if a suggestion would fix it. |
+
+#### Running discovery
+
+Run `dotnet prove Specs.dll --suggest --widths 32,64` for an advisory scan. For
+a method `Divide` that returns `100 / n`, the output includes these lines:
+
+```text
+  Proved  [Throws(typeof(global::System.DivideByZeroException))]
+  Safety condition  Contract.Requires(n != 0);
+```
+
+The first line states a fact about the code today: the only exception it can
+throw is a division by zero. The second proposes a restriction on callers, and
+you decide whether you want it.
+
+Review [range, result and collection suggestions](topics/discover-contracts.md#discovering-contracts)
+with their labels. Two labels need care:
+
+- Treat **Suggested** as unverified.
+- Treat **Incomplete** as unknown.
+
+Some things to know when you read the output:
+
+- A successful run can have zero suggestions.
+- To see source locations, include the portable PDB (the debug symbols file)
+  next to the DLL.
+- Use `--only` to limit the methods considered for edits. The caller check still
+  scans the assembly.
+- Discovery considers methods with fewer calls first and prints findings as it goes.
+- `--timeout` limits individual solver queries. `--suggest-budget` bounds the
+  speculative work for one method and leaves normal proof checks unchanged.
+- A method that runs out of time can still receive copy-only hints: suggestions
+  for you to copy and review by hand.
+
+#### Running inference
 
 To try inference on one method, run `dotnet prove Specs.dll --infer --only Divide`.
-The CLI prints suggestions under the original result for each native width. It leaves
-source files alone. A failing method still exits with code 1. Inference can reveal
-failures in methods that the default check would skip. The extra candidate queries
-have a short time limit of 150 ms each. An undecided candidate is omitted.
-
-Workers reuse Z3 processes and reset them between scripts. Reports keep their
-original order. Within a worker, identical scripts can reuse a result only
-when every question was answered `unsat`. The CLI keeps this cache in memory. VS Code can also reuse successful queries from its private project cache.
-
-For batches of fully quantified questions with a timeout above five seconds,
-the prover spends up to five seconds per question in the batch. It retries
-each undecided question in isolation with the remaining time. If the answer
-is still unknown, the proof remains undecided.
-
-Set `PROVE_KEEP=1` to run each script from a separate file and print its path.
-This also disables reuse of answers. Wrappers named something other than
-`z3` or `z3.exe` receive the script as a file.
-
-## Replay counterexamples
-
-Use `--replay` **only with trusted assemblies and dependencies**. It runs the compiled spec on
-each supported counterexample in a fresh .NET process with your permissions. The process has
-a five-second timeout and can have side effects. By default the prover only reads the IL.
-
-Does dividing `1.0` by zero always give **positive** infinity? Ask DotNetProve to check every `double`.
-
-```csharp
-[Prove]
-static bool SignedZero(double d) => d != 0 || 1 / d > 0;
-```
+The CLI prints suggestions under the original result for each native width:
 
 ```text
-FAIL SignedZero (nint 64): returns false at Specs::SignedZero when d = -0
-       replay #1 confirmed (returned false)
+FAIL Divide (nint 64): divides by zero at Examples::Divide IL_0003 when n = 0 (0x0) [523 ms]
+       Verified suggestion for Examples::Divide(Int32)Int32
+         Contract.Requires(n != 0);
+         Contract.Ensures(Contract.Result<int>() == 100 / n);
 ```
 
-**Negative zero** compares equal to zero, but `1 / -0.0` gives negative infinity.
-We can prove that either sign of zero gives an infinity.
+Inference can reveal failures in methods that the default check would skip,
+because it also checks eligible methods that have no annotations.
 
-```diff
-- static bool SignedZero(double d) => d != 0 || 1 / d > 0;
-+ static bool SignedZero(double d) => d != 0 || double.IsInfinity(1 / d);
-```
+The extra queries, one for each contract it tries, have a short time limit of
+150 ms each. If Z3 can't decide a candidate in that time, the candidate is omitted.
 
-```text
-ok   SignedZero (nint 64): proved
-```
+### How time limits are applied
 
-Run the [original check](../tests/replay/Specs.cs) from the repository root with
-[Z3 on your PATH](#run-from-source).
+You can skip this section unless you are tuning a slow run.
 
-```sh
-dotnet build tests/replay -c Release -o out/replay
-dotnet run -c Release --project src/DotNetProve -- out/replay/Specs.dll --only SignedZero --replay
-```
+The prover sometimes sends Z3 several questions as one batch. This applies to
+batches of fully quantified questions, meaning questions about every value of
+something, such as every index of an array. When the timeout is above five
+seconds, the prover spends up to five seconds per question in the batch. It
+retries each undecided question in isolation with the remaining time. If the
+answer is still unknown, the proof remains undecided.
 
-The first run fails as expected (exit code 1). To see it pass,
-try the one-line change above and rerun both commands. Undo the edit afterward to keep the test intact.
+### How answers are reused
 
-Replay numbers follow the problems listed for each method. A confirmation means .NET returned
-`false` or threw the predicted exception type. Replay checks the outcome only, without checking
-the exact throw site. A mismatch shows what happened instead. The proof verdict, exit code and
-MSBuild errors stay the same. A timeout or a worker failure is reported as inconclusive.
+You can skip this section unless you are debugging the prover.
 
-For example, replay confirms `OverflowException` for `Math.Abs(int.MinValue)`
-and `Math.Abs(long.MinValue)`. See [why the position of a cast matters](self-verification.md#when-is-widening-too-late).
+- Workers reuse Z3 processes and reset them between scripts. A script is the
+  text of one request to Z3.
+- Reports keep their original order, whichever worker finishes first.
+- Within a worker, identical scripts can reuse a result only when every question
+  was answered `unsat`. That answer means no input breaks the claim.
+- The CLI keeps this cache in memory. VS Code can also reuse successful queries
+  from its private project cache.
 
-Replay supports static `[Prove]` and `[ProveFails]` methods at the host's native integer width.
-Inputs can include integers, enums, bools, chars, `Half`, `float`, `double`, `decimal`, nulls,
-strings up to 16 UTF-16 code units and one-dimensional scalar arrays up to 16 bytes.
-Longer strings and arrays have only a prefix in the model. Replay skips those,
-unsupported signatures and methods that need runtime contract rewriting.
-It also skips states introduced by loop induction, since the input alone
-may never reach the state allowed by the invariant.
+To look at the scripts, set the environment variable `PROVE_KEEP=1`. The prover
+then runs each script from a separate file and prints its path. This also
+disables reuse of answers.
 
-### F# list counterexamples
-
-Follow [the income cutoff guide](how-to/check-income.md) to produce a
-failing list, replay it, and check the corrected implementation.
-
-After finding a failure, the prover asks for a short input that triggers
-the same failure. It can show records, nested lists and both cases of a
-[decimal income union](proofs.md#filtering-records-by-a-total). For example,
-raising the cutoff to 10,001 can produce this report.
-
-```text
-people = [{ Name = ""; Incomes = [Freelancer 10001m] }]
-people[0] Incomes total = 10001m, expected excluded, actual included
-```
-
-#### What the witness includes
-
-For a directly returned `Prove.IsFilterOf` check over the same source,
-the index identifies the first input where the selection differs. The
-report can include the total when the prover summarized the decimal sum.
-For a directly returned [`Prove.IsSubsequenceOf`](proofs.md#raising-a-filter-cutoff)
-over two filters of the same source, the report identifies the first lost
-match and skips extra matches allowed by the new filter.
-The [mixed-income example](../tests/broken-fsharp/ListExample.fs) also
-exercises both union tags and a fractional amount.
-
-A spec can also take the record or a matching union case directly. For
-example, a sum that subtracts freelance income can fail with
-`p = { Name = ""; Incomes = [Freelancer 1m] }`.
-
-The search for a displayable example covers up to four arguments of
-these types combined, eight items per list and 16 UTF-16 code units
-per string field. These limits apply only after the proof has failed.
-If the solver cannot supply a complete example within the budget, the
-report keeps any available lengths and skips replay of those inputs.
-
-#### Replaying a list
-
-Use `--replay` on trusted code to reconstruct the values in the worker.
-Two names displayed as `"Ada"` can be the same string object or two different
-objects. Replay uses the model's string IDs across records and arguments,
-including references to interned literals. It skips distinct empty string
-identities that the runtime cannot reconstruct. For list examples that
-compare string references, use replay. The editor suppresses Unquote
-drafts because writing each name as a literal can change the result.
-
-Library builds can supply the matching FSharp.Core through the assembly's
-`.deps.json` and the local NuGet cache. For a public Boolean spec, VS Code
-can [draft an Unquote regression test](../vscode/README.md#generate-an-unquote-regression-test)
-from a complete supported counterexample.
-
-## Proof shims
-
-Use `--shim` when the application calls a library that the prover cannot
-follow. A shim is a separate .NET assembly containing your model of that
-library. The prover reads the original application IL and substitutes the
-model during analysis. It leaves the application's files untouched.
-
-For example, the [EF Core experiment](../experiments/shims/README.md)
-checks whether an unauthorized caller can request a save. Build the
-application and specs against the real package and build the model separately.
-With Z3 on PATH or `Z3` set, run these commands from the repository root.
-
-```sh
-dotnet build experiments/shims/Specs -c Release
-dotnet build experiments/shims/Model -c Release
-dotnet run -c Release --project src/DotNetProve -- \
-  experiments/shims/Specs/bin/Release/net10.0/Specs.dll \
-  --shim Microsoft.EntityFrameworkCore=experiments/shims/Model/bin/Release/net10.0/Model.dll \
-  --only SavePolicy --report json
-```
-
-The result is `conditional`. Change the filter to `LateAuthorization` to
-see an unauthorized save request. Both results depend on an override that
-records calls and returns a symbolic integer. They leave real database
-effects and exceptions unverified.
-
-### Writing a model
-
-- Use the dependency's case-sensitive assembly name on the left and a
-  compiled implementation DLL on the right. Keep the model outside the
-  application output. Supply the original DLL beside the specs or with
-  `--ref`, including when using `--no-neighbours`. The original assembly
-  identity must match the references, including version and public key token.
-  The model may have its own name and version.
-- Model every referenced type and directly referenced method of the target
-  in the assemblies supplied, even with `--only`. Use matching namespaces,
-  type names, base types, signatures and dispatch. Give methods ordinary
-  bodies in the [supported subset](support.md). A shim replaces an entire
-  dependency. There is no fallback to individual methods of the real DLL.
-- Use non-generic classes. The specs can inspect model fields such as
-  call counters. Keep those fields out of the application. Model all
-  outcomes relevant to the claim, for example with symbolic parameters.
-  Check a deliberately faulty version to make sure the model exposes it.
-- Invalid bindings exit with code 2. The specs, CoreLib, framework facades,
-  `System.*` assemblies and FSharp.Core cannot be replaced. Shims cannot
-  be combined with replay, inference or discovery. The CLI does not run
-  models to reproduce counterexamples.
-- Every check in a shim run carries the same assumptions, including callers
-  and checks that may not use a model. Text output lists them. MSBuild also
-  emits warning `PROVE010`. Run without shims to check the original dependencies.
-
-## JSON reports
-
-Use `--report json` for the same report the MCP tools return in
-`structuredContent`. See [mutation reports](#mutation-reports) for the
-`mutations` and `contracts` arrays. Each proof entry in `checks` includes the signature, native
-width, dependencies, source position when available and a `status` of
-`proved`, `conditional`, `bounded`, `refuted`, `skipped`, `unknown`, `dependency_unproved` or
-`error`. [Reachability checks](business-rules.md#finding-a-reachable-state)
-also return `reachable` with a `witness` or `unreachable` with a failed
-expectation. [Opaque deterministic calls](support.md#opaque-deterministic-helpers)
-make successful proofs `conditional` and list the helper signatures in
-`opaqueAssumptions`. An [`Assume` taken on trust](specs.md#which-assumptions-does-a-proof-trust)
-and a [trusted contract](specs.md#trusting-a-contract-for-outside-code) also make a proof `conditional`.
-The `assumptions` array lists all of them. Each entry has a `kind` and a `method` signature. A
-`trustedContract` entry gives the real method there, the `contract` that describes it and the
-contract's `source`. An `opaqueDeterministic` entry has no other details. An `assume` or `requires` entry has its
-`source`, any `message` and an `origin`. The origin is `written`, `inlined` for a copy of an F#
-helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](specs.md#special-cases). A
-`requires` entry always has an `unknown` origin. Shims stay in the top-level `shims` array. Read `diagnostics` for warnings, including unreachable assertions.
-Inspect `problems` for counterexample values, histories and source locations.
-With `--shim`, the top-level `shims` array lists each original `assembly`,
-its `version` and the absolute `model` path. A full success becomes
-`conditional` and can exit 0. A reachability check that succeeds with a
-shim keeps the model history in `witness` and reports `conditional`.
-Bounded results, counterexamples and
-unresolved checks retain their statuses under the same assumptions.
-A witness marked `underInvariant` may describe an unreachable loop state.
-
-### Counterexamples and source locations
-
-For supported counterexamples, `checks[].explanations` describes a symbolic
-path without executing the assembly. Each entry pairs the displayed `input`
-with its own `steps`. A step can include a scalar `binding` and a one-based
-source range (`line`, `column`, `endLine`, `endColumn`) with an exclusive end.
-The range comes from the matching portable PDB and may cover several operations.
-Use the matching source revision when displaying it.
-
-When available, `arguments` lists Boolean and 32-bit or 64-bit integer inputs
-in parameter order. Values are strings to preserve 64-bit precision.
-`testableSpec` identifies a public Boolean spec with a false result and
-complete scalar arguments that passes the prover's checks for drafting a test.
-The [VS Code action](../vscode/README.md#generate-an-unquote-regression-test)
-also checks the F# declaration and target. A draft still needs to be run.
-
-For a recognized [concurrent check](concurrency.md), `checks[].concurrency`
-reports the `marker`, `workers` and `memoryModel`. Each concrete concurrent
-counterexample also has a `problems[].schedule` object. Its `inputs` maps
-spec parameters to integers and Booleans. Its `steps` lists events in order.
-The `message` names the failure and includes wait sites and lock owners
-for a deadlock. A check can have concurrency metadata and still be skipped.
-See the [MCP example](mcp.md#check-a-race-and-its-fix) for both outcomes.
-
-### Interpreting the verdict
-
-Only `proved` establishes the full claim under the stated assumptions and
-supported model. `expectationsMet` follows the CLI exit code, so it can be
-true for an expected refutation or skip. In a proof run, no matching checks
-gives an empty `checks` list, an `error` message and exit 1. Invalid CLI arguments and setup
-errors still go to stderr with exit 2.
-
-With `--suggest`, read `discovery.widths`, `discovery.examined` and
-`discovery.methods`. Each method with findings lists suggestions, the number
-of direct callers, any reason a precondition was withheld and labeled
-[advice](specs.md#reading-a-discovery-result). Add `--suggest-specs` to
-include available draft specs. An unfiltered discovery run can succeed with
-zero checks and zero candidates. With `--suggest --only name`, at least one
-proof must run or discovery must examine a matching method. An excluded
-helper or generic method alone gives exit 1. An examined method may yield
-no suggestions. A failed proof expectation still gives exit 1.
-
-## Build diagnostics
-
-`--report msbuild` prints each problem as a compiler error in your editor or build output.
-Source locations come from the portable PDB beside the assembly or embedded in it.
-
-```text
-Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
-Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
-```
-
-A broken invariant or `Ensures` points at its own line, a broken `Requires` at the call, a spec that
-returns false or is skipped at the method. A missing z3 is `error PROVE002`. If the prover finds
-nothing to check, it reports `error PROVE003`. Check that `CONTRACTS_FULL` is defined.
-
-The [vacuous proof checks](specs.md#checking-for-vacuous-proofs) run automatically.
-
-| Code | Severity | Meaning |
-| --- | --- | --- |
-| `PROVE004` | Error | Contradictory preconditions rule out every input. |
-| `PROVE005` | Warning | Earlier conditions already imply this one. |
-| `PROVE006` | Warning | No allowed input reaches this assertion. |
-| `PROVE007` | Error | The solver could not decide whether an input is allowed. The proof is skipped. |
-| `PROVE008` | Error | No allowed input matches this [decision rule](specs.md#checking-decision-tables). |
-| `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
-| `PROVE011` | Warning | No execution reaching this [trusted `Assume`](specs.md#which-assumptions-does-a-proof-trust) can satisfy it. |
-
-Warnings alone leave the exit code at 0.
+If you use a wrapper around Z3 that is named something other than `z3` or
+`z3.exe`, it receives the script as a file.
 
 ## Assembly discovery
 
-By default the prover reads every assembly beside the specs that contains IL. It uses the
-`System.Private.CoreLib` of the target .NET version, preferring the newest installed stable patch
-over previews. A self-contained build uses its own copy beside the specs.
+The prover needs the compiled code of everything your specs call. .NET
+compilers write that code as instructions called IL, and the prover reads the
+IL from DLLs.
 
-If the requested minor version is missing, the prover tries the lowest higher minor of the same
-major. For .NET Standard or a missing runtime it uses the tool's own CoreLib and reports this
-on stderr. Use `--corelib` to override this choice. The prover ignores `rollForward` settings.
+By default it reads two things:
 
-## Mutation reports
+- Every assembly beside the specs that contains IL.
+- The `System.Private.CoreLib` of the target .NET version. This is the core
+  library, which defines types such as `int` and `string`.
 
-Agents can request the same reports through [`mutate_project` and
-`mutate_contracts` over MCP](mcp.md#check-specification-strength).
+How it picks the core library:
 
-Run `dotnet prove Rules.dll --mutate --only eligible --widths 32,64 --report json`.
-In the [income example](specs.md#checking-spec-strength-with-mutations),
-`--only eligible` tells DotNetProve to try edits inside `eligible` while
-keeping `rejectsHighIncome` fixed. This analysis runs serially. Run the ordinary proof command too
-to check the rest of the assembly. Mutation analysis accepts text and JSON
-output and cannot be combined with shims, replay, inference, discovery or
-`--fsharp-purity`.
+| Situation | Core library used |
+| --- | --- |
+| The target .NET version is installed | The newest installed stable patch, in preference to previews. |
+| The build is self-contained | The build's own copy, beside the specs. |
+| The requested minor version is missing | The lowest higher minor of the same major. |
+| The target is .NET Standard, or no such runtime is installed | The tool's own CoreLib. The tool reports this on stderr. |
 
-Read `mutations` in this report. Each entry gives the method signature,
-native width, IL site, source span when available, change, status and direct
-specs. The `counterexample` inputs show where the original and modified
-methods return different results. For a killed mutation, `detectedBy` and
-`failure` identify the check that failed and explain why. The input that
-breaks a spec can differ from the input in `counterexample`. The report also includes
-`counts` by status, `errors` and `expectationsMet`.
-
-For [workflow guards](specs.md#workflow-guard-mutations), `counterexample`
-is the first failing history. `killedBy` lists every detecting rule.
-`undetected` and nonempty `unresolved` lists return exit 1.
-
-Exit 0 requires at least one mutation, no errors and every change killed
-or equivalent at each requested width. Surviving, uncovered or inconclusive
-changes and empty selections return 1. Invalid options return 2.
-
-Run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`
-separately. Build with `CONTRACTS_FULL`. DotNetProve keeps the body of
-`Discount` intact and withholds one of its `Ensures` clauses at a time
-when checking callers. Read `contracts` for one entry per
-clause and width, including `site`, `source`, `status` and the individual
-`callers` with their proof results. A failure under a weakened contract
-describes what that contract allows. The real implementation may never
-produce that behavior.
-
-This mode returns 0 when every selected clause is required by at least
-one direct caller and all analyses completed. It returns 1 for preserved,
-uncovered or inconclusive clauses, errors or empty selections. An API can
-intentionally promise more than its current callers need.
+Use `--corelib` to override this choice. The prover ignores `rollForward` settings.
 
 ## Exit codes
 
-The prover exits with 0 when all checks meet their expectations. An unexpected failure or skip
-returns 1. See [expected failures](specs.md) for how `[ProveFails]` changes the expected outcome.
+| Code | Meaning |
+| --- | --- |
+| 0 | All checks met their expectations. |
+| 1 | There was an unexpected failure or skip, or no check matched, for example because `--only` named a spec that doesn't exist. |
+| 2 | The command or its setup was not valid. For example, `--only` was blank or given twice, or Z3 was not found. |
 
-For CI that requires a proof, run without `--suggest` and check the
-[JSON report](#json-reports) for the intended signature, each required width
-and status `proved`. Add `--require-unconditional` to fail the run on a
-`conditional` proof. A blank `--only` value or a repeated `--only` option
-gives exit 2. The command-line name overrides `PROVE_ONLY`, which also
-requires a nonblank name when used. See the
-[worked examples](self-verification.md#when-can-a-run-with-no-checks-succeed).
+"Expectations" matters for specs marked `[ProveFails]`. Such a spec is meant to
+fail, so finding a counterexample meets its expectation. See
+[expected failures](specs.md#test-an-expected-failure) for how `[ProveFails]` changes the expected outcome.
+
+### Requiring a proof in CI
+
+Exit code 0 alone doesn't tell you that a particular claim was proved. For CI
+that requires a proof, run without `--suggest` and look in the
+[JSON report](reference/reports.md#json-reports) for all three:
+
+- the intended signature
+- each required width
+- status `proved`
+
+Add `--require-unconditional` to fail the run on a
+[`conditional` proof](topics/assumptions.md).
+
+You can also select a spec with the environment variable `PROVE_ONLY`, which
+requires a nonblank name when used. The command-line `--only` name overrides it.
+See the [worked examples](self-verification.md#when-can-a-run-with-no-checks-succeed).

@@ -1,7 +1,10 @@
 """Check each verdict, including rejected annotations and unrealizable histories."""
+from concurrent.futures import ThreadPoolExecutor
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -27,7 +30,7 @@ def run(dll, *options, code):
 cs = build('csharp', 'Rules')
 fs = build('fsharp', 'Maps')
 checks = run(cs, code=1)['checks'] + run(fs, code=1)['checks']
-overridden = run(cs, '--opaque', 'Titles::Identity', code=1)['checks']
+overridden = run(cs, '--opaque', 'Titles::Identity', '--opaque', 'Titles::Strict', code=1)['checks']
 choice_override = run(fs, '--only', 'concreteReuse', '--opaque', 'Maps/CommandReuse::label', code=0)['checks']
 unsafe_text = subprocess.run(['dotnet', tool, cs, '--only', 'UnsafeTune', '--widths', '32,64'],
                              capture_output=True, text=True, timeout=120)
@@ -38,6 +41,73 @@ assert 'ConditionalCaller' in track['withheld'] and 'Titles::Get' in track['with
 assert not any(s.startswith('Contract.Requires(') for s in track['suggestions']), track
 mutations = run(cs, '--mutate', '--only', 'Run', code=0)
 assert mutations['expectationsMet'] and not mutations['errors'], mutations
+
+if os.name != 'nt':
+    # Count the solver scripts. An undecided obligation must not make the
+    # prover read the method again and ask the same questions.
+    # A solver not named z3 gets one complete script file per run.
+    wrappers = work / 'z3-wrappers'
+    wrappers.mkdir()
+    env = os.environ | {'REAL_Z3': os.path.abspath(shutil.which(os.environ.get('Z3') or 'z3')), 'Z3_LOG': str(wrappers)}
+
+    def wrap(name, command):
+        path = wrappers / name
+        path.write_text('#!/bin/sh\n' + command + '\nexec "$REAL_Z3" "$@"\n')
+        path.chmod(0o755)
+        return path
+
+    def wrapped(wrapper, method):
+        return subprocess.run(['dotnet', tool, cs, '--only', method, '--widths', '64', '--report', 'json', '--z3', wrapper],
+                              env=env, capture_output=True, text=True, timeout=300)
+
+    counted = wrapped(wrap('counting-solver', 'cp "$1" "$(mktemp "$Z3_LOG/script-XXXXXX")"'), 'Unbounded')
+    assert counted.returncode == 1 and 'cannot bound every partial sum' in counted.stdout, counted
+    scripts = [path.read_text() for path in wrappers.glob('script-*')]
+    assert scripts and all('(check-sat' in script for script in scripts), len(scripts)
+    assert len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
+
+    # The limit on extending an unconfirmed witness counts Z3's own work, so a
+    # slow solver must give the same answers. Here, one command alone takes
+    # long enough to have passed a limit of a few seconds.
+    slow = wrap('slow-solver', 'sleep 0.4')
+
+    # A solver that reports a high count for the scripts that meet a condition.
+    def costly(name, condition):
+        return wrap(name, 'out=$("$REAL_Z3" "$@")\ncode=$?\nif ' + condition + """; then
+    out=$(printf '%s\\n' "$out" | sed 's/^(:rlimit .*/(:rlimit 20000000)/')
+fi
+printf '%s\\n' "$out"
+exit $code""")
+
+    # One command already uses up the work. The second solver only reports it
+    # while a step is read, which must count as well: batches that check
+    # obligations label each answer with an echo.
+    cost = costly('costly-solver', 'true')
+    cost_step = costly('costly-step-solver', '! grep -q "(echo" "$1"')
+    with ThreadPoolExecutor() as pool:
+        *same, stopped, stopped_step, fault = [json.loads(result.stdout)['checks'][0] for result in pool.map(wrapped,
+            (slow, slow, cost, cost_step, cost),
+            ('GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'FaultAfterCandidate'))]
+    for row in same:
+        assert row['status'] == 'conditional' and row['expectationMet'], row
+    for row in (stopped, stopped_step):
+        assert row['status'] == 'skipped' and '[OpaqueDeterministic]' in row['message'], row
+    # The safety pass has no such limit and still finds the second command.
+    assert fault['status'] == 'refuted' and re.search(
+        r'history = \[(Tune|Stop), (Tune|Stop)\]', fault['message']), fault
+    # Only a batch that can be cached costs anything. Reusing its answers must
+    # not let the next run search further. The counted scripts show how far.
+    cost_cached = costly('costly-cached-solver', """grep -q '(get-info :rlimit)' "$1" && echo >> "$Z3_LOG/counted" &&
+    grep -q '(echo' "$1" && ! printf '%s\\n' "$out" | grep -qx sat""")
+    env['DOTNETPROVE_CACHE_FILE'] = str(work / 'witness-cache')
+    tally = wrappers / 'counted'
+    lengths = []
+    for _ in range(2):
+        tally.unlink(missing_ok=True)
+        row, = json.loads(wrapped(cost_cached, 'FirstTrack').stdout)['checks']
+        assert row['status'] == 'skipped' and '[OpaqueDeterministic]' in row['message'], row
+        lengths.append(len(tally.read_text()))
+    assert lengths[0] == lengths[1] > 0, lengths
 
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
@@ -59,7 +129,8 @@ for width in (32, 64):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
-                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedDial')
+                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan',
+                                 'GuaranteedDial', 'NamedOnReachable')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -83,6 +154,21 @@ for width in (32, 64):
     caller, = (c for c in overridden if c['width'] == width and c['method'] == 'RepeatIdentity')
     assert helper['status'] == 'proved' and not helper.get('opaqueAssumptions'), helper
     assert caller['status'] == 'conditional' and caller['opaqueAssumptions'] == ['Titles::Identity(String)String'], caller
+    # Methods that cannot report the assumption keep their own verdicts.
+    for method in ('QuietIdentity', 'IdentityLength', 'UsesIdentityLength'):
+        expect(method, 'proved')
+        kept, = (c for c in overridden if c['width'] == width and c['method'] == method)
+        assert kept['status'] == 'proved' and not kept.get('opaqueAssumptions'), kept
+    for method, details in (('StrictThrows', 'throws'), ('ShortIdentity', 'breaks its Ensures'), ('OneIdentity', 'returns false')):
+        expect(method, 'refuted', details)
+        kept, = (c for c in overridden if c['width'] == width and c['method'] == method)
+        assumed = ['Titles::Identity(String)String'] if method == 'OneIdentity' else []
+        assert kept['status'] == 'refuted' and kept['expectationMet'] and (kept.get('opaqueAssumptions') or []) == assumed, kept
+    for method in ('NamedOnMachine', 'NamedOnReachable'):
+        row = expect(method, 'conditional', 'WitnessChecks::Code')
+        assert row['expectationMet'] and row['opaqueAssumptions'] == ['WitnessChecks::Code(String)String'], row
+    expect('NamedElsewhere', 'skipped', 'belongs on a [Prove], [ProveFails], [StateMachine] or [Reachable] spec')
+    expect('Unbounded', 'skipped', 'cannot bound every partial sum')
     for method in ('OffsetCapacity', 'StampCapacity'):
         if width == 32:
             expect(method, 'refuted', 'too large for the target address space')
@@ -103,6 +189,7 @@ for width in (32, 64):
         later_goal = expect(method, 'conditional', 'WitnessChecks::Name')
         assert later_goal['expectationMet'] and re.search(
             r'history = \[(Tune|Stop)' + r', (Tune|Stop)' * (depth - 1) + r'\]', later_goal['witness']), later_goal
+    expect('GuaranteedAfterScan', 'conditional', 'WitnessChecks::Name')
     expect('OnlyOneTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     expect('FirstTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     dial = expect('GuaranteedDial', 'conditional', 'WitnessChecks::Name')
@@ -136,6 +223,7 @@ for width in (32, 64):
     expect('possible', 'reachable', 'Inspect(')
     expect('stagedGoal', 'reachable', 'history = [Ignore, Ignore]')
     expect('selected', 'conditional', 'history = [Cue("FM", 0, ', '::label(String)String')
+    expect('dependentCue', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     pair = 'history = [Choice1Of2(7), Choice1Of2(7)]'
     reuse = 'command 2 reuses command 1'
     expect('concreteReuse', 'reachable', pair, reuse)
