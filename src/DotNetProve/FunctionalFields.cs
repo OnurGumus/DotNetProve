@@ -1,16 +1,40 @@
 using System.Numerics;
 
-// Logical storage, independent of FSharp.Core's runtime layout. The low byte
-// selects the case. None and ValueNone have no first payload. A separate tag
-// distinguishes None from Some 0, Some null and Some of the containing object.
-sealed record CaseStorage(Slot? First, Slot Other)
+sealed record OptionV(Val Id, Val Payload);
+
+// Logical storage, independent of FSharp.Core's runtime layout. A reference
+// option uses its wrapper ID as the tag (zero means None). Value options and
+// results only need a byte to select the active payload.
+sealed record CaseStorage(Slot? First, Slot Other, string? OptionElement)
 {
-    public int OtherAt => 8 + (First?.Bits ?? 0);
+    public int TagBits => OptionElement == null ? 8 : 32;
+    public int OtherAt => TagBits + (First?.Bits ?? 0);
     public int Bits => OtherAt + Other.Bits;
 }
 
 sealed partial class Proof
 {
+    ulong _madeOptions;
+    readonly Dictionary<string, int> _optionTypes = new();
+
+    Val NewOption(Val payload, Cond? nil = null) =>
+        new Val("option", 0, null, Null: nil) { Option = new(Smt.Const(NewIds + _madeOptions++, 32), payload) };
+
+    // Input fields and parameters may share a wrapper. A shared ID fixes
+    // both its closed type and payload (including any child reference ID).
+    // The converse would collapse separately allocated Some values.
+    void AssumeOptionInput(Val id, string type, Val payload)
+    {
+        if (_optionTypes.Count == 0)
+            _s.Defs.Append("(declare-fun option_data ((_ BitVec 32)) (_ BitVec 96))\n");
+        if (!_optionTypes.TryGetValue(type, out int index))
+            _optionTypes[type] = index = _optionTypes.Count;
+        var data = _s.Resize(payload, 64, false);
+        var present = _s.NonZero(id);
+        _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
+        _s.Defs.Append($"(assert (=> {present.Smt} (= (option_data {id.Smt}) (concat (_ bv{index} 32) {data.Smt}))))\n");
+    }
+
     Slot CasePayload(string type)
     {
         CheckElementName(type);
@@ -35,7 +59,8 @@ sealed partial class Proof
             if (flag == 0 && part.Kind == 'o' && NeverNullInFSharp(m, type)) flag = 1;
             return part with { Nullness = flag };
         }
-        var cases = new CaseStorage(types.Length == 2 ? Payload(types[0]) : null, Payload(types[^1]));
+        var cases = new CaseStorage(types.Length == 2 ? Payload(types[0]) : null, Payload(types[^1]),
+            slot.Kind == 'p' ? types[0] : null);
         return slot with { Bits = cases.Bits, Cases = cases };
     }
 
@@ -59,7 +84,7 @@ sealed partial class Proof
 
     Cond ValidCaseBits(Val bits, CaseStorage cases)
     {
-        Cond second = _s.NonZero(CaseBits(bits, 0, 8));
+        Cond second = _s.NonZero(CaseBits(bits, 0, cases.TagBits));
         Cond valid = Cond.True;
         if (cases.First?.Nullness == 1)
             valid = _s.Or(second, _s.NonZero(CaseBits(bits, 8, 32)));
@@ -72,6 +97,11 @@ sealed partial class Proof
     {
         Cond valid = ValidCaseBits(bits, cases);
         if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
+        if (cases.OptionElement is string type)
+        {
+            var id = CaseBits(bits, 0, cases.TagBits);
+            AssumeOptionInput(id, type, CaseBits(bits, cases.OtherAt, cases.Other.Bits));
+        }
         void Assume(Slot part, int at)
         {
             if (part.Kind == 's' && part.Type != "Boolean" && !TimeType(part.Type)) return;
@@ -89,7 +119,8 @@ sealed partial class Proof
     Val ReadCase(Val bits, Slot slot, string where)
     {
         CaseStorage cases = slot.Cases!;
-        Cond second = _s.NonZero(CaseBits(bits, 0, 8));
+        Val tag = CaseBits(bits, 0, cases.TagBits);
+        Cond second = _s.NonZero(tag);
         Val Read(Slot part, int at)
         {
             var raw = CaseBits(bits, at, part.Bits);
@@ -102,7 +133,7 @@ sealed partial class Proof
         }
         Val other = Read(cases.Other, cases.OtherAt);
         if (slot.Kind == 'p')
-            return new Val("option", 0, null, Null: _s.Not(second)) { Some = other };
+            return new Val("option", 0, null, Null: _s.Not(second)) { Option = new(tag, other) };
         return Case(second, cases.First is { } first ? Read(first, 8) : null, other);
     }
 
@@ -154,7 +185,9 @@ sealed partial class Proof
             }
             return _s.Resize(item, part.Bits, false);
         }
-        Val tag = _s.Ite(v.Second, Smt.Const(1, 8), Smt.Const(0, 8));
+        Val tag = cases.OptionElement == null
+            ? _s.Ite(v.Second, Smt.Const(1, 8), Smt.Const(0, 8))
+            : _s.Ite(v.Second, value.Option?.Id ?? ZeroIndex, ZeroIndex);
         Val other = Write(cases.Other, v.Other, v.Second);
         string first = cases.First is { } part ? Write(part, v.RequireFirst(), _s.Not(v.Second)).Smt + " " : "";
         return _s.Name($"(concat {other.Smt} {first}{tag.Smt})", cases.Bits);
@@ -162,7 +195,7 @@ sealed partial class Proof
 
     string ShowCase(BigInteger bits, char kind, CaseStorage cases, Func<bool, string>? showPayload = null)
     {
-        bool second = (bits & 255) != 0;
+        bool second = (bits & ((BigInteger.One << cases.TagBits) - 1)) != 0;
         if (!second && cases.First == null) return kind == 'p' ? "None" : "ValueNone";
         string label = cases.First != null ? second ? "Error" : "Ok" : kind == 'p' ? "Some" : "ValueSome";
         if (showPayload != null) return label + " " + showPayload(second);

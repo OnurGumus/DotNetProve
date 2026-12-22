@@ -77,7 +77,8 @@ sealed partial class Proof
     {
         var first = code[pc];
         if (first is { Code: ILOpCode.Call, Call: "System.Span`1::get_Length()Int32"
-            or "System.ReadOnlySpan`1::get_Length()Int32" or SpanEnumerator or ReadOnlyEnumerator
+            or "System.ReadOnlySpan`1::get_Length()Int32" or "System.Span`1::get_IsEmpty()Boolean"
+            or "System.ReadOnlySpan`1::get_IsEmpty()Boolean" or SpanEnumerator or ReadOnlyEnumerator
             or SpanMoveNext or ReadOnlyMoveNext or SpanCurrent or ReadOnlyCurrent }) return first;
         if (!SimpleLoad(first)) return null;
         var second = code[first.End];

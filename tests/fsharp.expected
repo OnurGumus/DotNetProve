@@ -56,7 +56,7 @@ ok   transfer (nint 64): proved (with the contracts of Induction::transfer)
 ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs = [0], ys = []
 ok   assignmentPolicy (nint 64): proved
 ok   selfReference (nint 64): fails, as it must: returns false at Manager::selfReference when e = { Id = 0, Manager = Some e }
-ok   differentCopy (nint 64): fails, as it must: returns false at Manager::differentCopy when e = { Id = 0, Manager = Some Employee#1 }, Employee#1 = { Id = 0, Manager = None }
+ok   differentCopy (nint 64): fails, as it must: returns false at Manager::differentCopy when e = { Id = 0, Manager = Some Employee#1 }, Employee#1 = { Id = 0, Manager = Some Employee#1 }
 ok   setManager (nint 64): proved
 ok   badAssignment (nint 64): fails, as it must: breaks the Requires of Manager::setManager at Manager::badAssignment IL_0002 when e = { Id = 0, Manager = None }
 ok   keepManager (nint 64): proved
@@ -77,7 +77,7 @@ ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   Create (nint 64): proved
-ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = -897750779 (0xCA7D6905), manager = Some Staff#1, Staff#1 = { Id = -897750779, Manager = Some Staff#2 }, Staff#2 = { Id = 0, Manager = None }
+ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = 0 (0x0), manager = Some Staff#1, Staff#1 = { Id = 0, Manager = None }
 ok   combinedFilters (nint 64): proved
 ok   alreadyFiltered (nint 64): proved
 ok   identityFilter (nint 64): proved

@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 
-def exercise(server, root, scratch):
+def exercise(server, root, scratch, deadline=False):
     sequence = 0
 
     def send(method, params):
@@ -43,6 +43,98 @@ def exercise(server, root, scratch):
                                    clientInfo=dict(name="smoke", version="1")))
     assert "tools" in info["capabilities"]
     send("notifications/initialized", {})
+    if deadline:
+        # Leave time for both Release builds before the solver deliberately sleeps.
+        report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=30000, spec="""
+using System.Diagnostics.Contracts;
+static class Budget {
+    [Prove] static bool Quick(int x) => x == x;
+    [OpaqueDeterministic] static string Label(string text) => text;
+    [Prove] static bool UsesLabel(string text) => Same(text);
+    [Prove] static bool Same(string text) {
+        Contract.Ensures(Contract.Result<bool>());
+        return Label(text) == Label(text);
+    }
+    [Prove] static bool UsesTrusted(int quantity) => Trusted(quantity);
+    [Prove] static bool Trusted(int quantity) {
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.Assume(quantity > 0);
+        return quantity > 0;
+    }
+    [Prove] static bool NeedsSlow(int x) => Slow(x);
+    [Prove] static bool Slow(int slowInput) {
+        Contract.Ensures(Contract.Result<bool>());
+        return slowInput > 0;
+    }
+}
+""")
+        assert report["partial"] and report["timedOut"] and not report["expectationsMet"], report
+        assert any(c["method"] == "Quick" and c["status"] == "proved" for c in report["checks"]), report
+        caller, = (c for c in report["checks"] if c["method"] == "UsesLabel")
+        assert caller["status"] == "conditional" and caller["opaqueAssumptions"] == ["Budget::Label(String)String"], caller
+        # The method states its own domain. Its caller never sees the Assume.
+        trusted, = (c for c in report["checks"] if c["method"] == "Trusted")
+        assert trusted["status"] == "proved" and not trusted.get("assumptions"), trusted
+        caller, = (c for c in report["checks"] if c["method"] == "UsesTrusted")
+        assert caller["status"] == "conditional" and [a["method"] for a in caller["assumptions"]] == [
+            "Budget::Trusted(Int32)Boolean"], caller
+        assert not any(c["method"] == "NeedsSlow" for c in report["checks"]), report
+        assert any("Budget::NeedsSlow" in c["signature"] for c in report["pendingDependencies"]), report
+        assert any("Budget::Slow" in c["signature"] for c in report["running"]), report
+        # The solver wrapper stalls only the second pass of the last pair.
+        # The earlier pair and its caller should already be final by then.
+        report = call("prove_temporary", project="cases/limits/Limits.csproj", budgetMs=35000, spec="""
+using System.Diagnostics.Contracts;
+static class Cycle {
+    [OpaqueDeterministic] static string Label(string text) => text;
+    [Prove] static bool Caller(int n) => Left(n);
+    [Prove] static bool Left(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || Right(n - 1);
+    }
+    [Prove] static bool Right(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.Assume(n < 1000);
+        return n <= 0 ? Label("a") == Label("a") : Left(n - 1);
+    }
+    [Prove] static bool Blocked(int n) => BadLeft(n);
+    static bool BadLeft(int n) {
+        Contract.Ensures(Contract.Result<bool>());
+        return BadRight(n);
+    }
+    static bool BadRight(int n) {
+        Contract.Ensures(Contract.Result<bool>());
+        return BadLeft(n);
+    }
+    static bool First(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || Last(n - 1);
+    }
+    static bool Last(int n) {
+        Prove.Decreases(n);
+        Contract.Ensures(Contract.Result<bool>());
+        return n <= 0 || First(n - 1);
+    }
+}
+""")
+        assert report["partial"] and report["timedOut"] and not report["expectationsMet"], report
+        complete = {c["method"]: c for c in report["checks"]}
+        assert {"Left", "Right", "Caller"} <= complete.keys(), report
+        for name in ("Left", "Right", "Caller"):
+            assert complete[name]["status"] == "conditional" and complete[name]["opaqueAssumptions"] == [
+                "Cycle::Label(String)String"], report
+            assert [a["method"] for a in complete[name]["assumptions"] if a["kind"] == "assume"] == [
+                "Cycle::Right(Int32)Boolean"], report
+        for name in ("BadLeft", "BadRight"):
+            assert complete[name]["status"] == "refuted" and "Prove.Decreases" in complete[name]["message"], report
+        assert complete["Blocked"]["status"] == "dependency_unproved", report
+        assert not {"First", "Last"} & complete.keys(), report
+        assert any("Cycle::First" in c["signature"] for c in report["pendingDependencies"]), report
+        assert any("Cycle::Last" in c["signature"] for c in report["running"]), report
+        return
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
     expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts"}
     assert expected_tools <= tools.keys()
@@ -57,10 +149,12 @@ def exercise(server, root, scratch):
     assert "problems[].schedule" in info["instructions"]
     for name in ("prove_project", "prove_temporary"):
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
-        assert "opaque" in tools[name]["inputSchema"]["properties"].keys()
+        assert {"objectLimit", "budgetMs", "opaque"} <= tools[name]["inputSchema"]["properties"].keys()
         assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
         assert "requireUnconditional" in tools[name]["inputSchema"]["properties"].keys()
         assert "checks[].assumptions" in tools[name]["description"]
+    assert "objectLimit" in call("prove_project", fail=True, project="TemporaryChecks.csproj", objectLimit=0)
+    assert "budgetMs" in call("prove_temporary", fail=True, project="Counter.fsproj", spec="x", budgetMs=0)
     assert "opaque" in call("prove_project", fail=True, project="TemporaryChecks.csproj", opaque=["x"])
     for description in (info["instructions"], tools["prove_project"]["description"],
                         tools["prove_temporary"]["description"], tools["discover_rules"]["description"]):
@@ -68,6 +162,14 @@ def exercise(server, root, scratch):
     for description in (info["instructions"], tools["prove_project"]["description"], tools["prove_temporary"]["description"]):
         assert all(marker in description for marker in ("CheckOwnership", "[Owned]", "[return: Owned]", "[Borrowed]", "[BorrowedMut]", "BorrowedFrom", "BorrowedMutFrom", "Interlocked.Exchange", "AsSpan", "ReadOnlySpan<T>", "Slice(start, count)", "MoveNext", "List<T>", "CollectionsMarshal.AsSpan", "Dictionary<TKey,TValue>", "[DefaultComparer]", "HashSet<T>.Add", "Queue<T>", "Stack<T>", "[OwnedElements]", "F# list, Map and Set")), description
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
+    limits = "cases/limits/Limits.csproj"
+    small = call("prove_project", project=limits, method="Third", objectLimit=1)
+    assert "objectLimit 2" in small["checks"][0]["message"], small
+    larger = call("prove_project", project=limits, method="Third", objectLimit=2)
+    assert larger["checks"][0]["status"] == "proved", larger
+    opaque = call("prove_project", project=limits, method="Repeat", opaque=["Station::Label"])
+    assert opaque["checks"][0]["status"] == "conditional", opaque
+    assert opaque["checks"][0]["opaqueAssumptions"] == ["Station::Label(String)String"], opaque
     assert "server root" in call("prove_project", fail=True, project="../outside.csproj")
     if os.name != "nt":
         assert "symbolic links" in call("prove_project", fail=True, project="link.csproj")
@@ -550,6 +652,21 @@ let fixedCount () =
         assert entry["name"] == method and expected in entry["suggestions"], report
         assert all("MustThrow" not in s for s in entry["suggestions"]), report
 
+    # Inherit the target's evaluated nullability for command payloads.
+    report = call("prove_temporary", project="cases/nullable/Station.fsproj", spec="""module NonNull
+open Station
+open System
+type Action = Cue of code: string * at: DateTimeOffset * title: string | Stop
+let start () = { Code = ""; Title = "" }
+let step state = function
+    | Cue (code, _, title) -> { Code = code; Title = title }
+    | Stop -> state
+[<StateMachine(nameof step, nameof start)>]
+let safe (track: Track) = not (isNull track.Code) && not (isNull track.Title)
+""", objectLimit=6, widths=[32, 64])
+    assert [(c["method"], c["width"], c["status"]) for c in report["checks"] if c["method"] == "safe"] == [
+        ("safe", 32, "proved"), ("safe", 64, "proved")], report
+
     radio = "cases/tests/radio/Radio.fsproj"
     report = call("prove_temporary", project=radio, spec="""module TemporaryRadio
 open Radio
@@ -584,8 +701,8 @@ let checkSelection (catalog: Catalog) song =
     marker = '; OpaqueDeterministic("Rotation::fingerprint")'
     unmarked = temporary.replace(marker, "")
     check_rotation(call("prove_temporary", project=radio, widths=[32, 64], spec=unmarked,
-                        opaque=["Rotation::fingerprint"]))
-    check_rotation(call("prove_project", project="cases/tests/marked/Radio.fsproj", widths=[32, 64]))
+                        opaque=["Rotation::fingerprint"], budgetMs=180000))
+    check_rotation(call("prove_project", project="cases/tests/marked/Radio.fsproj", widths=[32, 64], budgetMs=180000))
     # A spec-local declaration cannot make a reachable unsupported call in a sibling spec succeed.
     report = call("prove_temporary", project=radio, spec="""module Scoped
 open Radio
@@ -613,23 +730,26 @@ let typo () = true
     assert scoped["noClock"]["status"] == "proved", scoped
     assert scoped["readsClock"]["status"] == "skipped" and "UtcNow" in scoped["readsClock"]["message"], scoped
     assert scoped["typo"]["status"] == "skipped" and "Rotation::missing" in scoped["typo"]["message"], scoped
-    report = call("prove_project", project=radio, widths=[32, 64])
+    report = call("prove_project", project=radio, widths=[32, 64], budgetMs=180000)
     check_rotation(report)
     for width in (32, 64):
         checks = {c["method"]: c for c in report["checks"] if c["width"] == width}
         for method in ("airtimeBoundary", "calendar", "instants", "timeBounds", "broadcastTime", "remembersSchedule",
                        "titleLookup", "mapCopy", "selection", "patterns", "registered", "playsOne", "fifo",
                        "lockBlocksCue", "lockRequired", "boundedModel", "correspondingSeeds", "corresponds",
-                       "updatesCatalog", "validAirtime"):
+                       "updatesCatalog", "validAirtime", "movesNext", "sharedSong", "freshSlot",
+                       "selectTime", "separateTitles"):
             assert checks[method]["status"] == "proved", checks[method]
         for method in ("sameTitle", "repeatPlay"):
             assert checks[method]["status"] == "conditional" and "titleFingerprint" in checks[method]["message"], checks[method]
             assert any("::titleFingerprint(" in s for s in checks[method]["opaqueAssumptions"]), checks[method]
         for method in ("uniqueFingerprints", "equalTimeAllowed", "retainsOldTitle", "nonpositiveCodes", "neverLocks",
-                       "cannotLock", "wrongModel", "neverPlays"):
+                       "cannotLock", "wrongModel", "neverPlays", "losesWrapper", "neverShared"):
             assert checks[method]["status"] == "refuted" and checks[method]["expectationMet"], checks[method]
         assert "Cue(1)" in checks["nonpositiveCodes"]["message"], checks["nonpositiveCodes"]
         assert "history = [Lock]" in checks["cannotLock"]["message"], checks["cannotLock"]
+        transfer = checks["losesWrapper"]["message"]
+        assert "history = [Queue(" in transfer and ", Play]" in transfer, transfer
         play = checks["neverPlays"]["message"]
         assert "history = [Cue(Song(" in play and ", Play]" in play and "LastAired = Some" in play, play
         trace = checks["neverLocks"]["message"]
@@ -687,6 +807,24 @@ with tempfile.TemporaryDirectory() as tmp:
         target = root / "cases" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo / path, target)
+    limits = root / "cases/limits"
+    limits.mkdir()
+    (limits / "Limits.csproj").write_text(project.format('<Compile Include="../annotations/Prove.cs" />'))
+    (limits / "Station.cs").write_text("""
+sealed class Station {
+    Station Next;
+    int Number;
+    [Prove] static bool Third(Station head) =>
+        head?.Next?.Next == null || head.Next.Next.Number == head.Next.Next.Number;
+    static string Label(string title) => title.ToUpperInvariant();
+    [Prove] static bool Repeat(string a, string b) => a != b || Label(a) == Label(b);
+}
+""")
+    nullable = root / "cases/nullable"
+    nullable.mkdir()
+    (nullable / "Station.fsproj").write_text(project.replace("</PropertyGroup>",
+        "<Nullable>enable</Nullable></PropertyGroup>").format('<Compile Include="Station.fs" />'))
+    (nullable / "Station.fs").write_text("module Station\ntype Track = { Code: string; Title: string }\n")
     # Exercise the same specs against an explicitly marked, non-inlined service.
     marked = root / "cases/tests/marked"
     shutil.copytree(root / "cases/tests/radio", marked)
@@ -749,6 +887,32 @@ public static class Checks {
 """)
     env = dict(os.environ, TMPDIR=tmp, TEMP=tmp, TMP=tmp, PROVE_ONLY="Ignored", PROVE_KEEP="1",
                DOTNETPROVE_CACHE_FILE=str(root / "unexpected-cache"))
+    for language, ext in (("fsharp", "fs"), ("csharp", "cs")):
+        path = scratch / ("Prove." + ext)
+        write = ["dotnet", sys.argv[1], "annotations", language, path]
+        subprocess.run(write, check=True)
+        assert path.read_bytes() == (repo / "annotations" / path.name).read_bytes()
+        path.write_text("local edits")
+        assert subprocess.run(write, capture_output=True).returncode == 2 and path.read_text() == "local edits"
+    solver = env.get("Z3") or shutil.which("z3")
+    if os.name != "nt" and solver:
+        slow = scratch / "delay-solver"
+        slow.write_text("""#!/bin/sh
+if grep -q slowInput "$1"; then exec sleep 60; fi
+if [ "$(grep -c 'Cycle::Last(.*"check":null,"pending":false' "$DOTNETPROVE_MCP_PROGRESS")" -ge 2 ]; then
+    exec sleep 60
+fi
+exec "$REAL_Z3" "$@"
+""")
+        slow.chmod(0o755)
+        delayed = dict(env, Z3=str(slow), REAL_Z3=str(Path(solver).resolve()))
+        with subprocess.Popen(["dotnet", sys.argv[1], "mcp", "--root", str(root)],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=delayed) as server:
+            try:
+                exercise(server, root, scratch, deadline=True)
+            finally:
+                server.stdin.close()
+                server.wait(timeout=15)
     with subprocess.Popen(["dotnet", sys.argv[1], "mcp", "--root", str(root)],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env) as server:
         try:

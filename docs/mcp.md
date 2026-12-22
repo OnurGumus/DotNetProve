@@ -382,12 +382,14 @@ allowlist in the client configuration.
 
 ### Temporary and saved specs
 
-- `prove_temporary(project, spec, language?, framework?, widths?, opaque?, requireUnconditional?)` creates a temporary
+- `prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
   (`csharp` or `fsharp`). It builds the target with its own NuGet settings,
-  then compiles the spec for the same framework against the resulting DLLs.
+  then compiles the spec for the same framework with the target's evaluated
+  `Nullable` setting against the resulting DLLs. Only the temporary project
+  receives the supplied annotations.
   Define a temporary `StateMachine` spec, its step and any
   [checked invariant helpers](proofs.md#strengthening-a-workflow-with-a-checked-invariant)
   in the same type or module. Specify a framework for multi-targeted projects.
@@ -398,7 +400,7 @@ allowlist in the client configuration.
   The extra `--infer` report is available through the CLI.
   A hypothetical predecessor on a `skipped` check leaves
   the rule unresolved. Look for a history on a `refuted` check.
-- `prove_project(project, method?, framework?, widths?, opaque?, requireUnconditional?)` checks the project's existing
+- `prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.
@@ -428,8 +430,23 @@ the assembly for supported targets and may exceed the call deadline.
 
 All five tools build Release in a fresh temporary artifacts directory.
 The host native width is the default. Pass an array such as `[32, 64]` to
-select widths. Each solver query has 15 seconds and a call has two minutes.
-They delete the temporary project and build outputs after the call. Source
+select widths. Each solver query has 15 seconds. Calls default to two minutes.
+For the two proof tools, `budgetMs` sets the total build and proof deadline
+in milliseconds. Set `objectLimit` to raise the default of four additional
+objects per type and four arrays per element type. Both limits must be positive.
+
+If the proof deadline expires, read the completed results in `checks`.
+These include rules whose dependencies have already been verified, with
+any inherited assumptions in `opaqueAssumptions`. The report sets
+`partial` and `timedOut` to true and
+`expectationsMet` to false. `running` lists active signatures and widths.
+`pendingDependencies` lists results still awaiting other checks. Mutually
+recursive methods and their callers remain pending until the whole cycle
+has been rechecked. Treat pending, running and missing checks as unresolved.
+If the build itself times out, the call returns an error because no proof
+results exist yet.
+
+The tools delete temporary projects and build outputs after the call. Source
 locations for `Checks.cs` and `Checks.fs` refer to the submitted text. Unsaved
 editor buffers are outside the proof. To keep a spec, add it to a specs project
 and use `prove_project`.
