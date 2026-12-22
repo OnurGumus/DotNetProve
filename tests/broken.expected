@@ -55,8 +55,8 @@ FAIL Backwards (nint 64): calls Contract.ForAll with fromInclusive > toExclusive
        breaks its Ensures (IL_003e) at QuantifierTraps::Backwards when a = 50331616 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL Bump (nint 64): skipped: a contract block that sets a captured variable (IL_003e): for a value from before the body, use Contract.OldValue
 FAIL StillZero (nint 64): skipped: a call on something not an object
-FAIL Make (nint 64): skipped: an array passed as object
-FAIL MakeString (nint 64): skipped: a string passed as object
+FAIL Make (nint 64): skipped: an array passed as object in argument 1 of Writer::.ctor(Object,IntPtr)Void at Writers::Make IL_000c
+FAIL MakeString (nint 64): skipped: a string passed as object in argument 1 of Writer::.ctor(Object,IntPtr)Void at Writers::MakeString IL_000c
 ok   Unchanged (nint 64): fails, as it must: returns false at Writers::Unchanged when a = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL .ctor (nint 64): breaks the invariant of Positional (IL_0011) at Positional::.ctor when Lo = 1 (0x1), Hi = 0 (0x0), this = { Lo = 0, Hi = 0 }
 FAIL set_Lo (nint 64): breaks the invariant of Positional (IL_0011) at Positional::set_Lo when value = 536870912 (0x20000000), this = { Lo = -2147483648, Hi = 536870910 }

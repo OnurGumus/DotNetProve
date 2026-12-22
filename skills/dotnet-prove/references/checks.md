@@ -72,6 +72,18 @@ omitted effects and test a faulty example. Report the `shims` list and
 describes the model. Counterexamples also depend on the model.
 A successful model run leaves the real library behavior unverified.
 
+## Trusted assumptions
+
+An `Assume` in a Boolean spec's body states which inputs the claim covers.
+Elsewhere it is [taken on trust](https://onurgumus.github.io/DotNetProve/how-to/specs.html#which-assumptions-does-a-proof-trust)
+unless the prover establishes it. Read `checks[].assumptions` for the method
+and source. To remove one, turn it into a `Requires`, check the value at run
+time or state the restriction in the spec. Treat `PROVE011` as a broken proof,
+since any claim after a contradictory assumption proves. In F# Release
+builds an `origin` of `inlined` marks a helper's `Assume` copied into the spec.
+`unknown` means the compiled source was not found or does not settle it. Prove from the build
+checkout or put `MethodImplOptions.NoInlining` on the helper.
+
 ## Opaque calls and workflow mutations
 
 For a static string-to-string helper, use

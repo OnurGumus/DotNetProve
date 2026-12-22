@@ -1046,6 +1046,17 @@ static partial class CallerProofs
         return !skip && count == 0;
     }
 
+    // With --require-unconditional no accepted proof may still be conditional.
+    // An expected refutation is unaffected.
+    [Prove]
+    public static bool UnconditionalPolicy(string result, int assumptions, bool required, bool ok, bool expectedFailure)
+    {
+        string status = ResultPolicy.Status(result == "proved", assumptions != 0, false, false, false, false, false);
+        bool rejected = ResultPolicy.NeedsUnconditional(required, ok, assumptions != 0, expectedFailure);
+        if (rejected && (!required || !ok || expectedFailure || assumptions == 0)) return false;
+        return !required || !ok || rejected || expectedFailure || status != "conditional";
+    }
+
     // JSON reports what happened. The editor also checks whether the
     // method was expected to fail before displaying a successful proof.
     [Prove]
