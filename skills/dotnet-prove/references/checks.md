@@ -81,7 +81,7 @@ and source. To remove one, turn it into a `Requires`, check the value at run
 time or state the restriction in the spec. Treat `PROVE011` as a broken proof,
 since any claim after a contradictory assumption proves. In F# Release
 builds an `origin` of `inlined` marks a helper's `Assume` copied into the spec.
-`unknown` means the compiled source was not found. Prove from the build
+`unknown` means the compiled source was not found or does not settle it. Prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
 
 ## Opaque calls and workflow mutations

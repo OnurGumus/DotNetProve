@@ -16,6 +16,8 @@ ok   throughContract (nint 32): proved (with the contracts of Scores::clean) (co
 ok   throughContract (nint 64): proved (with the contracts of Scores::clean) (conditional on the Assume in Scores::clean IL_0017)
 ok   tooHigh (nint 32): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
 ok   tooHigh (nint 64): fails, as it must: returns false at Scores::tooHigh when score = 0 (0x0)
+ok   unsettledName (nint 32): proved (conditional on the Assume in Scores::unsettledName IL_0007 possibly inlined from a helper)
+ok   unsettledName (nint 64): proved (conditional on the Assume in Scores::unsettledName IL_0007 possibly inlined from a helper)
 ok   copiedSmall (nint 32): proved (conditional on the Assume in Scores::copiedSmall IL_0007 inlined from a helper)
 ok   copiedSmall (nint 64): proved (conditional on the Assume in Scores::copiedSmall IL_0007 inlined from a helper)
 ok   copiedInline (nint 32): proved (conditional on the Assume in Scores::copiedInline IL_0007 inlined from a helper)
@@ -33,9 +35,9 @@ ok   copiedInArgument (nint 64): proved (conditional on the Assume in Scores::co
 ok   copiedBesideText (nint 32): proved (conditional on the Assume in Scores::copiedBesideText IL_0007 inlined from a helper)
 ok   copiedBesideText (nint 64): proved (conditional on the Assume in Scores::copiedBesideText IL_0007 inlined from a helper)
 ok   statedAndEstablished (nint 32): proved
-tests/assumptions-fsharp/Specs.fs(98,5): warning PROVE005: statedAndEstablished (nint 32): redundant precondition: already implied by earlier conditions (IL_0012)
+tests/assumptions-fsharp/Specs.fs(105,5): warning PROVE005: statedAndEstablished (nint 32): redundant precondition: already implied by earlier conditions (IL_0012)
 ok   statedAndEstablished (nint 64): proved
-tests/assumptions-fsharp/Specs.fs(98,5): warning PROVE005: statedAndEstablished (nint 64): redundant precondition: already implied by earlier conditions (IL_0012)
+tests/assumptions-fsharp/Specs.fs(105,5): warning PROVE005: statedAndEstablished (nint 64): redundant precondition: already implied by earlier conditions (IL_0012)
 ok   statedOverLines (nint 32): proved
 ok   statedOverLines (nint 64): proved
 ok   statedByPipe (nint 32): proved

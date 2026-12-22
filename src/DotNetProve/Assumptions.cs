@@ -4,7 +4,7 @@ sealed record TrustedAssume(MethodRef Method, int Pc, string Message, AssumeOrig
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
         AssumeOrigin.Inlined => " inlined from a helper",
-        AssumeOrigin.Unknown => " possibly inlined from a helper, source not found",
+        AssumeOrigin.Unknown => " possibly inlined from a helper",
         _ => ""
     };
 }

@@ -69,10 +69,27 @@ static class FSharpText
         return end > 0 && end - at <= 12 ? end - at + 1 : 0;
     }
 
-    // Each use of the name Assume inside a source range.
-    public static IEnumerable<(int Line, int Column)> Assumes(string[] lines, SourceSpan span)
+    // Each use of the name Assume inside a source range. Certain ones write
+    // out Prove or Contract. Another type can have an Assume of its own, and
+    // a function body here compiles to a method of its own.
+    public static IEnumerable<(int Line, int Column, bool Certain)> Assumes(string[] lines, SourceSpan span)
     {
-        const string word = "Assume";
+        foreach (var (line, column) in Uses(lines, span, "Assume"))
+            yield return (line, column, Qualifier(lines[line - 1], column - 1) is "Prove" or "Contract" or "System.Diagnostics.Contracts.Contract"
+                && !new[] { "fun", "function", "lazy" }.Any(word => Uses(lines, span with { endLine = line, endColumn = column }, word).Any()));
+    }
+
+    // The dotted name written before a member.
+    static string Qualifier(string text, int member)
+    {
+        if (member == 0 || text[member - 1] != '.') return "";
+        int start = member - 1;
+        while (start > 0 && (Name(text[start - 1]) || text[start - 1] == '.')) start--;
+        return text[start..(member - 1)];
+    }
+
+    static IEnumerable<(int Line, int Column)> Uses(string[] lines, SourceSpan span, string word)
+    {
         for (int line = span.line; line <= Math.Min(span.endLine, lines.Length); line++)
         {
             string text = lines[line - 1];
@@ -100,7 +117,7 @@ sealed partial class Module
         if (SpanAt(h, 0) is null || _pdb is not { } pdb) return unknown;
         var points = pdb.GetMethodDebugInformation(h.ToDebugInformationHandle()).GetSequencePoints()
             .Where(p => !p.IsHidden).OrderBy(p => p.Offset).ToArray();
-        var claims = new Dictionary<int, HashSet<(int, int)>>();
+        var claims = new Dictionary<int, HashSet<(int, int, bool Certain)>>();
         foreach (int call in calls)
         {
             var before = points.Where(p => p.Offset <= call).ToArray();
@@ -116,7 +133,7 @@ sealed partial class Module
         {
             var rivals = claims.Values.Where(other => other.Overlaps(claims[c])).ToArray();
             return claims[c].Count == 0 || rivals.Length > rivals.SelectMany(r => r).Distinct().Count()
-                ? AssumeOrigin.Inlined : AssumeOrigin.Written;
+                ? AssumeOrigin.Inlined : claims[c].All(use => use.Certain) ? AssumeOrigin.Written : AssumeOrigin.Unknown;
         });
 
         static SourceSpan Span(SequencePoint p) => new("", p.StartLine, p.StartColumn, p.EndLine, p.EndColumn);
