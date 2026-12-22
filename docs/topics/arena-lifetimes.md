@@ -214,6 +214,39 @@ bodies. The CLI searches neighboring assemblies by default. Pass
 `--ref path/to/Library.dll` if needed. See the
 [F# examples calling C# helpers](../../tests/no-escape-fsharp/Rows.fs).
 
+## Other `using` blocks in the method
+
+A method often has more to close than its scope. Suppose this one also needs a counter
+that gives something back when the row is done:
+
+```csharp
+[NoEscape]
+static int CountInRow(Arena arena, DbDataReader reader)
+{
+    using var scope = arena.OpenObjectScope();
+    using var counter = new Counter();
+    return counter.Add(reader.GetString(0));
+}
+```
+
+`Dispose` runs on every way out of a `using` block: at its end, on an early `return` and
+after an exception. So the checker follows it on each of them, like any other helper. In
+this method the counter's `Dispose` runs first, while the row is still there. `Dispose` of
+`Counter` only sets a number, so the method proves.
+
+These fail:
+
+- a `Dispose` that stores the object, for example to use it again later. The object is
+  part of the row, and gone when the scope ends.
+- a `using` around an object from a scope that has already ended
+
+The checker has to know which `Dispose` runs. It does when the `using` statement creates the
+object with `new`, or when the variable's own type is a sealed class. Otherwise the method
+is skipped. So is a `finally` block you wrote yourself, unless it does exactly what a
+`using` does. F# `use` works the same way.
+
+See the [C# tests](../../tests/no-escape/Usings.cs) for more methods that prove and fail.
+
 ## What a lifetime result covers
 
 | Result | Meaning |
@@ -242,9 +275,10 @@ The two "possible" results are cautious:
 - calls with unresolved virtual dispatch, where the checker can't tell which override
   runs
 - generic and by-reference helpers
-- custom constructors
+- constructors of generic classes, structs and classes with ownership attributes
 - manual disposal and nested scopes
-- other exception handlers
+- `catch`, and a `finally` that isn't from a [`using`](#other-using-blocks-in-the-method)
+  or `foreach`
 - arbitrary closures
 - async state machines outside the [Zero request subset](#directly-awaited-zero-request-helpers)
 
@@ -263,14 +297,24 @@ Each disposal expires the current row's references, even when the next iteration
 scope at the same instruction. The checker looks in the compiler's `finally` for a
 matching disposal. It supports consecutive scopes.
 
+On the way out of nested `using` blocks, it applies their disposals from the inside out,
+each with the allocator that is active at that moment.
+
 ### What the check trusts
 
 The model assumes valid IL and the ZeroCSharp implementations of these APIs:
 
 - `OpenObjectScope`, `Dispose` and `CopyOut(string)`
-- reader `Read()` outside the scope, and `GetString(int)`
+- reader `Read()` outside the scope, `GetString(int)`, and disposing the reader
 - string length and two-string concatenation
 - synchronous `Console.WriteLine(string)`
+
+The reader must come from ADO.NET, Microsoft.Data.Sqlite, Npgsql or ZeroCSharp's data
+libraries. A method that makes a reader of your own class, or takes one as a
+parameter of that class, is skipped. So is a method that reads rows and takes
+a value whose class, or a base class of it, the checker can't find. Pass the
+missing assembly with `--ref`. A parameter of type `DbDataReader` itself is
+trusted, whatever class the caller passes.
 
 It assumes these specific APIs, including reader overrides, do not retain row references
 or publish internal allocations. It does not inspect their implementations, type

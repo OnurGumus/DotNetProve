@@ -850,8 +850,8 @@ ok   PacketInScope (nint 32): proved
 ok   PacketInScope (nint 64): proved
 FAIL PacketOutOfScope (nint 32): [Ownership] possible use after object scope disposal at SpanReturns::PacketOutOfScope IL_001e
 FAIL PacketOutOfScope (nint 64): [Ownership] possible use after object scope disposal at SpanReturns::PacketOutOfScope IL_001e
-FAIL LookalikeScope (nint 32): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at Temporary::LookalikeScope IL_0006
-FAIL LookalikeScope (nint 64): skipped: [NoEscape] requires a using that disposes the same Temporary.Scope from Zero's BflatLib at Temporary::LookalikeScope IL_0006
+FAIL LookalikeScope (nint 32): skipped: [NoEscape] unsupported instruction Conv_i4 at Temporary::LookalikeScope IL_000d
+FAIL LookalikeScope (nint 64): skipped: [NoEscape] unsupported instruction Conv_i4 at Temporary::LookalikeScope IL_000d
 ok   OrdinaryTemporaryOpen (nint 32): proved
 ok   OrdinaryTemporaryOpen (nint 64): proved
 ok   OrdinaryTemporaryHelper (nint 32): proved
@@ -1026,4 +1026,54 @@ FAIL ViewEitherSource (nint 32): skipped: [Ownership] a borrowed result requires
 FAIL ViewEitherSource (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::Choose at Transfers::ViewEitherSource IL_0009
 FAIL ViewInHelper (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewOwnArray IL_0007 called from Transfers::ViewInHelper
 FAIL ViewInHelper (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Transfers::View at Transfers::ViewOwnArray IL_0007 called from Transfers::ViewInHelper
+ok   CloseReader (nint 32): proved
+ok   CloseReader (nint 64): proved
+ok   CountInRow (nint 32): proved
+ok   CountInRow (nint 64): proved
+ok   LeaveEarly (nint 32): proved
+ok   LeaveEarly (nint 64): proved
+ok   KeepOpenOutside (nint 32): proved
+ok   KeepOpenOutside (nint 64): proved
+FAIL DisposeKeepsRow (nint 32): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from Usings::DisposeKeepsRow
+FAIL DisposeKeepsRow (nint 64): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from Usings::DisposeKeepsRow
+FAIL OverrideKeepsRow (nint 32): [NoEscape] possible arena escape through a static field at Usings/Closed::Dispose IL_0001 called from Usings::OverrideKeepsRow
+FAIL OverrideKeepsRow (nint 64): [NoEscape] possible arena escape through a static field at Usings/Closed::Dispose IL_0001 called from Usings::OverrideKeepsRow
+FAIL DisposeAfterScope (nint 32): [NoEscape] possible use after object scope disposal at Usings::DisposeAfterScope IL_0018
+FAIL DisposeAfterScope (nint 64): [NoEscape] possible use after object scope disposal at Usings::DisposeAfterScope IL_0018
+FAIL LeaveEarlyWithRow (nint 32): [NoEscape] possible arena escape through the return value at Usings::LeaveEarlyWithRow IL_0033
+FAIL LeaveEarlyWithRow (nint 64): [NoEscape] possible arena escape through the return value at Usings::LeaveEarlyWithRow IL_0033
+FAIL SaveInside (nint 32): [NoEscape] possible arena escape through a static field at Usings::SaveInside IL_0015
+FAIL SaveInside (nint 64): [NoEscape] possible arena escape through a static field at Usings::SaveInside IL_0015
+FAIL ConstructorKeepsRow (nint 32): [NoEscape] possible arena escape through a static field at Usings/Registered::.ctor IL_0007 called from Usings::ConstructorKeepsRow
+FAIL ConstructorKeepsRow (nint 64): [NoEscape] possible arena escape through a static field at Usings/Registered::.ctor IL_0007 called from Usings::ConstructorKeepsRow
+FAIL AfterNull (nint 32): [NoEscape] possible arena escape through the return value at Usings::AfterNull IL_0028
+FAIL AfterNull (nint 64): [NoEscape] possible arena escape through the return value at Usings::AfterNull IL_0028
+FAIL ThrowRow (nint 32): skipped: [NoEscape] unmodelled call to System.Exception::.ctor at Usings/Refused::.ctor IL_0001 called from Usings::ThrowRow
+FAIL ThrowRow (nint 64): skipped: [NoEscape] unmodelled call to System.Exception::.ctor at Usings/Refused::.ctor IL_0001 called from Usings::ThrowRow
+FAIL UseEarlierCounter (nint 32): [NoEscape] possible use after object scope disposal at Usings::UseEarlierCounter IL_0010
+FAIL UseEarlierCounter (nint 64): [NoEscape] possible use after object scope disposal at Usings::UseEarlierCounter IL_0010
+FAIL ReaderName (nint 32): [NoEscape] possible arena escape through a static field at Npgsql.NpgsqlDataReader::Dispose IL_0001 called from Usings::ReaderName
+FAIL ReaderName (nint 64): [NoEscape] possible arena escape through a static field at Npgsql.NpgsqlDataReader::Dispose IL_0001 called from Usings::ReaderName
+FAIL OwnReader (nint 32): skipped: [NoEscape] making a data reader at Usings::OwnReader IL_0008
+FAIL OwnReader (nint 64): skipped: [NoEscape] making a data reader at Usings::OwnReader IL_0008
+FAIL HiddenReader (nint 32): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::HiddenReader
+FAIL HiddenReader (nint 64): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::HiddenReader
+FAIL ReadEarlierReader (nint 32): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::ReadEarlierReader
+FAIL ReadEarlierReader (nint 64): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::ReadEarlierReader
+FAIL ReadGivenReader (nint 32): skipped: [NoEscape] a data reader class of the program's own at Usings::ReadGivenReader IL_000c
+FAIL ReadGivenReader (nint 64): skipped: [NoEscape] a data reader class of the program's own at Usings::ReadGivenReader IL_000c
+FAIL ReadThroughHelper (nint 32): skipped: [NoEscape] a data reader class of the program's own at Usings::ReadThroughHelper IL_000f
+FAIL ReadThroughHelper (nint 64): skipped: [NoEscape] a data reader class of the program's own at Usings::ReadThroughHelper IL_000f
+FAIL ReadOwnReader (nint 32): [NoEscape] possible arena escape through a static field at Npgsql.NpgsqlDataReader::GetString IL_0001 called from Usings::ReadOwnReader
+FAIL ReadOwnReader (nint 64): [NoEscape] possible arena escape through a static field at Npgsql.NpgsqlDataReader::GetString IL_0001 called from Usings::ReadOwnReader
+FAIL ReadHiddenReader (nint 32): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::ReadHiddenReader
+FAIL ReadHiddenReader (nint 64): skipped: [NoEscape] making a data reader at Usings::MakeReader IL_0000 called from Usings::ReadHiddenReader
+FAIL AnyDispose (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::AnyDispose IL_000a
+FAIL AnyDispose (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::AnyDispose IL_000a
+FAIL EitherObject (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::EitherObject IL_0018
+FAIL EitherObject (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::EitherObject IL_0018
+FAIL OwnFinally (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::OwnFinally IL_000a
+FAIL OwnFinally (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::OwnFinally IL_000a
+FAIL ReplacedObject (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
+FAIL ReplacedObject (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
 exit 1

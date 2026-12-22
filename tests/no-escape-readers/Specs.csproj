@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <AssemblyName>Readers</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Specs.cs" />
+    <Compile Include="../../annotations/Prove.cs" />
+    <ProjectReference Include="../no-escape/Specs.csproj" />
+    <ProjectReference Include="Kept/Kept.csproj" />
+    <ProjectReference Include="Names/Names.csproj" />
+  </ItemGroup>
+</Project>

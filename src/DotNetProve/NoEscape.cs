@@ -62,6 +62,11 @@ sealed partial class Proof
         readonly HashSet<ScopeCall> queued = new();
         string Marker => requireScope ? "[NoEscape]" : "[Ownership]";
         public bool Opened;
+        // Rows were read from a trusted reader, and a value may be of a data
+        // reader class of the program's own. Together they are refused, for
+        // the reason in OtherReader.
+        public bool ReadsRows;
+        public string? OtherReader;
 
         void Schedule(ScopeCall call)
         {
@@ -214,9 +219,30 @@ sealed partial class Proof
         PossibleEscape Escape(string reason) => new(Diagnostic(reason));
 
         // Verify the handler before replacing leave/finally with a single
-        // lifetime transition. No catches or user finally code can then
-        // observe a temporary on an exceptional path within this method.
+        // lifetime transition. No catches can then observe a temporary on
+        // an exceptional path within this method. The Dispose of another
+        // using can, so it is also checked where its block starts.
         var opens = new Dictionary<int, ScopeBlock>();
+        var cleanups = new List<CleanupBlock>();
+        var localTypes = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty :
+            m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null);
+        var structs = new HashSet<string>();
+        var sig = md.DecodeSignature(new TypeText(m, structs: structs), null);
+        string[] argumentTypes = sig.Header.IsInstance
+            ? [DeclaringType(method), .. sig.ParameterTypes] : [.. sig.ParameterTypes];
+        void CheckReader(string type, MethodDefinition? user = null)
+        {
+            bool? own = OwnReader(m, type, structs, user);
+            if (own == false) return;
+            analysis.OtherReader ??= own == true ? KnownReader : UnknownReader;
+            CheckRows(analysis.ReadsRows);
+        }
+        void CheckRows(bool reads)
+        {
+            analysis.ReadsRows |= reads;
+            if (analysis.ReadsRows && analysis.OtherReader is { } reason) throw Stop(reason);
+        }
+        foreach (string type in argumentTypes) CheckReader(type, md);
         var collectionLoops = new List<(int Start, int End)>();
         foreach (var region in body.ExceptionRegions)
         {
@@ -229,6 +255,13 @@ sealed partial class Proof
                 collectionLoops.Add((pc, pc + region.TryLength));
                 continue;
             }
+            if (region.Kind == ExceptionRegionKind.Finally &&
+                ObjectCleanup(m, code, localTypes, argumentTypes, start, pc + region.TryLength, handler) is { } cleanup)
+            {
+                CheckRows(cleanup.Dispose == null);
+                cleanups.Add(cleanup);
+                continue;
+            }
             if (region.Kind != ExceptionRegionKind.Finally || start < 2
                 || !code[start - 1].StoresLocal
                 || handler is not [{ Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } receiver,
@@ -239,13 +272,15 @@ sealed partial class Proof
                 {
                     OpenTemporary => "requires a using that disposes the same Temporary.Scope from Zero's BflatLib",
                     OpenScopeCall => "requires a using that disposes the same Arena.ObjectScope",
-                    _ => "unsupported exception handler outside recognized collection or arena cleanup"
+                    _ => "unsupported exception handler outside a recognized using or foreach"
                 });
             var block = new ScopeBlock(pc, pc + region.TryLength, receiver.Local, code[start - 2].Call == OpenTemporary);
             if (call.Ambient == Lifetime.Row || opens.Values.Any(b => b.Start < block.End && block.Start < b.End))
                 throw Stop("nested object scopes are unsupported");
             opens.Add(code[start - 2].Pc, block);
         }
+        if (cleanups.Any(b => opens.Values.Any(o => o.Slot == b.Slot || o.Slot == b.Copy)))
+            throw Stop("a using that shares a local with an object scope");
 
         // Reusing a site in a loop can only conflate allocations. A new
         // occurrence never clears moved or expired flags on old aliases.
@@ -273,10 +308,7 @@ sealed partial class Proof
         var targets = code.Where(i => i.Target >= 0).Select(i => i.Target).ToHashSet();
         int? LiteralBefore(int at) => !targets.Contains(at) && preceding.TryGetValue(at, out var load)
             ? RangeConstant(load) : null;
-        var localTypes = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty :
-            m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null);
         int locals = localTypes.Length;
-        var sig = md.DecodeSignature(new TypeText(m), null);
         int slots = locals + call.Arguments.Length;
         // Layout at each program point: locals, arguments, evaluation stack.
         // Merge all incoming lifetimes. Changes can only add bits, including
@@ -348,6 +380,24 @@ sealed partial class Proof
                 if (opens.Values.FirstOrDefault(b => target >= b.Start && target < b.End) != scope)
                     throw Stop("unstructured jump across a scope boundary");
                 Merge(target, values);
+            }
+            static string? ReaderOf(string call, string member) =>
+                call.EndsWith(member, StringComparison.Ordinal) ? call[..^member.Length] : null;
+
+            // What the finally of a using does to its object. The code after
+            // it runs even if Dispose never returns: a null has no Dispose.
+            void Dispose(CleanupBlock block, Lifetime allocator)
+            {
+                int at = pc;
+                pc = block.Pc;
+                var held = values[block.Slot];
+                CheckLive(held);
+                if ((held.Life & Lifetime.Expired) != 0) throw Escape("possible use after object scope disposal");
+                if ((held.Life & (Origins | Lifetime.Shared)) != 0 || held.Window != null)
+                    throw Stop("a using of a tracked reference");
+                if (block.Dispose != null) analysis.Invoke(block.Dispose, allocator, [held.Life], call, pc);
+                pc = at;
+                if (block.Copy >= 0) values[block.Copy] = held; // what the finally itself writes
             }
             // Only split a field if every path establishes a separate
             // child. Other projections still share the parent's root.
@@ -834,6 +884,15 @@ sealed partial class Proof
                 if (operation.ReturnsValue) values.Add(Lifetime.Outer);
             }
 
+            // An exception can run the finally with the object as it is here.
+            foreach (var block in cleanups)
+                if (block.Start == pc)
+                {
+                    // Only the check counts: this path leaves the method.
+                    var kept = values.ToList();
+                    Dispose(block, allocation);
+                    values = kept;
+                }
             if (i.Argument >= 0) Load(locals + i.Argument);
             else if (i.LoadsLocal) Load(i.Local);
             else if (i.StoresLocal)
@@ -1118,6 +1177,28 @@ sealed partial class Proof
                     }
                     values.Add(Fresh(Slice(i)));
                     break;
+                case ILOpCode.Newobj when !ownership &&
+                    world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)) is var plainCtor && DirectHelper(plainCtor) &&
+                    OwnershipOf(plainCtor.RequireDefinition()) == default:
+                    // The body decides what happens to the object and the arguments.
+                    // A reader is trusted by the type of the variable, so a class
+                    // of the program's own must never get into one.
+                    var plain = plainCtor.RequireDefinition();
+                    if (IsA(plain.M, plain.M.R.GetTypeDefinition(plain.M.R.GetMethodDefinition(plain.H).GetDeclaringType()),
+                            "System.Data.Common.DbDataReader") != false)
+                        throw Stop("making a data reader");
+                    var made = new Lifetime[plainCtor.Sig.ParameterTypes.Length + 1];
+                    for (int k = made.Length - 1; k > 0; k--)
+                    {
+                        made[k] = Pop();
+                        if ((made[k] & ~(Lifetime.Row | Lifetime.Outer)) != 0)
+                            throw Stop("passing a tracked reference to a constructor");
+                    }
+                    made[0] = allocation | Lifetime.Outer;
+                    if (analysis.Invoke(plain, allocation, made, call, pc).Returns == Lifetime.None)
+                        continue; // wait for a normal return
+                    values.Add(made[0]);
+                    break;
                 case ILOpCode.Newobj when contract.Checked:
                     // Only a verified local constructor that calls Object()
                     // and copies arguments into owned fields can form a root.
@@ -1148,13 +1229,14 @@ sealed partial class Proof
                         Attach(container, Pop());
                     values.Add(container);
                     break;
-                case ILOpCode.Ldfld when ownership && FieldTypeOf(m, i.Operand) is
+                case ILOpCode.Ldfld when FieldTypeOf(m, i.Operand) is
                     "Boolean" or "Byte" or "SByte" or "Char" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64":
                     Pop();
                     values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Ldfld when ownership && FieldTypeOf(m, i.Operand) is { } field &&
                     !field.EndsWith('&') && OwnershipReference(field):
+                    CheckReader(field);
                     var parent = Pop();
                     if ((parent & Origins) == 0 || (parent & Lifetime.Outer) != 0)
                         throw Stop("reference field without a tracked parent");
@@ -1293,20 +1375,24 @@ sealed partial class Proof
                                 throw Stop("CopyOut requires the active scope");
                             values.Add(Lifetime.Outer);
                             break;
-                        case "System.Data.Common.DbDataReader::GetString(Int32)String":
-                        case "Microsoft.Data.Sqlite.SqliteDataReader::GetString(Int32)String":
-                        case "Npgsql.NpgsqlDataReader::GetString(Int32)String":
+                        case { } text when ReaderOf(text, "::GetString(Int32)String") is { } readerType && TrustedReader(m, readerType):
+                            CheckRows(true);
                             Pop(); Pop();
                             values.Add(allocation | Lifetime.Outer);
                             break;
                         case "System.Data.Common.DbDataReader::Read()Boolean" when allocation == Lifetime.Row:
                             throw Stop("advancing a reader in an active object scope");
-                        case "System.Data.Common.DbDataReader::Read()Boolean":
+                        case "System.Data.Common.DbDataReader::Read()Boolean" when TrustedReader(m, DataReader):
+                            CheckRows(true);
+                            Pop();
+                            values.Add(Lifetime.Outer);
+                            break;
                         case "System.String::get_Length()Int32":
                             Pop();
                             values.Add(Lifetime.Outer);
                             break;
                         case "System.Console::WriteLine(String)Void":
+                        case "System.Object::.ctor()Void":
                             Pop();
                             break;
                         case "System.String::Concat(String,String)String":
@@ -1391,19 +1477,28 @@ sealed partial class Proof
                     }
                     break;
                 case ILOpCode.Leave: case ILOpCode.Leave_s:
-                    if (collectionLoops.Any(b => pc >= b.Start && pc < b.End && (i.Target < b.Start || i.Target >= b.End))
-                        && (scope == null || i.Target >= scope.Start && i.Target < scope.End))
-                    {
-                        values.RemoveRange(slots, values.Count - slots);
-                        Next(i.Target);
-                        continue;
-                    }
-                    if (scope == null || opens.Values.Any(b => i.Target >= b.Start && i.Target < b.End))
-                        throw Stop("unstructured scope exit");
+                    // Run the finally of each block this leaves, the inner ones
+                    // first, on the state of this exit alone.
+                    var exits = opens.Values.Select(b => (b.Start, b.End, Cleanup: (CleanupBlock?)null, Scope: true))
+                        .Concat(cleanups.Select(b => (b.Start, b.End, Cleanup: (CleanupBlock?)b, Scope: false)))
+                        .Concat(collectionLoops.Select(b => (b.Start, b.End, Cleanup: (CleanupBlock?)null, Scope: false)))
+                        .Where(b => pc >= b.Start && pc < b.End && (i.Target < b.Start || i.Target >= b.End))
+                        .OrderByDescending(b => b.Start).ThenBy(b => b.End).ToArray();
+                    if (exits.Length == 0) throw Stop("unstructured scope exit");
                     values.RemoveRange(slots, values.Count - slots);
-                    for (int k = 0; k < slots; k++)
-                        if ((values[k].Life & (Lifetime.Row | Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
-                            values[k] = Lifetime.Expired;
+                    var active = scope;
+                    foreach (var exit in exits)
+                    {
+                        if (exit.Cleanup != null)
+                            Dispose(exit.Cleanup, active == null ? call.Ambient : Lifetime.Row);
+                        if (!exit.Scope) continue;
+                        active = null;
+                        for (int k = 0; k < slots; k++)
+                            if ((values[k].Life & (Lifetime.Row | Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
+                                values[k] = Lifetime.Expired;
+                    }
+                    if (opens.Values.FirstOrDefault(b => i.Target >= b.Start && i.Target < b.End) != active)
+                        throw Stop("unstructured scope exit");
                     Merge(i.Target, values);
                     continue;
                 case >= ILOpCode.Br_s and <= ILOpCode.Blt_un:

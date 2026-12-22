@@ -289,6 +289,39 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             grep -Fq "ok   Count (nint $width): proved" "$work/escape-infer.txt"
         done
         echo "ok   arena lifetime proof with inference enabled"
+        # With the reader's library loaded, a class derived from DbDataReader
+        # can be followed. Its own members must not be trusted.
+        runtime=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App \(10\.[^ ]*\) \[\(.*\)\]$/\2\/\1/p' | tail -1)
+        for spec in OwnReader HiddenReader ReadOwnReader ReadHiddenReader ReadEarlierReader ReadGivenReader ReadThroughHelper ReaderName; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 64 \
+                --ref "$runtime/System.Data.Common.dll" --report text > "$work/reader.txt" || code=$?
+            if [ "$code" -ne 1 ] || ! grep -Eq "FAIL $spec .*(static field at|making a data reader|a data reader class of the program's own)" "$work/reader.txt"; then
+                cat "$work/reader.txt"
+                exit 1
+            fi
+        done
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only CloseReader --widths 64 \
+            --ref "$runtime/System.Data.Common.dll" > "$work/reader.txt" || { cat "$work/reader.txt"; exit 1; }
+        echo "ok   readers of the program's own are not trusted"
+        # The same when only a base class, a type parameter or an unread
+        # assembly says so. A .NET Standard helper is still followed.
+        dotnet build "$root/tests/no-escape-readers" "${build[@]}" \
+            --artifacts-path "$work/readers-build" -o "$work/readers" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        rm "$work/readers/Kept.dll"
+        for ref in "" "$runtime/System.Data.Common.dll"; do
+            for spec in PlainStandard PlainUsing PlainField PlainClasses PlainParameter PlainReader NotLoaded TypeParameter IndirectParameter InList InPage InOwnList DerivedHere FileLocal; do
+                code=0
+                dotnet "$work/tool/DotNetProve.dll" "$work/readers/Readers.dll" --only "$spec" --widths 64 \
+                    ${ref:+--ref "$ref"} --report text > "$work/reader.txt" || code=$?
+                case $spec in
+                    Plain*) [ "$code" -eq 0 ] ;;
+                    *) [ "$code" -eq 1 ] && grep -Eq "FAIL $spec .*skipped: \[(NoEscape|Ownership)\]" "$work/reader.txt" ;;
+                esac || { cat "$work/reader.txt"; exit 1; }
+            done
+        done
+        echo "ok   readers that may be the program's own are not trusted"
     fi
     if [ "$name" = no-escape-fsharp ]; then
         # The F# entry point calls through two helpers in the C# assembly.

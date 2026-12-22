@@ -593,3 +593,39 @@ let scopedIdentity ([<ScopedRef>] words: Span<int>) = words
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let scopedResult ([<BorrowedMut>] words: Span<int>) = (scopedIdentity words).Length
+
+// use of an ordinary object: Dispose is followed on each way out.
+[<Sealed>]
+type Tally() =
+    let mutable rows = 0
+    member _.Add(text: string) =
+        rows <- rows + 1
+        text.Length
+    interface System.IDisposable with
+        member _.Dispose() = rows <- 0
+
+[<NoEscape>]
+let countWithTally (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    use tally = new Tally()
+    tally.Add(reader.GetString 0)
+
+[<NoEscape>]
+let countWithCounter (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    use counter = new Usings.Counter()
+    counter.Add(reader.GetString 0)
+
+[<NoEscape>]
+let closeReader (arena: Arena) (reader: DbDataReader) =
+    use _ = reader
+    let mutable total = 0
+    while reader.Read() do
+        total <- total + nameLength arena reader
+    total
+
+[<NoEscape>]
+let disposeKeepsRow (arena: Arena) =
+    use scope = arena.OpenObjectScope()
+    use pooled = new Usings.Pooled()
+    ()
