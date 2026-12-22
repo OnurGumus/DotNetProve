@@ -191,9 +191,6 @@ Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<vers
 workflow runs the tests, packs every package and pushes it to nuget.org through trusted publishing.
 The nuget.org policy names this repository and `release.yml`, so no API key is stored.
 
-A release run skips macOS, because GitHub often has no free Mac and would hold up the release. Before you push the tag,
-run `tests/run.sh` on a Mac, or check that the macOS jobs passed on `main`.
-
 ## Origin
 
 The engine began as `scripts/prove` in [zero-csharp](https://github.com/OnurGumus/zero-csharp),
