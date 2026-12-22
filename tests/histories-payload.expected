@@ -25,7 +25,4 @@ tests/histories-payload/Orders.fs(108,37): error PROVE001: neverApproved (nint 6
 FAIL requiresDenial (nint 64): state invariant fails at Approvals::requiresDenial when history = [Allow(true)], state = Approved, Allow(false) seen = false
 tests/histories-payload/Orders.fs(112,43): error PROVE001: requiresDenial (nint 64): state invariant fails at Approvals::requiresDenial when history = [Allow(true)], state = Approved, Allow(false) seen = false
 ok   requiresDecision (nint 64): proved (all finite histories)
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 exit 1

@@ -705,6 +705,9 @@ If the proof deadline expires, read the completed independent results in
 
 Treat running, pending and missing checks as unresolved.
 
+After you update the tool, reconnect the MCP server. A server that started from
+the old version returns an error that says so.
+
 If the build itself times out, the call returns an error because no proof
 results exist yet.
 

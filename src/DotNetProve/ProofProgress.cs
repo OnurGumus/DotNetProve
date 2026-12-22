@@ -5,23 +5,37 @@ using System.Text.Json;
 sealed class ProofProgress : IDisposable
 {
     public const string Variable = "DOTNETPROVE_MCP_PROGRESS";
-    readonly StreamWriter _output;
+    readonly object _lock = new();
+    readonly StreamWriter? _output;
+    readonly Action<ProofResult>? _finished;
     // The assumptions each verified method passes on to its callers.
     readonly Dictionary<(MethodRef, int), (HashSet<string> Opaque, HashSet<MethodRef> Trusted, HashSet<TrustedAssume> Assumed)> _verified = [];
     readonly Dictionary<(MethodRef, int), List<ProofResult>> _waiting = [];
 
-    ProofProgress(string path) =>
-        _output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
+    ProofProgress(string? path, Action<ProofResult>? finished)
+    {
+        if (path != null) _output = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write)) { AutoFlush = true };
+        _finished = finished;
+    }
 
-    public static ProofProgress? Open() => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } path
-        ? new(path) : null;
+    static string? Journal => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } path ? path : null;
+    public static bool HasJournal => Journal != null;
+
+    // finished receives each final result once, one at a time.
+    public static ProofProgress? Open(Action<ProofResult>? finished) =>
+        Journal is null && finished is null ? null : new(Journal, finished);
+
+    public void Locked(Action action)
+    {
+        lock (_lock) action();
+    }
 
     // A slow sibling can outlive both a rule and its constructor checks.
     // Release callers in dependency order within each width. Cycles cannot
     // enter _verified and stay pending until the normal recursion pass.
-    public void Finish(ProofResult result, Func<ProofResult, object> describe)
+    public void Finish(ProofResult result, Func<ProofResult, (object, bool)> describe)
     {
-        lock (_output)
+        lock (_lock)
         {
             var ready = new Queue<ProofResult>();
             ready.Enqueue(result);
@@ -53,7 +67,7 @@ sealed class ProofProgress : IDisposable
                 // A recursive method relies on its own contract as well.
                 if (row.Relies.Contains(row.Ref) || row.Boundaries.Contains(row.Ref)) assumed.UnionWith(row.HiddenAssumes);
                 var final = (row with { Opaque = opaque, Trusted = trusted, Assumed = assumed }).WithoutTrustedAssumes();
-                Write(row.Ref, row.Width, describe(final));
+                Publish(final, describe);
                 if (final.Result != "proved") continue;
                 _verified[(row.Ref, row.Width)] = (opaque, trusted, [.. assumed, .. row.HiddenAssumes]);
                 if (_waiting.Remove((row.Ref, row.Width), out var waiting))
@@ -69,7 +83,7 @@ sealed class ProofProgress : IDisposable
     // rows still in _waiting are provisional. Use the latest results instead,
     // including every contract and object check the group depends on.
     public void FinishRecheck(ProofResult result, List<ProofResult> done, HashSet<MethodRef> waiting,
-        Func<MethodRef, bool> needsRecheck, Action<List<ProofResult>> resolve, Func<ProofResult, object> describe)
+        Func<MethodRef, bool> needsRecheck, Action<List<ProofResult>> resolve, Func<ProofResult, (object, bool)> describe)
     {
         var rows = done.Where(d => d.Width == result.Width).ToDictionary(d => d.Ref);
         var ready = new HashSet<MethodRef>();
@@ -96,20 +110,32 @@ sealed class ProofProgress : IDisposable
             .Select(d => d with { Opaque = new(d.Opaque), Trusted = new(d.Trusted), Assumed = new(d.Assumed) }).ToList();
         resolve(complete);
         foreach (var row in complete)
-            if (waiting.Remove(row.Ref)) Write(row.Ref, row.Width, describe(row));
+            if (waiting.Remove(row.Ref)) Locked(() => Publish(row, describe));
         if (waiting.Contains(result.Ref)) Write(result.Ref, result.Width, pending: true);
     }
 
-    public void Write(MethodRef method, int width, object? check = null, bool pending = false)
+    void Publish(ProofResult result, Func<ProofResult, (object, bool)> describe)
     {
-        string line = JsonSerializer.Serialize(new
+        if (_output != null)
         {
-            assembly = method.M.Name, signature = method.Key, width, check, pending
-        });
-        lock (_output) _output.WriteLine(line);
+            var (check, hidden) = describe(result);
+            Write(result.Ref, result.Width, check, hidden: hidden);
+        }
+        _finished?.Invoke(result);
     }
 
-    public void Dispose() => _output.Dispose();
+    // The full report leaves hidden checks out, so a partial one must as well.
+    public void Write(MethodRef method, int width, object? check = null, bool pending = false, bool hidden = false)
+    {
+        if (_output == null) return;
+        string line = JsonSerializer.Serialize(new
+        {
+            assembly = method.M.Name, signature = method.Key, width, check, pending, hidden
+        });
+        lock (_lock) _output.WriteLine(line);
+    }
+
+    public void Dispose() => _output?.Dispose();
 
     public static JsonElement Partial(string path, string error)
     {
@@ -134,7 +160,7 @@ sealed class ProofProgress : IDisposable
         return JsonSerializer.SerializeToElement(new
         {
             expectationsMet = false, partial = true, timedOut = true, error,
-            checks = states.Values.Select(r => r.GetProperty("check")).Where(c => c.ValueKind == JsonValueKind.Object),
+            checks = states.Values.Where(r => !r.GetProperty("hidden").GetBoolean()).Select(r => r.GetProperty("check")).Where(c => c.ValueKind == JsonValueKind.Object),
             running = unfinished.Where(r => !r.GetProperty("pending").GetBoolean()).Select(Describe),
             pendingDependencies = unfinished.Where(r => r.GetProperty("pending").GetBoolean()).Select(Describe)
         });

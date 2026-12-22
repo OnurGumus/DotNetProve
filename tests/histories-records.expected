@@ -29,7 +29,4 @@ ok   resetRestoresInitial (nint 64): proved (all finite histories)
 ok   changedReference (nint 64): proved (all finite histories)
 FAIL restricted (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
 tests/histories-records/Orders.fs(125,35): error PROVE001: restricted (nint 64): skipped: [StateMachine] cannot restrict histories with Assume
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 exit 1

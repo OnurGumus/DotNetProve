@@ -1,4 +1,3 @@
-ok   .ctor (nint 64): proved
 ok   isSmall (nint 64): proved
 ok   fresh (nint 64): proved
 ok   write (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Purity::write IL_001b when a = 1 items [00 00 00 00]
@@ -73,9 +72,6 @@ ok   recursiveResult (nint 64): fails, as it must: returns false at Manager::rec
 ok   updateDecision (nint 64): proved
 ok   caseTests (nint 64): proved
 ok   validStaff (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 ok   Create (nint 64): proved
 ok   Unchecked (nint 64): fails, as it must: new Staff breaks its invariant (IL_002c) at Manager/Staff::Unchecked IL_0002 when id = 0 (0x0), manager = Some Staff#1, Staff#1 = { Id = 0, Manager = None }
 ok   combinedFilters (nint 64): proved
@@ -122,8 +118,6 @@ ok   nullRecordIds (nint 64): fails, as it must: stores null in FilterChecks/Ite
 ok   requiredName (nint 64): proved
 ok   requiredNames (nint 64): proved
 ok   optionalName (nint 64): fails, as it must: returns false at FilterChecks::optionalName when row = { Name = null; Ids = [] }
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 ok   mixedAtLimit (nint 64): proved
 ok   mixedAboveLimit (nint 64): proved
 ok   noIncome (nint 64): proved
@@ -233,7 +227,6 @@ ok   missesTrueFlag (nint 64): fails, as it must: returns false at ActivePattern
 ok   nestedChoiceFlag (nint 64): proved
 ok   choiceRecordFlag (nint 64): proved
 ok   missesTrueRecordFlag (nint 64): fails, as it must: returns false at ActivePatterns::missesTrueRecordFlag when x.Choice1Of2 = FlagCell#1, FlagCell#1 = { Flag = true }
-ok   .ctor (nint 64): proved
 ok   reverseTwice (nint 64): proved
 ok   append (nint 64): proved
 ok   shape (nint 64): proved
@@ -343,7 +336,6 @@ ok   sameEmpty (nint 64): fails, as it must: passes ArrayFields::differ one arra
 ok   freshEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   emptyInput (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   separateEmpty (nint 64): skipped, as it must: a possibly shared empty array compared by reference
-ok   .ctor (nint 64): proved
 ok   singleWidens (nint 64): proved
 ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved
@@ -358,7 +350,6 @@ ok   renamed (nint 64): proved (with the contracts of Strings::rename)
 ok   appended (nint 64): proved
 ok   sameCustomer (nint 64): proved
 ok   differentNames (nint 64): fails, as it must: returns false at Strings::differentNames when c = { Name = string #1, Email = string #1, Visits = 0 }, d = { Name = string #2, Email = string #1, Visits = 0 }
-ok   .ctor (nint 64): proved
 ok   unknownFirst (nint 64): skipped, as it must: the static constructor of UnknownStartup/Sample (a call System.Environment::get_TickCount()Int32 in F# startup code)
 ok   staticTemperatures (nint 64): proved (with the contracts of <StartupCode$Specs>.$UnionStartup::.cctor)
 ok   roomIsZero (nint 64): fails, as it must: returns false at UnionStartup::roomIsZero
@@ -382,8 +373,6 @@ ok   neverRed (nint 64): fails, as it must: returns false at Unions::neverRed wh
 ok   neverRedByCase (nint 64): fails, as it must: returns false at Unions::neverRedByCase when l = Red
 ok   levelOk (nint 64): proved
 ok   aheadIsPositive (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 ok   .cctor (nint 64): proved
 ok   FromKelvin (nint 64): proved
 ok   FromKelvinUnchecked (nint 64): fails, as it must: new Kelvin breaks its invariant (IL_0045) at Unions/Temp::NewKelvin IL_0001 when k = -2147483648 (0x80000000)
@@ -573,9 +562,6 @@ ok   changedArray (nint 64): fails, as it must: returns false at Records::change
 ok   Create (nint 64): proved
 ok   WithHi (nint 64): proved
 ok   CreateUnchecked (nint 64): fails, as it must: new Range breaks its invariant (IL_0011) at Records/Range::CreateUnchecked IL_0002 when lo = 128 (0x80), hi = 126 (0x7E)
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 64): proved
 ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::TryWithdraw)
 ok   withdrawLeavesOther (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCan (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
