@@ -244,9 +244,9 @@ ok   DiscardedAny (nint 64): fails, as it must: overflows (checked conversion) a
 ok   ArbitrarySuffix (nint 16): proved
 ok   ArbitrarySuffix (nint 32): proved
 ok   ArbitrarySuffix (nint 64): proved
-ok   NestedAny (nint 16): skipped, as it must: nested collection predicates (when b is a)
-ok   NestedAny (nint 32): skipped, as it must: nested collection predicates (when b is a)
-ok   NestedAny (nint 64): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAny (nint 16): skipped, as it must: nested collection predicates
+ok   NestedAny (nint 32): skipped, as it must: nested collection predicates
+ok   NestedAny (nint 64): skipped, as it must: nested collection predicates
 ok   NestedOverflow (nint 16): skipped, as it must: nested collection predicates
 ok   NestedOverflow (nint 32): skipped, as it must: nested collection predicates
 ok   NestedOverflow (nint 64): skipped, as it must: nested collection predicates
@@ -280,4 +280,7 @@ ok   PastExactScanLimit (nint 64): fails, as it must: overflows (checked convers
 ok   IndexedScanAndQuantifiers (nint 16): proved
 ok   IndexedScanAndQuantifiers (nint 32): proved
 ok   IndexedScanAndQuantifiers (nint 64): proved
+ok   NestedAnyAlias (nint 16): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAnyAlias (nint 32): skipped, as it must: nested collection predicates (when b is a)
+ok   NestedAnyAlias (nint 64): skipped, as it must: nested collection predicates (when b is a)
 exit 0

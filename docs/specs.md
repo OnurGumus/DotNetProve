@@ -718,6 +718,9 @@ check never depends on a trusted `Assume`.
   helper with the same kind of call could have been copied there. Run the check where you
   built the project, or mark those helpers with
   `[<MethodImpl(MethodImplOptions.NoInlining)>]`.
+- **Another type's `Assume`.** If the line calls an `Assume` that isn't written as
+  `Prove.Assume` or `Contract.Assume`, a copied one can't be told apart. It is reported
+  as `possibly inlined from a helper` too.
 - **F# copies inside an `Assume`.** In `Prove.Assume(small score < 100)`, a copied
   `small` with its own `Assume` cannot be told apart from the outer call. Both are
   reported as inlined. Call the helper on a line of its own, or use `NoInlining`.

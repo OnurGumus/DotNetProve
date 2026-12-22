@@ -60,6 +60,13 @@ let inline forced (score: int) =
     Prove.Assume(score >= 0)
     score
 
+// An Assume of another type does not say that this spec states its input.
+type Validator =
+    static member inline Assume(score: int) = score
+
+[<Prove>]
+let unsettledName score = small (Validator.Assume score) >= 0
+
 [<Prove>]
 let copiedSmall score = small score >= 0
 

@@ -42,6 +42,7 @@ expected = {
         "contradiction": ["Scores::contradictory(Int32)Int32"] * 2,
         **{name: [f"Scores::{name}(Int32)Boolean"] for name in copied},
         "copiedInArgument": ["Scores::copiedInArgument(Int32)Boolean"] * 2,
+        "unsettledName": ["Scores::unsettledName(Int32)Boolean"],
     }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe"},
         {"tooHigh"}),
 }
@@ -56,7 +57,7 @@ for project, (conditional, proved, refuted) in expected.items():
                 assert check["status"] == status, check
                 assert [a["method"] for a in check["assumptions"]] == conditional.get(name, []), check
                 assert all(a["kind"] == "assume" and a["source"]["line"] > 0 for a in check["assumptions"]), check
-                assert all(a["origin"] == ("inlined" if name in copied else "written") for a in check["assumptions"]), check
+                assert all(a["origin"] == ("inlined" if name in copied else "unknown" if name == "unsettledName" else "written") for a in check["assumptions"]), check
                 assert check["expectationMet"] == (not flags or status != "conditional"), check
                 assert ("requires an unconditional proof" in check["message"]) == (not check["expectationMet"]), check
                 contradictory = [d for d in check["diagnostics"] if d["code"] == "PROVE011"]
