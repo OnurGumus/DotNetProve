@@ -55,8 +55,8 @@ replaying a witness. Equal payloads alone do not imply reuse.
 Different return paths may satisfy the same goal. The displayed state is
 one example. If a candidate needs a particular helper output, the prover
 tries other inputs at the same depth within a limited budget, then
-tries longer histories for about five seconds, up to six commands. A later command may guarantee
-the goal. The time limit never shortens the separate safety search. Approximate sequence searches and
+tries longer histories, up to six commands, within a fixed amount of solver
+work. A later command may guarantee the goal. The work limit never shortens the separate safety search. Approximate sequence searches and
 approximate record filters leave reachability unresolved.
 `unreachable` requires a complete exclusion proof. A skipped search without
 a witness leaves reachability open. For a transition failure, replay the

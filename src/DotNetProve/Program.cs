@@ -12550,6 +12550,9 @@ sealed partial class Proof
     Dictionary<int, (string Answer, string Model)> Solve(string script, List<int> asked, string? cacheAnswer, out string? failure, HashSet<int>? models = null)
     {
         failure = null;
+        // A cached answer costs no work, so a search that depends on a helper
+        // could go further on a second run. Ask again and give the same result.
+        if (_solver.CountWork && OpaqueAssumptions.Count != 0) cacheAnswer = null;
         string? memoryKey = QueryPlan.Match(cacheAnswer ?? "", SolverAnswer.Unsat) ? _solver.CacheKey(script) : null;
         if (QueryPlan.TryMemory(cacheAnswer ?? "", world.Cache != null) && _solver.Proved(memoryKey))
             return asked.ToDictionary(i => i, _ => ("unsat", ""));

@@ -290,8 +290,10 @@ introduces it.
 - The prover fixes the command cases, direct inputs and reuse of F# `Choice`
   instances, leaving unprinted data free. A displayed state is an example.
 - If a candidate requires a particular output, the prover tries up to three other
-  inputs at the same depth, then longer histories, up to six commands. Each extra command can more than double the work, so it
-  stops earlier when the next step would take the search past about five seconds.
+  inputs at the same depth, then longer histories, up to six commands. Each extra
+  command can more than double the work, so it stops earlier when the next step
+  would probably pass a fixed amount of solver work. The limit does not depend on
+  the speed of the machine. It is about five seconds on a fast one.
   It checks safety independently, always through the full search.
 - Without a confirmed witness or a concrete failure, the result stays unresolved.
 

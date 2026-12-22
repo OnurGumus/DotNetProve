@@ -116,7 +116,11 @@ sealed partial class Proof
             // history must still allow the independent safety pass to run.
             return "skipped: " + ex.Message;
         }
-        finally { _frames.Pop(); }
+        finally
+        {
+            _solver.CountWork = false;
+            _frames.Pop();
+        }
     }
 
     Cond Observe(Machine machine, MachineDomain commands, Val command, Cond seen)
@@ -334,13 +338,16 @@ sealed partial class Proof
         const int searchDepth = 6;
         // Each further command can more than double the solver work. Once a
         // candidate depends on a helper, only extend it while that is cheap.
-        // The separate safety pass still searches every depth.
-        const int unconfirmedMs = 5000;
+        // The separate safety pass still searches every depth. Limit Z3's own
+        // work count, not the time, so a slow machine gives the same result.
+        // This much work takes about five seconds on a fast one.
+        const long unconfirmedWork = 20_000_000;
         long unconfirmed = 0;
+        _solver.CountWork = machine.Reach && !_safetyOnly;
         for (int depth = 1; depth <= searchDepth; depth++)
         {
             // Reading a step can already ask the solver about its paths.
-            var depthTime = System.Diagnostics.Stopwatch.StartNew();
+            long workBefore = _solver.Work;
             var domain = DataDomain(machine.Command.Slot.RequireType());
             ConstrainDataInputs(domain);
             var command = DataInput(domain, $"cmd{depth}", apply, 2);
@@ -409,8 +416,8 @@ sealed partial class Proof
             if (result is not ("proved" or UnconfirmedGoal)) return result;
             _obligations.Clear();
             // Stop before a depth that is likely to pass the limit.
-            long ms = depthTime.ElapsedMilliseconds;
-            if (_inconclusiveWitness && (unconfirmed += ms) + 2 * ms > unconfirmedMs) break;
+            long work = _solver.Work - workBefore;
+            if (_inconclusiveWitness && (unconfirmed += work) + 2 * work > unconfirmedWork) break;
         }
         if (_inconclusiveWitness) return UnconfirmedGoal;
         if (_unverifiedConstructor is { } type)

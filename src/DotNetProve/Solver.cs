@@ -26,7 +26,24 @@ sealed class Solver(string path) : IDisposable
         if (SolverProtocol.CanRemember(key != null, interactive, proved.Count)) proved.Add(key!);
     }
 
+    // Z3 counts its own steps. Unlike time, the total for a script does not
+    // depend on the machine's speed. Only a search with a work limit asks.
+    public bool CountWork { get; set; }
+    public long Work { get; private set; }
+    static readonly System.Text.RegularExpressions.Regex WorkLine = new(@"^\(:rlimit ([0-9]+)\)\s*\z",
+        System.Text.RegularExpressions.RegexOptions.Multiline);
+
     public (string Output, string Errors, bool Clean) Run(string script)
+    {
+        if (!CountWork) return RunBudgeted(script);
+        var result = RunBudgeted(script + "\n(get-info :rlimit)\n");
+        var count = WorkLine.Match(result.Output);
+        if (!count.Success) return result;
+        Work += long.Parse(count.Groups[1].Value);
+        return result with { Output = result.Output[..count.Index] };
+    }
+
+    (string Output, string Errors, bool Clean) RunBudgeted(string script)
     {
         Budget.ThrowIfCancellationRequested();
         try { return RunCore(script); }

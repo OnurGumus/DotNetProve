@@ -66,20 +66,48 @@ if os.name != 'nt':
     assert scripts and all('(check-sat' in script for script in scripts), len(scripts)
     assert len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
 
-    # Every run of the slow solver takes at least two seconds, so one command
-    # already uses up the time for extending an unconfirmed witness. The other
-    # one is only slow while a step is read, which must count as well: batches
-    # that check obligations label each answer with an echo.
-    slow = wrap('slow-solver', 'sleep 2')
-    slow_step = wrap('slow-step-solver', 'grep -q "(echo" "$1" || sleep 0.8')
+    # The limit on extending an unconfirmed witness counts Z3's own work, so a
+    # slow solver must give the same answers. Here, one command alone takes
+    # long enough to have passed a limit of a few seconds.
+    slow = wrap('slow-solver', 'sleep 0.4')
+
+    # A solver that reports a high count for the scripts that meet a condition.
+    def costly(name, condition):
+        return wrap(name, 'out=$("$REAL_Z3" "$@")\ncode=$?\nif ' + condition + """; then
+    out=$(printf '%s\\n' "$out" | sed 's/^(:rlimit .*/(:rlimit 20000000)/')
+fi
+printf '%s\\n' "$out"
+exit $code""")
+
+    # One command already uses up the work. The second solver only reports it
+    # while a step is read, which must count as well: batches that check
+    # obligations label each answer with an echo.
+    cost = costly('costly-solver', 'true')
+    cost_step = costly('costly-step-solver', '! grep -q "(echo" "$1"')
     with ThreadPoolExecutor() as pool:
-        *stopped, fault = [json.loads(result.stdout)['checks'][0] for result in pool.map(wrapped,
-            (slow, slow_step, slow), ('GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'FaultAfterCandidate'))]
-    for row in stopped:
+        *same, stopped, stopped_step, fault = [json.loads(result.stdout)['checks'][0] for result in pool.map(wrapped,
+            (slow, slow, cost, cost_step, cost),
+            ('GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'FaultAfterCandidate'))]
+    for row in same:
+        assert row['status'] == 'conditional' and row['expectationMet'], row
+    for row in (stopped, stopped_step):
         assert row['status'] == 'skipped' and '[OpaqueDeterministic]' in row['message'], row
     # The safety pass has no such limit and still finds the second command.
     assert fault['status'] == 'refuted' and re.search(
         r'history = \[(Tune|Stop), (Tune|Stop)\]', fault['message']), fault
+    # Only a batch that can be cached costs anything. Reusing its answers must
+    # not let the next run search further. The counted scripts show how far.
+    cost_cached = costly('costly-cached-solver', """grep -q '(get-info :rlimit)' "$1" && echo >> "$Z3_LOG/counted" &&
+    grep -q '(echo' "$1" && ! printf '%s\\n' "$out" | grep -qx sat""")
+    env['DOTNETPROVE_CACHE_FILE'] = str(work / 'witness-cache')
+    tally = wrappers / 'counted'
+    lengths = []
+    for _ in range(2):
+        tally.unlink(missing_ok=True)
+        row, = json.loads(wrapped(cost_cached, 'FirstTrack').stdout)['checks']
+        assert row['status'] == 'skipped' and '[OpaqueDeterministic]' in row['message'], row
+        lengths.append(len(tally.read_text()))
+    assert lengths[0] == lengths[1] > 0, lengths
 
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
