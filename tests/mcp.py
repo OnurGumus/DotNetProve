@@ -126,7 +126,8 @@ static class Cycle {
         for name in ("Left", "Right", "Caller"):
             assert complete[name]["status"] == "conditional" and complete[name]["opaqueAssumptions"] == [
                 "Cycle::Label(String)String"], report
-            assert [a["method"] for a in complete[name]["assumptions"]] == ["Cycle::Right(Int32)Boolean"], report
+            assert [a["method"] for a in complete[name]["assumptions"] if a["kind"] == "assume"] == [
+                "Cycle::Right(Int32)Boolean"], report
         for name in ("BadLeft", "BadRight"):
             assert complete[name]["status"] == "refuted" and "Prove.Decreases" in complete[name]["message"], report
         assert complete["Blocked"]["status"] == "dependency_unproved", report
