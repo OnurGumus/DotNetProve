@@ -1,5 +1,3 @@
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   neverNegative (nint 32): proved
 ok   neverNegative (nint 64): proved
 ok   Hierarchy.IPrice.Quote (nint 32): proved

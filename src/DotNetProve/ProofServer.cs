@@ -253,6 +253,7 @@ sealed class ProofServer(string root)
         if (objectLimit is <= 0) return Error("objectLimit must be positive.");
         if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
             return Error("opaque entries must use Type::Method.");
+        if (Outdated() is { } outdated) return Error(outdated);
         deadline.CancelAfter(budgetMs);
         string timeout = $"The {budgetMs} ms build and proof deadline expired. Unfinished checks are unresolved.";
         try
@@ -361,6 +362,15 @@ sealed class ProofServer(string root)
         {
             return Error(ex.Message);
         }
+    }
+
+    // An update of the .NET tool removes the version this server started from.
+    static string? Outdated()
+    {
+        var assembly = typeof(ProofServer).Assembly;
+        if (File.Exists(Environment.ProcessPath) && (assembly.Location.Length == 0 || File.Exists(assembly.Location))) return null;
+        return $"DotNetProve {assembly.GetName().Version!.ToString(3)} was updated or removed while this MCP server was running. " +
+            "Restart or reconnect the dotnet-prove MCP server to use the installed version.";
     }
 
     static CallToolResult Error(string message) => new()

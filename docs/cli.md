@@ -132,7 +132,7 @@ alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
@@ -164,9 +164,14 @@ before a review. It has [its own page](topics/review-branch.md).
 
 | Option | Effect |
 | --- | --- |
-| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |
+| `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. One check can ask many queries, so this does not limit the whole run. |
+| `--budget ms` | Set the time limit for the whole run in milliseconds. There is none by default. When it ends, the report keeps every finished result and lists the others as skipped. The assemblies are always read first, usually in under a second. It cannot be combined with `--suggest` or mutation analysis. |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](reference/objects.md#following-object-references). |
+
+Results appear while the run goes on. The report keeps its usual order, so a
+finished check can wait for a slower one above it. If you press Ctrl+C, the
+report still prints the checks that had finished.
 
 ### Get suggestions from existing code
 

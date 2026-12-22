@@ -147,6 +147,9 @@ For a pure, total static helper over strings, bools, chars, integers or enums, p
 even on refutations. Both tools accept `objectLimit` (default 4) and a
 total `budgetMs` (default 120000). On a partial report, inspect `checks`.
 Treat `running`, `pendingDependencies` and missing checks as unresolved.
+On the command line, `--budget <ms>` limits the whole run and still reports the
+finished checks. `--timeout` limits only one solver query.
+If a call says the tool was updated, ask the user to reconnect the MCP server.
 When a spec is skipped because it reaches a static method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
 `[AssumeContract("Type::Method")]`. Take its clauses from documentation or

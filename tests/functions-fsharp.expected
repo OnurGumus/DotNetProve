@@ -1,5 +1,3 @@
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   listScore (nint 32): proved
 ok   listScore (nint 64): proved
 ok   arrayScore (nint 32): proved

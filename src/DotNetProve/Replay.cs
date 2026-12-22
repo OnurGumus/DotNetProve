@@ -67,7 +67,7 @@ sealed partial class Proof
         {
             var id = _code.R.GetGuid(_code.R.GetModuleDefinition().Mvid);
             var request = new ReplayRequest(options.Assemblies.ToArray(), id, MetadataTokens.GetToken(_self.H), ReplayArguments(model));
-            return CounterexampleReplay.Run(request, expected);
+            return CounterexampleReplay.Run(request, expected, _solver.Budget);
         }
         catch (Unsupported ex) { return $"skipped ({ex.Message})"; }
         // A failed replay must never change the result of the proof.
@@ -179,8 +179,10 @@ sealed partial class Proof
 // also keeps static fields from leaking between replays.
 static class CounterexampleReplay
 {
-    public static string Run(ReplayRequest request, string expected)
+    public static string Run(ReplayRequest request, string expected, CancellationToken budget)
     {
+        const string ended = "skipped (the run's --budget ended)";
+        if (budget.IsCancellationRequested) return ended;
         if (Environment.ProcessPath is not string exe) return "inconclusive (no executable path)";
         var start = new ProcessStartInfo(exe)
         {
@@ -209,7 +211,7 @@ static class CounterexampleReplay
         }
         try
         {
-            string? result = Exchange().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+            string? result = Exchange().WaitAsync(TimeSpan.FromSeconds(5), budget).GetAwaiter().GetResult();
             if (process.ExitCode != 0 || string.IsNullOrEmpty(result))
                 return "inconclusive (worker failed)";
             string? observed = JsonSerializer.Deserialize<string>(result);
@@ -218,6 +220,8 @@ static class CounterexampleReplay
             return observed == expected ? $"confirmed ({observed})" : $"mismatch (expected {expected}, observed {observed})";
         }
         catch (TimeoutException) { return "inconclusive (worker timed out)"; }
+        // The counterexample itself is still valid.
+        catch (OperationCanceledException) when (budget.IsCancellationRequested) { return ended; }
         finally
         {
             if (!process.HasExited)

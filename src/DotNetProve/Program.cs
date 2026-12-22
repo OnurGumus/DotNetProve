@@ -144,6 +144,7 @@
 
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Numerics;
 using System.Reflection;
 using System.Reflection.Metadata;
@@ -203,6 +204,10 @@ if (Cli.Parse(args) is not { } options)
     return 2;
 
 string z3 = options.Z3;
+// Count from the start of the process, so that loading the assemblies is included.
+using var deadline = new CancellationTokenSource();
+if (options.BudgetMs is int budgetMs)
+    deadline.CancelAfter((int)Math.Max(1, budgetMs - (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds));
 List<Module> modules;
 ShimInfo[] shims;
 World world;
@@ -425,6 +430,10 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     {
         result = "skipped: " + e.Message + (proof.AliasNote is string note ? $" (when {note})" : "");
     }
+    catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+    {
+        result = $"skipped: the {options.BudgetMs} ms --budget ended before this check finished";
+    }
     // An unsupported instruction can interrupt a trial after an opaque
     // call but before its dependencies were collected.
     opaque.UnionWith(proof.OpaqueAssumptions);
@@ -445,6 +454,55 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
         { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
 }
+// Show each result as soon as it is final. Reports keep discovery order, so
+// a finished check may wait for an earlier one. JSON stays one document: its
+// checks come first, and the totals follow at the end.
+var order = new List<(MethodRef Ref, int Width)>();
+var held = new Dictionary<(MethodRef, int), ProofResult>();
+var shown = new List<(string Message, bool Ok)>();
+int jsonChecks = 0;
+bool stopped = false, reporting = false;
+Action<ProofResult>? live = editor || ProofProgress.HasJournal ? null : ShowLive;
+using var progress = ProofProgress.Open(live);
+void ShowLive(ProofResult result)
+{
+    if (stopped) return;
+    held[(result.Ref, result.Width)] = result;
+    // Suggestions depend on the other results, so these wait for the end.
+    if (options.Suggest || options.Infer) return;
+    while (shown.Count < order.Count && held.Remove(order[shown.Count], out var next))
+    {
+        var (message, ok) = DescribeCheck(next);
+        if (!Unremarkable(next, ok)) Show(next, message, ok, null);
+        shown.Add((message, ok));
+    }
+}
+// When told to stop, still print the finished checks that wait, and close
+// the JSON. The default action then ends the process.
+void ShowHeld()
+{
+    if (stopped || reporting) return;
+    stopped = true;
+    foreach (var check in order)
+    {
+        if (!held.Remove(check, out var result)) continue;
+        var (message, ok) = DescribeCheck(result);
+        if (!Unremarkable(result, ok)) Show(result, message, ok, null);
+    }
+    if (options.Json)
+        EndJson(new { expectationsMet = false, partial = true, error = "The run was stopped before every check finished." });
+}
+// Nobody may be reading the output. That must not keep the process alive.
+void StopReport(PosixSignalContext signal)
+{
+    var writer = new Thread(() => progress?.Locked(ShowHeld)) { IsBackground = true };
+    writer.Start();
+    writer.Join(TimeSpan.FromSeconds(2));
+}
+using var interrupted = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, StopReport);
+using var terminated = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopReport);
+void EndJson(object totals) =>
+    Console.WriteLine((jsonChecks == 0 ? "{\"checks\":[" : "") + "]," + JsonSerializer.Serialize(totals)[1..]);
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 var (examined, foundName) = options.Suggest
     ? probe.Discover(specs, options with { Widths = widths }, editor, zeroDotnetDir,
@@ -509,21 +567,26 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // Alias cases stay together. Workers only write their own result slots.
 // Publish each wave in discovery order before scheduling its dependencies.
 // Replay executes user code, so preserve the original serial order there.
-using var progress = options.Json ? ProofProgress.Open() : null;
-object DescribeProgress(ProofResult result)
+(object Check, bool Hidden) DescribeProgress(ProofResult result)
 {
     var (message, ok) = DescribeCheck(result);
-    return JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Conditional, t => world.TrustedTarget(t.M, t.H)!);
+    return (JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Conditional, t => world.TrustedTarget(t.M, t.H)!),
+        Unremarkable(result, ok));
 }
+// Callers need these checks, but the reader did not write the constructor.
+// Report one only when it says something: a failure or an assumption.
+bool Unremarkable(ProofResult d, bool ok) => ok && !editor && d.Result == "proved" && !d.MustFail && !d.Conditional && only != ".ctor"
+    && d.Diagnostics.Count == 0 && d.Name == ".ctor" && d.Ref.M.GeneratedConstructor(d.Ref.H) && !(d.Ref.M == specs && HasContract(d.Ref.H));
 var scheduled = pending.ToHashSet();
 while (pending.Count > 0)
 {
+    foreach (var (m, h, width) in pending) order.Add((world.Resolve(m, h).RequireDefinition(), width));
     var results = new ProofResult[pending.Count];
     int next = -1;
     int workers = ProofRules.WorkerCount(options.Jobs, pending.Count, options.Replay);
     Parallel.For(0, workers, _ =>
     {
-        using var solver = new Solver(z3);
+        using var solver = new Solver(z3) { Budget = deadline.Token };
         int i;
         while ((i = Interlocked.Increment(ref next)) < pending.Count)
         {
@@ -545,7 +608,7 @@ while (pending.Count > 0)
 // the edges that close cycles, independently for each native width.
 foreach (int width in widths)
 {
-    using var solver = new Solver(z3);
+    using var solver = new Solver(z3) { Budget = deadline.Token };
     var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
     var rechecks = new Dictionary<MethodRef, HashSet<MethodRef>>();
     foreach (var d in done)
@@ -697,20 +760,33 @@ static bool ExpectedFailure(ProofResult check)
     return (result, ok);
 }
 
-var jsonChecks = options.Json ? new List<object>() : null;
+// A parent can ask to ignore SIGTERM. The report has already ended then.
+progress?.Locked(() => reporting = !stopped);
+if (stopped) return 1;
+// A run with nothing else to report still says what it checked.
+bool onlyConstructors = done.All(d => Unremarkable(d, DescribeCheck(d).Ok));
 for (int di = 0; di < done.Count; di++)
 {
     var d = done[di];
     var (result, ok) = DescribeCheck(d);
     if (!ok)
         failures++;
+    if (Unremarkable(d, ok) && !onlyConstructors) continue;
+    // Already printed, unless its result changed after all.
+    if (!onlyConstructors && di < shown.Count && shown[di] == (result, ok)) continue;
     var suggested = d.Conditional ? null : d.Suggested;
     if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && ResultPolicy.VerifiedAt(d.Width, o.Width, o.Result))))
         suggested = null;
+    Show(d, result, ok, suggested);
+}
+
+void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
+{
     if (options.Json)
     {
-        jsonChecks!.Add(JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Conditional, t => world.TrustedTarget(t.M, t.H)!));
-        continue;
+        Console.Write((jsonChecks++ == 0 ? "{\"checks\":[" : ",") + JsonSerializer.Serialize(
+            JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Conditional, t => world.TrustedTarget(t.M, t.H)!)));
+        return;
     }
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
     if (suggested != null)
@@ -787,12 +863,8 @@ string? selectionError = matched ? null
     : !options.Suggest ? "No spec named " + only
     : foundName ? $"No eligible method named {only} for discovery or proof"
     : "No method named " + only;
-if (jsonChecks != null)
-{
-    Console.WriteLine(shims.Length == 0
-        ? JsonSerializer.Serialize(new { expectationsMet, error = selectionError, checks = jsonChecks, discovery })
-        : JsonSerializer.Serialize(new { expectationsMet, error = selectionError, checks = jsonChecks, shims }));
-}
+if (options.Json)
+    EndJson(shims.Length == 0 ? new { expectationsMet, error = selectionError, discovery } : new { expectationsMet, error = selectionError, shims });
 else if (!matched && options.Msbuild && only == null)
 {
     Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [NoThrow], [MustThrow], [Throws], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
@@ -924,6 +996,31 @@ sealed partial class Module
         string ns = R.GetString(t.Namespace);
         return ns.Length == 0 ? n : ns + "." + n;
     }
+
+    // F# writes the constructors of records and unions. Only metadata uses an
+    // attribute's, such as those in the bundled Prove.fs. A constructor with
+    // an annotation of its own was meant to be checked.
+    public bool GeneratedConstructor(MethodDefinitionHandle h)
+    {
+        var md = R.GetMethodDefinition(h);
+        foreach (var ca in md.GetCustomAttributes())
+        {
+            var ctor = R.GetCustomAttribute(ca).Constructor;
+            string name = TypeName(ctor.Kind == HandleKind.MemberReference
+                ? R.GetMemberReference((MemberReferenceHandle)ctor).Parent
+                : R.GetMethodDefinition((MethodDefinitionHandle)ctor).GetDeclaringType());
+            if (!name.StartsWith("System.Runtime.CompilerServices.", StringComparison.Ordinal)
+                && !name.StartsWith("System.Diagnostics.", StringComparison.Ordinal)) return false;
+        }
+        var type = R.GetTypeDefinition(md.GetDeclaringType());
+        return !type.BaseType.IsNil && TypeName(type.BaseType) == "System.Attribute" || FSharpData(type);
+    }
+
+    // A record, a union, or the nested type of one union case.
+    bool FSharpData(TypeDefinition type)
+        => HasFSharpKind(type, FSharpKind.RecordType) || HasFSharpKind(type, FSharpKind.SumType)
+            || !type.GetDeclaringType().IsNil && type.BaseType == (EntityHandle)type.GetDeclaringType()
+                && FSharpData(R.GetTypeDefinition(type.GetDeclaringType()));
 
     public bool HasAttribute(MethodDefinitionHandle h, string attributeName)
         => Attribute(h, attributeName, out _);

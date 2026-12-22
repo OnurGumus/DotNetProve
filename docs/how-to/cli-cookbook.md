@@ -15,7 +15,7 @@ For a complete list of switches and defaults, see the [CLI reference](../cli.md#
 | [Cover both native integer sizes](#check-both-native-widths) | `--widths 32,64` |
 | [Check a spec with mutation testing](#check-a-spec-with-mutation-testing) | `--mutate` and the implementation name |
 | [Find which guarantees callers need](#find-which-guarantees-callers-need) | `--mutate-contracts` and the callee name |
-| [Investigate a limit](#investigate-a-limit) | `--timeout`, `--jobs` or `--object-limit` |
+| [Investigate a limit](#investigate-a-limit) | `--timeout`, `--budget`, `--jobs` or `--object-limit` |
 | [Check a library call](../topics/shims.md) | `--shim Name=model.dll` with a reviewed model |
 | [Check the assembly in CI](#check-the-assembly-in-ci) | `--report json` or `--report msbuild` |
 
@@ -208,6 +208,7 @@ is one question that DotNetProve sends to its solver, Z3.
 | Symptom | Example option | Effect |
 | --- | --- | --- |
 | A solver query timed out | `--timeout 600` | Allow up to 600 seconds per query. |
+| The whole run takes too long | `--budget 60000` | Stop after 60 seconds and report the finished checks. |
 | Parallel checks consume too much memory | `--jobs 1` | Run one proof at a time. |
 | The report names the object limit | `--object-limit 8` | Allow more [objects or arrays](../reference/objects.md#following-object-references) per type. |
 | Discovery ran out of time | `--suggest --suggest-budget 15000` | Give discovery 15,000 milliseconds per method. |

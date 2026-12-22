@@ -31,6 +31,7 @@
 //   --object-limit <n> additional objects per type or arrays per element type (default 4)
 //   --jobs <n>         maximum simultaneous proofs (default up to 4)
 //   --timeout <s>      seconds per Z3 question (default 300)
+//   --budget <ms>      milliseconds for the whole run (default: no limit)
 //   --require-unconditional  fail proofs that rest on an unverified assumption
 //   --replay           run counterexamples from trusted specs in child processes
 //   --report msbuild   also print each problem as a compiler error,
@@ -51,6 +52,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public int ObjectLimit { get; init; } = DefaultObjectLimit;
     public IReadOnlyList<string> Opaque { get; init; } = [];
     public bool RequireUnconditional { get; init; }
+    public int? BudgetMs { get; init; }
     public bool Mutate { get; init; }
     public bool MutateContracts { get; init; }
     public IReadOnlyList<Shim> Shims { get; init; } = [];
@@ -58,7 +60,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -91,7 +93,7 @@ static class Cli
         var refs = new List<string>();
         var shims = new List<Shim>();
         var opaque = new List<string>();
-        int? budget = null;
+        int? budget = null, runBudget = null;
         int objectLimit = Options.DefaultObjectLimit;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false;
         string? initial = null;
@@ -157,6 +159,10 @@ static class Cli
                         return Fail("--timeout needs a nonnegative number of seconds");
                     Environment.SetEnvironmentVariable("PROVE_TIMEOUT", t);
                     break;
+                case "--budget":
+                    if (!int.TryParse(Next(), out int limit) || limit <= 0) return Fail("--budget needs positive milliseconds");
+                    runBudget = limit;
+                    break;
                 case "-h" or "--help": Console.WriteLine(Usage); return null;
                 default:
                     if (a.StartsWith('-') || specs is not null)
@@ -183,6 +189,8 @@ static class Cli
         if (initial != null && !suggest) return Fail("--suggest-initial requires --suggest");
         if (suggestSpecs && !suggest) return Fail("--suggest-specs requires --suggest");
         if (budget != null && !suggest) return Fail("--suggest-budget requires --suggest");
+        if (runBudget != null && (mutate || mutateContracts || suggest))
+            return Fail("--budget cannot be combined with mutation analysis or --suggest");
         if (specs is null)
             return Fail(Usage);
         if (!File.Exists(specs))
@@ -232,7 +240,7 @@ static class Cli
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
-            SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional, Mutate = mutate, MutateContracts = mutateContracts };
+            SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional, BudgetMs = runBudget, Mutate = mutate, MutateContracts = mutateContracts };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current

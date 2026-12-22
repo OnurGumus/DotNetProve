@@ -56,22 +56,10 @@ FAIL neverOkSeven (nint 32): state invariant fails at Orders/PackedMoney::neverO
 FAIL neverOkSeven (nint 64): state invariant fails at Orders/PackedMoney::neverOkSeven when history = [Submit(Ok Money(7)#1)], state = Held(7)
 FAIL noErrorZero (nint 32): transition rule fails at Orders/PackedMoney::noErrorZero when history = [Submit(Error Money(0)#1)], state = Empty -> Held(1)
 FAIL noErrorZero (nint 64): transition rule fails at Orders/PackedMoney::noErrorZero when history = [Submit(Error Money(0)#1)], state = Empty -> Held(1)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 FAIL noAdmin (nint 32): state invariant fails at Orders/NestedRole::noAdmin when history = [Issue(42, Admin)], state = Granted(Admin)
 FAIL noAdmin (nint 64): state invariant fails at Orders/NestedRole::noAdmin when history = [Issue(42, Admin)], state = Granted(Admin)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   sameOrder (nint 32): proved (all finite histories) (inferred and proved Paid.orderId = Paid.payment.OrderId, Paid.code = Paid.payment.Code, Paid.currency = Paid.payment.Currency)
 ok   sameOrder (nint 64): proved (all finite histories) (inferred and proved Paid.orderId = Paid.payment.OrderId, Paid.code = Paid.payment.Code, Paid.currency = Paid.payment.Currency)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   balanced (nint 32): proved (all finite histories) (inferred and proved Partial.total = Partial.paid + Partial.remaining)
 ok   balanced (nint 64): proved (all finite histories) (inferred and proved Partial.total = Partial.paid + Partial.remaining)
 FAIL wrongChange (nint 32): transition rule fails at Orders/Invoices::wrongChange when history = [Charge(10, 4), Retry], state = Partial(10, 4, 7) -> Partial(10, 4, 7)
@@ -84,30 +72,18 @@ ok   nestedPair (nint 32): proved (all finite histories) (inferred and proved He
 ok   nestedPair (nint 64): proved (all finite histories) (inferred and proved Held.low.Value <= Held.high.Value)
 FAIL strictPair (nint 32): transition rule fails at Orders/Pairs::strictPair when history = [Same(4), Clear], state = Held(Money(Value = 4), Money(Value = 4)) -> Open
 FAIL strictPair (nint 64): transition rule fails at Orders/Pairs::strictPair when history = [Same(4), Clear], state = Held(Money(Value = 4), Money(Value = 4)) -> Open
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   quotedPrice (nint 32): proved (all finite histories) (inferred and proved Held.price.Quoted.amount > 0, Held.price.Quoted.amount <= Held.limit)
 ok   quotedPrice (nint 64): proved (all finite histories) (inferred and proved Held.price.Quoted.amount > 0, Held.price.Quoted.amount <= Held.limit)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   nestedAmount (nint 32): proved (all finite histories) (inferred and proved Saved.receipt.Payment.Amount > 0)
 ok   nestedAmount (nint 64): proved (all finite histories) (inferred and proved Saved.receipt.Payment.Amount > 0)
 FAIL brokenSeed (nint 32): transition rule fails at Orders/Receipts::brokenSeed when history = [Clear], state = Saved(Receipt(Payment = Payment(Amount = 0))) -> Start
 FAIL brokenSeed (nint 64): transition rule fails at Orders/Receipts::brokenSeed when history = [Clear], state = Saved(Receipt(Payment = Payment(Amount = 0))) -> Start
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   heldWithinBalance (nint 32): proved (all finite histories) (inferred and proved Held.amount <= Held.balance)
 ok   heldWithinBalance (nint 64): proved (all finite histories) (inferred and proved Held.amount <= Held.balance)
 ok   approvedWithinLimit (nint 32): proved (all finite histories) (inferred and proved Approved.payment.Amount > 0, Approved.payment.Amount <= Approved.limit)
 ok   approvedWithinLimit (nint 64): proved (all finite histories) (inferred and proved Approved.payment.Amount > 0, Approved.payment.Amount <= Approved.limit)
 FAIL overLimit (nint 32): transition rule fails at Orders/Withdrawals::overLimit when history = [Approve(Payment(11)#1, 10), Reset], state = Approved(Payment(Amount = 11), 10) -> Empty
 FAIL overLimit (nint 64): transition rule fails at Orders/Withdrawals::overLimit when history = [Approve(Payment(11)#1, 10), Reset], state = Approved(Payment(Amount = 11), 10) -> Empty
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 FAIL beyondSearch (nint 32): skipped: workflow induction inconclusive, hypothetical predecessor Count(6), Advance seen = true, no counterexample through 6 commands. Try a checked [Invariant] on the state
 FAIL beyondSearch (nint 64): skipped: workflow induction inconclusive, hypothetical predecessor Count(6), Advance seen = true, no counterexample through 6 commands. Try a checked [Invariant] on the state
 FAIL atSearchLimit (nint 32): state invariant fails at Orders/SearchDepth::atSearchLimit when history = [Advance, Advance, Advance, Advance, Advance, Finish], state = Failed, Advance seen = true
@@ -116,8 +92,6 @@ ok   priorInRange (nint 32): proved (all finite histories) (inferred and proved 
 ok   priorInRange (nint 64): proved (all finite histories) (inferred and proved Accepted.amount >= -17, Accepted.amount < 5000000000)
 ok   withinLimit (nint 32): proved (all finite histories)
 ok   withinLimit (nint 64): proved (all finite histories)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   releaseNeedsSave (nint 32): proved (all finite histories)
 ok   releaseNeedsSave (nint 64): proved (all finite histories)
 ok   differentKeyCannotRelease (nint 32): proved (all finite histories)
@@ -176,8 +150,4 @@ ok   priorPayment (nint 32): proved (all finite histories) (inferred and proved 
 ok   priorPayment (nint 64): proved (all finite histories) (inferred and proved Accepted.item.Amount > 0)
 FAIL rejectsFortyTwo (nint 32): state invariant fails at Orders/Sales::rejectsFortyTwo when history = [Submit(Payment(42, true)#1)], state = Accepted(Payment(Amount = 42, Confirmed = true))
 FAIL rejectsFortyTwo (nint 64): state invariant fails at Orders/Sales::rejectsFortyTwo when history = [Submit(Payment(42, true)#1)], state = Accepted(Payment(Amount = 42, Confirmed = true))
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 exit 1

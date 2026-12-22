@@ -86,8 +86,7 @@ ok   KeepsOrder (nint 64): proved (with the contracts of Counter::Next) [152 ms]
 `with the contracts of Counter::Next` says how: DotNetProve used `Next`'s
 contract in place of its code. The spec's proof therefore leans on `Next`'s own
 proof, and holds for any `Next` that keeps the same promise. F# prints the
-lowercase names (`next`, `keepsOrder`) and one more line, `.ctor`, for an
-attribute in `Prove.fs`. It proves too.
+lowercase names (`next`, `keepsOrder`).
 
 ## Leave out part of the assumption
 

@@ -8,6 +8,51 @@ using System.Text;
 // declarations of another proof. Each script still owns its push/pop scopes.
 sealed class Solver(string path) : IDisposable
 {
+    // A solver in the middle of a question does not notice that its parent has
+    // gone. Stop every one when this process is told to stop.
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<Process, bool> running = new();
+    static readonly PosixSignalRegistration[] signals = StopWithProcess();
+
+    static volatile bool stopping;
+
+    static PosixSignalRegistration[] StopWithProcess()
+    {
+        static void Stop()
+        {
+            stopping = true;
+            foreach (var child in running.Keys)
+                try { child.Kill(entireProcessTree: true); }
+                catch (Exception e) when (e is InvalidOperationException or AggregateException or System.ComponentModel.Win32Exception) { } // Already gone.
+        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
+        return [.. new[] { PosixSignal.SIGINT, PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGQUIT }
+            .Select(signal => PosixSignalRegistration.Create(signal, _ => Stop()))];
+    }
+
+    static Process? Start(ProcessStartInfo info)
+    {
+        GC.KeepAlive(signals);
+        // A worker that just lost its solver must not start another one.
+        if (stopping) AwaitExit();
+        var child = Process.Start(info);
+        if (child == null) return null;
+        running[child] = true;
+        if (stopping)
+        {
+            child.Kill(entireProcessTree: true);
+            AwaitExit();
+        }
+        return child;
+    }
+
+    // The signal normally ends the process at once. It does not if the parent
+    // asked to ignore SIGTERM, and there is no solver left to go on with.
+    static void AwaitExit()
+    {
+        Thread.Sleep(TimeSpan.FromSeconds(5));
+        Environment.Exit(1);
+    }
+
     readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
     bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
     Process? process;
@@ -46,7 +91,13 @@ sealed class Solver(string path) : IDisposable
     (string Output, string Errors, bool Clean) RunBudgeted(string script)
     {
         Budget.ThrowIfCancellationRequested();
-        try { return RunCore(script); }
+        try
+        {
+            var result = RunCore(script);
+            // A solver stopped with this process has not answered.
+            if (stopping) AwaitExit();
+            return result;
+        }
         catch (OperationCanceledException) when (Budget.IsCancellationRequested)
         {
             // A partial response must never reach the next method.
@@ -54,6 +105,7 @@ sealed class Solver(string path) : IDisposable
             {
                 process.Kill(entireProcessTree: true);
                 process.WaitForExit();
+                running.TryRemove(process, out _);
                 process.Dispose();
                 process = null;
             }
@@ -69,7 +121,7 @@ sealed class Solver(string path) : IDisposable
             {
                 if (process == null)
                 {
-                    process = Process.Start(new ProcessStartInfo(path, ["-in", "-smt2"])
+                    process = Start(new ProcessStartInfo(path, ["-in", "-smt2"])
                     {
                         RedirectStandardInput = true,
                         RedirectStandardOutput = true,
@@ -243,7 +295,7 @@ sealed class Solver(string path) : IDisposable
         {
             File.WriteAllText(tmp, script);
             if (keep) Console.Error.WriteLine("smt: " + tmp);
-            using var p = Process.Start(new ProcessStartInfo(path, [tmp])
+            using var p = Start(new ProcessStartInfo(path, [tmp])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
@@ -257,6 +309,7 @@ sealed class Solver(string path) : IDisposable
                 p.WaitForExit();
                 throw;
             }
+            finally { running.TryRemove(p, out _); }
             // get-value after unsat sets Z3's exit code to 1.
             bool clean = SolverRules.CleanExit(p.ExitCode, !string.IsNullOrWhiteSpace(errors.Result),
                 p.ExitCode == 1 && MissingModel.IsMatch(output.Result.Replace("\r\n", "\n")));
@@ -277,8 +330,9 @@ sealed class Solver(string path) : IDisposable
         catch (IOException) { } // The solver may already have closed its pipe.
         if (!child.WaitForExit(1000))
         {
-            child.Kill();
+            child.Kill(entireProcessTree: true);
             child.WaitForExit();
         }
+        running.TryRemove(child, out _);
     }
 }

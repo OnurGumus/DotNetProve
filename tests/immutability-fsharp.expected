@@ -1,5 +1,3 @@
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   headPresent (nint 32): proved
 ok   headPresent (nint 64): proved
 ok   validHead (nint 32): proved (with the contracts of ListBoundaries::headPresent)
@@ -38,12 +36,6 @@ ok   repeatedStores (nint 32): proved
 ok   repeatedStores (nint 64): proved
 ok   optionalStores (nint 32): proved
 ok   optionalStores (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   findTryAt (nint 32): proved
 ok   findTryAt (nint 64): proved
 ok   findGuarded (nint 32): proved
@@ -166,10 +158,6 @@ ok   portfolioClear (nint 32): proved
 ok   portfolioClear (nint 64): proved
 ok   portfolioBranchChanged (nint 32): fails, as it must: returns false at FieldFilters::portfolioBranchChanged when replace = true, book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
 ok   portfolioBranchChanged (nint 64): fails, as it must: returns false at FieldFilters::portfolioBranchChanged when replace = true, book = { Current = list of length 1, Archive = list of length 0, Revision = 0 }, book.Current[0] = Account#1, Account#1 = { Balance = 0, Tag = 1 }
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   filterAt (nint 32): proved
 ok   filterAt (nint 64): proved
 ok   filterFirst (nint 32): proved
@@ -264,8 +252,6 @@ ok   laterUnknownIndex (nint 32): fails, as it must: returns false at MutableLis
 ok   laterUnknownIndex (nint 64): fails, as it must: returns false at MutableLists::laterUnknownIndex when accounts.Length = 2 (0x2), accounts[1] = Account#1, Account#1 = { Balance = 0, Tag = 0 }
 ok   writePastEnd (nint 32): fails, as it must: indexes a list out of range at MutableLists::writePastEnd IL_0007 when accounts.Length = 0 (0x0)
 ok   writePastEnd (nint 64): fails, as it must: indexes a list out of range at MutableLists::writePastEnd IL_0007 when accounts.Length = 0 (0x0)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   mappedBorrow (nint 32): proved
 ok   mappedBorrow (nint 64): proved
 ok   mappedCopies (nint 32): proved (with the contracts of Ownership::freshAccount)
@@ -422,10 +408,6 @@ ok   mixedShared (nint 32): fails, as it must: returns false at Ownership::mixed
 ok   mixedShared (nint 64): fails, as it must: returns false at Ownership::mixedShared
 ok   mixedSavedChild (nint 32): fails, as it must: returns false at Ownership::mixedSavedChild
 ok   mixedSavedChild (nint 64): fails, as it must: returns false at Ownership::mixedSavedChild
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   applyCredit (nint 32): proved
 ok   applyCredit (nint 64): proved
 ok   preservesInputs (nint 32): proved (with the contracts of Effects::applyCredit)
@@ -480,10 +462,6 @@ ok   nestedAlias (nint 32): fails, as it must: returns false at Effects::nestedA
 ok   nestedAlias (nint 64): fails, as it must: returns false at Effects::nestedAlias when first = { Active = true, Account = Account#1 }, second = { Active = false, Account = Account#1 }, Account#1 = { Balance = 255, Tag = 0 }
 ok   nestedSelection (nint 32): proved (with the contracts of Effects::creditHolder)
 ok   nestedSelection (nint 64): proved (with the contracts of Effects::creditHolder)
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 ok   branchAliases (nint 32): proved
 ok   branchAliases (nint 64): proved
 ok   overlappingInputs (nint 32): fails, as it must: returns false at Bindings::overlappingInputs when left = { Posted = 0 } (when right is left)
@@ -590,30 +568,4 @@ ok   preservesRates (nint 32): proved (with the contracts of Frames::postFirst)
 ok   preservesRates (nint 64): proved (with the contracts of Frames::postFirst)
 ok   postsRate (nint 32): fails, as it must: returns false at Frames::postsRate
 ok   postsRate (nint 64): fails, as it must: returns false at Frames::postsRate
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): proved
-ok   .ctor (nint 64): proved
 exit 0
