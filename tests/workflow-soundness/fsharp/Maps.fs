@@ -51,6 +51,54 @@ let staged phase = function
 [<Reachable(nameof staged, nameof Empty)>]
 let stagedGoal phase = phase = Done
 
+module Requests =
+    type Action = Cue of string * DateTimeOffset * string | Pause
+
+    [<OpaqueDeterministic; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+    let label (title: string) = title.ToUpperInvariant()
+
+    let select state = function
+        | Cue (code, time, title) when code = "FM" && time = DateTimeOffset.MinValue &&
+                                      not (isNull title) && label title = label title -> Hit
+        | _ -> state
+
+    [<Reachable(nameof select, nameof Waiting)>]
+    let selected state = state = Hit
+
+module CommandReuse =
+    type Message = Choice<int,unit>
+    let initial () : Message = Choice2Of2 ()
+    let remember (state: Message) (cmd: Message) =
+        match cmd with
+        | Choice1Of2 7 when obj.ReferenceEquals(state, cmd) -> Choice1Of2 8
+        | Choice1Of2 7 -> cmd
+        | _ -> state
+
+    let repeat state cmd =
+        if Requests.label "fm" = Requests.label "fm" then remember state cmd else state
+
+    // Run the very same transition with its implementation and with --opaque.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+    let label (code: string) = code
+    let checkedRepeat state cmd =
+        if label "fm" = label "fm" then remember state cmd else state
+
+    [<Reachable(nameof checkedRepeat, nameof initial)>]
+    let concreteReuse (state: Message) = state = Choice1Of2 8
+
+    [<Reachable(nameof repeat, nameof initial)>]
+    let opaqueReuse (state: Message) = state = Choice1Of2 8
+
+    let distinct (state: Message) (cmd: Message) =
+        match state, cmd with
+        | Choice1Of2 7, Choice1Of2 7 when not (obj.ReferenceEquals(state, cmd)) &&
+                                           Requests.label "fm" = Requests.label "fm" -> Choice1Of2 8
+        | _, Choice1Of2 7 -> cmd
+        | _ -> state
+
+    [<Reachable(nameof distinct, nameof initial)>]
+    let opaqueDistinct (state: Message) = state = Choice1Of2 8
+
 // A faulty cue replaces the only track while locked. Replaying three
 // commands must preserve distinct scalar values across merged list stores.
 module Playlist =

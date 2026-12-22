@@ -37,6 +37,7 @@ sealed partial class Proof
     bool EnumType(string t) => world.Enums.ContainsKey(t) && world.Types.GetValueOrDefault(t) != null;
 
     const string ReachGoal = "reachability goal holds";
+    const string UnconfirmedGoal = "skipped: [Reachable] cannot verify the same command history for every [OpaqueDeterministic] interpretation";
     public string? ReachWitness { get; private set; }
 
     void RequireExactWitness(string operation)
@@ -45,16 +46,17 @@ sealed partial class Proof
             throw new Unsupported($"[Reachable] cannot establish a concrete history with approximate {operation}");
     }
 
-    // Even an empty witness requires safe transitions and valid helpers
+    // Even an empty or inconclusive witness requires safe transitions and valid helpers
     // on every history. Start afresh so exclusion of the goal
     // cannot restrict either the graph or the induction hypothesis.
     bool _safetyOnly;
+    bool _inconclusiveWitness;
     public Proof? SafetyAfterWitness() =>
-        ReachWitness != null && !_safetyOnly
+        (ReachWitness != null || _inconclusiveWitness) && !_safetyOnly && !Refuted
             ? new Proof(world, nativeWidth)
             {
                 AliasCase = AliasCase, RecursivePeers = RecursivePeers,
-                ReachWitness = ReachWitness, _safetyOnly = true
+                ReachWitness = ReachWitness, _safetyOnly = true, _replayOpaqueHistory = _replayOpaqueHistory
             }
             : null;
 

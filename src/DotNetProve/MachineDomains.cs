@@ -7,13 +7,18 @@ sealed partial class Proof
     // F# passes a generic comparer even when generated Equals ignores it
     // or only forwards it to a field's generated Equals. Check both
     // bodies before substituting the unused argument. Execute both as usual.
-    bool UnusedMachineComparer(Module m, BlobReader next, bool allowPayload = true)
+    bool UnusedUnionComparer(Module m, BlobReader next, bool allowPayload = true)
     {
-        if (next.RemainingBytes < 5 || (ILOpCode)next.ReadByte() != ILOpCode.Callvirt) return false;
+        // F# emits tail. for a terminal equality in a separate spec assembly.
+        if (next.RemainingBytes < 5) return false;
+        int nextOp = next.ReadByte();
+        if (nextOp == 0xfe && next.RemainingBytes >= 6 && (0xfe00 | next.ReadByte()) == (int)ILOpCode.Tail)
+            nextOp = next.ReadByte();
+        if (nextOp != (int)ILOpCode.Callvirt) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32()));
         if (call.Def is not { } fn || !call.HasThis || !IsGenerated(fn) || Overridable(fn) ||
             call.Sig.ParameterTypes is not [var type, "System.Collections.IEqualityComparer"] ||
-            _machine == null || !_machine.Uses(type) && !SingletonUnion(type) ||
+            _machine?.Uses(type) != true && !SingletonUnion(type) ||
             (FSharpUnion(type) != type && !RecordState(type)) || DeclaringType(fn) != type) return false;
         var md = fn.M.R.GetMethodDefinition(fn.H);
         if (!fn.M.R.StringComparer.Equals(md.Name, "Equals") || md.RelativeVirtualAddress == 0) return false;
@@ -23,7 +28,7 @@ sealed partial class Proof
             int op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code == ILOpCode.Ldarg_2 && (!allowPayload || !UnusedMachineComparer(fn.M, il, false)))
+            if (code == ILOpCode.Ldarg_2 && (!allowPayload || !UnusedUnionComparer(fn.M, il, false)))
                 return false;
             if (InstructionEffects.MayUseComparer((int)code)) return false;
             if (code == ILOpCode.Switch)

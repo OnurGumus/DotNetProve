@@ -1113,8 +1113,40 @@ ordinary date arguments.
 
 Use `[<OpaqueDeterministic>]` on a static, non-generic `string -> string`
 helper without contracts when a `Prove` or `StateMachine` spec needs only
-repeatability. The C# spelling is `[OpaqueDeterministic]`. Keep the call
-visible in Release. See [titleFingerprint and sameTitle](../tests/radio/Radio.fs).
+repeatability. The C# spelling is `[OpaqueDeterministic]`. In F# open
+`System.Runtime.CompilerServices` and use
+`[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]` on the
+helper. Release optimization can erase the call and its marker. See
+[titleFingerprint and sameTitle](../tests/radio/Radio.fs).
+
+The prover intentionally matches `OpaqueDeterministicAttribute` by short
+type name. An internal attribute in `namespace global` with a parameterless
+constructor works.
+Temporary specs receive them automatically. The target project stays unchanged.
+
+To leave the implementation alone, use
+`[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]` on a Boolean
+spec or `[Prove, OpaqueDeterministic("Rotation::fingerprint")]` in C#.
+The CLI option `--opaque Rotation::fingerprint` and MCP argument
+`"opaque": ["Rotation::fingerprint"]` apply across the proof run. Use
+the exact compiled type and method name. The helper must resolve uniquely.
+Run-wide overrides apply at call sites. If the helper has its own check
+such as `[NoThrow]`, the prover checks its implementation independently.
+
+Named overrides normally require a surviving call too. For the exact
+[F# fingerprint example](../tests/radio/Rotation.fs) the prover also
+recognizes an inlined sequence of `Encoding.UTF8.GetBytes(string)`,
+`SHA256.HashData(byte[])` and `Convert.ToHexString(byte[])` when that
+sequence is the entire helper body. This covers **all identical sequences**
+in the same module that load the input from an argument or local. The
+compiled code cannot identify which copies originated in that helper.
+Use this only if the assumption holds at every such site. For instance,
+`GetBytes` throws on null. The rotation example maps a missing title to
+empty text before calling `fingerprint`. The separate
+[`nonNullTitle` check](../tests/radio/RotationChecks.fs) verifies that input
+without the opaque assumption. When the solver establishes that
+`Prove.Assume` makes the call unreachable, it can check that path without
+any assumption about the helper.
 
 The caller assumes that the helper is pure and returns normally on every
 input it receives, including null when allowed. Equal input text implies
@@ -1130,8 +1162,15 @@ The `uniqueFingerprints` negative test checks the
 limits of this model and gives no evidence about the real hash function.
 Use `[Deterministic]` to request a separate check of supported code.
 
-`Reachable` skips opaque calls in goals and transitions. Use a concrete
-helper to check reachability. Inference suppresses verified suggestions
+For `Reachable`, a conditional witness requires the goal to hold for
+the same commands across all allowed deterministic interpretations.
+The prover fixes the command cases, direct inputs and reuse of F# `Choice`
+instances, leaving unprinted data free. A displayed state is an example.
+If a candidate requires a particular output, the prover tries alternative
+inputs at the same depth and searches longer histories through six commands.
+It checks safety independently of these bounded retries. Without
+a confirmed witness or a concrete failure, the result stays unresolved.
+Inference suppresses verified suggestions
 that depend on opaque helpers. Contract mutation treats those baselines
 as inconclusive, including dependencies checked through other contracts.
 

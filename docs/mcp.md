@@ -147,6 +147,24 @@ module Checks
 let larger (n: int) = Counter.next n > n
 ```
 
+To check the [radio example](../tests/radio/Rotation.fs) without changing
+the project, name the helper in the request. The same `opaque` argument
+works on `prove_project`.
+
+```json
+{
+  "project": "tests/radio/Radio.fsproj",
+  "opaque": ["Rotation::fingerprint"],
+  "widths": [32, 64],
+  "spec": "module Checks\nopen Radio\n[<Prove>]\nlet freshIsOnTime catalog song = Rotation.choose catalog song <> FreshPick || not (missedSlot catalog.LastAired song)"
+}
+```
+
+Expect `conditional` and check `opaqueAssumptions` for the helper signature.
+An alternative is to put `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`
+on a single spec. Review [purity, nulls and Release inlining](support.md#opaque-deterministic-helpers)
+before relying on a result.
+
 ## Check exception contracts
 
 Use DotNetProve 0.1.7 or newer for these examples. The 0.1.6 server
@@ -364,7 +382,7 @@ allowlist in the client configuration.
 
 ### Temporary and saved specs
 
-- `prove_temporary(project, spec, language?, framework?, widths?)` creates a temporary
+- `prove_temporary(project, spec, language?, framework?, widths?, opaque?)` creates a temporary
   SDK project referencing the target. It supplies the annotations, enables
   `CONTRACTS_FULL` in the temporary project and checks its specs against the
   target's public API. The language defaults to the project's language
@@ -380,7 +398,7 @@ allowlist in the client configuration.
   The extra `--infer` report is available through the CLI.
   A hypothetical predecessor on a `skipped` check leaves
   the rule unresolved. Look for a history on a `refuted` check.
-- `prove_project(project, method?, framework?, widths?)` checks the project's existing
+- `prove_project(project, method?, framework?, widths?, opaque?)` checks the project's existing
   specs and contracts. An exact method name selects all matching overloads
   and their proof dependencies. Specify a framework for multi-targeted projects.
   The project must enable `CONTRACTS_FULL` to include conditional contracts.

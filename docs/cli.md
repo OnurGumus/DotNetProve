@@ -138,7 +138,7 @@ the code you share.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 ```
@@ -156,6 +156,7 @@ dotnet prove skill
 | `--mutate-contracts` | [Check caller dependencies](specs.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. |
+| `--opaque Type::Method` | Assume a static string-to-string helper is pure, total and deterministic for this proof run. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](support.md#opaque-deterministic-helpers). |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](support.md#following-object-references). |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. |

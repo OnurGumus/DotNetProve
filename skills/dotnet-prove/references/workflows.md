@@ -31,7 +31,7 @@ See the [expense workflow](https://onurgumus.github.io/DotNetProve/reference/mcp
 - **State machines** — Inspect the command history including an empty prefix. For [constructor guarantees and command histories](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#constructor-guarantees-and-command-histories), check alternate constructors, copies and public `init` setters. Replay the stored values using valid construction and initialization steps. Consider `default(T)` for struct payloads. Reuse the same command instance when the witness says so. In nested command payloads, matching labels such as `#1` identify the same object across the history. Different labels require separate instances even when the fields agree. A failed transition reports the prior state. A seen command may have been ignored. The 256 reachable combination limit, unsupported code and unknown answers leave the claim unresolved. Start with the rule alone. The prover can infer and verify [integer bounds](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#automatic-bounds-for-workflow-states) on state fields and [comparisons across nested payloads](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#comparing-fields-and-nested-payloads) in the same case. Check the null case separately when a bound includes a non-null condition. A hypothetical predecessor on a skipped check has unknown reachability. If a stronger fact is needed, add a [checked invariant](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#strengthening-a-workflow-with-a-checked-invariant) to the spec with `[<Invariant(nameof validState)>]` or `[Invariant(nameof(ValidState))]`. Supply a pure static Boolean helper of the state in the same module or type. Verify the annotated spec again. Each helper must hold initially and after every step. Check the named helper if the failure comes from it. An inconclusive induction followed by six commands without a witness leaves the claim open. A safety proof gives no eventual progress guarantee.
 - **[Identity, retries and balances](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#identity-retries-and-balances)** — Check distinct users and preservation of the original owner separately. Equality, inequality and three-field integer sums can be inferred in a data-carrying state case. Widen operands in the spec to catch wraparound. Run DotNetProve 0.1.8 or newer with `--infer --only <spec>` for additional field preservation checks. A missing preservation result leaves that claim open. Use an explicit edge rule to enforce it.
 - **Event-sourced workflows** — A retry can preserve state and still request a duplicate write. Track the actual decision to persist in the step result and check it against the prior state. For a [finite model extracted from an aggregate](https://github.com/OnurGumus/DotNetProve/blob/main/experiments/fcqrs/README.md), list the sampled inputs and excluded effects. Replay a failing history through the real decision and fold functions when trusted. Keep the model proof separate from claims about arbitrary inputs or journal delivery.
-- **Decision tables** — Review gap and overlap inputs, then rerun to check row reachability. An unreachable row is an error. A solver timeout leaves reachability unresolved. Keep distinct rules independent unless the policy explicitly gives them priority.
+- **Decision tables** — Review gap and overlap inputs, then rerun to check row reachability. Use concrete helpers. An opaque call leaves the table unresolved because separate rows could require incompatible helper results. An unreachable row is an error. A solver timeout leaves reachability unresolved. Keep distinct rules independent unless the policy explicitly gives them priority.
 
 ## Radio playlists and queues
 
@@ -47,9 +47,17 @@ For an existential state predicate use `[<Reachable(nameof step, nameof initial)
 or `[Reachable(nameof(Step), nameof(Initial))]` on the Boolean function of
 state. Read the `reachable` witness, including the empty history.
 Transitions and the goal predicate must run safely even after the first
-witness. Supply a checked invariant if induction needs a bound. Opaque
-helpers, approximate sequence searches and approximate record filters
-leave reachability unresolved.
+witness. Supply a checked invariant if induction needs a bound. A
+`conditional` witness with `opaqueAssumptions` requires the goal to hold
+for the same commands across all allowed helper interpretations. For F#
+`Choice` commands, preserve the reported reuse of command instances when
+replaying a witness. Equal payloads alone do not imply reuse.
+Different return paths may satisfy the same goal. The displayed state is
+one example. If a candidate needs a particular helper output, the prover
+tries other inputs at the same depth within a limited budget, then
+continues searching through six commands. A later command may guarantee
+the goal or expose a safety failure. Approximate sequence searches and
+approximate record filters leave reachability unresolved.
 `unreachable` requires a complete exclusion proof. A skipped search without
 a witness leaves reachability open. For a transition failure, replay the
 last command from the named prior fields.

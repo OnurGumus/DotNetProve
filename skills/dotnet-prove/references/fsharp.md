@@ -13,6 +13,13 @@ Append `CONTRACTS_FULL` only in the proof build, as shown in the
 </ItemGroup>
 ```
 
+For fieldless unions use `=`, `<>` or pattern matching. To assume a helper
+is pure, total and deterministic without editing its project, put
+`[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]` on the spec.
+For a helper-side marker, add `MethodImpl(MethodImplOptions.NoInlining)`
+on the helper so its call survives Release optimization. See
+[opaque calls](checks.md) for MCP and CLI options.
+
 Suppose the API accepts nonnegative totals in cents and gives a 20% discount
 rounded down. For discount `d`, the total must lie between `5d` inclusive and
 `5(d + 1)` exclusive. Widen before doing arithmetic in the contract.

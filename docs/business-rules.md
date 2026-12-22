@@ -89,6 +89,14 @@ the catalog means either a repeat or a title mismatch. The spec
 `selection` checks each outcome of `classify` against the clock and catalog.
 `repeatPlay` also uses an [opaque helper](support.md#opaque-deterministic-helpers).
 
+The [rotation variant](../tests/radio/Rotation.fs) checks the catalog
+first. Its [eight rules](../tests/radio/RotationChecks.fs) compare
+fieldless union cases with `=` and `<>` and check the same properties by
+pattern matching. The station treats a missing title as empty text.
+`nonNullTitle` proves that the input to the fingerprint helper is non-null.
+The rules for unlisted codes use `Prove.Assume` and
+need no assumption about the fingerprint.
+
 `Station.advance` keeps the catalog and a `Song list` together.
 It calls `classify` before queuing a fresh pick and recording its title.
 `updatesCatalog` checks the new entry. On `Play` it checks that the queue
@@ -161,8 +169,20 @@ and all attached invariants hold across all histories, even for an empty
 witness. If induction needs a
 bound such as `capacity`, supply it as a checked invariant.
 
-Reachability requires a concrete history. The prover skips opaque helpers
-and approximate operations, such as `IndexOf` on a span of unknown length
+With [opaque helpers](support.md#opaque-deterministic-helpers), a conditional
+witness requires the same commands to work for every allowed helper
+interpretation. For F# `Choice` commands, the history also fixes which
+commands reuse an earlier instance. Two commands with identical payloads
+can still be distinct. Different branches can return different states as
+long as all those states satisfy the goal. If a candidate depends on one
+chosen result, the prover tries other inputs at the same history length
+before searching longer histories through six commands. For example,
+`Dial(0)` may depend on the helper while `Dial(1)` always succeeds.
+The search allows up to three extra candidate queries per history length.
+Without a confirmed witness, reachability stays unresolved. The prover checks safety
+independently, so an exception on a later command still refutes the check.
+The prover skips approximate operations such as
+`IndexOf` on a span of unknown length
 or more than 64 elements. It also skips `List.filter` when the predicate
 reads record fields and the number of matches is approximate.
 

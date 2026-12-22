@@ -77,12 +77,21 @@ A successful model run leaves the real library behavior unverified.
 For a static string-to-string helper, use
 [OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/support.html#opaque-deterministic-helpers)
 only when purity, totality and repeatable output text are justified.
-Keep the call visible in Release. Report the conditional status and the
+In F# put `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`
+on the helper after opening `System.Runtime.CompilerServices`. For a
+single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`.
+For a whole proof call use `--opaque Rotation::fingerprint` or pass
+`opaque: ["Rotation::fingerprint"]` to `prove_temporary` or `prove_project`.
+Check the helper's own verdict separately. A run-wide override leaves
+its implementation available for independent checks such as `NoThrow`.
+Check the compiled name and keep the call visible in Release. An inlined
+body generally loses its marker. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for
 helpers used indirectly through contracts. A caller that needs this
 assumption cannot justify a stronger precondition in discovery.
 Keep `MustThrow` separate from opaque helpers. Use a concrete helper for
-`Reachable`, verified suggestions and contract mutation. Equal inputs give equal text.
+verified suggestions and contract mutation. For `Reachable` inspect the
+[conditional witness](workflows.md). Equal inputs give equal text.
 Distinct inputs may give equal results. Use `Deterministic` to check a
 supported implementation directly.
 For a workflow, only report a counterexample when the calls agree across

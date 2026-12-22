@@ -135,6 +135,12 @@ and code are trusted, use `prove_project` to check saved contracts, attributes
 and specs. Use `prove_temporary` for a one-off check of a public API. Send a
 complete C# file or F# module with a spec. Annotations are supplied for the
 temporary check. Both tools build in Release.
+
+For a pure, total static string-to-string helper, pass
+`opaque: ["Rotation::fingerprint"]` to either tool or use
+`[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
+[`opaqueAssumptions` and conditional verdicts](references/checks.md)
+even on refutations.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
