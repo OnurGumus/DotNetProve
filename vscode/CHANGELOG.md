@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.1.32
+
+- Bundle [DotNetProve 0.1.15](https://github.com/OnurGumus/DotNetProve/tree/v0.1.15), its MCP server and the updated agent skill.
+- Get `Reachable` answers much sooner when a workflow step calls an `OpaqueDeterministic` helper. A four-command history that ran for more than 90 seconds now takes under 20.
+- Read shorter counterexamples. Workflow histories now prefer small numbers, small timestamps and short strings.
+- Limit a whole command-line run with `--budget <ms>`. Results also appear as they finish, and Ctrl+C keeps the finished ones.
+- Check `NoEscape` methods that open a reader, command or file with `using`. A data reader class of your own is no longer trusted, so [some methods that passed are now skipped](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html).
+- Reconnect the MCP server when it asks you to. After a tool update, the old server now says so instead of failing with a missing file.
+
 ## 0.1.31
 
 - Bundle [DotNetProve 0.1.14](https://github.com/OnurGumus/DotNetProve/tree/v0.1.14), its MCP server and the updated agent skill.
