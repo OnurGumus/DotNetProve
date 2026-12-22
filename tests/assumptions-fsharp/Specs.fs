@@ -2,6 +2,7 @@ module Scores
 
 open System.Diagnostics.Contracts
 open System.Runtime.CompilerServices
+open Library
 
 // NoInlining keeps the call visible in a Release build.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
@@ -23,6 +24,11 @@ let clean (score: int) : int =
 [<Prove>]
 let statedInput (score: int) =
     Prove.Assume(score >= 0)
+    score >= 0
+
+[<Prove>]
+let statedThroughWrapper (score: int) =
+    assumes (score >= 0)
     score >= 0
 
 type Score = Raw of int | Scaled of int * int

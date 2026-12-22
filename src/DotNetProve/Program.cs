@@ -669,7 +669,7 @@ static bool ExpectedFailure(ProofResult check)
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
     if (d.Unverified.Count != 0)
-        result += " (conditional on the Assume in " + string.Join(", ", d.Unverified.Select(a => a.Place).Order(StringComparer.Ordinal)) + ")";
+        result += " (conditional on " + TrustedAssume.Describe(d.Unverified) + ")";
     if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, shims.Length != 0 || d.Conditional, d.MustFail))
     {
         ok = false;
@@ -1529,6 +1529,9 @@ sealed partial class World
     }
 
     public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
+
+    public List<MethodRef> Overloads(string name) => _byKey
+        .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.Contains(k.Key)).Select(k => k.Value).ToList();
 
     public MethodRef? ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
 
@@ -5926,6 +5929,12 @@ sealed partial class Proof
                 {
                     RegisterSite(callee.Key, end - 5);
                 }
+                // A clause that F# copied from a helper is not this method's own.
+                if (m.IsFSharp && ClauseOf(callee) != null && Copied(method, end - 5))
+                {
+                    prefix = false;
+                    continue;
+                }
                 // Typed exception checks execute guards, even in inline helpers.
                 if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                     && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
@@ -7729,7 +7738,9 @@ sealed partial class Proof
     // failure, reported as any throw.
     // Only in a method that states a contract: a block that only Decreases
     // ends (a method keeping its type's invariant) has no if-throw Requires.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method)
+        // A guard copied with its EndContractBlock is a check on this method.
+        && !(f.Method.M.IsFSharp && GuardEnd(f.Method, pc) is (_, ClauseOrigin.Inlined));
     readonly Dictionary<MethodRef, bool> _stated = new();
     bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
 
@@ -8087,6 +8098,13 @@ sealed partial class Proof
 
     void Require(State st, Cond c, Frame f, string text, int pc)
     {
+        // The helper's caller, this method, must establish a copied one.
+        if (Copied(f.Method, pc) && f.Pass is not { After: true } and not { CallSite: not null })
+        {
+            Oblige(st, c, "breaks a Requires inlined from a helper" + (text.Length > 0 ? ": " + text : ""), f.Method, pc);
+            st.Path = _s.And(st.Path, c);
+            return;
+        }
         Pass pass = f.Pass ?? throw new Unsupported("Contract.Requires in " + Short(f.Method.Key) + " outside its contract block");
         if (pass.After) return; // met before the body
 
@@ -8110,6 +8128,7 @@ sealed partial class Proof
             if (f.Method == _equivalentTo)
                 Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)} in [EquivalentTo]", f.Method, pc);
             EntryCondition(f, st, c);
+            TrustRequires(st, c, f, text, pc);
         }
         st.Path = _s.And(st.Path, c);
         if (pass.CallSite is null && st.Trace != null) Record(st, new(pc, "Requires"));
@@ -8145,9 +8164,11 @@ sealed partial class Proof
             }
             case "Ensures":
             {
-                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 string? message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
+                // The copied helper body shows what it returns.
+                if (Copied(f.Method, pc)) return true;
+                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.Ensures in " + Short(f.Method.Key) + " outside its contract block");
                 if (!pass.After)
                     return true;  // holds after the body
@@ -10254,6 +10275,8 @@ sealed partial class Proof
                     Oblige(st, Cond.False, "throws", method, pc);
                 else if (f.Root && _interfaceEntries.Count != 0)
                     Oblige(st, _s.Not(_interfaceDomain), "throws on an allowed interface input", method, pc);
+                else
+                    TrustGuard(st, f);
                 return;
             case ILOpCode.Newobj:
             {
@@ -10396,7 +10419,7 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     var text = input.Argument >= 0 ? LoadSlot(true, input.Argument) : LoadSlot(false, input.Local);
-                    Push(OpaqueResult(helper, text, st, f));
+                    Push(OpaqueResult(world.Resolve(helper.M, helper.H), [text], st, f));
                     r.Offset = end;
                     Next(); return;
                 }
@@ -10496,7 +10519,9 @@ sealed partial class Proof
                 {
                     if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
-                    Push(OpaqueResult(callee.Def, Pop(), st, f));
+                    var arguments = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
+                    Push(OpaqueResult(callee, arguments, st, f));
                     Next(); return;
                 }
                 // A record's == or != with null: a null test.
@@ -11349,6 +11374,14 @@ sealed partial class Proof
         {
             string? parameter = TextOf(Pop());
             CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);
+            return true;
+        }
+        // Result means nothing outside the method that stated the Ensures.
+        if (Short(key) == ContractType + "Result" && method.M.IsFSharp
+            // A predicate of the Ensures sees its method's result.
+            && (f.Pass is null ? !_lambdaResult.TryPeek(out var outer) || outer is null : pc >= Contracts(method).BlockEnd))
+        {
+            stack.Add(FreshResult(methodArgs[0]) ?? throw new Unsupported("an Ensures inlined from a helper. Mark the helper NoInlining"));
             return true;
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))

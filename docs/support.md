@@ -1111,9 +1111,37 @@ ordinary date arguments.
 
 ### Opaque deterministic helpers
 
-Use `[<OpaqueDeterministic>]` on a static, non-generic `string -> string`
-helper without contracts when a `Prove` or `StateMachine` spec needs only
-repeatability. The C# spelling is `[OpaqueDeterministic]`. In F# open
+Some helpers are too complex to prove, such as a hash or a rate lookup. A
+spec may only need the helper to give the same answer each time. Mark it
+with `[<OpaqueDeterministic>]` and the prover skips its body.
+
+```csharp
+static class Shipping
+{
+    [OpaqueDeterministic]
+    static int Fee(int grams, string service) => HashCode.Combine(grams, service);
+
+    [Prove]
+    static bool SameFee(int grams, string service) => Fee(grams, service) == Fee(grams, service);
+
+    [Prove]
+    static bool IgnoresWeight(int first, int second) => Fee(first, "air") == Fee(second, "air");
+}
+```
+
+```text
+ok   SameFee (nint 64): proved (conditional on pure, total, deterministic Shipping::Fee(Int32,String)Int32)
+```
+
+`SameFee` holds because both calls have equal arguments. `IgnoresWeight`
+fails, since different weights may give different fees. Nothing else is
+known about a result, so a claim such as `Fee(grams, service) >= 0` fails too.
+
+Use it on a static, non-generic helper without contracts in a `Prove` or
+`StateMachine` spec. It can take one or more arguments. Each argument and
+the result must be a string, `bool`, `char`, integer or enum. Strings
+compare by their text. Other values compare after conversion to the
+parameter's type. The C# spelling is `[OpaqueDeterministic]`. In F# open
 `System.Runtime.CompilerServices` and use
 `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]` on the
 helper. Release optimization can erase the call and its marker. See
@@ -1130,7 +1158,9 @@ To leave the implementation alone, use
 spec or `[Prove, OpaqueDeterministic("Rotation::fingerprint")]` in C#.
 The CLI option `--opaque Rotation::fingerprint` and MCP argument
 `"opaque": ["Rotation::fingerprint"]` apply across the proof run. Use
-the exact compiled type and method name. The helper must resolve uniquely.
+the exact compiled type and method name. If several overloads qualify, give the
+full signature that the error lists, such as `Shipping::Fee(Int32,String)Int32`.
+A `string -> string` overload is chosen without one.
 Run-wide overrides apply at call sites. If the helper has its own check
 such as `[NoThrow]`, the prover checks its implementation independently.
 
@@ -1150,8 +1180,8 @@ without the opaque assumption. When the solver establishes that
 any assumption about the helper.
 
 The caller assumes that the helper is pure and returns normally on every
-input it receives, including null when allowed. Equal input text implies
-equal output text. Results can be null and different inputs can have equal
+input it receives, including null when allowed. Equal arguments imply
+equal results. String results can be null and different inputs can have equal
 results. No reference identity, output format or uniqueness is guaranteed.
 The prover skips the helper body at the call and names the assumption in
 the caller's report. A successful proof is `conditional`. Counterexamples

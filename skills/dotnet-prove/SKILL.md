@@ -140,7 +140,7 @@ or `dotnet prove annotations csharp`. The command creates a new file.
 `dotnet prove skill` prints the packaged directory. Refresh any separate
 skill copy after updating the tool.
 
-For a pure, total static string-to-string helper, pass
+For a pure, total static helper over strings, bools, chars, integers or enums, pass
 `opaque: ["Rotation::fingerprint"]` to either tool or use
 `[<OpaqueDeterministic>]` with `NoInlining` on the helper. Read
 [`opaqueAssumptions` and conditional verdicts](references/checks.md)

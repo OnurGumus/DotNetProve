@@ -1,0 +1,11 @@
+ok   sameFee (nint 32): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   sameFee (nint 64): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   sameAnswer (nint 32): proved (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
+ok   sameAnswer (nint 64): proved (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
+ok   sameZone (nint 32): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32, Shipping::zoneOf(String)Shipping/Zone)
+ok   sameZone (nint 64): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32, Shipping::zoneOf(String)Shipping/Zone)
+ok   ignoresWeight (nint 32): fails, as it must: returns false at Shipping::ignoresWeight when first = -8388609 (0xFF7FFFFF), second = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   ignoresWeight (nint 64): fails, as it must: returns false at Shipping::ignoresWeight when first = -8388609 (0xFF7FFFFF), second = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   alwaysAllowed (nint 32): fails, as it must: returns false at Shipping::alwaysAllowed when country = null (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
+ok   alwaysAllowed (nint 64): fails, as it must: returns false at Shipping::alwaysAllowed when country = null (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
+exit 0

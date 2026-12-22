@@ -75,7 +75,7 @@ sealed partial class Proof
         string? callerCondition = null;
         static string Condition(ProofResult r) => r.Opaque.Count != 0
             ? "depends on [OpaqueDeterministic] " + string.Join(", ", r.Opaque.Order())
-            : "depends on the unverified Assume in " + string.Join(", ", r.Unverified.Select(a => a.Place).Order(StringComparer.Ordinal));
+            : "depends on an unverified assumption: " + TrustedAssume.Describe(r.Unverified);
         bool Proved(ProofResult r) => !r.Conditional &&
             SuggestionRules.Verified(r.Result, r.Relies.Count, r.Boundaries.Count, r.Diagnostics.Count);
         bool SafeCaller(MethodDefinitionHandle h, int width)
