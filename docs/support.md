@@ -1151,7 +1151,8 @@ helper. Release optimization can erase the call and its marker. See
 
 The prover intentionally matches `OpaqueDeterministicAttribute` by short
 type name. An internal attribute in `namespace global` with a parameterless
-constructor works.
+constructor works. Run `dotnet prove annotations fsharp` or
+`dotnet prove annotations csharp` for the matching declarations.
 Temporary specs receive them automatically. The target project stays unchanged.
 
 To leave the implementation alone, use
@@ -1277,6 +1278,11 @@ See the [active pattern tests](../tests/fsharp/ActivePatterns.fs) and the
 - `option`, `voption` and `Result` support integral payloads and strings.
   Constructors, pattern matching and structural equality retain the case and
   payload. Reading the value of `None` or `ValueNone` fails a proof.
+- `obj.ReferenceEquals` on F# `option` compares the option objects themselves.
+  Copying a field preserves its identity. Constructing a second `Some song`
+  creates a distinct option even when both hold the same song. Two `None`
+  values are both null. The [radio workflow](../tests/radio/Radio.fs)
+  checks this when the queued song moves to the current slot.
 - These cases can also appear in fields of reference records and classes.
   Arguments and fields can carry a sealed reference type, including the
   containing F# record. Both arms of a `Result` can carry records. Pattern

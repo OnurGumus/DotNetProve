@@ -65,8 +65,8 @@ sealed partial class Proof
             return JoinCases(c, a.Case, b.Case);
         if (a.Choice != null && b.Choice != null)
             return JoinChoices(c, a.Choice, b.Choice) with { Null = nil };
-        if (a.Some != null && b.Some != null)
-            return a with { Some = _s.Ite(c, a.Some, b.Some), Null = nil };
+        if (a.Option is { } x && b.Option is { } y)
+            return a with { Option = new(_s.Ite(c, x.Id, y.Id), _s.Ite(c, x.Payload, y.Payload)), Null = nil };
         if (a.Table != null && b.Table != null)
         {
             if (a.Table == b.Table) return a with { Null = nil };
@@ -409,7 +409,7 @@ sealed partial class Proof
             }
             if (op == "TryFind")
             {
-                stack.Add(new Val("option", 0, null, Null: _s.Not(found)) { Some = value });
+                stack.Add(NewOption(value, _s.Not(found)));
                 return true;
             }
             if (owner != DictionaryType || valueSlot.Kind != 's')

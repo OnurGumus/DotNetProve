@@ -196,4 +196,14 @@ FAIL listOfUnmarked (nint 32): skipped: [Ownership] an F# collection requires a 
 FAIL listOfUnmarked (nint 64): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::listOfUnmarked IL_000c
 FAIL mapOfUnmarked (nint 32): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::mapOfUnmarked IL_0009
 FAIL mapOfUnmarked (nint 64): skipped: [Ownership] an F# collection requires a tracked source for a mutable item at RowsFs::mapOfUnmarked IL_0009
+ok   scopedEdit (nint 32): proved
+ok   scopedEdit (nint 64): proved
+FAIL scopedSharedWrite (nint 32): [Ownership] mutable borrow requires exclusive access at RowsFs::scopedSharedWrite IL_0001
+FAIL scopedSharedWrite (nint 64): [Ownership] mutable borrow requires exclusive access at RowsFs::scopedSharedWrite IL_0001
+ok   scopedCSharp (nint 32): proved
+ok   scopedCSharp (nint 64): proved
+FAIL scopedCSharpAlias (nint 32): [Ownership] possible alias in a mutable borrow at RowsFs::scopedCSharpAlias IL_0002
+FAIL scopedCSharpAlias (nint 64): [Ownership] possible alias in a mutable borrow at RowsFs::scopedCSharpAlias IL_0002
+FAIL scopedResult (nint 32): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at RowsFs::scopedResult IL_0001
+FAIL scopedResult (nint 64): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at RowsFs::scopedResult IL_0001
 exit 1

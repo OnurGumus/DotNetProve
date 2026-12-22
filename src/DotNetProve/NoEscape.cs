@@ -118,9 +118,14 @@ sealed partial class Proof
         }
     }
 
+    sealed class NeedsMutableSpan(MethodRef helper, Lifetime slots) : Exception
+    {
+        public readonly MethodRef Helper = helper;
+        public readonly Lifetime Slots = slots;
+    }
+
     void CheckObjectScopes(MethodRef method, MethodDefinition md, bool requireScope)
     {
-        var analysis = new ScopeAnalysis(this, requireScope);
         var sig = md.DecodeSignature(new TypeText(method.M), null);
         if (requireScope && UsesZeroCore() && TaskResult(sig.ReturnType) == "Int32" &&
             !method.M.HasOwnership(method.H) && method.M.HasAttribute(method.H, "NoEscapeAttribute"))
@@ -129,8 +134,30 @@ sealed partial class Proof
             return;
         }
         int count = sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
-        analysis.Invoke(method, Lifetime.Outer, Enumerable.Repeat(Lifetime.Outer, count).ToArray(), null);
-        analysis.Run();
+        var arguments = Enumerable.Repeat(Lifetime.Outer, count).ToArray();
+        // Start shared. Each retry promotes at least one scoped span. Discard
+        // all summaries because earlier callers (including recursive edges)
+        // now need to check exclusivity, overlap and invalidation again.
+        while (true)
+        {
+            var analysis = new ScopeAnalysis(this, requireScope);
+            analysis.Invoke(method, Lifetime.Outer, arguments, null);
+            try
+            {
+                analysis.Run();
+                return;
+            }
+            catch (NeedsMutableSpan demand)
+            {
+                var old = _ownership[demand.Helper];
+                _ownership[demand.Helper] = old with
+                {
+                    Mutable = old.Mutable | demand.Slots,
+                    Borrowed = old.Borrowed & ~demand.Slots,
+                    InferMutable = old.InferMutable & ~demand.Slots
+                };
+            }
+        }
     }
 
     // Resolve only a unique executable body. A reference assembly or a
@@ -223,6 +250,12 @@ sealed partial class Proof
         // Reusing a site in a loop can only conflate allocations. A new
         // occurrence never clears moved or expired flags on old aliases.
         var origins = new ScopeOrigins(call.Arguments.Length);
+        void RequireWritableSpan(Lifetime value)
+        {
+            if (contract.InferMutable == 0) return;
+            var required = origins.RangeRoots(value) & contract.InferMutable;
+            if (required != 0) throw new NeedsMutableSpan(method, required);
+        }
         var loops = IterationWindow.Find(code);
         IterationWindow? iteration = null;
         Lifetime repeatedSites = 0;
@@ -399,6 +432,7 @@ sealed partial class Proof
             }
             Lifetime BorrowRange(Lifetime source, int? start, int? count, bool readOnly, int cursorSite = -1)
             {
+                if (!readOnly) RequireWritableSpan(source);
                 if (!readOnly && !contract.AllowsExclusive(source, move: false))
                     throw Escape(i.Call == ListStorage ? "mutable list span requires exclusive access"
                         : "mutable array borrow requires exclusive access");
@@ -461,6 +495,7 @@ sealed partial class Proof
             {
                 var address = Pop();
                 if (!origins.IsRange(address)) throw Stop("indirect access outside a tracked array range");
+                if (write) RequireWritableSpan(address);
                 UseSpan(address, write);
                 return address;
             }
@@ -1303,7 +1338,7 @@ sealed partial class Proof
                                     if (!origins.IsRange(args[k])) throw Stop("expected a tracked span argument");
                                 }
                                 else if (origins.HasRange(args[k]))
-                                    throw Stop("span arguments require [Borrowed] or [BorrowedMut]");
+                                    throw Stop("span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper");
                                 if (!singleSpan) Whole(args[k]);
                                 if ((args[k] & (Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
                                     throw Stop("passing the active scope to a helper");
@@ -1322,6 +1357,7 @@ sealed partial class Proof
                                     UseSpan(args[k], permissions.RequiresMutable(k));
                                 bool move = permissions.RequiresOwner(k);
                                 if (!move && !permissions.RequiresMutable(k)) continue;
+                                if (permissions.TakesSpan(k)) RequireWritableSpan(args[k]);
                                 if (!contract.AllowsExclusive(args[k], move))
                                     throw Escape(move ? "transfer requires an owned reference"
                                         : "mutable borrow requires exclusive access");
