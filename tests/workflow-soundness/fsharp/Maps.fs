@@ -99,6 +99,20 @@ module CommandReuse =
     [<Reachable(nameof distinct, nameof initial)>]
     let opaqueDistinct (state: Message) = state = Choice1Of2 8
 
+// Each further command more than doubles the solver work, and none can make
+// the goal hold for every helper. The search must give up early.
+module CueSearch =
+    type State = { Track: int; Code: string }
+    type Command = Cue of string * int | Stop
+    let initial () = { Track = 0; Code = "" }
+    let step state = function
+        | Cue (code, _) when Requests.label code = code -> { Track = 1; Code = code }
+        | Cue (code, _) -> { Track = 2; Code = code }
+        | Stop -> state
+
+    [<Reachable(nameof step, nameof initial)>]
+    let dependentCue state = state.Track = 1
+
 // A faulty cue replaces the only track while locked. Replaying three
 // commands must preserve distinct scalar values across merged list stores.
 module Playlist =

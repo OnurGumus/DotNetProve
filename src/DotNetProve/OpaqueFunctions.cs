@@ -20,6 +20,8 @@ sealed partial class Proof
 
     void ReadOpaqueTargets()
     {
+        // A run-wide name still has to be valid everywhere, but only specs can
+        // report its assumption. Other checked methods run the real helper.
         foreach (string helper in world.Opaque) AddOpaqueTarget(helper, global: true);
         if (_code.FindAttribute(_self.H, "OpaqueDeterministicAttribute") is not { } attr) return;
         var parameters = OpaqueParameters(_code, attr);
@@ -28,10 +30,13 @@ sealed partial class Proof
         if (parameters is not ["String"] || blob.ReadUInt16() != 1 ||
             blob.ReadSerializedString() is not { Length: > 0 } name ||
             blob.ReadUInt16() != 0 || blob.RemainingBytes != 0 ||
-            !_code.HasAttribute(_self.H, "ProveAttribute"))
-            throw new Unsupported("[OpaqueDeterministic] on a [Prove] spec needs a helper name such as Type::Method");
+            !AllowsOpaque)
+            throw new Unsupported("[OpaqueDeterministic] with a helper name such as Type::Method belongs on a [Prove], [StateMachine] or [Reachable] spec");
         AddOpaqueTarget(name, global: false);
     }
+
+    bool AllowsOpaque => _code.HasAttribute(_self.H, "ProveAttribute") ||
+        _code.HasAttribute(_self.H, "StateMachineAttribute") || _code.HasAttribute(_self.H, "ReachableAttribute");
 
     void AddOpaqueTarget(string name, bool global)
     {
@@ -44,7 +49,7 @@ sealed partial class Proof
         if (target == _self || target.M.R.GetTypeDefinition(target.M.R.GetMethodDefinition(target.H).GetDeclaringType()).GetGenericParameters().Count != 0)
             throw new Unsupported("[OpaqueDeterministic] needs a separate helper on a non-generic type");
         CheckOpaqueHelper(call);
-        _opaqueTargets.Add(target);
+        if (!global || AllowsOpaque) _opaqueTargets.Add(target);
     }
 
     void CheckOpaqueHelper(Callee callee)
@@ -133,8 +138,7 @@ sealed partial class Proof
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
         if (frame.NoAlloc || frame.NoOverflow)
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
-        if (_indices.Count != 0 || _mutation != null || _omitEnsures != null ||
-            !(_code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "StateMachineAttribute") || _machine?.Reach == true))
+        if (_indices.Count != 0 || _mutation != null || _omitEnsures != null || !AllowsOpaque)
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec outside quantifiers");
         OpaqueAssumptions.Add(method.Key);
         var result = StringOf(_s.Fresh("opaque" + _opaqueCalls.Count, 32));

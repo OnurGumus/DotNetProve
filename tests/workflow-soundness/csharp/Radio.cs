@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
+using System.Linq;
 
 static class RadioStorage
 {
@@ -101,6 +102,21 @@ static class Titles
 
     [Prove]
     static bool RepeatIdentity(string input) => Identity(input) == Identity(input);
+
+    // With a run-wide --opaque these cannot report an assumption, so they
+    // run the implementation. Their callers can still use the contract.
+    [NoThrow]
+    static bool QuietIdentity(string input) => Identity(input) == Identity(input);
+
+    static int IdentityLength(string input)
+    {
+        Contract.Requires(input != null);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return Identity(input).Length;
+    }
+
+    [Prove]
+    static bool UsesIdentityLength(string input) => input == null || IdentityLength(input) >= 0;
 
     [OpaqueDeterministic]
     static string Get(string input) => input;
@@ -222,6 +238,20 @@ static class WitnessChecks
     static bool GuaranteedAfterCandidate(Player player) =>
         player.Track == 2 || (player.Track == 1 && Name("fm") == null);
 
+    // The helper itself is concrete. Only these specs name it as opaque.
+    static string Code(string code) => code;
+    static Stage Repeat(Stage state, Button button) =>
+        button == Button.Tune && Code("fm") == Code("fm") ? Stage.On : state;
+
+    [StateMachine(nameof(Repeat), nameof(Stage.Off)), OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedOnMachine(Stage before, Button button, Stage after) => button != Button.Tune || after == Stage.On;
+
+    [Reachable(nameof(Repeat), nameof(Stage.Off)), OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedOnReachable(Stage state) => state == Stage.On;
+
+    [NoThrow, OpaqueDeterministic("WitnessChecks::Code")]
+    static bool NamedElsewhere(string code) => Code(code) == Code(code);
+
     static Stage Confirm(Stage state, Button button) =>
         button == Button.Tune && Name("fm") == Name("fm") ? Stage.On : state;
 
@@ -291,4 +321,16 @@ static class Channels
 
     [StateMachine(nameof(Set), nameof(Power.Off))]
     static bool Ambiguous(Power state) => state == Power.Off;
+}
+
+static class Amounts
+{
+    // The solver cannot bound this sum. Reading the body again with
+    // infeasible calls pruned cannot help and only doubles the time.
+    [Prove]
+    static bool Unbounded(long[] amounts)
+    {
+        Prove.Assume(amounts != null);
+        return amounts.Sum() >= long.MinValue;
+    }
 }

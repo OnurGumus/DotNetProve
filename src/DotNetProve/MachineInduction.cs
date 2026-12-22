@@ -300,6 +300,11 @@ sealed partial class Proof
         }
         Cond seen = Cond.False;
         const int searchDepth = 6;
+        // Each further command can more than double the solver work. Once a
+        // candidate depends on a helper, only extend it while that is cheap.
+        // The separate safety pass still searches every depth.
+        const int unconfirmedMs = 5000;
+        long unconfirmed = 0;
         for (int depth = 1; depth <= searchDepth; depth++)
         {
             var domain = DataDomain(machine.Command.Slot.RequireType());
@@ -364,11 +369,15 @@ sealed partial class Proof
                 return history + StateLabel(machine) + (machine.Edge ? before(model) + " -> " : "") + after(model) +
                     (machine.Observed is { } watch ? $", {CommandName(machine.Command, watch)} seen = {(MachineValue(model, flag!) == 1 ? "true" : "false")}" : "");
             };
+            var depthTime = System.Diagnostics.Stopwatch.StartNew();
             string result = CheckObligations(options);
             // A later prefix can reach the goal for every interpretation
             // even if a shorter one only worked for a particular output.
             if (result is not ("proved" or UnconfirmedGoal)) return result;
             _obligations.Clear();
+            // Stop before a depth that is likely to pass the limit.
+            long ms = depthTime.ElapsedMilliseconds;
+            if (_inconclusiveWitness && (unconfirmed += ms) + 2 * ms > unconfirmedMs) break;
         }
         if (_inconclusiveWitness) return UnconfirmedGoal;
         if (_unverifiedConstructor is { } type)

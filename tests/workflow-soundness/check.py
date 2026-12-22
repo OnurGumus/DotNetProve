@@ -1,7 +1,9 @@
 """Check each verdict, including rejected annotations and unrealizable histories."""
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -39,6 +41,22 @@ assert not any(s.startswith('Contract.Requires(') for s in track['suggestions'])
 mutations = run(cs, '--mutate', '--only', 'Run', code=0)
 assert mutations['expectationsMet'] and not mutations['errors'], mutations
 
+if os.name != 'nt':
+    # Count the solver scripts. An undecided obligation must not make the
+    # prover read the method again and ask the same questions.
+    wrapper = work / 'counting-z3' / 'z3'
+    log = wrapper.with_name('queries.smt2')
+    wrapper.parent.mkdir()
+    wrapper.write_text('#!/bin/sh\ntee -a "$Z3_LOG" | "$REAL_Z3" "$@"\n')
+    wrapper.chmod(0o755)
+    real = os.path.abspath(shutil.which(os.environ.get('Z3') or 'z3'))
+    counted = subprocess.run(['dotnet', tool, cs, '--only', 'Unbounded', '--widths', '64', '--z3', wrapper],
+                             env=os.environ | {'REAL_Z3': real, 'Z3_LOG': str(log)},
+                             capture_output=True, text=True, timeout=120)
+    assert counted.returncode == 1 and 'cannot bound every partial sum' in counted.stdout, counted
+    scripts = [part for part in log.read_text().split('(echo') if '(check-sat' in part]
+    assert scripts and len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
+
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
     rows = [row for row in inferred if row['method'] == method]
@@ -59,7 +77,7 @@ for width in (32, 64):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
-                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate')
+                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'NamedOnReachable')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -83,6 +101,16 @@ for width in (32, 64):
     caller, = (c for c in overridden if c['width'] == width and c['method'] == 'RepeatIdentity')
     assert helper['status'] == 'proved' and not helper.get('opaqueAssumptions'), helper
     assert caller['status'] == 'conditional' and caller['opaqueAssumptions'] == ['Titles::Identity(String)String'], caller
+    # Methods that cannot report the assumption keep their own verdicts.
+    for method in ('QuietIdentity', 'IdentityLength', 'UsesIdentityLength'):
+        expect(method, 'proved')
+        kept, = (c for c in overridden if c['width'] == width and c['method'] == method)
+        assert kept['status'] == 'proved' and not kept.get('opaqueAssumptions'), kept
+    for method in ('NamedOnMachine', 'NamedOnReachable'):
+        row = expect(method, 'conditional', 'WitnessChecks::Code')
+        assert row['expectationMet'] and row['opaqueAssumptions'] == ['WitnessChecks::Code(String)String'], row
+    expect('NamedElsewhere', 'skipped', 'belongs on a [Prove], [StateMachine] or [Reachable] spec')
+    expect('Unbounded', 'skipped', 'cannot bound every partial sum')
     for method in ('OffsetCapacity', 'StampCapacity'):
         if width == 32:
             expect(method, 'refuted', 'too large for the target address space')
@@ -131,6 +159,9 @@ for width in (32, 64):
     expect('possible', 'reachable', 'Inspect(')
     expect('stagedGoal', 'reachable', 'history = [Ignore, Ignore]')
     expect('selected', 'conditional', 'history = [Cue("FM", 0, ', '::label(String)String')
+    # Searching all six commands takes over 35 seconds here.
+    cue = expect('dependentCue', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    assert cue['elapsedMs'] < 30000, cue
     pair = 'history = [Choice1Of2(7), Choice1Of2(7)]'
     reuse = 'command 2 reuses command 1'
     expect('concreteReuse', 'reachable', pair, reuse)

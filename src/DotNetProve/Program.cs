@@ -338,11 +338,15 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
+            // Set once every instruction has been read, before the solver
+            // decides the obligations.
+            Proof? interpreted = null;
             string Run(Proof candidate)
             {
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
                     r < 0 ? null : receivers![r]);
+                interpreted = candidate;
                 return candidate.Check(options);
             }
             void CollectDependencies()
@@ -361,7 +365,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             try
             {
                 try { result = Run(proof); }
-                catch (Unsupported) when (proof.HasSymbolicAssumption)
+                catch (Unsupported) when (proof.HasSymbolicAssumption && interpreted != proof)
                 {
                     // Restart before pruning calls. An unsupported instruction
                     // may have left a partially evaluated frame or constraints.
