@@ -2,7 +2,11 @@
 
 A stock feed reports the number of units on hand. Zero is a valid report.
 If a warehouse rejects zero, a customer can still order the last item
-after it has sold out. Check that a replacement warehouse accepts every
+after it has sold out.
+
+Code that calls an interface sees only the interface's promises. An
+implementation that asks for more than the interface does will surprise its
+callers. In this guide you check that a replacement warehouse accepts every
 valid report, returns the reported count and keeps its stock nonnegative.
 
 ## Put the promise on the interface
@@ -50,21 +54,40 @@ public sealed class Warehouse : Inventory, IStockFeed
 }
 ```
 
-`StockFeedContract` gives the interface a place to put executable contract
-expressions. Only its contract block matters. The prover checks the body
-of `Warehouse.SetCount`, so changing the placeholder `return default`
-cannot fix a faulty warehouse.
+There are four types:
+
+| Type | Role |
+| --- | --- |
+| `IStockFeed` | The interface that callers use. `[ContractClass]` names the class that holds its contract. |
+| `StockFeedContract` | The contract. It accepts any count of zero or more and promises to return that count. |
+| `Inventory` | A base class that stores the units. `Contract.Invariant` states a condition that every object must satisfy between calls: `units` is never negative. |
+| `Warehouse` | The implementation to check. |
+
+An interface method has no body to write a contract in. `StockFeedContract` gives
+the interface a place to put executable contract expressions. Only its contract
+block matters. The prover checks the body of `Warehouse.SetCount`, so changing the
+placeholder `return default` cannot fix a faulty warehouse.
+
+There is no `[Prove]` method here. The contract on the interface is the claim.
 
 ## Find the rejected input
 
-Run these commands in `Specs` with Z3 on your path.
+Run these commands in `Specs` with Z3, the solver DotNetProve uses, on your path.
+[Run from source](../cli.md#run-from-source) explains the setup. If you installed
+the tool, write `dotnet prove` in place of `dotnet run` through the last `--`.
 
 ```sh
 dotnet build -c Release
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only SetCount
 ```
 
-Look for `requires more than IStockFeed::SetCount` and `count = 0`.
+Look for `requires more than IStockFeed::SetCount` and `count = 0`:
+
+```text
+FAIL SetCount (nint 64): requires more than IStockFeed::SetCount at Warehouse::SetCount IL_0004 when count = 0 (0x0), this = { units = 0 }
+```
+
+The interface allows a count of zero, and the warehouse demands more than zero.
 Checking the method against its own precondition alone would exclude
 that input. A caller using the interface has every reason to pass zero.
 
@@ -77,12 +100,19 @@ Change the precondition inside `Warehouse` and rerun both commands.
 +        Contract.Requires(count >= 0);
 ```
 
-The method now proves. The interface admits zero, the result equals the
-input on every return, and the inherited invariant holds at method exit.
+The method now proves, for three reasons:
+
+- The warehouse accepts zero, as the interface does.
+- The result equals the input on every return.
+- The inherited invariant, `units >= 0`, holds when the method exits.
+
 The result check alone would allow a method to return the right number
 while writing a negative count to storage.
 
-Try two independent mistakes in the fixed version.
+### Try two more mistakes
+
+Try two independent mistakes in the fixed version. Each breaks a different
+promise.
 
 | Change in `Warehouse` | Expected failure |
 | --- | --- |
@@ -90,14 +120,16 @@ Try two independent mistakes in the fixed version.
 | Store `units = -1;` and return `count` | `breaks the invariant of Warehouse` even though the result is correct |
 
 Restore the fix and run the whole assembly without `--only` to check
-construction and the other methods, too. To guarantee that the stored
-count always equals the report, add a separate check that reads the
-stock after the update. A nonnegative value alone leaves that question open.
+construction and the other methods, too. The constructor appears as `.ctor`.
+
+To guarantee that the stored count always equals the report, add a separate check
+that reads the stock after the update. A nonnegative value alone leaves that
+question open.
 
 ## Apply this to your project
 
 Keep implementations in the assembly being checked. A successful run
 covers the methods it lists. An implementation loaded later needs its
-own check. See [interface contracts](../specs.md#interface-contracts)
-for F# syntax and [inherited invariants](../specs.md#inherited-invariants)
+own check. See [interface contracts](../topics/type-contracts.md#interface-contracts)
+for F# syntax and [inherited invariants](../topics/type-contracts.md#inherited-invariants)
 for the checks on base methods.

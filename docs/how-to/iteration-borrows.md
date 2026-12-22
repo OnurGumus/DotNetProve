@@ -7,9 +7,27 @@ cursor advances. Should it save the word or a reference to the word?
 `Current` as valid only until the next `MoveNext()`. This is an extra
 verification rule. The CLR can still keep the underlying array alive.
 
-Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+A cursor here is an enumerator, the object that `foreach` uses behind the
+scenes. `MoveNext()` steps to the next word and `Current` gives you the word it
+is on. A saved reference is easy to mistake for a saved value, and this guide
+shows how DotNetProve tells them apart. It then does the same for slices taken
+inside a loop.
+
+## Before you start
+
+This check is experimental. Use
+[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
 matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations for this experimental check.
+annotations, meaning the annotation file from the same version. To run the
+examples you also need a clone of the repository.
+
+These words come up on this page:
+
+| Word | Meaning |
+| --- | --- |
+| Borrow, or loan | Temporary access to data that belongs to someone else. `[Borrowed]` lends it for reading. `[BorrowedMut]` lends it for writing too. |
+| View | A value that points into data stored elsewhere, such as a span, a slice or a `ref` local. |
+| Lifetime | How long a borrow or view may be used. |
 
 ## See where the reference expires
 
@@ -23,6 +41,10 @@ static int AfterAdvance([BorrowedMut] Span<int> words)
     return saved; // Fails even if the last MoveNext returned false.
 }
 ```
+
+`ref int saved` doesn't hold a number. It is a second name for the word the
+cursor was on. The next `MoveNext()` ends that borrow, and the last line then
+uses it. The rule doesn't depend on whether there was another word to move to.
 
 **Fix** · Copy the integer while the cursor is on that word. For a reader,
 the input can also be a shared `ReadOnlySpan<int>`.
@@ -38,6 +60,9 @@ static int CopyBeforeAdvance([Borrowed] ReadOnlySpan<int> words)
 }
 ```
 
+Without `ref`, `saved` is a separate integer. If the first word is 5, `saved`
+stays 5 wherever the cursor goes.
+
 Run both [C# examples](../../tests/no-escape/IterationLoans.cs) from the
 repository root. The first reports an ended iteration. The second proves.
 
@@ -47,9 +72,20 @@ dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only AfterAdvance
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only CopyBeforeAdvance
 ```
 
+`--only` picks one method by name. Look for these lines. Times will vary.
+
+```text
+FAIL AfterAdvance (nint 64): [Ownership] possible use of a borrow after its iteration ended at IterationLoans::AfterAdvance IL_0022 [48 ms]
+ok   CopyBeforeAdvance (nint 64): proved [61 ms]
+```
+
+`IL_0022` is a position in the compiled method, at the point where the expired
+reference is read.
+
 ## Edit a fresh slice on each pass
 
-In [F#](../../tests/no-escape-fsharp/Rows.fs), take the slice inside the loop.
+A slice made inside a loop follows the same rule: it is good for one pass. In
+[F#](../../tests/no-escape-fsharp/Rows.fs), take the slice inside the loop.
 Finish the edit before advancing. The original span stays available for
 the next pass.
 
@@ -64,6 +100,34 @@ let markEachWord ([<BorrowedMut>] words: Span<int>) =
         word[0] <- 7
 ```
 
+Each pass makes a new one-word slice, writes to it and never uses it again, so
+this proves. `NoInlining` keeps calls to this function in the compiled code,
+where the checker can see them. See
+[Keep F# calls visible](../topics/ownership-transfers.md#keep-f-calls-visible).
+
+```sh
+dotnet build tests/no-escape-fsharp -c Release
+dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only markEachWord
+```
+
+The next method, from the C# examples, keeps a slice after the loop:
+
+```csharp
+static int KeepWord([Borrowed] ReadOnlySpan<int> words)
+{
+    var saved = words;
+    for (int i = 0; i < words.Length; i++)
+        saved = words.Slice(i, 1);
+    return saved.Length;
+}
+```
+
+It fails with `possible use of a borrow after its iteration ended`. If there
+is at least one word, `saved` holds a slice from the last pass, and that pass
+is over.
+
+## What can outlive a pass?
+
 | What you keep | Can you use it after the iteration? |
 | --- | --- |
 | A copied integer | Yes. It has its own value. |
@@ -74,15 +138,18 @@ let markEachWord ([<BorrowedMut>] words: Span<int>) =
 
 ## What the checker covers
 
-The checker follows backward branches in the compiled method until no new
-lifetime facts appear. It checks possible paths through loops, including
-`break` and `continue`, without choosing an iteration count. A saved view
-can be overwritten safely before it is read.
+The checker looks at every possible path through a loop, including `break` and
+`continue`. You don't choose an iteration count. It follows backward branches
+in the compiled method, the jumps from the end of a pass to the start of the
+next one, until no new lifetime facts appear. A saved view can be overwritten
+safely before it is read.
 
-This covers array and primitive span loops, including common `foreach`
-forms and direct span enumerators. Cursor copies and repeated calls at
-the same creation site can be treated as aliases. Custom enumerators,
-`yield return` and async streams remain outside this check.
+| Case | Covered? |
+| --- | --- |
+| Array and primitive span loops, including common `foreach` forms | Yes |
+| Direct span enumerators, as in `AfterAdvance` | Yes |
+| Cursor copies, and repeated calls at the same creation site (the same `GetEnumerator()` call reached again) | They can be treated as aliases, meaning as one cursor under several names. |
+| Custom enumerators, `yield return` and async streams | No. They remain outside this check. |
 
 Check [bounds and loop progress](prove-a-loop.md) separately. For views
 passed to another method, see [Pass a span to a helper](borrow-spans.md).

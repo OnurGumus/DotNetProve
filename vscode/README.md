@@ -127,7 +127,7 @@ check functions by convention. A record instance counts as an input, so this inc
 queries like `meter.Current()` and computed properties. Use `[<Impure>]` from Prove.fs
 to opt out of an inferred check. Other parameterless methods, functions taking `unit`, and functions
 returning `unit`, `Task`, `ValueTask` or `Async` are excluded. An explicit `[<Pure>]` still
-requests a check. See [purity examples](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-purity).
+requests a check. See [purity examples](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-purity).
 
 ### Check determinism
 
@@ -150,19 +150,19 @@ DotNetProve checks the reference on every input allowed by the annotated method.
 Use `[NoThrow]` or `[<NoThrow>]` to check whether a modeled exception can
 escape on an allowed input. For example, integer division can fail even
 with a nonzero divisor when `int.MinValue` is divided by `-1`. See the
-[exception guide](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-exceptions)
+[exception guide](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-for-exceptions)
 for entry guards and helper contracts. On .NET, discovery follows supported
 C# `catch` and F# `with` handlers and lists only escaping exceptions.
 Native Zero skips ordinary catch handlers, so these checks stay unresolved
-on native targets. For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/how-to/specs.html#recovering-with-zero-catch.run),
+on native targets. For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#recovering-with-zero-catch.run),
 check both the returned error and the fallback value. The extension checks
 known synchronous callbacks for each selected runtime. For
-[Zero Catch.RunAsync](https://onurgumus.github.io/DotNetProve/how-to/specs.html#awaiting-zero-catch.runasync),
+[Zero Catch.RunAsync](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#awaiting-zero-catch.runasync),
 await the result directly in a static Boolean task spec. WebAssembly
 can consume a completed task. Suspension fails the check. Recovering a
 throw requires a core library that advertises WebAssembly exception
 handling and a host with `try_table` support.
-For [cancellation](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-cancellation),
+For [cancellation](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-cancellation),
 check both states of a fixed token. Returning a canceled task lets
 `Catch.RunAsync` read the error on WebAssembly. Awaiting it inside the
 callback throws `TaskCanceledException` and requires recovery support.
@@ -173,7 +173,7 @@ Add the project’s C# or F# proof annotations, then mark a method with
 `[NoOverflow]` or `[<NoOverflow>]`. For example, `(n + 1) / 2` can wrap at
 `int.MaxValue`. The diagnostic points to the addition even though the final
 quotient fits. For supported scalar inputs, the proof details show the exact
-calculation and the wrapped value. See the [integer overflow guide](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-integer-overflow)
+calculation and the wrapped value. See the [integer overflow guide](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html)
 for the limits of signedness inference in compiled IL.
 
 ### Check for vacuous proofs
@@ -243,18 +243,18 @@ or [F#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/annotations/Prove.
 - Check [F# list pipelines](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/tests/functions-fsharp/Pipelines.fs) with composed functions and partially applied callbacks. For example, check that a filter removes zero before a map divides by each value.
 - Explore [18 C# algorithms](https://github.com/OnurGumus/DotNetProve/tree/v0.1.13/examples/algorithms) with separate specifications. Run five of them with ZeroCSharp using `python3 examples/algorithms/check.py --zero` from the repository root.
 - Check F# active patterns and nested `Choice` values. In a counterexample, reuse the same object for matching identity labels such as `#1`.
-- Use `StateMachine` to check a [workflow](https://onurgumus.github.io/DotNetProve/concepts/proofs.html#guards-and-data-carrying-states) across command histories. In the [C# 15 union example](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/tests/histories-data-csharp/Unions.cs), changing the payment guard from `> 0` to `>= 0` lets `Pay(0, true)` followed by `Ship` produce a zero-value shipment.
-- Use `CheckOwnership` on a caller to check [ownership transfers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers). This experimental check can flag a saved view used after its buffer moves.
+- Use `StateMachine` to check a [workflow](https://onurgumus.github.io/DotNetProve/topics/state-machines.html#guards-and-data-carrying-states) across command histories. In the [C# 15 union example](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/tests/histories-data-csharp/Unions.cs), changing the payment guard from `> 0` to `>= 0` lets `Pay(0, true)` followed by `Ship` produce a zero-value shipment.
+- Use `CheckOwnership` on a caller to check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html). This experimental check can flag a saved view used after its buffer moves.
 
 ### Check arena lifetimes with NoEscape
 
-In ZeroCSharp, use `NoEscape` to check [temporary scopes](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/docs/specs.md#temporary-scopes-in-zerocsharp)
+In ZeroCSharp, use `NoEscape` to check [temporary scopes](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/docs/topics/arena-lifetimes.md#temporary-scopes-in-zerocsharp)
 opened with `Temporary.Open()` or F# `temporary { ... }`. Reading an array's length inside
 the scope is safe. Reading it after disposal can trigger a diagnostic. Add `CheckOwnership`
 to catch use after a move. Run the native SDK checks separately, since a retained F# callback
 can allocate a closure before the scope opens.
 
-For [Zero request helpers](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/docs/specs.md#directly-awaited-zero-request-helpers)
+For [Zero request helpers](https://github.com/OnurGumus/DotNetProve/blob/v0.1.13/docs/topics/arena-lifetimes.md#directly-awaited-zero-request-helpers)
 that return `Task<int>`, use a direct C# `await` or F# `let!`.
 `NoEscape` flags dropped tasks, deferred waits and references saved in static fields.
 Use the checked Zero SDK with request tracking and test faults and cancellation separately.
@@ -269,7 +269,7 @@ Use a direct `using` or `use` binding. Returning a row string or storing it in a
 a diagnostic, even through a helper. Return its length instead, or use `scope.CopyOut(value)` if the previous
 allocator outlives the row.
 
-This experimental check covers normal execution under [specific API assumptions](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-arena-lifetimes).
+This experimental check covers normal execution under [specific API assumptions](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html).
 Keep the required unsafe blocks and runtime guards. A skipped check leaves the lifetime unverified.
 
 ## See proof results above a method
@@ -336,7 +336,7 @@ If the action is missing, check these conditions.
   named arguments. Declare the module explicitly and keep its source and
   compiled names identical. Simple curried parameters and a single tuple work.
   Supported scalar arguments are `bool`, `int`, `uint32`, `int64` and `uint64`.
-  The action can also rebuild [short F# lists](https://onurgumus.github.io/DotNetProve/reference/cli.html#f-list-counterexamples)
+  The action can also rebuild [short F# lists](https://onurgumus.github.io/DotNetProve/topics/replay.html#f-list-counterexamples)
   with supported scalar or decimal values, records, string fields and nested
   lists of decimal union cases. Records with list fields and their union
   cases can be separate arguments. The action requires the complete structured input

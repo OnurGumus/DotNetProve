@@ -35,7 +35,7 @@ at the relevant method and leave the source unchanged.
    `Contract.Result<T>()` for normal returns and `Contract.OldValue` for
    changes to state. Express the rule independently of the algorithm.
    For a withdrawal, promise the exact balance change. Put the lasting
-   balance bounds in an [object invariant](https://onurgumus.github.io/DotNetProve/how-to/specs.html#object-invariants)
+   balance bounds in an [object invariant](https://onurgumus.github.io/DotNetProve/topics/type-contracts.html#object-invariants)
    using `Contract.Invariant` in a `[ContractInvariantMethod]` method.
    Use `Contract.Assert` for a fact needed at a specific point.
 3. **Choose attributes for the risks in this change.** For a calculation
@@ -75,7 +75,7 @@ Use the specialized checks below for workflows, schedules and other claims.
 
 ## Choose ownership and borrowing attributes
 
-For [experimental ownership checks](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-ownership-transfers),
+For [experimental ownership checks](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html),
 choose the access the operation needs. Follow the reference through the
 caller, including saved aliases and any returned view.
 
@@ -172,12 +172,12 @@ dotnet prove bin/proof/Specs.dll
 
 - `--only` matches the exact, case-sensitive method name. Run the relevant
   assembly without the filter before claiming the whole suite passed.
-- Use [`--infer`](https://onurgumus.github.io/DotNetProve/how-to/specs.html#inferring-contracts)
+- Use [`--infer`](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#inferring-contracts)
   with `--only` to suggest preconditions and postconditions. A proposed guard
   can narrow the domain. Check it against the intended inputs and callers,
   then rebuild and prove the edited code without `--infer`.
 - If a check needs more objects than modelled, retry with a larger
-  [`--object-limit`](https://onurgumus.github.io/DotNetProve/reference/support.html#following-object-references).
+  [`--object-limit`](https://onurgumus.github.io/DotNetProve/reference/objects.html#following-object-references).
   The default allows four additional objects per type. Exhaustion leaves
   the claim open.
 - Native integers default to the host width. Use `--widths 32,64` when both matter.
@@ -204,7 +204,7 @@ dotnet prove bin/proof/Specs.dll
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are
   symbolic. For managed F# Boolean specs, VS Code can [draft an Unquote test](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#generate-an-unquote-regression-test)
-  for a concrete false return. A [short F# list witness](https://onurgumus.github.io/DotNetProve/reference/cli.html#f-list-counterexamples)
+  for a concrete false return. A [short F# list witness](https://onurgumus.github.io/DotNetProve/topics/replay.html#f-list-counterexamples)
   can include record fields, union tags and exact decimal amounts. Check the
   first differing input position for an exact filter or the first lost
   match for filter monotonicity. A length alone leaves
@@ -215,7 +215,7 @@ dotnet prove bin/proof/Specs.dll
   For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
-- **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://onurgumus.github.io/DotNetProve/how-to/specs.html#checking-for-vacuous-proofs).
+- **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-for-vacuous-proofs).
   Contradictory preconditions fail the proof. Redundant preconditions and
   unreachable assertions produce warnings. Check that representative legal inputs reach
   the claim. Never exclude a counterexample solely to make a proof pass.

@@ -9,6 +9,7 @@
     { "label": "Tutorial", "href": "tutorial/index.html" },
     { "label": "Concepts", "href": "concepts/index.html" },
     { "label": "Task guides", "href": "how-to/index.html" },
+    { "label": "Topics", "href": "topics/index.html" },
     { "label": "AI agents", "href": "agents/index.html" },
     { "label": "Reference", "href": "reference/index.html" },
     { "label": "GitHub", "href": "https://github.com/OnurGumus/DotNetProve" }
