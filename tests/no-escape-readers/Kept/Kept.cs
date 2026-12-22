@@ -13,3 +13,18 @@ public abstract class KeptReader : DbDataReader
 }
 
 public class KeptBase;
+
+public abstract class SameName : KeptReader;
+
+public class Resource : System.IDisposable
+{
+    static object last;
+    public void Dispose() => last = new object();
+}
+
+public class Device : System.IDisposable
+{
+    static object last;
+    void System.IDisposable.Dispose() => last = new object();
+    public virtual void Dispose() { }
+}

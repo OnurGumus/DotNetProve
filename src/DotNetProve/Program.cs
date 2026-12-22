@@ -846,6 +846,7 @@ sealed partial class Module
     }
 
     readonly string _path;
+    public string Folder => Path.GetDirectoryName(Path.GetFullPath(_path))!;
     MetadataReader? _pdb;
     bool _pdbRead;
     readonly Lock _metadataLock = new();

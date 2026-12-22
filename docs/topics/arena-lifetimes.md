@@ -241,8 +241,8 @@ These fail:
 - a `using` around an object from a scope that has already ended
 
 The checker has to know which `Dispose` runs. It does when the `using` statement creates the
-object with `new`, or when the variable's own type is a sealed class. Otherwise the method
-is skipped. So is a `finally` block you wrote yourself, unless it does exactly what a
+object with `new`, or when the variable's own type is a sealed class of the same assembly.
+Otherwise the method is skipped. So is a `finally` block you wrote yourself, unless it does exactly what a
 `using` does. F# `use` works the same way.
 
 See the [C# tests](../../tests/no-escape/Usings.cs) for more methods that prove and fail.

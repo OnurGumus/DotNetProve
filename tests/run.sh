@@ -310,8 +310,12 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             --artifacts-path "$work/readers-build" -o "$work/readers" > "$work/build.log" 2>&1 \
             || { cat "$work/build.log"; exit 2; }
         rm "$work/readers/Kept.dll"
+        dotnet build "$root/tests/no-escape-readers/Split" "${build[@]}" \
+            --artifacts-path "$work/split-build" -o "$work/split" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        cp "$work/split/Old.dll" "$work/split/New.dll" "$work/readers/"
         for ref in "" "$runtime/System.Data.Common.dll"; do
-            for spec in PlainStandard PlainUsing PlainField PlainClasses PlainParameter PlainReader NotLoaded TypeParameter IndirectParameter InList InPage InOwnList DerivedHere FileLocal; do
+            for spec in PlainStandard PlainUsing PlainField PlainClasses PlainParameter PlainReader PlainSealed PlainInherited PlainListener PlainMoved PlainCopied NotLoaded GivenSealed NameTwice MovedAway InheritedElsewhere DecidedElsewhere BuiltInName TypeParameter IndirectParameter InList InPage InOwnList DerivedHere FileLocal; do
                 code=0
                 dotnet "$work/tool/DotNetProve.dll" "$work/readers/Readers.dll" --only "$spec" --widths 64 \
                     ${ref:+--ref "$ref"} --report text > "$work/reader.txt" || code=$?

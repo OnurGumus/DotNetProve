@@ -76,6 +76,98 @@ public static class Specs
         return reader.GetString(0).Length;
     }
 
+    // Another assembly that is read has a class of this name.
+    [NoEscape]
+    static int NameTwice(Arena arena, DbDataReader reader, List<SameName> readers)
+    {
+        using var scope = arena.OpenObjectScope();
+        return reader.GetString(0).Length;
+    }
+
+    // Only the assembly itself shows which class this is.
+    [NoEscape]
+    static int GivenSealed(Arena arena, DbDataReader reader, Counter counter)
+    {
+        using (counter)
+        using (arena.OpenObjectScope())
+            return reader.GetString(0).Length;
+    }
+
+    [NoEscape]
+    static int PlainSealed(Arena arena, DbDataReader reader)
+    {
+        using (new Counter())
+        using (arena.OpenObjectScope())
+            return reader.GetString(0).Length;
+    }
+
+    [NoEscape]
+    static int PlainInherited(Arena arena, DbDataReader reader)
+    {
+        using (new Subtotal())
+        using (arena.OpenObjectScope())
+            return reader.GetString(0).Length;
+    }
+
+    // .NET's own base class, named through one of its many small assemblies.
+    [NoEscape]
+    static int PlainListener(Arena arena, DbDataReader reader, Listener listener)
+    {
+        using (listener)
+        using (arena.OpenObjectScope())
+            return reader.GetString(0).Length;
+    }
+
+    // Old forwards the base class of Options to New.
+    [NoEscape]
+    static int PlainMoved(Arena arena, DbDataReader reader, Options options)
+    {
+        using var scope = arena.OpenObjectScope();
+        return reader.GetString(0).Length;
+    }
+
+    // Old forwards this base class to an assembly that isn't there, and Names
+    // has a class of that name.
+    [NoEscape]
+    static int MovedAway(Arena arena, DbDataReader reader, Worker worker)
+    {
+        using var scope = arena.OpenObjectScope();
+        return reader.GetString(0).Length;
+    }
+
+    // .NET's class. Another library has a copy of its own.
+    [NoEscape]
+    static int PlainCopied(Arena arena, DbDataReader reader, PriorityQueue<int, int> queue)
+    {
+        using var scope = arena.OpenObjectScope();
+        return reader.GetString(0).Length;
+    }
+
+    // The same for a class that has a Dispose, but doesn't say what using calls.
+    [NoEscape]
+    static void DecidedElsewhere(Arena arena)
+    {
+        using var scope = arena.OpenObjectScope();
+        using (new Screen()) { }
+    }
+
+    // A class with a built-in type's name. Another assembly has one, too.
+    [NoEscape]
+    static int BuiltInName(Arena arena, DbDataReader reader, Single mine)
+    {
+        using var scope = arena.OpenObjectScope();
+        return reader.GetString(0).Length;
+    }
+
+    // Its Dispose comes from the assembly the checker never gets, not from
+    // the class of the same name below.
+    [NoEscape]
+    static void InheritedElsewhere(Arena arena)
+    {
+        using var scope = arena.OpenObjectScope();
+        using (new Handle()) { }
+    }
+
     [NoEscape]
     static int InOwnList(Arena arena, [Borrowed] Readers readers, DbDataReader other)
     {
@@ -95,6 +187,14 @@ public static class Specs
     }
 }
 
+public class Resource : IDisposable { public void Dispose() { } }
+public class Device : IDisposable { public virtual void Dispose() { } }
+public abstract class Single : KeptReader;
+public sealed class Listener : System.Diagnostics.Tracing.EventListener
+{
+    bool closed;
+    public override void Dispose() => closed = true;
+}
 public abstract class KeptHere : KeptReader;
 public class Entity<T>;
 public sealed class Order : Entity<Order> { public int Id; }

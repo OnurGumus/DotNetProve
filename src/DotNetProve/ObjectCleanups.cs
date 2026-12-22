@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 
 sealed partial class Proof
 {
@@ -58,11 +59,76 @@ sealed partial class Proof
             while (scope.Kind == HandleKind.TypeReference)
                 scope = m.R.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
             if (scope.Kind != HandleKind.AssemblyReference) { sources.Add(null); continue; }
-            var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
-            sources.Add((m.R.GetString(assembly.Name),
-                Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? [])));
+            sources.Add(NameAndToken(m.R, (AssemblyReferenceHandle)scope));
         }
         return sources;
+    }
+
+    // Does m mean a class of another assembly, so that target's only has the
+    // same name? The assembly that m names can forward the class to target.
+    bool Elsewhere(Module m, string type, Module target) =>
+        Sources(m, type).Exists(source => source is var (name, token) && !Leads(name, token, type, target));
+
+    bool Leads(string assembly, string token, string type, Module target)
+    {
+        for (var seen = new HashSet<string>(StringComparer.Ordinal); seen.Add(assembly);)
+        {
+            if (assembly == Identity(target) || KnownSource(assembly, token)) return true;
+            if (Forward(assembly, type) is not var (next, key)) return false;
+            (assembly, token) = (next, key);
+        }
+        return false;
+    }
+
+    // Classes of these don't have to be read.
+    static bool KnownSource(string assembly, string token) =>
+        FrameworkToken(token) || assembly is "BflatLib" or "FSharp.Core";
+
+    // Where an assembly forwards a class to. One that has nothing but
+    // forwards isn't among the modules, but its file is beside one of them.
+    (string Name, string Token)? Forward(string assembly, string type)
+    {
+        if (world.Modules.Find(read => Identity(read) == assembly) is { } module)
+            return Forward(module.R, type);
+        // Beside the specs first: they are the last module.
+        foreach (string folder in world.Modules.Select(read => read.Folder).Reverse().Distinct())
+            if (FileForward(Path.Combine(folder, assembly + ".dll"), type) is { } next) return next;
+        return null;
+    }
+
+    static (string Name, string Token)? FileForward(string file, string type)
+    {
+        if (!File.Exists(file)) return null;
+        try
+        {
+            using var pe = new PEReader(File.OpenRead(file));
+            return pe.HasMetadata ? Forward(pe.GetMetadataReader(), type) : null;
+        }
+        catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    static (string Name, string Token)? Forward(MetadataReader r, string type)
+    {
+        // A nested class goes with the class around it.
+        string outer = type.Split('/')[0];
+        foreach (var handle in r.ExportedTypes)
+        {
+            var exported = r.GetExportedType(handle);
+            if (exported.Implementation.Kind != HandleKind.AssemblyReference) continue;
+            string space = r.GetString(exported.Namespace), name = r.GetString(exported.Name);
+            if ((space.Length == 0 ? name : space + "." + name) == outer)
+                return NameAndToken(r, (AssemblyReferenceHandle)exported.Implementation);
+        }
+        return null;
+    }
+
+    static (string Name, string Token) NameAndToken(MetadataReader r, AssemblyReferenceHandle handle)
+    {
+        var assembly = r.GetAssemblyReference(handle);
+        return (r.GetString(assembly.Name), Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []));
     }
 
     // Can a value of this type, or an element of it, be a data reader class
@@ -113,7 +179,7 @@ sealed partial class Proof
                 (FrameworkToken(token) && !name.StartsWith("System.Data", StringComparison.Ordinal) ||
                  name is "BflatLib" or "FSharp.Core")) ? false : null;
         }
-        if (loaded is not { } definition) return null;
+        if (loaded is not { } definition || Elsewhere(m, type, definition.M)) return null;
         // class Order : Entity<Order> comes back to itself.
         if (!seen.Add(type)) return false;
         var parent = definition.M.R.GetTypeDefinition(definition.H).BaseType;
