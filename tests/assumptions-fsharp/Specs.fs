@@ -2,6 +2,7 @@ module Scores
 
 open System.Diagnostics.Contracts
 open System.Runtime.CompilerServices
+open Library
 
 // NoInlining keeps the call visible in a Release build.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
@@ -23,6 +24,11 @@ let clean (score: int) : int =
 [<Prove>]
 let statedInput (score: int) =
     Prove.Assume(score >= 0)
+    score >= 0
+
+[<Prove>]
+let statedThroughWrapper (score: int) =
+    assumes (score >= 0)
     score >= 0
 
 type Score = Raw of int | Scaled of int * int
@@ -59,6 +65,13 @@ let small (score: int) =
 let inline forced (score: int) =
     Prove.Assume(score >= 0)
     score
+
+// An Assume of another type does not say that this spec states its input.
+type Validator =
+    static member inline Assume(score: int) = score
+
+[<Prove>]
+let unsettledName score = small (Validator.Assume score) >= 0
 
 [<Prove>]
 let copiedSmall score = small score >= 0

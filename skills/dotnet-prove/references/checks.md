@@ -83,7 +83,8 @@ since any claim after a contradictory assumption proves. In F# Release
 builds an `origin` of `inlined` marks a helper's `Assume` copied into the spec.
 A copied `Requires` or guard fails as
 `breaks a Requires inlined from a helper` unless the caller establishes it.
-`unknown` means the compiled source was not found. Prove from the build
+`unknown` means the compiled source was not found or does not settle it.
+Write the clause as `Contract.Requires` or `Prove.Assume`, prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
 
 ## Opaque calls and workflow mutations

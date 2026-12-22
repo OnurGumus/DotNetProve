@@ -54,6 +54,7 @@ for the same commands across all allowed helper interpretations. For F#
 replaying a witness. Equal payloads alone do not imply reuse.
 Different return paths may satisfy the same goal. The displayed state is
 one example. If a candidate needs a particular helper output, the prover
+tries other inputs at the same depth within a limited budget, then
 continues searching through six commands. A later command may guarantee
 the goal or expose a safety failure. Approximate sequence searches and
 approximate record filters leave reachability unresolved.

@@ -42,7 +42,9 @@ expected = {
         "contradiction": ["Scores::contradictory(Int32)Int32"] * 2,
         **{name: [f"Scores::{name}(Int32)Boolean"] for name in copied},
         "copiedInArgument": ["Scores::copiedInArgument(Int32)Boolean"] * 2,
-    }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe"},
+        "unsettledName": ["Scores::unsettledName(Int32)Boolean"],
+    }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe",
+         "statedThroughWrapper"},
         {"tooHigh"}),
 }
 for project, (conditional, proved, refuted) in expected.items():
@@ -56,7 +58,7 @@ for project, (conditional, proved, refuted) in expected.items():
                 assert check["status"] == status, check
                 assert [a["method"] for a in check["assumptions"]] == conditional.get(name, []), check
                 assert all(a["kind"] == "assume" and a["source"]["line"] > 0 for a in check["assumptions"]), check
-                assert all(a["origin"] == ("inlined" if name in copied else "written") for a in check["assumptions"]), check
+                assert all(a["origin"] == ("inlined" if name in copied else "unknown" if name == "unsettledName" else "written") for a in check["assumptions"]), check
                 assert check["expectationMet"] == (not flags or status != "conditional"), check
                 assert ("requires an unconditional proof" in check["message"]) == (not check["expectationMet"]), check
                 contradictory = [d for d in check["diagnostics"] if d["code"] == "PROVE011"]
@@ -108,12 +110,15 @@ unknown = checks("inlined-contracts-bare", "--require-unconditional", code=1, cw
 assert known.keys() == unknown.keys()
 for name, group in known.items():
     for check in group:
-        assert check["status"] == ("refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
-        assert check["expectationMet"] and not check["assumptions"], check
+        # The source can't always settle whose clause it is.
+        unsettled = name.startswith("unsettled")
+        assert check["status"] == ("conditional" if unsettled else "skipped" if name == "sharedEnsures" else
+            "refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
+        assert check["expectationMet"] and [a["origin"] for a in check["assumptions"]] == ["unknown"] * unsettled, check
     for check in unknown[name]:
         if name.startswith("copied"):
             assert check["status"] != "proved" and not check["expectationMet"], check
-        assert {(a["kind"], a["origin"]) for a in check["assumptions"]} <= {("requires", "unknown")}, check
+        assert {(a["kind"], a["origin"]) for a in check["assumptions"]} <= {("assume" if "Assum" in name else "requires", "unknown")}, check
         assert (check["status"] == "conditional") == bool(check["assumptions"]), check
 for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThrow", "copiedIntoContract", "ownRequires", "ownGuard"):
     assert all(c["status"] == "conditional" for c in unknown[name]), unknown[name]

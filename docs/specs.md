@@ -718,6 +718,11 @@ check never depends on a trusted `Assume`.
   helper with the same kind of call could have been copied there. Run the check where you
   built the project, or mark those helpers with
   `[<MethodImpl(MethodImplOptions.NoInlining)>]`.
+- **F# source that doesn't settle it.** A clause counts as the spec's own if its line
+  writes out the type, as in `Contract.Requires`. If the line only names some other
+  type's `Requires` or `Assume`, a copied one can't be told apart. It is reported as
+  `possibly inlined from a helper` too. The same goes for a helper's `raise` before
+  the spec's own `Requires`.
 - **F# copies inside an `Assume`.** In `Prove.Assume(small score < 100)`, a copied
   `small` with its own `Assume` cannot be told apart from the outer call. Both are
   reported as inlined. Call the helper on a line of its own, or use `NoInlining`.
@@ -768,7 +773,9 @@ tests cover each case.
   caller's own precondition, because the wrapper only passes the condition on. Put the helpers in a
   separate library:
   the helper is still compiled as a method with a `Requires` of its own, and in the specs assembly
-  the prover would try to prove it.
+  the prover would try to prove it. Give each wrapper a name that nothing else in the program uses,
+  and call it as `requires (condition)`. Otherwise the proof can become
+  [conditional](#special-cases) on that precondition.
 
 ### F# classes and records
 

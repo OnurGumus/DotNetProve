@@ -5,7 +5,7 @@ sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrig
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
         ClauseOrigin.Inlined => " inlined from a helper",
-        ClauseOrigin.Unknown => " possibly inlined from a helper, source not found",
+        ClauseOrigin.Unknown => " possibly inlined from a helper",
         _ => ""
     };
 
@@ -81,18 +81,23 @@ sealed partial class Proof
         Trust(new(f.Method, pc, message, ClauseOrigin.Unknown, clause), st, c);
     }
 
-    // An if-throw before EndContractBlock has no condition of its own here.
+    // The EndContractBlock that makes an if-throw a precondition.
+    (int Pc, ClauseOrigin Origin)? GuardEnd(MethodRef method, int pc)
+    {
+        foreach (var (clause, at, _) in Clauses(method))
+            if (clause == "EndContractBlock" && at > pc) return (at, OriginOf(method, at));
+        return null;
+    }
+
+    // An if-throw in the contract block has no condition of its own here.
     // Some other path always continues past it.
     void TrustGuard(State st, Frame f)
     {
-        if (!f.Root || _secondCall || st.Path.K == false) return;
-        foreach (var (clause, pc) in Clauses(f.Method))
-            if (clause == "EndContractBlock" && pc > st.Pc && OriginOf(f.Method, pc) == ClauseOrigin.Unknown)
-            {
-                var site = new TrustedAssume(f.Method, pc, "", ClauseOrigin.Unknown, clause);
-                _assumes[site] = (_s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.True)).Item1, st.Path), Cond.True);
-                return;
-            }
+        if (!f.Root || _secondCall || st.Path.K == false || !f.Method.M.IsFSharp || f.Method.M.WritesThrow(f.Method.H, st.Pc)) return;
+        var site = GuardEnd(f.Method, st.Pc) is (var end, ClauseOrigin.Unknown)
+            ? new TrustedAssume(f.Method, end, "", ClauseOrigin.Unknown, "EndContractBlock")
+            : new TrustedAssume(f.Method, st.Pc, "", ClauseOrigin.Unknown, "throw");
+        _assumes[site] = (_s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.True)).Item1, st.Path), Cond.True);
     }
 
     // Ask only after a proof. A path already includes the assumptions before

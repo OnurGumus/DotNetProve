@@ -269,6 +269,28 @@ static class WitnessChecks
     [Reachable(nameof(TuneOnce), nameof(Seed))]
     static bool FaultAfterCandidate(Player player) => player.Track == 1;
 
+    sealed record Power(bool On);
+    sealed record Dial(int Value);
+    static Power Off() => new(false);
+    static Power Turn(Power state, Dial command) =>
+        new(state.On | (command.Value == 1) | (Name("fm") == null));
+
+    [Reachable(nameof(Turn), nameof(Off))]
+    static bool GuaranteedDial(Power state) => state.On;
+
+    // Even with many distinct payloads, no command can force this output.
+    static Power UncertainTurn(Power state, Dial command) =>
+        new(state.On | (Name("fm") == null));
+
+    [Reachable(nameof(UncertainTurn), nameof(Off))]
+    static bool UncertainDial(Power state) => state.On;
+
+    static Power TurnOnce(Power state, Dial command) =>
+        state.On ? throw new ArgumentException() : Turn(state, command);
+
+    [Reachable(nameof(TurnOnce), nameof(Off))]
+    static bool UnsafeDial(Power state) => state.On;
+
     static Player Next(Player player, Button button) => player.Track == 1 && Name("fm") == null ? new(2) : new(3);
 
     [StateMachine(nameof(Next), nameof(Seed))]

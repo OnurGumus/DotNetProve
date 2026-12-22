@@ -175,8 +175,11 @@ interpretation. For F# `Choice` commands, the history also fixes which
 commands reuse an earlier instance. Two commands with identical payloads
 can still be distinct. Different branches can return different states as
 long as all those states satisfy the goal. If a candidate depends on one
-chosen result, the prover keeps looking for a stronger witness through
-six commands. Without one, reachability stays unresolved. The prover checks safety
+chosen result, the prover tries other inputs at the same history length
+before searching longer histories through six commands. For example,
+`Dial(0)` may depend on the helper while `Dial(1)` always succeeds.
+The search allows up to three extra candidate queries per history length.
+Without a confirmed witness, reachability stays unresolved. The prover checks safety
 independently, so an exception on a later command still refutes the check.
 The prover skips approximate operations such as
 `IndexOf` on a span of unknown length

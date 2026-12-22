@@ -7686,7 +7686,9 @@ sealed partial class Proof
     // failure, reported as any throw.
     // Only in a method that states a contract: a block that only Decreases
     // ends (a method keeping its type's invariant) has no if-throw Requires.
-    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method);
+    bool OldStyleRequires(Frame f, int pc) => f.Pass is { CallSite: null, After: false, CheckInlineRequires: false } && pc < Contracts(f.Method).BlockEnd && Stated(f.Method)
+        // A guard copied with its EndContractBlock is a check on this method.
+        && !(f.Method.M.IsFSharp && GuardEnd(f.Method, pc) is (_, ClauseOrigin.Inlined));
     readonly Dictionary<MethodRef, bool> _stated = new();
     bool Stated(MethodRef method) => _stated.TryGetValue(method, out bool known) ? known : _stated[method] = StatedContract(method).Has;
 
@@ -8110,11 +8112,11 @@ sealed partial class Proof
             }
             case "Ensures":
             {
-                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 string? message = count > 1 ? TextOf(Pop()) : null;
                 Cond c = _s.NonZero(Pop());
                 // The copied helper body shows what it returns.
                 if (Copied(f.Method, pc)) return true;
+                if (_inference != null && f.Method == _self) _inference.HasEnsures = true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.Ensures in " + Short(f.Method.Key) + " outside its contract block");
                 if (!pass.After)
                     return true;  // holds after the body
@@ -11314,7 +11316,9 @@ sealed partial class Proof
             return true;
         }
         // Result means nothing outside the method that stated the Ensures.
-        if (Short(key) == ContractType + "Result" && method.M.IsFSharp && (f.Pass is null || pc >= Contracts(method).BlockEnd))
+        if (Short(key) == ContractType + "Result" && method.M.IsFSharp
+            // A predicate of the Ensures sees its method's result.
+            && (f.Pass is null ? !_lambdaResult.TryPeek(out var outer) || outer is null : pc >= Contracts(method).BlockEnd))
         {
             stack.Add(FreshResult(methodArgs[0]) ?? throw new Unsupported("an Ensures inlined from a helper. Mark the helper NoInlining"));
             return true;
@@ -12188,6 +12192,7 @@ sealed partial class Proof
         var problems = new List<string>();
         bool sat = false;
         bool unconfirmedGoal = false;
+        int witnessRetries = 3;
         string? uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _foldNames) : null;
@@ -12287,7 +12292,8 @@ sealed partial class Proof
                 }
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
-                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 && !UniversalOpaqueWitness(model))
+                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 &&
+                    !TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
                 {
                     // A candidate that depends on the helper is inconclusive.
                     // Keep checking other witnesses and concrete safety failures.
