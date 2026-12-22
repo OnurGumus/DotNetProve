@@ -1,7 +1,8 @@
 # Task guides
 
 Pick a bug to reproduce. Each guide shows a failing check, a fix and
-the result to expect when you run it again. Many checks are
+the result to expect when you run it again. To learn about one kind of check in
+depth, such as loops or exceptions, go to [Topics](../topics/index.md). Many checks are
 [specs](../tutorial/write-a-spec.md), `[Prove]` methods that call the code;
 others put a contract or an attribute such as `[CheckOwnership]` on the method
 itself, or `[Owned]` on a parameter.
@@ -14,17 +15,17 @@ then [set up a proof project](#set-up-a-proof-project) once for all the guides.
 
 - [Check ownership of a copy](check-ownership.md) · C# and F#<br>
   Editing a draft changes the original quote through a shared line.
-- [Catch use after a move](../specs.md#checking-ownership-transfers) · C# and F# · experimental<br>
+- [Catch use after a move](../topics/ownership-transfers.md) · C# and F# · experimental<br>
   A caller keeps using a view after handing the buffer to an `[Owned]` parameter.
-- [Lend a buffer for editing](../specs.md#lend-a-buffer-for-editing) · C# and F# · experimental<br>
+- [Lend a buffer for editing](../topics/ownership-transfers.md#lend-a-buffer-for-editing) · C# and F# · experimental<br>
   Use `[BorrowedMut]` for a temporary edit and `[return: Owned]` for a handoff.
-- [Move a buffer into a field](../specs.md#move-a-buffer-into-a-field) · C# and F# · experimental<br>
+- [Move a buffer into a field](../topics/ownership-transfers.md#move-a-buffer-into-a-field) · C# and F# · experimental<br>
   A view returned with `[BorrowedMutFrom]` outlives the buffer it edits.
-- [Move one field out](../specs.md#move-one-field-out) · C# and F# · experimental<br>
+- [Move one field out](../topics/ownership-transfers.md#move-one-field-out) · C# and F# · experimental<br>
   Send one buffer, keep editing its sibling and refill the empty field.
-- [Borrow array elements and slices](../specs.md#borrow-array-elements-and-slices) · C# and F# · experimental<br>
+- [Borrow array elements and slices](../topics/ownership-transfers.md#borrow-array-elements-and-slices) · C# and F# · experimental<br>
   Edit a packet header and payload through separate spans. Catch a one-word overlap.
-- [Return a span tied to an array](../specs.md#return-a-span-tied-to-an-array) · C# and F# · experimental<br>
+- [Return a span tied to an array](../topics/ownership-transfers.md#return-a-span-tied-to-an-array) · C# and F# · experimental<br>
   Catch a parser that reads a header after handing off the packet.
 - [Pass a span to a helper](borrow-spans.md) · C# and F# · experimental<br>
   Return a narrower slice and check when the parent can resume editing.
@@ -156,19 +157,19 @@ check still says `refuted`.
 
 ## More tasks
 
-- **Start with unannotated code.** [Discover candidate contracts](../specs.md#discovering-contracts)
-  or [infer preconditions and postconditions](../specs.md#inferring-contracts).
+- **Start with unannotated code.** [Discover candidate contracts](../topics/discover-contracts.md#discovering-contracts)
+  or [infer preconditions and postconditions](../topics/discover-contracts.md#inferring-contracts).
   Compare each proposed restriction with real callers before adopting it.
-- **Review a change.** [Compare two implementations](../specs.md#comparing-two-implementations)
-  on the original inputs. Check [overflow](../specs.md#checking-integer-overflow),
-  [writes](../specs.md#checking-purity) and [allocations](../specs.md#checking-allocations) separately.
-- **Check an approval policy.** Use a [decision table](../specs.md#checking-decision-tables)
+- **Review a change.** [Compare two implementations](../topics/compare-implementations.md)
+  on the original inputs. Check [overflow](../topics/integer-overflow.md),
+  [writes](../topics/side-effects.md#checking-purity) and [allocations](../topics/side-effects.md#checking-allocations) separately.
+- **Check an approval policy.** Use a [decision table](../topics/decision-tables.md)
   for gaps and overlaps or [track identities across commands](../business-rules.md)
   when the original requester matters.
 - **Investigate a schedule.** Follow [updates across awaits](../concurrency.md#async-workers)
   or [identify a cycle of lock owners](../concurrency.md#detecting-deadlocks).
-- **Process a collection.** [Validate invoice lines](../proofs.md#invoice-lines-as-records),
-  [calculate a total](../proofs.md#invoice-totals) or [use induction on an F# list](../proofs.md#f-list-induction).
+- **Process a collection.** [Validate invoice lines](../topics/arrays.md#invoice-lines-as-records),
+  [calculate a total](../topics/totals.md#invoice-totals) or [use induction on an F# list](../topics/recursion.md#f-list-induction).
 - **Investigate a project.** [Run a temporary spec through MCP](../mcp.md#check-a-temporary-spec),
-  [replay a counterexample](../cli.md#replay-counterexamples),
-  [model a dependency](../cli.md#proof-shims) or [export a review branch](../cli.md#export-a-review-branch).
+  [replay a counterexample](../topics/replay.md),
+  [model a dependency](../topics/shims.md) or [export a review branch](../topics/review-branch.md).

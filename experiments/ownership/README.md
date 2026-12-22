@@ -2,7 +2,7 @@
 
 The prover follows a reference through helpers and branches without a new
 ownership annotation. A stable F# `let` preserves a binding. Its target can
-still be shared or mutable. The [reference examples](../../docs/support.md#combining-reference-and-scalar-writes)
+still be shared or mutable. The [reference examples](../../docs/reference/objects.md#combining-reference-and-scalar-writes)
 show which writes affect the original child, a replacement or both.
 
 ## What changed in the proof results?

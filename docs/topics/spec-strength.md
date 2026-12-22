@@ -1,0 +1,511 @@
+# Check that your specs are strong enough
+
+A spec can prove and still miss a bug. It may ask too little, or it may cover no
+inputs at all. This page shows how to find both problems.
+
+**Mutation testing** is the main tool. You make a small, deliberate mistake in
+the code, such as changing `<=` to `<`, and check your specs again. If a spec
+now fails, it would have caught that bug. If every spec still passes, you have
+found a kind of mistake that your specs don't notice. Each changed version is
+called a mutation, or a mutant. DotNetProve makes the changes for you and never
+touches your source files or your DLL.
+
+| Question | Check | How to run it |
+| --- | --- | --- |
+| Does this proof cover any input at all? | [Vacuous proofs](#checking-for-vacuous-proofs) | Automatic, with every proof |
+| Would my specs notice a mistake in the code? | [Mutations of the code](#checking-spec-strength-with-mutations) | `--mutate` |
+| Which promises of a method do its callers rely on? | [Mutations of the contract](#which-guarantees-do-callers-need) | `--mutate-contracts` |
+
+## Checking for vacuous proofs
+
+A proof searches for an allowed input that breaks the claim. If your conditions
+rule out every input, there is nothing to find, so any claim would pass. Such a
+proof is called **vacuous**, which means empty.
+
+Here is an example. The two assumptions contradict each other, because no
+number is both 1 and 2:
+
+```fsharp no-check reason="Excerpt from tests/vacuity-fsharp/Specs.fs"
+[<Prove>]
+let empty (n: int) =
+    Prove.Assume((n = 1))
+    Prove.Assume((n = 2))
+    false
+```
+
+This spec always returns `false`, so it should never pass. Yet no allowed input
+makes it return `false`, because no input is allowed. (F# needs the inner
+parentheses. Otherwise it reads `n = 1` as a named argument.) DotNetProve checks for
+this automatically in C# and F#, and fails the spec:
+
+```text
+FAIL empty (nint 64): contradictory preconditions: no allowed input reaches the method body
+```
+
+Real cases are harder to spot, because the conditions look reasonable one at a
+time. Contracts can contradict each other in the same way:
+
+```csharp
+static int Next(int n)
+{
+    Contract.Requires(n > 100);
+    Contract.Requires(n < 50);
+    Contract.Ensures(Contract.Result<int>() > n);
+    return n + 1;
+}
+```
+
+No integer is above 100 and below 50. The check fails with the same message. In
+[build diagnostics](../reference/reports.md#build-diagnostics), it has the code
+`PROVE004` and points at `Contract.Requires(n < 50)`, the first condition that
+leaves no input.
+
+Changing the upper bound to `n < 150` admits inputs from 101 through 149 and
+proves the postcondition.
+
+A spec marked `[ProveFails]`, which expects a failure, fails here too. It needs
+an input that breaks the claim, and an empty input set supplies no
+counterexample.
+
+### Warnings about conditions that do nothing
+
+Two warnings help you review an otherwise successful proof. They don't fail it.
+
+| Code | What it flags | Example |
+| --- | --- | --- |
+| `PROVE005` | A later condition that earlier ones already imply. | After `n > 100`, adding `n > 0` rules out no more inputs. |
+| `PROVE006` | An assertion that no allowed input can reach. | After `n > 100`, the check in `if (n <= 100) Contract.Assert(false);` never runs. |
+
+Either one can mean that a condition isn't what you intended to write.
+
+### What these checks cover
+
+You can skip this section unless a result surprises you.
+
+The checks look at:
+
+- the method's contracts at entry
+- `Prove.Assume` and `Contract.Assume` calls at the start of the method
+- `Contract.Assert` and `Debug.Assert` calls in the compiled method
+
+The compiled method can differ from your source. The compiler may inline a
+helper's conditions, or remove a debug assertion entirely.
+
+An assumption later in the body can affect which assertions are reachable. It
+doesn't restrict which inputs may enter the method.
+
+The prover checks each native width (32-bit and 64-bit `nint`) separately. One
+allowed input is enough to show that something can be reached. That includes an
+input where two arguments refer to the same array.
+
+If the solver can't establish whether any input is allowed, the proof is
+[skipped](../reference/reports.md#build-diagnostics). If a counterexample exists,
+you see that instead: it takes priority over these checks.
+
+## Checking spec strength with mutations
+
+A policy accepts everyone earning at most 10,000 and rejects everyone earning
+more. Would your spec catch a bug that rejects someone earning exactly 10,000?
+
+In this F# example, `eligible` decides who qualifies. The spec
+`rejectsHighIncome` checks only that applicants earning **more than** 10,000 are
+rejected.
+
+```fsharp
+[<NoCompilerInlining>]
+let eligible (income: decimal) = income <= 10000m
+
+[<Prove>]
+let rejectsHighIncome (income: decimal) =
+    income <= 10000m || not (eligible income)
+```
+
+`[<NoCompilerInlining>]` tells the F# compiler to keep `eligible` as a separate
+call. Otherwise it may copy the body into the spec, and there would be no call
+left to test.
+
+### Prove the spec, then test what it catches
+
+From the repository root, build the [F# example](../../tests/mutation-fsharp/Specs.fs)
+and check `rejectsHighIncome`. Expect `proved`.
+
+```sh
+dotnet build tests/mutation-fsharp -c Release -o out/rules
+dotnet prove out/rules/Mutation.dll --only rejectsHighIncome
+```
+
+Now ask DotNetProve to make mistakes in `eligible`. You leave the source as
+written. `--mutate` turns mutation testing on, and `--only` names the function
+to change.
+
+```sh
+dotnet prove out/rules/Mutation.dll --mutate --only eligible
+```
+
+The output has one entry per mistake. Look for `decimal <= -> <`:
+
+```text
+survived  Rules::eligible(System.Decimal)Boolean (nint 64) IL_000f decimal <= -> <
+    ...
+    differs from original (original returned true, mutant returned false) at Rules::eligible when income = 10000
+    still proved: Rules::rejectsHighIncome(System.Decimal)Boolean
+```
+
+"Survived" is the result to look into. The change altered what the code does, and
+the spec still passed.
+
+Both functions contain `<=`. For this mutation, **DotNetProve changes only the
+comparison inside `eligible`**. It works through the code with symbols instead of
+running it, and at that point it tries `income < 10000m` in place of
+`income <= 10000m`. The spec, source files and DLL stay unchanged.
+
+### Why the bug survives at 10,000
+
+1. DotNetProve compares the two versions of `eligible` at the same income.
+   At 10,000 the original returns `true` and the version with `<` returns `false`.
+2. DotNetProve checks `rejectsHighIncome` again with the modified `eligible`.
+   At 10,000 the left side of `||` is already `true`. F# skips the right
+   side, so the spec never calls `eligible` for that applicant.
+3. Above 10,000 the spec does call `eligible`, but both versions reject
+   those applicants. The spec still passes for every income. DotNetProve
+   reports `survived`.
+
+DotNetProve tries four mistakes in `eligible`, each one separately. The run ends
+with `4 mutations: 2 survived, 2 killed` and exit code 1. "Killed" means that a
+spec caught the mistake.
+
+| Expression in `eligible` | Shown in the report as | Example of a wrong decision | Does `rejectsHighIncome` catch it? |
+| --- | --- | --- | --- |
+| `income < 10000m` | `decimal <= -> <` | Rejects 10,000 | No (`survived`) |
+| `income <= 9999m` | `10000 -> 9999` | Rejects 9,999.50 | No (`survived`) |
+| `income <= 10001m` | `10000 -> 10001` | Accepts 10,001 | Yes (`killed`) |
+| `income >= 10000m` | `decimal <= -> >=` | Accepts 10,001 | Yes (`killed`) |
+
+The two survivors reject people who should qualify. The spec says nothing about
+those people.
+
+### Require the spec to catch wrongful rejections
+
+The same file already contains `exact`, a copy of `eligible` with a
+different spec. `cutoff` compares the decision with the policy for
+every income, including incomes at or below 10,000.
+
+```fsharp
+[<NoCompilerInlining>]
+let exact (income: decimal) = income <= 10000m
+
+[<Prove>]
+let cutoff (income: decimal) =
+    exact income = (income <= 10000m)
+```
+
+```sh
+dotnet prove out/rules/Mutation.dll --only cutoff
+dotnet prove out/rules/Mutation.dll --mutate --only exact
+```
+
+`cutoff` proves with the original `exact`. When DotNetProve tries `<`
+inside `exact`, the spec compares `false` with `true` at 10,000 and fails.
+Expect `4 mutations: 4 killed` and exit code 0.
+
+For the [C# examples](../../tests/mutation/Rules.cs), build `tests/mutation`
+and select `Eligible` or `Exact` in that project's `Mutation.dll`.
+
+### Reading a mutation result
+
+| Result | What it means | What to do |
+| --- | --- | --- |
+| **killed** | The change breaks the method's own contract or a previously proved spec. | Nothing. Your specs caught it. |
+| **survived** | Z3, the solver, found an input where the two versions behave differently, and the specs that call the method directly still prove. | Look at that input. If your method should handle it, add a requirement. A spec may deliberately exclude it. |
+| **equivalent** | Both versions give the same result for every modeled input. | Nothing. There is no wrong result to catch. |
+| **uncovered** | The behavior differs, and no `[Prove]` spec that calls the method directly was found in the compiled assembly. | Write a spec that calls it. In F#, a small function can be inlined into its spec. Keep the call visible with `[<NoCompilerInlining>]`. |
+| **inconclusive** | The run could not settle the comparison or a required check. | Check whether a spec already fails before mutation, or whether its assumptions contradict each other. |
+
+An example of an equivalent change is `x < y ? y : x` becoming
+`x <= y ? y : x`. Both return the larger number. The only difference is which of
+two equal operands is chosen.
+
+Even when your specs catch every generated change, other mistakes remain
+possible.
+
+### Scope
+
+DotNetProve checks the original implementation and its direct specs
+before trying any mutations. For each mutation, every call to the
+selected method in a spec uses the same modified body.
+
+**Choosing what to change.** Use `--only` with the method name, `Type::Method`
+or a full signature as it appears in the report. Without `--only`, the command
+scans the eligible implementations in the input assembly and omits those it
+doesn't support. If you select an unsupported one explicitly, the report says
+why it can't be checked.
+
+**Methods it can change.** Start with methods like these:
+
+- static and non-generic
+- parameters that are integers, Booleans or decimals
+- an integer or Boolean result
+- no loops and no calls to other helpers. Decimal operations and conversions
+  are supported.
+
+**Specs it can use.** A spec must be:
+
+- a static `[Prove]` method that returns a Boolean
+- one whose parameters are single values, such as numbers and Booleans
+- in the same assembly as the method, and calling it directly
+
+Specs that reach the method through another method, and specs in a separate test
+assembly, fall outside this check.
+
+**Changes it makes:**
+
+- comparisons
+- conditional branches
+- integer addition, subtraction and multiplication
+- 32-bit constants outside the range −1 to 1, changed to a nearby value
+- a constant divisor, which can also double when the new value fits
+
+The report names compiled operations, which can differ from your source. A
+compiler may implement `<=` by negating `>`, or build a decimal from several
+integer constants. Review the reported location and the input before you change a
+spec.
+
+See [mutation reports](../reference/reports.md#mutation-reports) for JSON fields
+and exit codes.
+
+### Workflow guard mutations
+
+You can also test the rules of a [workflow](state-machines.md): a function that
+takes a state and a command and returns the next state (the **transition**), with
+`StateMachine` rules about it. The mistakes here are in the transition's
+**guards**, the conditions that decide whether a command has an effect.
+
+The [queue example](../business-rules.md#radio-playlists-and-a-bounded-queue)
+uses `--mutate --only step`. Select the transition named by one or more
+`StateMachine` rules in the same type.
+
+The checker first verifies each original rule. It then takes each conditional
+branch it supports and forces it to go one way every time, then the other way.
+The operands of the condition are still evaluated.
+
+In the queue example, a locked playlist must refuse new tracks. Forcing the lock
+guard to allow another track gives the history `[Lock, Cue(0)]`: someone locks
+the playlist, and a track is added anyway. Several rules notice:
+
+```text
+    detected by Radio::lockBlocksCue(Radio/Playlist,Radio/Command,Radio/Playlist)Boolean
+    detected by Radio::corresponds(Radio/Playlist,Radio/Command,Radio/Playlist)Boolean
+    detected by Radio::fifo(Radio/Playlist,Radio/Command,Radio/Playlist)Boolean
+```
+
+With `--report json`, the same list is called `killedBy`. Read every rule in it,
+and check `unresolved` separately. That list holds the rules whose checks could
+not be settled.
+
+An `undetected` change passed every selected rule. It could be equivalent, or
+the rules could be too weak to catch it. The report doesn't tell you which.
+
+What this check covers:
+
+- It covers compiled guards in transitions without loops and without contracts.
+- It leaves out branches of a compiled `switch`, branches immediately after a
+  type test, and guards inside other methods.
+- Rules that are expected to fail are excluded.
+- If several transitions share the name, a three-argument rule (before, command,
+  after) selects its transition by the state and command types. A state-only
+  rule needs a unique matching transition.
+
+## Which guarantees do callers need?
+
+A **guarantee** is what a method promises in `Contract.Ensures`. When the prover
+checks a caller, it relies on that promise and doesn't look at the method's code.
+So a contract can fail you in two ways. It may allow a wrong result, or it may
+promise things nobody uses.
+
+Consider a discount of ten percent, rounded down to whole units. This
+contract promises a nonnegative amount for a nonnegative price.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+static class Discounts
+{
+    public static int Discount(int price)
+    {
+        Contract.Requires(price >= 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return price / 10;
+    }
+
+    [Prove]
+    static bool Nonnegative(int price)
+    {
+        Prove.Assume(price >= 0);
+        return Discount(price) >= 0;
+    }
+}
+```
+
+There are two different mistakes to try:
+
+- `--mutate` changes the **code** and keeps the contract. It asks whether the
+  contract and specs would notice a wrong discount.
+- `--mutate-contracts` keeps the code and removes one **promise** at a time. It
+  asks whether any caller needed that promise.
+
+Build with `CONTRACTS_FULL` so the compiler emits the contract calls.
+The [C# project](../../tests/mutation/Discounts.cs) already sets this flag.
+Run each command separately from the repository root. Expect `--mutate`
+to exit with code 1 and `--mutate-contracts` to exit with code 0.
+
+```sh
+dotnet build tests/mutation -c Release -o out/discounts
+dotnet prove out/discounts/Mutation.dll --mutate --only Discount
+dotnet prove out/discounts/Mutation.dll --mutate-contracts --only Discount
+```
+
+### Changing the implementation
+
+`--mutate --only Discount` changes the calculation inside `Discount`.
+For example, DotNetProve tries `return price / 20;` in place of
+`return price / 10;`. At a price of 100 the customer gets 5 off instead
+of 10. Both the `Ensures` clause and `Nonnegative` require only that the
+discount be at least zero. Both accept 5, so this mutation survives.
+
+A stronger promise catches it. Try `--mutate --only ExactDiscount` in the C#
+project. That method promises the exact result:
+
+```csharp
+public static int ExactDiscount(int price)
+{
+    Contract.Requires(price >= 0);
+    Contract.Ensures(Contract.Result<int>() == price / 10);
+    return price / 10;
+}
+```
+
+DotNetProve changes the divisor in the return statement to 20 and leaves the
+divisor in `Contract.Ensures(Contract.Result<int>() == price / 10)` at 10.
+Returning 5 now breaks the guarantee.
+
+How this analysis treats contracts:
+
+- It compares the two versions only on inputs that the original `Requires`
+  allows.
+- It checks the changed method against its own contract.
+- Inside direct specs, it then follows the method's **body**, and checks its
+  preconditions at each call. This lets a spec detect differences that a weak
+  contract would hide.
+
+An ordinary proof of a caller sees only the contract. Run ordinary proofs separately to check
+that the published contract alone is enough for callers.
+
+### Changing a guarantee
+
+`--mutate-contracts --only Discount` keeps `return price / 10;` intact.
+It works in two steps:
+
+1. DotNetProve first proves `Nonnegative` using the full contract of `Discount`.
+2. Then it checks `Nonnegative` again without letting the caller assume
+   `Contract.Result<int>() >= 0`.
+
+The remaining `Requires` clause restricts the price but says nothing about the
+result. The proof fails because the weaker contract allows a negative discount.
+DotNetProve reports the omitted clause as `required`:
+
+```text
+required  Discounts::Discount(Int32)Int32 (nint 64) omit Ensures IL_0017
+```
+
+Now try `--mutate-contracts --only TwoGuarantees` in the C# project. This method
+makes two promises:
+
+```csharp
+public static int TwoGuarantees(int price)
+{
+    Contract.Requires(price >= 0);
+    Contract.Ensures(Contract.Result<int>() >= 0);
+    Contract.Ensures(Contract.Result<int>() <= Contract.OldValue(price));
+    return price / 10;
+}
+```
+
+Its two callers, `Receipt` and `Limit`, both claim that the discount is at most
+the price. DotNetProve withholds one clause at a time:
+
+- Without the guarantee that the discount is nonnegative, both callers still
+  prove. That clause is `preserved`.
+- Without the guarantee that the discount is at most the price, both lose their
+  proof. That clause is `required`.
+
+| Status | Interpretation |
+| --- | --- |
+| `required` | At least one caller lost its proof under the weaker contract. |
+| `preserved` | The direct callers still prove without this clause. Other clauses may imply it. |
+| `uncovered` | No direct checked caller was found in the assembly. |
+| `inconclusive` | A baseline, dependency or changed proof could not be settled. Inspect individual caller results. (The baseline is the proof with the full contract.) |
+
+`preserved` isn't an instruction to delete the clause. Two guarantees that can
+each be removed independently may still be needed together, because each omission
+starts from the full contract. Check callers outside the assembly and the
+intended API before removing any guarantee.
+
+### Limits of contract mutation
+
+This mode considers:
+
+- direct calls in the same assembly, from static, non-generic Boolean specs and
+  from methods with contracts
+- integer, Boolean, decimal, string and enum parameters, including methods that
+  return string arrays
+
+The result can be inconclusive when methods depend on each other recursively, or
+when the prover can't settle whether two arguments refer to the same object.
+
+See the [prover's own contracts](../self-verification.md#which-postconditions-support-a-caller-proof)
+for a worked example.
+
+#### Callers with loops
+
+You can skip this section unless a caller with a loop comes back as
+`inconclusive`.
+
+To check a loop, the prover uses its **invariant**: a condition that holds each
+time the loop starts another round. It considers every state the invariant
+allows, and that can include states the running program never visits. A failure
+found only in such a state may not be real.
+
+When a weakened contract fails only in that way, the analyzer retries the
+failed checks from the real starting state, for up to two iterations per loop.
+This retry applies to callers without nested loops. If it finds a failure, the
+clause is `required`. If it finds none in those iterations, the original
+uncertainty stays, and so does `inconclusive`.
+
+[`Walk`](../../tests/mutation/Discounts.cs) is a case the retry settles. Its
+helper `StepSize()` promises to return 1:
+
+```csharp
+[Prove] static bool Walk(int length)
+{
+    Prove.Assume(length >= 0);
+    int i = 0;
+    while (i < length)
+    {
+        Prove.Invariant(i >= 0 && i <= length);
+        Prove.Decreases((long)length - i);
+        i += i == 0 ? 1 : StepSize();
+    }
+    return i == length;
+}
+```
+
+The first step is fixed at 1, and the second one calls `StepSize()`. Omit the
+guarantee that the step equals one, and the cursor `i` can jump past `length` on
+that second step. The retry reaches it, so the clause is `required`.
+
+`EvenSteps` in the same file is a case it can't settle. The loop starts at zero
+and adds two, so `i` is always even. The invariant also permits an odd index, and
+the failure appears only at an odd index. It remains `inconclusive`.
+
+See the [type-name parser](../self-verification.md#why-check-two-iterations) for a
+case involving a string slice.

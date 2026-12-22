@@ -18,7 +18,7 @@ dotnet build examples/algorithms/TwoSum -c Proof
 dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/TwoSum/bin/Proof/net10.0/TwoSum.dll --widths 32,64
 ```
 
-The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/proofs.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/support.md#linked-node-transformations) for limitations.
+The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
 
 ## Zero C#
 

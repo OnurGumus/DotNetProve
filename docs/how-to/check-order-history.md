@@ -2,8 +2,10 @@
 
 An order may ship only after payment. A local check says that only a
 `Paid` order can enter `Shipped`. What if a retry can put an unpaid order
-into `Paid`? Use two checks to separate the last step from the history
-that made it possible.
+into `Paid`? The local check still passes, and the order ships for free.
+
+This guide uses two checks. One looks at the last step before shipping. The other
+looks at the whole history, the sequence of commands that led there.
 
 ## Start at order creation
 
@@ -35,6 +37,10 @@ let shipmentRequiresPayment (state: Status) (paymentSeen: bool) =
     state <> Shipped || paymentSeen
 ```
 
+The function `apply` is the transition: it takes the current state and a command
+and returns the next state. The last line leaves the state alone when a command
+doesn't fit it.
+
 ## Read the StateMachine arguments
 
 Think of `StateMachine` as instructions to DotNetProve for trying every
@@ -49,13 +55,17 @@ without calling the function or sending a command.
 
 `onlyPaidCanShip` uses two arguments in the attribute. The spec checks
 one step at a time. When an order enters `Shipped`, was it in `Paid`
-just before `Ship`?
+just before `Ship`? The part `before = Shipped` allows an order that has already
+shipped to stay shipped.
 
 `shipmentRequiresPayment` adds the third argument. The spec can now ask
 whether any `Pay` command occurred before the order shipped. A `Paid`
-status alone cannot answer that question.
+status alone cannot answer that question. Read `state <> Shipped || paymentSeen` as
+"if the order has shipped, then a payment was seen."
 
 ## Compare the verdicts
+
+`--only` picks one spec by name.
 
 ```sh
 dotnet build -c Release
@@ -63,8 +73,16 @@ dotnet prove bin/Release/net10.0/Specs.dll --only onlyPaidCanShip
 dotnet prove bin/Release/net10.0/Specs.dll --only shipmentRequiresPayment
 ```
 
-Expect `onlyPaidCanShip` to prove and `shipmentRequiresPayment` to fail.
-Trace the reported order history from creation.
+Expect `onlyPaidCanShip` to prove and `shipmentRequiresPayment` to fail:
+
+```text
+ok   onlyPaidCanShip (nint 64): proved (all finite histories)
+FAIL shipmentRequiresPayment (nint 64): state invariant fails at Orders::shipmentRequiresPayment when history = [Cancel, Retry, Ship], state = Shipped, Pay seen = false
+```
+
+"All finite histories" means after any number of commands, in any order. A state
+invariant is a rule about the state that must hold at the start and after every
+command. Trace the reported order history from creation.
 
 | Command | State afterward | Pay seen |
 | --- | --- | --- |
@@ -89,15 +107,24 @@ for each. Now `Cancel, Retry, Ship` leaves the order pending. Adding
 
 ## Decide what counts as payment
 
-A command can be ignored. For instance, `Cancel, Pay, Retry` sets
-`paymentSeen` even though the payment was ignored in `Cancelled`.
-In this repaired transition the only way into `Paid` is a successful
-`Pay` from `Pending`. If your system distinguishes attempts, captures
-and refunds, track the outstanding capture in the state and check it
-on entry to `Shipped`. A flag for any past attempt would be too weak.
+`paymentSeen` records that a `Pay` command was sent. It doesn't record whether the
+payment did anything, because a command can be ignored. For instance,
+`Cancel, Pay, Retry` sets `paymentSeen` even though the payment was ignored in
+`Cancelled`.
 
-Keep the spec in the same module as the actual transition. Verify the
-initial state against the real creation path, including any separate
-import path. Check the [history limits](../proofs.md#how-history-checks-work)
-if exploration stops early. These checks say when shipping is allowed.
-They leave eventual delivery open.
+In this repaired transition the only way into `Paid` is a successful
+`Pay` from `Pending`, so the flag is enough. If your system distinguishes attempts,
+captures (payments actually collected) and refunds, track the outstanding capture
+in the state and check it on entry to `Shipped`. A flag for any past attempt would
+be too weak.
+
+## Use this for your own workflow
+
+- Keep the spec in the same module as the actual transition.
+- Verify the initial state against the real creation path, including any separate
+  import path.
+- Check the [history limits](../topics/workflow-invariants.md#how-history-checks-work)
+  if exploration stops early.
+
+These checks say when shipping is allowed. They leave eventual delivery open: they
+don't show that a paid order ever ships.

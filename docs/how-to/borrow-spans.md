@@ -3,13 +3,36 @@
 A packet parser lends four words to a helper. The helper returns the middle
 two. When can the parser safely use the original span again?
 
-Use [DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
+Both spans reach the same memory, so an edit through one shows up in the
+other. This guide shows how to tell DotNetProve which span came from which. It
+then checks that nobody uses the smaller span after the parser has gone back to
+the larger one.
+
+## Before you start
+
+This check is experimental. Use
+[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
 matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations for this experimental check.
+annotations, meaning the annotation file from the same version. To run the
+examples you also need a clone of the repository.
+
+These words come up on this page:
+
+| Word | Meaning |
+| --- | --- |
+| Owner | The code responsible for an object. It may edit the object or hand it to someone else. |
+| Borrow, or loan | Temporary access to something that stays with its owner. A **shared** borrow only reads. A **mutable** borrow can also write. It ends as soon as the lender uses the same data again. |
+| View | A value that points into data stored elsewhere. A span is a view of an array. |
+| Alias | Another way to reach the same data. |
+| Parent and child | Here, the span you started with and the smaller span cut from it. |
+
+These rules exist only in the check. .NET itself runs the code either way.
 
 ## Find the shared words
 
-The parent starts at array index 2. The child starts one word into the
+The array holds `int` values, which this page calls words. The parser takes a
+parent span named `words`, which starts at array index 2 and covers four words.
+The helper cuts a child span from it. The child starts one word into the
 parent, so `child[0]`, `words[1]` and `data[3]` all reach the same word.
 
 | Array index | 2 | 3 | 4 | 5 |
@@ -19,9 +42,7 @@ parent, so `child[0]`, `words[1]` and `data[3]` all reach the same word.
 
 ## Finish the edit before resuming the parent
 
-Mark the writable span with `[BorrowedMut]`. The return marker names the
-parameter that supplies the child. Passing a span by value still shares
-the underlying storage.
+Here `Middle` is the helper and `ChildThenParent` plays the part of the parser.
 
 ```csharp
 [return: BorrowedMutFrom(nameof(words))]
@@ -37,7 +58,20 @@ static int ChildThenParent([Owned] int[] data)
 }
 ```
 
-**Proved** · The child finishes its edit before the parent resumes.
+The three attributes tell the checker who may use what:
+
+- `[BorrowedMut]` on `words` lends the writable span to `Middle` for the call.
+  Passing a span by value copies only the view. It still shares the
+  underlying storage.
+- `[return: BorrowedMutFrom(nameof(words))]` says the returned span is a
+  writable view of `words`. The return marker names the parameter that supplies
+  the child.
+- `[Owned]` on `data` says the caller hands the array over to `ChildThenParent`.
+
+**Proved** · The child finishes its edit before the parent resumes. The line
+`child[0] = 7` is the last use of `child`. After that, reading `words[1]` is
+fine, and it returns the 7 that was written.
+
 Reverse the last two accesses and the checker reports an ended mutable loan.
 
 ```csharp
@@ -45,14 +79,29 @@ words[1] = 7;
 return child[0]; // The parent has already resumed.
 ```
 
+Writing `words[1]` ends the loan of the child, because both names reach array
+index 3. The child is now **stale**: the view still exists, but its borrow is
+over. The next line uses it, and that use is what the checker reports.
+
+### Lend a span for reading only
+
 For a read-only helper, pair `[Borrowed] ReadOnlySpan<int>` with
-`[return: BorrowedFrom(nameof(words))]`. Multiple readers can overlap.
-Writing through the parent invalidates an earlier shared child.
+`[return: BorrowedFrom(nameof(words))]`. These are the shared versions of the
+two marks above. This one is from the
+[C# examples](../../tests/no-escape/SpanInputs.cs):
+
+```csharp
+[return: BorrowedFrom(nameof(words))]
+static ReadOnlySpan<int> Prefix([Borrowed] ReadOnlySpan<int> words) => words.Slice(0, 1);
+```
+
+Multiple readers can overlap, so the parent and the child can both be read in
+any order. Writing through the parent invalidates an earlier shared child.
 
 ## Try the same edit in F#
 
-Keep the helper call visible to the checker with `NoInlining`. A stable
-`let` binding can hold a view whose loan has ended.
+`middleWords` is the helper and `nestedWords` is the caller. The attributes
+mean the same as in C#, and the parameter name is given as a string.
 
 ```fsharp
 open System
@@ -70,10 +119,20 @@ let nestedWords ([<Owned>] data: int[]) =
     words[1]
 ```
 
+Two points are specific to F#:
+
+- Keep the helper call visible to the checker with `NoInlining`. Without it,
+  the F# compiler can copy the helper's body into the caller. The marked call
+  then disappears from the compiled code, which is what the checker reads. See
+  [Keep F# calls visible](../topics/ownership-transfers.md#keep-f-calls-visible).
+- A stable `let` binding can hold a view whose loan has ended. `let` stops you
+  from rebinding `child`. It doesn't stop `words` from changing the data.
+
 ## Run the examples
 
 From the repository root, build the [C# examples](../../tests/no-escape/SpanInputs.cs)
-and run each method separately. The second check intentionally fails.
+and run each method separately. `ChildAfterParent` is the version with the last
+two accesses reversed, so the second check intentionally fails.
 
 ```sh
 dotnet build tests/no-escape -c Release
@@ -81,21 +140,44 @@ dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildThenParen
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ChildAfterParent
 ```
 
+`--only` picks one method by name. Look for these lines. Times will vary.
+
+```text
+ok   ChildThenParent (nint 64): proved [52 ms]
+FAIL ChildAfterParent (nint 64): [Ownership] possible use of an ended mutable loan at SpanInputs::ChildAfterParent IL_001a [42 ms]
+```
+
+`IL_001a` is a position in the compiled method. It marks the use of the stale
+span, which here is the read of `child[0]`.
+
 For [F#](../../tests/no-escape-fsharp/Rows.fs), build `tests/no-escape-fsharp`
-and select `nestedWords` and `invalidatedWords` in `Rows.dll`.
+and select `nestedWords` and `invalidatedWords` in `Rows.dll`. The first
+proves and the second fails for the same reason as `ChildAfterParent`.
+
+```sh
+dotnet build tests/no-escape-fsharp -c Release
+dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only nestedWords
+dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only invalidatedWords
+```
 
 ## Check the boundaries
 
 | Scenario | What to expect |
 | --- | --- |
-| Pass two disjoint slices to a writer | Allowed when the checker can establish separation. |
-| Pass a parent and its overlapping child to two writable parameters | Rejected because the arguments alias. |
-| Move the underlying array or close its arena | Every saved child expires. |
-| Choose the offset at runtime | The checker conservatively treats unknown positions as potentially overlapping. |
+| Pass two disjoint slices to a writer | Allowed when the checker can establish separation. Disjoint means the slices have no word in common. |
+| Pass a parent and its overlapping child to two writable parameters | Rejected because the arguments alias. The message is `possible alias in a mutable borrow`. |
+| Move the underlying array or close its arena | Every saved child expires. Moving means handing the array to a new owner. An [arena](../topics/arena-lifetimes.md) is a ZeroCSharp memory area that is released as a whole. |
+| Choose the offset at runtime | The checker conservatively treats unknown positions as potentially overlapping. It may reject code that is safe. |
 
-The check covers by-value spans of primitive elements. Use simple
-`Slice(start, count)` calls with literal bounds to show separation.
-A helper that does more than slice may use its entire input. Check
-[exceptions and bounds](../specs.md#checking-for-exceptions) separately.
+### What is supported
+
+- The check covers by-value spans of primitive elements, such as `Span<int>`.
+- Use simple `Slice(start, count)` calls with literal bounds to show
+  separation. `words.Slice(1, 2)` is one.
+- A helper that does more than slice may use its entire input. The checker then
+  treats the call as touching every word it was given.
+- This check covers who may use a span and when. Check
+  [exceptions and bounds](../topics/exceptions.md#checking-for-exceptions)
+  separately, such as an array with fewer than six elements here.
 
 For repeated edits, [keep each borrow within one iteration](iteration-borrows.md).

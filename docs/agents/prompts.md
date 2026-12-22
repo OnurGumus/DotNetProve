@@ -83,6 +83,6 @@ and shared state explicit when applying this prompt to your own code.
 > reported state reachable from the method's inputs? Explain what we can
 > check without executing the assembly. Keep the spec and code unchanged.
 
-For trusted code you can separately request [CLI replay](../cli.md#replay-counterexamples).
+For trusted code you can separately request [CLI replay](../topics/replay.md).
 If the outcome differs, follow the [troubleshooting guide](../how-to/troubleshooting.md)
 before changing the claim.

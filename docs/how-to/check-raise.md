@@ -1,6 +1,9 @@
 # Check a raise on every salary
 
-Add 100 to **each salary entry**. Freelance payments stay the same.
+Payroll runs without an error, every name is still there and nobody's total went
+down. Nobody got a raise either. This guide shows which check notices.
+
+The rule is to add 100 to **each salary entry**. Freelance payments stay the same.
 Ada starts at the [benefit cutoff](check-income.md) and crosses it after
 the raise. Dia has no salary, so her total should stay the same.
 
@@ -67,20 +70,26 @@ let bothPayments (salary: decimal) (fee: decimal) =
     | _ -> false
 ```
 
-The inner `List.map` visits the incomes of one person. The outer map
-visits people. Each `List.forall2` compares two lists position by
-position. In this example each original person must have the same
-name and a total at least as high in the corresponding updated row.
+The inner `List.map`, in `update`, visits the incomes of one person. The outer
+map visits people. Each `List.forall2` compares two lists position by position.
 
-`bothPayments` gives Ada one salary and one freelance payment and lets
-both amounts vary independently. It exercises both branches of `raiseSalary`.
-The pattern match also checks that each payment keeps its original
-tag. If the two entries switch places, the final branch returns false.
+| Spec | What it says |
+| --- | --- |
+| `noPayCut` | Each person's total is at least as high in the matching updated row. |
+| `keepPeople` | No row appears or disappears, and each name stays at its position. |
+| `bothPayments` | For one person with a salary and a freelance payment, the salary rises by exactly 100 and the freelance payment stays the same. |
+
+`bothPayments` lets both amounts vary independently. It exercises both branches
+of `raiseSalary`. The pattern match also checks that each payment keeps its
+original tag, `Salary` or `Freelancer`. If the two entries switch places, the
+final branch returns false.
 
 ## Catch a missing raise
 
-Run these commands in `Specs` with Z3 available. Use Release so the
-prover can recognize the optimized F# loops.
+Run these commands in `Specs` with Z3, the solver DotNetProve uses, available.
+[Run from source](../cli.md#run-from-source) explains the setup. If you installed
+the tool, write `dotnet prove` in place of `dotnet run` through the last `--`. Use
+Release so the prover can recognize the optimized F# loops.
 
 ```sh
 dotnet build -c Release
@@ -96,6 +105,14 @@ returns both amounts unchanged.
 - `keepPeople` passes because Ada's name and position stay the same.
 - `bothPayments` fails because Ada's salary should rise to 7,100.
 
+The reported amounts can look odd, because the prover picks any allowed decimal:
+
+```text
+FAIL bothPayments (nint 64): returns false at Payroll::bothPayments when salary = 79228.162514264337593543950335, fee = 0
+```
+
+The salary comes back unchanged, so it doesn't equal `salary + 100m`.
+
 ## Apply the increase
 
 Edit only `raiseSalary`.
@@ -105,31 +122,53 @@ Edit only `raiseSalary`.
 +    | Salary pay -> Salary (pay + 100m)
 ```
 
-Rebuild and run all three commands again. Expect three proofs. The
-range restriction applies to each original payment. It leaves room
-for the addition even at 100,000. Both maps can process any supported
-list length. A map is eager, so even `keepPeople` must account for
-arithmetic overflow while computing the new list.
+Rebuild and run all three commands again. Expect three proofs. `noPayCut` now has
+real work to do: it shows that a raise never lowers a total. Both maps can process
+any supported list length.
+
+The range restriction in `valid` applies to each original payment. It leaves room
+for the addition even at 100,000. `keepPeople` needs it too, although it only
+compares names. `List.map` is eager, meaning it builds the whole new list at
+once, so an addition that overflowed would throw before any name was compared.
 
 ## What else follows?
 
 If a total was already above 10,000 and cannot decrease, it must stay
-above 10,000. That is the [`staysIneligible` check](../../tests/fsharp/IncomeLists.fs).
-The converse is false. Ada qualified before and no longer qualifies.
-A higher cutoff and a higher income move eligibility in opposite directions.
+above 10,000. The [`staysIneligible` check](../../tests/fsharp/IncomeLists.fs) says so,
+where `increaseSalary` plays the part of `update`:
 
-**How far does each proof reach?** `noPayCut` and `keepPeople` check
-arbitrary lists. `bothPayments` checks every allowed pair of amounts
-in a salary-then-freelance record. If the code later changes to update
-only the first salary, that pair could still pass. Eli's two salaries
-make a useful additional test. Both should end at 3,600.
+```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
+[<Prove>]
+let staysIneligible (people: Person list) =
+    Prove.Assume(List.forall valid people)
+    let updated = List.map increaseSalary people
+    List.forall2 (fun before after -> total before <= 10_000m || total after > 10_000m) people updated
+```
+
+The converse is false: someone at or below 10,000 doesn't have to stay there. Ada
+qualified before and no longer qualifies. A higher cutoff and a higher income move
+eligibility in opposite directions.
+
+### How far does each proof reach?
+
+`noPayCut` and `keepPeople` check arbitrary lists. `bothPayments` checks every
+allowed pair of amounts in a salary-then-freelance record. If the code later
+changes to update only the first salary, that pair could still pass. Eli's two
+salaries make a useful additional test. Both should end at 3,600.
+
+### Compare before you filter
 
 For the eligibility question, compare each original record with its
 update before filtering. The prover currently needs unfiltered inputs
 for these maps and pairwise comparisons. A call to `List.map` on the
-result of `List.filter` can be skipped.
+result of `List.filter` can be skipped. A skipped check prints `FAIL` with a
+reason, and the claim stays open:
 
-See the [map and pairwise checks](../proofs.md#comparing-a-list-before-and-after-a-map)
+```text
+FAIL noPayCut (nint 64): skipped: indexing a filtered or unknown list
+```
+
+See the [map and pairwise checks](../topics/list-pipelines.md#comparing-a-list-before-and-after-a-map)
 for decimal rounding, short-circuiting and mismatched lengths.
 
 Continue with [selecting the right beneficiary IDs](check-beneficiaries.md).

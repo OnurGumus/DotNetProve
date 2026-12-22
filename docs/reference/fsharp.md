@@ -1,0 +1,469 @@
+# F# functions, options and patterns
+
+Use this page to find out whether DotNetProve can follow an F# feature in the
+code you want to check, and what to write when it can't. Each section starts
+with the common case and lists the limits after it.
+
+| Your code uses | Section |
+| --- | --- |
+| Closures, partial application, `>>`, `result { ... }` | [Functions and computation expressions](#f-functions-and-computation-expressions) |
+| A helper the prover can't read, such as a hash | [Opaque deterministic helpers](#opaque-deterministic-helpers) |
+| Active patterns or `Choice` | [Active patterns and Choice](#f-active-patterns-and-choice) |
+| `option`, `voption` or `Result` | [Options and results in fields](#options-and-results-in-fields) |
+| `DateTimeOffset`, `DateTime` or `TimeSpan` | [Comparing time values](#comparing-time-values) |
+| Lists | [F# lists](fsharp-lists.md), a separate page |
+
+When a feature is unsupported, the check can't give an answer: the claim stays
+open, and it is neither proved nor refuted.
+
+## F# functions and computation expressions
+
+A closure is a function value that remembers variables from the code around it.
+The prover follows calls to known closures and sees the values they captured.
+Captured values can include references to mutable objects. Changes to those
+objects are visible to the caller.
+
+A [custom computation expression](../how-to/check-computation-expressions.md)
+can use ordinary F# builder methods without `inline`. The prover runs the
+compiled builder. The builder decides whether to invoke the continuation (the
+code after `let!`), how often and with which arguments.
+
+### Captured mutable variables
+
+When a closure captures a `let mutable`, F# can store the variable in a small
+shared object, a local `FSharpRef` cell. The closure and its caller then share
+the cell, so each sees the other's writes:
+
+```fsharp no-check reason="Excerpt from tests/immutability-fsharp/Bindings.fs"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let read (f: unit -> int) = f()
+
+[<ProveFails("returns false")>]
+let staleCapture replace =
+    let mutable selected = { Posted = 1 }
+    let get = fun () -> selected.Posted
+    if replace then selected <- { Posted = 7 }
+    read get = 1
+
+[<Prove>]
+let writeInClosure (replace: bool) =
+    let mutable value = 1
+    let update () =
+        if replace then value <- 7
+        value
+    let result = read update
+    result = value && value = (if replace then 7 else 1)
+```
+
+`staleCapture` fails when `replace = true`: `get` reads the variable when it is
+called, so it returns 7. In `writeInClosure` the write happens inside the closure
+and the caller sees it. Compare them with `captureAlias` in the
+[same file](../../tests/immutability-fsharp/Bindings.fs).
+
+- The prover models construction, `get_contents` and `set_contents` for integral
+  values up to 64 bits, Booleans, supported enums and sealed F# reference
+  records.
+- The cell allocation counts for `NoAlloc`.
+- A cell supplied as a spec input is unsupported.
+
+### Closures and builders
+
+Supported call shapes:
+
+- Single-argument functions, `unit -> 'T` thunks (functions that delay some
+  work until called) and optimized functions with two through five arguments.
+- A branch that selects a closure locally or returns it from a helper. Each path
+  keeps its own captured values, even when both closures use the same generated
+  method. See the [higher-order examples](../../tests/functions-fsharp/HigherOrder.fs).
+- [Function composition and partial application](../../tests/functions-fsharp/Pipelines.fs):
+  `f >> g` and `g << f` with known callbacks. Applying an optimized binary
+  function to its first argument captures that argument and delays the body
+  until the second argument arrives. Creating the partial application can
+  allocate.
+- The [tested builders](../../tests/functions-fsharp/Specs.fs) use `let!`,
+  `return`, `return!`, `Delay` and `Run`. A builder can also delegate `Bind` to
+  `Result.bind` or `Option.bind`. Only `Ok` and `Some` call the continuation.
+
+Limits and workarounds:
+
+- The compiler must supply a concrete closure with a matching `Invoke` body. A
+  spec cannot quantify over arbitrary functions, so a spec with a parameter such
+  as `f: int -> int` is skipped.
+- The normal limits on compiled methods still apply, including those on
+  asynchronous workflows and exception handling.
+- If a captured callback returns only `Ok`, F# can generalize its error
+  type and emit an unsupported `FSharpTypeFunc`. Give the callback a
+  concrete return type, for example `let next x : Result<bool,string> = Ok (x > 0)`.
+- A module-level builder can be a fieldless class with an empty constructor
+  if the file initializer is also supported. If startup code prevents a
+  check, try a local builder instance when that preserves the behavior.
+- A callback passed to a method that the prover replaces with a contract
+  summary is unsupported. (For a call to a method with a contract, the prover can
+  use the contract instead of the body.) The prover needs the method body to
+  follow what happens to captured state.
+
+## Opaque deterministic helpers
+
+Some helpers do work that the prover can't follow, such as computing a SHA-256
+hash. Often your rule doesn't care what the hash is. It needs only that hashing
+the same title twice gives the same text.
+
+You can tell the prover to rely on that alone. The helper is then **opaque**: the
+prover doesn't look inside it at the call. It is assumed to be **deterministic**:
+equal inputs give equal outputs. This example from the
+[radio project](../../tests/radio/Radio.fs) marks a helper and uses it in two
+specs:
+
+```fsharp no-check reason="Excerpt from tests/radio/Radio.fs"
+[<OpaqueDeterministic>]
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let titleFingerprint (title: string) =
+    System.Text.Encoding.UTF8.GetBytes(if isNull title then "" else title)
+    |> System.Security.Cryptography.SHA256.HashData
+    |> Convert.ToHexString
+
+[<Prove>]
+let sameTitle a b = a <> b || titleFingerprint a = titleFingerprint b
+
+[<Prove; ProveFails>]
+let uniqueFingerprints a b = a = b || titleFingerprint a <> titleFingerprint b
+```
+
+- `sameTitle` says that equal titles have equal fingerprints. That is exactly
+  the assumption, so it is proved.
+- `uniqueFingerprints` says that different titles have different fingerprints.
+  Nothing in the assumption promises that, so it fails. This negative test checks
+  the limits of the model. It gives no evidence about the real hash function.
+
+The result names the assumption it depends on:
+
+```text
+ok   sameTitle (nint 64): proved (conditional on pure, total, deterministic Radio::titleFingerprint(String)String)
+```
+
+"Total" means that the helper returns normally for every input. In a JSON report
+the status is `conditional`: the proof is only as good as the assumption about
+the helper.
+
+### What the prover assumes
+
+| Assumed about the helper | Not assumed |
+| --- | --- |
+| It is pure: it changes nothing. | Equal results are the same string object. |
+| It returns normally on every input it receives, including null when allowed. | The output has a certain format. |
+| Equal input text gives equal output text. | The result is non-null. |
+| | Different inputs give different results. |
+
+Counterexamples also depend on the assumption, so one may use an output that the
+real helper never returns. Reports include helpers used indirectly through a
+callee's contract.
+
+To have the prover check that a helper is deterministic, use `[<Deterministic>]`
+(`[Deterministic]` in C#). It requests a separate check of supported code.
+
+### Which helpers qualify
+
+- The helper must be a static, non-generic `string -> string` function without
+  contracts.
+- The spec must be a `Prove` or `StateMachine` spec that needs only
+  repeatability. [`Reachable`](#reachable-states) checks have extra rules.
+- The prover rejects `[MustThrow]` on an opaque helper because the model assumes
+  normal return.
+
+### Choose where to declare it
+
+| Declare it on | How | Applies to |
+| --- | --- | --- |
+| The helper | F#: `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`, after opening `System.Runtime.CompilerServices`. C#: `[OpaqueDeterministic]`. | Calls to that helper. |
+| One spec | F#: `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`. C#: `[Prove, OpaqueDeterministic("Rotation::fingerprint")]`. It works the same way next to `StateMachine` or `Reachable`. | That spec. The implementation stays as it is. |
+| The whole run | CLI option `--opaque Rotation::fingerprint` or MCP argument `"opaque": ["Rotation::fingerprint"]`. | Every `Prove`, `StateMachine` and `Reachable` spec in the run. |
+
+When you name a helper, use the exact compiled type and method name. The name
+must resolve to one helper.
+
+A run-wide override changes only those specs. Other checked methods, such as a
+`[NoThrow]` method or one with contracts, can't report the assumption. The prover
+reads the helper's real code there, including in the helper's own checks. If it
+can't follow that code, the method is skipped, as it is without the override.
+
+The attribute must exist in your project. Run `dotnet prove annotations fsharp`
+or `dotnet prove annotations csharp` for the matching declarations. Temporary
+specs receive them automatically, and the target project stays unchanged. The
+prover intentionally matches `OpaqueDeterministicAttribute` by short type name,
+so an internal attribute in `namespace global` with a parameterless constructor
+works.
+
+### Keep the call in Release builds
+
+Release optimization can copy a small helper's body into its caller, which is
+called inlining. That erases the call and its marker. This is why the F# example
+adds `NoInlining`. Named overrides normally require a surviving call too.
+
+There is one exception, for the exact
+[F# fingerprint example](../../tests/radio/Rotation.fs). The prover also
+recognizes an inlined sequence of these three calls when that sequence is the
+entire helper body:
+
+1. `Encoding.UTF8.GetBytes(string)`
+2. `SHA256.HashData(byte[])`
+3. `Convert.ToHexString(byte[])`
+
+This covers **all identical sequences** in the same module that load the input
+from an argument or local. The compiled code cannot identify which copies
+originated in that helper. Use this only if the assumption holds at every such
+site.
+
+For instance, `GetBytes` throws on null, which would break the assumption that
+the helper returns normally. The rotation example maps a missing title to empty
+text before calling `fingerprint`. The separate
+[`nonNullTitle` check](../../tests/radio/RotationChecks.fs) verifies that input
+without the opaque assumption.
+
+### Paths that never call the helper
+
+When the solver establishes that `Prove.Assume` makes the call unreachable, it
+can check that path without any assumption about the helper. In the rotation
+example, `unlistedLate` assumes that the song isn't in the catalog. Its title is
+never hashed, so the result is plain `proved`.
+
+### Workflows with opaque helpers
+
+You can skip this section unless you check a
+[state machine](../topics/state-machines.md) that calls an opaque helper.
+
+Different workflow steps must agree on the output for a given input. If the
+helper returns `"x"` for a title in step one, it returns `"x"` for that title in
+step three.
+
+When finite graph exploration (trying every state and command of a small
+workflow) finds a possible failure involving an opaque helper, the prover
+rechecks it from the initial state with one interpretation of the helper across
+the history. An interpretation is one fixed choice of outputs. If induction
+remains inconclusive and no consistent failure appears within six commands, the
+result is `skipped`. See the
+[workflow regressions](../../tests/workflow-soundness/csharp/Rules.cs).
+
+#### Reachable states
+
+A `Reachable` check asks for a **witness**, a list of commands that leads to a
+certain state. [Finding a reachable state](../business-rules.md#finding-a-reachable-state)
+introduces it.
+
+- A conditional witness requires the goal to hold for the same commands across
+  all allowed deterministic interpretations.
+- The prover fixes the command cases, direct inputs and reuse of F# `Choice`
+  instances, leaving unprinted data free. A displayed state is an example.
+- If a candidate requires a particular output, the prover tries longer histories,
+  up to six commands. Each extra command can more than double the work, so it
+  stops earlier when the next step would take the search past about five seconds.
+  It checks safety independently, always through the full search.
+- Without a confirmed witness or a concrete failure, the result stays unresolved.
+
+### Discovery, inference and mutation
+
+- Discovery withholds a stronger precondition when checking a caller requires
+  this assumption.
+- Inference suppresses verified suggestions that depend on opaque helpers.
+- Contract mutation treats those baselines as inconclusive, including
+  dependencies checked through other contracts. A baseline is the check of the
+  original code, before any mutation.
+
+## F# active patterns and Choice
+
+Match a complete active pattern (one that covers every input) in a Boolean spec
+and check each case against the original input:
+
+```fsharp
+let (|Even|Odd|) (n: int) =
+    if n % 2 = 0 then Even else Odd
+
+[<Prove>]
+let parity (n: int) =
+    match n with
+    | Even -> n &&& 1 = 0
+    | Odd -> n &&& 1 = 1
+```
+
+The spec tests the low bit instead of repeating `%`. The remainder of a negative
+odd integer can be `-1`, so checking the low bit gives an independent parity
+test. Changing the test in the pattern to `n % 2 = 1` sends zero to `Odd` and
+breaks the spec.
+
+### Partial and parameterised patterns
+
+A partial pattern may not match. It can return a Boolean or an option, including
+when parameterised, for example by a catalog. The
+[radio example](../../tests/radio/Radio.fs) has one of each:
+
+```fsharp no-check reason="Excerpt from tests/radio/Radio.fs"
+let (|MissedSlot|_|) last song = missedSlot last song
+let (|OnFile|_|) (catalog: Catalog) song = Map.tryFind song.Code catalog.Titles
+
+let classify (catalog: Catalog) song =
+    match song with
+    | MissedSlot catalog.LastAired -> TooLate
+    | OnFile catalog prior -> if prior = song.Title then Repeat else TitleMismatch
+    | _ -> FreshPick
+```
+
+The prover follows the generated calls and branches. Each operation inside the
+pattern must be supported. Single-case and partial patterns use the ordinary
+rules for their compiled results, including `option`, `voption` and `bool`.
+
+### Choice values
+
+Complete patterns with two through seven cases return F# `Choice` values. You
+can also take a `Choice` as an argument or build one locally.
+
+- Arguments and local choices can carry another choice, an F#
+  record, `unit`, integers up to 64 bits, enums, characters, booleans or strings.
+- Only the selected case contributes to structural equality, which
+  compares contents.
+- A null choice differs from a case holding null.
+
+A counterexample shows the path to the value. For example,
+`v.Choice1Of2.Choice2Of2 = 42` identifies both matches and the value that
+breaks the spec: `v` is a `Choice1Of2` that holds a `Choice2Of2` that holds 42.
+
+### Equal contents or the same object
+
+Use `=` to compare contents and `obj.ReferenceEquals` or
+`LanguagePrimitives.PhysicalEquality` to check sharing, which means that two
+names refer to one object.
+
+- Two inputs may refer to the same choice.
+- Each construction allocates a distinct wrapper and counts toward `NoAlloc`.
+- Two wrappers can still share a mutable record, so a write through one can
+  affect a read through the other.
+
+When replaying an identity check, reuse the same instance for matching labels:
+
+| Shown in the counterexample | What to create |
+| --- | --- |
+| `"test" (4 chars) #1` and `"test" (4 chars) #2` | Two separate string instances, even though their text matches. |
+| `Choice1Of2(32)#1` twice in a command history | One inner choice, shared by both. The enclosing commands can still be distinct. |
+
+### Records and nulls inside a Choice
+
+- Structural comparison supports ordinary reference and struct records with
+  integral or string fields.
+- Records marked `[<ReferenceEquality>]` compare by identity. When a record comes
+  from an array, the model retains its fields but lacks its identity, so
+  reference equality remains unresolved.
+- On a normal contracted return, the selected payload must satisfy its
+  nullability annotation at each nesting level. A nullable outer choice can be
+  null, but a present case still owes its payload guarantee.
+- Custom equality, ambiguous payload types and choices stored in record fields
+  remain unresolved.
+- The pattern body must itself be supported.
+
+See the [active pattern tests](../../tests/fsharp/ActivePatterns.fs) and the
+[state machine examples](../topics/state-machines.md#guards-and-data-carrying-states).
+
+## Options and results in fields
+
+`option`, `voption` and `Result` work as arguments, local values and fields.
+Pattern match on them as usual:
+
+```fsharp
+[<Prove>]
+let makeRes (b:bool) (n:int) =
+    let r = if b then Ok n else Error n
+    match r with Ok v -> b && v=n | Error e -> not b && e=n
+```
+
+Supported:
+
+- Integral payloads and strings. Constructors, pattern matching and structural
+  equality retain the case and payload.
+- These cases in fields of reference records and classes.
+- Arguments and fields that carry a sealed reference type, including the
+  containing F# record. Both arms of a `Result` can carry records.
+
+Watch for:
+
+- Reading the value of `None` or `ValueNone` fails a proof.
+- For record payloads, pattern match and compare the relevant fields explicitly.
+  Structural equality of record payloads and nested wrappers such as
+  `Result<Employee option, string>` are unsupported.
+- With nullable checking, `Some null` in an `(Employee | null) option` is
+  distinct from `None`.
+
+### The same option object
+
+`=` compares what two options hold. `obj.ReferenceEquals` asks whether they are
+one object:
+
+- Copying an `option` field keeps the same object.
+- Each `Some song` you write creates a new object, even for the same song.
+- Two `None` values always match, because `None` is null.
+
+This rule from the [radio workflow](../../tests/radio/Radio.fs) checks that
+`Play` moves the queued song to the current slot instead of making a new option:
+
+```fsharp no-check reason="Excerpt from tests/radio/Radio.fs"
+let staysOnDeck before command after =
+    match command with
+    | Play -> obj.ReferenceEquals(before.Next, after.Current)
+    | Queue _ -> obj.ReferenceEquals(before.Current, after.Current)
+```
+
+To ask whether two options hold the same song object, pattern match first and
+compare the songs.
+
+### Payloads with an invariant
+
+An object invariant is a condition that an object must always meet, such as a
+meter whose count is never negative. When a parameter wraps an object with an
+invariant, the active case supplies that invariant on entry. A writer must
+preserve it on return. For example, a method taking `Result<Meter, string>` must
+leave the original meter valid on the `Ok` path, even if the method returns an
+error.
+
+### Records that point to each other
+
+[Check a manager assignment](../how-to/check-managers.md) shows how to
+compare employee IDs. A direct reference can point back to the employee.
+Following a chain can exhaust the prover's
+[object pool](objects.md#following-object-references), the limited number of
+objects it tracks for each type. A report that more objects are needed leaves
+the claim open.
+
+## Comparing time values
+
+`DateTimeOffset`, `DateTime` and `TimeSpan` can be scalar inputs (plain
+arguments), record fields, option payloads and workflow data. Compare the values
+directly. This spec from the [radio checks](../../tests/radio/Radio.fs) is proved:
+
+```fsharp no-check reason="Excerpt from tests/radio/Radio.fs"
+[<Prove>]
+let calendar (t: DateTime) (u: DateTime) (a: TimeSpan) (b: TimeSpan) =
+    (t <= u && u <= t) = (t = u) && (a < b || a = b || a > b)
+```
+
+The prover treats each value as a number of ticks:
+
+| Type | Compared by | Read it with |
+| --- | --- | --- |
+| `DateTimeOffset` | UTC ticks | `UtcTicks` |
+| `DateTime` | Clock ticks | `Ticks` |
+| `TimeSpan` | Signed ticks | `Ticks` |
+
+Dates range from zero through 3155378975999999999 ticks. All signed 64-bit
+durations are allowed. Dates read from array fields, lists, maps and
+dictionaries have the same range as ordinary date arguments.
+
+### What the time model leaves out
+
+- The model omits offsets and `Kind`. Operations that need them, time zone
+  conversions, time constructors and clock reads fall outside this model.
+- The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
+  The logical tick value describes comparisons and cannot represent the physical
+  layout.
+
+### Allocation checks
+
+- Allocation checks count 16 bytes for each inline `DateTimeOffset` in a list or
+  supported struct array.
+- For a list created with an explicit capacity, the prover counts at least that
+  much backing storage while the list remains live, including during `ToArray()`.

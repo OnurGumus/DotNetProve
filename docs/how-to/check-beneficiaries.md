@@ -1,9 +1,12 @@
 # Select the right beneficiary IDs with F# sets
 
-An application is approved when the person qualifies by income, has
-applied and has no payment hold. The register must contain each ID once.
-Use a set here because a second application must never create a second
-payment. Keep the [original list](check-income.md) for the audit trail.
+A payment run must pay the right people, once each. An application is approved
+when the person qualifies by income, has applied and has no payment hold. What if
+the code forgets one of those three conditions?
+
+The register must contain each ID once. Use a set here because a second
+application must never create a second payment. Keep the
+[original list](check-income.md) for the audit trail.
 
 ## Work out one batch by hand
 
@@ -17,10 +20,16 @@ income decisions before any pay change.
 | 3 | Cem | Yes | No | No | No |
 | 4 | Dia | Yes | Yes | Yes | No |
 
-Start with the applicants `{1, 2, 4}`. Intersect with the eligible IDs
-`{1, 3, 4}` to keep `{1, 4}`. Remove the hold `{4}` to leave **`{1}`**.
-Reversing the arguments of `Set.difference` would ask which holds
-belong to people outside the qualifying applicants.
+Two set operations give the answer:
+
+1. Start with the applicants `{1, 2, 4}`.
+2. Intersect with the eligible IDs `{1, 3, 4}`, which keeps the IDs in both sets:
+   `{1, 4}`.
+3. Remove the hold `{4}` with `Set.difference`, which leaves **`{1}`**.
+
+The order of the arguments matters in the last step. Reversing the arguments of
+`Set.difference` would ask which holds belong to people outside the qualifying
+applicants.
 
 This guide takes sets as inputs. It assumes the eligibility IDs are
 already available. The prover currently supports `Set.ofList` on list
@@ -61,12 +70,21 @@ let rightPeople eligible applied holds id =
     Set.contains id paid = qualifies
 ```
 
-`id` is an arbitrary integer. The prover must check agreement for every
-ID, including one absent from all three sets. The right side describes the
-rule with individual membership tests, independently of the set operations
+| Spec | What it says |
+| --- | --- |
+| `noHeldPayments` | Nobody on hold gets paid: the paid set and the holds have no ID in common. |
+| `moreHolds` | Adding holds cannot add recipients. |
+| `rightPeople` | An ID is paid exactly when it is eligible, has applied and isn't on hold. |
+
+In `rightPeople`, `id` is an arbitrary integer. The prover must check agreement
+for every ID, including one absent from all three sets. The right side describes
+the rule with individual membership tests, independently of the set operations
 used to calculate the result.
 
-From `Specs`, run the commands individually with Z3 available.
+From `Specs`, run the commands individually with Z3, the solver DotNetProve uses,
+available. [Run from source](../cli.md#run-from-source) explains the setup. If you
+installed the tool, write `dotnet prove` in place of `dotnet run` through the last
+`--`.
 
 ```sh
 dotnet build -c Release
@@ -75,17 +93,38 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only rightPeople
 ```
 
-`noHeldPayments` proves that nobody on hold gets paid. `moreHolds`
-proves that adding holds cannot add recipients. Neither spec checks
-income eligibility. `rightPeople` fails because `beneficiaries` ignores
-the `eligible` set. In the sample batch, Ben (ID 2) gets paid even
-though he exceeds the income limit.
+`noHeldPayments` and `moreHolds` report `proved`. Neither spec checks income
+eligibility. `rightPeople` fails because `beneficiaries` ignores the `eligible`
+set:
 
-For symbolic set inputs the report can show counts without the keys.
-Two singleton sets can contain different people. To reproduce a failure
+```text
+FAIL rightPeople (nint 64): returns false at Benefits::rightPeople when eligible.Count = 8388607, applied.Count = 8388608, holds.Count = 8388609, id = 0 (0x0)
+```
+
+In the sample batch, Ben (ID 2) gets paid even though he exceeds the income
+limit. He applied and has no hold, and the code asks for nothing else.
+
+### When the report shows only counts
+
+The prover reasons about all possible sets, so the report can show how many IDs
+each set has without listing them. Equal counts don't mean equal sets: two sets
+with one ID each can contain different people. To reproduce a failure
 with known keys, construct the sets inside a spec using literals such as
 `set [1; 3; 4]`. The [set tests](../../tests/fsharp/Collections.fs)
-include a replayable mistake in `wrongBeneficiaries`.
+include a mistake you can [replay](../topics/replay.md), meaning run in .NET. It
+pays the union of two sets, so it pays people who aren't eligible:
+
+```fsharp no-check reason="Excerpt from tests/fsharp/Collections.fs"
+[<ProveFails("returns false")>]
+let wrongBeneficiaries () =
+    let eligible = set [1; 2]
+    let applied = set [2; 3]
+    let paid = Set.union eligible applied
+    Set.isSubset paid eligible
+```
+
+`ProveFails` marks a spec that is expected to fail. Here ID 3 is paid and isn't
+eligible.
 
 ## Restore the missing condition
 
@@ -96,10 +135,17 @@ include a replayable mistake in `wrongBeneficiaries`.
 
 Rebuild and repeat the checks. All three should prove. The intersection
 excludes Ben because he exceeds the income limit and Cem because he
-never applied. Returning an empty set would pass `noHeldPayments` and
-`moreHolds`, but `rightPeople` would catch the missing payment to Ada.
+never applied.
+
+You still need `rightPeople` after the fix. Returning an empty set, `Set.empty<int>`,
+would pass `noHeldPayments` and `moreHolds`, but `rightPeople` would catch the missing
+payment to Ada.
 
 ## Choose the direction of the comparison
+
+`moreHolds` compares two runs of the same function. Which set goes first depends
+on the policy change. `Set.isSubset a b` asks whether everything in `a` is also
+in `b`.
 
 | Policy change | Required relation | Reason |
 | --- | --- | --- |
@@ -107,10 +153,10 @@ never applied. Returning an empty set would pass `noHeldPayments` and
 | Release holds | `Set.isSubset before after` | Nobody already approved can disappear. |
 | Apply the same holds again | `after = before` | The membership must be identical. |
 
-**Would a proper subset work for extra holds?** Try adding ID 2 to
-the holds after the fix. Ben was already ineligible. Both results
-remain `{1}`, so a proper subset would be too strong.
+**Would a proper subset work for extra holds?** A proper subset must be strictly
+smaller. Try adding ID 2 to the holds after the fix. Ben was already ineligible.
+Both results remain `{1}`, so a proper subset would be too strong.
 
 F# sets are immutable. Both values remain available for comparison.
-See [how the prover counts overlapping sets](../support.md#f-set-algebra)
+See [how the prover counts overlapping sets](../reference/collections.md#f-set-algebra)
 or [try the same rule with a mutable C# HashSet](check-hashset.md).

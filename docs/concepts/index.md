@@ -20,9 +20,9 @@ postcondition becomes a guarantee those callers can use. See
 
 | Question | What the proof considers |
 | --- | --- |
-| Does every invoice line have a valid quantity? | [Elements of a collection](../proofs.md#array-predicates) |
-| Can a loop leave part of a buffer untouched? | [The initial state and each iteration](../proofs.md#loop-invariants-and-termination) |
-| Can an order ship without payment? | [Finite command histories from a chosen state](../proofs.md#order-state-machines) |
+| Does every invoice line have a valid quantity? | [Elements of a collection](../topics/arrays.md#array-predicates) |
+| Can a loop leave part of a buffer untouched? | [The initial state and each iteration](../topics/loops.md) |
+| Can an order ship without payment? | [Finite command histories from a chosen state](../topics/state-machines.md) |
 | Can a reservation succeed twice? | [Interleavings of a chosen number of workers](../concurrency.md#what-the-proof-covers) |
 
 ## Contracts and specs
@@ -50,7 +50,16 @@ the method. The [tutorial](../tutorial/index.md) builds one of each, and
 | Postcondition | What a method promises when it returns: `Contract.Ensures`. |
 | Assumption | `Prove.Assume` in a spec: the inputs the spec covers. |
 | Obligation | Something a check must establish, such as a callee's precondition at a call. |
-| Vacuous proof | A proof that would pass only because the assumptions allow no input at all. DotNetProve [fails such a check](../specs.md#checking-for-vacuous-proofs) with `PROVE004`. |
+| Symbolic | Standing for any value. DotNetProve checks a method with a symbolic `n` instead of trying numbers one by one. |
+| Witness | A concrete example that shows something can happen, such as the commands that lead to a state. |
+| Invariant | A fact that stays true: at every round of a loop, after every command in a workflow, or whenever an object is used from outside. |
+| Induction | A way to cover any number of steps: show that a claim holds at the start, and that one more step can't break it. [More on this](../proofs.md). |
+| Measure | A number that gets smaller with every loop iteration or recursive call and never goes below zero. It shows that the code finishes. |
+| Quantifier | A claim about every element (`Contract.ForAll`) or at least one element (`Contract.Exists`). |
+| Alias | A second reference to the same object. A change through one is visible through the other. |
+| Pure | Changes nothing that existed before the call. |
+| Opaque | Not looked into. The proof uses only what is stated about a method, never its code. |
+| Vacuous proof | A proof that would pass only because the assumptions allow no input at all. DotNetProve [fails such a check](../topics/spec-strength.md#checking-for-vacuous-proofs) with `PROVE004`. |
 | Unchecked arithmetic | The C# and F# default: an `int` that goes past `int.MaxValue` wraps around instead of throwing. |
 | Width | The size of a native integer (`nint`) that a check assumed: usually 32 or 64 bits. |
 | IL | The instructions a .NET compiler writes into a DLL. DotNetProve reads these, not your source. |

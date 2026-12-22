@@ -7,12 +7,12 @@ one path. A mutable loan allows writes and reborrowing during the call.
 For borrowed results, test each possible source and a child read after
 the parent moves.
 
-For [owned fields and returned loans](https://onurgumus.github.io/DotNetProve/how-to/specs.html#move-a-buffer-into-a-field),
+For [owned fields and returned loans](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#move-a-buffer-into-a-field),
 mark the caller too. A field annotation alone selects no methods. Test a
 saved alias after an `[Owned]` store, replacement on one path and a cycle.
 Use `[return: BorrowedMutFrom(nameof(box))]` with a `[BorrowedMut]` input
 for an exclusive view. Check a read after the parent is accessed again.
-For a [partial move](https://onurgumus.github.io/DotNetProve/how-to/specs.html#move-one-field-out)
+For a [partial move](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#move-one-field-out)
 use a direct `Interlocked.Exchange(ref pair.Left, null)` on an independent
 `[Owned]` field of an owned parent. Check a second take, an old alias and
 whole-object use after a conditional refill. Test independent sibling
@@ -21,13 +21,13 @@ children. If independence is unknown, leave extraction unresolved.
 
 ## Arrays and slices
 
-For [array loans](https://onurgumus.github.io/DotNetProve/how-to/specs.html#borrow-array-elements-and-slices),
+For [array loans](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#borrow-array-elements-and-slices),
 check adjacent and overlapping primitive array slices with `AsSpan(start, count)`.
 Test a saved element after a whole-array move. Unknown offsets can overlap.
 Reference array stores move an owner. Reads borrow it shared because slots
 can alias. Check bounds and nulls separately.
 
-For a [returned array slice](https://onurgumus.github.io/DotNetProve/how-to/specs.html#return-a-span-tied-to-an-array),
+For a [returned array slice](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#return-a-span-tied-to-an-array),
 pair `Span<T>` with `[BorrowedMutFrom]` and a `[BorrowedMut]` array.
 Use `[BorrowedFrom]` for `ReadOnlySpan<T>`. Name every possible source.
 Test overlapping writes and a move after the call. A helper that does
@@ -48,14 +48,14 @@ Use an explicit arena for storage the caller controls.
 
 Run the native Zero SDK build to check the scope. ZERO035 reports a
 possible escape or late use. ZERO036 leaves the lifetime unverified.
-For a separate [NoEscape proof](https://onurgumus.github.io/DotNetProve/how-to/specs.html#temporary-scopes-in-zerocsharp),
+For a separate [NoEscape proof](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html#temporary-scopes-in-zerocsharp),
 use a prover build with temporary scope support. Mark the method with
 `[NoEscape]` or `[<NoEscape>]`. Pass the matching Zero core via `--corelib`
 and BflatLib via `--ref`. Include the Zero FSharp.Core and FSharp.Control
 implementations for F#. The C# `Temporary.Run` callback form is outside
 this proof model.
 
-For [directly awaited Zero request helpers](https://onurgumus.github.io/DotNetProve/how-to/specs.html#directly-awaited-zero-request-helpers),
+For [directly awaited Zero request helpers](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html#directly-awaited-zero-request-helpers),
 mark the static `Task<int>` handler or helper with `NoEscape`. Use the checked
 native implementation of BflatLib with request tracking. Check both compiler
 modes, a dropped task and a static store after suspension. The caller must
@@ -81,7 +81,7 @@ Reacquire the view after structural edits. Test a stale enumerator and
 a separate numeric copy. Reference element stores move mutable objects
 and reads borrow them shared. Check bounds and exceptions separately.
 
-For [Zero collection ownership](https://onurgumus.github.io/DotNetProve/reference/support.html#zero-collection-ownership),
+For [Zero collection ownership](https://onurgumus.github.io/DotNetProve/reference/collections.html#zero-collection-ownership),
 supply the matching Zero core and BflatLib. For array slices, use the
 optimized forwarding overloads and check an overlapping range as well
 as adjacent slices. Test an `ArenaList<T>` span

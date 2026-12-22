@@ -1,0 +1,660 @@
+# Prove binary tree algorithms
+
+Your method mirrors a tree by swapping left and right. Does it swap them at
+every node, or only at the root? A test tree with three nodes can't tell the
+difference, because its two children have no children of their own.
+
+This page shows how to write specs for methods that rearrange or edit trees, or
+check their order. It covers:
+
+- [mirroring a tree](#binary-tree-identity-and-mirroring), including trees with
+  [several child fields](#rearranging-children-at-every-node) or a
+  [list of children](#trees-with-array-or-list-children)
+- [inserting, removing and replacing children](#editing-child-collections), and
+  [moving a subtree](#moving-a-subtree)
+- [checking the key order](#strict-in-order-tree-keys) of a binary search tree
+- [removing a key](#removing-a-key-from-a-binary-search-tree) from one
+
+Read the next two sections and the mirroring example first. After that, go to
+the kind of method you have. The exact code shapes the prover accepts are in the
+[linked structure reference](../reference/linked-structures.md#binary-tree-transformations).
+
+## Set up and run an example
+
+Your tree class and your algorithm stay as they are. The spec is a separate C#
+method that uses markers such as `Prove.TreeNodes`, which only the prover
+understands. Copy the matching [C# annotations](../../annotations/Prove.cs) into
+your project and use an optimized build. The tree markers throw at runtime, so
+don't call the specs yourself.
+
+The repository has small projects for the examples on this page. To check the
+mirroring example, get Z3 and the source as described in
+[Run from source](../cli.md#run-from-source), then run these commands from the
+repository root:
+
+```sh
+dotnet build examples/algorithms/InvertTree -c Proof
+dotnet run -c Release --project src/DotNetProve -- \
+  examples/algorithms/InvertTree/bin/Proof/net10.0/InvertTree.dll --widths 32,64
+```
+
+`-c Proof` selects the optimized configuration of these projects that includes
+the specs. `--widths 32,64` repeats the check for 32-bit and 64-bit processes.
+Times will vary.
+
+```text
+ok   MirrorsEveryNode (nint 32): proved [114 ms]
+ok   MirrorsEveryNode (nint 64): proved [115 ms]
+```
+
+## The markers in plain words
+
+A node's **identity** is which object it is, whatever value it holds. A
+**subtree** is a node together with everything below it.
+
+The examples in this table use a small tree. Its root holds 2, with 1 on the left
+and 3 on the right:
+
+```text
+    2
+   / \
+  1   3
+```
+
+| Marker | What it means | On this tree |
+| --- | --- | --- |
+| `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
+| `Prove.TreeNodes(root)` | A snapshot of all the nodes and their child links at the moment of this call. Later changes don't affect it. | Three nodes: 2 with children 1 and 3, and two nodes without children. |
+| `Prove.SameTree(result, before)` | The same root, the same nodes and the same child links as in the snapshot. | True for a method that only reads the tree. |
+| `Prove.Mirrored(result, before)` | The same root and nodes, with the order of the children reversed at every node. | True if 3 is now on the left and 1 on the right. |
+| `Prove.PermutedChildren(result, before, …)` | The same root and nodes. You name which original child belongs in each position. | See [several child fields](#rearranging-children-at-every-node). |
+| `Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val))` | Visit the left subtree, then the node, then the right subtree. Each `int` key must be larger than the one before. | True: the keys are 1, 2, 3. |
+| `Prove.TreeKeys(root, nameof(TreeNode.val))` | A snapshot of the set of keys in the tree. | The set {1, 2, 3}. |
+
+Take a snapshot before you call your method, so that you can compare the result
+with the original tree. The markers for [editing](#editing-child-collections) and
+[moving](#moving-a-subtree) children are explained in those sections.
+
+## Binary tree identity and mirroring
+
+Here is a method that mirrors a tree, from the
+[InvertTree example](../../examples/algorithms/InvertTree/Solution.cs):
+
+```csharp
+    public TreeNode? InvertTree(TreeNode? root)
+    {
+        if (root == null) return null;
+        (root.left, root.right) = (InvertTree(root.right), InvertTree(root.left));
+        return root;
+    }
+```
+
+In the spec, name the two child fields, save the original links, and compare:
+
+```csharp
+[Prove, NoThrow]
+static bool MirrorsEveryNode(TreeNode? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    var before = Prove.TreeNodes(root);
+    return Prove.Mirrored(new Solution().InvertTree(root), before);
+}
+```
+
+`IsTree` allows null, or a finite tree with a unique path to each node. This
+excludes cycles and shared children. `Mirrored` requires the same root object,
+with its two original children exchanged, and the same **at every node** below.
+For a method that should leave the tree as it was, use `Prove.SameTree` instead.
+
+`[NoThrow]` on the spec also checks that no
+[exception can escape](exceptions.md#checking-for-exceptions).
+
+The compiler can reorder local variables or use tuple assignment. The prover
+follows the field accesses in the compiled method, so you can write the swap
+either way.
+
+### See a mirror fail
+
+This method from the [tree tests](../../tests/csharp/NodeTrees.cs) swaps only the
+root's children. Here the child fields are named `A` and `B`:
+
+```csharp
+    static BranchNode? Shallow(BranchNode? p)
+    {
+        if (p != null) (p.A, p.B) = (p.B, p.A);
+        return p;
+    }
+```
+
+The report describes a small tree that shows the mistake. It numbers the nodes,
+and 0 stands for null:
+
+```text
+root 1, child IDs [2,0] (0 is null), node 2 children [0,4]: node 2 expected [4,0], got [0,4]
+```
+
+1. The root is node 1. Its first child is node 2, and it has no second child.
+2. Node 2 has only a second child, node 4.
+3. A mirrored tree has node 4 as the **first** child of node 2. The method never
+   visited node 2, so node 4 is still second.
+
+Another mistake is to read a child after overwriting its field. The method then
+gets the new child instead of the original, and can process the same subtree
+twice.
+
+### How the proof covers every tree
+
+You can skip this section if you only want to write specs.
+
+The prover uses **induction** on the size of the tree. It checks that the method
+is right for an empty tree. Then it checks one arbitrary nonempty tree, and there
+it may assume that recursive calls on smaller trees are right. Together, these
+two checks cover trees of any size.
+
+For a root that isn't null:
+
+- The two nonempty subtrees are disjoint, meaning they share no nodes, and each
+  is strictly smaller than the whole tree.
+- Each recursive call must receive a child or null. It returns the same child
+  object, and its writes stay inside that subtree.
+- The prover tracks the effect of each call on each subtree and checks the final
+  links of the root.
+
+See [tree examples](../../tests/csharp/NodeTrees.cs) and the
+[supported transformations](../reference/linked-structures.md#binary-tree-transformations).
+
+### Rearranging children at every node
+
+A quadtree divides a square into four quarters, so each node has four children:
+northwest, northeast, southeast and southwest. This method from the
+[RotateTree example](../../examples/algorithms/RotateTree/Solution.cs) turns the
+picture a quarter turn clockwise:
+
+```csharp
+    public Quad? RotateClockwise(Quad? root)
+    {
+        if (root == null) return null;
+        var nw = root.NW;
+        root.NW = RotateClockwise(root.SW);
+        root.SW = RotateClockwise(root.SE);
+        root.SE = RotateClockwise(root.NE);
+        root.NE = RotateClockwise(nw);
+        return root;
+    }
+```
+
+For a tree with more than two children, list the fields in order in `IsTree`.
+Then use `PermutedChildren` to say which **original** child belongs in each
+position. The sources follow the same order as the fields in `IsTree`:
+
+```csharp
+[Prove, NoThrow]
+static bool EveryQuadrant(Quad? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Quad.NW), nameof(Quad.NE), nameof(Quad.SE), nameof(Quad.SW)));
+    var before = Prove.TreeNodes(root);
+    var result = new Solution().RotateClockwise(root);
+    return Prove.PermutedChildren(result, before,
+        nameof(Quad.SW), nameof(Quad.NW), nameof(Quad.NE), nameof(Quad.SE));
+}
+```
+
+Read the two lists side by side:
+
+| Position in `IsTree` | Source in `PermutedChildren` |
+| --- | --- |
+| `NW` | receives the old `SW` |
+| `NE` | receives the old `NW` |
+| `SE` | receives the old `NE` |
+| `SW` | receives the old `SE` |
+
+This must hold at every level of the tree. All nodes keep their identities,
+including the root.
+
+For the reverse field order, use `Mirrored`. With three children, the middle
+child then stays in its position, and its own children must still be mirrored.
+
+The prover checks the empty tree and every combination of present and absent
+children at a nonempty root. Each present child stands for an arbitrary finite
+subtree. At a recursive call, the prover checks that the argument is smaller, and
+then applies the rearrangement you asked for to that subtree. A saved reference
+and a field that point to the same child see the same changes.
+
+#### A subtree rotated twice
+
+Rotating three children from `[A, B, C]` to `[B, C, A]` twice gives `[C, A, B]`,
+which is wrong. The [double rotation test](../../tests/csharp/RecursiveShapes.cs)
+visits one subtree two times:
+
+```text
+root 1, child IDs [0,3,0] (0 is null), node 3 children [0,5,0]: node 3 expected [5,0,0], got [0,0,5]
+```
+
+The root's middle child, node 3, has one child of its own, node 5, also in the
+middle. Visiting that subtree twice puts node 5 last, and the spec requires it
+first. The prover replays the compiled method on the three nodes before it
+reports the counterexample.
+
+### Trees with array or list children
+
+When a node keeps its children in an array or a `List<T>`, give `IsTree` the name
+of that one field. The number of children can differ at every node. This method
+mirrors the tree by visiting the children and then reversing their order:
+
+```csharp
+public class Node
+{
+    public List<Node?> Children = [];
+}
+
+static Node? Mirror(Node? root)
+{
+    if (root == null) return null;
+    foreach (var child in root.Children)
+        Mirror(child);
+    root.Children.Reverse();
+    return root;
+}
+
+[Prove, NoThrow]
+static bool MirrorsChildren(Node? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    var before = Prove.TreeNodes(root);
+    return Prove.Mirrored(Mirror(root), before);
+}
+```
+
+What the proof covers and assumes:
+
+- The root can be null.
+- Each node must have a collection that isn't null. The collection can be empty,
+  and it can contain null slots. A **slot** is one position in the collection.
+- Each reachable node has a unique path from the root.
+- Nodes can share empty collections.
+- The proof assumes enough call stack.
+
+The prover follows one arbitrary original slot. After a reversal, slot `j`
+appears at `Count - 1 - j`. With three children, slot 0 moves to slot 2. A
+recursive call on the child in that slot reverses the order throughout its
+subtree and keeps the same child object.
+
+Each pass through the loop must move on to the next child and leave the visited
+part in the expected order. Since the slot was arbitrary, this covers every child
+without a fixed limit on the number of visits.
+
+For instance, a loop that skips the first child still leaves the root's own order
+correct. Give that child two different leaves, and their order exposes the error:
+
+```text
+root with one child slot, child 0 has two leaves: wrong order of grandchildren
+```
+
+See the [array and list tests](../../tests/csharp/ChildCollections.cs) and
+[supported loop forms](../reference/linked-structures.md#child-collections).
+
+### Editing child collections
+
+Suppose a method inserts, removes or replaces a child at an index. This one is
+from the [TreeEdits example](../../examples/algorithms/TreeEdits/Solution.cs):
+
+```csharp
+    public static void Insert(Node? parent, int index, Node? child)
+    {
+        if (parent == null || index < 0 || index > parent.Children.Count) return;
+        parent.Children.Insert(index, child);
+    }
+```
+
+An edit like this can change which nodes are in the tree. A good spec checks the
+number of children, the object at the edited slot and the order of every child
+that stays. The count alone would miss a method that always removes slot zero.
+
+This spec checks insertion at the root for every `int` index, including negative
+ones:
+
+```csharp
+[Prove, NoThrow]
+static bool Insertion(Node? root, int index, Node? child)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    Prove.Assume(Prove.IsTree(child, nameof(Node.Children)));
+    Prove.Assume(Prove.DisjointTrees(root, child));
+    var before = Prove.TreeNodes(root);
+    TreeEditor.Insert(root, index, child);
+    return Prove.ChildInserted(root, before, index, child);
+}
+```
+
+`DisjointTrees` says that the two trees share no nodes and no lists that can
+change. Use it only when callers guarantee that. For example, if two roots share
+one empty list, inserting the second root under the first also makes the second
+root its own child.
+
+Pick the marker for the edit you expect. The examples start with children
+`[A, B, C]`:
+
+| Postcondition | Expected change | Example |
+| --- | --- | --- |
+| `ChildInserted(root, before, index, child)` | Insert before the specified slot. An index equal to the count appends. | Inserting X at 1 gives `[A, X, B, C]`. |
+| `ChildRemoved(root, before, index)` | Drop the specified slot and shift all later slots left. | Removing slot 1 gives `[A, C]`. |
+| `ChildReplaced(root, before, index, child)` | Change only the specified slot. | Replacing slot 1 with X gives `[A, X, C]`. |
+| `ChildRemovedAtEveryNode(root, before, index)` | Remove that slot wherever it exists throughout the retained tree. | Removing slot 1 gives `[A, C]`, and slot 1 is also removed at A, at C and at every node below them that has one. |
+
+A null child still occupies a slot. A null root or an invalid index leaves the
+root's slots unchanged.
+
+#### Removing a slot at every node
+
+With the recursive rule, nodes further down can still change when the index is
+invalid at the root. For example, a parent with one child has no slot 1, but that
+child might have two children. Stopping at the parent would leave an extra
+grandchild.
+
+```csharp
+static void Prune(Node? root, int index)
+{
+    if (root == null) return;
+    if (index >= 0 && index < root.Children.Count)
+        root.Children.RemoveAt(index);
+    foreach (var child in root.Children)
+        Prune(child, index);
+}
+
+[Prove, NoThrow]
+static bool RecursiveRemoval(Node? root, int index)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
+    var before = Prove.TreeNodes(root);
+    Prune(root, index);
+    return Prove.ChildRemovedAtEveryNode(root, before, index);
+}
+```
+
+For removal at index `i`, the prover follows a retained child at original
+position `j`. If `j > i` and the removal happened, the child must now be at
+`j - 1`. Otherwise it stays at `j`. With `[A, B, C]` and `i = 1`, C moves from 2
+to 1, and A stays at 0. The proof uses the current position to check that each
+retained subtree is processed exactly once.
+
+Removed subtrees can leave the result before or after the recursive calls. The
+recursive spec makes no promise about what they finally contain.
+
+See the [working and faulty edits](../../tests/csharp/ChildEdits.cs) and
+[supported child edits](../reference/linked-structures.md#indexed-child-edits).
+
+### Moving a subtree
+
+Moving a child from one parent to another changes two lists, or just one when
+both arguments are the same parent. It can also go wrong in a way that an edit
+can't: moving a node into its own subtree cuts that part off from the tree and
+creates a cycle.
+
+Use one snapshot that covers both parents. `Prove.IsForest` says that both inputs
+belong to a finite set of trees:
+
+- each node owns its list
+- each child that isn't null has one parent
+- there are no cycles
+
+Either input can be null. The inputs can be the same node, one can be above the
+other, or they can be in separate branches. `Prove.ForestNodes` takes the
+snapshot, and `Prove.ChildMoved` describes the expected result.
+
+```csharp
+[Prove, NoThrow]
+static bool Transfer(Node? source, int from, Node? destination, int to)
+{
+    Prove.Assume(Prove.IsForest(source, destination, nameof(Node.Children)));
+    var before = Prove.ForestNodes(source, destination);
+    Move(source, from, destination, to);
+    return Prove.ChildMoved(source, from, destination, to, before);
+}
+```
+
+The destination index is measured **after removal**. Take a parent with
+`[A, B, C]` and move slot 0 within it. Removing A leaves `[B, C]`:
+
+- Moving to slot 2 gives `[B, C, A]`.
+- Moving to slot 3 is invalid, because only slots 0 to 2 can take an insertion.
+
+A null child is a slot too. These cases must leave the forest unchanged:
+
+- a missing parent
+- an invalid index
+- a destination inside the selected subtree
+
+The last case needs a search. Checking `child == destination` alone misses a
+grandchild. This version searches the whole subtree before it moves anything, and
+it needs no loop annotations:
+
+```csharp
+static bool Contains(Node? root, Node target)
+{
+    if (root == null) return false;
+    if (root == target) return true;
+    for (int k = 0; k < root.Children.Count; k++)
+        if (Contains(root.Children[k], target)) return true;
+    return false;
+}
+
+static void Move(Node? source, int from, Node? destination, int to)
+{
+    if (source == null || destination == null) return;
+    if ((uint)from >= (uint)source.Children.Count) return;
+    int limit = destination.Children.Count;
+    if (source == destination) limit--;
+    if ((uint)to > (uint)limit) return;
+    var child = source.Children[from];
+    if (Contains(child, destination)) return;
+    source.Children.RemoveAt(from);
+    destination.Children.Insert(to, child);
+}
+```
+
+The prover checks that each search call goes down to a child, and that no match
+was missed among the children already searched. It follows the selected slot and
+every sibling that stays, by identity. Only the two parents' lists can change, so
+everything inside the moved subtree is preserved.
+
+If the caller guarantees a legal move, add
+`Prove.Assume(Prove.CanMoveChild(source, from, destination, to))`
+before the snapshot. This excludes invalid indices, missing parents and moves
+that would create a cycle. It still permits reordering under one parent.
+
+See the [positive and negative tests](../../tests/csharp/ChildMoves.cs)
+and [support limits](../reference/linked-structures.md#subtree-moves).
+
+## Strict in-order tree keys
+
+In a binary search tree, smaller keys are on the left and larger keys are on the
+right. If you visit the left subtree, then the node, then the right subtree, the
+keys come out in increasing order. This is called an in-order traversal.
+
+A typical validator doesn't work that way. It passes a lower and an upper bound
+down the tree, as in the
+[TreeBounds example](../../examples/algorithms/TreeBounds/Solution.cs):
+
+```csharp
+    public bool IsValidBST(TreeNode? root)
+    {
+        return Validate(root, long.MinValue, long.MaxValue);
+    }
+
+    private bool Validate(TreeNode? node, long low, long high)
+    {
+        if (node == null) return true;
+        if (node.val <= low || node.val >= high) return false;
+
+        return Validate(node.left, low, node.val)
+            && Validate(node.right, node.val, high);
+    }
+```
+
+The spec checks it against the traversal, which is an independent definition of
+the same thing:
+
+```csharp
+[Prove, NoThrow]
+static bool MatchesInOrder(TreeNode? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    bool expected = Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val));
+    return new Solution().IsValidBST(root) == expected;
+}
+```
+
+Only the tree shape is assumed. Trees with keys in the wrong order and trees with
+duplicate keys are included, and the validator must reject them. The empty tree
+qualifies as ordered. The marker reads the named signed integer field.
+
+### Two mistakes this finds
+
+**Forgetting a bound.** Let the root be 0 and its left child be −1. Give that
+child a right child of 0:
+
+```text
+     0
+    /
+  -1
+    \
+     0
+```
+
+A validator that forgets the upper bound when moving right accepts this tree. The
+traversal is `[-1, 0, 0]`, which isn't strictly increasing.
+
+A counterexample prints this tree as `[0,-1,_,0,_,_,_]`, with `_` for null. The
+order is preorder: the node first, then its left subtree, then its right subtree.
+
+**An `int` limit as the starting bound.** Also check a tree with one node whose
+key is `int.MinValue`. If the lower bound starts at `int.MinValue` and keys must
+be larger than it, the validator rejects this valid tree. The example above
+starts at `long.MinValue`, which is below every `int`.
+
+### How the proof works
+
+You can skip this section if you only want to write specs.
+
+The prover summarizes a nonempty traversal with three facts: its first key, its
+last key and whether it increases strictly. Combining two children with their
+parent requires that:
+
+- both children are ordered
+- the last key on the left is less than the parent, if there is a left child
+- the first key on the right is greater, if there is a right child
+
+For the recursive helper, the prover checks a stronger claim, for any pair of
+signed 64-bit bounds. The answer must be true exactly when a nonempty traversal
+increases strictly and its first and last keys are both strictly between the
+bounds. The prover checks the empty case, and then executes the compiled helper
+with arbitrary summaries for the children. Every recursive call must go down the
+tree. It checks the public method separately, including its initial bounds.
+
+The proof assumes sufficient call stack and has no fixed depth limit.
+
+See the [working and faulty implementations](../../tests/csharp/TreeOrder.cs)
+and [supported tree predicates](../reference/linked-structures.md#tree-order-predicates).
+
+## Removing a key from a binary search tree
+
+After you delete a key, every other key should still be there, in order. Here is
+the usual method, from the
+[TreeRemove example](../../examples/algorithms/TreeRemove/Solution.cs):
+
+```csharp
+    public TreeNode? DeleteNode(TreeNode? root, int key)
+    {
+        if (root == null) return null;
+
+        if (key < root.val)
+            root.left = DeleteNode(root.left, key);
+        else if (key > root.val)
+            root.right = DeleteNode(root.right, key);
+        else
+        {
+            if (root.left == null) return root.right;
+            if (root.right == null) return root.left;
+
+            var successor = root.right;
+            while (successor.left != null)
+                successor = successor.left;
+
+            root.val = successor.val;
+            root.right = DeleteNode(root.right, successor.val);
+        }
+
+        return root;
+    }
+```
+
+When the node to delete has two children, the method copies the next larger key,
+the **successor**, into the node. It then deletes the successor from the right
+subtree.
+
+In the spec, assume a finite tree with strictly increasing in-order keys. Save the
+set of keys before the call, remove the requested key from that set, and compare
+it with the returned tree:
+
+```csharp
+[Prove, NoThrow]
+static bool PreservesOtherKeys(TreeNode? root, int key)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val)));
+    var expected = Prove.TreeKeys(root, nameof(TreeNode.val));
+    expected.Remove(key);
+    var result = new Solution().DeleteNode(root, key);
+    return Prove.StrictlyIncreasingInOrder(result, nameof(TreeNode.val))
+        && expected.SetEquals(Prove.TreeKeys(result, nameof(TreeNode.val)));
+}
+```
+
+- You can request any signed integer. If the key isn't in the tree, the set must
+  stay unchanged.
+- The spec leaves open the final shape and the choice of which node to unlink. A
+  method may copy the successor, or the next smaller key (the **predecessor**),
+  into the original node.
+- Strict ordering excludes duplicates, which a set comparison alone would miss.
+
+The next example shows why the last point matters. Delete 0 from a root with
+children −1 and 1. Suppose the method copies 1 into the root, and then tries to
+delete 0 from the right subtree instead of 1. The result visits `[-1, 1, 1]`. The
+set {−1, 1} is correct, but strict ordering fails:
+
+```text
+preorder [0,-1,_,_,1,_,_], remove 0: expected [-1,1], returned [-1,1,1] in order
+```
+
+### How the prover checks a removal
+
+You can skip this section unless a proof is left open.
+
+The prover chooses an arbitrary signed integer as a probe and asks whether it is
+in the tree before and after. Since the probe can be any integer, the answer
+covers the whole set. For each nonempty child subtree, it tracks the minimum, the
+maximum and whether the probe is present.
+
+A recursive call on a child can only affect that subtree. By induction, the
+returned subtree contains the probe exactly when both of these are true:
+
+- the probe was present before the call
+- the probe differs from the key passed to that call
+
+The prover checks this rule again at every return of the caller. It also checks
+the order of every retained key relative to the updated root, and it excludes
+repeated subtrees.
+
+The [ownership rules](linked-lists.md#ownership-across-recursive-calls) for lists
+apply here too, and they allow updates on both children. A later call can take the
+returned subtree, even when deleting a key may have emptied it. Reusing a saved
+pointer to the original child leaves the proof open.
+
+A variable that repeatedly follows left children stays in a part of the tree with
+the same minimum key, and moves into a smaller subtree at every step. When the
+next link is null, it is at that minimum. Following right children gives the
+maximum in the same way. The proof checks the compiled loop condition and the
+update.
+
+See the [successor and predecessor implementations and faulty cases](../../tests/csharp/TreeSets.cs)
+and [supported updates](../reference/linked-structures.md#ordered-tree-updates).

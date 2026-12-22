@@ -1,0 +1,445 @@
+# Lists, dictionaries, maps and sets
+
+Use this page to look up which collection operations the prover can check, and what
+it assumes about them. For step-by-step guides, start with
+[Keep the original applications when using HashSet](../how-to/check-hashset.md) or
+[Select the right beneficiary IDs with F# sets](../how-to/check-beneficiaries.md).
+
+| Collection | Section |
+| --- | --- |
+| `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
+| `List<string>` | [Lists of strings](#lists-of-strings) |
+| `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
+| Union, intersection, subset | [HashSet algebra](#hashset-algebra), [F# set algebra](#f-set-algebra) |
+| Immutable F# lists | [F# lists](fsharp-lists.md) |
+| `Queue`, `Stack` and the Zero collections | [Queue and stack ownership](#queue-and-stack-ownership), [Zero collection ownership](#zero-collection-ownership) |
+
+These words appear throughout:
+
+- **Skipped**: the code uses something the prover doesn't support, so your question
+  stays open.
+- **Alias**: a second reference to the same object. A change made through one
+  reference is seen through the other.
+- **Ownership check**: a separate, experimental check of who may use or change an
+  object, and until when. See [check ownership](../how-to/check-ownership.md).
+
+## Lists
+
+### Numeric lists
+
+For `List<T>` (F# `ResizeArray`) with numeric elements up to 64 bits, the prover
+supports:
+
+- Empty and capacity constructors, and collection initializers
+- `Count` and indexing
+- `Add`, `Insert`, `RemoveAt` and `Clear`
+- `ToArray`
+
+Two references can point to the same list. A write through either one changes what
+both observe. It must also respect `Prove.Modifies`, which declares
+[which memory a method may write](../topics/arrays.md#array-frame-conditions).
+
+#### Read-only views
+
+The prover follows `Count` and indexed reads through these views:
+
+- Local `IReadOnlyCollection<T>` and `IReadOnlyList<T>` views of a whole numeric
+  array or an exact numeric list, including `char`.
+- The `ReadOnlyCollection<T>` returned by `List<T>.AsReadOnly()`.
+
+"Exact" means that the object is a `List<T>` itself and not a subclass. Construct the
+list locally, or establish its type as shown under
+[aggregation and search](#aggregation-and-search).
+
+Reads use the current contents and bounds. For an array, an invalid index through
+`IReadOnlyList<T>` throws `ArgumentOutOfRangeException`, while direct array indexing
+throws `IndexOutOfRangeException`. See the
+[view examples](../../tests/immutability/Frames.cs).
+
+#### Capacity and growth
+
+- Capacity and count must fit in `Array.MaxLength`. Before `Add` or `Insert` on an
+  input list, use a guard or a precondition that leaves room for another element.
+- On 32-bit .NET an input list may be full. The prover checks whether its current
+  buffer and the new, larger buffer can exist at the same time while it grows. For a
+  full nonempty list, .NET doubles the capacity up to `Array.MaxLength`. For example,
+  a list of 402,653,184 integers can need 1.5 GiB plus 3 GiB while copying.
+- The model does not track spare capacity, so it can warn when a particular list
+  already has room. For lists created locally, it checks only the minimum size.
+
+#### Aggregation and search
+
+- [Seeded LINQ `Aggregate`](../topics/list-pipelines.md) supports integral or enum
+  elements and a folder that only reads. The folder is the function that combines the
+  running result with the next element.
+- For `Aggregate`, `All` and `Any`, a subclass of `List<T>` could change what is
+  enumerated. Use a list constructed locally, or establish the exact type of a
+  non-null list with a runtime check such as `xs.GetType() == typeof(List<int>)`.
+  Calls on list parameters without that check are skipped.
+- `Contains` and `IndexOf` support integral elements. The search is exact for a known
+  count of at most 64. Otherwise a reported index must hold the element, but the
+  prover may miss a match or report a later one.
+
+#### Sharing and invariants
+
+An input list may share its backing array, the array in which it stores its elements.
+A shallow copy can share it, and so can an array that a custom collection kept when
+the list was constructed from it. The prover therefore skips:
+
+- Element accesses, when other list or array inputs or fields of the same element
+  width could share that storage.
+- Writes, when a span input could view list storage, even through a union.
+- List reads in object invariants, because an alias can change the list.
+
+It also skips `foreach`, other interface calls, `Capacity`, `Sort`,
+`CollectionsMarshal` and classes derived from `List<T>`.
+
+To check for a span that is out of date after a list edit, use the experimental
+[list ownership check](../how-to/borrow-lists.md). It tracks
+`CollectionsMarshal.AsSpan` on primitive lists. The checks of values described above
+still skip that operation.
+
+### Lists of strings
+
+For a `List<string>` constructed locally, the prover supports empty and capacity
+constructors, `Count`, indexing, `Add`, `Clear` and `ToArray`. An alias sees changes to
+the list. An array from `ToArray` has its own storage, so later changes to the list
+don't affect it.
+
+You can use `Count` in a loop invariant, for both numeric and string lists.
+
+`List<string>` inputs and fields are skipped.
+
+### Folds with a record
+
+A seeded fold goes through an array or list and builds up a result from a starting
+value. That result can be a
+[record accumulator](../topics/totals.md#record-accumulators), such as a balance with
+two counters.
+
+- The prover checks the bounds of its fields. It also checks whether two counters of
+  the same width that start at zero add up to the number of items processed.
+- The result can also be a CLR enum, or contain one. For
+  [order state machines](../topics/state-machines.md), the prover can relate an enum
+  state to a Boolean field that records whether an event has happened.
+- Enum values without a name remain possible unless the proof rules them out.
+
+### Queue and stack ownership
+
+Use the experimental [queue and stack check](../how-to/own-queue-items.md) to follow
+who owns an item. It covers moves, peeks, removal, direct tests of `TryPop` and
+`TryDequeue`, iteration and primitive snapshots.
+
+The checker recognizes empty and capacity constructors. If you fill the collection
+from an arbitrary enumerable, the same reference may occur in it twice.
+
+For functional stacks and two-list queues, see
+[borrowing from F# collections](../how-to/borrow-fsharp-collections.md).
+
+### Zero collection ownership
+
+You can skip this section unless you use ZeroCSharp, an SDK for programs without the .NET
+runtime or a garbage collector. There, objects can live in an arena, a block of memory that
+is freed all at once. An object scope is a `using` block whose objects are freed when it
+ends. See [Check arena lifetimes](../topics/arena-lifetimes.md).
+
+Supply the matching executable Zero libraries with
+`--corelib System.Private.CoreLib.dll` and `--ref BflatLib.dll`. The ownership check
+recognizes the primitive array `AsSpan` overloads, and `CollectionsMarshal.AsSpan` on
+primitive lists.
+
+**Growing collections inside a scope**
+
+- The check assumes that Zero collections with a saved `CollectionHome` use that home
+  for their backing storage. Under this assumption, growing an outer `List<T>` inside an
+  object scope is safe.
+- A reference allocated in the scope can enter a local queue only when the queue is
+  known to have the same lifetime. Removing the reference preserves its scope.
+
+**`ArenaList<T>`**
+
+- Copies of a primitive `ArenaList<T>` share one header, the small record that points to
+  its buffer. Mark a by-value input `[BorrowedMut]` or `[Owned]` for writable access. A
+  `[Borrowed]` input can supply a view that is converted immediately to
+  `ReadOnlySpan<T>`.
+- The checker tracks `Create`, direct `AsSpan`, `Count`, `Capacity`, `IsCreated`, `Get`,
+  `Set`, `Add`, `RemoveAt` and `Clear`. Use simple argument loads for these instance
+  calls.
+- It ends a view as soon as any copy might have changed the list, which is conservative.
+- `ArenaList<T>.Add` can replace the buffer in the shared header. Closing an object scope
+  on the same arena can free the replacement. Inside a scope, the checker therefore
+  accepts `Add` only when every path creates the list in that scope.
+- It can flag a safe append when the capacity is sufficient, when the arenas are distinct
+  or when the origin of the list is unknown inside a helper.
+- Operations that keep the buffer, such as `Set`, can still use an outer handle.
+
+The check assumes that the backing arena is still alive. Raw pointers, arena resets and
+arbitrary unmanaged element types remain outside this model.
+
+To check both widths against real Zero assemblies, run this with the .NET 11 SDK:
+`python3 tests/zero-ownership/check.py path/to/DotNetProve.dll path/to/zero-libraries`.
+
+## Dictionaries, maps and sets
+
+The prover tracks which keys are present, the value at each key and the collection's
+count. For example, the second insertion below succeeds exactly when the keys differ.
+
+```csharp
+[Prove]
+static bool Unique(long x, long y)
+{
+    var s = new HashSet<long>();
+    bool first = s.Add(x);
+    bool second = s.Add(y);
+    return first && second == (x != y) && s.Count == (x == y ? 1 : 2) && s.Contains(x) && s.Contains(y);
+}
+```
+
+| Collection | Supported operations |
+| --- | --- |
+| Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
+| HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear`, [set algebra and comparisons](#hashset-algebra) |
+| F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
+| F# Set | count, isEmpty, contains, add, remove, union, intersect, difference, subset and superset checks, structural equality |
+
+Key and value types:
+
+- Keys can be integers through 64 bits, enums, bools, chars or strings.
+- Values can also be `Half`, `float` or `double`.
+- Dictionary `out` parameters require scalar values, meaning single values such as
+  numbers.
+
+These fail the proof: adding a dictionary key twice, reading a missing key with the
+indexer, a null dictionary key and a negative capacity.
+
+Unsupported: custom comparers, iteration, and collection operations inside quantified
+predicates, which are the conditions you pass to `Contract.ForAll` or `Contract.Exists`.
+The exception is reading a dictionary with numeric keys and values through
+`ContainsKey`, the indexer getter or `Count`. See
+[dictionaries in loops](#dictionaries-in-loops).
+
+See the [C#](../../tests/csharp/Collections.cs) and
+[F#](../../tests/fsharp/Collections.fs) tests.
+
+### Dictionary and HashSet parameters
+
+Use the default or capacity constructor for `Dictionary<TKey,TValue>` and `HashSet<T>`.
+
+For a parameter, promise that callers use the default comparer, the rule that decides when
+two keys are equal. Write `[DefaultComparer] Dictionary<int,int> d` in C#, or
+`[<DefaultComparer>] s: HashSet<int>` in F#. The prover skips mutable inputs without that
+promise.
+
+Two parameters of compatible types can be the same collection. A change through either
+reference then affects both.
+
+A method or loop can have a `Prove.Modifies` declaration that names only arrays. It then
+cannot write to a collection it received on entry. It can still create and fill a new
+one.
+
+### What an update does
+
+- Assigning through a dictionary's indexer replaces an existing value.
+- `TryAdd` with an existing key returns `false` and leaves the value alone.
+- An unchanged count therefore does not show that the dictionary was untouched. Use
+  `Prove.Modifies` to check which writes are allowed.
+
+To check a saved object after its entry is replaced or removed, see
+[Borrow a dictionary value](../how-to/borrow-dictionary-values.md). That experimental
+ownership check also covers mutable reference values.
+
+### Counts and memory
+
+- When an operation returns successfully, the count of the resulting `Dictionary` or
+  `HashSet` must fit in a nonnegative `Int32`. The prover checks the result of each
+  update. A new key needs room for another entry, while a replacement can keep the same
+  count.
+- The model omits backing storage and resizing. A proof does not guarantee that enough
+  memory is available for the operation.
+- For a collection parameter, the count covers at least the distinct keys found on entry.
+  For bools and 8- or 16-bit keys, each distinct missing key also lowers the maximum
+  count.
+- The solver leaves other entries unspecified. A reported count alone may not be enough to
+  reconstruct a counterexample.
+- [Replay](../topics/replay.md), which runs a counterexample against the real code, skips
+  non-null collection parameters. Specs that build their own collections can be replayed.
+
+### Dictionaries in loops
+
+An optimized C# loop that builds an index with `seen[nums[j]] = j` can use
+[automatic loop invariants](../topics/loops.md#dictionary-lookups-in-a-loop). A loop
+invariant is a fact that holds before the loop and after every iteration. This also covers
+a lookup that returns on a match before each insertion.
+
+When the array length is known and the final loop test fits the execution budget, the
+prover runs the scan exactly. This preserves the number of distinct keys for inputs such as
+`[1, 2]` and `[1, 1]`. The automatic bound on `Count` alone cannot tell these inputs apart.
+
+You can also write the invariants yourself, for a dictionary with supported numeric keys
+and values. The prover then checks the loop body with an arbitrary dictionary that satisfies
+them. Aliases refer to the same dictionary.
+
+- State the facts you need about membership, stored values and `Count` separately.
+- At the start of each iteration the count is nonnegative. Zero excludes every key, but a
+  positive count alone does not say which keys are present.
+- Use `ContainsKey`, the indexer getter and `Count` in invariants and in `Contract.ForAll`
+  or `Contract.Exists` predicates.
+- Guard an indexer read with a membership test, unless the key is already known to exist.
+- Keep `TryGetValue` in the loop body, because it writes its output argument.
+
+See the [Two Sum proof](../topics/loops.md#dictionary-lookups-in-a-loop).
+
+### F# Map and Set
+
+Updates to an F# `Map` or `Set` produce a new value and leave the original unchanged. You can
+start from a parameter, an empty collection, `Set.singleton`, or a list literal with
+`Map.ofList`, `Set.ofList` or `set`.
+
+```fsharp
+[<Prove>]
+let tryFind (m: Map<int,int>) k =
+    match Map.tryFind k m with
+    | Some v -> m.ContainsKey k && m.[k] = v
+    | None -> not (m.ContainsKey k)
+```
+
+`Map<string,string>` works as an argument, and as an immutable record field in a Boolean spec
+or workflow state. Use `Map.tryFind`, `Map.containsKey`, `Add` and a guarded indexer. String
+keys compare by content.
+
+The [radio example](../../tests/radio/Radio.fs) has two specs with such a map:
+
+- `mapCopy` checks that one key is replaced and that another key keeps its value. The original
+  map retains its contents.
+- `registered` checks the value after a command.
+
+A map field in a printed report omits its entries. Use the command history or a concrete
+example to recover the values you need.
+
+### HashSet ownership
+
+For the experimental [HashSet ownership check](../how-to/borrow-sets.md), mark a parameter:
+
+- `[Borrowed]` for reads
+- `[BorrowedMut]` for edits
+- `[Owned]` to transfer the set
+
+A merge that can keep mutable references consumes the source, so you can't use the source
+afterwards. Check membership separately, with the algebra below.
+
+### HashSet algebra
+
+Set algebra means combining whole sets, for example keeping only the IDs that are in both. For
+a worked example with two references to the same object, follow
+[the application register guide](../how-to/check-hashset.md).
+
+Use `IntersectWith` when applicants must also be eligible. Save the expected membership before
+changing the set. The spec takes an arbitrary `id`, so it checks that every qualifying applicant
+stays and everyone else leaves.
+
+```csharp
+[Prove]
+static bool EligibleApplicants(
+    [DefaultComparer] HashSet<int> eligible,
+    [DefaultComparer] HashSet<int> applicants,
+    int id)
+{
+    Prove.Assume(eligible != null && applicants != null);
+    Prove.Assume(eligible.GetType() == typeof(HashSet<int>));
+
+    bool qualifies = applicants.Contains(id) && eligible.Contains(id);
+    applicants.IntersectWith(eligible);
+    return applicants.IsSubsetOf(eligible)
+        && applicants.Contains(id) == qualifies;
+}
+```
+
+Both parts of the result are needed. A subset check alone would allow clearing the entire set.
+Replacing `IntersectWith` with `UnionWith` also breaks the rule. For eligible IDs `{1, 2}` and
+applicants `{2, 3}`, the union keeps applicant 3, who isn't eligible.
+
+| Operations | What they do |
+| --- | --- |
+| `UnionWith`, `IntersectWith`, `ExceptWith`, `SymmetricExceptWith` | Update the set you call them on. Aliases see the update. |
+| `IsSubsetOf`, `IsProperSubsetOf`, `IsSupersetOf`, `IsProperSupersetOf`, `Overlaps`, `SetEquals` | Compare contents. |
+| `==` | Asks whether two references are the same object. |
+
+Both `s.ExceptWith(s)` and `s.SymmetricExceptWith(s)` empty the set. Use
+`new HashSet<int>(s)` for an independent copy.
+
+#### Which sources you can pass
+
+- The argument, or the source of a copy, can be an exact `HashSet<T>`. A subclass can change
+  enumeration or the count exposed through an interface, even with the default comparer.
+- A set made with `new HashSet<T>` already has the exact type. For an input used as a source,
+  establish its runtime type as in the spec above, when the application guarantees it.
+- A set source needs no bound on its number of elements.
+- Integral arrays, and exact numeric lists with supported integral keys, can also supply the
+  elements when their length is proven to be at most eight. Duplicates count once, even in a
+  symmetric difference.
+- General `IEnumerable<T>` sources and custom comparers are unsupported.
+
+#### Limits of set algebra
+
+- The model checks set contents and logical writes on successful return.
+- A `HashSet<T>` that is actually created must fit in a nonnegative `Int32` count. Intermediate
+  sizes used by comparisons such as `SetEquals` can be larger.
+- The model omits capacity and resizing. A proof does not guarantee that a large allocation
+  succeeds. Under `NoAlloc`, algebra calls are conservatively treated as potential allocations.
+- Up to ten independent input sets per key type are supported.
+- Mutable inputs can be the same object in different combinations. A separate limit of 64
+  such arrangements can apply sooner.
+
+See the [HashSet tests](../../tests/csharp/HashSetChecks.cs).
+
+### F# set algebra
+
+Try the [beneficiary selection guide](../how-to/check-beneficiaries.md) to trace one batch and
+find a missing eligibility check.
+
+Suppose an applicant must be eligible and must be absent from the exclusion list. Represent people
+by stable IDs. The following proof checks both directions of the rule for any ID, including one
+absent from every set.
+
+```fsharp
+let beneficiaries (eligible: Set<int>) applied excluded =
+    Set.difference (Set.intersect eligible applied) excluded
+
+[<Prove>]
+let exactBeneficiaries eligible applied excluded id =
+    let paid = beneficiaries eligible applied excluded
+    let qualifies =
+        Set.contains id eligible && Set.contains id applied &&
+        not (Set.contains id excluded)
+    Set.contains id paid = qualifies
+
+[<Prove>]
+let noNewBeneficiaries eligible applied excluded extra =
+    let before = beneficiaries eligible applied excluded
+    let after = beneficiaries eligible applied (Set.union excluded extra)
+    Set.isSubset after before
+```
+
+- `exactBeneficiaries` says that an ID is paid exactly when it qualifies. Replacing the
+  intersection in `beneficiaries` with a union breaks it. For example, with eligible IDs `{1, 2}`,
+  applicants `{2, 3}` and no exclusions, ID 3 would receive a benefit without being eligible.
+- `noNewBeneficiaries` checks that adding exclusions cannot add beneficiaries. On its own it is
+  too weak, because a function that always returned an empty set would pass.
+
+#### Operations
+
+- Use `Set.isSubset` or `Set.isSuperset` when equality is allowed. The `isProperSubset` and
+  `isProperSuperset` variants require a difference.
+- The corresponding instance methods work too, as do `+` for union, `-` for difference and F#
+  structural `=` and `<>`.
+- Equal counts alone do not imply equal sets.
+- Conversion with `Set.ofList` still requires a list literal.
+
+#### How many sets you can combine
+
+The prover tracks each named key. It counts the remaining keys by which inputs contain them. For two
+sets, this accounts separately for keys in both inputs and for keys unique to each one. Each
+additional independent input doubles the number of combinations.
+
+Algebra supports up to ten input sets per key type in a proof. This limit counts input sets, not
+elements. Intermediate results can be reused and combined.

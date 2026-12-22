@@ -31,12 +31,42 @@ The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
 Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/agents` or `docs/reference`. Start each
+`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/topics`, `docs/agents` or
+`docs/reference`. Start each
 guide with a level-one heading and add its path to `SECTIONS` in
 [`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
 Markdown links so the guides also work on GitHub. Keep the existing top-level
 guides in place. The build stages them alongside the new pages and the VS Code
 README in `.livedocs/content/`, then regenerates `output/`.
+
+When you move or rename a heading that has been published, add its old address
+to `docs/content/moved.json`. The site then forwards old links to the new place.
+The link checker fails if a forwarded heading doesn't exist.
+
+### Where a page belongs
+
+| Folder | Purpose |
+| --- | --- |
+| `docs/tutorial` | A first proof, one step at a time |
+| `docs/how-to` | One bug to reproduce and fix, with commands to run |
+| `docs/topics` | One kind of check explained from the start, then its limits |
+| `docs/reference` | What is supported, for looking up |
+
+### Writing for readers
+
+Write for a C# or F# developer who has finished the tutorial and has never used
+another prover. [Checking business rules](docs/business-rules.md) is a good model.
+
+- Start with the question or bug the page helps with.
+- Explain a term in one plain sentence the first time a page uses it. General
+  terms also belong in the [glossary](docs/concepts/index.md#words-used-in-these-docs).
+- Show the code before you discuss it. If it lives in a test, include a short excerpt.
+- Say why a check passes or fails, using one concrete value.
+- For a command, explain the options a reader hasn't seen and show the line of
+  output to look for. Take output from a real run.
+- Put the basic case first. Give edge cases and limits their own headings, and say
+  when a reader can skip a section.
+- When a page covers several unrelated topics, split it.
 
 Name the method under test and the spec that checks it. When a result
 changes, show the input, the expected answer and the actual answer.
