@@ -1,5 +1,15 @@
 # Release notes
 
+## 0.1.31
+
+- Bundle [DotNetProve 0.1.14](https://github.com/OnurGumus/DotNetProve/tree/v0.1.14), its MCP server and the updated agent skill.
+- See which results are conditional. A proof that relies on an `Assume` inside a helper now [names that assumption](https://onurgumus.github.io/DotNetProve/topics/assumptions.html). A helper's `Requires` that F# copies into a caller is checked there instead of being trusted.
+- Describe code the prover can't read with [`AssumeContract`](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html). Specs that call it use your `Requires` and `Ensures`, and the result says so.
+- Use `OpaqueDeterministic` on helpers with several arguments and with numbers, enums, `bool` or `char`. Name one from a `StateMachine` or `Reachable` spec too.
+- Get a `Reachable` witness when the same commands reach the goal for every result of such a helper.
+- Call unannotated `scoped` span helpers from ownership checks. The prover works out which arguments need exclusive access.
+- Keep finished results when an MCP check runs out of time.
+
 ## 0.1.30
 
 - Bundle [DotNetProve 0.1.13](https://github.com/OnurGumus/DotNetProve/tree/v0.1.13), its MCP server and the updated agent skill.
