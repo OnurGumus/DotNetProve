@@ -22,4 +22,9 @@ FAIL keyword (nint 64): divides by zero at Infer::keyword IL_0003 when type = 0 
        Verified suggestion for Infer::keyword(Int32)Int32
          Contract.Requires(``type`` <> 0)
          Contract.Ensures(Contract.Result<int>() = 100 / ``type``)
+ok   same (nint 64): proved
+ok   increment (nint 64): proved
+       Verified suggestion for Infer/Copies::increment(Int32)Int32
+         Contract.Ensures(Contract.Result<int>() <= n)
+         Contract.Ensures(Contract.Result<int>() <= 10)
 exit 1

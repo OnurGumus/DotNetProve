@@ -43,7 +43,8 @@ expected = {
         **{name: [f"Scores::{name}(Int32)Boolean"] for name in copied},
         "copiedInArgument": ["Scores::copiedInArgument(Int32)Boolean"] * 2,
         "unsettledName": ["Scores::unsettledName(Int32)Boolean"],
-    }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe"},
+    }, {"statedInput", "statedByCase", "established", "statedAndEstablished", "statedOverLines", "statedByPipe",
+         "statedThroughWrapper"},
         {"tooHigh"}),
 }
 for project, (conditional, proved, refuted) in expected.items():
@@ -109,12 +110,15 @@ unknown = checks("inlined-contracts-bare", "--require-unconditional", code=1, cw
 assert known.keys() == unknown.keys()
 for name, group in known.items():
     for check in group:
-        assert check["status"] == ("refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
-        assert check["expectationMet"] and not check["assumptions"], check
+        # The source can't always settle whose clause it is.
+        unsettled = name.startswith("unsettled")
+        assert check["status"] == ("conditional" if unsettled else "skipped" if name == "sharedEnsures" else
+            "refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
+        assert check["expectationMet"] and [a["origin"] for a in check["assumptions"]] == ["unknown"] * unsettled, check
     for check in unknown[name]:
         if name.startswith("copied"):
             assert check["status"] != "proved" and not check["expectationMet"], check
-        assert {(a["kind"], a["origin"]) for a in check["assumptions"]} <= {("requires", "unknown")}, check
+        assert {(a["kind"], a["origin"]) for a in check["assumptions"]} <= {("assume" if "Assum" in name else "requires", "unknown")}, check
         assert (check["status"] == "conditional") == bool(check["assumptions"]), check
 for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThrow", "copiedIntoContract", "ownRequires", "ownGuard"):
     assert all(c["status"] == "conditional" for c in unknown[name]), unknown[name]
