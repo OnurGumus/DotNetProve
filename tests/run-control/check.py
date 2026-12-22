@@ -24,6 +24,7 @@ slow = work / "slow-solver"
 # 271828183 as Z3 receives it. exec keeps the process id.
 slow.write_text(f"""#!/bin/sh
 if grep -Eqi '1033c4d7|271828183' "$1"; then echo $$ >> "{pids}"; exec sleep 300; fi
+if [ -n "$DELAY_LAST" ] && grep -Eqi '12b9b0a1|314159265' "$1"; then sleep 1; fi
 exec "{Path(solver).resolve()}" "$@"
 """)
 slow.chmod(0o755)
@@ -106,6 +107,16 @@ report = json.loads(run.communicate(timeout=20)[0])
 assert report["partial"] and not report["expectationsMet"] and report["error"], report
 assert statuses(report) == {"first": "proved", "last": "proved", "wrong": "refuted"}, report
 solvers_stopped()
+# Waiting results keep the report's order, whichever finished first.
+run = start("--jobs", "3", env={"DELAY_LAST": "1"})
+while not pids.read_text():
+    time.sleep(0.1)
+time.sleep(4)
+run.send_signal(signal.SIGTERM)
+text, _ = run.communicate(timeout=20)
+assert [line.split()[1] for line in text.splitlines() if line.startswith("ok  ")] == ["first", "last", "wrong"], text
+solvers_stopped()
+
 # These print only at the end, but a stopped run still closes its report.
 for mode in ("--infer", "--suggest"):
     run = start("--report", "json", mode)

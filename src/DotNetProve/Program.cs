@@ -483,8 +483,9 @@ void ShowHeld()
 {
     if (stopped || reporting) return;
     stopped = true;
-    foreach (var result in held.Values)
+    foreach (var check in order)
     {
+        if (!held.Remove(check, out var result)) continue;
         var (message, ok) = DescribeCheck(result);
         if (!Unremarkable(result, ok)) Show(result, message, ok, null);
     }
