@@ -111,6 +111,20 @@ let stated (n: int) =
         assert [a["origin"] for a in check["assumptions"]] == (["inlined"] if copied else []), check
         assert check["expectationMet"] == (not copied), check
 
+    # Name an overload with several arguments by its full signature.
+    rate = "Rates::Rate(Int32,Boolean)Int32"
+    report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], opaque=[rate], spec="""
+static class Rates {
+    static int Rate(int grams) => grams;
+    static int Rate(int grams, bool express) => express ? grams : grams / 7;
+    [Prove] static bool Same(int grams) => Rate(grams, true) == Rate(grams, true);
+    [Prove, ProveFails("returns false")] static bool HidesBody(int grams) => Rate(grams, true) == grams;
+}""")
+    assert report["expectationsMet"] and len(report["checks"]) == 4, report
+    for check in report["checks"]:
+        assert check["status"] == ("conditional" if check["method"] == "Same" else "refuted"), check
+        assert check["opaqueAssumptions"] == [rate], check
+
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""
 static class Checks {

@@ -89,9 +89,10 @@ checkout or put `MethodImplOptions.NoInlining` on the helper.
 
 ## Opaque calls and workflow mutations
 
-For a static string-to-string helper, use
+For a static helper whose arguments and result are strings, bools, chars,
+integers or enums, use
 [OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/support.html#opaque-deterministic-helpers)
-only when purity, totality and repeatable output text are justified.
+only when purity, totality and repeatable results are justified.
 In F# put `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`
 on the helper after opening `System.Runtime.CompilerServices`. For a
 single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`.
@@ -106,8 +107,9 @@ helpers used indirectly through contracts. A caller that needs this
 assumption cannot justify a stronger precondition in discovery.
 Keep `MustThrow` separate from opaque helpers. Use a concrete helper for
 verified suggestions and contract mutation. For `Reachable` inspect the
-[conditional witness](workflows.md). Equal inputs give equal text.
-Distinct inputs may give equal results. Use `Deterministic` to check a
+[conditional witness](workflows.md). Equal arguments give equal results.
+Distinct ones may too, and nothing else is known about a result. Name an
+overload by the full signature that the error lists. Use `Deterministic` to check a
 supported implementation directly.
 For a workflow, only report a counterexample when the calls agree across
 the entire history. A skipped consistency check leaves the rule open.

@@ -11,7 +11,7 @@ using ModelContextProtocol.Server;
 sealed class ProofServer(string root)
 {
     const string OpaqueChecks =
-        "For a pure, total static string -> string helper, use [OpaqueDeterministic] with NoInlining on the helper, " +
+        "For a pure, total static helper over string, bool, char, integer and enum values, use [OpaqueDeterministic] with NoInlining on the helper, " +
         "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
         "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. ";
 
@@ -94,7 +94,7 @@ sealed class ProofServer(string root)
         [Description("csharp or fsharp. Defaults to the target project's language.")] string? language = null,
         [Description("Select a target framework for a multi-targeted project. The spec uses the same framework.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
-        [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Assume these static helpers over string, bool, char, integer and enum values are pure, total and deterministic. Use exact Module::function names, or a full signature such as Module::function(Int32,String)Boolean to select an overload.")] string[]? opaque = null,
         [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
@@ -109,7 +109,7 @@ sealed class ProofServer(string root)
         [Description("Optional exact case-sensitive method name. All overloads with this name are checked.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
-        [Description("Assume these static string -> string helpers are pure, total and deterministic. Use exact Module::function names.")] string[]? opaque = null,
+        [Description("Assume these static helpers over string, bool, char, integer and enum values are pure, total and deterministic. Use exact Module::function names, or a full signature such as Module::function(Int32,String)Boolean to select an overload.")] string[]? opaque = null,
         [Description("Fail any proof that depends on an unverified Assume or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
