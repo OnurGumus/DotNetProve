@@ -52,7 +52,7 @@ The top level of the report:
 | `checks` | One entry per method and native width. |
 | `expectationsMet` | Follows the CLI exit code. See [interpreting the verdict](#interpreting-the-verdict). |
 | `error` | A message when no check matched, or when the run was stopped. |
-| `partial` | True when the run was stopped before every check finished. `checks` then holds only the finished ones. |
+| `partial` | True when the run was stopped before every check finished. `checks` then holds only the finished ones, without suggestions or discovery findings. Mutation reports do not have this field. |
 | `discovery` | The findings of a [`--suggest` run](#discovery-fields). |
 | `shims` | With `--shim`, each original `assembly`, its `version` and the absolute `model` path. |
 | `mutations`, `contracts` | Arrays in [mutation reports](#mutation-reports). |

@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../annotations/Prove.fs" />
+    <Compile Include="Hook.fs" />
     <Compile Include="Specs.fs" />
   </ItemGroup>
 </Project>

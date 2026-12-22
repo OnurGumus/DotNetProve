@@ -29,16 +29,26 @@ exec "{Path(solver).resolve()}" "$@"
 slow.chmod(0o755)
 
 
+# A wrapper that stays in front of its solver.
+nested = work / "nested-solver"
+nested.write_text(f"""#!/bin/sh
+"{slow}" "$1" &
+wait
+""")
+nested.chmod(0o755)
+
+
 def default_signals():
     # A shell starts background jobs with SIGINT ignored.
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
 
 
-def start(*args, signals=default_signals):
+def start(*args, signals=default_signals, solver=slow, env=None):
     pids.write_text("")
-    return subprocess.Popen(["dotnet", tool, work / "specs/Specs.dll", "--widths", "64", "--jobs", "2", "--z3", slow, *args],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=signals)
+    return subprocess.Popen(["dotnet", tool, work / "specs/Specs.dll", "--widths", "64", "--jobs", "2", "--z3", solver, *args],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=signals,
+                            env=dict(os.environ, **(env or {})))
 
 
 def solvers_stopped():
@@ -62,13 +72,13 @@ run = start("--budget", "8000")
 text, _ = run.communicate(timeout=60)
 assert run.returncode == 1 and time.monotonic() - begin < 20, text
 rows = [line for line in text.splitlines() if line.startswith(("ok  ", "FAIL"))]
-assert [r.split()[:2] for r in rows] == [["ok", "first"], ["FAIL", "stuck"], ["ok", "last"]], text
+assert [r.split()[:2] for r in rows] == [["ok", "first"], ["FAIL", "stuck"], ["ok", "last"], ["ok", "wrong"]], text
 assert "skipped: the 8000 ms --budget ended before this check finished" in rows[1], text
 solvers_stopped()
 run = start("--budget", "8000", "--report", "json")
 text, _ = run.communicate(timeout=60)
 report = json.loads(text)
-assert not report["expectationsMet"] and statuses(report) == {"first": "proved", "stuck": "skipped", "last": "proved"}, report
+assert not report["expectationsMet"] and statuses(report) == {"first": "proved", "stuck": "skipped", "last": "proved", "wrong": "refuted"}, report
 solvers_stopped()
 for bad in (["--budget", "0"], ["--budget", "x"], ["--budget", "5", "--suggest"], ["--budget", "5", "--mutate"]):
     p = start(*bad)
@@ -94,15 +104,40 @@ time.sleep(3)
 run.send_signal(signal.SIGINT)
 report = json.loads(run.communicate(timeout=20)[0])
 assert report["partial"] and not report["expectationsMet"] and report["error"], report
-assert statuses(report) == {"first": "proved", "last": "proved"}, report
+assert statuses(report) == {"first": "proved", "last": "proved", "wrong": "refuted"}, report
 solvers_stopped()
+# These print only at the end, but a stopped run still closes its report.
+for mode in ("--infer", "--suggest"):
+    run = start("--report", "json", mode)
+    while not pids.read_text():
+        time.sleep(0.1)
+    time.sleep(3)
+    run.send_signal(signal.SIGTERM)
+    report = json.loads(run.communicate(timeout=20)[0])
+    assert report["partial"] and not report["expectationsMet"], report
+    assert mode == "--suggest" or statuses(report) == {"first": "proved", "last": "proved", "wrong": "refuted"}, report
+    solvers_stopped()
 
-# With SIGTERM ignored the run still ends instead of waiting forever.
-run = start(signals=lambda: signal.signal(signal.SIGTERM, signal.SIG_IGN))
+# Z3 stops with the wrapper that started it.
+run = start(solver=nested)
 while not pids.read_text():
     time.sleep(0.1)
 run.send_signal(signal.SIGTERM)
-run.communicate(timeout=30)
+run.communicate(timeout=20)
+solvers_stopped()
+
+# A replay that hangs cannot outlast the budget, and its counterexample stays.
+run = start("--only", "wrong", "--replay", "--budget", "4000", env={"DOTNET_STARTUP_HOOKS": str(work / "specs/Specs.dll")})
+text, _ = run.communicate(timeout=60)
+assert "ok   wrong " in text and "skipped (the run's --budget ended)" in text, text
+
+# With SIGTERM ignored the run still ends instead of waiting forever.
+run = start("--report", "json", signals=lambda: signal.signal(signal.SIGTERM, signal.SIG_IGN))
+while not pids.read_text():
+    time.sleep(0.1)
+run.send_signal(signal.SIGTERM)
+report = json.loads(run.communicate(timeout=30)[0])
+assert report["partial"], report
 solvers_stopped()
 
 # F# writes the constructors of its records and unions. They are checked,

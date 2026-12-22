@@ -21,8 +21,8 @@ sealed class Solver(string path) : IDisposable
         {
             stopping = true;
             foreach (var child in running.Keys)
-                try { child.Kill(); }
-                catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // Already gone.
+                try { child.Kill(entireProcessTree: true); }
+                catch (Exception e) when (e is InvalidOperationException or AggregateException or System.ComponentModel.Win32Exception) { } // Already gone.
         }
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Stop();
         return [.. new[] { PosixSignal.SIGINT, PosixSignal.SIGTERM, PosixSignal.SIGHUP, PosixSignal.SIGQUIT }
@@ -39,7 +39,7 @@ sealed class Solver(string path) : IDisposable
         running[child] = true;
         if (stopping)
         {
-            child.Kill();
+            child.Kill(entireProcessTree: true);
             AwaitExit();
         }
         return child;
@@ -324,7 +324,7 @@ sealed class Solver(string path) : IDisposable
         catch (IOException) { } // The solver may already have closed its pipe.
         if (!child.WaitForExit(1000))
         {
-            child.Kill();
+            child.Kill(entireProcessTree: true);
             child.WaitForExit();
         }
         running.TryRemove(child, out _);

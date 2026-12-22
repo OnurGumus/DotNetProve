@@ -454,6 +454,54 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
         { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
 }
+// Show each result as soon as it is final. Reports keep discovery order, so
+// a finished check may wait for an earlier one. JSON stays one document: its
+// checks come first, and the totals follow at the end.
+var order = new List<(MethodRef Ref, int Width)>();
+var held = new Dictionary<(MethodRef, int), ProofResult>();
+var shown = new List<(string Message, bool Ok)>();
+int jsonChecks = 0;
+bool stopped = false, reporting = false;
+Action<ProofResult>? live = editor || ProofProgress.HasJournal ? null : ShowLive;
+using var progress = ProofProgress.Open(live);
+void ShowLive(ProofResult result)
+{
+    if (stopped) return;
+    held[(result.Ref, result.Width)] = result;
+    // Suggestions depend on the other results, so these wait for the end.
+    if (options.Suggest || options.Infer) return;
+    while (shown.Count < order.Count && held.Remove(order[shown.Count], out var next))
+    {
+        var (message, ok) = DescribeCheck(next);
+        if (!Unremarkable(next, ok)) Show(next, message, ok, null);
+        shown.Add((message, ok));
+    }
+}
+// When told to stop, still print the finished checks that wait, and close
+// the JSON. The default action then ends the process.
+void ShowHeld()
+{
+    if (stopped || reporting) return;
+    stopped = true;
+    foreach (var result in held.Values)
+    {
+        var (message, ok) = DescribeCheck(result);
+        if (!Unremarkable(result, ok)) Show(result, message, ok, null);
+    }
+    if (options.Json)
+        EndJson(new { expectationsMet = false, partial = true, error = "The run was stopped before every check finished." });
+}
+// Nobody may be reading the output. That must not keep the process alive.
+void StopReport(PosixSignalContext signal)
+{
+    var writer = new Thread(() => progress?.Locked(ShowHeld)) { IsBackground = true };
+    writer.Start();
+    writer.Join(TimeSpan.FromSeconds(2));
+}
+using var interrupted = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, StopReport);
+using var terminated = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopReport);
+void EndJson(object totals) =>
+    Console.WriteLine((jsonChecks == 0 ? "{\"checks\":[" : "") + "]," + JsonSerializer.Serialize(totals)[1..]);
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 var (examined, foundName) = options.Suggest
     ? probe.Discover(specs, options with { Widths = widths }, editor, zeroDotnetDir,
@@ -518,44 +566,6 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // Alias cases stay together. Workers only write their own result slots.
 // Publish each wave in discovery order before scheduling its dependencies.
 // Replay executes user code, so preserve the original serial order there.
-// Show each result as soon as it is final. Reports keep discovery order, so
-// a finished check may wait for an earlier one. JSON stays one document: its
-// checks come first, and the totals follow at the end.
-var order = new List<(MethodRef Ref, int Width)>();
-var held = new Dictionary<(MethodRef, int), ProofResult>();
-var shown = new List<(string Message, bool Ok)>();
-int jsonChecks = 0;
-bool stopped = false;
-Action<ProofResult>? live = editor || options.Suggest || options.Infer || ProofProgress.HasJournal ? null : ShowLive;
-using var progress = ProofProgress.Open(live);
-void ShowLive(ProofResult result)
-{
-    if (stopped) return;
-    held[(result.Ref, result.Width)] = result;
-    while (shown.Count < order.Count && held.Remove(order[shown.Count], out var next))
-    {
-        var (message, ok) = DescribeCheck(next);
-        if (!Unremarkable(next, ok)) Show(next, message, ok, null);
-        shown.Add((message, ok));
-    }
-}
-// When told to stop, still print the finished checks that wait for an
-// earlier one, and close the JSON. The default action then ends the process.
-void ShowHeld(PosixSignalContext signal) => progress?.Locked(() =>
-{
-    foreach (var result in held.Values)
-    {
-        var (message, ok) = DescribeCheck(result);
-        if (!Unremarkable(result, ok)) Show(result, message, ok, null);
-    }
-    stopped = true;
-    if (options.Json)
-        EndJson(new { expectationsMet = false, partial = true, error = "The run was stopped before every check finished." });
-});
-using var interrupted = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, ShowHeld);
-using var terminated = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, ShowHeld);
-void EndJson(object totals) =>
-    Console.WriteLine((jsonChecks == 0 ? "{\"checks\":[" : "") + "]," + JsonSerializer.Serialize(totals)[1..]);
 (object Check, bool Hidden) DescribeProgress(ProofResult result)
 {
     var (message, ok) = DescribeCheck(result);
@@ -749,6 +759,9 @@ static bool ExpectedFailure(ProofResult check)
     return (result, ok);
 }
 
+// A parent can ask to ignore SIGTERM. The report has already ended then.
+progress?.Locked(() => reporting = !stopped);
+if (stopped) return 1;
 // A run with nothing else to report still says what it checked.
 bool onlyConstructors = done.All(d => Unremarkable(d, DescribeCheck(d).Ok));
 for (int di = 0; di < done.Count; di++)
