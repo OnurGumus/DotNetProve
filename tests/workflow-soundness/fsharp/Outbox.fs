@@ -4,9 +4,10 @@ open System
 
 // A write is checked against a ledger of earlier ones, then waits in a queue
 // of two. The hash only feeds an equality test, so it can stay opaque.
+// It must return for every input, a null body included.
 [<OpaqueDeterministic; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
 let hash (body: string) =
-    System.Text.Encoding.UTF8.GetBytes body
+    System.Text.Encoding.UTF8.GetBytes(if isNull body then "" else body)
     |> System.Security.Cryptography.SHA256.HashData
     |> Convert.ToHexString
 
