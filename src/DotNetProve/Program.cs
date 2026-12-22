@@ -156,6 +156,30 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["annotations", ..])
+{
+    if (args.Length is < 2 or > 3 || args[1] is not ("fsharp" or "csharp"))
+    {
+        Console.Error.WriteLine("usage: dotnet prove annotations <fsharp|csharp> [output-file]");
+        return 2;
+    }
+    string file = args[1] == "fsharp" ? "Prove.fs" : "Prove.cs";
+    try
+    {
+        string path = Path.GetFullPath(args.Length == 3 ? args[2] : file);
+        using var input = typeof(ProofServer).Assembly.GetManifestResourceStream(file)!;
+        using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+        input.CopyTo(output);
+        Console.WriteLine(path);
+        return 0;
+    }
+    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 2;
+    }
+}
+
 if (args is ["skill"])
 {
     var directory = Path.Combine(AppContext.BaseDirectory, "skills", "dotnet-prove");
@@ -478,6 +502,12 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
 // Alias cases stay together. Workers only write their own result slots.
 // Publish each wave in discovery order before scheduling its dependencies.
 // Replay executes user code, so preserve the original serial order there.
+using var progress = options.Json ? ProofProgress.Open() : null;
+object DescribeProgress(ProofResult result)
+{
+    var (message, ok) = DescribeCheck(result);
+    return JsonReport.Check(result, message, ok, null, shims.Length != 0 || result.Opaque.Count != 0);
+}
 var scheduled = pending.ToHashSet();
 while (pending.Count > 0)
 {
@@ -491,7 +521,9 @@ while (pending.Count > 0)
         while ((i = Interlocked.Increment(ref next)) < pending.Count)
         {
             var (m, h, width) = pending[i];
-            results[i] = ProveMethod(m, h, width, solver);
+            progress?.Write(world.Resolve(m, h).RequireDefinition(), width);
+            var result = results[i] = ProveMethod(m, h, width, solver);
+            progress?.Finish(result, DescribeProgress);
         }
     });
     done.AddRange(results);
@@ -508,43 +540,56 @@ foreach (int width in widths)
 {
     using var solver = new Solver(z3);
     var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
+    var rechecks = new Dictionary<MethodRef, HashSet<MethodRef>>();
+    foreach (var d in done)
+    {
+        if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
+        var peers = Proof.RecursiveCallees(graph, d.Ref);
+        if (peers.Count != 0) rechecks.Add(d.Ref, peers);
+    }
+    if (rechecks.Count == 0) continue;
+    var waiting = progress?.Pending(width);
     for (int i = 0; i < done.Count; i++)
     {
         var d = done[i];
-        if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
-        var peers = Proof.RecursiveCallees(graph, d.Ref);
-        if (peers.Count != 0)
-            done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
+        if (d.Width != width || !rechecks.Remove(d.Ref, out var peers)) continue;
+        progress?.Write(d.Ref, width);
+        done[i] = ProveMethod(d.Ref.M, d.Ref.H, width, solver, peers, d);
+        progress?.FinishRecheck(done[i], done, waiting!, rechecks.ContainsKey, ResolveDependencies, DescribeProgress);
     }
 }
 world.Cache?.Save();
+ResolveDependencies(done);
 // A proof that called a method with a contract took that contract on
 // trust: it holds only if the method keeps it. A method whose contract
 // failed or was skipped makes everything that relied on it unproved,
 // through any chain of callers.
-for (bool changed = true; changed;)
+static void ResolveDependencies(List<ProofResult> done)
 {
-    changed = false;
-    for (int i = 0; i < done.Count; i++)
+    for (bool changed = true; changed;)
     {
-        var d = done[i];
-        // A counterexample can rely on a conditional contract too.
-        if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
-        foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
-            (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
-            foreach (var assumption in dependency.Opaque)
-                changed |= d.Opaque.Add(assumption);
-        if (!d.Result.StartsWith("proved")) continue;
-        // Proved only for spans up to some length is not proved: a caller
-        // may pass a longer one.
-        int b = done.FindIndex(o => ProofRules.BlocksCaller(d.Width, o.Width,
-            o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
-        if (b < 0)
-            continue;
-        var broken = done[b];
-        string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
-        done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
-        changed = true;
+        changed = false;
+        for (int i = 0; i < done.Count; i++)
+        {
+            var d = done[i];
+            // A counterexample can rely on a conditional contract too.
+            if (d.Relies.Count == 0 && d.Boundaries.Count == 0) continue;
+            foreach (var dependency in done.Where(o => o.Width == d.Width && o.Opaque.Count > 0 &&
+                (d.Relies.Contains(o.Ref) || d.Boundaries.Contains(o.Ref))))
+                foreach (var assumption in dependency.Opaque)
+                    changed |= d.Opaque.Add(assumption);
+            if (!d.Result.StartsWith("proved")) continue;
+            // Proved only for spans up to some length is not proved: a caller
+            // may pass a longer one.
+            int b = done.FindIndex(o => ProofRules.BlocksCaller(d.Width, o.Width,
+                o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
+            if (b < 0)
+                continue;
+            var broken = done[b];
+            string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
+            done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
+            changed = true;
+        }
     }
 }
 static bool ExpectedFailure(ProofResult check)
@@ -569,10 +614,8 @@ static bool ExpectedFailure(ProofResult check)
     return ResultPolicy.Expected(check.Refuted, dependency, check.HasUnknown, reason != null, allMatch);
 }
 
-var jsonChecks = options.Json ? new List<object>() : null;
-for (int di = 0; di < done.Count; di++)
+(string Message, bool Ok) DescribeCheck(ProofResult d)
 {
-    var d = done[di];
     // A [ProveFails] spec checks the check: Z3 must find its counterexample
     // (a timeout or a z3 that didn't run doesn't count), or, when its reason
     // says so, it must rely on a contract that isn't proved. With a reason,
@@ -616,6 +659,14 @@ for (int di = 0; di < done.Count; di++)
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
+    return (result, ok);
+}
+
+var jsonChecks = options.Json ? new List<object>() : null;
+for (int di = 0; di < done.Count; di++)
+{
+    var d = done[di];
+    var (result, ok) = DescribeCheck(d);
     if (!ok)
         failures++;
     var suggested = d.Opaque.Count == 0 ? d.Suggested : null;
@@ -1582,7 +1633,8 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     // Unchecked IL arithmetic shares opcodes between signed and unsigned values.
     public IntegerView View { get; init; }
     public TableRef? Table { get; init; }
-    public Val? Some { get; init; }
+    public OptionV? Option { get; init; }
+    public Val? Some => Option?.Payload;
     public ImmutableStack<Val>? Items { get; init; }
     // An array or object reference: when it is null (Null; none: never).
     // The null literal itself is a Val of its own, Smt "null".
@@ -3232,7 +3284,7 @@ sealed partial class Proof
         string? beyond = null;
         int n = _pooled.GetValueOrDefault("array " + elem);
         if (n >= PoolLimit)
-            beyond = $"reaches more {TypeShort(element)}[] arrays than the {PoolLimit} modelled";
+            beyond = $"reaches more {TypeShort(element)}[] arrays than the {PoolLimit} modelled{PoolHint}";
         else
         {
             _pooled["array " + elem] = n + 1;
@@ -3939,6 +3991,7 @@ sealed partial class Proof
     // Objects of one type not made by the spec that a field can lead to: at
     // most this many; a path that needs another fails ("reaches more").
     int PoolLimit => world.ObjectLimit;
+    string PoolHint => PoolLimit == int.MaxValue ? "" : $" (try --object-limit {PoolLimit + 1} or MCP objectLimit {PoolLimit + 1})";
     readonly Dictionary<string, int> _pooled = new();
     // A field can be read again after a write through an alias. Its
     // pre-existing target held its invariant at entry. Use that snapshot
@@ -4345,7 +4398,7 @@ sealed partial class Proof
             int n = _pooled.GetValueOrDefault(t);
             if (n >= PoolLimit)
             {
-                beyond = $"reaches more {TypeShort(t)} objects than the {PoolLimit} modelled";
+                beyond = $"reaches more {TypeShort(t)} objects than the {PoolLimit} modelled{PoolHint}";
                 continue;
             }
             _pooled[t] = n + 1;
@@ -9225,6 +9278,9 @@ sealed partial class Proof
             }
             if (op == "=" && a.Choice != null && b.Choice != null)
                 return SameChoiceReference(a, b);
+            if (op == "=" && a.Option is { } first && b.Option is { } second)
+                return _s.Or(_s.And(Smt.NullOf(a), Smt.NullOf(b)),
+                    _s.And(_s.And(_s.NonZero(a), _s.NonZero(b)), _s.Compare("=", first.Id, second.Id)));
             if (a.Row != null || b.Row != null)
                 throw new Unsupported("comparing array elements by object identity");
             if (a.Clo != null || b.Clo != null)
@@ -9387,7 +9443,13 @@ sealed partial class Proof
         {
             var cargs = new Val[skip + callee.Sig.ParameterTypes.Length];
             for (int i = cargs.Length - 1; i >= skip; i--)
-                cargs[i] = StoreTo(Pop(), SlotOf(Subst(callee.Sig.ParameterTypes[i - skip], methodArgs)));
+            {
+                try { cargs[i] = StoreTo(Pop(), SlotOf(Subst(callee.Sig.ParameterTypes[i - skip], methodArgs))); }
+                catch (Unsupported ex)
+                {
+                    throw new Unsupported($"{ex.Message} in argument {i - skip + 1} of {callee.Key} at {Where(method, pc)}");
+                }
+            }
             return cargs;
         }
 

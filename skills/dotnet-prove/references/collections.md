@@ -36,6 +36,12 @@ match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
 
+Use `obj.ReferenceEquals(before.Next, after.Current)` to check that a
+transition transfers the same F# `option` object. Two `None` values match.
+Wrapping the same payload in a new `Some` changes identity. To check the
+identity of the payload alone, pattern match first and compare the contents
+with `obj.ReferenceEquals`.
+
 For [immutable records across calls](https://onurgumus.github.io/DotNetProve/reference/support.html#preserving-immutable-data-across-calls),
 check the original and updated values separately. Include a case with a
 shared mutable child when testing preservation. For a
