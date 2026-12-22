@@ -290,6 +290,22 @@ static class WitnessChecks
     [Reachable(nameof(FaultOrTune), nameof(Seed))]
     static bool UnsafeTune(Player player) => player.Track == 1;
 
+    // The solver checks the path to each helper call while reading this step.
+    static Player ScanThenAdvance(Player player, Button button)
+    {
+        if (button == Button.Tune)
+        {
+            Name("am");
+            Name("fm");
+            Name("dab");
+            Name("web");
+        }
+        return Advance(player, button);
+    }
+
+    [Reachable(nameof(ScanThenAdvance), nameof(Seed))]
+    static bool GuaranteedAfterScan(Player player) => GuaranteedAfterCandidate(player);
+
     static Player TuneOnce(Player player, Button button)
     {
         if (player.Track != 0) throw new ArgumentException();

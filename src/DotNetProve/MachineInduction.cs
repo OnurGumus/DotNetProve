@@ -307,6 +307,8 @@ sealed partial class Proof
         long unconfirmed = 0;
         for (int depth = 1; depth <= searchDepth; depth++)
         {
+            // Reading a step can already ask the solver about its paths.
+            var depthTime = System.Diagnostics.Stopwatch.StartNew();
             var domain = DataDomain(machine.Command.Slot.RequireType());
             ConstrainDataInputs(domain);
             var command = DataInput(domain, $"cmd{depth}", apply, 2);
@@ -369,7 +371,6 @@ sealed partial class Proof
                 return history + StateLabel(machine) + (machine.Edge ? before(model) + " -> " : "") + after(model) +
                     (machine.Observed is { } watch ? $", {CommandName(machine.Command, watch)} seen = {(MachineValue(model, flag!) == 1 ? "true" : "false")}" : "");
             };
-            var depthTime = System.Diagnostics.Stopwatch.StartNew();
             string result = CheckObligations(options);
             // A later prefix can reach the goal for every interpretation
             // even if a shorter one only worked for a particular output.

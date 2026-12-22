@@ -323,8 +323,9 @@ the helper.
 
 If a history works only when the helper returns one particular value, the prover
 tries longer histories for about five seconds, up to six commands. If it finds
-nothing better, the question stays unresolved. It checks for errors separately, so an exception in a later
-command still fails the check.
+nothing better, the question stays unresolved. It checks for errors separately
+and without that time limit, so an exception in a later command still fails the
+check.
 
 For commands built with the F# `Choice` type, the witness also records when two
 commands are the same object. Two commands can hold equal values and still be

@@ -1,4 +1,5 @@
 """Check each verdict, including rejected annotations and unrealizable histories."""
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -44,18 +45,41 @@ assert mutations['expectationsMet'] and not mutations['errors'], mutations
 if os.name != 'nt':
     # Count the solver scripts. An undecided obligation must not make the
     # prover read the method again and ask the same questions.
-    wrapper = work / 'counting-z3' / 'z3'
-    log = wrapper.with_name('queries.smt2')
-    wrapper.parent.mkdir()
-    wrapper.write_text('#!/bin/sh\ntee -a "$Z3_LOG" | "$REAL_Z3" "$@"\n')
-    wrapper.chmod(0o755)
-    real = os.path.abspath(shutil.which(os.environ.get('Z3') or 'z3'))
-    counted = subprocess.run(['dotnet', tool, cs, '--only', 'Unbounded', '--widths', '64', '--z3', wrapper],
-                             env=os.environ | {'REAL_Z3': real, 'Z3_LOG': str(log)},
-                             capture_output=True, text=True, timeout=120)
+    # A solver not named z3 gets one complete script file per run.
+    wrappers = work / 'z3-wrappers'
+    wrappers.mkdir()
+    env = os.environ | {'REAL_Z3': os.path.abspath(shutil.which(os.environ.get('Z3') or 'z3')), 'Z3_LOG': str(wrappers)}
+
+    def wrap(name, command):
+        path = wrappers / name
+        path.write_text('#!/bin/sh\n' + command + '\nexec "$REAL_Z3" "$@"\n')
+        path.chmod(0o755)
+        return path
+
+    def wrapped(wrapper, method):
+        return subprocess.run(['dotnet', tool, cs, '--only', method, '--widths', '64', '--report', 'json', '--z3', wrapper],
+                              env=env, capture_output=True, text=True, timeout=300)
+
+    counted = wrapped(wrap('counting-solver', 'cp "$1" "$(mktemp "$Z3_LOG/script-XXXXXX")"'), 'Unbounded')
     assert counted.returncode == 1 and 'cannot bound every partial sum' in counted.stdout, counted
-    scripts = [part for part in log.read_text().split('(echo') if '(check-sat' in part]
-    assert scripts and len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
+    scripts = [path.read_text() for path in wrappers.glob('script-*')]
+    assert scripts and all('(check-sat' in script for script in scripts), len(scripts)
+    assert len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
+
+    # Every run of the slow solver takes at least two seconds, so one command
+    # already uses up the time for extending an unconfirmed witness. The other
+    # one is only slow while a step is read, which must count as well: batches
+    # that check obligations label each answer with an echo.
+    slow = wrap('slow-solver', 'sleep 2')
+    slow_step = wrap('slow-step-solver', 'grep -q "(echo" "$1" || sleep 0.8')
+    with ThreadPoolExecutor() as pool:
+        *stopped, fault = [json.loads(result.stdout)['checks'][0] for result in pool.map(wrapped,
+            (slow, slow_step, slow), ('GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'FaultAfterCandidate'))]
+    for row in stopped:
+        assert row['status'] == 'skipped' and '[OpaqueDeterministic]' in row['message'], row
+    # The safety pass has no such limit and still finds the second command.
+    assert fault['status'] == 'refuted' and re.search(
+        r'history = \[(Tune|Stop), (Tune|Stop)\]', fault['message']), fault
 
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
@@ -77,7 +101,7 @@ for width in (32, 64):
         row, = (c for c in checks if c['width'] == width and c['method'] == name)
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
-                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'NamedOnReachable')
+                                 'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan', 'NamedOnReachable')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -131,6 +155,7 @@ for width in (32, 64):
         later_goal = expect(method, 'conditional', 'WitnessChecks::Name')
         assert later_goal['expectationMet'] and re.search(
             r'history = \[(Tune|Stop)' + r', (Tune|Stop)' * (depth - 1) + r'\]', later_goal['witness']), later_goal
+    expect('GuaranteedAfterScan', 'conditional', 'WitnessChecks::Name')
     expect('OnlyOneTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     expect('FirstTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     later = expect('FaultAfterCandidate', 'refuted', 'throws', 'prior state = Player(', 'WitnessChecks::Name')
@@ -159,9 +184,7 @@ for width in (32, 64):
     expect('possible', 'reachable', 'Inspect(')
     expect('stagedGoal', 'reachable', 'history = [Ignore, Ignore]')
     expect('selected', 'conditional', 'history = [Cue("FM", 0, ', '::label(String)String')
-    # Searching all six commands takes over 35 seconds here.
-    cue = expect('dependentCue', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
-    assert cue['elapsedMs'] < 30000, cue
+    expect('dependentCue', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     pair = 'history = [Choice1Of2(7), Choice1Of2(7)]'
     reuse = 'command 2 reuses command 1'
     expect('concreteReuse', 'reachable', pair, reuse)
