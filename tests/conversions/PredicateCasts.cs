@@ -91,8 +91,8 @@ static class PredicateCasts
         return a.Any(x => checked((byte)x) == 0) && !a.All(x => checked((byte)x) != 0);
     }
 
-    // Even a singleton query needs two callback scopes. The inner
-    // predicate would return false in one case and throw in the other.
+    // Even a singleton query needs two callback scopes. Different values
+    // rule out b being a, so the skip must come from the distinct inputs.
     [ProveFails("skipped: nested collection predicates")]
     static bool NestedAny(int[] a, int[] b)
     {
@@ -159,5 +159,13 @@ static class PredicateCasts
         return indices.All(i => checked((byte)i) == i && a[i] >= 0)
             == (a[0] >= 0 && a[1] >= 0)
             && a.Any(x => x < 0) == !a.All(x => x >= 0);
+    }
+
+    // With matching values the aliased case reaches the unsupported call.
+    [ProveFails("skipped: nested collection predicates")]
+    static bool NestedAnyAlias(int[] a, int[] b)
+    {
+        Prove.Assume(a != null && b != null && a.Length == 1 && b.Length == 1 && a[0] == 0 && b[0] == 0);
+        return a.Any(_ => b.Any(y => checked((byte)y) == 0));
     }
 }
