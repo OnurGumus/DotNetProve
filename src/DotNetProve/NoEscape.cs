@@ -1489,7 +1489,8 @@ sealed partial class Proof
                     break;
                 case ILOpCode.Isinst or ILOpCode.Castclass when general:
                     AnyReader(m.TypeName(MetadataTokens.EntityHandle(i.Operand)));
-                    values.Add(PopValue()); // the same object, or null
+                    var converted = PopValue(); // the same object, or null
+                    values.Add(i.Code == ILOpCode.Isinst && !converted.Null ? converted with { MaybeNull = true } : converted);
                     break;
                 case ILOpCode.Throw when general:
                     // A catch block here or in a caller sees an untracked object.

@@ -322,6 +322,10 @@ FAIL UnknownDispose (nint 32): skipped: [NoEscape] open virtual dispatch to Syst
 FAIL UnknownDispose (nint 64): skipped: [NoEscape] open virtual dispatch to System.IDisposable::Dispose at HandlerLoans::GiveOpen IL_000a called from HandlerLoans::UnknownDispose
 FAIL SometimesNull (nint 32): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
 FAIL SometimesNull (nint 64): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
+ok   CastOwner (nint 32): proved
+ok   CastOwner (nint 64): proved
+FAIL AsOwner (nint 32): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::AsOwner IL_0006
+FAIL AsOwner (nint 64): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::AsOwner IL_0006
 ok   HelperMakesStream (nint 32): proved (does not check that every pooled array or disposable object is released)
 ok   HelperMakesStream (nint 64): proved (does not check that every pooled array or disposable object is released)
 FAIL HelperMakesClosed (nint 32): [Ownership] possible use after Dispose at HandlerLoans::HelperMakesClosed IL_000c

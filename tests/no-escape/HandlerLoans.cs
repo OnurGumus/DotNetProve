@@ -576,6 +576,16 @@ public static class HandlerLoans
         return b;
     }
 
+    class Part { public int Size; }
+    sealed class Wheel : Part { }
+
+    [return: Owned]
+    static Part CastOwner([Owned] Part p) => (Wheel)p;
+
+    // Null for any other part.
+    [return: Owned]
+    static Part AsOwner([Owned] Part p) => p as Wheel;
+
     static FileStream OpenIt(string p) => File.OpenRead(p);
     static void UseInput(TextReader r) => Console.SetIn(r);
 
