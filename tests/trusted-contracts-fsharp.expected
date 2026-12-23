@@ -10,4 +10,30 @@ ok   below (nint 32): proved (conditional on the trusted contract Orders::pickCo
 ok   below (nint 64): proved (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
 ok   notNegative (nint 32): fails, as it must: returns false at Orders::notNegative when count = 33554432 (0x2000000) (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
 ok   notNegative (nint 64): fails, as it must: returns false at Orders::notNegative when count = 33554432 (0x2000000) (conditional on the trusted contract Orders::pickContract for Orders/External::pick(Int32)Int32)
+ok   submitContract (nint 32): proved (the contract is possible, Orders/Client::submit(Orders/Order)Orders/Answer is not checked)
+ok   submitContract (nint 64): proved (the contract is possible, Orders/Client::submit(Orders/Order)Orders/Answer is not checked)
+ok   readContract (nint 32): proved (the contract is possible, Orders/Client::read(Microsoft.FSharp.Core.FSharpOption`1<Int32>)Microsoft.FSharp.Core.FSharpResult`2<Int32,Int32> is not checked)
+ok   readContract (nint 64): proved (the contract is possible, Orders/Client::read(Microsoft.FSharp.Core.FSharpOption`1<Int32>)Microsoft.FSharp.Core.FSharpResult`2<Int32,Int32> is not checked)
+ok   lookupContract (nint 32): proved (the contract is possible, Orders/Client::lookup(Int32)Microsoft.FSharp.Core.FSharpOption`1<Int32> is not checked)
+ok   lookupContract (nint 64): proved (the contract is possible, Orders/Client::lookup(Int32)Microsoft.FSharp.Core.FSharpOption`1<Int32> is not checked)
+ok   fetchContract (nint 32): proved (the contract is possible, Orders/Client::fetch(Int32)Orders/Order is not checked)
+ok   fetchContract (nint 64): proved (the contract is possible, Orders/Client::fetch(Int32)Orders/Order is not checked)
+ok   positive (nint 32): proved (conditional on the trusted contract Orders::submitContract for Orders/Client::submit(Orders/Order)Orders/Answer)
+ok   positive (nint 64): proved (conditional on the trusted contract Orders::submitContract for Orders/Client::submit(Orders/Order)Orders/Answer)
+ok   found (nint 32): proved (conditional on the trusted contract Orders::lookupContract for Orders/Client::lookup(Int32)Microsoft.FSharp.Core.FSharpOption`1<Int32>)
+ok   found (nint 64): proved (conditional on the trusted contract Orders::lookupContract for Orders/Client::lookup(Int32)Microsoft.FSharp.Core.FSharpOption`1<Int32>)
+ok   ok (nint 32): proved (conditional on the trusted contract Orders::readContract for Orders/Client::read(Microsoft.FSharp.Core.FSharpOption`1<Int32>)Microsoft.FSharp.Core.FSharpResult`2<Int32,Int32>)
+ok   ok (nint 64): proved (conditional on the trusted contract Orders::readContract for Orders/Client::read(Microsoft.FSharp.Core.FSharpOption`1<Int32>)Microsoft.FSharp.Core.FSharpResult`2<Int32,Int32>)
+ok   fetched (nint 32): proved (conditional on the trusted contract Orders::fetchContract for Orders/Client::fetch(Int32)Orders/Order)
+ok   fetched (nint 64): proved (conditional on the trusted contract Orders::fetchContract for Orders/Client::fetch(Int32)Orders/Order)
+ok   record (nint 32): proved
+ok   record (nint 64): proved
+ok   Checked (nint 32): proved (with the contracts of Orders::record)
+ok   Checked (nint 64): proved (with the contracts of Orders::record)
+ok   Stale (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }
+ok   Stale (nint 64): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }
+ok   Recheck (nint 32): proved (with the contracts of Orders::record)
+ok   Recheck (nint 64): proved (with the contracts of Orders::record)
+ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/StaleLoop@126::MoveNext IL_009f when this = { stock = 0 }
+ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Orders::record at Orders/StaleLoop@126::MoveNext IL_009f when this = { stock = 0 }
 exit 0

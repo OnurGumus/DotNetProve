@@ -6,7 +6,7 @@ description: >-
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership transfers, shared and mutable borrows,
   Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
-  scopes, awaited request helpers, arena lifetimes, use after move and stale
+  scopes, async call-site preconditions, awaited request helpers, arena lifetimes, use after move and stale
   views. Also use for business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
@@ -152,7 +152,10 @@ Treat `running`, `pendingDependencies` and missing checks as unresolved.
 On the command line, `--budget <ms>` limits the whole run and still reports the
 finished checks. `--timeout` limits only one solver query.
 If a call says the tool was updated, ask the user to reconnect the MCP server.
-When a spec is skipped because it reaches a static method the prover can't
+Mark a managed async method or F# task with `Prove` to check preconditions
+across direct awaits. Recheck mutable fields after suspension. Read
+[async call sites](references/checks.md#trusted-contracts) for the limits.
+When a spec is skipped because it reaches a method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
 `[AssumeContract("Type::Method")]`. Take its clauses from documentation or
 tests and tell the user that the real method was not checked.

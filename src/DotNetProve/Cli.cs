@@ -189,8 +189,8 @@ static class Cli
         if (initial != null && !suggest) return Fail("--suggest-initial requires --suggest");
         if (suggestSpecs && !suggest) return Fail("--suggest-specs requires --suggest");
         if (budget != null && !suggest) return Fail("--suggest-budget requires --suggest");
-        if (runBudget != null && (mutate || mutateContracts || suggest))
-            return Fail("--budget cannot be combined with mutation analysis or --suggest");
+        if (runBudget != null && suggest)
+            return Fail("--budget cannot be combined with --suggest");
         if (specs is null)
             return Fail(Usage);
         if (!File.Exists(specs))

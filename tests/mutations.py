@@ -33,6 +33,10 @@ def check(assembly, fs):
     summary = report(assembly, contracts=True)
     assert not summary['errors'], summary
     assert not result['errors'], result
+    for contracts, full, key in [(False, result, 'mutations'), (True, summary, 'contracts')]:
+        stopped = report(assembly, '--budget', '1', contracts=contracts)
+        assert not full['partial'] and stopped['partial'] and not stopped['errors'], stopped
+        assert len(stopped[key]) == len(full[key]) and set(stopped['counts']) == {'inconclusive'}, stopped
     for width in (32, 64):
         def rows(name, contracts=False):
             source = summary['contracts'] if contracts else result['mutations']
@@ -60,6 +64,8 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
+            edits = {r['change']: r['status'] for r in rows('isOld')}
+            assert edits['DateTimeOffset <= -> <'] == edits['DateTimeOffset <= -> >='] == 'uncovered', edits
             # `record` needs only the second clause of `behind`. The spec with
             # two orders, which can be one object, needs both.
             clauses = rows('behind', contracts=True)
@@ -85,6 +91,12 @@ def check(assembly, fs):
             assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
             assert all('sameQuantitySameAnswer' in ' '.join(r['specs']) for r in edits), edits
             continue
+        assert {r['change']: r['status'] for r in rows('Past')} == {
+            'DateTime >= -> >': 'killed', 'DateTime >= -> <=': 'survived'}
+        assert {r['change'] for r in rows('Late')} == {'TimeSpan > -> >=', 'TimeSpan > -> <'}
+        assert any(r['status'] == 'uncovered' and '> -> >=' in r['change'] for r in rows('Long'))
+        positive, = rows('PositiveAfterAwait', contracts=True)
+        assert positive['status'] == 'required' and 'AfterYield' in positive['callers'][0]['caller'], positive
         # The first alias case skips Next. Only distinct inputs see the edit.
         changed, = rows('Next')
         assert changed['status'] == 'killed' and 'DependencyCases::Distinct' in changed['failure'], changed

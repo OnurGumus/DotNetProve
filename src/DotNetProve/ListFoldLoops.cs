@@ -156,7 +156,9 @@ sealed partial class Proof
             if (addProjection && seed.Smt == "0" && _quiet == 0 &&
                 items is { Keep: null, MappedFrom: { Amounts: not null, Keep: null } original })
             {
-                bool NoDecrease(Cond path) => Answer(_s.And(_forAllOuterPath, path), 2500, hints) == "unsat";
+                // A timeout here falls back to a much larger quantified
+                // query. Leave room for concurrent proofs on busy runners.
+                bool NoDecrease(Cond path) => Answer(_s.And(_forAllOuterPath, path), 15000, hints) == "unsat";
                 if (MappedDecimalSum(st, original, items, seed, step, NoDecrease) is { } mapped) return mapped;
                 _mappedProbes.Add(original.Amounts.Field);
                 // A single transformed item is enough to disprove many

@@ -9,17 +9,37 @@ sealed partial class Proof
     // Edits belong to a single symbolic run. Neither metadata nor the shared
     // IL reader changes. Every invocation of the target sees the same edit.
     sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
-        int? Constant = null, string? Test = null, string? DecimalOperator = null, bool Negate = false, bool? Branch = null);
+        int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false, bool? Branch = null);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
 
-    static string? DecimalSymbol(string name) => name switch
+    static string? OperatorSymbol(string name) => name switch
     {
         "op_LessThan" => "<", "op_LessThanOrEqual" => "<=",
         "op_GreaterThan" => ">", "op_GreaterThanOrEqual" => ">=",
         "op_Equality" => "==", "op_Inequality" => "!=", _ => null
     };
+
+    string? ComparisonType(Callee call)
+    {
+        if (DecimalComparison(call)) return "decimal";
+        if (call.MethodArgs is [var time] && FrameworkTime(time) && GenericComparison(call) != null)
+            return time["System.".Length..];
+        if (call.HasThis || call.Sig.ReturnType != "Boolean" || call.Sig.ParameterTypes is not [var left, var right]
+            || left != right || !FrameworkTime(left) || !call.Key.StartsWith(left + "::", StringComparison.Ordinal)
+            || OperatorSymbol(MethodName(call.Key)) == null) return null;
+        RequireFrameworkMember(call);
+        return left["System.".Length..];
+    }
+
+    string EditedOperator(Frame frame, int pc, string name)
+    {
+        if (_mutation is not { ComparisonOperator: { } replacement } edit || edit.Method != frame.Method || edit.Pc != pc)
+            return name;
+        _mutationApplied = true;
+        return replacement;
+    }
 
     IEnumerable<Mutation> Edits(MethodRef method, List<Instruction> body)
     {
@@ -51,8 +71,14 @@ sealed partial class Proof
             if (code == Call)
             {
                 var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(ins.Operand));
-                if (!DecimalComparison(callee)) continue;
-                string name = MethodName(callee.Key);
+                string? type = ComparisonType(callee);
+                if (type == null) continue;
+                string name = GenericComparison(callee) switch
+                {
+                    "bvslt" => "op_LessThan", "bvsle" => "op_LessThanOrEqual",
+                    "bvsgt" => "op_GreaterThan", "bvsge" => "op_GreaterThanOrEqual",
+                    "=" => "op_Equality", _ => MethodName(callee.Key)
+                };
                 string[] alternatives = name switch
                 {
                     "op_LessThanOrEqual" => ["op_LessThan", "op_GreaterThanOrEqual"],
@@ -62,7 +88,7 @@ sealed partial class Proof
                     "op_Equality" => ["op_Inequality"], "op_Inequality" => ["op_Equality"], _ => []
                 };
                 foreach (string other in alternatives)
-                    yield return new(method, pc, $"decimal {DecimalSymbol(name)} -> {DecimalSymbol(other)}", DecimalOperator: other);
+                    yield return new(method, pc, $"{type} {OperatorSymbol(name)} -> {OperatorSymbol(other)}", ComparisonOperator: other);
             }
 
             if (code is Ceq or Beq or Beq_s or Bne_un or Bne_un_s or Brtrue or Brtrue_s or Brfalse or Brfalse_s)
@@ -141,10 +167,21 @@ sealed partial class Proof
                     continue;
                 if (c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal) || ConvertsIntegerToDecimal(c))
                     continue;
-                // A framework read the prover models, such as an option's
-                // value. One it can't follow leaves the trial inconclusive.
-                if (c.Def == null && ins.Code != Newobj && !c.Key.StartsWith(ContractType, StringComparison.Ordinal))
-                    continue;
+                if (ins.Code != Newobj)
+                {
+                    // Keep unresolved framework calls available to the
+                    // interpreter, which rejects unmodeled operations.
+                    if (c.Def == null && !c.Key.StartsWith(ContractType, StringComparison.Ordinal)) continue;
+                    if (ComparisonType(c) != null) continue;
+                    if (FSharpMember(c) && Short(c.Key) is OptionType + "::get_Value" or OptionType + "::get_IsSome"
+                        or OptionType + "::get_IsNone" or "Microsoft.FSharp.Core.StringModule::Length") continue;
+                    if (ModelledStringMember(c))
+                    {
+                        RequireFrameworkMember(c);
+                        continue;
+                    }
+                    if (FieldGetter(c)) continue;
+                }
                 throw new Unsupported("unsupported call in target: " + c.Key);
             }
             if (ins.Code == Ldsfld && DecimalConstant(FieldName(m, ins.Operand)) != null) continue;
@@ -176,8 +213,10 @@ sealed partial class Proof
         TrialResult Unresolved(string message) => new(message) { Opaque = [.. assumed] };
         try
         {
+            solver.Budget.ThrowIfCancellationRequested();
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
-            if (!anySignature && !MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
+            bool task = options.MutateContracts && spec && TaskResult(world.Resolve(method.M, method.H).Sig.ReturnType) != null;
+            if ((!anySignature && !task && !MutationSignature(method, spec, options.MutateContracts)) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
                 || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
                 return new("requires a supported static contract or Boolean spec");
             proof = new Proof(world, width)
@@ -283,6 +322,11 @@ sealed partial class Proof
                     return new(NotApplied) { Opaque = [.. assumed] };
             }
             return new(result, trial && !applied ? null : failure) { Opaque = [.. assumed] };
+        }
+        catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
+        {
+            if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
+            return BudgetEnded(options) with { Opaque = [.. assumed] };
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
@@ -417,7 +461,15 @@ sealed partial class Proof
         }
     }
 
-    public int AnalyzeMutations(Options options)
+    bool _partialMutations;
+
+    TrialResult BudgetEnded(Options options)
+    {
+        _partialMutations = true;
+        return new($"the {options.BudgetMs} ms --budget ended");
+    }
+
+    public int AnalyzeMutations(Options options, CancellationToken budget)
     {
         var m = world.Specs;
         var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
@@ -429,7 +481,18 @@ sealed partial class Proof
             {
                 if (!m.HasAttribute(spec.H, "ProveAttribute") && !(options.MutateContracts && Contracts(spec).Has))
                     continue;
-                foreach (var target in MutationBody(spec, true).Where(i => i.Code == Call)
+                var body = MutationBody(spec, true);
+                if (options.MutateContracts && m.HasAttribute(spec.H, "ProveAttribute") &&
+                    TaskResult(world.Resolve(m, spec.H).Sig.ReturnType) != null)
+                {
+                    // Calls in MoveNext belong to the source method. Keep
+                    // the kickoff as the proof entry point for the trial.
+                    var frame = CreateFrame(spec, [], System.Collections.Immutable.ImmutableDictionary<int, string>.Empty);
+                    body = Instructions(frame, annotated: true, forwardSwitches: true)
+                        ?? throw new Unsupported("unsupported task body");
+                    AsyncEntry(ref frame, ref body);
+                }
+                foreach (var target in body.Where(i => i.Code is Call or Callvirt)
                     .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def).Distinct())
                 {
                     if (target == null || target.M != m) continue;
@@ -439,7 +502,7 @@ sealed partial class Proof
             }
             catch (Unsupported e) { errors.Add($"Could not scan {spec.Key}: {e.Message}"); }
         }
-        using var solver = new Solver(options.Z3);
+        using var solver = new Solver(options.Z3) { Budget = budget };
         if (options.MutateContracts)
             return AnalyzeContractMutations(options, solver, methods, callers, errors);
         bool Selected(MethodRef method) => options.Only is not { } only ||
@@ -488,10 +551,10 @@ sealed partial class Proof
                     : AnalyzeTarget(options, solver, method, width, edits, callers.GetValueOrDefault(method) ?? []));
         }
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
-        bool ok = errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });
+        bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, errors, counts, mutations = rows }));
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, counts, mutations = rows }));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);

@@ -6,26 +6,37 @@ sealed partial class Proof
 {
     // A synchronous spec may inspect the completed result. Never pretend that
     // a task has already completed for an IsCompleted probe or a later join.
-    int ReadTaskResult(Frame f, int pc)
+    int ReadTaskResult(Frame f, int pc, string? trusted = null, bool valueTask = false)
     {
         var code = Instructions(f, annotated: true, forwardSwitches: true)?.ToDictionary(x => x.Pc);
-        Unsupported Invalid() => new("await Catch.RunAsync directly or read its result immediately");
+        Unsupported Invalid() => new(trusted == null ? "await Catch.RunAsync directly or read its result immediately"
+            : "[AssumeContract] await the task directly or read its result immediately");
+        string type = trusted ?? "System.Exception";
+        string task = valueTask ? ValueTaskType : TaskType;
+        string awaiter = valueTask ? ValueTaskAwaiter : TaskAwaiter;
         Instruction At(int offset) => code?.GetValueOrDefault(offset) ?? throw Invalid();
         Callee Resolve(Instruction x) => x.Code is ILOpCode.Call or ILOpCode.Callvirt
             ? world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)) : throw Invalid();
         var read = At(pc);
+        if (valueTask)
+        {
+            var addressOfTask = At(read.End);
+            if (!read.StoresLocal || addressOfTask.Code is not (ILOpCode.Ldloca_s or ILOpCode.Ldloca)
+                || addressOfTask.Local != read.Local) throw Invalid();
+            read = At(addressOfTask.End);
+        }
         var call = Resolve(read);
-        if (!TaskRuntime(call) || call.TypeArgs is not ["System.Exception"]) throw Invalid();
-        if (Short(call.Key) == TaskType + "`1::get_Result") return read.End;
-        if (Short(call.Key) != TaskType + "`1::GetAwaiter") throw Invalid();
+        if (!TaskRuntime(call) || call.TypeArgs is not [var item] || item != type) throw Invalid();
+        if (Short(call.Key) == task + "`1::get_Result") return read.End;
+        if (Short(call.Key) != task + "`1::GetAwaiter") throw Invalid();
         var save = At(read.End);
         var address = At(save.End);
         if (!save.StoresLocal || address.Code is not (ILOpCode.Ldloca_s or ILOpCode.Ldloca)
             || address.Operand != save.Local) throw Invalid();
         var get = At(address.End);
         var result = Resolve(get);
-        if (!TaskRuntime(result) || result.TypeArgs is not ["System.Exception"]
-            || Short(result.Key) != TaskAwaiter + "`1::GetResult") throw Invalid();
+        if (!TaskRuntime(result) || result.TypeArgs is not [var resultType] || resultType != type
+            || Short(result.Key) != awaiter + "`1::GetResult") throw Invalid();
         return get.End;
     }
 
@@ -98,10 +109,46 @@ sealed partial class Proof
         return start;
     }
 
+    bool OutsideAwait(Activation worker, Instruction next, bool valueTask)
+    {
+        if (!valueTask) return DirectAwait(worker, next) || FSharpTaskAwait(worker, next);
+        // Roslyn takes the address of the temporary holding the value task.
+        if (!next.StoresLocal || worker.Code.Async is not { } body) return false;
+        var code = worker.Code.Instructions;
+        var address = code[next.End];
+        return address.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && address.Local == next.Local &&
+            DirectAwait(worker.Code.Frame.Method.M, body.Type, code, code[address.End], valueTask: true);
+    }
+
+    // F# saves the task in a temporary and its awaiter in a machine
+    // field. A probe on a task kept for later is not a direct await.
+    bool FSharpTaskAwait(Activation worker, Instruction save)
+    {
+        var m = worker.Code.Frame.Method.M;
+        if (!m.IsFSharp || !save.StoresLocal || worker.Code.Async is not { } body) return false;
+        var code = worker.Code.Instructions;
+        var receiver = code[save.End];
+        var load = code[receiver.End];
+        if (receiver.Argument != 0 || !load.LoadsLocal || load.Local != save.Local) return false;
+        var get = code[load.End];
+        var spill = code[get.End];
+        if (get.Call == null || Short(get.Call) is not (TaskType + "::GetAwaiter" or TaskType + "`1::GetAwaiter")
+            || spill.Code != ILOpCode.Stfld || FieldOwner(FieldName(m, spill.Operand)) != body.Type) return false;
+        var flag = code[spill.End];
+        var store = code[flag.End];
+        if (flag.Code != ILOpCode.Ldc_i4_1 || !store.StoresLocal) return false;
+        var machine = code[store.End];
+        var address = code[machine.End];
+        if (machine.Argument != 0 || address.Code != ILOpCode.Ldflda || address.Operand != spill.Operand) return false;
+        var test = code[address.End];
+        return test.Call != null && Short(test.Call) is TaskAwaiter + "::get_IsCompleted" or TaskAwaiter + "`1::get_IsCompleted"
+            && code[test.End].Code is ILOpCode.Brfalse or ILOpCode.Brfalse_s;
+    }
+
     // Only a single chain of immediately awaited or forwarded tasks runs
     // here. A throw anywhere along that chain reaches the same recovery site.
     // Sibling tasks, user handlers and unrecognized awaiters stay unresolved.
-    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks, bool continuation = false, bool root = false)
+    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks, bool continuation = false, bool root = false, bool managed = false)
     {
         if (_calls.Count >= MaxDepth || _calls.Contains(method.Key))
             throw new Unsupported("recursive Catch.RunAsync callback");
@@ -117,9 +164,11 @@ sealed partial class Proof
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
         var body = AsyncEntry(ref frame, ref instructions);
+        var loop = managed ? TaskLoop(instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
-            || instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
-            throw new Unsupported("loops or cleanup in Catch.RunAsync");
+            || !managed && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
+            throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
+        if (managed && body == null) throw new Unsupported("expected a compiler-generated async method or task expression");
         if (root)
         {
             // MoveNext's state load and local store precede the outer try.
@@ -154,6 +203,9 @@ sealed partial class Proof
                 var worker = current;
                 var st = worker.Local;
                 var x = worker.Next;
+                if (loop != null && x.Pc == loop.Test && CloseTaskLoop(ref worker, loop)) continue;
+                if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
+                    throw new Unsupported("async loop entered outside its condition");
                 void Add(State next)
                 {
                     if (next.Path.K == false) return;
@@ -181,7 +233,9 @@ sealed partial class Proof
                 {
                     if (worker.Machine is { Pending: true } suspended)
                     {
+                        if (loop != null) throw new Unsupported("explicit suspension in an async loop");
                         if (CannotSuspend()) continue;
+                        if (managed) st.Mem = Havoc(st.Mem);
                         pending.Push(worker with { Local = Start(st.Path, st.Mem), Machine = suspended with { Pending = false } });
                         continue;
                     }
@@ -217,6 +271,43 @@ sealed partial class Proof
                         continue;
                     }
                     var after = code.Instructions[x.End];
+                    if (managed && (call.TrustedTask || TaskResult(call.Sig.ReturnType) != null))
+                    {
+                        if (!OutsideAwait(worker, after, call.TrustedValueTask))
+                            throw new Unsupported("await the outside call directly");
+                        if (call.TrustedTask)
+                        {
+                            // Execute the normal summary, including Requires and
+                            // dependency tracking, before crossing the await.
+                            Step(m, frame, st, resumed =>
+                            {
+                                var value = TakeAsync(resumed);
+                                resumed.Mem = Havoc(resumed.Mem);
+                                resumed.Stack.Add(CompletedTask(value));
+                                Add(resumed);
+                            }, returns, awaitingContract: true);
+                        }
+                        else
+                        {
+                            if (call.Def != null && Contracts(call.Def).Has ||
+                                call.Sig.ParameterTypes.Any(t => t.EndsWith('&') || t.EndsWith('*')))
+                                throw new Unsupported("use a trusted contract for this task call");
+                            foreach (var _ in call.Sig.ParameterTypes) TakeAsync(st);
+                            if (call.HasThis)
+                            {
+                                var receiver = TakeAsync(st);
+                                if (x.Code == ILOpCode.Callvirt)
+                                    Oblige(st, _s.Not(Smt.NullOf(receiver)), "calls " + Short(call.Key) + " of null", frame.Method, x.Pc);
+                            }
+                            string item = TaskResult(call.Sig.ReturnType)!;
+                            var value = item is "Void" or FSharpUnit ? NullLiteral : FreshResult(item)
+                                ?? throw new Unsupported("unknown task result " + item);
+                            st.Mem = Havoc(st.Mem);
+                            st.Stack.Add(CompletedTask(value));
+                            Next();
+                        }
+                        continue;
+                    }
                     if (m.IsFSharp && call.ReferencedAssembly == "FSharp.Control" && DefinedBy(call, "FSharp.Control"))
                     {
                         var op = Short(call.Key);
@@ -295,6 +386,8 @@ sealed partial class Proof
                 }
                 Step(m, frame, st, Add, returns);
             }
+            if (managed && _staticInputs.Count != 0)
+                throw new Unsupported("mutable static inputs in an async call-site check");
             return returns;
         }
         finally { _calls.Pop(); }

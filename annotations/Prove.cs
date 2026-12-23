@@ -5,7 +5,7 @@
 using System;
 using System.Threading.Tasks;
 
-/// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
+/// <summary>Checks a specification for every allowed input. Checks direct call sites across supported awaits. A Boolean result must be true.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
@@ -102,7 +102,7 @@ sealed class OpaqueDeterministicAttribute : Attribute
     public OpaqueDeterministicAttribute(string helper) { }
 }
 
-/// <summary>Trust this method's Requires and Ensures for "Type::Method", which has the same parameters and result. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+/// <summary>Trust this method's Requires and Ensures for "Type::Method", with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class AssumeContractAttribute(string target) : Attribute
 {

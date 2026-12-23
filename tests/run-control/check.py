@@ -81,7 +81,7 @@ text, _ = run.communicate(timeout=60)
 report = json.loads(text)
 assert not report["expectationsMet"] and statuses(report) == {"first": "proved", "stuck": "skipped", "last": "proved", "wrong": "refuted"}, report
 solvers_stopped()
-for bad in (["--budget", "0"], ["--budget", "x"], ["--budget", "5", "--suggest"], ["--budget", "5", "--mutate"]):
+for bad in (["--budget", "0"], ["--budget", "x"], ["--budget", "5", "--suggest"]):
     p = start(*bad)
     text, _ = p.communicate(timeout=60)
     assert p.returncode == 2 and "--budget" in text, text

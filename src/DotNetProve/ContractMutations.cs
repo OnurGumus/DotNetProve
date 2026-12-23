@@ -42,33 +42,42 @@ sealed partial class Proof
         GuaranteeResult Result(string status, string message) =>
             new(target.Key, width, $"IL_{pc:x4}", target.M.SpanAt(target.H, pc), status, message, effects,
                 assumed.Count == 0 ? null : [.. assumed]);
-        var original = ContractBaseline(options, solver, target, width);
-        assumed.UnionWith(original.Opaque);
-        if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
-        if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
-        foreach (var caller in callers)
+        try
         {
-            var baseline = ContractBaseline(options, solver, caller, width);
-            assumed.UnionWith(baseline.Opaque);
-            if (!baseline.Proved)
+            solver.Budget.ThrowIfCancellationRequested();
+            var original = ContractBaseline(options, solver, target, width);
+            assumed.UnionWith(original.Opaque);
+            if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
+            if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
+            foreach (var caller in callers)
             {
-                effects.Add(new(caller.Key, "inconclusive", "original failed: " + baseline.Message));
-                continue;
+                solver.Budget.ThrowIfCancellationRequested();
+                var baseline = ContractBaseline(options, solver, caller, width);
+                assumed.UnionWith(baseline.Opaque);
+                if (!baseline.Proved)
+                {
+                    effects.Add(new(caller.Key, "inconclusive", "original failed: " + baseline.Message));
+                    continue;
+                }
+                var weakened = MutationTrial(options, solver, caller, width, omit: omit);
+                assumed.UnionWith(weakened.Opaque);
+                // A solver model can choose any result allowed by the remaining
+                // guarantees. It is not a concrete trace of the unchanged code.
+                if (weakened.Proved)
+                    effects.Add(new(caller.Key, "preserved", "still proved without this clause"));
+                else if (weakened.Failure is { } problem)
+                    effects.Add(new(caller.Key, "required", "under weakened contract: " + problem.Text));
+                else
+                    effects.Add(new(caller.Key, "inconclusive", weakened.Message));
             }
-            var weakened = MutationTrial(options, solver, caller, width, omit: omit);
-            assumed.UnionWith(weakened.Opaque);
-            // A solver model can choose any result allowed by the remaining
-            // guarantees. It is not a concrete trace of the unchanged code.
-            if (weakened.Proved)
-                effects.Add(new(caller.Key, "preserved", "still proved without this clause"));
-            else if (weakened.Failure is { } problem)
-                effects.Add(new(caller.Key, "required", "under weakened contract: " + problem.Text));
-            else
-                effects.Add(new(caller.Key, "inconclusive", weakened.Message));
+            if (effects.Any(c => c.status == "inconclusive")) return Result("inconclusive", "some caller proofs unresolved");
+            if (effects.Any(c => c.status == "required")) return Result("required", "a caller loses its proof");
+            return Result("preserved", "all direct caller proofs still hold");
         }
-        if (effects.Any(c => c.status == "inconclusive")) return Result("inconclusive", "some caller proofs unresolved");
-        if (effects.Any(c => c.status == "required")) return Result("required", "a caller loses its proof");
-        return Result("preserved", "all direct caller proofs still hold");
+        catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
+        {
+            return Result("inconclusive", BudgetEnded(options).Message);
+        }
     }
 
     int AnalyzeContractMutations(Options options, Solver solver, MethodRef[] methods,
@@ -92,10 +101,10 @@ sealed partial class Proof
         }
         if (rows.Count == 0 && errors.Count == 0)
             errors.Add("No matching Ensures. Build with CONTRACTS_FULL.");
-        bool ok = errors.Count == 0 && rows.All(r => r.status == "required");
+        bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status == "required");
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, errors, counts, contracts = rows }));
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, counts, contracts = rows }));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);

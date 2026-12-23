@@ -12,7 +12,7 @@ open System.Runtime.CompilerServices
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Property)>]
 type ImpureAttribute() = inherit Attribute()
 
-/// <summary>Checks a specification for every allowed input. A Boolean result must be true.</summary>
+/// <summary>Checks a specification for every allowed input. Checks direct call sites across supported awaits. A Boolean result must be true.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
@@ -90,7 +90,7 @@ type OpaqueDeterministicAttribute(helper: string | null) =
     inherit Attribute()
     new() = OpaqueDeterministicAttribute(null)
 
-/// <summary>Trust this function's Requires and Ensures for "Module::function", which has the same parameters and result. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+/// <summary>Trust this function's Requires and Ensures for "Module::function", with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type AssumeContractAttribute(target: string) =
     inherit Attribute()

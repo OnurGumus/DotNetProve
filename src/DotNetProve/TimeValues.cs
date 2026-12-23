@@ -35,7 +35,7 @@ sealed partial class Proof
         _s.Ite(_s.Compare("bvslt", left, right), Smt.Const(uint.MaxValue, 32),
             _s.FromCond(_s.Compare("bvsgt", left, right)));
 
-    bool CompareTimeValues(Callee call, string[] args, State st)
+    bool CompareTimeValues(Callee call, string[] args, State st, Frame frame, int pc)
     {
         if (args is not [var type] || call.HasThis || !FSharpMember(call)) return false;
         bool option = OpenName(type) == OptionType && type.EndsWith('>');
@@ -51,7 +51,13 @@ sealed partial class Proof
             ? _s.Ite(Smt.NullOf(a), _s.Ite(Smt.NullOf(b), ZeroIndex, Smt.Const(uint.MaxValue, 32)),
                 _s.Ite(Smt.NullOf(b), OneIndex, CompareTicks(a.Some ?? Smt.Const(0, 64), b.Some ?? Smt.Const(0, 64))))
             : CompareTicks(a, b);
-        stack.Add(order ? cmp : _s.FromCond(_s.Compare(test!, cmp, ZeroIndex)));
+        if (order) stack.Add(cmp);
+        else
+        {
+            string edit = EditedOperator(frame, pc, "");
+            var result = _s.Compare(edit == "" ? test! : TimeComparison(edit), cmp, ZeroIndex);
+            stack.Add(_s.FromCond(edit == "op_Inequality" ? _s.Not(result) : result));
+        }
         return true;
     }
 
@@ -70,6 +76,17 @@ sealed partial class Proof
             _ => throw new Unsupported("time field " + field)
         };
     }
+
+    static string TimeComparison(string op) => op switch
+    {
+        "op_LessThan" => "bvslt",
+        "op_LessThanOrEqual" => "bvsle",
+        "op_GreaterThan" => "bvsgt",
+        "op_GreaterThanOrEqual" => "bvsge",
+        "Equals" or "op_Equality" or "op_Inequality" => "=",
+        "Compare" or "CompareTo" => "compare",
+        _ => throw new Unsupported("time operation " + op)
+    };
 
     bool TimeCall(Callee call, State st, Frame frame, int pc)
     {
@@ -110,16 +127,8 @@ sealed partial class Proof
         if (!(call.HasThis ? call.Sig.ParameterTypes is [var t] && t == type
             : call.Sig.ParameterTypes is [var a, var b] && a == type && b == type))
             throw new Unsupported("time operation " + key);
-        string comparison = op switch
-        {
-            "op_LessThan" => "bvslt",
-            "op_LessThanOrEqual" => "bvsle",
-            "op_GreaterThan" => "bvsgt",
-            "op_GreaterThanOrEqual" => "bvsge",
-            "Equals" or "op_Equality" or "op_Inequality" => "=",
-            "Compare" or "CompareTo" => "compare",
-            _ => throw new Unsupported("time operation " + key)
-        };
+        op = EditedOperator(frame, pc, op);
+        string comparison = TimeComparison(op);
         Val right = Pop(), left = call.HasThis ? Receiver() : Pop();
         if (comparison == "compare")
             stack.Add(CompareTicks(left, right));

@@ -33,6 +33,12 @@ let exactDiscount (price: int) =
     Contract.Ensures(Contract.Result<int>() = price / 10)
     price / 10
 
+[<NoCompilerInlining>]
+let isOld (last: System.DateTimeOffset option) (at: System.DateTimeOffset) =
+    match last with
+    | None -> false
+    | Some l -> at <= l
+
 // Contract mutation follows records, options and maps: it only asks whether
 // a caller still proves without one clause.
 type Stock = { Last: int option; Seen: Map<string, int> }

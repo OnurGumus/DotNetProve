@@ -36,10 +36,10 @@ ok   Second (nint 32): skipped, as it must: [AssumeContract] found more than one
 ok   Second (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
 ok   Unstated (nint 32): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
 ok   Unstated (nint 64): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
-ok   Typo (nint 32): skipped, as it must: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32
-ok   Typo (nint 64): skipped, as it must: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32
-ok   Loose (nint 32): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double. It needs a static method that takes and returns only string, bool, char, integer or enum values
-ok   Loose (nint 64): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double. It needs a static method that takes and returns only string, bool, char, integer or enum values
+ok   Typo (nint 32): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32
+ok   Typo (nint 64): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32
+ok   Loose (nint 32): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double
+ok   Loose (nint 64): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double
 ok   Processors (nint 32): proved (the contract is possible, System.Environment::get_ProcessorCount()Int32 is not checked)
 ok   Processors (nint 64): proved (the contract is possible, System.Environment::get_ProcessorCount()Int32 is not checked)
 ok   InRange (nint 32): proved (conditional on the trusted contract Trusted::Score for Scoring::Score(String,Tier)Int32)
@@ -94,4 +94,56 @@ ok   AsFilter (nint 32): skipped, as it must: [AssumeContract] cannot use Truste
 ok   AsFilter (nint 64): skipped, as it must: [AssumeContract] cannot use Trusted::Valid as a callback
 ok   OtherOverload (nint 32): skipped, as it must: the static constructor of Scoring
 ok   OtherOverload (nint 64): skipped, as it must: the static constructor of Scoring
+ok   Read (nint 32): proved (the contract is possible, Client::Read(Int32)Int32 is not checked)
+ok   Read (nint 64): proved (the contract is possible, Client::Read(Int32)Int32 is not checked)
+ok   Echo (nint 32): proved (the contract is possible, Client::Echo<Int32>(Int32)Int32 is not checked)
+ok   Echo (nint 64): proved (the contract is possible, Client::Echo<Int32>(Int32)Int32 is not checked)
+ok   Load (nint 32): proved (the contract is possible, Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Load (nint 64): proved (the contract is possible, Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   ClosedTask (nint 32): proved (conditional on the trusted contract Service::Load for Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ClosedTask (nint 64): proved (conditional on the trusted contract Service::Load for Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Send (nint 32): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Send (nint 64): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Fetch (nint 32): proved (the contract is possible, Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32> is not checked)
+ok   Fetch (nint 64): proved (the contract is possible, Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32> is not checked)
+ok   Allow (nint 32): proved (the contract is possible, Client::Allow()Boolean is not checked)
+ok   Allow (nint 64): proved (the contract is possible, Client::Allow()Boolean is not checked)
+ok   Reads (nint 32): proved (conditional on the trusted contract Service::Read for Client::Read(Int32)Int32)
+ok   Reads (nint 64): proved (conditional on the trusted contract Service::Read for Client::Read(Int32)Int32)
+ok   NullClient (nint 32): fails, as it must: calls Service::Read of null at Service::NullClient IL_0002 when client = null (conditional on the trusted contract Service::Read for Client::Read(Int32)Int32)
+ok   NullClient (nint 64): fails, as it must: calls Service::Read of null at Service::NullClient IL_0002 when client = null (conditional on the trusted contract Service::Read for Client::Read(Int32)Int32)
+ok   Closed (nint 32): proved (conditional on the trusted contract Service::Echo for Client::Echo<Int32>(Int32)Int32)
+ok   Closed (nint 64): proved (conditional on the trusted contract Service::Echo for Client::Echo<Int32>(Int32)Int32)
+ok   ReadResult (nint 32): proved (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>, Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ReadResult (nint 64): proved (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>, Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Leaked (nint 32): skipped, as it must: [AssumeContract] await the task directly or read its result immediately
+ok   Leaked (nint 64): skipped, as it must: [AssumeContract] await the task directly or read its result immediately
+ok   AlwaysSent (nint 32): proved (all finite histories) (conditional on the trusted contract Service::Allow for Client::Allow()Boolean)
+ok   AlwaysSent (nint 64): proved (all finite histories) (conditional on the trusted contract Service::Allow for Client::Allow()Boolean)
+ok   CanSend (nint 32): reachable when history = [Send], state = Sent (conditional on the trusted contract Service::Allow for Client::Allow()Boolean)
+ok   CanSend (nint 64): reachable when history = [Send], state = Sent (conditional on the trusted contract Service::Allow for Client::Allow()Boolean)
+ok   Record (nint 32): proved
+ok   Record (nint 64): proved
+ok   Checked (nint 32): proved (with the contracts of Worker::Record)
+ok   Checked (nint 64): proved (with the contracts of Worker::Record)
+ok   Stale (nint 32): fails, as it must: breaks the Requires of Worker::Record at Worker/<Stale>d__4::MoveNext IL_007b when this = { stock = 1073741824 }
+ok   Stale (nint 64): fails, as it must: breaks the Requires of Worker::Record at Worker/<Stale>d__4::MoveNext IL_007b when this = { stock = 1073741824 }
+ok   TrustedResult (nint 32): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   TrustedResult (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SharedField (nint 32): fails, as it must: returns false at Worker::SharedField when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SharedField (nint 64): fails, as it must: returns false at Worker::SharedField when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Snapshot (nint 32): proved (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Snapshot (nint 64): proved (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   BadArgument (nint 32): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__8::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   BadArgument (nint 64): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__8::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   TrustedValue (nint 32): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
+ok   TrustedValue (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
+ok   Save (nint 32): proved
+ok   Save (nint 64): proved
+ok   Recheck (nint 32): proved (with the contracts of Loop::Save)
+ok   Recheck (nint 64): proved (with the contracts of Loop::Save)
+ok   CarriedCounter (nint 32): skipped, as it must: changing locals across async loop iterations
+ok   CarriedCounter (nint 64): skipped, as it must: changing locals across async loop iterations
+ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
+ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
 exit 0
