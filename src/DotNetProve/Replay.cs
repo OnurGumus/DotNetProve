@@ -25,7 +25,7 @@ sealed partial class Proof
         if (nativeWidth != IntPtr.Size * 8)
             return "skipped (different native integer width)";
         var md = _code.R.GetMethodDefinition(_self.H);
-        if (TaskResult(md.DecodeSignature(new TypeText(_code), null).ReturnType) != null)
+        if (AnyTaskResult(md.DecodeSignature(new TypeText(_code), null).ReturnType) != null)
             return "skipped (task result)";
         if (!md.Attributes.HasFlag(MethodAttributes.Static) ||
             !(_code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "ProveFailsAttribute")))

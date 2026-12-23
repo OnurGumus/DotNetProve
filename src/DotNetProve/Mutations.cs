@@ -215,7 +215,7 @@ sealed partial class Proof
         {
             solver.Budget.ThrowIfCancellationRequested();
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
-            bool task = options.MutateContracts && spec && TaskResult(world.Resolve(method.M, method.H).Sig.ReturnType) != null;
+            bool task = options.MutateContracts && spec && AnyTaskResult(world.Resolve(method.M, method.H).Sig.ReturnType) != null;
             if ((!anySignature && !task && !MutationSignature(method, spec, options.MutateContracts)) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
                 || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
                 return new("requires a supported static contract or Boolean spec");
@@ -483,7 +483,7 @@ sealed partial class Proof
                     continue;
                 var body = MutationBody(spec, true);
                 if (options.MutateContracts && m.HasAttribute(spec.H, "ProveAttribute") &&
-                    TaskResult(world.Resolve(m, spec.H).Sig.ReturnType) != null)
+                    AnyTaskResult(world.Resolve(m, spec.H).Sig.ReturnType) != null)
                 {
                     // Calls in MoveNext belong to the source method. Keep
                     // the kickoff as the proof entry point for the trial.

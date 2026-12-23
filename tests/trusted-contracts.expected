@@ -146,4 +146,16 @@ ok   CarriedCounter (nint 32): skipped, as it must: changing locals across async
 ok   CarriedCounter (nint 64): skipped, as it must: changing locals across async loop iterations
 ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
 ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
+ok   Save (nint 32): proved
+ok   Save (nint 64): proved
+ok   Unused (nint 32): proved (with the contracts of Depot::Save)
+ok   Unused (nint 64): proved (with the contracts of Depot::Save)
+ok   Next (nint 32): proved (with the contracts of Depot::Save) (conditional on the normal return of System.Collections.Generic.Queue`1::Dequeue in Depot/<Next>d__9::MoveNext IL_0018)
+ok   Next (nint 64): proved (with the contracts of Depot::Save) (conditional on the normal return of System.Collections.Generic.Queue`1::Dequeue in Depot/<Next>d__9::MoveNext IL_0018)
+ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Depot::Save at Depot/<UncheckedNext>d__10::MoveNext IL_0080 when this = { stock = 0, waiting = an object not modelled, names = null, client = null }
+ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Depot::Save at Depot/<UncheckedNext>d__10::MoveNext IL_0080 when this = { stock = 0, waiting = an object not modelled, names = null, client = null }
+ok   NextName (nint 32): skipped, as it must: an element of a queue of String, which may be null
+ok   NextName (nint 64): skipped, as it must: an element of a queue of String, which may be null
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 exit 0

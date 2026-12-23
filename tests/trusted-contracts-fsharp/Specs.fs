@@ -190,3 +190,63 @@ type Store(first: Shelf, tag: Label) =
         let! sent = outside ()
         return sent < 0 || label.Size = label.Size
     }
+
+// Fields with no model: a method that leaves them alone is checked as usual.
+type Total = { Taken: int }
+
+type Depot(first: Stock, notify: string -> unit) =
+    let mutable stock = first
+    let waiting = System.Collections.Generic.Queue<Stock>()
+    let states = System.Collections.Generic.Dictionary<string, string>()
+
+    member _.Add(value) =
+        waiting.Enqueue value
+        notify "added"
+
+    member _.Set(value) = stock <- value
+
+    [<Prove>]
+    member _.Unused() = stock.Count <= 0 || (take stock; true)
+
+    [<Prove>]
+    member _.UnusedAsync() = task {
+        let! sent = outside ()
+        if sent > 0 && stock.Count > 0 then take stock
+        return { Taken = sent }
+    }
+
+    [<Prove>]
+    member _.Next(name: string) = task {
+        let next = waiting.Dequeue()
+        if next.Count > 0 then
+            take next
+            let! sent = outside ()
+            states[name] <- if sent > 0 then "sent" else "failed"
+    }
+
+    [<Prove>]
+    member _.Requeue() = task {
+        let! sent = outside ()
+        if sent > 0 then waiting.Enqueue stock
+        return waiting.Count = waiting.Count || true
+    }
+
+    [<ProveFails("breaks the Requires of Orders::take")>]
+    member _.UncheckedNext() = task {
+        let next = waiting.Dequeue()
+        let! sent = outside ()
+        if sent > 0 then take next
+    }
+
+    [<ProveFails("enqueues null")>]
+    member _.EnqueuesNull() = task { waiting.Enqueue Unchecked.defaultof<Stock> }
+
+    // Nothing is known about how many elements are left.
+    [<ProveFails("returns false")>]
+    member _.UnknownCount() = task {
+        waiting.Enqueue stock
+        return waiting.Count > 0
+    }
+
+    [<ProveFails("skipped: a member of a generic type: System.Collections.Generic.Queue`1::Clear")>]
+    member _.Unmodelled() = task { waiting.Clear() }

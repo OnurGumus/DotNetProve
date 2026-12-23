@@ -42,8 +42,13 @@ sealed partial class Proof
         || slot.Kind is 'o' or 'a' or 'z' or 'l' or 'D' && slot.Nullness == 1
         || slot.Kind is 'o' or 'l' && slot.Nullness != 2 && owner != null && NeverNullInFSharp(owner, slot.RequireType()) && AllFSharp(type);
 
-    public bool ChecksInitialization(MethodRef method)
+    public bool ChecksInitialization(MethodRef method) => ChecksInitialization(method, out _);
+
+    // `always`: check it even if no proof relies on it. A class with opaque
+    // fields waits for one, since its constructor often can't be followed.
+    public bool ChecksInitialization(MethodRef method, out bool always)
     {
+        always = false;
         if (!IsCtor(method)) return false;
         string type = DeclaringType(method);
         if (IsClosureType(type) || StateMachine(method)) return false;
@@ -51,7 +56,9 @@ sealed partial class Proof
         // can be default-initialized without running their constructors.
         try
         {
-            return LayoutOf(type) is { IsValueType: false } layout
+            var layout = LayoutOf(type);
+            always = !layout.Fields.Any(field => field.Slot.Opaque);
+            return !layout.IsValueType
                 && layout.Fields.Any(field => RequiredField(field.Slot, method.M, type));
         }
         catch (Unsupported) { return false; }

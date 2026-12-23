@@ -135,8 +135,16 @@ either. A reported violation describes a possible change to shared
 state. Use [concurrency checks](../concurrency.md) to test a specific set of
 writers. A Boolean task must also return true.
 
-Use a Release build. Supported methods return `Task`, `Task<bool>`,
-`Task<int>` or an F# unit task. Use direct awaits and keep the caller free
+A class may hold a field the prover has no model for, such as a `Queue<T>`,
+a client or an F# function. Methods that leave it alone are checked as usual.
+An async method marked for this check can also call `Enqueue`, `Dequeue` and
+`Count` on a queue field and assign through a dictionary field's indexer. The
+contents stay unknown, so `Dequeue` can return any element. The proof is then
+`conditional on the normal return of` the calls that can throw, such as
+`Dequeue` on an empty queue. In C#, `Dequeue` needs a queue of values.
+
+Use a Release build. The method returns `Task` or `Task<T>`. Only the result
+of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
 single while loop can change shared fields when the locals carried into the
 next iteration stay the same. Loops that create new heap objects, more complex

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using System.Threading.Tasks;
 
 enum Tier { Basic, Gold }
 
@@ -453,5 +454,45 @@ sealed class Loop
             if (await Send())
                 Save(stock);
         }
+    }
+}
+
+sealed class Depot(System.Net.Http.HttpClient client)
+{
+    int stock;
+    readonly Queue<int> waiting = new();
+    readonly Queue<string> names = new();
+    readonly System.Net.Http.HttpClient client = client;
+
+    public void Add(int n) { waiting.Enqueue(n); names.Enqueue(client.ToString()!); stock = n; }
+    static Task<int> Outside() => throw new NotImplementedException();
+    static void Save(int n) => Contract.Requires(n > 0);
+
+    [Prove]
+    public bool Unused() { if (stock > 0) Save(stock); return true; }
+
+    [Prove]
+    public async Task<string> Next()
+    {
+        int next = waiting.Dequeue();
+        int sent = await Outside();
+        if (sent > 0 && next > 0) Save(next);
+        return "done";
+    }
+
+    [ProveFails("breaks the Requires of Depot::Save")]
+    public async Task UncheckedNext()
+    {
+        int next = waiting.Dequeue();
+        await Outside();
+        Save(next);
+    }
+
+    [ProveFails("skipped: an element of a queue of String, which may be null")]
+    public async Task NextName()
+    {
+        string name = names.Dequeue();
+        await Outside();
+        Save(name.Length + 1);
     }
 }

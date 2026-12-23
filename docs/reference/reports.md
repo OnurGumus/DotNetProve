@@ -91,7 +91,7 @@ stay in the top-level `shims` array.
 
 | Field | Contents |
 | --- | --- |
-| `kind` | `assume`, `requires`, `opaqueDeterministic` or `trustedContract`. |
+| `kind` | `assume`, `requires`, `normalReturn`, `opaqueDeterministic` or `trustedContract`. A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
 | `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
 | `contract` | For `trustedContract`, the method that describes the real one. Its position is in `source`. |
 | `source`, `message` | For `assume` and `requires`, the source position and any message. |
