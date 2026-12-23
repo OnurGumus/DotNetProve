@@ -285,7 +285,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         # Unoptimized code stores a null test in a local before it branches.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loans" -v quiet -nologo \
             > "$work/debug-loans.log" 2>&1 || { cat "$work/debug-loans.log"; exit 2; }
-        for spec in MadeLate PoolReturnedEarly ReplaceReturned; do
+        for spec in MadeLate PoolReturnedEarly ReplaceReturned FillNull IsArray; do
             dotnet "$work/tool/DotNetProve.dll" "$work/debug-loans/Specs.dll" --only "$spec" \
                 --report text > "$work/debug-loan.txt" || { cat "$work/debug-loan.txt"; exit 1; }
             grep -Fq "ok   $spec (nint 64): proved" "$work/debug-loan.txt" || { cat "$work/debug-loan.txt"; exit 1; }

@@ -588,9 +588,12 @@ These cases are skipped:
 - disposing an object that other code may share, such as `Console.In`
 - other uses of a framework object after `Dispose`, because some are allowed
 - throwing a tracked object
+- replacing a pooled buffer with a larger one in a loop
 - handing over an array that a framework method returned
 - using a stream after disposing a reader that wraps it, or after calling a
   helper that may dispose it
+- using a stream that your own classes can reach, such as through a field, after
+  one of their overrides may have run
 - a `catch` with a `when` filter, and pools other than `ArrayPool<T>.Shared`
 
 Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the

@@ -346,6 +346,32 @@ ok   MadeLate (nint 32): proved
 ok   MadeLate (nint 64): proved
 ok   ReplaceReturned (nint 32): proved (does not check that every pooled array or disposable object is released)
 ok   ReplaceReturned (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL OwnClassClosed (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::OwnClassClosed IL_0015
+FAIL OwnClassClosed (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::OwnClassClosed IL_0015
+ok   OwnClassRead (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   OwnClassRead (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL ClosedThroughField (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ClosedThroughField IL_0019
+FAIL ClosedThroughField (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ClosedThroughField IL_0019
+FAIL ClosedThroughStatic (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ClosedThroughStatic IL_0016
+FAIL ClosedThroughStatic (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ClosedThroughStatic IL_0016
+FAIL ClosedThroughArray (nint 32): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ShowInArray IL_0011 called from HandlerLoans::ClosedThroughArray
+FAIL ClosedThroughArray (nint 64): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ShowInArray IL_0011 called from HandlerLoans::ClosedThroughArray
+FAIL ClosedThroughCatch (nint 32): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ShowCaught IL_000b called from HandlerLoans::ClosedThroughCatch
+FAIL ClosedThroughCatch (nint 64): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ShowCaught IL_000b called from HandlerLoans::ClosedThroughCatch
+ok   PassBack (nint 32): proved
+ok   PassBack (nint 64): proved
+FAIL PassNullLater (nint 32): [Ownership] transfer requires an owned reference at HandlerLoans::PassNullLater IL_000d
+FAIL PassNullLater (nint 64): [Ownership] transfer requires an owned reference at HandlerLoans::PassNullLater IL_000d
+FAIL PassNullFirst (nint 32): [Ownership] transfer requires an owned reference at HandlerLoans::PassNullFirst IL_000d
+FAIL PassNullFirst (nint 64): [Ownership] transfer requires an owned reference at HandlerLoans::PassNullFirst IL_000d
+ok   FillNull (nint 32): proved
+ok   FillNull (nint 64): proved
+ok   IsArray (nint 32): proved
+ok   IsArray (nint 64): proved
+FAIL GrowRented (nint 32): skipped: [Ownership] several arrays rented at one place in a loop at HandlerLoans::GrowRented IL_0026
+FAIL GrowRented (nint 64): skipped: [Ownership] several arrays rented at one place in a loop at HandlerLoans::GrowRented IL_0026
+FAIL DeadBranchInScope (nint 32): [NoEscape] possible arena escape through the return value at HandlerLoans::DeadBranchInScope IL_0026
+FAIL DeadBranchInScope (nint 64): [NoEscape] possible arena escape through the return value at HandlerLoans::DeadBranchInScope IL_0026
 FAIL StreamInScope (nint 32): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
 FAIL StreamInScope (nint 64): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
 FAIL PoolAroundScope (nint 32): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::PoolAroundScope IL_000d
