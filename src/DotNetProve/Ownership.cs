@@ -57,13 +57,17 @@ sealed partial class Module
     {
         if (_inlinableContract is { } known) return known.Length == 0 ? null : known;
         string found = "";
+        // Loading FSharp.Core explicitly (as the proof server does) must
+        // not turn its internal byrefs into user ownership contracts.
+        bool core = AssemblyName == "FSharp.Core" && R.GetAssemblyDefinition().Culture.IsNil &&
+            Convert.ToHexString(R.GetAssemblyDefinition().GetAssemblyName().GetPublicKeyToken() ?? []) == "B03F5F7F11D50A3A";
         if (R.IsAssembly && IsFSharp)
             foreach (var h in R.MethodDefinitions)
             {
                 var md = R.GetMethodDefinition(h);
                 // An abstract slot has no body that a caller could absorb.
                 if (md.RelativeVirtualAddress != 0 && (md.ImplAttributes & MethodImplAttributes.NoInlining) == 0 &&
-                    (HasOwnershipParameters(h) || md.DecodeSignature(new TypeText(this), null).ParameterTypes.Any(Proof.ScalarRef)))
+                    (HasOwnershipParameters(h) || !core && md.DecodeSignature(new TypeText(this), null).ParameterTypes.Any(Proof.ScalarRef)))
                 {
                     found = R.GetString(md.Name);
                     break;

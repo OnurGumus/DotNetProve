@@ -57,7 +57,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         proj=${projs[0]}
     fi
     # Match the proof server's build, including the spec's own FSharp.Core.
-    [ "$name" = immutability-fsharp ] && build+=(-p:CopyLocalLockFileAssemblies=true)
+    [[ "$name" = immutability-fsharp || "$name" = no-escape-fsharp ]] && build+=(-p:CopyLocalLockFileAssemblies=true)
     out="$work/${name//\//_}"
     dotnet build "$proj" -o "$out" "${build[@]}" > "$work/build.log" 2>&1 \
         || { cat "$work/build.log"; exit 2; }
@@ -76,6 +76,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         histories-data-fsharp|histories-data-csharp) options+=(--widths 32,64) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
+    [ "$name" = no-escape-fsharp ] && options+=(--ref "$out/FSharp.Core.dll")
     [ "$name" = replay ] && options+=(--replay)
     # Neighbour discovery intentionally skips reference assemblies.
     [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
