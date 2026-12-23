@@ -150,6 +150,23 @@ exit $code""")
         lengths.append(len(tally.read_text()))
     assert lengths[0] == lengths[1] > 0, lengths
 
+    # Shrinking a witness's values is for display only. Each of its scripts
+    # asks four questions under a work limit. Here the first is answered and
+    # the rest run out of work, so two more scripts must end the attempt
+    # instead of one per command value.
+    shrinking = wrap('unanswered-shrinking', """if grep -q '(set-option :rlimit 10000000)' "$1"; then
+    echo >> "$Z3_LOG/shrinking"
+    "$REAL_Z3" "$@" | awk '
+        /^#/ { print; print ($0 == "#0" ? "unsat" : "unknown"); skip = 1; next }
+        !skip || /^[(]:rlimit / { print }'
+    exit 0
+fi""")
+    retried = subprocess.run(['dotnet', tool, fs, '--only', 'canRetry', '--widths', '64', '--report', 'json', '--z3', shrinking],
+                             env=env, capture_output=True, text=True, timeout=120)
+    row, = json.loads(retried.stdout)['checks']
+    assert row['status'] == 'conditional' and 'DropFail' in row['witness'], row
+    assert len((wrappers / 'shrinking').read_text()) == 3, retried
+
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
     rows = [row for row in inferred if row['method'] == method]
