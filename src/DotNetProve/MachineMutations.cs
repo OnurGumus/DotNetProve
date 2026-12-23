@@ -69,7 +69,7 @@ sealed partial class Proof
             }
             // Unchanged verdicts alone do not distinguish an equivalent
             // transition from a change that the rules failed to detect.
-            string status = _partialMutations ? "inconclusive" : killed.Count != 0 ? "killed" : unknown.Count != 0 ? "inconclusive" : "undetected";
+            string status = killed.Count != 0 ? "killed" : unknown.Count != 0 ? "inconclusive" : "undetected";
             yield return new(step.Key, width, $"IL_{edit.Pc:x4}", step.M.SpanAt(step.H, edit.Pc), edit.Change,
                 status, first?.Text ?? (unknown.Count > 0 ? "workflow checks incomplete" : "all rules still prove, equivalence unknown"),
                 first?.Inputs, specs.Select(s => s.Key).ToArray(), killed.FirstOrDefault(), first?.Failure, killed, unknown);

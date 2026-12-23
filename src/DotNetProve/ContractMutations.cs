@@ -40,31 +40,39 @@ sealed partial class Proof
         List<CallerEffect> effects = [];
         GuaranteeResult Result(string status, string message) =>
             new(target.Key, width, $"IL_{pc:x4}", target.M.SpanAt(target.H, pc), status, message, effects);
-        if (solver.Budget.IsCancellationRequested) return Result("inconclusive", BudgetEnded(options).Message);
-        var original = ContractBaseline(options, solver, target, width);
-        if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
-        if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
-        foreach (var caller in callers)
+        try
         {
-            var baseline = ContractBaseline(options, solver, caller, width);
-            if (!baseline.Proved)
+            solver.Budget.ThrowIfCancellationRequested();
+            var original = ContractBaseline(options, solver, target, width);
+            if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
+            if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
+            foreach (var caller in callers)
             {
-                effects.Add(new(caller.Key, "inconclusive", "original failed: " + baseline.Message));
-                continue;
+                solver.Budget.ThrowIfCancellationRequested();
+                var baseline = ContractBaseline(options, solver, caller, width);
+                if (!baseline.Proved)
+                {
+                    effects.Add(new(caller.Key, "inconclusive", "original failed: " + baseline.Message));
+                    continue;
+                }
+                var weakened = MutationTrial(options, solver, caller, width, omit: omit);
+                // A solver model can choose any result allowed by the remaining
+                // guarantees. It is not a concrete trace of the unchanged code.
+                if (weakened.Proved)
+                    effects.Add(new(caller.Key, "preserved", "still proved without this clause"));
+                else if (weakened.Failure is { } problem)
+                    effects.Add(new(caller.Key, "required", "under weakened contract: " + problem.Text));
+                else
+                    effects.Add(new(caller.Key, "inconclusive", weakened.Message));
             }
-            var weakened = MutationTrial(options, solver, caller, width, omit: omit);
-            // A solver model can choose any result allowed by the remaining
-            // guarantees. It is not a concrete trace of the unchanged code.
-            if (weakened.Proved)
-                effects.Add(new(caller.Key, "preserved", "still proved without this clause"));
-            else if (weakened.Failure is { } problem)
-                effects.Add(new(caller.Key, "required", "under weakened contract: " + problem.Text));
-            else
-                effects.Add(new(caller.Key, "inconclusive", weakened.Message));
+            if (effects.Any(c => c.status == "inconclusive")) return Result("inconclusive", "some caller proofs unresolved");
+            if (effects.Any(c => c.status == "required")) return Result("required", "a caller loses its proof");
+            return Result("preserved", "all direct caller proofs still hold");
         }
-        if (effects.Any(c => c.status == "inconclusive")) return Result("inconclusive", "some caller proofs unresolved");
-        if (effects.Any(c => c.status == "required")) return Result("required", "a caller loses its proof");
-        return Result("preserved", "all direct caller proofs still hold");
+        catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
+        {
+            return Result("inconclusive", BudgetEnded(options).Message);
+        }
     }
 
     int AnalyzeContractMutations(Options options, Solver solver, MethodRef[] methods,

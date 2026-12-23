@@ -98,6 +98,10 @@ ok   Read (nint 32): proved (the contract is possible, Client::Read(Int32)Int32 
 ok   Read (nint 64): proved (the contract is possible, Client::Read(Int32)Int32 is not checked)
 ok   Echo (nint 32): proved (the contract is possible, Client::Echo<Int32>(Int32)Int32 is not checked)
 ok   Echo (nint 64): proved (the contract is possible, Client::Echo<Int32>(Int32)Int32 is not checked)
+ok   Load (nint 32): proved (the contract is possible, Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Load (nint 64): proved (the contract is possible, Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   ClosedTask (nint 32): proved (conditional on the trusted contract Service::Load for Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ClosedTask (nint 64): proved (conditional on the trusted contract Service::Load for Client::Load<Int32>(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   Send (nint 32): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   Send (nint 64): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   Fetch (nint 32): proved (the contract is possible, Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32> is not checked)
@@ -126,14 +130,20 @@ ok   Stale (nint 32): fails, as it must: breaks the Requires of Worker::Record a
 ok   Stale (nint 64): fails, as it must: breaks the Requires of Worker::Record at Worker/<Stale>d__4::MoveNext IL_007b when this = { stock = 1073741824 }
 ok   TrustedResult (nint 32): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   TrustedResult (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
-ok   BadArgument (nint 32): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__6::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
-ok   BadArgument (nint 64): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__6::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SharedField (nint 32): fails, as it must: returns false at Worker::SharedField when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SharedField (nint 64): fails, as it must: returns false at Worker::SharedField when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Snapshot (nint 32): proved (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Snapshot (nint 64): proved (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   BadArgument (nint 32): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__8::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   BadArgument (nint 64): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__8::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   TrustedValue (nint 32): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
 ok   TrustedValue (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
 ok   Save (nint 32): proved
 ok   Save (nint 64): proved
 ok   Recheck (nint 32): proved (with the contracts of Loop::Save)
 ok   Recheck (nint 64): proved (with the contracts of Loop::Save)
-ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__4::MoveNext IL_0072 when this = { stock = 0 }
-ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__4::MoveNext IL_0072 when this = { stock = 0 }
+ok   CarriedCounter (nint 32): skipped, as it must: changing locals across async loop iterations
+ok   CarriedCounter (nint 64): skipped, as it must: changing locals across async loop iterations
+ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
+ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
 exit 0

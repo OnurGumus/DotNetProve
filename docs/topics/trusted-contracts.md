@@ -137,8 +137,8 @@ Use a Release build. Supported methods return `Task`, `Task<bool>`,
 `Task<int>` or an F# unit task. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
 single while loop can change shared fields when the locals carried into the
-next iteration stay the same. More complex loops and custom awaiters can be
-skipped. The check makes no claim about termination, cancellation or task faults.
+next iteration stay the same. Loops that create new heap objects, more complex
+control flow and custom awaiters can be skipped. The check makes no claim about termination, cancellation or task faults.
 
 ## Describe the outside call
 
@@ -155,7 +155,10 @@ static int Send(int n)
 Here `Client.Send(1)` returns a `Task<int>`. Its awaited value must be at
 least one, so the [caller](../../tests/trusted-contracts/Specs.cs) can pass
 it to `Record`. The proof depends on the service honoring that promise.
-A call with −1 fails the precondition before the await.
+A call with −1 fails the precondition before the await. The argument is a
+snapshot. As the tests `Snapshot` and `SharedField` show, the promise covers
+the quantity passed to the service. A field read again after the await may
+have changed.
 
 ## Rules for trusted contracts
 

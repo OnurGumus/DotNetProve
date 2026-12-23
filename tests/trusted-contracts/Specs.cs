@@ -272,6 +272,7 @@ sealed class Client
     public int Offset = 0;
     public int Read(int n) => throw new NotImplementedException();
     public static T Echo<T>(T value) => throw new NotImplementedException();
+    public static System.Threading.Tasks.Task<T> Load<T>(T value) => throw new NotImplementedException();
     public static System.Threading.Tasks.Task<int> Send(int n) => throw new NotImplementedException();
     public static System.Threading.Tasks.ValueTask<int> Fetch() => throw new NotImplementedException();
     public static bool Allow() => throw new NotImplementedException();
@@ -292,6 +293,16 @@ static class Service
         Contract.Ensures(Contract.Result<int>() == value);
         return value;
     }
+
+    [AssumeContract("Client::Load<Int32>")]
+    static int Load(int value)
+    {
+        Contract.Ensures(Contract.Result<int>() == value);
+        return value;
+    }
+
+    [Prove]
+    static bool ClosedTask(int value) => Client.Load(value).Result == value;
 
     [AssumeContract("Client::Send")]
     static int Send(int n)
@@ -379,6 +390,21 @@ sealed class Worker
         return Record(n) > 0;
     }
 
+    [ProveFails("returns false")]
+    public async System.Threading.Tasks.Task<bool> SharedField()
+    {
+        if (stock < 0) return true;
+        int sent = await Client.Send(stock);
+        return sent >= stock;
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> Snapshot()
+    {
+        int saved = stock;
+        return saved < 0 || await Client.Send(saved) >= saved;
+    }
+
     [ProveFails("breaks the Requires of Service::Send")]
     public async System.Threading.Tasks.Task BadArgument()
     {
@@ -408,6 +434,15 @@ sealed class Loop
             if (await Send() && stock > 0)
                 Save(stock);
         }
+    }
+
+    [ProveFails("skipped: changing locals across async loop iterations")]
+    public async System.Threading.Tasks.Task<bool> CarriedCounter()
+    {
+        int count = 0;
+        while (stock > 0)
+            if (await Send()) count++;
+        return count == 0;
     }
 
     [ProveFails("breaks the Requires of Loop::Save")]

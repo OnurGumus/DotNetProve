@@ -279,14 +279,13 @@ sealed partial class Proof
                         {
                             // Execute the normal summary, including Requires and
                             // dependency tracking, before crossing the await.
-                            frame.AwaitingContract = x.Pc;
                             Step(m, frame, st, resumed =>
                             {
                                 var value = TakeAsync(resumed);
                                 resumed.Mem = Havoc(resumed.Mem);
                                 resumed.Stack.Add(CompletedTask(value));
                                 Add(resumed);
-                            }, returns);
+                            }, returns, awaitingContract: true);
                         }
                         else
                         {

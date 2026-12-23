@@ -4,7 +4,8 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    sealed record TaskLoopEntry(Val[] Locals, ImmutableDictionary<string, Val> Fields);
+    sealed record TaskLoopEntry(Val[] Locals, ImmutableDictionary<string, Val> Fields,
+        int Regions, ulong Options, ulong Choices, int Lists, int Maps, int Strings);
     sealed record TaskLoopShape(int Test, int Header, int[] Live);
 
     // A single while loop with an initial jump to the test. The body
@@ -56,9 +57,17 @@ sealed partial class Proof
             // Check both the exit and the body from arbitrary memory.
             // Every return to this point must fit that same initial state.
             st.Mem = Havoc(st.Mem);
-            worker = worker with { Machine = machine with { Loop = new((Val[])st.Locals.Clone(), machine.Fields) } };
+            var initial = new TaskLoopEntry((Val[])st.Locals.Clone(), machine.Fields, _regions.Count,
+                _madeOptions, _madeChoices, _storedLists.Count, _storedMaps.Count, _madeIds.Count);
+            worker = worker with { Machine = machine with { Loop = initial } };
             return false;
         }
+        // Havoc forgets writes to every mutable region. It cannot introduce
+        // fresh identities that did not exist at entry to the induction step.
+        if (_regions.Skip(entry.Regions).Any(r => !r.PreExisting && (r.IsObject || r.ArrayOf != null)) ||
+            _madeOptions != entry.Options || _madeChoices != entry.Choices || _storedLists.Count != entry.Lists ||
+            _storedMaps.Count != entry.Maps || _madeIds.Count != entry.Strings)
+            throw new Unsupported("fresh heap identities across async loop iterations");
         if (loop.Live.Any(i => st.Locals[i] != entry.Locals[i]) ||
             machine.Fields.Any(pair => entry.Fields.TryGetValue(pair.Key, out var old)
                 ? old != pair.Value : !pair.Value.IsNullLiteral))

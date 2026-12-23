@@ -23,7 +23,9 @@ sealed partial class World
         if (call.MethodArgs.Length != call.Sig.GenericParameterCount)
             throw new Unsupported("generic argument count in " + call.Key);
         int at = call.Key.IndexOf('(');
-        string signature = call.Key[at..call.Key.LastIndexOf('`')];
+        // Construct the suffix from metadata so a generic return type keeps
+        // its own arity but the method's trailing arity is not included.
+        string signature = $"({string.Join(",", call.Sig.ParameterTypes)}){call.Sig.ReturnType}";
         return call.Key[..at] + "<" + string.Join(",", call.MethodArgs) + ">" + Proof.Subst(signature, call.MethodArgs);
     }
 

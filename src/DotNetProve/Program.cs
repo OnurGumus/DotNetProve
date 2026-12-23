@@ -2280,7 +2280,6 @@ sealed class State
 // method's type arguments.
 sealed class Frame
 {
-    public int AwaitingContract = -1;
     public ImmutableArray<ExceptionRegion> Regions;
     public bool CatchResults;
     public required MethodRef Method;
@@ -9290,7 +9289,7 @@ sealed partial class Proof
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
-    void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets)
+    void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets, bool awaitingContract = false)
     {
         MethodRef method = f.Method;
         Slot[] argSlots = f.ArgSlots, locals = f.LocalSlots;
@@ -10586,7 +10585,7 @@ sealed partial class Proof
                 var callee = world.Resolve(m, target);
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
-                if (callee.TrustedTask && f.AwaitingContract != pc)
+                if (callee.TrustedTask && !awaitingContract)
                     r.Offset = ReadTaskResult(f, r.Offset, callee.Sig.ReturnType, callee.TrustedValueTask);
                 if (callee.Key == Utf8Getter && InlineFingerprint(f, pc, out var helper, out var input, out int end))
                 {
