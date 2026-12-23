@@ -344,8 +344,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            // Set once every instruction has been read, before the solver
-            // decides the obligations.
+            // Inductive workflows also interpret instructions during Check.
             Proof? interpreted = null;
             string Run(Proof candidate)
             {
@@ -368,21 +367,25 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 if (proof.Bound is int b)
                     bounded = ResultPolicy.Bound(bounded.GetValueOrDefault(), bounded.HasValue, b);
             }
+            string RunWithPruning()
+            {
+                try { return Run(proof); }
+                catch (Unsupported) when (proof.DeferredOpaquePath || (interpreted != proof && proof.HasSymbolicAssumption))
+                {
+                    // Restart this pass before pruning. An unsupported instruction
+                    // may have left a partially evaluated frame or constraints.
+                    proof = proof.RetryWithPruning();
+                    return Run(proof);
+                }
+            }
             try
             {
-                try { result = Run(proof); }
-                catch (Unsupported) when ((proof.HasSymbolicAssumption || proof.DeferredOpaquePath) && interpreted != proof)
-                {
-                    // Restart before pruning calls. An unsupported instruction
-                    // may have left a partially evaluated frame or constraints.
-                    proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, PruneCalls = true };
-                    result = Run(proof);
-                }
+                result = RunWithPruning();
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
                     opaque.UnionWith(proof.OpaqueAssumptions);
                     proof = replay;
-                    result = Run(proof);
+                    result = RunWithPruning();
                 }
                 if (proof.SafetyAfterWitness() is { } safety)
                 {
@@ -390,7 +393,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     proof = safety;
                     // Safety can refute the workflow even after an inconclusive
                     // candidate. Proving safety alone cannot settle reachability.
-                    string safetyResult = Run(proof);
+                    string safetyResult = RunWithPruning();
                     if (safetyResult != "proved") result = safetyResult;
                 }
             }
@@ -7819,7 +7822,13 @@ sealed partial class Proof
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
     public bool HasSymbolicAssumption { get; private set; }
-    public bool PruneCalls { get; init; }
+    bool PruneCalls { get; init; }
+    public Proof RetryWithPruning() => new Proof(world, nativeWidth)
+    {
+        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true,
+        _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
+        ReachWitness = _safetyOnly ? ReachWitness : null
+    };
     public bool DeferredOpaquePath { get; private set; }
 
     // An Assume: taken as true. In a callee's contract block run at a call

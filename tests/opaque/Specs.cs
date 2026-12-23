@@ -141,3 +141,25 @@ static class PostageSpecs
         return true;
     }
 }
+
+static class OpaqueSteps
+{
+    sealed record State(int Value);
+    enum Command { Tick }
+    static State Initial() => new(0);
+
+    [OpaqueDeterministic] static int Cost(int x) => x + 1;
+
+    static State Advance(State state, Command command)
+    {
+        if (Cost(state.Value) != Cost(state.Value))
+        {
+            _ = Cost(state.Value);
+            return new State(Guid.NewGuid().GetHashCode());
+        }
+        return state;
+    }
+
+    [StateMachine(nameof(Advance), nameof(Initial))]
+    static bool DeadOpaqueStep(State state) => state.Value == 0;
+}
