@@ -6802,6 +6802,13 @@ sealed partial class Proof
     // outside what is proved may break its invariant, so the invariant is
     // checked (each NewX is proved, and fails) but never taken on trust.
     // `type T = private | ...` keeps the cases to the module's own code.
+    // The getter F# writes for a union case without fields. Every call
+    // returns the same object.
+    bool SingletonCase(Callee callee) =>
+        callee.Def is { } def && !callee.HasThis && callee.Sig.ParameterTypes.Length == 0 &&
+        FSharpUnion(DeclaringType(def)) != null &&
+        def.M.FSharpMapping(def.M.R.GetMethodDefinition(def.H).GetCustomAttributes(), Module.FSharpKind.UnionCase, out _);
+
     bool PublicCases(string type)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
            && (!FriendsRead(um) || HasFriends(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
@@ -6984,6 +6991,9 @@ sealed partial class Proof
         // contract member it calls, the branch targets it has.
         var ins = new List<(int Start, int End, int Pops, int Pushes, string? Contract, int[] Targets)>();
         var throws = new List<int>();
+        // Where a call ends whose value is the same on entry and after the
+        // body: Contract.Result, or a union case without fields.
+        var fixedValues = new HashSet<int>();
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -7005,6 +7015,8 @@ sealed partial class Proof
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                     pops = IlRules.CallPops(callee.Sig.ParameterTypes.Length, callee.HasThis, op);
                     pushes = IlRules.CallPushes(callee.Sig.ReturnType == "Void", op);
+                    if (callee.Key.StartsWith(ContractType + "Result", StringComparison.Ordinal) || SingletonCase(callee))
+                        fixedValues.Add(il.Offset);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
                     else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
@@ -7083,6 +7095,7 @@ sealed partial class Proof
         {
             var reads = new List<(int At, int Local)>();
             var stores = new List<(int At, int Local)>();
+            var jumps = new List<(int At, int Target)>();
             bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             while (il.RemainingBytes > 0)
@@ -7114,12 +7127,17 @@ sealed partial class Proof
                 {
                     int count = IlDecoder.ReadSwitch(ref il, out int baseAt);
                     for (int k = 0; k < count; k++)
-                        BackIntoBlock(at, InstructionStream.Target(baseAt, il.ReadInt32(), il.Length));
+                    {
+                        int target = InstructionStream.Target(baseAt, il.ReadInt32(), il.Length);
+                        jumps.Add((at, target));
+                        BackIntoBlock(at, target);
+                    }
                 }
                 else if (code.IsBranch())
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     int target = InstructionStream.Target(il.Offset, delta, il.Length);
+                    jumps.Add((at, target));
                     if (!BlockRules.TailCandidate(op, at, target, blockEnd) || !TailJump(method, at))
                         BackIntoBlock(at, target);
                 }
@@ -7142,8 +7160,28 @@ sealed partial class Proof
                     bounds.Add((at0, x.End, x.Contract!));
                     at0 = x.End;
                 }
+            // No branch leaves [from, to) and none arrives after its start.
+            bool Straight(int from, int to) =>
+                !jumps.Any(j => j.At >= from && j.At < to || j.Target > from && j.Target <= to);
+            // A read that always follows a store in its own statement, or
+            // in the body. The body cannot jump back into the block.
+            bool Follows(int local, int at)
+            {
+                if (at >= blockEnd)
+                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at));
+                var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
+                return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
+                    (Straight(st.At, at) || Straight(own.From, st.At)));
+            }
+            // F# compares a union value through temporaries and may use the
+            // same slots again in the next statement and in the body. In
+            // the block such a local only ever holds a fixed value.
+            bool Temporary(int local) =>
+                stores.All(st => st.Local != local || st.At >= blockEnd || fixedValues.Contains(st.At)) &&
+                reads.All(rd => rd.Local != local || Follows(local, rd.At));
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {
+                if (Temporary(l)) continue;
                 var part = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 if (reads.Any(rd => ControlFlow.EscapesClause(l, rd.Local, rd.At, part.From, part.To)))
                     problem ??= $"a contract block that sets local {l} for code outside its statement (IL_{at:x4})";

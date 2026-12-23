@@ -66,4 +66,14 @@ ok   usesNext (nint 32): proved (with the contracts of Orders::next)
 ok   usesNext (nint 64): proved (with the contracts of Orders::next)
 ok   resultInPredicate (nint 32): proved
 ok   resultInPredicate (nint 64): proved
+ok   verdict (nint 32): proved
+ok   verdict (nint 64): proved
+ok   wrongVerdict (nint 32): fails, as it must: breaks its Ensures (IL_0027) at Orders::wrongVerdict when quantity = 0 (0x0)
+ok   wrongVerdict (nint 64): fails, as it must: breaks its Ensures (IL_0027) at Orders::wrongVerdict when quantity = 0 (0x0)
+ok   usesVerdict (nint 32): proved (with the contracts of Orders::verdict)
+ok   usesVerdict (nint 64): proved (with the contracts of Orders::verdict)
+ok   acceptedOrPositive (nint 32): proved
+ok   acceptedOrPositive (nint 64): proved
+ok   countedVerdict (nint 32): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_0006): use Contract.OldValue
+ok   countedVerdict (nint 64): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_0006): use Contract.OldValue
 exit 0

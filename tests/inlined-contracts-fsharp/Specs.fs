@@ -168,3 +168,42 @@ let usesNext (quantity: int) = quantity = Int32.MaxValue || next quantity > quan
 let resultInPredicate (quantity: int) =
     Contract.Ensures(Contract.ForAll(0, 1, fun _ -> Contract.Result<int>() = quantity))
     quantity
+
+// F# compares a union value through temporaries and uses the same slots
+// again in the next statement. Each holds the result or a case, so the
+// statements can still be read one at a time.
+type Verdict =
+    | Accepted
+    | Duplicate
+    | Stale
+
+let verdict (quantity: int) : Verdict =
+    Contract.Ensures((Contract.Result<Verdict>() <> Accepted || quantity > 0))
+    Contract.Ensures((Contract.Result<Verdict>() = Stale || quantity > 0))
+    if quantity > 0 then Accepted else Stale
+
+// A quantity of zero is stale.
+[<ProveFails("breaks its Ensures")>]
+let wrongVerdict (quantity: int) : Verdict =
+    Contract.Ensures((Contract.Result<Verdict>() <> Stale || quantity > 0))
+    if quantity > 0 then Accepted else Stale
+
+[<Prove>]
+let usesVerdict (quantity: int) = verdict quantity <> Accepted || quantity > 0
+
+// The body compares a case through the same slot.
+let acceptedOrPositive (given: Verdict) (quantity: int) : int =
+    Contract.Requires((given <> Stale))
+    Contract.Requires((given = Accepted || quantity > 0))
+    Contract.Ensures((Contract.Result<int>() > 0 || given = Accepted))
+    if given = Accepted then 0 else quantity
+
+type Counter = { mutable Count: int }
+
+// This local reads memory, and an Ensures runs after the body.
+[<ProveFails("skipped: a contract block that sets local 0 beside an Ensures")>]
+let countedVerdict (counter: Counter) : Verdict =
+    let before = counter.Count
+    Contract.Ensures((Contract.Result<Verdict>() = Accepted || counter.Count = before + 1))
+    counter.Count <- counter.Count + 1
+    Duplicate
