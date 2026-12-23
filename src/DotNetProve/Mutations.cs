@@ -168,7 +168,8 @@ sealed partial class Proof
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
-        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0)
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
+        bool earlierApplied = false)
     {
         try
         {
@@ -197,23 +198,27 @@ sealed partial class Proof
             // body. Under an edit it counts only while its own method still
             // proves with the same edit. One that no longer does has noticed
             // the change, as the proof run would report.
+            assumed.UnionWith(proof.OpaqueAssumptions);
             bool applied = proof._mutationApplied;
             if (!options.MutateContracts)
                 foreach (var dependency in proof.Relies)
                 {
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
-                    if (edit != null && verified.Message == NotApplied)
+                    bool edited = edit != null && verified.Message != NotApplied;
+                    if (edit != null && !edited)
                         verified = DependencyTrial(options, solver, dependency, width, null, inline);
-                    else if (edit != null)
-                        applied = true;
+                    applied |= edited;
                     assumed.UnionWith(verified.Opaque);
                     if (verified.Proved) continue;
-                    if (edit != null && verified.Failure is { } broken)
+                    if (edited && verified.Failure is { } broken)
                         return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed] };
-                    return new($"unchecked dependency {dependency.Key}: {verified.Message}");
+                    return new($"unchecked dependency {dependency.Key}: {verified.Message}") { Opaque = [.. assumed] };
                 }
-            if ((edit != null || omit != null) && !applied)
-                return new(NotApplied);
+            // A later alias case can still execute this site. Check the
+            // unchanged cases too, but never credit their failures to an edit.
+            bool trial = edit != null || omit != null;
+            if (trial && !applied && proof.AliasCases == 1)
+                return new(NotApplied) { Opaque = [.. assumed] };
             if (options.MutateContracts)
                 foreach (var dependency in proof.Relies)
                 {
@@ -250,12 +255,15 @@ sealed partial class Proof
                     return new(issue.Message);
                 if (aliasCase + 1 < proof.AliasCases)
                 {
-                    var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites, anySignature, aliasCase + 1);
+                    var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites,
+                        anySignature, aliasCase + 1, earlierApplied || applied);
                     assumed.UnionWith(next.Opaque);
                     return next with { Opaque = [.. assumed] };
                 }
+                if (trial && !earlierApplied && !applied)
+                    return new(NotApplied) { Opaque = [.. assumed] };
             }
-            return new(result, failure) { Opaque = [.. assumed] };
+            return new(result, trial && !applied ? null : failure) { Opaque = [.. assumed] };
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
