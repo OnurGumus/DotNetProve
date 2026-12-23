@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+
 sealed partial class Proof
 {
     // Backward branches delimit the repeated regions of a compiled method.
@@ -6,10 +8,33 @@ sealed partial class Proof
     {
         public static readonly IterationWindow Ended = new(0, -1);
 
-        public static IterationWindow[] Find(List<Instruction> code) =>
-            code.Where(i => i.Target >= 0 && i.Target <= i.Pc)
+        public static IterationWindow[] Find(List<Instruction> code, List<ExceptionRegion> handlers)
+        {
+            var loops = code.Where(i => i.Target >= 0 && i.Target <= i.Pc)
                 .GroupBy(i => i.Target)
                 .Select(g => new IterationWindow(g.Key, g.Max(i => i.Pc))).ToArray();
+            // A continue inside a try block jumps back before the finally
+            // block in the code, but that block still runs on every pass.
+            for (int k = 0; k < loops.Length; k++)
+                for (bool grew = true; grew;)
+                {
+                    grew = false;
+                    foreach (var region in handlers)
+                    {
+                        int end = region.HandlerOffset + region.HandlerLength - 1;
+                        if (region.TryOffset + region.TryLength <= loops[k].Header ||
+                            region.TryOffset > loops[k].Last || end <= loops[k].Last) continue;
+                        // A loop inside the try block does not contain its handler.
+                        // It may start with the block. Only a jump back from the
+                        // handler, as in a retry, then repeats the whole block.
+                        if (region.TryOffset < loops[k].Header ||
+                            region.TryOffset == loops[k].Header && loops[k].Last < region.HandlerOffset) continue;
+                        loops[k] = loops[k] with { Last = end };
+                        grew = true;
+                    }
+                }
+            return loops;
+        }
 
         public static IterationWindow? At(IterationWindow[] loops, int pc)
         {
@@ -29,25 +54,29 @@ sealed partial class Proof
         }
     }
 
-    enum KnownSequence { Unknown, Local, LocalRow, Wrapper, Cursor }
+    enum KnownSequence { Unknown, Local, LocalRow, Wrapper, Cursor, SharedPool }
 
     // The owner and two views of exactly the same range may have different
     // iteration lifetimes. Attach the restriction to each copy on the IL
     // stack, including copies stored in arguments and locals.
     readonly record struct ScopeValue(Lifetime Life, IterationWindow? Window = null, KnownSequence Sequence = KnownSequence.Unknown,
-        TableFacts Table = TableFacts.Unknown, bool OwnsElements = false)
+        TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false)
     {
+        // Null on every path so far. It adds nothing to what another path
+        // stored, so "null or an owner" can still be handed over.
+        public static readonly ScopeValue NullReference = new(Lifetime.Outer, Null: true);
+
         public static implicit operator ScopeValue(Lifetime value) => new(value);
 
         public ScopeValue At(int target) =>
             Window is { } loop && OwnershipRules.LeavesIteration(loop.Header, loop.Last, target)
                 ? this with { Window = IterationWindow.Ended } : this;
 
-        public ScopeValue Join(ScopeValue other) =>
+        public ScopeValue Join(ScopeValue other) => Null ? other : other.Null ? this :
             new(Life | other.Life, IterationWindow.Intersect(Window, other.Window),
                 Sequence == other.Sequence ? Sequence : KnownSequence.Unknown,
                 (TableFacts)OwnershipRules.MeetTableFacts((int)Table, (int)other.Table, returning: false),
-                OwnsElements && other.OwnsElements);
+                OwnsElements && other.OwnsElements, Outside.Join(other.Outside));
     }
 
     const string SpanEnumerator = "System.Span`1::GetEnumerator()System.Span`1/Enumerator<!0>";

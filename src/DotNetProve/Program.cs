@@ -452,7 +452,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
+        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -735,6 +735,8 @@ static bool ExpectedFailure(ProofResult check)
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
         result += " (deterministic)";
+    if (result.StartsWith("proved") && d.ReleaseOpen)
+        result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
     if (result.StartsWith("proved") && world.TrustedTarget(d.Ref.M, d.Ref.H) is { } trustedFor)
         result += $" (the contract is possible, {trustedFor} is not checked)";
@@ -897,6 +899,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
+    public bool ReleaseOpen { get; init; }
 }
 
 sealed class Unsupported(string message) : Exception(message);

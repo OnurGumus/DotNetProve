@@ -214,4 +214,20 @@ ok   closeReader (nint 32): proved
 ok   closeReader (nint 64): proved
 FAIL disposeKeepsRow (nint 32): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from RowsFs::disposeKeepsRow
 FAIL disposeKeepsRow (nint 64): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from RowsFs::disposeKeepsRow
+ok   poolFinally (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   poolFinally (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL readAfterPoolReturn (nint 32): [Ownership] possible use after move at RowsFs::readAfterPoolReturn IL_0022
+FAIL readAfterPoolReturn (nint 64): [Ownership] possible use after move at RowsFs::readAfterPoolReturn IL_0022
+ok   useStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   useStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL readAfterDispose (nint 32): [Ownership] possible use after Dispose at RowsFs::readAfterDispose IL_0010
+FAIL readAfterDispose (nint 64): [Ownership] possible use after Dispose at RowsFs::readAfterDispose IL_0010
+FAIL moveInFinally (nint 32): [Ownership] possible use after move at RowsFs::moveInFinally IL_0013
+FAIL moveInFinally (nint 64): [Ownership] possible use after move at RowsFs::moveInFinally IL_0013
+ok   recoverThenMove (nint 32): proved
+ok   recoverThenMove (nint 64): proved
+ok   releaseLast (nint 32): proved
+ok   releaseLast (nint 64): proved
+FAIL readAfterReleaseLast (nint 32): [Ownership] possible use after move at RowsFs::readAfterReleaseLast IL_0014
+FAIL readAfterReleaseLast (nint 64): [Ownership] possible use after move at RowsFs::readAfterReleaseLast IL_0014
 exit 1
