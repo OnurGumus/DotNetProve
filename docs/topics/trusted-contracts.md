@@ -130,8 +130,8 @@ Mark the async method itself with `[Prove]` or `[<Prove>]`. The check follows
 normal resumptions. It allows any result from a directly awaited outside task
 and forgets facts about mutable memory across that call. It also forgets them
 at `Task.Yield()`. A field that cannot hold null, such as one holding an F#
-record, still cannot after the await. The method must not store null in it
-either. A reported violation describes a possible change to shared
+record, still cannot after the await. Neither the method nor its checked
+helpers may store null in it. A reported violation describes a possible change to shared
 state. Use [concurrency checks](../concurrency.md) to test a specific set of
 writers. A Boolean task must also return true.
 

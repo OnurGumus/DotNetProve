@@ -191,6 +191,19 @@ type Store(first: Shelf, tag: Label) =
         return sent < 0 || label.Size = label.Size
     }
 
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    [<ProveFails("stores null in Orders/Store::shelf")>]
+    member _.Clear(n: int) =
+        Contract.Requires(n > 0)
+        shelf <- Unchecked.defaultof<Shelf>
+
+    [<ProveFails("relies on the contract of Orders/Store::Clear")>]
+    member this.ClearBeforeAwait() = task {
+        this.Clear(1)
+        do! System.Threading.Tasks.Task.Yield()
+        return shelf.Front.Count = shelf.Front.Count
+    }
+
 // Fields with no model: a method that leaves them alone is checked as usual.
 type Total = { Taken: int }
 
