@@ -243,15 +243,17 @@ why it can't be checked.
 **Methods it can change.** Start with methods like these:
 
 - static and non-generic
-- parameters that are integers, Booleans or decimals
+- parameters of any type the prover can model, such as integers, decimals,
+  records and options
 - an integer or Boolean result
-- no loops and no calls to other helpers. Decimal operations and conversions
-  are supported.
+- no loops, no writes and no calls to other helpers in your assemblies. Decimal
+  operations and conversions are supported, and so are framework reads such as
+  an option's value.
 
 **Specs it can use.** A spec must be:
 
 - a static `[Prove]` method that returns a Boolean
-- one whose parameters are single values, such as numbers and Booleans
+- one whose parameters the prover can model
 - in the same assembly as the method, and calling it directly
 
 Specs that reach the method through another method, and specs in a separate test

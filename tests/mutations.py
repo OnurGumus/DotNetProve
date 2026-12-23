@@ -66,6 +66,10 @@ def check(assembly, fs):
             assert all([c['caller'] for c in r['callers']] == ['Rules::record(Rules/Order,Rules/Stock)Rules/Stock']
                        for r in clauses), clauses
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
+            # Its body reads a record and an option. The exact contract
+            # notices every edit.
+            edits = rows('behind')
+            assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
             continue
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses

@@ -109,8 +109,7 @@ sealed partial class Proof
         bool Supported(string type) => contracts || PrimitiveRules.Integral(type);
         return !sig.Header.IsInstance && sig.GenericParameterCount == 0
             && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count == 0
-            && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType))
-            && sig.ParameterTypes.All(p => Supported(p) || p == "System.Decimal");
+            && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType));
     }
 
     List<Mutation> MutationSites(MethodRef method)
@@ -134,7 +133,7 @@ sealed partial class Proof
         {
             if (ins.Target >= 0 && ins.Target <= ins.Pc)
                 throw new Unsupported("loop in mutation target");
-            if (ins.Code is Call or Newobj)
+            if (ins.Code is Call or Callvirt or Newobj)
             {
                 var c = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
                 if (ins.Pc < contract.BlockEnd && Short(c.Key) is ContractType + "Requires" or ContractType + "Ensures"
@@ -142,10 +141,14 @@ sealed partial class Proof
                     continue;
                 if (c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal) || ConvertsIntegerToDecimal(c))
                     continue;
-                throw new Unsupported("non-decimal call in target: " + c.Key);
+                // A framework read the prover models, such as an option's
+                // value. One it can't follow leaves the trial inconclusive.
+                if (c.Def == null && ins.Code != Newobj && !c.Key.StartsWith(ContractType, StringComparison.Ordinal))
+                    continue;
+                throw new Unsupported("unsupported call in target: " + c.Key);
             }
             if (ins.Code == Ldsfld && DecimalConstant(FieldName(m, ins.Operand)) != null) continue;
-            if (ins.Code is Callvirt or Calli or Jmp or Ldsfld or Ldsflda or Stsfld or Ldfld or Stfld
+            if (ins.Code is Callvirt or Calli or Jmp or Ldsfld or Ldsflda or Stsfld or Stfld
                 or Ldftn or Ldvirtftn or Ldc_r4 or Ldc_r8 or Conv_r4 or Conv_r8 or Conv_r_un)
                 throw new Unsupported("unsupported mutation instruction " + ins.Code);
         }
@@ -180,7 +183,7 @@ sealed partial class Proof
             // proof, induction is valid and each summary and constructor is
             // checked below.
             if (proof.Bound != null || proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
-                || !options.MutateContracts && proof.AssumesInitialized.Count != 0 || proof.AssumesInvariant.Count != 0
+                || proof.AssumesInvariant.Count != 0
                 || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
                 return new("bounded proof, abstraction or unchecked dependencies");
             if ((edit != null || omit != null) && !proof._mutationApplied)
