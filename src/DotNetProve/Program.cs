@@ -7092,10 +7092,10 @@ sealed partial class Proof
         }
         // A local set in one part of the block and read outside it would be
         // read where that part didn't run.
+        var reads = new List<(int At, int Local)>();
+        var stores = new List<(int At, int Local)>();
         if (md.RelativeVirtualAddress != 0)
         {
-            var reads = new List<(int At, int Local)>();
-            var stores = new List<(int At, int Local)>();
             var jumps = new List<(int At, int Target)>();
             bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -7299,6 +7299,14 @@ sealed partial class Proof
                     if (need != 0 || ins.Any(x => ControlFlow.BranchInOperand(x.Start, x.Targets.Length, opFrom, opTo)
                                                   || x.Targets.Any(t => ControlFlow.SkipsEvaluation(t, opFrom, opTo))))
                         problem ??= "a Contract.OldValue of an expression with branches";
+                    // OldValue and the rest of its Ensures run on different
+                    // passes. Even a singleton temporary needs its store on
+                    // the pass where it is read.
+                    bool InOperand(int pc) => pc >= opFrom && pc < opTo;
+                    foreach (var rd in reads.Where(rd => rd.At >= from && rd.At < ins[k].Start))
+                        if (stores.Any(st => st.Local == rd.Local && st.At >= from && st.At < rd.At &&
+                            InOperand(st.At) != InOperand(rd.At)))
+                            problem ??= $"a contract block that shares local {rd.Local} across a Contract.OldValue operand (IL_{rd.At:x4})";
                     operands.Add((opFrom, opTo, ins[j].End));
                 }
                 foreach (var o in operands)

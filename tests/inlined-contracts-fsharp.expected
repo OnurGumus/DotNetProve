@@ -88,4 +88,6 @@ ok   readCount (nint 32): proved
 ok   readCount (nint 64): proved
 ok   capturedCount (nint 32): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
 ok   capturedCount (nint 64): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
+ok   oldSingleton (nint 32): skipped, as it must: a contract block that shares local 0 across a Contract.OldValue operand (IL_0006)
+ok   oldSingleton (nint 64): skipped, as it must: a contract block that shares local 0 across a Contract.OldValue operand (IL_0006)
 exit 0

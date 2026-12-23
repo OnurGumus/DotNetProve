@@ -239,3 +239,11 @@ let capturedCount (counter: Counter) =
     let before = readCount counter Accepted
     Contract.Ensures(counter.Count = before)
     counter.Count <- counter.Count + 1
+
+// The entry pass reads the OldValue operand without running the store
+// just before the Ensures. It must never capture a default null here.
+[<ProveFails("skipped: a contract block")>]
+let oldSingleton (quantity: int) =
+    let c = Accepted
+    Contract.Ensures(not (obj.ReferenceEquals(Contract.OldValue(c), c)))
+    quantity
