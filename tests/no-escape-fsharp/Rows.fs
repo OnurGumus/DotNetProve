@@ -684,3 +684,16 @@ let readAfterReleaseLast () =
     let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
     releaseLast data
     int data[0]
+
+// The outer finally starts with a try block of its own.
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let nestedCleanup (_: int) =
+    let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
+    try
+        System.Console.WriteLine "work"
+    finally
+        try
+            System.Console.WriteLine "first"
+        finally
+            System.Buffers.ArrayPool<byte>.Shared.Return data

@@ -578,13 +578,14 @@ static void MovedWhenInterrupted([Owned] byte[] d)
 ```
 
 You can call framework methods, such as `File.OpenRead`, when no argument is
-a tracked object. Strings are fine. Reading a stream, reader or writer after
+a tracked object. Strings are fine. Reading a stream or reader after
 `Dispose` or `Close` fails with `possible use after Dispose`. So does returning
 it or passing it to one of your methods.
 
 These cases are skipped:
 
 - passing a tracked array to a framework method, as in `stream.Read(b, 0, n)`
+- disposing an object that other code may share, such as `Console.In`
 - other uses of a framework object after `Dispose`, because some are allowed
 - throwing a tracked object
 - handing over an array that a framework method returned

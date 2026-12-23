@@ -60,10 +60,12 @@ sealed partial class Proof
     // iteration lifetimes. Attach the restriction to each copy on the IL
     // stack, including copies stored in arguments and locals.
     readonly record struct ScopeValue(Lifetime Life, IterationWindow? Window = null, KnownSequence Sequence = KnownSequence.Unknown,
-        TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false)
+        TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false,
+        bool MaybeNull = false, bool True = false)
     {
-        // Null on every path so far. It adds nothing to what another path
-        // stored, so "null or an owner" can still be handed over.
+        // Null, or zero, on every path so far. It adds nothing to what another
+        // path stored except MaybeNull, which only a return has to know.
+        // True is a comparison that holds on every path.
         public static readonly ScopeValue NullReference = new(Lifetime.Outer, Null: true);
 
         public static implicit operator ScopeValue(Lifetime value) => new(value);
@@ -72,11 +74,13 @@ sealed partial class Proof
             Window is { } loop && OwnershipRules.LeavesIteration(loop.Header, loop.Last, target)
                 ? this with { Window = IterationWindow.Ended } : this;
 
-        public ScopeValue Join(ScopeValue other) => Null ? other : other.Null ? this :
+        public ScopeValue Join(ScopeValue other) => Null && other.Null ? this
+            : Null ? other with { MaybeNull = true, True = false } : other.Null ? this with { MaybeNull = true, True = false } :
             new(Life | other.Life, IterationWindow.Intersect(Window, other.Window),
                 Sequence == other.Sequence ? Sequence : KnownSequence.Unknown,
                 (TableFacts)OwnershipRules.MeetTableFacts((int)Table, (int)other.Table, returning: false),
-                OwnsElements && other.OwnsElements, Outside.Join(other.Outside));
+                OwnsElements && other.OwnsElements, Outside.Join(other.Outside),
+                MaybeNull: MaybeNull || other.MaybeNull, True: True && other.True);
     }
 
     const string SpanEnumerator = "System.Span`1::GetEnumerator()System.Span`1/Enumerator<!0>";

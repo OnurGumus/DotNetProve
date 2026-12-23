@@ -230,4 +230,6 @@ ok   releaseLast (nint 32): proved
 ok   releaseLast (nint 64): proved
 FAIL readAfterReleaseLast (nint 32): [Ownership] possible use after move at RowsFs::readAfterReleaseLast IL_0014
 FAIL readAfterReleaseLast (nint 64): [Ownership] possible use after move at RowsFs::readAfterReleaseLast IL_0014
+ok   nestedCleanup (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   nestedCleanup (nint 64): proved (does not check that every pooled array or disposable object is released)
 exit 1

@@ -37,7 +37,10 @@ sealed partial class Proof
     static bool CannotThrow(Instruction i) => i.Argument >= 0 || i.LoadsLocal || i.StoresLocal || i.Code is
         ILOpCode.Nop or ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Dup or ILOpCode.Pop or
         ILOpCode.Ldnull or ILOpCode.Ldstr or ILOpCode.Leave or ILOpCode.Leave_s or ILOpCode.Endfinally or
-        ILOpCode.Conv_i4 or ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.Isinst or ILOpCode.Tail or
+        ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul or ILOpCode.And or ILOpCode.Or or ILOpCode.Xor or
+        ILOpCode.Shl or ILOpCode.Shr or ILOpCode.Shr_un or ILOpCode.Neg or ILOpCode.Not or
+        ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_r_un or
+        (>= ILOpCode.Conv_i1 and <= ILOpCode.Conv_u8) or ILOpCode.Isinst or ILOpCode.Tail or
         (>= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8) or
         (>= ILOpCode.Br_s and <= ILOpCode.Blt_un) or
         (>= ILOpCode.Ceq and <= ILOpCode.Clt_un);
@@ -80,15 +83,19 @@ sealed partial class Proof
     // Framework objects have no owner here, but a read after Dispose is
     // still a bug. Objects holds one bit per creating call. Related names
     // objects that this one may hold, as a reader holds its stream. Input
-    // means that a parameter of the method may name or hold it. Plain is an
-    // array of numbers or strings, which no Dispose can affect.
+    // means that a parameter of the method may name or hold it. Shared means
+    // that code elsewhere may, as with Console.In. A call on an Open one can
+    // run code of the program's own. Plain is an array of numbers or strings,
+    // or a constant such as Encoding.UTF8, which no Dispose can affect.
     readonly record struct OutsideObject(ulong Objects, ulong Related, bool Disposed = false, bool Uncertain = false,
-        bool Input = false, bool Plain = false)
+        bool Input = false, bool Shared = false, bool Open = false, bool Plain = false)
     {
         public bool Known => (Objects | Related) != 0;
+        public bool External => Input || Shared;
 
         public OutsideObject Join(OutsideObject other) => new(Objects | other.Objects, Related | other.Related,
-            Disposed || other.Disposed, Uncertain || other.Uncertain, Input || other.Input, Plain && other.Plain);
+            Disposed || other.Disposed, Uncertain || other.Uncertain, Input || other.Input, Shared || other.Shared,
+            Open || other.Open, Plain && other.Plain);
 
         // Disposing a reader may or may not dispose its stream. Two
         // parameters may be the same object.
@@ -98,9 +105,10 @@ sealed partial class Proof
 
         // A call can store one of its operands in another.
         public OutsideObject LinkedBy(OutsideObject operands) => Plain || !MayReach(operands) ? this
-            : this with { Related = Related | operands.Objects | operands.Related, Input = Input || operands.Input };
+            : this with { Related = Related | operands.Objects | operands.Related, Input = Input || operands.Input,
+                Shared = Shared || operands.Shared, Open = Open || operands.Open };
 
-        public bool MayReach(OutsideObject other) => Input && other.Input ||
+        public bool MayReach(OutsideObject other) => External && other.External ||
             ((Objects | Related) & (other.Objects | other.Related)) != 0;
 
         public OutsideObject Renew(ulong site) => (Objects & site) == 0 ? this
@@ -129,6 +137,19 @@ sealed partial class Proof
         (callee.Key.EndsWith("::Dispose()Void", StringComparison.Ordinal) ||
          callee.Key.EndsWith("::Close()Void", StringComparison.Ordinal));
 
+    // What a call may do to framework objects, for its callers.
+    readonly record struct OutsideEffects(bool DisposesInput = false, bool SharesInput = false, bool RunsOpen = false,
+        bool ReturnsKnown = false, bool ReturnsShared = false, bool ReturnsOpen = false);
+
+    static bool Constant(Callee callee) => callee.Key[..Math.Max(0, callee.Key.IndexOf('('))] is
+        "System.Text.Encoding::get_UTF8" or "System.Text.Encoding::get_ASCII" or "System.Text.Encoding::get_Unicode" or
+        "System.Globalization.CultureInfo::get_InvariantCulture" or "System.StringComparer::get_Ordinal" or
+        "System.StringComparer::get_OrdinalIgnoreCase" or "System.StringComparer::get_InvariantCulture";
+
+    // These always return an object that nobody else has.
+    static bool Creates(Callee callee) => callee.Key.StartsWith("System.IO.File::", StringComparison.Ordinal) ||
+        callee.Key.StartsWith("System.IO.Directory::", StringComparison.Ordinal);
+
     static bool PlainArray(string type) => type.EndsWith("[]", StringComparison.Ordinal) &&
         (type == "String[]" || PrimitiveRules.Scalar(type[..^2]));
 
@@ -139,14 +160,24 @@ sealed partial class Proof
 
     static string MemberName(Callee callee) => callee.Key[(callee.Key.IndexOf("::", StringComparison.Ordinal) + 2)..];
 
-    // Streams, readers and writers reject most calls once they are closed.
-    // Other classes differ. A database connection can even be reopened.
+    // Other classes differ. A database connection can be reopened.
     static bool FinalWhenClosed(Callee callee) =>
         callee.Key.StartsWith("System.IO.", StringComparison.Ordinal);
 
-    static bool ThrowsWhenClosed(Callee callee) => FinalWhenClosed(callee) && MemberName(callee) is var name &&
-        !name.StartsWith("get_", StringComparison.Ordinal) && !name.StartsWith("Flush", StringComparison.Ordinal) &&
-        !name.StartsWith("GetStringBuilder(", StringComparison.Ordinal);
+    // A writer may keep text in its buffer or leave its stream open, so
+    // only the members listed here are sure to reject a closed object.
+    static bool ThrowsWhenClosed(Callee callee)
+    {
+        string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)], name = MemberName(callee);
+        bool Named(params string[] starts) => starts.Any(start => name.StartsWith(start, StringComparison.Ordinal));
+        return type switch
+        {
+            "System.IO.Stream" or "System.IO.FileStream" or "System.IO.MemoryStream" => Named("Read", "Write", "Seek", "CopyTo"),
+            "System.IO.TextReader" or "System.IO.StreamReader" or "System.IO.StringReader" => Named("Read", "Peek"),
+            "System.IO.StringWriter" => Named("Write"),
+            _ => false
+        };
+    }
 
     // A variable of this type holds an object with a Dispose of the
     // framework's, unless a class of the program's own derives from it.

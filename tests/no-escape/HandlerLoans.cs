@@ -568,6 +568,152 @@ public static class HandlerLoans
     [CheckOwnership]
     static int UnknownDispose() => GiveOpen(null);
 
+    [return: Owned]
+    static byte[] SometimesNull(bool gone)
+    {
+        var b = new byte[4];
+        if (gone) b = null;
+        return b;
+    }
+
+    static FileStream OpenIt(string p) => File.OpenRead(p);
+    static void UseInput(TextReader r) => Console.SetIn(r);
+
+    [CheckOwnership]
+    static int HelperMakesStream(string p)
+    {
+        using var s = OpenIt(p);
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int HelperMakesClosed(string p)
+    {
+        var s = OpenIt(p);
+        s.Dispose();
+        return s.ReadByte();
+    }
+
+    // Both names can stand for one reader.
+    [CheckOwnership]
+    static int ConsoleTwice()
+    {
+        var a = Console.In;
+        var b = Console.In;
+        a.Dispose();
+        return b.Read();
+    }
+
+    [CheckOwnership]
+    static int ConsoleInput()
+    {
+        var r = new StringReader("x");
+        UseInput(r);
+        r.Dispose();
+        return Console.In.Read();
+    }
+
+    // Its Read closes it, which a call through Stream does not show.
+    sealed class ClosesItself : Stream
+    {
+        public ClosesItself() { }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => 0;
+        public override long Position { get => 0; set { } }
+        public override void Flush() { }
+        public override int Read(byte[] b, int start, int count) { Dispose(); return 0; }
+        public override long Seek(long offset, SeekOrigin origin) => 0;
+        public override void SetLength(long value) { }
+        public override void Write(byte[] b, int start, int count) { }
+    }
+
+    static int ReadTwice(Stream s)
+    {
+        s.ReadByte();
+        return s.ReadByte();
+    }
+
+    static int ReadOwnStream() => ReadTwice(new ClosesItself());
+
+    [CheckOwnership]
+    static int OwnStream() => ReadOwnStream();
+
+    [CheckOwnership]
+    static int FrameworkStream(string p)
+    {
+        using var s = File.OpenRead(p);
+        return ReadTwice(s);
+    }
+
+    // This writer leaves its stream open, so it still works.
+    [CheckOwnership]
+    static void WriterLeavesOpen()
+    {
+        var m = new MemoryStream();
+        var w = new BinaryWriter(m, System.Text.Encoding.UTF8, true);
+        w.Dispose();
+        w.Write(1);
+    }
+
+    [CheckOwnership]
+    static int NestedCleanup()
+    {
+        var b = ArrayPool<byte>.Shared.Rent(4);
+        try
+        {
+            Console.WriteLine("work");
+        }
+        finally
+        {
+            try
+            {
+                Console.WriteLine("first");
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(b);
+            }
+        }
+        return 1;
+    }
+
+    // tests/run.sh also checks this one without optimization.
+    [CheckOwnership]
+    static int MadeLate()
+    {
+        byte[] b = null;
+        try
+        {
+            Console.WriteLine("before");
+            b = new byte[4];
+            return 1;
+        }
+        finally
+        {
+            if (b != null) TakeBytes(b);
+        }
+    }
+
+    // Working out the new size cannot throw after the return.
+    [CheckOwnership]
+    static int ReplaceReturned(int flags)
+    {
+        var b = ArrayPool<byte>.Shared.Rent(4);
+        ArrayPool<byte>.Shared.Return(b);
+        try
+        {
+            int size = flags & 1 | 2;
+            b = null;
+            return size;
+        }
+        finally
+        {
+            if (b != null) TakeBytes(b);
+        }
+    }
+
     static object kept;
 
     // Objects made inside an arena scope die with it, the framework's too.

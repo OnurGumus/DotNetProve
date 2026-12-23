@@ -320,6 +320,28 @@ ok   OwnDispose (nint 32): proved
 ok   OwnDispose (nint 64): proved
 FAIL UnknownDispose (nint 32): skipped: [NoEscape] open virtual dispatch to System.IDisposable::Dispose at HandlerLoans::GiveOpen IL_000a called from HandlerLoans::UnknownDispose
 FAIL UnknownDispose (nint 64): skipped: [NoEscape] open virtual dispatch to System.IDisposable::Dispose at HandlerLoans::GiveOpen IL_000a called from HandlerLoans::UnknownDispose
+FAIL SometimesNull (nint 32): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
+FAIL SometimesNull (nint 64): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
+ok   HelperMakesStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   HelperMakesStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL HelperMakesClosed (nint 32): [Ownership] possible use after Dispose at HandlerLoans::HelperMakesClosed IL_000c
+FAIL HelperMakesClosed (nint 64): [Ownership] possible use after Dispose at HandlerLoans::HelperMakesClosed IL_000c
+FAIL ConsoleTwice (nint 32): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleTwice IL_000c
+FAIL ConsoleTwice (nint 64): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleTwice IL_000c
+FAIL ConsoleInput (nint 32): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleInput IL_0010
+FAIL ConsoleInput (nint 64): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleInput IL_0010
+FAIL OwnStream (nint 32): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ReadTwice IL_0008 called from HandlerLoans::ReadOwnStream called from HandlerLoans::OwnStream
+FAIL OwnStream (nint 64): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ReadTwice IL_0008 called from HandlerLoans::ReadOwnStream called from HandlerLoans::OwnStream
+ok   FrameworkStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   FrameworkStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL WriterLeavesOpen (nint 32): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::WriterLeavesOpen IL_0017
+FAIL WriterLeavesOpen (nint 64): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::WriterLeavesOpen IL_0017
+ok   NestedCleanup (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   NestedCleanup (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   MadeLate (nint 32): proved
+ok   MadeLate (nint 64): proved
+ok   ReplaceReturned (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   ReplaceReturned (nint 64): proved (does not check that every pooled array or disposable object is released)
 FAIL StreamInScope (nint 32): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
 FAIL StreamInScope (nint 64): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
 FAIL PoolAroundScope (nint 32): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::PoolAroundScope IL_000d
