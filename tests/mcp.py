@@ -184,8 +184,8 @@ static class Cycle {
     for name in ("prove_project", "mutate_project", "mutate_contracts"):
         assert "properties" in tools[name]["inputSchema"]["properties"]
     conditional = "cases/proof-build/Conditional.csproj"
-    enabled = {"ProofBuild": "true"}
-    for invalid in ({"ProofBuild": "true;TargetPath=bad"}, {"Configuration": "Debug"}):
+    enabled = {"ProofBuild": "true", "ProofProfile": "complete"}
+    for invalid in ({"ProofBuild": "true;TargetPath=bad"}, {"Configuration": "Debug"}, {"outDir": "elsewhere"}):
         assert "MSBuild" in call("prove_project", project=conditional, fail=True, properties=invalid)
     report = call("prove_project", project=conditional)
     assert report["expectationsMet"] and [c["method"] for c in report["checks"]] == ["Identity"], report
@@ -880,7 +880,7 @@ with tempfile.TemporaryDirectory() as tmp:
     <ItemGroup>
       <Compile Include="../annotations/Prove.cs" />
       <Compile Include="Rules.cs" />
-      <Compile Include="Extra.cs" Condition="'$(ProofBuild)' == 'true'" />
+      <Compile Include="Extra.cs" Condition="'$(ProofProfile)' == 'complete'" />
     </ItemGroup></Project>""")
     (conditional / "Rules.cs").write_text("""
 using System.Diagnostics.Contracts;

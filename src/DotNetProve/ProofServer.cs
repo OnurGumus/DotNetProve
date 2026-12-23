@@ -224,6 +224,18 @@ sealed class ProofServer(string root)
         return file;
     }
 
+    // Keep the server's Release build and temporary artifacts layout intact.
+    // Projects and their build logic must already be trusted.
+    static readonly HashSet<string> ReservedBuildProperties = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Configuration", "TargetFramework", "TargetFrameworks", "RuntimeIdentifier", "RuntimeIdentifiers",
+        "CopyLocalLockFileAssemblies", "UseArtifactsOutput", "ArtifactsPath", "ArtifactsPivots",
+        "ArtifactsProjectName", "OutDir", "OutputPath", "BaseOutputPath", "IntermediateOutputPath",
+        "BaseIntermediateOutputPath", "TargetPath", "TargetDir", "ProjectAssetsFile", "RestorePackagesPath",
+        "DirectoryBuildPropsPath", "DirectoryBuildTargetsPath", "CustomBeforeMicrosoftCommonTargets",
+        "CustomAfterMicrosoftCommonTargets"
+    };
+
     static async Task<(string Dll, string Framework, string? Nullable, bool ContractsFull)> Build(string file, string? framework, string work,
         string workingDirectory, CancellationToken token, Dictionary<string, string>? settings = null)
     {
@@ -251,9 +263,7 @@ sealed class ProofServer(string root)
                 if (!Regex.IsMatch(key, @"\A[A-Za-z_][A-Za-z0-9_]*\z") || !seen.Add(key) ||
                     value == null || !Regex.IsMatch(value, @"\A[A-Za-z0-9_][A-Za-z0-9_.+-]*\z"))
                     throw new ArgumentException("Use unique MSBuild property names and simple literal values such as ProofBuild=true.");
-                if (Regex.IsMatch(key, @"^(MSBuild|Custom|Import|Restore|Publish|TargetFramework|RuntimeIdentifier)|" +
-                    @"(Path|Directory|Dir|File|Targets)$|^(Configuration|CopyLocalLockFileAssemblies|UseArtifactsOutput)$",
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                if (ReservedBuildProperties.Contains(key) || key.StartsWith("MSBuild", StringComparison.OrdinalIgnoreCase))
                     throw new ArgumentException($"The proof server controls the MSBuild property {key}.");
                 build.ArgumentList.Add($"-p:{key}={value}");
             }
@@ -375,7 +385,8 @@ sealed class ProofServer(string root)
                 {
                     // The symbol alone cannot tell whether the project intended
                     // to include contracts. Keep legitimate marker-only checks.
-                    var annotated = JsonNode.Parse(result.Output)!.AsObject();
+                    if (JsonNode.Parse(result.Output) is not JsonObject annotated)
+                        return Error("Expected a JSON object from the prover.");
                     annotated["buildWarnings"] = new JsonArray(
                         "Release DefineConstants omits CONTRACTS_FULL. Conditional contracts and specs may be absent. " +
                         "Check the returned methods and pass properties such as {\"ProofBuild\":\"true\"} if the project requires them.");

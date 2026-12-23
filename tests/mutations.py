@@ -57,6 +57,8 @@ def check(assembly, fs):
         assert 'async state machine' in sites['Rules::sendLater' if fs else 'Boundaries::SendLater'], sites
         if not fs:
             assert 'no [Prove]' in sites['Boundaries::RegularCaller'], sites
+            assert 'async state machine' in sites['Boundaries::SendTagged'], sites
+            assert len(sites) == len(uncovered['uncheckedCallers']), sites
         assert 'unchecked' in run(assembly, '--only', exact_discount, mode='--mutate-contracts')
 
         weak = rows('eligible' if fs else 'Eligible')

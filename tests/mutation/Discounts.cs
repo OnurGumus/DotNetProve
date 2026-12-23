@@ -174,6 +174,12 @@ static class Boundaries
         return Discounts.ExactDiscount(price);
     }
 
+    static async System.Threading.Tasks.Task<int> SendTagged<T>(int price, T tag)
+    {
+        await System.Threading.Tasks.Task.Yield();
+        return Discounts.ExactDiscount(price);
+    }
+
     static int PositiveAfterAwait(int n)
     {
         Contract.Requires(n > 0);

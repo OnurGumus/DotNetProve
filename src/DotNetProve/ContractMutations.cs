@@ -55,7 +55,7 @@ sealed partial class Proof
     {
         var found = new Dictionary<string, List<UncheckedCaller>>();
         if (targets.Count == 0) return found;
-        var machines = new Dictionary<string, MethodRef>();
+        var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
         var sites = new HashSet<(MethodRef Caller, string Target)>();
         foreach (var caller in methods)
         {
@@ -66,23 +66,28 @@ sealed partial class Proof
             {
                 if (call == null) continue;
                 // Both Roslyn and F# pass the state machine type to Start.
-                if (call.MethodArgs is [var type] && BuilderCall(call, "Start"))
-                    machines[type] = caller;
+                if (call.MethodArgs is [var type] && BuilderCall(call, "Start") &&
+                    world.Types.TryGetValue(OpenName(type), out var machine) && machine is var (module, handle) && module == m)
+                    machines[handle] = caller;
                 if (call.Def is { } target && target.M == m && targets.Contains(target.Key))
                     sites.Add((caller, target.Key));
             }
         }
+        var reported = new HashSet<(MethodRef Source, string Target)>();
         foreach (var (caller, target) in sites)
         {
             var source = caller;
-            string reason = caller.M.HasAttribute(caller.H, "ProveAttribute") || Contracts(caller).Has
-                ? "caller could not be scanned for contract mutation"
-                : "no [Prove] or method contract";
-            if (MethodName(caller.Key) == "MoveNext" && machines.TryGetValue(DeclaringType(caller), out var kickoff))
+            string reason;
+            var owner = caller.M.R.GetMethodDefinition(caller.H).GetDeclaringType();
+            if (MethodName(caller.Key) == "MoveNext" && machines.TryGetValue(owner, out var kickoff))
             {
                 source = kickoff;
                 reason = "async state machine, no checked task caller";
             }
+            else if (caller.M.HasAttribute(caller.H, "ProveAttribute") || Clauses(caller).Any(c => c.Clause is "Requires" or "Ensures"))
+                reason = "call outside the checked contract mutation sites";
+            else reason = "no [Prove] or method contract";
+            if (!reported.Add((source, target))) continue;
             if (!found.TryGetValue(target, out var list)) found[target] = list = [];
             list.Add(new(source.Key, reason));
         }

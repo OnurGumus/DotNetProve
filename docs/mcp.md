@@ -694,7 +694,8 @@ if your project uses `-p:ProofBuild=true`, send
 {"project": "Rules.csproj", "properties": {"ProofBuild": "true"}}
 ```
 
-Use simple string values, one per property. The server controls the configuration,
+Use simple string values, one per property. These are global MSBuild properties,
+so they can override values set in the project. The server controls the configuration,
 framework and build paths. Inspect `buildWarnings` when the build omits
 `CONTRACTS_FULL`. A successful report covers only the checks in that build.
 Verify the expected methods are present even when the symbol is defined.
