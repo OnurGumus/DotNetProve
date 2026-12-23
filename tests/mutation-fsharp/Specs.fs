@@ -57,6 +57,23 @@ let record (order: Order) (stock: Stock) : Stock =
 let sameQuantitySameAnswer (stock: Stock) (first: Order) (second: Order) =
     first.Quantity <> second.Quantity || behind stock first = behind stock second
 
+// `late` has no contract of its own. Its spec also relies on the contract
+// of `onTime`, which calls it, and that contract notices every edit.
+[<NoCompilerInlining>]
+let late (stock: Stock) (order: Order) : bool =
+    match stock.Last with
+    | None -> false
+    | Some last -> order.Quantity < last
+
+[<Pure; NoCompilerInlining>]
+let onTime (stock: Stock) (order: Order) : bool =
+    Contract.Ensures(stock.Last.IsSome || Contract.Result<bool>())
+    Contract.Ensures(stock.Last.IsNone || Contract.Result<bool>() = (order.Quantity >= stock.Last.Value))
+    not (late stock order)
+
+[<Prove>]
+let lateOrOnTime (stock: Stock) (order: Order) = late stock order <> onTime stock order
+
 // Trials run under an opaque helper like the proofs they stand for, and say so.
 [<OpaqueDeterministic; NoCompilerInlining>]
 let tag (name: string) : int = name.Length * 31

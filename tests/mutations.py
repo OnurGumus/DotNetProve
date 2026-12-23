@@ -68,8 +68,11 @@ def check(assembly, fs):
             assert effects == [{'Rules::record': 'preserved', 'Rules::sameQuantitySameAnswer': 'required'},
                                {'Rules::record': 'required', 'Rules::sameQuantitySameAnswer': 'required'}], effects
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
-            # Its body reads a record and an option. The exact contract
-            # notices every edit.
+            # The spec of `late` relies on the contract of `onTime`, which
+            # is proved again under each edit and notices it.
+            through = rows('late')
+            assert len(through) >= 3 and all(r['status'] == 'killed' and 'lateOrOnTime' in r['detectedBy'] for r in through), through
+            assert any('breaks its Ensures' in r['failure'] and 'Rules::onTime' in r['failure'] for r in through), through
             # An opaque helper makes the answers conditional, not unknown.
             helper = ['Rules::tag(String)Int32']
             bounds = rows('within')
@@ -82,6 +85,15 @@ def check(assembly, fs):
             assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
             assert all('sameQuantitySameAnswer' in ' '.join(r['specs']) for r in edits), edits
             continue
+        # The first alias case skips Next. Only distinct inputs see the edit.
+        changed, = rows('Next')
+        assert changed['status'] == 'killed' and 'DependencyCases::Distinct' in changed['failure'], changed
+        # A newly reached invalid contract fails without the edit as well.
+        invalid, = [r for r in rows('Enabled') if r['change'].endswith('-> <')]
+        assert invalid['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::Invalid' in invalid['failure'], invalid
+        # Even when that dependency itself executes the mutation.
+        broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
+        assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

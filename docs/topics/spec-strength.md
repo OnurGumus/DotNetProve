@@ -256,8 +256,12 @@ why it can't be checked.
 - one whose parameters the prover can model
 - in the same assembly as the method, and calling it directly
 
-Specs that reach the method through another method, and specs in a separate test
-assembly, fall outside this check.
+A spec may also rely on the contracts of other methods. Each of those methods
+is proved again with the same change. If one no longer keeps its contract, the
+change counts as detected, as it would be in a proof run.
+
+Specs that reach the method only through another method, and specs in a separate
+test assembly, fall outside this check.
 
 **Changes it makes:**
 
