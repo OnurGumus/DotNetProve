@@ -34,8 +34,13 @@ sealed partial class Proof
     // Independent read-only enumerators can cover identical storage.
     // Moving one cursor ends only references to that cursor's Current.
     readonly record struct ArrayRange(Lifetime Root, int? Start, int? Count,
-        Lifetime Ancestors = 0, int CursorSite = -1)
+        Lifetime Ancestors = 0, int CursorSite = -1, int Field = 0)
     {
+        // References to numbers do not share a bit with spans.
+        public const int Reference = -2;
+
+        // A nonzero Field is the token of a scalar field of the root object.
+        // Different fields, or a field and an array element, never overlap.
         // The start is relative to the frame's source array or span.
         // Never recover an exact start from a dynamic parent offset.
         public ArrayRange Child(Lifetime parent, int? offset, int? count)
@@ -48,7 +53,7 @@ sealed partial class Proof
 
         public bool Overlaps(ArrayRange other)
         {
-            if (Root != other.Root || Count == 0 || other.Count == 0) return false;
+            if (Root != other.Root || Field != other.Field || Count == 0 || other.Count == 0) return false;
             return Start is not int a || Count is not int n || other.Start is not int b ||
                 other.Count is not int m || !OwnershipRules.DisjointRanges(a, n, b, m);
         }

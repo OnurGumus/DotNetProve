@@ -232,4 +232,14 @@ FAIL readAfterReleaseLast (nint 32): [Ownership] possible use after move at Rows
 FAIL readAfterReleaseLast (nint 64): [Ownership] possible use after move at RowsFs::readAfterReleaseLast IL_0014
 ok   nestedCleanup (nint 32): proved (does not check that every pooled array or disposable object is released)
 ok   nestedCleanup (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   addToElement (nint 32): proved
+ok   addToElement (nint 64): proved
+ok   addToLocal (nint 32): proved
+ok   addToLocal (nint 64): proved
+ok   readSharedElement (nint 32): proved
+ok   readSharedElement (nint 64): proved
+FAIL addToShared (nint 32): [Ownership] write through a shared borrow by RowsFs::addTo at RowsFs::addToShared IL_0008
+FAIL addToShared (nint 64): [Ownership] write through a shared borrow by RowsFs::addTo at RowsFs::addToShared IL_0008
+FAIL addSameElement (nint 32): [Ownership] possible alias in a mutable borrow at RowsFs::addSameElement IL_000e
+FAIL addSameElement (nint 64): [Ownership] possible alias in a mutable borrow at RowsFs::addSameElement IL_000e
 exit 1
