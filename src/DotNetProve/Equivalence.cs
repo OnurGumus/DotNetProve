@@ -10,19 +10,27 @@ sealed partial class Proof
     enum Comparison { Equivalent, Deterministic, Mutation }
     Dictionary<int, Comparison>? _comparisons;
 
-    static void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, string attribute)
+    void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, Comparison kind)
     {
         var m = self.M;
         var method = m.R.GetMethodDefinition(self.H);
         var owner = m.R.GetTypeDefinition(method.GetDeclaringType());
-        if (!CandidateRules.Comparison(signature.Header.IsInstance, signature.GenericParameterCount, owner.GetGenericParameters().Count)
-            || !PrimitiveRules.Integral(signature.ReturnType) || !signature.ParameterTypes.All(PrimitiveRules.Integral))
-            throw new Unsupported($"[{attribute}] needs a static, non-generic method with integer or Boolean parameters and result");
+        bool comparable = CandidateRules.Comparison(signature.Header.IsInstance, signature.GenericParameterCount, owner.GetGenericParameters().Count);
+        if (kind == Comparison.Deterministic)
+        {
+            if (!comparable) throw new Unsupported("[Deterministic] needs a static, non-generic method");
+            foreach (string type in signature.ParameterTypes.Append(signature.ReturnType))
+                CheckDeterministicType(type, []);
+            _valueInputs = signature.ParameterTypes.Any(t => SlotOf(t).Kind != 's');
+            return;
+        }
+        if (!comparable || !PrimitiveRules.Integral(signature.ReturnType) || !signature.ParameterTypes.All(PrimitiveRules.Integral))
+            throw new Unsupported("[EquivalentTo] needs a static, non-generic method with integer or Boolean parameters and result");
     }
 
     MethodRef ResolveReference(MethodRef self, string? name, MethodSignature<string> signature)
     {
-        CheckComparisonSignature(self, signature, "EquivalentTo");
+        CheckComparisonSignature(self, signature, Comparison.Equivalent);
         var m = self.M;
         var owner = m.R.GetTypeDefinition(m.R.GetMethodDefinition(self.H).GetDeclaringType());
         if (string.IsNullOrWhiteSpace(name))
@@ -71,23 +79,35 @@ sealed partial class Proof
         string difference = kind == Comparison.Deterministic ? "different results for the same arguments"
             : kind == Comparison.Mutation ? "differs from original"
             : $"differs from {Short(_equivalentTo!.Key)}";
-        _comparisonType = ScalarSlot(resultType) with { Type = resultType };
-        int bits = _comparisonType.Bits;
+        var slot = SlotOf(resultType);
+        _comparisonType = slot.Kind == 's' ? slot with { Type = resultType } : null;
+        int bits = slot.Bits;
         foreach (var left in actual)
         foreach (var right in expected)
         {
             var path = _s.And(defined, _s.And(left.Path, right.Path));
             if (path.K == false) continue;
-            var a = _s.Resize(left.RequireValue(), bits, false);
-            var b = _s.Resize(right.RequireValue(), bits, false);
-            var same = _s.Compare("=", a, b);
+            var a = left.RequireValue();
+            var b = right.RequireValue();
+            Cond same;
+            if (_comparisonType == null)
+                same = SameResult(a, b, resultType, left.Mem, right.Mem, path);
+            else
+            {
+                a = _s.Resize(a, bits, false);
+                b = _s.Resize(b, bits, false);
+                same = _s.Compare("=", a, b);
+            }
             if (same.K == true) continue;
             int index = _obligations.Count;
             (_comparisons ??= new()).Add(index, kind);
             // Name both results so the same model supplies the inputs and
             // the two outputs, even when the editor refines the witness.
-            _s.Defs.Append($"(define-fun actual{index} () (_ BitVec {bits}) {a.Smt})\n");
-            _s.Defs.Append($"(define-fun reference{index} () (_ BitVec {bits}) {b.Smt})\n");
+            if (_comparisonType != null)
+            {
+                _s.Defs.Append($"(define-fun actual{index} () (_ BitVec {bits}) {a.Smt})\n");
+                _s.Defs.Append($"(define-fun reference{index} () (_ BitVec {bits}) {b.Smt})\n");
+            }
             _obligations.Add(new(path, same, difference, Short(_self.Key), _self, -1, Trace: left.Trace));
         }
     }
@@ -96,7 +116,7 @@ sealed partial class Proof
 
     string ComparedValues(int index, string model)
     {
-        if (!IsComparison(index)) return "";
+        if (!IsComparison(index) || _comparisonType == null) return "";
         string? Value(string label)
         {
             var m = Regex.Match(model, $@"\({label}{index}\s+(#x[0-9a-f]+|#b[01]+|\(_ bv\d+ \d+\))\)");

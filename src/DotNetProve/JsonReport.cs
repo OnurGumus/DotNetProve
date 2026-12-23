@@ -14,6 +14,10 @@ static class JsonReport
         method?.M.SourceAt(method.H, Math.Max(pc, 0)) is { } s
             ? new { file = s.File, line = s.Line, column = s.Column } : null;
 
+    static string Status(ProofResult d, bool conditional) =>
+        ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
+            d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "), d.HasUnknown, d.Refuted);
+
     public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional, Func<MethodRef, string> target) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
@@ -30,9 +34,8 @@ static class JsonReport
                 origin = (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :
-            d.ReachStatus ?? ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
-            d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "),
-            d.HasUnknown, d.Refuted),
+            d.ReachStatus ?? (d.ReportedResult != d.Result ? "skipped" : Status(d, conditional)),
+        contractStatus = d.DeterminismSkip == null ? null : Status(d, conditional),
         expectedFailure = d.MustFail, expectationMet = ok, message,
         concurrency = d.Concurrency is { } c ? new
         {

@@ -83,3 +83,72 @@ public static class Stable
         return 2;
     }
 }
+
+public static class Independent
+{
+    [Deterministic, Pure]
+    public static int Constant(double value)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return 42;
+    }
+
+    [Prove]
+    public static bool Caller(double value) => Constant(value) == 42;
+
+    [Deterministic, Pure]
+    public static int Broken(double value)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return 41;
+    }
+
+    [Prove]
+    public static bool Blocked(double value) => Broken(value) == 42;
+
+    [Deterministic, Pure]
+    public static int Transitive(double value)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return Broken(value);
+    }
+
+    [Prove]
+    public static bool StillBlocked(double value) => Transitive(value) == 42;
+}
+
+public static class Conditional
+{
+    [Deterministic]
+    public static int Nonnegative(double value, int score)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        Contract.Assume(score >= 0);
+        return score;
+    }
+
+    [Prove]
+    public static bool ViaAssumption(double value, int score) => Nonnegative(value, score) >= 0;
+
+    static int Weak(int n) { Contract.Requires(true); return n; }
+
+    [Deterministic]
+    public static int WeakComparison(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return Weak(n) & 1;
+    }
+
+    [Prove]
+    public static bool ViaWeakComparison(int n) => WeakComparison(n) >= 0;
+}
+
+public static class Unresolved
+{
+    [Deterministic]
+    public static int BothSkipped(int n)
+    {
+        Contract.Requires(n >= 0);
+        return System.Console.Read();
+    }
+}

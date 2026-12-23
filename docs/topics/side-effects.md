@@ -260,19 +260,61 @@ public static int Price(int n, int offset) => n + offset;
 DotNetProve compares two runs of the compiled body. It uses unknown values in place of
 concrete ones, so the comparison covers every input at once.
 
-- Both calls get the same arguments. Each must satisfy the entry conditions on its own.
+- Both calls get equal argument values. Each must satisfy the entry conditions on its own.
 - A mutable field keeps one value for the whole of a call. `n + Offset - Offset` can
   therefore prove in unchecked arithmetic, the kind that wraps around.
 - The model assumes that nothing else writes to the fields while a call runs.
 
+### Immutable inputs and results
+
+```fsharp
+type Limits = { Last: int option }
+type Request = { Version: int }
+
+[<Pure; Deterministic>]
+let isOld (limits: Limits) (request: Request) : bool =
+    Contract.Ensures(limits.Last.IsSome || not (Contract.Result<bool>()))
+    match limits.Last with
+    | None -> false
+    | Some last -> request.Version <= last
+
+[<Prove>]
+let nothingIsOldAtFirst (request: Request) =
+    not (isOld { Last = None } request)
+```
+
+Two requests with `Version = 3` count as the same input even if you deserialize
+them separately. When `Last = Some 4`, both calls return true. When `Last = None`,
+the postcondition alone tells `nothingIsOldAtFirst` that the answer is false.
+
+The prover shares a symbolic value between the calls. If the code observes
+reference identity, for example with `obj.ReferenceEquals` on two record
+arguments, the comparison can be skipped. Equal values could have different
+sharing arrangements. A newly allocated result can still prove equal by
+its fields.
+
 ### What determinism checks support
 
 - Static, non-generic methods and F# module functions.
-- Integer or Boolean parameters and results, including native integers (`nint`).
+- Integers (including native integers), Booleans, characters, enums and strings.
+  Strings compare by contents and distinguish null from the empty string.
+- Immutable F# reference records with supported fields, options, fieldless
+  F# unions with generated equality, and F# maps with supported keys and values.
+  Options compare the case and any present value. Maps compare bindings, so
+  insertion order can differ. Mutable children and recursive records are unsupported.
+- Supported time operations on `DateTime`, `TimeSpan` and `DateTimeOffset`.
+  Two `DateTimeOffset` values compare by UTC instant.
 - Mutable static fields that hold a single number or Boolean and that the prover can
   model.
 
 An unsupported external call can leave the proof skipped.
+
+When the determinism check is skipped on a method with a contract, DotNetProve
+tries the contract again without the comparison. A result ending in
+`(contract proved)` lets callers use the postcondition once they meet the
+preconditions. The method still reports the skip and the run still fails
+for the missing guarantee. Check [the JSON report](../reference/reports.md)
+for `contractStatus` and any assumptions inherited by callers.
 
 You can also get an inconclusive result if a called method's contract, or a loop
 invariant (a fact that holds on every pass of a loop), allows more than one result. For

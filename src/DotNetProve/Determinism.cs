@@ -2,8 +2,144 @@ using System.Collections.Immutable;
 
 sealed partial class Proof
 {
-    bool _deterministic, _secondCall;
+    bool _deterministic, _secondCall, _valueInputs;
     int _secondInputStart;
+
+    // Only admit shapes whose observable operations and result comparison
+    // respect value equality. In particular, a read-only outer record does
+    // not make a mutable child immutable.
+    void CheckDeterministicType(string type, HashSet<string> active)
+    {
+        CheckElementName(type);
+        if (PrimitiveRules.Integral(Primitive(type)) || Primitive(type) == "String" ||
+            EnumType(type) || FrameworkTime(type) || SingletonUnion(type)) return;
+        if (!active.Add(type))
+            throw new Unsupported("[Deterministic] recursive record " + type);
+        if (OpenName(type) is OptionType or MapType && ImmutableGraph(type))
+        {
+            var parts = FunctionalTypes(type);
+            if (parts.Length == 2) CheckTableTypes(parts);
+            foreach (var part in parts) CheckDeterministicType(part, active);
+        }
+        else if (RecordState(type) && ImmutableGraph(type))
+        {
+            var (m, h) = world.Types[type]!.Value;
+            foreach (var field in m.R.GetTypeDefinition(h).GetFields().Select(m.R.GetFieldDefinition))
+                if ((field.Attributes & System.Reflection.FieldAttributes.Static) == 0)
+                    CheckDeterministicType(field.DecodeSignature(new TypeText(m), null), active);
+        }
+        else throw new Unsupported("[Deterministic] unsupported or mutable type " + type);
+        active.Remove(type);
+    }
+
+    // A forwarded input can reach the comparison without a single ldfld.
+    // Bind each live reference to its entry regions, including singleton
+    // cases, and give nested Boolean fields the same domain as parameters.
+    void ConstrainDeterministicInputs(Val[] args, ImmutableDictionary<int, string> memory)
+    {
+        var pending = new Queue<int>();
+        var seen = new HashSet<int>();
+        void Visit(Cond active, Val value)
+        {
+            // Never exclude a possible object beyond the pool. Reading one
+            // still requires a coverage check at the use site.
+            if (value.Obj?.Beyond != null) return;
+            foreach (int region in ConstrainInputReference(active, value))
+                if (seen.Add(region)) pending.Enqueue(region);
+        }
+        foreach (var arg in args)
+        {
+            if (arg.Some is { Obj: not null } payload) Visit(_s.NonZero(arg), payload);
+            else if (arg.Obj != null || arg.Ref != null) Visit(Cond.True, arg);
+        }
+        while (pending.TryDequeue(out int region))
+        {
+            var layout = _regions[region].RequireLayout();
+            if (!RecordState(layout.Type)) continue;
+            ConstrainBooleanFields(layout, (offset, slot) => DataField(region, offset, slot, memory));
+            foreach (var (_, offset, slot) in layout.Fields)
+                foreach (var (active, _, value) in DataReferences(region, offset, slot, memory))
+                    Visit(active, value);
+        }
+    }
+
+    // Compare only live payloads. Wrapper IDs and freshly allocated record
+    // addresses are not observations of the returned value.
+    Cond SameResult(Val a, Val b, string type, ImmutableDictionary<int, string> left,
+        ImmutableDictionary<int, string> right, Cond path)
+    {
+        var slot = SlotOf(type);
+        if (slot.Kind == 's')
+            return _s.Compare("=", _s.Resize(a, slot.Bits, false), _s.Resize(b, slot.Bits, false));
+        if (slot.Kind == 't') return StringsEqual(a, b, left.SetItems(right), path);
+        Cond nil = _s.And(Smt.NullOf(a), Smt.NullOf(b));
+        Cond live = _s.And(_s.NonZero(a), _s.NonZero(b));
+        if (live.K == false) return nil;
+        path = _s.And(path, live);
+        Cond same;
+        if (slot.Kind == 'p' && a.Some is { } x && b.Some is { } y)
+            same = SameResult(x, y, FunctionalTypes(type)[0], left, right, path);
+        else if (slot.Kind == 'D' && a.Table is { } first && b.Table is { } second)
+            same = SameMap(first.Version, second.Version, FunctionalTypes(type), left, right, path);
+        else if (SingletonUnion(type) && ObjectId(a) is { } ia && ObjectId(b) is { } ib)
+            same = _s.Compare("=", ia, ib);
+        else if (RecordState(type))
+        {
+            // The same immutable object is equal even if the caller only
+            // forwarded it and never materialized its fields in the pool.
+            if (ObjectId(a) is { } uId && ObjectId(b) is { } vId &&
+                !Feasible(_s.And(path, _s.Not(_s.Compare("=", uId, vId)))))
+                return _s.Or(nil, live);
+            var layout = LayoutOf(type);
+            Val l = RecordBits(a, layout, left, path), r = RecordBits(b, layout, right, path);
+            same = Cond.True;
+            foreach (var (_, offset, field) in layout.Fields)
+            {
+                Val Read(Val record)
+                {
+                    Val raw = CaseBits(record, offset * 8, field.Bits);
+                    return field.Kind switch
+                    {
+                        's' => raw,
+                        'z' => StringOf(raw),
+                        'p' => ReadCase(raw, field, raw.Smt),
+                        'D' => ReadMapField(raw, field),
+                        'o' => ObjectFrom(raw, field.RequireType(), raw.Smt),
+                        _ => throw new Unsupported("[Deterministic] result field of " + type)
+                    };
+                }
+                Val u = Read(l), v = Read(r);
+                same = _s.And(same, field.Kind == 's' ? _s.Compare("=", u, v)
+                    : SameResult(u, v, field.RequireType(), left, right, path));
+            }
+        }
+        else throw new Unsupported("[Deterministic] cannot compare results of type " + type);
+        return _s.Or(nil, _s.And(live, same));
+    }
+
+    // A difference in any binding has a witness key. Use the table model's
+    // key normalization and ignore unused payload bits on absent entries.
+    int _mapComparisons;
+    Cond SameMap(string a, string b, string[] types, ImmutableDictionary<int, string> left,
+        ImmutableDictionary<int, string> right, Cond path)
+    {
+        if (a == b) return Cond.True;
+        var key = SlotOf(types[0]);
+        var value = SlotOf(types[1]);
+        Val raw = _s.Fresh("compareKey" + _mapComparisons++,
+            key.Kind == 't' ? 32 : TableRules.EntryBits(key.Type == "Boolean", key.Bits));
+        Val k = TableKey(key.Kind == 't' ? StringOf(raw) : ReadScalar(raw, key), types[0],
+            new State { Path = path, Mem = left.SetItems(right), Stack = [] });
+        _observedKeys.TryAdd((types[0], k.Smt), k);
+        string x = $"({a} {k.Smt})", y = $"({b} {k.Smt})";
+        Cond p = ContainsEntry(x), q = ContainsEntry(y);
+        Val u = ReadTableValue(x, value), v = ReadTableValue(y, value);
+        var same = value.Kind == 't'
+            ? StringsEqual(u, v, left.SetItems(right), _s.And(path, _s.And(p, q)))
+            : _s.Compare("=", u, v);
+        return _s.And(_s.Compare("=", TableCount(a), TableCount(b)),
+            _s.Or(_s.And(_s.Not(p), _s.Not(q)), _s.And(_s.And(p, q), same)));
+    }
 
     // F# stores module variables in a generated startup type. Preserve
     // the full name for the solver and shorten only the displayed witness.

@@ -6,7 +6,7 @@ function proofKind({ ok, proved }, result) {
         if (!result.startsWith('proved')) return 'expected';
         // A shim can satisfy the check without earning a proof badge.
         // Plain summary lines carry the assumptions in the message.
-        return proved === false || result.includes(' (assuming ') ? 'conditional' : 'proved';
+        return proved === false || result.includes(' (assuming ') || result.includes(' (conditional on ') ? 'conditional' : 'proved';
     }
     if (result.startsWith('skipped:')) return 'skipped';
     if (result.startsWith('z3 failed:')) return 'errors';

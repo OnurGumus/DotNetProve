@@ -244,24 +244,23 @@ sealed partial class Proof
 
     // Read at the comparison site. A reference inside a choice can alias a
     // direct argument, and either one could have changed the record.
-    Val ChoiceRecordBits(Val record, Layout layout, State st)
+    Val RecordBits(Val record, Layout layout, System.Collections.Immutable.ImmutableDictionary<int, string> mem, Cond path)
     {
         if (layout.IsValueType) return record;
-        Val id = ObjectId(record) ?? throw new Unsupported("unknown F# choice record");
-        if (record.Obj?.Beyond is string reason) throw new Unsupported(reason);
+        Val id = ObjectId(record) ?? throw new Unsupported("unknown F# record");
         Cond covered = Smt.NullOf(record);
         Val bits = Smt.Const(0, StorageLayout.Bits(layout.Size));
         foreach (int region in ObjectRegions(record))
         {
             if (_regions[region].Fields?.Type != layout.Type)
-                throw new Unsupported("incompatible F# choice record");
+                throw new Unsupported("incompatible F# record");
             Cond selected = _s.Compare("=", id, IdOf(region));
             covered = _s.Or(covered, selected);
-            Val fields = LoadMem(st.Mem, new RefV(region, Smt.Const(0, 64)), layout.Size);
+            Val fields = LoadMem(mem, new RefV(region, Smt.Const(0, 64)), layout.Size);
             bits = _s.Ite(selected, fields, bits);
         }
-        if (covered.K != true && Answer(_s.And(st.Path, _s.Not(covered))) != "unsat")
-            throw new Unsupported("an unmodelled F# choice record");
+        if (covered.K != true && Answer(_s.And(path, _s.Not(covered))) != "unsat")
+            throw new Unsupported(record.Obj?.Beyond ?? "an unmodelled F# record");
         return bits;
     }
 
@@ -276,11 +275,13 @@ sealed partial class Proof
         var layout = LayoutOf(type);
         if (m.Has(attrs, "ReferenceEqualityAttribute") && !layout.IsValueType)
         {
+            if (_valueInputs)
+                throw new Unsupported("[Deterministic] cannot compare reference identity for equal input values");
             if (ObjectId(x) is not { } xId || ObjectId(y) is not { } yId)
                 throw new Unsupported("F# choice record reference equality requires object identity");
             return _s.Compare("=", xId, yId);
         }
-        Val a = ChoiceRecordBits(x, layout, st), b = ChoiceRecordBits(y, layout, st);
+        Val a = RecordBits(x, layout, st.Mem, st.Path), b = RecordBits(y, layout, st.Mem, st.Path);
         Cond same = Cond.True;
         foreach (var (_, offset, slot) in layout.Fields)
         {

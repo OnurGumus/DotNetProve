@@ -24,6 +24,26 @@ def checks(project, *args, code=0, cwd=None):
     return grouped
 
 
+# Selecting only the caller schedules its dependency separately. The
+# comparison must stay skipped, even when the contract discharges the call.
+for project, caller, callee in (("determinism", "Caller", "Constant"), ("determinism-fsharp", "useRead", "read")):
+    rows = checks(project, "--only", caller, code=1)
+    assert all(c["status"] == "skipped" and c["contractStatus"] == "proved" and not c["expectationMet"]
+               for c in rows[callee]), rows
+    assert all(c["status"] == "proved" and c["dependencies"] for c in rows[caller]), rows
+
+# Both attempts can stop at the same call. Report both verdicts and name the call once.
+for c in checks("determinism", "--only", "BothSkipped", code=1)["BothSkipped"]:
+    assert c["status"] == c["contractStatus"] == "skipped" and not c["expectationMet"], c
+    assert c["message"].count("System.Console::Read") == 1, c
+
+for flags in ((), ("--require-unconditional",)):
+    rows = checks("determinism", "--only", "ViaAssumption", *flags, code=1)
+    assert all(c["contractStatus"] == "conditional" and c["status"] == "skipped" for c in rows["Nonnegative"]), rows
+    for c in rows["ViaAssumption"]:
+        assert c["status"] == "conditional" and c["expectationMet"] == (not flags), c
+        assert [a["method"] for a in c["assumptions"]] == ["Conditional::Nonnegative(Double,Int32)Int32"], c
+
 # Release F# copies the helper into these specs.
 copied = ("copiedSmall", "copiedInline", "copiedFromLibrary", "copiedIntoLet", "copiedSpec", "statedAndCopied",
           "copiedInArgument", "copiedBesideText")

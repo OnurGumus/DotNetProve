@@ -361,7 +361,9 @@ Hover uses the latest background check, including unsaved previews, and launches
 
 The **Prove** status bar item shows how many checks proved, failed or were skipped in the latest checks. Each method or specification counts once per project, target framework and native integer width, even if it produces several diagnostics. Click **Prove** for the original output.
 
-A warning explains why a proof was skipped or left undecided. Neither outcome establishes that the contract holds. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
+A warning explains why a proof was skipped or left undecided. If a skipped determinism check says **contract proved**, callers can still use the contract. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
+
+For an opaque helper, **Conditional · assumes hash** names the helper even when the proof reaches it through another method. Hover over the lens or open the method details to see the full signature, the assumptions about purity, totality and determinism, and the contracts used.
 
 ## Where to look
 

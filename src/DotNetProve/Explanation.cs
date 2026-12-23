@@ -80,7 +80,7 @@ sealed partial class Proof
     string ModelTerms(string inputs, int index)
     {
         if (_concurrent != null) return ScheduleTerms(index);
-        if (IsComparison(index)) inputs += $" actual{index} reference{index}";
+        if (IsComparison(index) && _comparisonType != null) inputs += $" actual{index} reference{index}";
         if (!CanExplain(index)) return inputs;
         var obligation = _obligations[index];
         var names = new HashSet<string>();
