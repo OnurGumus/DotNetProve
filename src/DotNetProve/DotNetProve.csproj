@@ -21,7 +21,9 @@
          them in z3/<rid>/), and "any" for the rest, which uses z3 from PATH. -->
     <ToolPackageRuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64;any</ToolPackageRuntimeIdentifiers>
     <RuntimeIdentifiers>osx-arm64;osx-x64;linux-x64;linux-arm64;win-x64;win-arm64;any</RuntimeIdentifiers>
-    <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(RuntimeIdentifier)/</Z3Dir>
+    <Z3Rid>$(RuntimeIdentifier)</Z3Rid>
+    <Z3Rid Condition="'$(Z3Rid)' == ''">$(NETCoreSdkRuntimeIdentifier)</Z3Rid>
+    <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(Z3Rid)/</Z3Dir>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../tests/usage/CallerChecks.cs" Condition="'$(CheckUsage)' == 'true'" />
@@ -62,7 +64,7 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <EmbeddedResource Include="../../annotations/Prove.cs;../../annotations/Prove.fs" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
-  <ItemGroup Condition="'$(RuntimeIdentifier)' != '' and '$(RuntimeIdentifier)' != 'any'">
+  <ItemGroup Condition="'$(Z3Rid)' != '' and '$(Z3Rid)' != 'any'">
     <None Include="$(Z3Dir)**" Link="z3/%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

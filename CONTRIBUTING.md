@@ -2,8 +2,10 @@
 
 ## Tests
 
-Use the .NET 10 SDK or newer and [install Z3](docs/cli.md#run-from-source).
-The test script accepts a `z3` executable on PATH or a path in `Z3`.
+Use the .NET 10 SDK or newer. Run `scripts/fetch-z3.sh --host` once to copy
+the pinned Z3 into subsequent source builds on a supported platform.
+You can also [point the CLI and tests at an existing solver](docs/cli.md#run-from-source)
+with `Z3=/path/to/z3` or install `z3` on PATH.
 
 ```sh
 tests/run.sh            # build and compare the reports for tests and examples
