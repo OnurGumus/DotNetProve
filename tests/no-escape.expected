@@ -688,6 +688,52 @@ FAIL ScopedMutualStale (nint 32): [Ownership] possible use of a borrow after a w
 FAIL ScopedMutualStale (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ScopedSpans::ScopedMutualStale IL_000e
 FAIL UnscopedHelper (nint 32): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
 FAIL UnscopedHelper (nint 64): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at ScopedSpans::UnscopedHelper IL_0001
+ok   Sum (nint 32): proved
+ok   Sum (nint 64): proved
+ok   View (nint 32): proved
+ok   View (nint 64): proved
+ok   FreshSetter (nint 32): proved
+ok   FreshSetter (nint 64): proved
+ok   FreshFromBorrowed (nint 32): proved
+ok   FreshFromBorrowed (nint 64): proved
+ok   FreshInLoop (nint 32): proved
+ok   FreshInLoop (nint 64): proved
+ok   FreshMethod (nint 32): proved
+ok   FreshMethod (nint 64): proved
+ok   SetOwned (nint 32): proved
+ok   SetOwned (nint 64): proved
+ok   SetLoan (nint 32): proved
+ok   SetLoan (nint 64): proved
+ok   FreshAndUntracked (nint 32): proved
+ok   FreshAndUntracked (nint 64): proved
+ok   SeparateArguments (nint 32): proved
+ok   SeparateArguments (nint 64): proved
+FAIL SameUntracked (nint 32): skipped: [Ownership] a borrowed result requires a tracked source for Setters::View at Setters::WriteBoth IL_0008 called from Setters::SameUntracked
+FAIL SameUntracked (nint 64): skipped: [Ownership] a borrowed result requires a tracked source for Setters::View at Setters::WriteBoth IL_0008 called from Setters::SameUntracked
+FAIL SameTracked (nint 32): [Ownership] possible alias in a mutable borrow at Setters::SameTracked IL_0006
+FAIL SameTracked (nint 64): [Ownership] possible alias in a mutable borrow at Setters::SameTracked IL_0006
+FAIL SetBorrowed (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetBorrowed IL_0002
+FAIL SetBorrowed (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetBorrowed IL_0002
+FAIL SetBorrowedAfterFresh (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetBorrowedAfterFresh IL_000f
+FAIL SetBorrowedAfterFresh (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetBorrowedAfterFresh IL_000f
+FAIL SetUnmarked (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetUnmarked IL_0002
+FAIL SetUnmarked (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetUnmarked IL_0002
+FAIL SetEither (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetEither IL_000c
+FAIL SetEither (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetEither IL_000c
+FAIL ResetBorrowed (nint 32): [Ownership] write through a shared borrow by Setters/Point::Reset at Setters::ResetBorrowed IL_0001
+FAIL ResetBorrowed (nint 64): [Ownership] write through a shared borrow by Setters/Point::Reset at Setters::ResetBorrowed IL_0001
+FAIL CopyToBorrowed (nint 32): [Ownership] write through a shared borrow by Setters::Copy at Setters::CopyToBorrowed IL_0006
+FAIL CopyToBorrowed (nint 64): [Ownership] write through a shared borrow by Setters::Copy at Setters::CopyToBorrowed IL_0006
+FAIL SetView (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetView IL_0007
+FAIL SetView (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters::SetView IL_0007
+FAIL SetChild (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Segment::set_StartX IL_0007 called from Setters::SetChild
+FAIL SetChild (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Segment::set_StartX IL_0007 called from Setters::SetChild
+FAIL StaleView (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at Setters::StaleView IL_0019
+FAIL StaleView (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at Setters::StaleView IL_0019
+FAIL CopyToSelf (nint 32): [Ownership] possible alias in a mutable borrow at Setters::CopyToSelf IL_0002
+FAIL CopyToSelf (nint 64): [Ownership] possible alias in a mutable borrow at Setters::CopyToSelf IL_0002
+FAIL SetAfterMove (nint 32): [Ownership] possible use after move at Setters::SetAfterMove IL_0006
+FAIL SetAfterMove (nint 64): [Ownership] possible use after move at Setters::SetAfterMove IL_0006
 ok   Stamp (nint 32): proved
 ok   Stamp (nint 64): proved
 ok   Inspect (nint 32): proved
@@ -1076,4 +1122,6 @@ FAIL OwnFinally (nint 32): skipped: [NoEscape] unsupported exception handler out
 FAIL OwnFinally (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::OwnFinally IL_000a
 FAIL ReplacedObject (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
 FAIL ReplacedObject (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
+FAIL SetOwn (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Point::SetOwn IL_0002
+FAIL SetOwn (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Point::SetOwn IL_0002
 exit 1

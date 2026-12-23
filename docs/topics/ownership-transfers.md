@@ -613,6 +613,15 @@ unmarked helper allocates for itself, and a source that might be null.
 To fix this, mark the method that creates the object `[return: Owned]` if it really
 hands ownership to its caller, or mark the helper's signature.
 
+### Writes in unmarked helpers
+
+A property setter, or any other helper without ownership attributes, can write
+through its receiver or a parameter. The checker follows the body and then asks
+the caller for exclusive access to that object, as `[BorrowedMut]` would. A setter
+call therefore passes on an object the method just created, owns or borrowed with
+`[BorrowedMut]`. It fails on a `[Borrowed]` one, and it ends earlier views of the
+object.
+
 ### Fields
 
 - Mark the method or its signature to start a check. A field marker alone does not

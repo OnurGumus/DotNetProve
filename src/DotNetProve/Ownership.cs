@@ -334,6 +334,9 @@ sealed partial class Proof
         var bound = (Lifetime[])actual.Clone();
         for (int k = 0; k < bound.Length; k++)
         {
+            // An inferred requirement does not make an untracked object
+            // exclusive. Two such arguments may be the same object.
+            if (!contract.Checked && (actual[k] & Origins) == 0) continue;
             bool exclusive = contract.RequiresOwner(k) || contract.RequiresMutable(k);
             if (!exclusive && !contract.Lends(k) && (actual[k] & Origins) == 0) continue;
             bound[k] = Origin(k) | (actual[k] & Lifetime.Row) | (exclusive ? Lifetime.Direct : Lifetime.Shared);

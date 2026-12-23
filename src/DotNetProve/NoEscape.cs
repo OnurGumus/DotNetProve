@@ -123,7 +123,7 @@ sealed partial class Proof
         }
     }
 
-    sealed class NeedsMutableSpan(MethodRef helper, Lifetime slots) : Exception
+    sealed class NeedsMutable(MethodRef helper, Lifetime slots) : Exception
     {
         public readonly MethodRef Helper = helper;
         public readonly Lifetime Slots = slots;
@@ -140,7 +140,8 @@ sealed partial class Proof
         }
         int count = sig.ParameterTypes.Length + (sig.Header.IsInstance ? 1 : 0);
         var arguments = Enumerable.Repeat(Lifetime.Outer, count).ToArray();
-        // Start shared. Each retry promotes at least one scoped span. Discard
+        // Start shared. Each retry promotes at least one scoped span, or one
+        // reference that an unmarked helper writes through. Discard
         // all summaries because earlier callers (including recursive edges)
         // now need to check exclusivity, overlap and invalidation again.
         while (true)
@@ -152,7 +153,7 @@ sealed partial class Proof
                 analysis.Run();
                 return;
             }
-            catch (NeedsMutableSpan demand)
+            catch (NeedsMutable demand)
             {
                 var old = _ownership[demand.Helper];
                 _ownership[demand.Helper] = old with
@@ -289,7 +290,18 @@ sealed partial class Proof
         {
             if (contract.InferMutable == 0) return;
             var required = origins.RangeRoots(value) & contract.InferMutable;
-            if (required != 0) throw new NeedsMutableSpan(method, required);
+            if (required != 0) throw new NeedsMutable(method, required);
+        }
+        // An unmarked helper, such as a property setter, declares no access.
+        // If it writes through a parameter, its callers need exclusive access
+        // to that argument. A write that stays shared after that is an error.
+        void RequireWritableReference(Lifetime value)
+        {
+            if (contract.Checked || (value & Lifetime.Shared) == 0 || origins.HasRange(value)) return;
+            Lifetime parameters = 0;
+            for (int k = 0; k < call.Arguments.Length; k++) parameters |= Origin(k);
+            var required = origins.ToRoots(value) & parameters & ~contract.Mutable;
+            if (required != 0) throw new NeedsMutable(method, required);
         }
         var loops = IterationWindow.Find(code);
         IterationWindow? iteration = null;
@@ -576,6 +588,7 @@ sealed partial class Proof
             }
             void Write(Lifetime target)
             {
+                RequireWritableReference(target);
                 if ((target & Lifetime.Shared) != 0) throw Escape("write through a shared borrow");
                 Invalidate(target, move: false);
             }
@@ -1443,10 +1456,17 @@ sealed partial class Proof
                                     UseSpan(args[k], permissions.RequiresMutable(k));
                                 bool move = permissions.RequiresOwner(k);
                                 if (!move && !permissions.RequiresMutable(k)) continue;
+                                // An inferred write needs no more than a direct one,
+                                // which an untracked object always allows.
+                                bool inferred = !permissions.Checked;
+                                if (inferred && (args[k] & (Origins | Lifetime.Shared)) == 0) continue;
                                 if (permissions.TakesSpan(k)) RequireWritableSpan(args[k]);
+                                else if (!move) RequireWritableReference(args[k]);
                                 if (!contract.AllowsExclusive(args[k], move))
                                     throw Escape(move ? "transfer requires an owned reference"
-                                        : "mutable borrow requires exclusive access");
+                                        : inferred && (args[k] & Lifetime.Shared) != 0
+                                            ? "write through a shared borrow by " + Short(callee.Key)
+                                            : "mutable borrow requires exclusive access");
                                 for (int j = 0; j < count; j++)
                                     if (j != k && origins.MayAlias(args[j], args[k]))
                                         throw Escape(move ? "possible alias in an ownership transfer"
