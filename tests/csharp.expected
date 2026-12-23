@@ -469,6 +469,8 @@ ok   AsciiDigits (nint 64): proved
 ok   OnlyAsciiDigits (nint 64): fails, as it must: returns false at FrameworkText::OnlyAsciiDigits when c = 7232 (0x1C40)
 ok   AllDigits (nint 64): proved
 ok   TrimLiterals (nint 64): proved
+ok   TrimIdentity (nint 64): proved
+ok   TrimIsInterned (nint 64): skipped, as it must: comparing an array, span or a reference that is one of two by =
 ok   TrimmedEnds (nint 64): proved
 ok   TrimmedAway (nint 64): proved
 ok   TrimAgain (nint 64): proved
@@ -498,6 +500,8 @@ ok   EmptyArray (nint 64): proved
 ok   SameId (nint 64): proved
 ok   DefaultId (nint 64): proved
 ok   NeverEmptyId (nint 64): fails, as it must: returns false at FrameworkText::NeverEmptyId when a = { _a = 0, _b = 0, _c = 0, _d = 0, _e = 0, _f = 0, _g = 0, _h = 0, _i = 0, _j = 0, _k = 0 }
+ok   ResetClock (nint 64): proved
+ok   ResetKeepsTicks (nint 64): fails, as it must: returns false at FrameworkTime::ResetKeepsTicks
 ok   Difference (nint 64): proved
 ok   PastTheLastDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::PastTheLastDate IL_0002 when a = 1430482176771031040, t = 1727139296309723136
 ok   NextDay (nint 64): proved

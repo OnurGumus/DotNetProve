@@ -45,6 +45,8 @@ static class FrameworkText
     }
 
     [Prove] static bool TrimLiterals() => " a b ".Trim() == "a b" && "xaxx".TrimEnd('x') == "xa" && "xax".TrimStart('x') == "ax";
+    [Prove] static bool TrimIdentity() => (object)"a".Trim() == (object)"a" && (object)"xx".TrimEnd('x') == (object)"";
+    [ProveFails("skipped: comparing an array, span or a reference")] static bool TrimIsInterned() => (object)" a ".Trim() == (object)"a";
     [Prove] static bool TrimmedEnds(string s)
     {
         Prove.Assume(s != null);

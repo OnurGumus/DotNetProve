@@ -5,6 +5,22 @@ static class FrameworkTime
 {
     const long Last = 3155378975999999999;
 
+    sealed class Clock { public TimeSpan Value; }
+
+    static void ResetClock(Clock clock)
+    {
+        System.Diagnostics.Contracts.Contract.Requires(clock != null);
+        System.Diagnostics.Contracts.Contract.Ensures(clock.Value.Ticks == 42);
+        clock.Value = new TimeSpan(42);
+    }
+
+    [ProveFails("returns false")] static bool ResetKeepsTicks()
+    {
+        var clock = new Clock { Value = new TimeSpan(1) };
+        ResetClock(clock);
+        return clock.Value.Ticks == 1;
+    }
+
     [Prove] static bool Difference(DateTime a, DateTime b) => (a - b).Ticks == a.Ticks - b.Ticks && a - b == a.Subtract(b) && b + (a - b) == a;
     [ProveFails("makes a date out of range")] static bool PastTheLastDate(DateTime a, TimeSpan t) => a + t == a.Add(t);
     [Prove] static bool NextDay(DateTime a)

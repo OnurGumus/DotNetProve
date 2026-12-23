@@ -7375,7 +7375,7 @@ sealed partial class Proof
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && !ModelledTime(callee) && !StringListRead(callee) && !ListRead(callee)
+                        writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !StringListRead(callee) && !ListRead(callee)
                             && !DictionaryRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
@@ -7398,7 +7398,7 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || ModelledTime(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ModelledStringMember(callee) || TimeExpression(callee, code) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
@@ -7706,7 +7706,7 @@ sealed partial class Proof
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || ModelledTime(callee) || ReadsFunctionalValue(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || TimeExpression(callee, code) || ReadsFunctionalValue(callee))
                             continue;
                         // A complete summary admits only local constructors
                         // that copy arguments into a new object. Its links

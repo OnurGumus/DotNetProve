@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+
 sealed partial class Proof
 {
     // Logical values only. Offset and Kind are unobservable to these operations.
@@ -165,7 +167,11 @@ sealed partial class Proof
 
     static bool TimeKey(string key) => _timeKeys.Contains(key[..(key.LastIndexOf(')') + 1)]);
 
-    // These write only the value they return.
+    // A direct .ctor call writes through its receiver. Only newobj
+    // guarantees that the storage belongs to the result alone.
+    bool TimeExpression(Callee call, ILOpCode code) =>
+        ModelledTime(call) && (code == ILOpCode.Newobj || MethodName(call.Key) != ".ctor");
+
     bool ModelledTime(Callee call) =>
         (call.Key.StartsWith("System.DateTime", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
         && TimeKey(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);

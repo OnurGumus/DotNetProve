@@ -193,9 +193,13 @@ sealed partial class Proof
         {
             char[]? chars = trim?.K is ulong c ? [(char)c] : null;
             string kept = name == "Trim" ? literal.Trim(chars) : name == "TrimStart" ? literal.TrimStart(chars) : literal.TrimEnd(chars);
-            if (f.NoAlloc && kept.Length != 0 && kept.Length != literal.Length)
-                Allocates(st, "calls System.String::" + name, f, pc);
-            return LiteralString(kept);
+            if (kept.Length == literal.Length) return self with { Null = null };
+            if (kept.Length == 0) return LiteralString("");
+            if (f.NoAlloc) Allocates(st, "calls System.String::" + name, f, pc);
+            // Reuse the bytes, never the identity of an interned literal.
+            int first = name == "TrimEnd" ? 0 : literal.Length - literal.TrimStart(chars).Length;
+            return new("string", 0, null, Span: new(text.Mem,
+                Smt.Const(TextMemory.Offset(first, false), 64), Smt.Const((ulong)kept.Length, 32), 2));
         }
         // One fresh result cannot stand for every bound index.
         if (_indices.Count != 0)
