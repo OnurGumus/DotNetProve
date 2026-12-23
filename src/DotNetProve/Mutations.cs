@@ -148,7 +148,7 @@ sealed partial class Proof
                 throw new Unsupported("unsupported call in target: " + c.Key);
             }
             if (ins.Code == Ldsfld && DecimalConstant(FieldName(m, ins.Operand)) != null) continue;
-            if (ins.Code is Callvirt or Calli or Jmp or Ldsfld or Ldsflda or Stsfld or Stfld
+            if (ins.Code is Calli or Jmp or Ldsfld or Ldsflda or Stsfld or Stfld
                 or Ldftn or Ldvirtftn or Ldc_r4 or Ldc_r8 or Conv_r4 or Conv_r8 or Conv_r_un)
                 throw new Unsupported("unsupported mutation instruction " + ins.Code);
         }
