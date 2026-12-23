@@ -557,6 +557,10 @@ ok   PoolFinally (nint 64): proved (does not check that every pooled array or di
 **The check doesn't find leaks.** If you delete the `Return`, the method
 still proves with the same note.
 
+If the array may be null, check it before calling `Return`. A null argument
+throws before the transfer. On normal return, all aliases of the rented
+array have moved. A successful ownership check leaves exception safety open.
+
 A `finally` or `catch` block can also run after an exception interrupted the
 `try` block. The checker follows that path. Here `MakeBytes` might throw
 after `d` has been handed over, so the write in `finally` fails:

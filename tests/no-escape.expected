@@ -368,6 +368,18 @@ ok   FillNull (nint 32): proved
 ok   FillNull (nint 64): proved
 ok   IsArray (nint 32): proved
 ok   IsArray (nint 64): proved
+FAIL StaleNullTest (nint 32): [Ownership] transfer requires an owned reference at HandlerLoans::StaleNullTest IL_0013
+FAIL StaleNullTest (nint 64): [Ownership] transfer requires an owned reference at HandlerLoans::StaleNullTest IL_0013
+ok   ReturnMaybeRented (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   ReturnMaybeRented (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL ReadAfterMaybeReturn (nint 32): [Ownership] possible use after move at HandlerLoans::ReadAfterMaybeReturn IL_001f
+FAIL ReadAfterMaybeReturn (nint 64): [Ownership] possible use after move at HandlerLoans::ReadAfterMaybeReturn IL_001f
+FAIL ReturnMaybeTwice (nint 32): [Ownership] possible use after move at HandlerLoans::ReturnMaybeTwice IL_0022
+FAIL ReturnMaybeTwice (nint 64): [Ownership] possible use after move at HandlerLoans::ReturnMaybeTwice IL_0022
+FAIL ReadAfterCaughtReturn (nint 32): [Ownership] possible use after move at HandlerLoans::ReadAfterCaughtReturn IL_0025
+FAIL ReadAfterCaughtReturn (nint 64): [Ownership] possible use after move at HandlerLoans::ReadAfterCaughtReturn IL_0025
+FAIL ReturnMaybeBorrowed (nint 32): [Ownership] returning an array to the pool requires an owned reference at HandlerLoans::ReturnMaybeBorrowed IL_000d
+FAIL ReturnMaybeBorrowed (nint 64): [Ownership] returning an array to the pool requires an owned reference at HandlerLoans::ReturnMaybeBorrowed IL_000d
 FAIL GrowRented (nint 32): skipped: [Ownership] several arrays rented at one place in a loop at HandlerLoans::GrowRented IL_0026
 FAIL GrowRented (nint 64): skipped: [Ownership] several arrays rented at one place in a loop at HandlerLoans::GrowRented IL_0026
 FAIL DeadBranchInScope (nint 32): [NoEscape] possible arena escape through the return value at HandlerLoans::DeadBranchInScope IL_0026

@@ -861,6 +861,62 @@ public static class HandlerLoans
         return new byte[1];
     }
 
+    [return: Owned]
+    static byte[] StaleNullTest(bool clear)
+    {
+        byte[] b = new byte[4];
+        bool present = b != null;
+        if (clear) b = null;
+        if (present) return PassBack(b);
+        return new byte[1];
+    }
+
+    // A null array makes Return throw. On normal return the non-null
+    // alternative has moved, including through any aliases.
+    [CheckOwnership]
+    static void ReturnMaybeRented(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
+    [CheckOwnership]
+    static int ReadAfterMaybeReturn(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        var alias = b;
+        ArrayPool<byte>.Shared.Return(b);
+        return alias[0];
+    }
+
+    [CheckOwnership]
+    static void ReturnMaybeTwice(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        ArrayPool<byte>.Shared.Return(b);
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
+    [CheckOwnership]
+    static int ReadAfterCaughtReturn(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        try { ArrayPool<byte>.Shared.Return(b); }
+        catch (ArgumentNullException) { return 0; }
+        return b[0];
+    }
+
+    [CheckOwnership]
+    static void ReturnMaybeBorrowed([Borrowed] byte[] b, bool clear)
+    {
+        if (clear) b = null;
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
     // Safe, but both arrays come from one Rent on different passes.
     [CheckOwnership]
     static int GrowRented(int n)
