@@ -6,6 +6,9 @@ sealed partial class Proof
     public HashSet<string> OpaqueAssumptions { get; } = [];
     readonly List<(MethodRef Method, Val[] Arguments, Val Result, Cond Path)> _opaqueCalls = [];
     readonly HashSet<MethodRef> _opaqueTargets = [];
+    // Two calls with different arguments and the same result. Allowed, but a
+    // witness that needs one fails for a helper that never repeats a result.
+    readonly List<Cond> _collisions = [];
 
     // The parameterless form marks the implementation. The other form is
     // local to the current spec, including when it lives in a temporary DLL.
@@ -194,6 +197,8 @@ sealed partial class Proof
                 same = _s.And(same, Same(callee.Sig.ParameterTypes[i], old.Arguments[i], arguments[i], same));
             var equal = Same(callee.Sig.ReturnType, old.Result, result, same);
             _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
+            if (_machine is { Reach: true })
+                _collisions.Add(_s.And(_s.And(old.Path, st.Path), _s.And(equal, _s.Not(same))));
         }
         _opaqueCalls.Add((method, arguments, result, st.Path));
 

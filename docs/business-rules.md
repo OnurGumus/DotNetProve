@@ -323,7 +323,9 @@ the helper.
 
 If a history works only when the helper returns one particular value, the prover
 first tries up to three other inputs for the same number of commands. For
-example, `Dial(0)` may depend on the helper while `Dial(1)` always works. It then
+example, `Dial(0)` may depend on the helper while `Dial(1)` always works. It
+prefers inputs that don't rely on two different arguments giving the same
+result, so sending one request twice is found as a replay for every hash. It then
 tries longer histories, up to six commands, until it has used a fixed amount of
 solver work. That takes about five seconds on a fast machine and longer on a
 slow one, but both stop at the same point. If it finds nothing better, the

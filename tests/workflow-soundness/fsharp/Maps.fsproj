@@ -6,5 +6,6 @@
   <ItemGroup>
     <Compile Include="../../../annotations/Prove.fs" />
     <Compile Include="Maps.fs" />
+    <Compile Include="Outbox.fs" />
   </ItemGroup>
 </Project>
