@@ -103,13 +103,13 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
-        // Omission uses the existing contract summary. Only body edits
-        // require the bit-vector result comparator.
-        bool Supported(string type) => PrimitiveRules.Integral(type)
-            || contracts && (type is "String" or "System.Decimal" || world.Enums.ContainsKey(type));
+        // Omission uses the existing contract summary, so any type the proof
+        // itself can model will do. Only body edits require the bit-vector
+        // result comparator.
+        bool Supported(string type) => contracts || PrimitiveRules.Integral(type);
         return !sig.Header.IsInstance && sig.GenericParameterCount == 0
             && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count == 0
-            && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType) || contracts && sig.ReturnType is "Void" or "String[]")
+            && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType))
             && sig.ParameterTypes.All(p => Supported(p) || p == "System.Decimal");
     }
 
@@ -162,12 +162,12 @@ sealed partial class Proof
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
-        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null)
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool initializer = false)
     {
         try
         {
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
-            if (!MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
+            if (!initializer && !MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
                 || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
                 return new("requires a supported static contract or Boolean spec");
             var proof = new Proof(world, width)
@@ -177,9 +177,10 @@ sealed partial class Proof
             };
             proof.RunSpec(method.M, method.H, solver);
             // For a body difference we need concrete results. For a caller
-            // proof, induction is valid and each summary is checked below.
+            // proof, induction is valid and each summary and constructor is
+            // checked below.
             if (proof.Bound != null || proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
-                || proof.AssumesInitialized.Count != 0 || proof.AssumesInvariant.Count != 0
+                || !options.MutateContracts && proof.AssumesInitialized.Count != 0 || proof.AssumesInvariant.Count != 0
                 || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
                 return new("bounded proof, abstraction or unchecked dependencies");
             if ((edit != null || omit != null) && !proof._mutationApplied)
@@ -190,6 +191,9 @@ sealed partial class Proof
                     var verified = ContractBaseline(options, solver, dependency, width);
                     if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
+            // The proof took a type's objects as built by its constructors.
+            foreach (string type in proof.AssumesInitialized)
+                if (UncheckedInitializer(options, solver, type, width) is { } open) return new(open);
             string result = proof.Check(options);
             if (proof.OpaqueAssumptions.Count != 0)
                 return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
@@ -220,6 +224,36 @@ sealed partial class Proof
         {
             return new("skipped: " + e.Message);
         }
+    }
+
+    readonly Dictionary<(string, int), string?> _initializerBaselines = new();
+
+    // What stands in the way of relying on a type's constructors, if anything.
+    string? UncheckedInitializer(Options options, Solver solver, string type, int width)
+    {
+        if (_initializerBaselines.TryGetValue((type, width), out var known)) return known;
+        _initializerBaselines[(type, width)] = "recursive initializer dependency on " + type;
+        string? problem = null;
+        var m = world.Specs;
+        foreach (var h in m.R.MethodDefinitions)
+        {
+            if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
+            var method = world.Resolve(m, h).RequireDefinition();
+            try
+            {
+                if (!ChecksInitialization(method)) continue;
+            }
+            catch (Unsupported e)
+            {
+                problem = $"unchecked initializer {method.Key}: {e.Message}";
+                break;
+            }
+            var verified = MutationTrial(options, solver, method, width, initializer: true);
+            if (verified.Proved) continue;
+            problem = $"unchecked initializer {method.Key}: {verified.Message}";
+            break;
+        }
+        return _initializerBaselines[(type, width)] = problem;
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,

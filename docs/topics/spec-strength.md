@@ -456,8 +456,10 @@ This mode considers:
 
 - direct calls in the same assembly, from static, non-generic Boolean specs and
   from methods with contracts
-- integer, Boolean, decimal, string and enum parameters, including methods that
-  return string arrays
+- parameters and results of any type the prover can model, such as records,
+  options and maps as well as integers, strings and enums. When a proof takes a
+  type's objects as built by its constructors, those constructors are checked
+  first.
 
 The result can be inconclusive when methods depend on each other recursively, or
 when the prover can't settle whether two arguments refer to the same object.

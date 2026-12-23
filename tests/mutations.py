@@ -60,6 +60,12 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
+            # `record` needs only the second clause of `behind`.
+            clauses = rows('behind', contracts=True)
+            assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
+            assert all([c['caller'] for c in r['callers']] == ['Rules::record(Rules/Order,Rules/Stock)Rules/Stock']
+                       for r in clauses), clauses
+            assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             continue
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses

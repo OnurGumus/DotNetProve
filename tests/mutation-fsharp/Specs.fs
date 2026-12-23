@@ -32,3 +32,22 @@ let exactDiscount (price: int) =
     Contract.Requires(price >= 0)
     Contract.Ensures(Contract.Result<int>() = price / 10)
     price / 10
+
+// Contract mutation follows records, options and maps: it only asks whether
+// a caller still proves without one clause.
+type Stock = { Last: int option; Seen: Map<string, int> }
+type Order = { Id: string; Quantity: int }
+
+[<Pure; NoCompilerInlining>]
+let behind (stock: Stock) (order: Order) : bool =
+    Contract.Ensures(stock.Last.IsSome || not (Contract.Result<bool>()))
+    Contract.Ensures(stock.Last.IsNone || Contract.Result<bool>() = (order.Quantity <= stock.Last.Value))
+    match stock.Last with
+    | None -> false
+    | Some last -> order.Quantity <= last
+
+[<Pure; NoCompilerInlining>]
+let record (order: Order) (stock: Stock) : Stock =
+    Contract.Requires(not (behind stock order))
+    Contract.Ensures(behind (Contract.Result<Stock>()) order)
+    { stock with Last = Some order.Quantity }
