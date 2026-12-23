@@ -52,4 +52,8 @@ ok   StoresNull (nint 32): fails, as it must: stores null in Orders/Store::shelf
 ok   StoresNull (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@182::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
 ok   NullAllowed (nint 32): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
 ok   NullAllowed (nint 64): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
+ok   Clear (nint 32): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/Store::Clear IL_000b when n = 1073741824 (0x40000000), this = { shelf = an object not modelled, label = null }
+ok   Clear (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/Store::Clear IL_000b when n = 1073741824 (0x40000000), this = { shelf = an object not modelled, label = null }
+ok   ClearBeforeAwait (nint 32): fails, as it must: relies on the contract of Orders/Store::Clear, which is not proved
+ok   ClearBeforeAwait (nint 64): fails, as it must: relies on the contract of Orders/Store::Clear, which is not proved
 exit 0

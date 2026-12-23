@@ -11238,9 +11238,9 @@ sealed partial class Proof
                     }
                     else
                     {
-                        // Induction and code after an await also rely on the
-                        // non-null F# fields assumed by FirstIds.
-                        if ((slot.Nullness == 1 || (_awaits || _machine?.InductiveStep != null) && RequiredField(slot, method.M, l.Type))
+                        // A caller can rely on this field after an await even
+                        // when the writer is a separately checked sync helper.
+                        if (RequiredField(slot, method.M, l.Type)
                             && Smt.NullOf(v) is { K: not false } stored)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))
