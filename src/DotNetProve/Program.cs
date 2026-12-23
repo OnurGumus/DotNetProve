@@ -1837,7 +1837,7 @@ sealed record RefV(int Mem, Val Offset);
 // id it was told apart by.
 // Type: the declared type it was read as (a class derived from it, or one
 // that implements it, at run time).
-sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null);
+sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -4460,8 +4460,9 @@ sealed partial class Proof
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
-                // (An opaque one is assumed where it is read.)
-                if (!slot.Opaque && RequiredField(slot, _code, layout.Type))
+                // Constrain only fresh memory. An opaque field's constructor
+                // dependency is recorded lazily when the field is read.
+                if (RequiredField(slot, _code, layout.Type))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
             else if (slot.Kind == 'l')
@@ -4504,10 +4505,10 @@ sealed partial class Proof
         foreach (var (_, offset, slot) in layout.Fields)
         {
             // An option's payload has the same rule, though None is null.
-            bool required = !slot.Opaque && RequiredField(slot, _code, layout.Type);
+            bool required = RequiredField(slot, _code, layout.Type);
             if (!required && slot.Cases == null)
                 continue;
-            if (required)
+            if (required && !slot.Opaque)
                 AssumesInitialized.Add(layout.Type);
             Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
                 new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
@@ -11264,7 +11265,10 @@ sealed partial class Proof
                     {
                         Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
                         Val held = FieldObject(st, field, slot.RequireType(), Where(method, pc));
-                        AssumeOpaqueField(held, slot, l.Type);
+                        if (slot.Opaque && slot.Nullness == 1 && _initializing < 0)
+                            AssumesInitialized.Add(l.Type);
+                        if (slot.NonNullElements && held.Obj is { } obj)
+                            held = held with { Obj = obj with { NonNullElements = true } };
                         Push(held);
                     }
                     else

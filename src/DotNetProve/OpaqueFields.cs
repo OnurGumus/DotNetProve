@@ -49,7 +49,11 @@ sealed partial class Proof
         // F# sets a let-bound field once, in the constructor. One that only
         // ever takes a new object is not null, whatever the build annotates.
         if (nullness == 0 && m.IsFSharp && !SettableElsewhere(owner + "::" + m.R.GetString(fd.Name))) nullness = 1;
-        return new Slot(0, 32, false, 'o') { Type = type, Nullness = nullness, Opaque = true };
+        // The call signature erases 'T | null'. Keep the field's element
+        // annotation on the reference, including when saved in a local.
+        bool required = m.IsFSharp && OpenName(type) == QueueType && m.FieldNullness(h, 1) != 2
+            && NeverNullInFSharp(m, FunctionalTypes(type)[0]);
+        return new Slot(0, 32, false, 'o') { Type = type, Nullness = nullness, Opaque = true, NonNullElements = required };
     }
 
     bool SettableElsewhere(string field) =>
@@ -107,16 +111,6 @@ sealed partial class Proof
         return true;
     }
 
-    // Loading a field that is never null, read as such only here: a method
-    // that ignores the field doesn't depend on its constructor.
-    void AssumeOpaqueField(Val value, Slot slot, string owner)
-    {
-        if (!slot.Opaque || slot.Nullness != 1 || _initializing >= 0) return;
-        AssumesInitialized.Add(owner);
-        if (Smt.NullOf(value) is { K: not false } isNull)
-            AssumeNot(isNull);
-    }
-
     void AssumeNot(Cond c)
     {
         // Naming the negation may add a definition of its own first.
@@ -125,13 +119,13 @@ sealed partial class Proof
     }
 
     // Calls on an opaque collection in an async call-site check. Its contents
-    // are unknown, so a result is any value. No modelled memory changes, but
-    // an object put in may come out again.
+    // are unknown, so a result is any value. An object put in may come out again.
     bool OpaqueCollectionCall(Callee callee, State st, Frame f, int pc, Func<Val, string, bool> notNull)
     {
         if (!_awaits || callee.TypeArgs.Length == 0 || !callee.HasThis) return false;
         string member = callee.Key;
-        bool mayThrow = member == QueueType + "::Dequeue()!0" || member == DictionaryType + "::set_Item(!0,!1)Void";
+        bool dictionaryWrite = member == DictionaryType + "::set_Item(!0,!1)Void";
+        bool mayThrow = member == QueueType + "::Dequeue()!0" || dictionaryWrite;
         if (!mayThrow && member != QueueType + "::Enqueue(!0)Void" && member != QueueType + "::get_Count()Int32") return false;
         int count = callee.Sig.ParameterTypes.Length;
         if (st.Stack[^(count + 1)] is not { } receiver || Smt.NullOf(receiver).K != true
@@ -145,8 +139,8 @@ sealed partial class Proof
             st.Path = Cond.False;
             return true;
         }
-        // Dequeue takes an F# element as never null, so none may go in.
-        if (member == QueueType + "::Enqueue(!0)Void" && NeverNullInFSharp(f.Method.M, Subst(callee.TypeArgs[0], f.TypeArgs))
+        bool required = receiver.Obj?.NonNullElements == true;
+        if (member == QueueType + "::Enqueue(!0)Void" && required
             && Smt.NullOf(given[0]) is { K: not false } empty)
             Oblige(st, _s.Not(empty), "enqueues null", f.Method, pc);
         foreach (var value in given)
@@ -160,16 +154,17 @@ sealed partial class Proof
             Trust(new(f.Method, pc, Short(member) + " returns normally", Clause: "normal return of " + Short(member)), st, returns);
             st.Path = _s.And(st.Path, returns);
         }
+        // GetHashCode and Equals can mutate shared state even when the
+        // indexer returns normally. The comparer is unknown.
+        if (dictionaryWrite) st.Mem = Havoc(st.Mem);
         if (callee.Sig.ReturnType == "Void") return true;
         bool element = callee.Sig.ReturnType == "!0";
         string type = element ? Subst(callee.TypeArgs[0], f.TypeArgs) : callee.Sig.ReturnType;
         var slot = TrySlotOf(type);
-        bool required = element && NeverNullInFSharp(f.Method.M, type);
-        // C# keeps `T` or `T?` on the field, not here.
-        if (element && slot is not { Kind: 's' } && !required && !(f.Method.M.IsFSharp && slot?.Kind == 't'))
+        if (element && slot is not { Kind: 's' } && !(f.Method.M.IsFSharp && slot?.Kind is 'r' or 't'))
             throw new Unsupported($"an element of a queue of {type}, which may be null");
         var result = FreshResult(type) ?? throw new Unsupported("an element of a queue of " + type);
-        if (required && Smt.NullOf(result) is { K: not false } none)
+        if (element && required && Smt.NullOf(result) is { K: not false } none)
             AssumeNot(none);
         st.Stack.Add(result);
         return true;

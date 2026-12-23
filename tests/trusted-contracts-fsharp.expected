@@ -64,12 +64,12 @@ ok   Next (nint 32): proved (with the contracts of Orders::take) (conditional on
 ok   Next (nint 64): proved (with the contracts of Orders::take) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in Orders/Next@232::MoveNext IL_00e2, the normal return of System.Collections.Generic.Queue`1::Dequeue in Orders/Next@232::MoveNext IL_0038)
 ok   Requeue (nint 32): proved
 ok   Requeue (nint 64): proved
-ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
-ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
-ok   EnqueuesNull (nint 32): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
-ok   EnqueuesNull (nint 64): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
-ok   UnknownCount (nint 32): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
-ok   UnknownCount (nint 64): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = null }
+ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   EnqueuesNull (nint 32): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   EnqueuesNull (nint 64): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   UnknownCount (nint 32): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   UnknownCount (nint 64): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
 ok   Unmodelled (nint 32): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
 ok   Unmodelled (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
 ok   .ctor (nint 32): proved

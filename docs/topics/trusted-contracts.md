@@ -139,9 +139,14 @@ A class may hold a field the prover has no model for, such as a `Queue<T>`,
 a client or an F# function. Methods that leave it alone are checked as usual.
 An async method marked for this check can also call `Enqueue`, `Dequeue` and
 `Count` on a queue field and assign through a dictionary field's indexer. The
-contents stay unknown, so `Dequeue` can return any element. The proof is then
-`conditional on the normal return of` the calls that can throw, such as
-`Dequeue` on an empty queue. In C#, `Dequeue` needs a queue of values.
+contents stay unknown, so `Dequeue` can return any element. This includes null
+for an F# field of type `Queue<Stock | null>`. In C#, `Dequeue` needs a queue
+of value types.
+
+The proof is conditional on calls such as `Dequeue` and dictionary assignment
+returning normally. A dictionary comparer can change shared state even on
+success. Recheck mutable fields after assigning through the indexer. An
+awaited result can also refer to an object passed to the call.
 
 Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free

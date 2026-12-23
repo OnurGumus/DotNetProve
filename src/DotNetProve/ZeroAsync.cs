@@ -300,10 +300,13 @@ sealed partial class Proof
                                 if (x.Code == ILOpCode.Callvirt)
                                     Oblige(st, _s.Not(Smt.NullOf(receiver)), "calls " + Short(call.Key) + " of null", frame.Method, x.Pc);
                             }
+                            // The task may return a caller-created object, including
+                            // an argument or its receiver. Make those aliases available
+                            // before FreshResult chooses the possible objects.
+                            st.Mem = AwaitHavoc(st.Mem);
                             string item = AnyTaskResult(call.Sig.ReturnType)!;
                             var value = item is "Void" or FSharpUnit ? NullLiteral : FreshResult(item)
                                 ?? throw new Unsupported("unknown task result " + item);
-                            st.Mem = AwaitHavoc(st.Mem);
                             st.Stack.Add(CompletedTask(value));
                             Next();
                         }

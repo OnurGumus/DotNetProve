@@ -496,3 +496,60 @@ sealed class Depot(System.Net.Http.HttpClient client)
         Save(name.Length + 1);
     }
 }
+
+sealed class QueueOwner
+{
+    Queue<int> waiting = new();
+
+    // A read must not assume away this method's own store.
+    [ProveFails("stores null in QueueOwner::waiting|returns false")]
+    public bool ReadAfterNull()
+    {
+        waiting = null!;
+        return waiting != null;
+    }
+}
+
+sealed class AsyncBox
+{
+    public int Value;
+    static Task<AsyncBox> Echo(AsyncBox box) => Task.FromResult(box);
+
+    [ProveFails("returns false")]
+    public static async Task<bool> ReturnedAlias()
+    {
+        var box = new AsyncBox();
+        var other = await Echo(box);
+        if (other == null) return true;
+        box.Value = 1;
+        other.Value = 2;
+        return box.Value == 1;
+    }
+}
+
+sealed class StockIndex
+{
+    public Dictionary<string, string> States = new();
+    public int Stock = 1;
+    static void Save(int n) => Contract.Requires(n > 0);
+
+    // Even a successful insertion can run a comparer that changes Stock.
+    [ProveFails("breaks the Requires of StockIndex::Save")]
+    public async Task StaleAfterInsert()
+    {
+        await Task.Yield();
+        if (Stock > 0)
+        {
+            States["order"] = "sent";
+            Save(Stock);
+        }
+    }
+
+    [Prove]
+    public async Task RecheckAfterInsert()
+    {
+        await Task.Yield();
+        States["order"] = "sent";
+        if (Stock > 0) Save(Stock);
+    }
+}

@@ -484,6 +484,10 @@ ok   writeInClosure (nint 32): proved
 ok   writeInClosure (nint 64): proved
 ok   cellAllocates (nint 32): fails, as it must: allocates: new Microsoft.FSharp.Core.FSharpRef`1 at Bindings::cellAllocates IL_0001
 ok   cellAllocates (nint 64): fails, as it must: allocates: new Microsoft.FSharp.Core.FSharpRef`1 at Bindings::cellAllocates IL_0001
+ok   EnqueueMissing (nint 32): proved
+ok   EnqueueMissing (nint 64): proved
+ok   AssumePresent (nint 32): fails, as it must: returns false at Bindings/Pending::AssumePresent when this = { waiting = an object not modelled }
+ok   AssumePresent (nint 64): fails, as it must: returns false at Bindings/Pending::AssumePresent when this = { waiting = an object not modelled }
 ok   post (nint 32): proved
 ok   post (nint 64): proved
 ok   preservesCases (nint 32): proved (with the contracts of Frames::post)
@@ -568,4 +572,6 @@ ok   preservesRates (nint 32): proved (with the contracts of Frames::postFirst)
 ok   preservesRates (nint 64): proved (with the contracts of Frames::postFirst)
 ok   postsRate (nint 32): fails, as it must: returns false at Frames::postsRate
 ok   postsRate (nint 64): fails, as it must: returns false at Frames::postsRate
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 exit 0
