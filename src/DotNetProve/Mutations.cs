@@ -203,14 +203,20 @@ sealed partial class Proof
             if (!options.MutateContracts)
                 foreach (var dependency in proof.Relies)
                 {
+                    // A mutation can make a previously unused contract reachable.
+                    // Its original body must meet the promise before a failure
+                    // can be attributed to the edit, even if both run the site.
+                    var original = DependencyTrial(options, solver, dependency, width, null, inline);
+                    assumed.UnionWith(original.Opaque);
+                    if (!original.Proved)
+                        return new($"unchecked dependency {dependency.Key}: {original.Message}") { Opaque = [.. assumed] };
+                    if (edit == null) continue;
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
-                    bool edited = edit != null && verified.Message != NotApplied;
-                    if (edit != null && !edited)
-                        verified = DependencyTrial(options, solver, dependency, width, null, inline);
-                    applied |= edited;
+                    if (verified.Message == NotApplied) continue;
+                    applied = true;
                     assumed.UnionWith(verified.Opaque);
                     if (verified.Proved) continue;
-                    if (edited && verified.Failure is { } broken)
+                    if (verified.Failure is { } broken)
                         return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed] };
                     return new($"unchecked dependency {dependency.Key}: {verified.Message}") { Opaque = [.. assumed] };
                 }
@@ -273,19 +279,21 @@ sealed partial class Proof
 
     const string NotApplied = "mutation site was not executed symbolically";
     readonly Dictionary<(MethodRef, int, MethodRef?), TrialResult> _dependencyBaselines = new();
+    readonly Dictionary<(MethodRef, int, MethodRef?), TrialResult> _editedDependencies = new();
     readonly HashSet<MethodRef> _dependencyTrials = [];
 
     // The proof of a method whose contract a body-mutation trial relies on,
-    // with the same edit. Only the unedited answer can be kept.
+    // with the same edit. Share subgraphs even when the edit was not applied.
     TrialResult DependencyTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit, MethodRef? inline)
     {
         var key = (method, width, inline);
-        if (edit == null && _dependencyBaselines.TryGetValue(key, out var known)) return known;
+        var cache = edit == null ? _dependencyBaselines : _editedDependencies;
+        if (cache.TryGetValue(key, out var known)) return known;
         if (!_dependencyTrials.Add(method)) return new("recursive contract dependency");
         try
         {
             var result = MutationTrial(options, solver, method, width, edit, inline: inline, anySignature: true);
-            if (edit == null) _dependencyBaselines[key] = result;
+            cache[key] = result;
             return result;
         }
         finally { _dependencyTrials.Remove(method); }
@@ -342,6 +350,7 @@ sealed partial class Proof
         }
         foreach (var edit in edits)
         {
+            _editedDependencies.Clear();
             var assumed = new SortedSet<string>(original, StringComparer.Ordinal);
             TrialResult Trial(TrialResult trial)
             {

@@ -91,6 +91,9 @@ def check(assembly, fs):
         # A newly reached invalid contract fails without the edit as well.
         invalid, = [r for r in rows('Enabled') if r['change'].endswith('-> <')]
         assert invalid['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::Invalid' in invalid['failure'], invalid
+        # Even when that dependency itself executes the mutation.
+        broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
+        assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

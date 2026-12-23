@@ -66,4 +66,15 @@ static class DependencyCases
     }
 
     [Prove] static bool ConditionalCall() => Enabled(1) || Invalid();
+
+    static bool Active(int n) => n > 0;
+
+    static bool AlreadyBroken()
+    {
+        System.Diagnostics.Contracts.Contract.Ensures(System.Diagnostics.Contracts.Contract.Result<bool>());
+        _ = Active(2);
+        return false;
+    }
+
+    [Prove] static bool ConditionalEdit() => Active(1) || AlreadyBroken();
 }
