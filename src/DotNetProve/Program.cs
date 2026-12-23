@@ -4420,7 +4420,11 @@ sealed partial class Proof
     void FirstIds(int region, string fn)
     {
         if (_escapedAll)
+        {
+            if (_awaits)
+                RequiredIds(region, fn);
             return;
+        }
         // In a proof of F# code, a field of an F# type in an F# type (and
         // its bases F#'s too: a C# base's field may be left null) isn't null
         // either (F# can't make it so but with Unchecked.defaultof). C# code
@@ -4469,6 +4473,41 @@ sealed partial class Proof
             }
             else if (slot.Kind == 's' && slot.Type is not null)
                 StructIds(region, fn, slot.Type, offset);
+    }
+
+    // Can the method checked suspend, so other code writes its objects?
+    bool _awaits;
+
+    // Memory after an await. Other code may have stored anything a field's
+    // type allows, which is never null in one that FirstIds takes as not
+    // null. The method's own stores are checked against that too (Stfld).
+    ImmutableDictionary<int, string> AwaitHavoc(ImmutableDictionary<int, string> mem)
+    {
+        var after = Havoc(mem);
+        foreach (var (region, fn) in after)
+            if (mem.GetValueOrDefault(region) != fn && _regions[region].IsObject)
+                RequiredIds(region, fn);
+        return after;
+    }
+
+    void RequiredIds(int region, string fn)
+    {
+        if (_regions[region].Fields is not { IsValueType: false } layout)
+            return;
+        foreach (var (_, offset, slot) in layout.Fields)
+        {
+            // An option's payload has the same rule, though None is null.
+            bool required = RequiredField(slot, _code, layout.Type);
+            if (!required && slot.Cases == null)
+                continue;
+            if (required)
+                AssumesInitialized.Add(layout.Type);
+            Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
+                new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
+            Cond valid = slot.Cases is { } cases ? ValidCaseBits(bits, cases) : _s.NonZero(bits);
+            if (valid.K != true)
+                _s.Defs.Append($"(assert {valid.Smt})\n");
+        }
     }
 
     // The objects a struct in an object holds (a union's case, say) were
@@ -11199,9 +11238,9 @@ sealed partial class Proof
                     }
                     else
                     {
-                        // Induction also relies on the non-null F# fields
-                        // assumed by FirstIds for the following step.
-                        if ((slot.Nullness == 1 || _machine?.InductiveStep != null && RequiredField(slot, method.M, l.Type))
+                        // Induction and code after an await also rely on the
+                        // non-null F# fields assumed by FirstIds.
+                        if ((slot.Nullness == 1 || (_awaits || _machine?.InductiveStep != null) && RequiredField(slot, method.M, l.Type))
                             && Smt.NullOf(v) is { K: not false } stored)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))

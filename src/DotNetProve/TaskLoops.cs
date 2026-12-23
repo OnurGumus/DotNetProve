@@ -56,7 +56,7 @@ sealed partial class Proof
         {
             // Check both the exit and the body from arbitrary memory.
             // Every return to this point must fit that same initial state.
-            st.Mem = Havoc(st.Mem);
+            st.Mem = AwaitHavoc(st.Mem);
             var initial = new TaskLoopEntry((Val[])st.Locals.Clone(), machine.Fields, _regions.Count,
                 _madeOptions, _madeChoices, _storedLists.Count, _storedMaps.Count, _madeIds.Count);
             worker = worker with { Machine = machine with { Loop = initial } };

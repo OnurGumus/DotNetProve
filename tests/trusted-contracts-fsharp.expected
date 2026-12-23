@@ -28,6 +28,8 @@ ok   fetched (nint 32): proved (conditional on the trusted contract Orders::fetc
 ok   fetched (nint 64): proved (conditional on the trusted contract Orders::fetchContract for Orders/Client::fetch(Int32)Orders/Order)
 ok   record (nint 32): proved
 ok   record (nint 64): proved
+ok   take (nint 32): proved
+ok   take (nint 64): proved
 ok   Checked (nint 32): proved (with the contracts of Orders::record)
 ok   Checked (nint 64): proved (with the contracts of Orders::record)
 ok   Stale (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }
@@ -36,4 +38,18 @@ ok   Recheck (nint 32): proved (with the contracts of Orders::record)
 ok   Recheck (nint 64): proved (with the contracts of Orders::record)
 ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/StaleLoop@126::MoveNext IL_009f when this = { stock = 0 }
 ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Orders::record at Orders/StaleLoop@126::MoveNext IL_009f when this = { stock = 0 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   RecheckRecord (nint 32): proved (with the contracts of Orders::take)
+ok   RecheckRecord (nint 64): proved (with the contracts of Orders::take)
+ok   RecheckOption (nint 32): proved (with the contracts of Orders::take)
+ok   RecheckOption (nint 64): proved (with the contracts of Orders::take)
+ok   RecheckLoop (nint 32): proved (with the contracts of Orders::take)
+ok   RecheckLoop (nint 64): proved (with the contracts of Orders::take)
+ok   StaleRecord (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@175::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
+ok   StaleRecord (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@175::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
+ok   StoresNull (nint 32): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@182::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
+ok   StoresNull (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@182::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
+ok   NullAllowed (nint 32): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
+ok   NullAllowed (nint 64): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
 exit 0

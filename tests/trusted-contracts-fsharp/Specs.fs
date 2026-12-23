@@ -128,3 +128,65 @@ type Worker() =
             let! sent = outside ()
             if sent > 0 then stock <- record stock
     }
+
+type Stock = { Count: int }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let take (stock: Stock) =
+    Contract.Requires(stock.Count > 0)
+
+type Shelf = { Front: Stock; Back: Stock option }
+
+[<AllowNullLiteral>]
+type Label(size: int) =
+    member _.Size = size
+
+// Another operation can replace a record during the await, but not with null.
+type Store(first: Shelf, tag: Label) =
+    let mutable shelf = first
+    let mutable label = tag
+
+    member _.Set(value, name) =
+        shelf <- value
+        label <- name
+
+    [<Prove>]
+    member _.RecheckRecord() = task {
+        let! sent = outside ()
+        if sent > 0 && shelf.Front.Count > 0 then take shelf.Front
+    }
+
+    [<Prove>]
+    member _.RecheckOption() = task {
+        let! sent = outside ()
+        match shelf.Back with
+        | Some stock when sent > 0 && stock.Count > 0 -> take stock
+        | _ -> ()
+    }
+
+    [<Prove>]
+    member _.RecheckLoop() = task {
+        while shelf.Front.Count > 0 do
+            let! sent = outside ()
+            if sent > 0 && shelf.Front.Count > 0 then take shelf.Front
+    }
+
+    [<ProveFails("breaks the Requires of Orders::take")>]
+    member _.StaleRecord() = task {
+        if shelf.Front.Count > 0 then
+            let! sent = outside ()
+            if sent > 0 then take shelf.Front
+    }
+
+    [<ProveFails("stores null in Orders/Store::shelf")>]
+    member _.StoresNull() = task {
+        shelf <- Unchecked.defaultof<Shelf>
+        let! sent = outside ()
+        return sent < 0 || shelf.Front.Count = shelf.Front.Count
+    }
+
+    [<ProveFails("uses a field of null")>]
+    member _.NullAllowed() = task {
+        let! sent = outside ()
+        return sent < 0 || label.Size = label.Size
+    }
