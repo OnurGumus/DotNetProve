@@ -256,8 +256,12 @@ why it can't be checked.
 - one whose parameters the prover can model
 - in the same assembly as the method, and calling it directly
 
-Specs that reach the method through another method, and specs in a separate test
-assembly, fall outside this check.
+A spec may also rely on the contracts of other methods. Each of those methods
+is proved again with the same change. If one no longer keeps its contract, the
+change counts as detected, as it would be in a proof run.
+
+Specs that reach the method only through another method, and specs in a separate
+test assembly, fall outside this check.
 
 **Changes it makes:**
 
@@ -463,8 +467,9 @@ This mode considers:
   type's objects as built by its constructors, those constructors are checked
   first.
 
-The result can be inconclusive when methods depend on each other recursively, or
-when the prover can't settle whether two arguments refer to the same object.
+The result can be inconclusive when methods depend on each other recursively.
+When two arguments of a caller can refer to the same object, the caller is
+checked each way, and it keeps its proof only if it does so every way.
 
 See the [prover's own contracts](../self-verification.md#which-postconditions-support-a-caller-proof)
 for a worked example.

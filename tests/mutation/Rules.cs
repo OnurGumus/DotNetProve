@@ -37,3 +37,44 @@ static class Rules
     static bool Vacuous(int x) => x > 10;
     [Prove] static bool Impossible(int x) { Prove.Assume(x > 0); Prove.Assume(x < 0); return Vacuous(x); }
 }
+
+#nullable enable
+static class DependencyCases
+{
+    sealed class Box { public int Value = 0; }
+    static int Next(int x) => x + 1;
+
+    static bool Distinct(Box first, Box second, int x)
+    {
+        System.Diagnostics.Contracts.Contract.Ensures(System.Diagnostics.Contracts.Contract.Result<bool>());
+        return first == second || Next(x) == x + 1;
+    }
+
+    [Prove]
+    static bool CheckDistinct(Box first, Box second, int x)
+    {
+        _ = Next(x);
+        return Distinct(first, second, x);
+    }
+
+    static bool Enabled(int n) => n > 0;
+
+    static bool Invalid()
+    {
+        System.Diagnostics.Contracts.Contract.Ensures(System.Diagnostics.Contracts.Contract.Result<bool>());
+        return false;
+    }
+
+    [Prove] static bool ConditionalCall() => Enabled(1) || Invalid();
+
+    static bool Active(int n) => n > 0;
+
+    static bool AlreadyBroken()
+    {
+        System.Diagnostics.Contracts.Contract.Ensures(System.Diagnostics.Contracts.Contract.Result<bool>());
+        _ = Active(2);
+        return false;
+    }
+
+    [Prove] static bool ConditionalEdit() => Active(1) || AlreadyBroken();
+}
