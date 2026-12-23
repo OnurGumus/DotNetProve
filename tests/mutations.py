@@ -60,11 +60,13 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
-            # `record` needs only the second clause of `behind`.
+            # `record` needs only the second clause of `behind`. The spec with
+            # two orders, which can be one object, needs both.
             clauses = rows('behind', contracts=True)
-            assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
-            assert all([c['caller'] for c in r['callers']] == ['Rules::record(Rules/Order,Rules/Stock)Rules/Stock']
-                       for r in clauses), clauses
+            assert [r['status'] for r in clauses] == ['required', 'required'], clauses
+            effects = [{c['caller'].split('(')[0]: c['status'] for c in r['callers']} for r in clauses]
+            assert effects == [{'Rules::record': 'preserved', 'Rules::sameQuantitySameAnswer': 'required'},
+                               {'Rules::record': 'required', 'Rules::sameQuantitySameAnswer': 'required'}], effects
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             # Its body reads a record and an option. The exact contract
             # notices every edit.
@@ -78,6 +80,7 @@ def check(assembly, fs):
             assert all(r['opaqueAssumptions'] is None for r in rows('behind', contracts=True))
             edits = rows('behind')
             assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
+            assert all('sameQuantitySameAnswer' in ' '.join(r['specs']) for r in edits), edits
             continue
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses

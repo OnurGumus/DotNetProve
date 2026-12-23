@@ -52,6 +52,11 @@ let record (order: Order) (stock: Stock) : Stock =
     Contract.Ensures(behind (Contract.Result<Stock>()) order)
     { stock with Last = Some order.Quantity }
 
+// The two orders can be one object. The trial runs each way.
+[<Prove>]
+let sameQuantitySameAnswer (stock: Stock) (first: Order) (second: Order) =
+    first.Quantity <> second.Quantity || behind stock first = behind stock second
+
 // Trials run under an opaque helper like the proofs they stand for, and say so.
 [<OpaqueDeterministic; NoCompilerInlining>]
 let tag (name: string) : int = name.Length * 31

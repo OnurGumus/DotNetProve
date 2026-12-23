@@ -168,7 +168,7 @@ sealed partial class Proof
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
-        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool initializer = false)
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool initializer = false, int aliasCase = 0)
     {
         try
         {
@@ -179,14 +179,17 @@ sealed partial class Proof
             var proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
-                _loopPrefixSites = loopPrefixSites, _mutationTrial = true
+                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
             };
             var assumed = new SortedSet<string>(StringComparer.Ordinal);
             proof.RunSpec(method.M, method.H, solver);
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
             // checked below.
-            if (proof.Bound != null || proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
+            // A proof holds once it holds each way its inputs can be one
+            // another, so those ways run in turn below. A body difference
+            // needs the one way.
+            if (proof.Bound != null || compare && proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
                 || proof.AssumesInvariant.Count != 0
                 || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
                 return new("bounded proof, abstraction or unchecked dependencies");
@@ -218,7 +221,7 @@ sealed partial class Proof
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
                     .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
                 if (sites.Count != 0)
-                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites).Failure;
+                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites, aliasCase: aliasCase).Failure;
             }
             if (result == "proved")
             {
@@ -226,6 +229,12 @@ sealed partial class Proof
                 proof.CheckCoverage(coverage, -1);
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
                     return new(issue.Message);
+                if (aliasCase + 1 < proof.AliasCases)
+                {
+                    var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites, initializer, aliasCase + 1);
+                    assumed.UnionWith(next.Opaque);
+                    return next with { Opaque = [.. assumed] };
+                }
             }
             return new(result, failure) { Opaque = [.. assumed] };
         }

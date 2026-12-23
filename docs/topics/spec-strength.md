@@ -463,8 +463,9 @@ This mode considers:
   type's objects as built by its constructors, those constructors are checked
   first.
 
-The result can be inconclusive when methods depend on each other recursively, or
-when the prover can't settle whether two arguments refer to the same object.
+The result can be inconclusive when methods depend on each other recursively.
+When two arguments of a caller can refer to the same object, the caller is
+checked each way, and it keeps its proof only if it does so every way.
 
 See the [prover's own contracts](../self-verification.md#which-postconditions-support-a-caller-proof)
 for a worked example.
