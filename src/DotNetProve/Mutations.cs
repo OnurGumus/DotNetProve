@@ -183,7 +183,7 @@ sealed partial class Proof
                 || !options.MutateContracts && proof.AssumesInitialized.Count != 0 || proof.AssumesInvariant.Count != 0
                 || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
                 return new("bounded proof, abstraction or unchecked dependencies");
-            if ((edit != null || omit != null) && !proof._mutationApplied)
+            if (!initializer && (edit != null || omit != null) && !proof._mutationApplied)
                 return new("mutation site was not executed symbolically");
             if (options.MutateContracts)
                 foreach (var dependency in proof.Relies)
@@ -193,7 +193,7 @@ sealed partial class Proof
                 }
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
-                if (UncheckedInitializer(options, solver, type, width, method) is { } open) return new(open);
+                if (UncheckedInitializer(options, solver, type, width, method, omit) is { } open) return new(open);
             string result = proof.Check(options);
             if (proof.OpaqueAssumptions.Count != 0)
                 return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
@@ -209,7 +209,7 @@ sealed partial class Proof
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
                     .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
                 if (sites.Count != 0)
-                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites).Failure;
+                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites, initializer: initializer).Failure;
             }
             if (result == "proved")
             {
@@ -226,11 +226,12 @@ sealed partial class Proof
         }
     }
 
-    readonly Dictionary<(MethodRef, int), TrialResult> _initializerBaselines = new();
+    // An initializer may itself depend on the omitted guarantee.
+    readonly Dictionary<(MethodRef, int, OmittedEnsures?), TrialResult> _initializerTrials = new();
 
     // A copy constructor may assume that its input was initialized. Like
     // the proof driver, drop only its own edge and check every other ctor.
-    string? UncheckedInitializer(Options options, Solver solver, string type, int width, MethodRef caller)
+    string? UncheckedInitializer(Options options, Solver solver, string type, int width, MethodRef caller, OmittedEnsures? omit)
     {
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
@@ -238,12 +239,12 @@ sealed partial class Proof
             if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
             var method = world.Resolve(m, h).RequireDefinition();
             if (method == caller || !ChecksInitialization(method)) continue;
-            var key = (method, width);
-            if (!_initializerBaselines.TryGetValue(key, out var verified))
+            var key = (method, width, omit);
+            if (!_initializerTrials.TryGetValue(key, out var verified))
             {
-                _initializerBaselines[key] = new("recursive initializer dependency on " + type);
-                verified = MutationTrial(options, solver, method, width, initializer: true);
-                _initializerBaselines[key] = verified;
+                _initializerTrials[key] = new("recursive initializer dependency on " + type);
+                verified = MutationTrial(options, solver, method, width, omit: omit, initializer: true);
+                _initializerTrials[key] = verified;
             }
             if (!verified.Proved)
                 return $"unchecked initializer {method.Key}: {verified.Message}";

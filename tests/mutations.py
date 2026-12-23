@@ -67,6 +67,10 @@ def check(assembly, fs):
                        for r in clauses), clauses
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             continue
+        # Only the first guarantee is needed by the caller's input constructor.
+        nonnull, zero = rows('Name', contracts=True)
+        assert nonnull['status'] == 'inconclusive' and 'unchecked initializer GeneratedLabel::.ctor' in nonnull['callers'][0]['message'], nonnull
+        assert zero['status'] == 'preserved', zero
         valid, = rows('RecordLength', contracts=True)
         assert valid['status'] == 'required', valid
         invalid, = rows('BrokenLength', contracts=True)
