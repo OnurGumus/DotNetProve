@@ -344,8 +344,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            // Set once every instruction has been read, before the solver
-            // decides the obligations.
+            // Inductive workflows also interpret instructions during Check.
             Proof? interpreted = null;
             string Run(Proof candidate)
             {
@@ -368,21 +367,25 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 if (proof.Bound is int b)
                     bounded = ResultPolicy.Bound(bounded.GetValueOrDefault(), bounded.HasValue, b);
             }
+            string RunWithPruning()
+            {
+                try { return Run(proof); }
+                catch (Unsupported) when (proof.DeferredOpaquePath || (interpreted != proof && proof.HasSymbolicAssumption))
+                {
+                    // Restart this pass before pruning. An unsupported instruction
+                    // may have left a partially evaluated frame or constraints.
+                    proof = proof.RetryWithPruning();
+                    return Run(proof);
+                }
+            }
             try
             {
-                try { result = Run(proof); }
-                catch (Unsupported) when (proof.HasSymbolicAssumption && interpreted != proof)
-                {
-                    // Restart before pruning calls. An unsupported instruction
-                    // may have left a partially evaluated frame or constraints.
-                    proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, PruneCalls = true };
-                    result = Run(proof);
-                }
+                result = RunWithPruning();
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
                     opaque.UnionWith(proof.OpaqueAssumptions);
                     proof = replay;
-                    result = Run(proof);
+                    result = RunWithPruning();
                 }
                 if (proof.SafetyAfterWitness() is { } safety)
                 {
@@ -390,7 +393,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     proof = safety;
                     // Safety can refute the workflow even after an inconclusive
                     // candidate. Proving safety alone cannot settle reachability.
-                    string safetyResult = Run(proof);
+                    string safetyResult = RunWithPruning();
                     if (safetyResult != "proved") result = safetyResult;
                 }
             }
@@ -7819,7 +7822,14 @@ sealed partial class Proof
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
     public bool HasSymbolicAssumption { get; private set; }
-    public bool PruneCalls { get; init; }
+    bool PruneCalls { get; init; }
+    public Proof RetryWithPruning() => new Proof(world, nativeWidth)
+    {
+        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true,
+        _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
+        ReachWitness = _safetyOnly ? ReachWitness : null
+    };
+    public bool DeferredOpaquePath { get; private set; }
 
     // An Assume: taken as true. In a callee's contract block run at a call
     // site it is the caller's to show, as a Requires is: nothing runs it
@@ -10662,7 +10672,14 @@ sealed partial class Proof
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
                 else if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def))
                 {
-                    if (!Feasible(st.Path)) return;
+                    // Only the first call can decide whether the proof takes
+                    // on the assumption. Later ones would ask about a longer
+                    // path each time and change nothing in the report.
+                    // If an unsupported instruction is reached, retry with
+                    // the original pruning at every opaque call.
+                    if (!PruneCalls && OpaqueAssumptions.Contains(callee.Key))
+                        DeferredOpaquePath = true;
+                    else if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
                     var arguments = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
@@ -12219,6 +12236,7 @@ sealed partial class Proof
     {
         if (_obligations.Count == 0)
             return "proved";
+        _goalWork = 0;
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
@@ -12258,8 +12276,21 @@ sealed partial class Proof
         bool quick = _machine != null && dependencies == null && !_s.MixedTheory && !_s.Nested;
         if (quick)
         {
-            answers = Ask(defs, all, "(check-sat)", seconds, inputs, out var error, work: QuickWork);
+            // A reachability goal is the one question meant to have an
+            // answer. Asked after the safety checks in the same solver it
+            // inherits their search state and can use several times the
+            // work it needs alone, enough to pass the limit. Ask it apart.
+            var goals = all.Where(i => _obligations[i].What == ReachGoal).ToList();
+            answers = Ask(defs, all.Except(goals), "(check-sat)", seconds, inputs, out var error, work: QuickWork);
             if (error != null) return error;
+            if (goals.Count != 0)
+            {
+                long before = _solver.Work;
+                var reached = Ask(defs, goals, "(check-sat)", seconds, inputs, out error, work: QuickWork);
+                if (error != null) return error;
+                _goalWork += _solver.Work - before;
+                foreach (var a in reached) answers[a.Key] = a.Value;
+            }
         }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
@@ -12341,8 +12372,10 @@ sealed partial class Proof
                     : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
+                long before = _solver.Work;
                 var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
                 if (error != null) return error;
+                if (remaining.Any(i => _obligations[i].What == ReachGoal)) _goalWork += _solver.Work - before;
                 foreach (var a in shared) answers[a.Key] = a.Value;
             }
         }

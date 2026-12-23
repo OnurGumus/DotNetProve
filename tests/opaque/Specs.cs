@@ -129,4 +129,37 @@ static class PostageSpecs
 {
     [Prove, OpaqueDeterministic("Postage::Rate")]
     static bool SkipsInstanceOverload(int grams) => Postage.Rate(grams) == Postage.Rate(grams);
+
+    [Prove, OpaqueDeterministic("Postage::Rate")]
+    static bool DeadOpaqueBranch(int grams)
+    {
+        if (Postage.Rate(grams) != Postage.Rate(grams))
+        {
+            _ = Postage.Rate(grams);
+            return Guid.NewGuid() == Guid.Empty;
+        }
+        return true;
+    }
+}
+
+static class OpaqueSteps
+{
+    sealed record State(int Value);
+    enum Command { Tick }
+    static State Initial() => new(0);
+
+    [OpaqueDeterministic] static int Cost(int x) => x + 1;
+
+    static State Advance(State state, Command command)
+    {
+        if (Cost(state.Value) != Cost(state.Value))
+        {
+            _ = Cost(state.Value);
+            return new State(Guid.NewGuid().GetHashCode());
+        }
+        return state;
+    }
+
+    [StateMachine(nameof(Advance), nameof(Initial))]
+    static bool DeadOpaqueStep(State state) => state.Value == 0;
 }
