@@ -7,7 +7,7 @@
 # Usage:  tests/run.sh [--update]   (--update rewrites the .expected files)
 #         tests/run.sh --self       (only the prover's own contracts)
 #         tests/run.sh --usage      (full suite with runtime caller checks)
-# Needs:  the .NET 10 SDK (or newer) Python 3 and z3 on PATH, or in $Z3.
+# Needs:  the .NET 10 SDK (or newer) Python 3 and z3 (scripts/fetch-z3.sh --host, PATH or $Z3).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 mode=${1:-}
@@ -38,6 +38,12 @@ fi
 dotnet build "$root/src/DotNetProve" "${toolBuild[@]}" > "$work/build.log" 2>&1 \
     || { cat "$work/build.log"; exit 2; }
 
+# Raw solver checks and the MCP deadline test also invoke z3 directly.
+if [ -z "${Z3:-}" ]; then
+    for solver in "$work/tool/z3/z3" "$work/tool/z3/z3.exe"; do
+        if [ -x "$solver" ]; then export Z3="$solver"; break; fi
+    done
+fi
 status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.

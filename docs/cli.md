@@ -90,9 +90,22 @@ git clone https://github.com/OnurGumus/DotNetProve.git
 cd DotNetProve
 ```
 
-A source checkout doesn't contain Z3. Install it with `pip install z3-solver`,
-`brew install z3` or `apt install z3`. If `z3` is not on your PATH, pass
-`--z3 path/to/z3` or set the `Z3` environment variable.
+To use the same Z3 as the packaged tool, run this once on a supported platform
+with Bash, Python 3 with pip, curl and unzip.
+
+```sh
+scripts/fetch-z3.sh --host
+```
+
+The next source build copies the solver and license from `z3/<host-rid>/`
+beside the CLI in its `z3` directory. Builds never download Z3 automatically.
+You can also use `z3` on PATH, pass `--z3 path/to/z3` or set the `Z3`
+environment variable to the executable. For example, to reuse the solver
+from a global tool installation on macOS or Linux, run
+
+```sh
+export Z3="$(dotnet prove skill)/../../z3/z3"
+```
 
 Then build an example and run the prover against the compiled assembly.
 

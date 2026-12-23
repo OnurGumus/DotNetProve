@@ -366,6 +366,8 @@ These rules apply to `mutate_project` and `mutate_contracts`:
   `expectationsMet` is false. A surviving change or preserved proof is a normal
   [mutation result](reference/reports.md#mutation-reports).
 - Missing, uncovered or inconclusive results leave the question open.
+  On an uncovered clause, inspect `uncheckedCallers` for direct calls found in
+  the assembly and the reason each was excluded.
 
 ## Discover and verify a workflow
 
@@ -646,7 +648,7 @@ in the same type or module.
 
 #### `prove_project`
 
-`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
+`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, properties?)`
 checks the project's existing specs and contracts.
 
 - An exact method name selects all matching overloads and their proof
@@ -668,11 +670,11 @@ These notes apply to both proof tools.
 
 ### Mutation checks
 
-- `mutate_project(project, method?, framework?, widths?)` tests symbolic edits
+- `mutate_project(project, method?, framework?, widths?, properties?)` tests symbolic edits
   to an implementation against its contracts and direct specs. Read `mutations`.
   For a StateMachine transition, inspect `killedBy` and `unresolved` on
   each [guard mutation](topics/spec-strength.md#workflow-guard-mutations).
-- `mutate_contracts(project, method?, framework?, widths?)` withholds one
+- `mutate_contracts(project, method?, framework?, widths?, properties?)` withholds one
   callee guarantee at a time from direct checked callers. It keeps all
   `Requires` in force. Build with `CONTRACTS_FULL` and read `contracts`.
 
@@ -683,6 +685,20 @@ the assembly for supported targets and may exceed the call deadline.
 ### Build settings and time limits
 
 All five tools build Release in a fresh temporary artifacts directory.
+
+For projects with conditional contracts or spec files, `prove_project`,
+`mutate_project` and `mutate_contracts` accept MSBuild properties. For example,
+if your project uses `-p:ProofBuild=true`, send
+
+```json
+{"project": "Rules.csproj", "properties": {"ProofBuild": "true"}}
+```
+
+Use simple string values, one per property. These are global MSBuild properties,
+so they can override values set in the project. The server controls the configuration,
+framework and build paths. Inspect `buildWarnings` when the build omits
+`CONTRACTS_FULL`. A successful report covers only the checks in that build.
+Verify the expected methods are present even when the symbol is defined.
 
 | Setting | Value |
 | --- | --- |

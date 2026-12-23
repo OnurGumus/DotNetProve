@@ -51,3 +51,20 @@ let labelKeepsZone grams = (label Zone.Abroad grams).Zone = Zone.Abroad
 // Without a contract or a spec there is nowhere to report the assumption.
 [<NoThrow; ProveFails "skipped: [OpaqueDeterministic] requires">]
 let quote (grams: int) = fee Zone.Local grams "air"
+
+[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let fingerprint (body: string) = body.ToUpperInvariant()
+
+[<System.Diagnostics.Contracts.Pure>]
+let decide (known: Map<string, string>) id body =
+    match Map.tryFind id known with
+    | Some previous -> previous = fingerprint body
+    | None -> false
+
+[<System.Diagnostics.Contracts.Pure; MethodImpl(MethodImplOptions.NoInlining)>]
+let price grams = fee Zone.Local grams "air"
+
+type Meter = { mutable Value: int }
+
+[<System.Diagnostics.Contracts.Pure; ProveFails "violates [Pure]">]
+let change (meter: Meter) grams = meter.Value <- fee Zone.Local grams "air"
