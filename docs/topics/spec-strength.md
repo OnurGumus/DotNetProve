@@ -243,7 +243,8 @@ why it can't be checked.
 **Methods it can change.** Start with methods like these:
 
 - static and non-generic
-- integer, Boolean, decimal, string, time, option or supported record inputs
+- parameters of any type the prover can model, such as integers, decimals,
+  records and options
 - an integer or Boolean result
 - no loops or arbitrary helper calls. Supported reads include string length,
   option values and simple field getters. Decimal operations and conversions
@@ -252,11 +253,15 @@ why it can't be checked.
 **Specs it can use.** A spec must be:
 
 - a static `[Prove]` method that returns a Boolean
-- one whose parameters are single values, such as numbers and Booleans
+- one whose parameters the prover can model
 - in the same assembly as the method, and calling it directly
 
-Specs that reach the method through another method, and specs in a separate test
-assembly, fall outside this check.
+A spec may also rely on the contracts of other methods. Each of those methods
+is proved again with the same change. If one no longer keeps its contract, the
+change counts as detected, as it would be in a proof run.
+
+Specs that reach the method only through another method, and specs in a separate
+test assembly, fall outside this check.
 
 **Changes it makes:**
 
@@ -464,11 +469,14 @@ This mode considers:
 - direct calls in the same assembly from static, non-generic Boolean specs,
   [checked async callers](trusted-contracts.md#check-call-sites-across-an-await)
   and methods with contracts
-- integer, Boolean, decimal, string and enum parameters, including methods that
-  return string arrays
+- parameters and results of any type the prover can model, such as records,
+  options and maps as well as integers, strings and enums. When a proof takes a
+  type's objects as built by its constructors, those constructors are checked
+  first.
 
-The result can be inconclusive when methods depend on each other recursively, or
-when the prover can't settle whether two arguments refer to the same object.
+The result can be inconclusive when methods depend on each other recursively.
+When two arguments of a caller can refer to the same object, the caller is
+checked each way, and it keeps its proof only if it does so every way.
 
 See the [prover's own contracts](../self-verification.md#which-postconditions-support-a-caller-proof)
 for a worked example.

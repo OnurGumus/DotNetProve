@@ -167,7 +167,7 @@ static class Discounts
 
 static class Boundaries
 {
-    static int Positive(int n)
+    static int PositiveAfterAwait(int n)
     {
         Contract.Requires(n > 0);
         Contract.Ensures(Contract.Result<int>() > 0);
@@ -178,7 +178,7 @@ static class Boundaries
     static async System.Threading.Tasks.Task<bool> AfterYield(int n)
     {
         await System.Threading.Tasks.Task.Yield();
-        return n <= 0 || Positive(n) > 0;
+        return n <= 0 || PositiveAfterAwait(n) > 0;
     }
 
     static bool Past(System.DateTime when, System.DateTime at) => when >= at;

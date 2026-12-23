@@ -160,7 +160,7 @@ sealed partial class Proof
     // clauses, but a callback or a concurrent worker would run the body.
     void KeepPlaceholderPrivate(MethodRef method, Pass? pass)
     {
-        if (world.HasTrustedContracts && method != _self && pass?.CallSite == null && TrustedContract(method))
+        if (world.HasTrustedContracts && method != _execution?.Method && pass?.CallSite == null && TrustedContract(method))
             throw new Unsupported($"[AssumeContract] cannot use {Short(method.Key)} as a callback");
     }
 
