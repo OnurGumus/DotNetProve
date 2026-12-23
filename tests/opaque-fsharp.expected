@@ -14,6 +14,12 @@ ok   wrongLabel (nint 32): fails, as it must: breaks its Ensures (IL_000d) at Sh
 ok   wrongLabel (nint 64): fails, as it must: breaks its Ensures (IL_000d) at Shipping::wrongLabel when zone = Local (0), grams = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 ok   labelKeepsZone (nint 32): proved (with the contracts of Shipping::label) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 ok   labelKeepsZone (nint 64): proved (with the contracts of Shipping::label) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
-ok   quote (nint 32): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers
-ok   quote (nint 64): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers
+ok   quote (nint 32): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers
+ok   quote (nint 64): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers
+ok   decide (nint 32): proved (conditional on pure, total, deterministic Shipping::fingerprint(String)String)
+ok   decide (nint 64): proved (conditional on pure, total, deterministic Shipping::fingerprint(String)String)
+ok   price (nint 32): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   price (nint 64): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   change (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Shipping/Meter::set_Value IL_0002 when grams = 0 (0x0), meter = { Value = 0 } (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   change (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Shipping/Meter::set_Value IL_0002 when grams = 0 (0x0), meter = { Value = 0 } (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 exit 0

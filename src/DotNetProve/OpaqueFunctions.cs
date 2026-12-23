@@ -181,10 +181,10 @@ sealed partial class Proof
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
         if (frame.NoAlloc || frame.NoOverflow)
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
-        // A method with contracts can report the assumption too, and the
-        // callers that rely on its contract inherit it.
-        if (_indices.Count != 0 || !(AllowsOpaque || Stated(_self) || _mutationTrial))
-            throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers");
+        // A contract or purity check can report the assumption too.
+        // Callers that rely on a contract inherit its assumptions.
+        if (_indices.Count != 0 || !(AllowsOpaque || Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
+            throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers");
         OpaqueAssumptions.Add(name);
         arguments = [.. arguments];
         // The callee sees each argument converted to its parameter's type.

@@ -200,7 +200,7 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
   [strings, `bool`, `char`, integers or enums](#numbers-enums-and-several-arguments).
 - The spec must be a `Prove`, `ProveFails` or `StateMachine` spec that needs only
   repeatability. [`Reachable`](#reachable-states) checks have extra rules.
-- A method with a `Requires` or `Ensures` can call a helper that carries the
+- A method with `Pure`, `Requires` or `Ensures` can call a helper that carries the
   marker itself. Its proof is conditional on the helper, and so is the proof of
   every caller that relies on its contract.
 - The prover rejects `[MustThrow]` on an opaque helper because the model assumes
