@@ -769,4 +769,11 @@ public static class HandlerLoans
             reader.Dispose();
         }
     }
+
+    [CheckOwnership]
+    static int MoveAfterArithmetic([Owned] byte[] d, int n)
+    {
+        if (n + 1 != 0) TakeBytes(d);
+        return d.Length;
+    }
 }

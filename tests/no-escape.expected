@@ -352,6 +352,8 @@ FAIL RowOfCastReader (nint 32): skipped: [Ownership] reading rows beside a value
 FAIL RowOfCastReader (nint 64): skipped: [Ownership] reading rows beside a value of a class that wasn't found (pass its assembly with --ref) at HandlerLoans::FirstRow IL_000a called from HandlerLoans::RowOfCastReader
 ok   RowOfReader (nint 32): proved
 ok   RowOfReader (nint 64): proved
+FAIL MoveAfterArithmetic (nint 32): [Ownership] possible use after move at HandlerLoans::MoveAfterArithmetic IL_000c
+FAIL MoveAfterArithmetic (nint 64): [Ownership] possible use after move at HandlerLoans::MoveAfterArithmetic IL_000c
 ok   KeepDuplicate (nint 32): proved
 ok   KeepDuplicate (nint 64): proved
 FAIL ReuseInserted (nint 32): [Ownership] possible use after move at HashSetLoans::ReuseInserted IL_000b

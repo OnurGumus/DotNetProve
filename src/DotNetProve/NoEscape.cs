@@ -1649,13 +1649,13 @@ sealed partial class Proof
                     Pop();
                     values.Add(Lifetime.Outer);
                     break;
-                case ILOpCode.Add: case ILOpCode.Sub: case ILOpCode.Mul:
                 case ILOpCode.Ceq or ILOpCode.Cgt_un when general && !targets.Contains(pc) && values.Count > slots + 1 &&
                     preceding[pc].Code == ILOpCode.Ldnull && values[^2].Null:
                     // Unoptimized code stores "x == null" before it branches.
                     Pop(); Pop();
                     values.Add(i.Code == ILOpCode.Ceq ? new ScopeValue(Lifetime.Outer, True: true) : ScopeValue.NullReference);
                     break;
+                case ILOpCode.Add: case ILOpCode.Sub: case ILOpCode.Mul:
                 case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
                     Pop(); Pop();
                     values.Add(Lifetime.Outer);
