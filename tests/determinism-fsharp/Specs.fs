@@ -189,3 +189,25 @@ let stablePayload (x: Request option) =
         match x with
         | None -> None
         | Some r -> Some { Version = r.Version }
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let forwardedNested (x: Request option option) =
+    if offset = 0 then x else Some (Some { Version = 1 })
+
+[<Deterministic>]
+let nestedPayload (x: Flag option option) =
+    match x with
+    | Some (Some f) when offset <> 0 -> Some (Some { Flag = if f.Flag then true else false })
+    | _ -> x
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedNested (x: Flag option option) =
+    match x with
+    | Some (Some f) when offset <> 0 -> Some (Some { Flag = not f.Flag })
+    | _ -> x
+
+[<Deterministic; ProveFails "skipped: collection value of type">]
+let recordMap (m: Map<int, Request>) = m
+
+[<Deterministic; ProveFails "skipped: collection value of type">]
+let optionMap (m: Map<int, int option>) = m

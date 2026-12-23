@@ -41,17 +41,19 @@ sealed partial class Proof
         var seen = new HashSet<int>();
         void Visit(Cond active, Val value)
         {
+            while (value.Some is { } payload)
+            {
+                active = _s.And(active, _s.NonZero(value));
+                value = payload;
+            }
+            if (value.Obj == null && value.Ref == null) return;
             // Never exclude a possible object beyond the pool. Reading one
             // still requires a coverage check at the use site.
             if (value.Obj?.Beyond != null) return;
             foreach (int region in ConstrainInputReference(active, value))
                 if (seen.Add(region)) pending.Enqueue(region);
         }
-        foreach (var arg in args)
-        {
-            if (arg.Some is { Obj: not null } payload) Visit(_s.NonZero(arg), payload);
-            else if (arg.Obj != null || arg.Ref != null) Visit(Cond.True, arg);
-        }
+        foreach (var arg in args) Visit(Cond.True, arg);
         while (pending.TryDequeue(out int region))
         {
             var layout = _regions[region].RequireLayout();
@@ -119,6 +121,7 @@ sealed partial class Proof
 
     // A difference in any binding has a witness key. Use the table model's
     // key normalization and ignore unused payload bits on absent entries.
+    // CheckTableTypes admits only scalar and string entries.
     int _mapComparisons;
     Cond SameMap(string a, string b, string[] types, ImmutableDictionary<int, string> left,
         ImmutableDictionary<int, string> right, Cond path)

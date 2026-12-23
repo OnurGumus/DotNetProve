@@ -268,6 +268,8 @@ concrete ones, so the comparison covers every input at once.
 ### Immutable inputs and results
 
 ```fsharp
+open System.Diagnostics.Contracts
+
 type Limits = { Last: int option }
 type Request = { Version: int }
 
@@ -299,9 +301,10 @@ its fields.
 - Integers (including native integers), Booleans, characters, enums and strings.
   Strings compare by contents and distinguish null from the empty string.
 - Immutable F# reference records with supported fields, options, fieldless
-  F# unions with generated equality, and F# maps with supported keys and values.
-  Options compare the case and any present value. Maps compare bindings, so
-  insertion order can differ. Mutable children and recursive records are unsupported.
+  F# unions with generated equality, and F# maps with supported scalar or string
+  keys and values. Options compare the case and any present value, including
+  nested option parameters. Maps compare bindings, so insertion order can differ.
+  Record and option map values, mutable children and recursive records are unsupported.
 - Supported time operations on `DateTime`, `TimeSpan` and `DateTimeOffset`.
   Two `DateTimeOffset` values compare by UTC instant.
 - Mutable static fields that hold a single number or Boolean and that the prover can

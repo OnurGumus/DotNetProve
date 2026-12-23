@@ -69,6 +69,18 @@ sealed partial class Proof
     // Keep the existing named input symbols when no reference needs tracking.
     Slot? CaseParameter(MethodRef method, int seq, Slot slot)
     {
+        // A nested option parameter needs a tag for each layer. Keep the
+        // payload's nullable annotation at its original metadata position.
+        Slot Pack(Slot current, int depth)
+        {
+            string type = FunctionalTypes(current.RequireType())[0];
+            if (OpenName(type) != OptionType)
+                return CaseField(current, method.M, i => method.M.Nullness(method.H, seq, argument: depth + i));
+            var cases = new CaseStorage(null, Pack(SlotOf(type), depth + 1), type);
+            return current with { Bits = cases.Bits, Cases = cases };
+        }
+        if (_valueInputs && slot.Kind == 'p' && OpenName(FunctionalTypes(slot.RequireType())[0]) == OptionType)
+            return Pack(slot, 0);
         if (!FunctionalTypes(slot.RequireType()).Any(t => TrySlotOf(t)?.Kind is 'r' or 't')) return null;
         return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i));
     }
@@ -102,7 +114,16 @@ sealed partial class Proof
         if (cases.OptionElement is string type)
         {
             var id = CaseBits(bits, 0, cases.TagBits);
-            AssumeOptionInput(id, type, CaseBits(bits, cases.OtherAt, cases.Other.Bits));
+            var payload = CaseBits(bits, cases.OtherAt, cases.Other.Bits);
+            if (cases.Other.Cases is { } inner)
+            {
+                // Aliasing a wrapper fixes the next wrapper's ID. Its own
+                // option_data entry in turn fixes the child payload.
+                AssumeOptionInput(id, type, CaseBits(payload, 0, inner.TagBits));
+                AssumeCaseInput(payload, inner);
+                return;
+            }
+            AssumeOptionInput(id, type, payload);
         }
         void Assume(Slot part, int at)
         {
@@ -128,6 +149,7 @@ sealed partial class Proof
             var raw = CaseBits(bits, at, part.Bits);
             return part.Kind switch
             {
+                'p' => ReadCase(raw, part, where),
                 'o' => ObjectFrom(raw, part.RequireType(), $"case {where} {at}"),
                 'z' => StringOf(raw),
                 _ => ReadScalar(raw, part)
@@ -158,6 +180,9 @@ sealed partial class Proof
             yield return (ok, Active(v.RequireFirst(), v.Second));
         if (cases.Other.Kind == 'o' && v.Second.K != false && ArgumentInvariant(cases.Other.Type) is { } other)
             yield return (other, Active(v.Other, _s.Not(v.Second)));
+        if (cases.Other.Cases is { } inner && v.Second.K != false)
+            foreach (var item in CaseInvariants(Active(v.Other, _s.Not(v.Second)), inner))
+                yield return item;
     }
 
     Cond ValidCase(Val value, CaseStorage cases)
@@ -168,6 +193,8 @@ sealed partial class Proof
             valid = _s.Or(v.Second, _s.Not(Smt.NullOf(v.RequireFirst())));
         if (cases.Other.Nullness == 1)
             valid = _s.And(valid, _s.Or(_s.Not(v.Second), _s.Not(Smt.NullOf(v.Other))));
+        if (cases.Other.Cases is { } inner && v.Second.K != false)
+            valid = _s.And(valid, _s.Or(_s.Not(v.Second), ValidCase(v.Other, inner)));
         return valid;
     }
 
@@ -203,6 +230,7 @@ sealed partial class Proof
         if (showPayload != null) return label + " " + showPayload(second);
         var part = second ? cases.Other : cases.First!;
         var value = (bits >> (second ? cases.OtherAt : 8)) & ((BigInteger.One << part.Bits) - 1);
-        return label + " " + Shown(value, part);
+        string payload = Shown(value, part);
+        return label + " " + (part.Cases != null && payload.StartsWith("Some ") ? "(" + payload + ")" : payload);
     }
 }
