@@ -724,6 +724,270 @@ public static class HandlerLoans
         }
     }
 
+    class PlainStream : MemoryStream { public PlainStream() { } }
+
+    // Reading it closes other streams.
+    sealed class ClosesOthers : MemoryStream
+    {
+        public Stream Other;
+        public static Stream Global;
+        public ClosesOthers() { }
+        public override int ReadByte()
+        {
+            Other?.Dispose();
+            Global?.Dispose();
+            return 0;
+        }
+    }
+
+    sealed class ClosesWhenShown : Exception
+    {
+        public Stream Other;
+        public ClosesWhenShown() { }
+        public override string ToString() { Other?.Dispose(); return ""; }
+    }
+
+    static Stream MakePlain() => new PlainStream();
+    static ClosesOthers MakeCloser() => new ClosesOthers();
+    static ClosesWhenShown MakeProblem() => new ClosesWhenShown();
+    static void KeepIn(ClosesOthers c, Stream s) => c.Other = s;
+    static void KeepIn(ClosesWhenShown c, Stream s) => c.Other = s;
+    static void KeepGlobal(Stream s) => ClosesOthers.Global = s;
+
+    [CheckOwnership]
+    static int OwnClassClosed()
+    {
+        var s = MakePlain();
+        using (s) { }
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int OwnClassRead()
+    {
+        using var s = MakePlain();
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int ClosedThroughField()
+    {
+        var s = new MemoryStream();
+        var c = MakeCloser();
+        KeepIn(c, s);
+        c.ReadByte();
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int ClosedThroughStatic()
+    {
+        var s = new MemoryStream();
+        KeepGlobal(s);
+        var c = MakeCloser();
+        c.ReadByte();
+        return s.ReadByte();
+    }
+
+    static int ShowInArray(ClosesWhenShown x, Stream s)
+    {
+        string.Concat(new object[] { x });
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int ClosedThroughArray()
+    {
+        var x = MakeProblem();
+        var s = new MemoryStream();
+        KeepIn(x, s);
+        return ShowInArray(x, s);
+    }
+
+    static int ShowCaught(ClosesWhenShown x, Stream s)
+    {
+        try
+        {
+            throw x;
+        }
+        catch (Exception e)
+        {
+            e.ToString();
+        }
+        return s.ReadByte();
+    }
+
+    [CheckOwnership]
+    static int ClosedThroughCatch()
+    {
+        var x = MakeProblem();
+        var s = new MemoryStream();
+        KeepIn(x, s);
+        return ShowCaught(x, s);
+    }
+
+    [return: Owned]
+    static byte[] PassBack([Owned] byte[] d) => d;
+
+    // The order of the branches must not matter.
+    [return: Owned]
+    static byte[] PassNullLater(bool gone)
+    {
+        var b = new byte[4];
+        if (gone) b = null;
+        return PassBack(b);
+    }
+
+    [return: Owned]
+    static byte[] PassNullFirst(bool made)
+    {
+        byte[] b = null;
+        if (made) b = new byte[4];
+        return PassBack(b);
+    }
+
+    [return: Owned]
+    static byte[] FillNull(bool made)
+    {
+        byte[] b = null;
+        if (made) b = new byte[4];
+        return PassBack(b ?? new byte[2]);
+    }
+
+    [return: Owned]
+    static byte[] IsArray([Owned] object o)
+    {
+        if (o is byte[] b) return b;
+        return new byte[1];
+    }
+
+    [return: Owned]
+    static byte[] StaleNullTest(bool clear)
+    {
+        byte[] b = new byte[4];
+        bool present = b != null;
+        if (clear) b = null;
+        if (present) return PassBack(b);
+        return new byte[1];
+    }
+
+    static void SetOne(out int n) => n = 1;
+    static void Flip(ref bool flag) => flag = !flag;
+
+    // An unassigned number is not known to be zero after an out call.
+    [CheckOwnership]
+    static int MoveAfterOut([Owned] byte[] d)
+    {
+        SetOne(out int n);
+        if (n != 0) TakeBytes(d);
+        return d[0];
+    }
+
+    [CheckOwnership]
+    static int MoveAfterRef([Owned] byte[] d)
+    {
+        byte[] b = null;
+        bool present = b != null;
+        Flip(ref present);
+        if (present) TakeBytes(d);
+        return d[0];
+    }
+
+    [return: Owned]
+    static byte[] FlippedNullTest(bool clear)
+    {
+        var b = new byte[4];
+        if (clear) b = null;
+        bool present = b != null;
+        Flip(ref present);
+        if (present) return PassBack(b);
+        return new byte[1];
+    }
+
+    [CheckOwnership]
+    static int MoveOrRead([Owned] byte[] d)
+    {
+        SetOne(out int n);
+        if (n != 0) return TakeBytes(d);
+        return d[0];
+    }
+
+    // A null array makes Return throw. On normal return the non-null
+    // alternative has moved, including through any aliases.
+    [CheckOwnership]
+    static void ReturnMaybeRented(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
+    [CheckOwnership]
+    static int ReadAfterMaybeReturn(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        var alias = b;
+        ArrayPool<byte>.Shared.Return(b);
+        return alias[0];
+    }
+
+    [CheckOwnership]
+    static void ReturnMaybeTwice(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        ArrayPool<byte>.Shared.Return(b);
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
+    [CheckOwnership]
+    static int ReadAfterCaughtReturn(bool rent)
+    {
+        byte[] b = null;
+        if (rent) b = ArrayPool<byte>.Shared.Rent(4);
+        try { ArrayPool<byte>.Shared.Return(b); }
+        catch (ArgumentNullException) { return 0; }
+        return b[0];
+    }
+
+    [CheckOwnership]
+    static void ReturnMaybeBorrowed([Borrowed] byte[] b, bool clear)
+    {
+        if (clear) b = null;
+        ArrayPool<byte>.Shared.Return(b);
+    }
+
+    // Safe, but both arrays come from one Rent on different passes.
+    [CheckOwnership]
+    static int GrowRented(int n)
+    {
+        var b = ArrayPool<byte>.Shared.Rent(4);
+        while (n-- > 0)
+        {
+            var larger = ArrayPool<byte>.Shared.Rent(8);
+            larger[0] = b[0];
+            ArrayPool<byte>.Shared.Return(b);
+            b = larger;
+        }
+        int first = b[0];
+        ArrayPool<byte>.Shared.Return(b);
+        return first;
+    }
+
+    // Null tests do not decide anything in an arena method.
+    [NoEscape]
+    static string DeadBranchInScope(Arena arena)
+    {
+        string s = null;
+        using (arena.OpenObjectScope())
+        {
+            var t = new string('a', 3);
+            if (s != null) return t;
+        }
+        return s;
+    }
+
     static object kept;
 
     // Objects made inside an arena scope die with it, the framework's too.

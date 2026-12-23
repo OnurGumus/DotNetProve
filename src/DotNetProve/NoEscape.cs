@@ -353,6 +353,15 @@ sealed partial class Proof
         var instructions = code.ToDictionary(i => i.Pc);
         var preceding = code.ToDictionary(i => i.End);
         var targets = code.Where(i => i.Target >= 0).Select(i => i.Target).ToHashSet();
+        // An out or ref call can set these at any time, so what a store or a
+        // test said about them may no longer hold.
+        var addressed = code.Where(i => i.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+            .Select(i => i.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s ? localTypes.Length + i.Operand : i.Local).ToHashSet();
+        bool SetByAddress(int slot) => addressed.Contains(slot) &&
+            PrimitiveRules.Scalar(slot < localTypes.Length ? localTypes[slot] : argumentTypes[slot - localTypes.Length]);
+        // The variable whose value the instruction before this one loads.
+        int LoadedSlot(int at) => !preceding.TryGetValue(at, out var load) ? -1 : load.LoadsLocal ? load.Local
+            : load.Argument >= 0 ? localTypes.Length + load.Argument : -1;
         int? LiteralBefore(int at) => !targets.Contains(at) && preceding.TryGetValue(at, out var load)
             ? RangeConstant(load) : null;
         int locals = localTypes.Length;
@@ -406,7 +415,8 @@ sealed partial class Proof
                 var saved = values.GetRange(0, slots);
                 if (region.Kind == ExceptionRegionKind.Catch)
                 {
-                    saved.Add(Lifetime.Outer); // the exception object
+                    // The exception object. It can be of any class and hold anything.
+                    saved.Add(new ScopeValue(Lifetime.Outer, Outside: new(0, 0, Shared: true, Open: true)));
                     MergeIn(region.HandlerOffset, outer, saved);
                     if (m.TypeName(region.CatchType) is "System.Object" or "System.Exception") return;
                 }
@@ -434,7 +444,7 @@ sealed partial class Proof
         // returned offsets on the caller's actual range at the call site.
         var entry = new List<ScopeValue>(slots);
         for (int k = 0; k < locals; k++)
-            entry.Add(body.LocalVariablesInitialized ? ScopeValue.NullReference : Lifetime.Outer);
+            entry.Add(general && body.LocalVariablesInitialized && !SetByAddress(k) ? ScopeValue.NullReference : Lifetime.Outer);
         for (int k = 0; k < call.Arguments.Length; k++)
         {
             string type = argumentTypes[k];
@@ -720,7 +730,9 @@ sealed partial class Proof
                 Invalidate(target, move: false);
             }
             Lifetime Pop() => PopValue().Life;
-            ScopeValue PopValue()
+            ScopeValue PopValue() => PopRaw().Strict;
+            // For uses that keep the value as it is, or that a null cannot pass.
+            ScopeValue PopRaw()
             {
                 if (values.Count <= slots) throw Stop("empty stack");
                 var value = values[^1];
@@ -728,6 +740,14 @@ sealed partial class Proof
                 unknownOperand |= value.Outside.Known;
                 CheckLive(value);
                 return value;
+            }
+            void Store(int slot)
+            {
+                var stored = PopRaw();
+                values[slot] = SetByAddress(slot) ? stored with { Null = false, True = false, Test = 0 } : stored;
+                Invalidate(origins.LocalViews(slot), move: false);
+                for (int k = 0; k < values.Count; k++)
+                    if (Math.Abs(values[k].Test) == slot + 1) values[k] = values[k] with { Test = 0 };
             }
             void Load(int slot)
             {
@@ -740,11 +760,6 @@ sealed partial class Proof
                     throw Stop("copying an object scope");
                 values[slot] = Identified(values[slot]);
                 values.Add(values[slot]);
-            }
-            void Store(int slot, ScopeValue value)
-            {
-                values[slot] = value;
-                Invalidate(origins.LocalViews(slot), move: false);
             }
             // A new address is named after this instruction. A value that still
             // has the name from an earlier iteration may be another reference.
@@ -771,13 +786,23 @@ sealed partial class Proof
                 else if (load.LoadsLocal) Load(load.Local);
                 else values.Add(Lifetime.Outer);
             }
-            void Publish(string destination)
+            // Whoever can reach the holder can now reach the value. Without a
+            // known holder, as for a static field, that is any code.
+            void Hold(OutsideObject value, OutsideObject? holder)
             {
-                var value = Pop();
+                if (!general || value.Plain || !value.Known && !value.External && !value.Open) return;
+                if (holder is { } known && (known.Known || known.Input)) Link(value.Join(known));
+                else Share(value);
+            }
+            OutsideObject Publish(string destination)
+            {
+                var published = PopValue();
+                var value = published.Life;
                 if ((value & (Origins | Lifetime.Shared)) != 0)
                     throw Escape("possible reference escape through " + destination);
                 if ((value & Lifetime.Row) != 0)
                     throw Escape("possible arena escape through " + destination);
+                return published.Outside;
             }
 
             static Lifetime SharedChild(Lifetime parent) =>
@@ -1156,13 +1181,13 @@ sealed partial class Proof
             else if (i.StoresLocal)
             {
                 if (i.Local == scope?.Slot) throw Stop("overwriting the active scope");
-                Store(i.Local, PopValue());
+                Store(i.Local);
             }
             else switch (i.Code)
             {
                 case ILOpCode.Nop: break;
                 case ILOpCode.Starg: case ILOpCode.Starg_s:
-                    Store(locals + i.Operand, PopValue());
+                    Store(locals + i.Operand);
                     break;
                 case ILOpCode.Ldloca: case ILOpCode.Ldloca_s:
                 case ILOpCode.Ldarga: case ILOpCode.Ldarga_s:
@@ -1310,14 +1335,14 @@ sealed partial class Proof
                     else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
                 case ILOpCode.Ldnull:
-                    values.Add(ScopeValue.NullReference);
+                    values.Add(general ? ScopeValue.NullReference : Lifetime.Outer);
                     break;
                 case ILOpCode.Ldstr:
                 case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8:
                     values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Dup:
-                    var top = Identified(PopValue());
+                    var top = Identified(PopRaw());
                     values.Add(top);
                     values.Add(top);
                     break;
@@ -1390,7 +1415,9 @@ sealed partial class Proof
                     && ZeroLoanMember(world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)), "FSharp.Core"):
                 case ILOpCode.Newarr:
                     Pop();
-                    values.Add(contract.Checked ? OwnerAtSite(allocation) : allocation | Lifetime.Outer);
+                    if (contract.Checked) values.Add(OwnerAtSite(allocation));
+                    else values.Add(new ScopeValue(allocation | Lifetime.Outer, Outside:
+                        general && !PlainArray(m.TypeName(MetadataTokens.EntityHandle(i.Operand)) + "[]") ? new(OutsideSite(), 0) : default));
                     break;
                 case ILOpCode.Call when i.Call == StringAsSpan && !targets.Contains(i.End) &&
                     ZeroStringCopy(m, i, instructions[i.End]):
@@ -1479,7 +1506,9 @@ sealed partial class Proof
                     made[0] = allocation | Lifetime.Outer;
                     var built = analysis.Invoke(plain, allocation, made, call, pc, made: madeHere);
                     if (built.Returns == Lifetime.None) continue; // wait for a normal return
-                    values.Add(new ScopeValue(made[0], Outside: AfterHelper(given, built.Effects) with { Open = general }));
+                    if (general) ReleaseOpen |= Disposable(plain.Key[..plain.Key.IndexOf("::", StringComparison.Ordinal)]);
+                    values.Add(new ScopeValue(made[0], Outside: general
+                        ? AfterHelper(given, built.Effects) with { Objects = OutsideSite(), Open = true } : default));
                     break;
                 case ILOpCode.Tail when general && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt } last &&
                     instructions[last.End].Code == ILOpCode.Ret && (PoolSite(last.Call) || OutsideCall(m, last) != null):
@@ -1494,12 +1523,18 @@ sealed partial class Proof
                     }
                     if (!contract.Checked) throw Stop("a pooled array in a helper without ownership marks");
                     if (i.Call == PoolReturn) Pop(); // clearArray
-                    var pooledValue = PopValue(); // the array, or the length to rent
+                    var pooledValue = PopRaw(); // the array, or the length to rent
                     var pooled = pooledValue.Life;
                     if (PopValue().Sequence != KnownSequence.SharedPool)
                         throw Stop("only ArrayPool<T>.Shared is supported");
                     if (i.Call == PoolRent) { ReleaseOpen = true; values.Add(OwnerAtSite(allocation)); break; }
-                    if (pooledValue.Null) continue; // always throws
+                    // Return(null) throws before the transfer. Only the
+                    // non-null alternative can reach the normal successor.
+                    if (pooledValue.Null) continue;
+                    // Arrays rented on different passes share one bit here.
+                    if ((pooled & Origins & repeatedSites) is var again && again != 0 &&
+                        values.Count(v => (v.Life & again) != 0) > 1)
+                        throw Stop("several arrays rented at one place in a loop");
                     Whole(pooled);
                     if (!contract.AllowsExclusive(pooled, move: true))
                         throw Escape("returning an array to the pool requires an owned reference");
@@ -1525,7 +1560,8 @@ sealed partial class Proof
                             if (variable == null || !OutsideVariable(m, variable))
                                 throw Stop("open virtual dispatch to " + Short(outside.Key));
                         }
-                        bool final = FinalWhenClosed(outside) || MemberName(outside) == "Dispose()Void";
+                        // A class of the program's own may stay usable.
+                        bool final = !closed.Open && (FinalWhenClosed(outside) || MemberName(outside) == "Dispose()Void");
                         DisposeGiven(closed);
                         for (int k = 0; k < values.Count; k++)
                             values[k] = values[k] with { Outside = values[k].Outside.AfterDispose(closed, final) };
@@ -1583,12 +1619,15 @@ sealed partial class Proof
                     break;
                 case ILOpCode.Isinst or ILOpCode.Castclass when general:
                     AnyReader(m.TypeName(MetadataTokens.EntityHandle(i.Operand)));
-                    var converted = PopValue(); // the same object, or null
-                    values.Add(i.Code == ILOpCode.Isinst && !converted.Null ? converted with { MaybeNull = true } : converted);
+                    var converted = PopRaw(); // the same object, or null
+                    values.Add(i.Code == ILOpCode.Isinst && !converted.Null ? converted with { MaybeNull = true, Test = 0 } : converted);
                     break;
                 case ILOpCode.Throw when general:
                     // A catch block here or in a caller sees an untracked object.
-                    if ((PopValue().Life & ~Lifetime.Outer) != 0) throw Stop("throwing a tracked reference");
+                    var thrown = PopValue();
+                    if ((thrown.Life & ~Lifetime.Outer) != 0) throw Stop("throwing a tracked reference");
+                    Share(thrown.Outside);
+                    if (handlers.Count != 0) Unwind(pc, active, values);
                     continue;
                 case ILOpCode.Rethrow when general:
                     continue;
@@ -1686,8 +1725,10 @@ sealed partial class Proof
                     Attach(Pop(), child, i.Operand);
                     break;
                 case ILOpCode.Stfld:
-                    Publish("an instance field");
-                    var target = Pop();
+                    var storedObject = Publish("an instance field");
+                    var holder = PopValue();
+                    Hold(storedObject, holder.Outside);
+                    var target = holder.Life;
                     Write(target);
                     Invalidate(origins.InnerViews(target, i.Operand), move: false);
                     if ((target & Origins) != 0 && FieldTypeOf(m, i.Operand) is { } stored &&
@@ -1695,7 +1736,7 @@ sealed partial class Proof
                         throw Stop("replacing a reference field in an exclusive input");
                     break;
                 case ILOpCode.Stsfld:
-                    Publish("a static field");
+                    Hold(Publish("a static field"), null);
                     break;
                 case ILOpCode.Ldelema when ownership:
                     if (!PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))))
@@ -1736,9 +1777,11 @@ sealed partial class Proof
                     throw Stop("unrecognized array element store");
                 case ILOpCode.Stelem_ref: case ILOpCode.Stelem:
                 case >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_r8 when ownership || temporary:
-                    Publish("an array element");
+                    var storedElement = Publish("an array element");
                     Pop();
-                    AccessElement(Pop(), write: true);
+                    var into = PopValue();
+                    Hold(storedElement, into.Outside);
+                    AccessElement(into.Life, write: true);
                     break;
                 case ILOpCode.Ldelem when (ownership || temporary) &&
                     PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))):
@@ -1756,10 +1799,14 @@ sealed partial class Proof
                     values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Ceq or ILOpCode.Cgt_un when general && !targets.Contains(pc) && values.Count > slots + 1 &&
-                    preceding[pc].Code == ILOpCode.Ldnull && values[^2].Null:
+                    preceding[pc].Code == ILOpCode.Ldnull:
                     // Unoptimized code stores "x == null" before it branches.
-                    Pop(); Pop();
-                    values.Add(i.Code == ILOpCode.Ceq ? new ScopeValue(Lifetime.Outer, True: true) : ScopeValue.NullReference);
+                    PopRaw();
+                    bool isNull = PopRaw().Null, equal = i.Code == ILOpCode.Ceq;
+                    int about = targets.Contains(preceding[pc].Pc) ? 0 : LoadedSlot(preceding[pc].Pc) + 1;
+                    if (addressed.Contains(about - 1)) about = 0;
+                    values.Add((!isNull ? new ScopeValue(Lifetime.Outer) : equal ? new ScopeValue(Lifetime.Outer, True: true)
+                        : ScopeValue.NullReference) with { Test = equal ? -about : about });
                     break;
                 case ILOpCode.Add: case ILOpCode.Sub: case ILOpCode.Mul:
                 case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
@@ -1946,19 +1993,31 @@ sealed partial class Proof
                         values.Count > slots)
                     {
                         bool onNull = i.Code is ILOpCode.Brfalse or ILOpCode.Brfalse_s;
-                        var tested = PopValue();
+                        var tested = PopRaw();
                         // Known on every path here, so only one side can run.
                         if (tested.Null || tested.True)
                         {
                             Next(tested.Null == onNull ? i.Target : i.End);
                             continue;
                         }
-                        int source = targets.Contains(pc) ? -1 : preceding[pc] is { LoadsLocal: true } local ? local.Local
-                            : preceding[pc].Argument >= 0 ? locals + preceding[pc].Argument : -1;
-                        if (onNull) Next(i.Target);
-                        else Next(i.End);
-                        if (source >= 0) values[source] = values[source] with { MaybeNull = false };
-                        Next(onNull ? i.End : i.Target);
+                        // Which variable or copy the branch tells about, and on
+                        // which side it is not null.
+                        int source = tested.Test != 0 ? Math.Abs(tested.Test) - 1 : targets.Contains(pc) ? -1
+                            : preceding[pc].Code == ILOpCode.Dup ? values.Count - 1 : LoadedSlot(pc);
+                        bool presentAtEnd = onNull == (tested.Test >= 0);
+                        void Present() { if (source >= 0) values[source] = values[source] with { MaybeNull = false }; }
+                        if (presentAtEnd)
+                        {
+                            Next(i.Target);
+                            Present();
+                            Next(i.End);
+                        }
+                        else
+                        {
+                            Next(i.End);
+                            Present();
+                            Next(i.Target);
+                        }
                         continue;
                     }
                     for (int n = StackEffect(i.Code).Pops; n > 0; n--) Pop();
@@ -1973,7 +2032,7 @@ sealed partial class Proof
                     var output = sig.ReturnType == "Void" ? new ScopeValue(Lifetime.Outer) : PopValue();
                     CheckOpen(output);
                     if (output.Window != null) throw Escape("borrow escapes its iteration through the return value");
-                    var returned = output.MaybeNull ? output.Life | Lifetime.Outer : output.Life;
+                    var returned = output.Life;
                     call.Effects = call.Effects with
                     {
                         ReturnsKnown = call.Effects.ReturnsKnown || output.Outside.Known,

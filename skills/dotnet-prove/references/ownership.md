@@ -60,7 +60,10 @@ followed by a call that can throw. Reading a framework object after
 A proof that says `does not check that every pooled array or disposable
 object is released` leaves leaks open. Report that limit with the result.
 Passing a tracked array to a framework method such as `Stream.Read` is
-skipped, as are exception filters.
+skipped, as are exception filters. A possible null needs a guard before
+an ownership transfer. For pooled arrays, check null safety separately.
+A normal return from `Return` invalidates aliases. Replacing a rental from
+the same call site in a loop may leave the check unresolved.
 
 ## Zero temporary scopes
 

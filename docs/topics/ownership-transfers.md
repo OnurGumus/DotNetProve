@@ -557,6 +557,10 @@ ok   PoolFinally (nint 64): proved (does not check that every pooled array or di
 **The check doesn't find leaks.** If you delete the `Return`, the method
 still proves with the same note.
 
+If the array may be null, check it before calling `Return`. A null argument
+throws before the transfer. On normal return, all aliases of the rented
+array have moved. A successful ownership check leaves exception safety open.
+
 A `finally` or `catch` block can also run after an exception interrupted the
 `try` block. The checker follows that path. Here `MakeBytes` might throw
 after `d` has been handed over, so the write in `finally` fails:
@@ -588,9 +592,12 @@ These cases are skipped:
 - disposing an object that other code may share, such as `Console.In`
 - other uses of a framework object after `Dispose`, because some are allowed
 - throwing a tracked object
+- replacing a pooled buffer with a larger one in a loop
 - handing over an array that a framework method returned
 - using a stream after disposing a reader that wraps it, or after calling a
   helper that may dispose it
+- using a stream that your own classes can reach, such as through a field, after
+  one of their overrides may have run
 - a `catch` with a `when` filter, and pools other than `ArrayPool<T>.Shared`
 
 Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the

@@ -64,27 +64,32 @@ sealed partial class Proof
     // -1 means that it is not known which reference this is.
     readonly record struct ScopeValue(Lifetime Life, IterationWindow? Window = null, KnownSequence Sequence = KnownSequence.Unknown,
         TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false,
-        bool MaybeNull = false, bool True = false, bool Reserved = false, int Identity = -1)
+        bool MaybeNull = false, bool True = false, bool Reserved = false, int Identity = -1, int Test = 0)
     {
         // Null, or zero, on every path so far. It adds nothing to what another
-        // path stored except MaybeNull, which only a return has to know.
-        // True is a comparison that holds on every path.
+        // path stored except MaybeNull. True is a comparison that holds on
+        // every path. Test says what a comparison tells about a variable:
+        // slot + 1 if it means "not null", the negative if it means "null".
         public static readonly ScopeValue NullReference = new(Lifetime.Outer, Null: true);
 
         public static implicit operator ScopeValue(Lifetime value) => new(value);
+
+        // Until a test rules it out, a possible null counts as unowned.
+        public ScopeValue Strict => MaybeNull ? this with { Life = Life | Lifetime.Outer } : this;
 
         public ScopeValue At(int target) =>
             Window is { } loop && OwnershipRules.LeavesIteration(loop.Header, loop.Last, target)
                 ? this with { Window = IterationWindow.Ended } : this;
 
         public ScopeValue Join(ScopeValue other) => Null && other.Null ? this
-            : Null ? other with { MaybeNull = true, True = false } : other.Null ? this with { MaybeNull = true, True = false } :
+            : Null ? other with { MaybeNull = true, True = false, Test = Test == other.Test ? Test : 0 }
+            : other.Null ? this with { MaybeNull = true, True = false, Test = Test == other.Test ? Test : 0 } :
             new(Life | other.Life, IterationWindow.Intersect(Window, other.Window),
                 Sequence == other.Sequence ? Sequence : KnownSequence.Unknown,
                 (TableFacts)OwnershipRules.MeetTableFacts((int)Table, (int)other.Table, returning: false),
                 OwnsElements && other.OwnsElements, Outside.Join(other.Outside),
                 MaybeNull: MaybeNull || other.MaybeNull, True: True && other.True,
-                Reserved: Reserved && other.Reserved, Identity: Identity == other.Identity ? Identity : -1);
+                Test: Test == other.Test ? Test : 0, Reserved: Reserved && other.Reserved, Identity: Identity == other.Identity ? Identity : -1);
     }
 
     const string SpanEnumerator = "System.Span`1::GetEnumerator()System.Span`1/Enumerator<!0>";
