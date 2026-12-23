@@ -871,6 +871,47 @@ public static class HandlerLoans
         return new byte[1];
     }
 
+    static void SetOne(out int n) => n = 1;
+    static void Flip(ref bool flag) => flag = !flag;
+
+    // An unassigned number is not known to be zero after an out call.
+    [CheckOwnership]
+    static int MoveAfterOut([Owned] byte[] d)
+    {
+        SetOne(out int n);
+        if (n != 0) TakeBytes(d);
+        return d[0];
+    }
+
+    [CheckOwnership]
+    static int MoveAfterRef([Owned] byte[] d)
+    {
+        byte[] b = null;
+        bool present = b != null;
+        Flip(ref present);
+        if (present) TakeBytes(d);
+        return d[0];
+    }
+
+    [return: Owned]
+    static byte[] FlippedNullTest(bool clear)
+    {
+        var b = new byte[4];
+        if (clear) b = null;
+        bool present = b != null;
+        Flip(ref present);
+        if (present) return PassBack(b);
+        return new byte[1];
+    }
+
+    [CheckOwnership]
+    static int MoveOrRead([Owned] byte[] d)
+    {
+        SetOne(out int n);
+        if (n != 0) return TakeBytes(d);
+        return d[0];
+    }
+
     // A null array makes Return throw. On normal return the non-null
     // alternative has moved, including through any aliases.
     [CheckOwnership]

@@ -370,6 +370,14 @@ ok   IsArray (nint 32): proved
 ok   IsArray (nint 64): proved
 FAIL StaleNullTest (nint 32): [Ownership] transfer requires an owned reference at HandlerLoans::StaleNullTest IL_0013
 FAIL StaleNullTest (nint 64): [Ownership] transfer requires an owned reference at HandlerLoans::StaleNullTest IL_0013
+FAIL MoveAfterOut (nint 32): [Ownership] possible use after move at HandlerLoans::MoveAfterOut IL_0011
+FAIL MoveAfterOut (nint 64): [Ownership] possible use after move at HandlerLoans::MoveAfterOut IL_0011
+FAIL MoveAfterRef (nint 32): [Ownership] possible use after move at HandlerLoans::MoveAfterRef IL_0016
+FAIL MoveAfterRef (nint 64): [Ownership] possible use after move at HandlerLoans::MoveAfterRef IL_0016
+FAIL FlippedNullTest (nint 32): [Ownership] transfer requires an owned reference at HandlerLoans::FlippedNullTest IL_001c
+FAIL FlippedNullTest (nint 64): [Ownership] transfer requires an owned reference at HandlerLoans::FlippedNullTest IL_001c
+ok   MoveOrRead (nint 32): proved
+ok   MoveOrRead (nint 64): proved
 ok   ReturnMaybeRented (nint 32): proved (does not check that every pooled array or disposable object is released)
 ok   ReturnMaybeRented (nint 64): proved (does not check that every pooled array or disposable object is released)
 FAIL ReadAfterMaybeReturn (nint 32): [Ownership] possible use after move at HandlerLoans::ReadAfterMaybeReturn IL_001f

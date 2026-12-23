@@ -353,6 +353,12 @@ sealed partial class Proof
         var instructions = code.ToDictionary(i => i.Pc);
         var preceding = code.ToDictionary(i => i.End);
         var targets = code.Where(i => i.Target >= 0).Select(i => i.Target).ToHashSet();
+        // An out or ref call can set these at any time, so what a store or a
+        // test said about them may no longer hold.
+        var addressed = code.Where(i => i.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+            .Select(i => i.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s ? localTypes.Length + i.Operand : i.Local).ToHashSet();
+        bool SetByAddress(int slot) => addressed.Contains(slot) &&
+            PrimitiveRules.Scalar(slot < localTypes.Length ? localTypes[slot] : argumentTypes[slot - localTypes.Length]);
         // The variable whose value the instruction before this one loads.
         int LoadedSlot(int at) => !preceding.TryGetValue(at, out var load) ? -1 : load.LoadsLocal ? load.Local
             : load.Argument >= 0 ? localTypes.Length + load.Argument : -1;
@@ -438,7 +444,7 @@ sealed partial class Proof
         // returned offsets on the caller's actual range at the call site.
         var entry = new List<ScopeValue>(slots);
         for (int k = 0; k < locals; k++)
-            entry.Add(general && body.LocalVariablesInitialized ? ScopeValue.NullReference : Lifetime.Outer);
+            entry.Add(general && body.LocalVariablesInitialized && !SetByAddress(k) ? ScopeValue.NullReference : Lifetime.Outer);
         for (int k = 0; k < call.Arguments.Length; k++)
         {
             string type = argumentTypes[k];
@@ -737,7 +743,8 @@ sealed partial class Proof
             }
             void Store(int slot)
             {
-                values[slot] = PopRaw();
+                var stored = PopRaw();
+                values[slot] = SetByAddress(slot) ? stored with { Null = false, True = false, Test = 0 } : stored;
                 Invalidate(origins.LocalViews(slot), move: false);
                 for (int k = 0; k < values.Count; k++)
                     if (Math.Abs(values[k].Test) == slot + 1) values[k] = values[k] with { Test = 0 };
@@ -1797,6 +1804,7 @@ sealed partial class Proof
                     PopRaw();
                     bool isNull = PopRaw().Null, equal = i.Code == ILOpCode.Ceq;
                     int about = targets.Contains(preceding[pc].Pc) ? 0 : LoadedSlot(preceding[pc].Pc) + 1;
+                    if (addressed.Contains(about - 1)) about = 0;
                     values.Add((!isNull ? new ScopeValue(Lifetime.Outer) : equal ? new ScopeValue(Lifetime.Outer, True: true)
                         : ScopeValue.NullReference) with { Test = equal ? -about : about });
                     break;
