@@ -17,6 +17,7 @@ look for the type or method named in the report.
 | Linked lists and trees | [Supported shapes and operations](reference/linked-structures.md) |
 | F# data and functions | [Functions](reference/fsharp.md#f-functions-and-computation-expressions), [lists, options and results](reference/fsharp-lists.md), [active patterns and Choice](reference/fsharp.md#f-active-patterns-and-choice) |
 | Text and numbers | [Strings](reference/text-and-numbers.md#strings), [floating point and decimal](reference/text-and-numbers.md#floating-point-and-decimal) |
+| Dates and durations | [Comparing](reference/fsharp.md#comparing-time-values) and [calculating](reference/fsharp.md#calculating-with-time-values) |
 | Null checks and F# types | [Types and nullability](reference/types-and-nullability.md) |
 | Threads and `async` | [What a concurrency proof covers](concurrency.md#what-the-proof-covers) |
 | Console output, static fields, intrinsics | [Other limits](#other-limits) |

@@ -459,6 +459,68 @@ ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
 ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
 ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
+ok   WhiteSpaceLiterals (nint 64): proved
+ok   WhiteSpaceNull (nint 64): proved
+ok   WhiteSpaceEverywhere (nint 64): proved
+ok   OneLetterIsEnough (nint 64): proved
+ok   BlankIsNotEmpty (nint 64): fails, as it must: returns false at FrameworkText::BlankIsNotEmpty when s = "\u3000" (1 char)
+ok   WhiteSpaceInList (nint 64): proved
+ok   AsciiDigits (nint 64): proved
+ok   OnlyAsciiDigits (nint 64): fails, as it must: returns false at FrameworkText::OnlyAsciiDigits when c = 7232 (0x1C40)
+ok   AllDigits (nint 64): proved
+ok   TrimLiterals (nint 64): proved
+ok   TrimmedEnds (nint 64): proved
+ok   TrimmedAway (nint 64): proved
+ok   TrimAgain (nint 64): proved
+ok   NothingToTrim (nint 64): proved
+ok   TrimSides (nint 64): fails, as it must: returns false at FrameworkText::TrimSides when s = "\u000e\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (4412697 chars)
+ok   TrimNull (nint 64): fails, as it must: calls Trim of null at FrameworkText::TrimNull IL_0001 when s = null
+ok   TrimAllocates (nint 64): fails, as it must: allocates: calls System.String::Trim at FrameworkText::TrimAllocates IL_0004 when s = "\u3000\u000a\u4000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (537927680 chars)
+ok   TrimLiteralAllocates (nint 64): fails, as it must: allocates: calls System.String::Trim at FrameworkText::TrimLiteralAllocates IL_0005
+ok   TrimLiteralUnchanged (nint 64): proved
+ok   TrimKeepsGoing (nint 64): proved
+ok   Prefix (nint 64): proved
+ok   Suffix (nint 64): proved
+ok   Joined (nint 64): proved
+ok   PrefixIsNotSuffix (nint 64): fails, as it must: returns false at FrameworkText::PrefixIsNotSuffix when s = "ab\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870913 chars)
+ok   NullPrefix (nint 64): fails, as it must: calls StartsWith with null at FrameworkText::NullPrefix IL_000c when s = "" (0 chars), t = null
+ok   NotContained (nint 64): proved
+ok   ContainedInside (nint 64): proved
+ok   ContainedAnywhere (nint 64): fails, as it must: returns false at FrameworkText::ContainedAnywhere when s = "\u0000\u0100\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (805306368 chars)
+ok   OrderIsEquality (nint 64): proved
+ok   OrderSwaps (nint 64): proved
+ok   OrderIsTransitive (nint 64): proved
+ok   OrderLiterals (nint 64): proved
+ok   OrderOfPrefix (nint 64): fails, as it must: returns false at FrameworkText::OrderOfPrefix
+ok   LongerIsGreater (nint 64): fails, as it must: returns false at FrameworkText::LongerIsGreater when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000" (10 chars), b = "\u0000\u0000\uffff" (3 chars)
+ok   OrdinalEquality (nint 64): proved
+ok   EmptyArray (nint 64): proved
+ok   SameId (nint 64): proved
+ok   DefaultId (nint 64): proved
+ok   NeverEmptyId (nint 64): fails, as it must: returns false at FrameworkText::NeverEmptyId when a = { _a = 0, _b = 0, _c = 0, _d = 0, _e = 0, _f = 0, _g = 0, _h = 0, _i = 0, _j = 0, _k = 0 }
+ok   Difference (nint 64): proved
+ok   PastTheLastDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::PastTheLastDate IL_0002 when a = 1430482176771031040, t = 1727139296309723136
+ok   NextDay (nint 64): proved
+ok   Days (nint 64): proved
+ok   Caught (nint 64): proved
+ok   MayThrow (nint 64): fails, as it must: makes a date out of range at FrameworkTime::MayThrow IL_0004 when a = 3155378975999999999
+ok   Units (nint 64): proved
+ok   Minutes (nint 64): proved
+ok   NotANumber (nint 64): fails, as it must: makes a TimeSpan from NaN at FrameworkTime::NotANumber IL_0024 when d = NaN
+ok   Overflow (nint 64): fails, as it must: overflows a TimeSpan at FrameworkTime::Overflow IL_0002 when a = 9079256848778919935, b = 9223372036854775807
+ok   Sum (nint 64): proved
+ok   Negate (nint 64): fails, as it must: negates TimeSpan.MinValue at FrameworkTime::Negate IL_0002 when a = -9223372036854775808
+ok   AddNotANumber (nint 64): proved
+ok   Expires (nint 64): proved
+ok   Idle (nint 64): proved
+ok   Sign (nint 64): proved
+ok   HourOfDay (nint 64): proved
+ok   Weekday (nint 64): proved
+ok   DateAndTime (nint 64): proved
+ok   Calendar (nint 64): proved
+ok   NoSuchDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::NoSuchDate IL_0008
+ok   Constructed (nint 64): proved
+ok   Offsets (nint 64): proved
 ok   CountsComponents (nint 64): proved
 ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
