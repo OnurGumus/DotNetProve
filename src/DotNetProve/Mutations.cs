@@ -168,30 +168,63 @@ sealed partial class Proof
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
-        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool initializer = false)
+        HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
+        bool earlierApplied = false)
     {
         try
         {
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
-            if (!initializer && !MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
+            if (!anySignature && !MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
                 || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
                 return new("requires a supported static contract or Boolean spec");
             var proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
-                _loopPrefixSites = loopPrefixSites, _mutationTrial = true
+                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
             };
             var assumed = new SortedSet<string>(StringComparer.Ordinal);
             proof.RunSpec(method.M, method.H, solver);
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
             // checked below.
-            if (proof.Bound != null || proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
+            // A proof holds once it holds each way its inputs can be one
+            // another, so those ways run in turn below. A body difference
+            // needs the one way.
+            if (proof.Bound != null || compare && proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
                 || proof.AssumesInvariant.Count != 0
-                || !options.MutateContracts && (proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
+                || !options.MutateContracts && (compare && proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
                 return new("bounded proof, abstraction or unchecked dependencies");
-            if ((edit != null || omit != null) && !proof._mutationApplied)
-                return new("mutation site was not executed symbolically");
+            // A contract this proof relies on was proved against the original
+            // body. Under an edit it counts only while its own method still
+            // proves with the same edit. One that no longer does has noticed
+            // the change, as the proof run would report.
+            assumed.UnionWith(proof.OpaqueAssumptions);
+            bool applied = proof._mutationApplied;
+            if (!options.MutateContracts)
+                foreach (var dependency in proof.Relies)
+                {
+                    // A mutation can make a previously unused contract reachable.
+                    // Its original body must meet the promise before a failure
+                    // can be attributed to the edit, even if both run the site.
+                    var original = DependencyTrial(options, solver, dependency, width, null, inline);
+                    assumed.UnionWith(original.Opaque);
+                    if (!original.Proved)
+                        return new($"unchecked dependency {dependency.Key}: {original.Message}") { Opaque = [.. assumed] };
+                    if (edit == null) continue;
+                    var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
+                    if (verified.Message == NotApplied) continue;
+                    applied = true;
+                    assumed.UnionWith(verified.Opaque);
+                    if (verified.Proved) continue;
+                    if (verified.Failure is { } broken)
+                        return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed] };
+                    return new($"unchecked dependency {dependency.Key}: {verified.Message}") { Opaque = [.. assumed] };
+                }
+            // A later alias case can still execute this site. Check the
+            // unchanged cases too, but never credit their failures to an edit.
+            bool trial = edit != null || omit != null;
+            if (trial && !applied && proof.AliasCases == 1)
+                return new(NotApplied) { Opaque = [.. assumed] };
             if (options.MutateContracts)
                 foreach (var dependency in proof.Relies)
                 {
@@ -222,7 +255,7 @@ sealed partial class Proof
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
                     .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
                 if (sites.Count != 0)
-                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites).Failure;
+                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites, aliasCase: aliasCase).Failure;
             }
             if (result == "proved")
             {
@@ -230,13 +263,44 @@ sealed partial class Proof
                 proof.CheckCoverage(coverage, -1);
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
                     return new(issue.Message);
+                if (aliasCase + 1 < proof.AliasCases)
+                {
+                    var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites,
+                        anySignature, aliasCase + 1, earlierApplied || applied);
+                    assumed.UnionWith(next.Opaque);
+                    return next with { Opaque = [.. assumed] };
+                }
+                if (trial && !earlierApplied && !applied)
+                    return new(NotApplied) { Opaque = [.. assumed] };
             }
-            return new(result, failure) { Opaque = [.. assumed] };
+            return new(result, trial && !applied ? null : failure) { Opaque = [.. assumed] };
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
             return new("skipped: " + e.Message);
         }
+    }
+
+    const string NotApplied = "mutation site was not executed symbolically";
+    readonly Dictionary<(MethodRef, int, MethodRef?), TrialResult> _dependencyBaselines = new();
+    readonly Dictionary<(MethodRef, int, MethodRef?), TrialResult> _editedDependencies = new();
+    readonly HashSet<MethodRef> _dependencyTrials = [];
+
+    // The proof of a method whose contract a body-mutation trial relies on,
+    // with the same edit. Share subgraphs even when the edit was not applied.
+    TrialResult DependencyTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit, MethodRef? inline)
+    {
+        var key = (method, width, inline);
+        var cache = edit == null ? _dependencyBaselines : _editedDependencies;
+        if (cache.TryGetValue(key, out var known)) return known;
+        if (!_dependencyTrials.Add(method)) return new("recursive contract dependency");
+        try
+        {
+            var result = MutationTrial(options, solver, method, width, edit, inline: inline, anySignature: true);
+            cache[key] = result;
+            return result;
+        }
+        finally { _dependencyTrials.Remove(method); }
     }
 
     readonly Dictionary<(string, int), TrialResult> _initializerBaselines = new();
@@ -262,7 +326,7 @@ sealed partial class Proof
                 problem = $"unchecked initializer {method.Key}: {e.Message}";
                 break;
             }
-            var verified = MutationTrial(options, solver, method, width, initializer: true);
+            var verified = MutationTrial(options, solver, method, width, anySignature: true);
             assumed.UnionWith(verified.Opaque);
             if (verified.Proved) continue;
             problem = $"unchecked initializer {method.Key}: {verified.Message}";
@@ -292,6 +356,7 @@ sealed partial class Proof
         }
         foreach (var edit in edits)
         {
+            _editedDependencies.Clear();
             var assumed = new SortedSet<string>(original, StringComparer.Ordinal);
             TrialResult Trial(TrialResult trial)
             {

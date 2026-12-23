@@ -615,11 +615,11 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 3, "preserved": 1, "uncovered": 2}, report
+    assert report["counts"] == {"required": 6, "uncovered": 2}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
-        ("Rules::behind", "preserved"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
-        ("Rules::stamp", "required"),
+        ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
+        ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),
     ], report
     report = call("mutate_contracts", project=rules, method="eligible")
     assert not report["expectationsMet"] and not report["contracts"] and "CONTRACTS_FULL" in report["errors"][0], report
