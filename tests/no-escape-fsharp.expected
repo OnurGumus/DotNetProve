@@ -206,4 +206,12 @@ FAIL scopedCSharpAlias (nint 32): [Ownership] possible alias in a mutable borrow
 FAIL scopedCSharpAlias (nint 64): [Ownership] possible alias in a mutable borrow at RowsFs::scopedCSharpAlias IL_0002
 FAIL scopedResult (nint 32): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at RowsFs::scopedResult IL_0001
 FAIL scopedResult (nint 64): skipped: [Ownership] span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper at RowsFs::scopedResult IL_0001
+ok   countWithTally (nint 32): proved
+ok   countWithTally (nint 64): proved
+ok   countWithCounter (nint 32): proved
+ok   countWithCounter (nint 64): proved
+ok   closeReader (nint 32): proved
+ok   closeReader (nint 64): proved
+FAIL disposeKeepsRow (nint 32): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from RowsFs::disposeKeepsRow
+FAIL disposeKeepsRow (nint 64): [NoEscape] possible arena escape through a static field at Usings/Pooled::System.IDisposable.Dispose IL_0001 called from RowsFs::disposeKeepsRow
 exit 1

@@ -64,6 +64,10 @@ and BflatLib via `--ref`. Include the Zero FSharp.Core and FSharp.Control
 implementations for F#. The C# `Temporary.Run` callback form is outside
 this proof model.
 
+The same method can close other objects with `using` or `use`: their
+`Dispose` is followed on every way out if the object's exact class is known.
+A `finally` written by hand is skipped, so prefer `using`.
+
 For [directly awaited Zero request helpers](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html#directly-awaited-zero-request-helpers),
 mark the static `Task<int>` handler or helper with `NoEscape`. Use the checked
 native implementation of BflatLib with request tracking. Check both compiler

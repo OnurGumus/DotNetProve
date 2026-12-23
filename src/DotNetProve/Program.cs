@@ -918,6 +918,7 @@ sealed partial class Module
     }
 
     readonly string _path;
+    public string Folder => Path.GetDirectoryName(Path.GetFullPath(_path))!;
     MetadataReader? _pdb;
     bool _pdbRead;
     readonly Lock _metadataLock = new();
@@ -1320,11 +1321,17 @@ sealed partial class Module
 }
 
 // Types as text, the same for a definition and a reference to it.
-sealed class TypeText(Module m, HashSet<string>? pointerTargets = null) : ISignatureTypeProvider<string, object?>
+sealed class TypeText(Module m, HashSet<string>? pointerTargets = null, HashSet<string>? structs = null) : ISignatureTypeProvider<string, object?>
 {
     public string GetPrimitiveType(PrimitiveTypeCode c) => c.ToString();
-    public string GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle h, byte k) => m.TypeName(h);
-    public string GetTypeFromReference(MetadataReader r, TypeReferenceHandle h, byte k) => m.TypeName(h);
+    public string GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle h, byte k) => Named(m.TypeName(h), k);
+    public string GetTypeFromReference(MetadataReader r, TypeReferenceHandle h, byte k) => Named(m.TypeName(h), k);
+    // A signature marks its structs, also those of an assembly not read.
+    string Named(string name, byte kind)
+    {
+        if (kind == (byte)SignatureTypeKind.ValueType) structs?.Add(name);
+        return name;
+    }
     public string GetTypeFromSpecification(MetadataReader r, object? c, TypeSpecificationHandle h, byte k)
         => r.GetTypeSpecification(h).DecodeSignature(this, c);
     public string GetSZArrayType(string e) => e + "[]";
