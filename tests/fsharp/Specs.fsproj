@@ -5,6 +5,9 @@
     <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The list tests exercise inline FSharp.Core implementations. Keep
+         their IL independent of the SDK's implicit package version. -->
+    <PackageReference Update="FSharp.Core" Version="11.0.101" />
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
     <Compile Include="Account.fs" />
