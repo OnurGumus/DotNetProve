@@ -70,6 +70,11 @@ def check(assembly, fs):
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             # Its body reads a record and an option. The exact contract
             # notices every edit.
+            # The spec of `late` relies on the contract of `onTime`, which
+            # is proved again under each edit and notices it.
+            through = rows('late')
+            assert len(through) >= 3 and all(r['status'] == 'killed' and 'lateOrOnTime' in r['detectedBy'] for r in through), through
+            assert any('breaks its Ensures' in r['failure'] and 'Rules::onTime' in r['failure'] for r in through), through
             # An opaque helper makes the answers conditional, not unknown.
             helper = ['Rules::tag(String)Int32']
             bounds = rows('within')
