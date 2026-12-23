@@ -1,3 +1,15 @@
+ok   ordered (nint 64): proved
+ok   transitive (nint 64): proved
+ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (257 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (256 chars)
+ok   created (nint 64): proved
+ok   longEmail (nint 64): fails, as it must: returns false at Framework::longEmail when s = "@" (1 char)
+ok   expiry (nint 64): proved
+ok   nextDay (nint 64): fails, as it must: makes a date out of range at Framework::nextDay IL_000b when day = 3155378292622622720
+ok   quarterHour (nint 64): proved
+ok   ids (nint 64): proved
+ok   titled (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Framework::blank(String)Boolean)
+ok   seenLater (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Framework::blank(String)Boolean)
+ok   claimedOnce (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Framework::blank(String)Boolean)
 ok   isSmall (nint 64): proved
 ok   fresh (nint 64): proved
 ok   write (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Purity::write IL_001b when a = 1 items [00 00 00 00]

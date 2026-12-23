@@ -317,6 +317,7 @@ sealed partial class Proof
         }
         if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
         if (CompareTimeValues(callee, methodArgs, st, f, pc)) return true;
+        if (CompareStrings(callee, methodArgs, st, f)) return true;
         if (methodArgs is ["Int32"] && GenericComparison(callee) is string comparison)
         {
             CheckElementName(methodArgs[0]);

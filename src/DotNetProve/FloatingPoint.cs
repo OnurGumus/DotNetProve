@@ -60,21 +60,30 @@ sealed partial class Proof
         return result;
     }
 
+    // The int a double was converted from, which it holds exactly.
+    readonly Dictionary<string, Val> _convertedInts = new();
+
     Val ToFloat(Val v, int width, bool unsigned = false)
     {
         if (v.Number == NumberKind.Float && v.Width == width) return v;
         bool floating = v.Number == NumberKind.Float;
         string op = FloatRules.ConversionOpcode(floating, unsigned);
-        return FloatResult($"((_ {op} {FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
+        Val result = FloatResult($"((_ {op} {FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
+        if (!floating && !unsigned && v.Width == 32 && width == 64) _convertedInts[result.Smt] = v;
+        return result;
     }
+
+    // Since .NET 9 an unchecked cast gives the nearest long, and zero for
+    // NaN. Before that the processor decided.
+    bool SaturatingCasts => world.Types.TryGetValue("System.Double", out var def) && def is var (m, _)
+        && m.R.GetAssemblyDefinition().Version.Major >= 9;
 
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
     {
         // Small unchecked casts changed between .NET 10 and 11.
         if (NumericCalls.ConversionWidth(bits, check) == 0)
             throw new Unsupported("unchecked floating-point conversion to a small integer");
-        if (!check && (!world.Types.TryGetValue("System.Double", out var def) || def is not var (m, _)
-            || m.R.GetAssemblyDefinition().Version.Major < 9))
+        if (!check && !SaturatingCasts)
             throw new Unsupported("unchecked floating-point conversion before .NET 9");
         if (v.Width == 16) v = ToFloat(v, NumericCalls.Promote(v.Width));
         string format = FormatOf(v.Width);

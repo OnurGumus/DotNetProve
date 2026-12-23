@@ -452,7 +452,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
+        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -735,6 +735,8 @@ static bool ExpectedFailure(ProofResult check)
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
         result += " (deterministic)";
+    if (result.StartsWith("proved") && d.ReleaseOpen)
+        result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
     if (result.StartsWith("proved") && world.TrustedTarget(d.Ref.M, d.Ref.H) is { } trustedFor)
         result += $" (the contract is possible, {trustedFor} is not checked)";
@@ -897,6 +899,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
+    public bool ReleaseOpen { get; init; }
 }
 
 sealed class Unsupported(string message) : Exception(message);
@@ -7381,7 +7384,7 @@ sealed partial class Proof
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && !ListRead(callee)
+                        writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !StringListRead(callee) && !ListRead(callee)
                             && !DictionaryRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
@@ -7404,7 +7407,7 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ModelledStringMember(callee) || TimeExpression(callee, code) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
@@ -7712,7 +7715,7 @@ sealed partial class Proof
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || ReadsFunctionalValue(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || TimeExpression(callee, code) || ReadsFunctionalValue(callee))
                             continue;
                         // A complete summary admits only local constructors
                         // that copy arguments into a new object. Its links
@@ -10014,7 +10017,7 @@ sealed partial class Proof
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
-                if (_machine != null && EmptyGuid(m, token))
+                if (EmptyGuid(m, token))
                 {
                     Push(Smt.Const(0, 128));
                     Next(); return;
@@ -10458,6 +10461,13 @@ sealed partial class Proof
                 {
                     Next(); return;
                 }
+                if (callee.Key.StartsWith("System.", StringComparison.Ordinal) && ModelledTime(callee))
+                {
+                    RequireFrameworkMember(callee);
+                    var parts = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = parts.Length - 1; i >= 0; i--) parts[i] = Pop();
+                    Push(TimeResult(callee.Key, parts, st, f, pc)); Next(); return;
+                }
                 if (callee.Key.StartsWith("System.Decimal::.ctor(", StringComparison.Ordinal))
                 {
                     Push(DecimalConstructor(callee, st, f, pc)); Next(); return;
@@ -10601,7 +10611,7 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (TimeCall(callee, st, f, pc)) { Next(); return; }
-                if (_machine != null && GuidComparison(callee, methodArgs))
+                if (GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
                     Val a = callee.HasThis ? Load(st, PopRef(), SlotOf("System.Guid"), f, pc) : Pop();
@@ -11654,13 +11664,16 @@ sealed partial class Proof
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
+        if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
+            && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
+            return true;
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
             || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
-        // fsc uses Array.Empty<T>() for [||]. Preserve the shared-empty
-        // identity guard instead of treating this as a fresh allocation.
+        // Array.Empty<T>(), which fsc also uses for [||], returns one shared
+        // array. Preserve its identity guard instead of a fresh allocation.
         if (key == "System.Array::Empty()!!0[]`1" && !callee.HasThis && methodArgs.Length == 1
-            && f.Method.M.IsFSharp && !UsesZeroCore())
+            && !UsesZeroCore())
         {
             RequireFrameworkMember(callee);
             if (f.NoAlloc) throw new Unsupported("initialization of Array.Empty");
@@ -11720,7 +11733,8 @@ sealed partial class Proof
     // they write no memory and reach none but their strings'.
     bool ModelledStringMember(Callee callee)
     {
-        if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32")
+        if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
+            || TextKey(callee.Key) && !UsesZeroCore())
         {
             RequireFrameworkMember(callee);
             return true;

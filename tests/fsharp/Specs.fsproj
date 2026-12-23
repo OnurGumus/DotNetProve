@@ -46,5 +46,6 @@
     <Compile Include="Throws.fs" />
     <Compile Include="Catches.fs" />
     <Compile Include="Purity.fs" />
+    <Compile Include="Framework.fs" />
   </ItemGroup>
 </Project>
