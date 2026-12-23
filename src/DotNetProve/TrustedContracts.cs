@@ -43,6 +43,7 @@ sealed partial class World
         // SDK targets can be present only as member references. An open
         // generic definition is never evidence for a particular instantiation.
         var candidates = contracts.Select(c => c.Name).Distinct().ToDictionary(n => n, _ => new Dictionary<string, Callee>());
+        var ambiguous = new HashSet<string>();
         var methods = candidates.Keys.Select(n => n.Split("::").Last().Split('<')[0]).ToHashSet();
         foreach (var m in Modules)
         {
@@ -53,8 +54,11 @@ sealed partial class World
                 catch (Unsupported) { return; }
                 if (call.TypeArgs.Length != 0 || call.Sig.GenericParameterCount != call.MethodArgs.Length) return;
                 string key = TargetKey(call);
-                if (candidates.TryGetValue(key[..key.IndexOf('(')], out var matches))
-                    matches.TryAdd(key, call);
+                if (!candidates.TryGetValue(key[..key.IndexOf('(')], out var matches)) return;
+                // F<T>(T) and F<T>(int) can have the same closed signature.
+                // Repeated references to the same definition are harmless.
+                if (!matches.TryAdd(key, call) && (matches[key].Key != call.Key || matches[key].HasThis != call.HasThis))
+                    ambiguous.Add(key);
             }
             foreach (var h in m.R.MethodDefinitions)
                 if (methods.Contains(m.R.GetString(m.R.GetMethodDefinition(h).Name))) Consider(h);
@@ -92,7 +96,7 @@ sealed partial class World
                 _missingTargets.Add(target);
                 matches.Add((target, witness));
             }
-            if (matches.Count > 1) problem = "ambiguous target " + name;
+            if (matches.Count > 1 || ambiguous.Contains(matches[0].Key)) problem = "ambiguous target " + name;
             _targets[(self.M, self.H)] = matches[0].Key;
             foreach (var (key, contract) in matches)
                 if (!_trustedContracts.TryAdd(key, (contract, problem)))

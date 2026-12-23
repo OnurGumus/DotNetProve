@@ -128,6 +128,8 @@ ok   TrustedResult (nint 32): proved (with the contracts of Worker::Record) (con
 ok   TrustedResult (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   BadArgument (nint 32): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__6::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   BadArgument (nint 64): fails, as it must: breaks the Requires of Service::Send at Worker/<BadArgument>d__6::MoveNext IL_000b when this = { stock = 0 } (conditional on the trusted contract Service::Send for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   TrustedValue (nint 32): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
+ok   TrustedValue (nint 64): proved (with the contracts of Worker::Record) (conditional on the trusted contract Service::Fetch for Client::Fetch()System.Threading.Tasks.ValueTask`1<Int32>)
 ok   Save (nint 32): proved
 ok   Save (nint 64): proved
 ok   Recheck (nint 32): proved (with the contracts of Loop::Save)

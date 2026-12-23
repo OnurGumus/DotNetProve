@@ -172,7 +172,8 @@ A call with −1 fails the precondition before the await.
   use supported records, unions, options and F# results. See the
   [F# examples](../../tests/trusted-contracts-fsharp/Specs.fs). Keep
   `OpaqueDeterministic` contracts on scalar inputs and outputs.
-- **Tasks.** State the contract on the result of a directly awaited `Task<T>`.
+- **Tasks.** State the contract on the result of a directly awaited `Task<T>`
+  or a directly awaited C# `ValueTask<T>`.
   Synchronous specs can immediately read `.Result` or
   `.GetAwaiter().GetResult()` on `Task<T>` and `ValueTask<T>`. Timing probes
   such as `IsCompleted` are unsupported.

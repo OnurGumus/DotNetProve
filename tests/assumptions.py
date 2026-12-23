@@ -142,7 +142,7 @@ for name, group in trusted.items():
             assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check
         elif name in ("Read", "Echo", "Send", "Fetch", "Allow"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
-        elif name in ("Reads", "Closed", "ReadResult", "TrustedResult", "AlwaysSent", "CanSend"):
+        elif name in ("Reads", "Closed", "ReadResult", "TrustedResult", "TrustedValue", "AlwaysSent", "CanSend"):
             assert check["status"] == "conditional" and found, check
             assert all(a["method"].startswith("Client::") for a in found), check
             if name == "CanSend":

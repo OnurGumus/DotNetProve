@@ -12,8 +12,8 @@ sealed partial class Proof
         Unsupported Invalid() => new(trusted == null ? "await Catch.RunAsync directly or read its result immediately"
             : "[AssumeContract] await the task directly or read its result immediately");
         string type = trusted ?? "System.Exception";
-        string task = valueTask ? "System.Threading.Tasks.ValueTask" : TaskType;
-        string awaiter = valueTask ? CompilerServices + "ValueTaskAwaiter" : TaskAwaiter;
+        string task = valueTask ? ValueTaskType : TaskType;
+        string awaiter = valueTask ? ValueTaskAwaiter : TaskAwaiter;
         Instruction At(int offset) => code?.GetValueOrDefault(offset) ?? throw Invalid();
         Callee Resolve(Instruction x) => x.Code is ILOpCode.Call or ILOpCode.Callvirt
             ? world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)) : throw Invalid();
@@ -107,6 +107,17 @@ sealed partial class Proof
             i += 4;
         }
         return start;
+    }
+
+    bool OutsideAwait(Activation worker, Instruction next, bool valueTask)
+    {
+        if (!valueTask) return DirectAwait(worker, next) || FSharpTaskAwait(worker, next);
+        // Roslyn takes the address of the temporary holding the value task.
+        if (!next.StoresLocal || worker.Code.Async is not { } body) return false;
+        var code = worker.Code.Instructions;
+        var address = code[next.End];
+        return address.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && address.Local == next.Local &&
+            DirectAwait(worker.Code.Frame.Method.M, body.Type, code, code[address.End], valueTask: true);
     }
 
     // F# saves the task in a temporary and its awaiter in a machine
@@ -262,7 +273,7 @@ sealed partial class Proof
                     var after = code.Instructions[x.End];
                     if (managed && (call.TrustedTask || TaskResult(call.Sig.ReturnType) != null))
                     {
-                        if (!DirectAwait(worker, after) && !FSharpTaskAwait(worker, after))
+                        if (!OutsideAwait(worker, after, call.TrustedValueTask))
                             throw new Unsupported("await the outside call directly");
                         if (call.TrustedTask)
                         {

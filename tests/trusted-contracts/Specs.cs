@@ -384,6 +384,13 @@ sealed class Worker
     {
         await Client.Send(-1);
     }
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> TrustedValue()
+    {
+        int n = await Client.Fetch();
+        return Record(n) > 0;
+    }
 }
 
 sealed class Loop
