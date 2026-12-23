@@ -158,7 +158,16 @@ for method in ('Direct', 'Expected'):
 for method in ('Same', 'Relayed'):
     clauses = run(cs, '--mutate-contracts', '--only', method, code=1)['contracts']
     assert {row['width'] for row in clauses} == {32, 64}
-    assert all(row['status'] == 'inconclusive' and 'Titles::Get' in row['message'] for row in clauses), clauses
+    for row in clauses:
+        assert row['opaqueAssumptions'] == ['Titles::Get(String)String'], row
+        if method == 'Same':
+            # One caller already fails with the original guarantee.
+            assert row['status'] == 'inconclusive', row
+            assert {c['caller'].split('(')[0]: c['status'] for c in row['callers']} == {
+                'Titles::Expected': 'required', 'Titles::Relayed': 'required', 'Titles::Unexpected': 'inconclusive'
+            }, row
+        else:
+            assert row['status'] == 'uncovered' and not row['callers'], row
 
 selected = run(cs, '--mutate', '--only', 'Channels::Set(Channels/Band,Channels/Switch)Channels/Band', code=0)
 assert selected['counts'] == {'killed': 4} and not selected['errors'], selected
