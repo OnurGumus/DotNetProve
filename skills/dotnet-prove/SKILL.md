@@ -137,7 +137,10 @@ and code are trusted, use `prove_project` to check saved contracts, attributes
 and specs. Use `prove_temporary` for a one-off check of a public API. Send a
 complete C# file or F# module with a spec. Annotations are supplied for the
 temporary check, which inherits the target's `Nullable` setting. Both tools
-build in Release. For local markers run `dotnet prove annotations fsharp`
+build in Release. For conditional builds, pass the project’s MSBuild settings
+such as `"properties": {"ProofBuild": "true"}` to `prove_project` or either
+mutation tool. Read `buildWarnings` and confirm all expected checks appear.
+For local markers run `dotnet prove annotations fsharp`
 or `dotnet prove annotations csharp`. The command creates a new file.
 `dotnet prove skill` prints the packaged directory. Refresh any separate
 skill copy after updating the tool.

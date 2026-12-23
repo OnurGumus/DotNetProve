@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using ModelContextProtocol.Protocol;
@@ -15,6 +16,10 @@ sealed class ProofServer(string root)
         "or name it with opaque or [OpaqueDeterministic(\"Module::function\")] on the spec. " +
         "Report conditional results and checks[].opaqueAssumptions, including for counterexamples. " +
         "On a deadline inspect partial, checks, running and pendingDependencies. Missing results are unresolved. ";
+
+    const string BuildProperties =
+        "Optional MSBuild properties as string pairs, e.g. {\"ProofBuild\":\"true\"}, for conditional contracts and spec files. " +
+        "Inspect buildWarnings for missing CONTRACTS_FULL in the selected build.";
 
     const string ContractChecks =
         "For outside calls, mark a static witness (receiver first for instance targets, awaited result for tasks) [AssumeContract(\"Type::Method\")] and state its Requires and Ensures. " +
@@ -122,9 +127,10 @@ sealed class ProofServer(string root)
         [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
         [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description(BuildProperties)] Dictionary<string, string>? properties = null,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
-            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional);
+            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional, properties: properties);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether direct specs or contracts detect symbolic changes to a trusted C# or F# implementation. " +
@@ -135,8 +141,9 @@ sealed class ProofServer(string root)
         [Description("Exact implementation name or signature, e.g. eligible. Omit to scan all supported methods.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        [Description(BuildProperties)] Dictionary<string, string>? properties = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Body);
+        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Body, properties: properties);
 
     [McpServerTool(Name = "mutate_contracts")]
     [Description("Check which Ensures clauses direct callers need in a trusted C# or F# project built with CONTRACTS_FULL. " +
@@ -147,8 +154,9 @@ sealed class ProofServer(string root)
         [Description("Exact callee name or signature, e.g. Discount. Omit to scan all supported guarantees.")] string? method = null,
         [Description("Select a target framework for a multi-targeted project.")] string? framework = null,
         [Description("Native integer widths, e.g. [32,64]. Defaults to the host width.")] int[]? widths = null,
+        [Description(BuildProperties)] Dictionary<string, string>? properties = null,
         CancellationToken cancellationToken = default)
-        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Contracts);
+        => Check(project, method, framework, widths, cancellationToken, mutation: MutationMode.Contracts, properties: properties);
 
     [McpServerTool(Name = "discover_rules")]
     [Description("Discover business invariants, witnesses and draft specs for an unannotated C# or F# workflow step (State, Command) -> State, " +
@@ -216,15 +224,15 @@ sealed class ProofServer(string root)
         return file;
     }
 
-    static async Task<(string Dll, string Framework, string? Nullable)> Build(string file, string? framework, string work,
-        string workingDirectory, CancellationToken token)
+    static async Task<(string Dll, string Framework, string? Nullable, bool ContractsFull)> Build(string file, string? framework, string work,
+        string workingDirectory, CancellationToken token, Dictionary<string, string>? settings = null)
     {
         string targetFile = Path.Combine(work, Path.GetFileName(file) + ".json");
         // The prover reads package implementations beside the DLL, including for class libraries.
         var build = new ProcessStartInfo("dotnet", ["build", file, "-c", "Release", "-v:q", "--nologo",
             "--disable-build-servers", "-p:CopyLocalLockFileAssemblies=true",
             "--artifacts-path", Path.Combine(work, "artifacts"), "-t:Build",
-            "-getProperty:TargetPath,TargetFramework,Nullable", "-getResultOutputFile:" + targetFile])
+            "-getProperty:TargetPath,TargetFramework,Nullable,DefineConstants", "-getResultOutputFile:" + targetFile])
         {
             WorkingDirectory = workingDirectory
         };
@@ -233,6 +241,23 @@ sealed class ProofServer(string root)
             build.ArgumentList.Add("--framework");
             build.ArgumentList.Add(framework);
         }
+        if (settings != null)
+        {
+            // One literal global property per argument. MSBuild itself also
+            // splits on commas and semicolons, even without a shell.
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, value) in settings)
+            {
+                if (!Regex.IsMatch(key, @"\A[A-Za-z_][A-Za-z0-9_]*\z") || !seen.Add(key) ||
+                    value == null || !Regex.IsMatch(value, @"\A[A-Za-z0-9_][A-Za-z0-9_.+-]*\z"))
+                    throw new ArgumentException("Use unique MSBuild property names and simple literal values such as ProofBuild=true.");
+                if (Regex.IsMatch(key, @"^(MSBuild|Custom|Import|Restore|Publish|TargetFramework|RuntimeIdentifier)|" +
+                    @"(Path|Directory|Dir|File|Targets)$|^(Configuration|CopyLocalLockFileAssemblies|UseArtifactsOutput)$",
+                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                    throw new ArgumentException($"The proof server controls the MSBuild property {key}.");
+                build.ArgumentList.Add($"-p:{key}={value}");
+            }
+        }
         var built = await Run(build, token);
         if (built.ExitCode != 0)
             throw new IOException("Build failed.\n" + built.Output + built.Errors);
@@ -240,13 +265,15 @@ sealed class ProofServer(string root)
         string? dll = properties.GetProperty("TargetPath").GetString();
         if (!File.Exists(dll))
             throw new IOException("Build produced no TargetPath. For a multi-targeted project specify framework.");
-        return (dll, properties.GetProperty("TargetFramework").GetString()!, properties.GetProperty("Nullable").GetString());
+        var constants = properties.GetProperty("DefineConstants").GetString() ?? "";
+        return (dll, properties.GetProperty("TargetFramework").GetString()!, properties.GetProperty("Nullable").GetString(),
+            constants.Split([';', ',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries).Contains("CONTRACTS_FULL"));
     }
 
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
         MutationMode? mutation = null, string[]? opaque = null, int? objectLimit = null, int budgetMs = DefaultBudgetMs,
-        bool requireUnconditional = false)
+        bool requireUnconditional = false, Dictionary<string, string>? properties = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (budgetMs <= 0) return Error("budgetMs must be positive.");
@@ -277,11 +304,11 @@ sealed class ProofServer(string root)
             {
                 string work = dir.FullName;
                 string cwd = Path.GetDirectoryName(target)!;
-                var (dll, tfm, nullable) = await Build(target, framework, work, cwd, deadline.Token);
+                var (dll, tfm, nullable, contractsFull) = await Build(target, framework, work, cwd, deadline.Token, properties);
                 if (spec != null)
                 {
                     string file = WriteSpec(work, dll, spec, ext, tfm, nullable);
-                    (dll, _, _) = await Build(file, null, work, cwd, deadline.Token);
+                    (dll, _, _, _) = await Build(file, null, work, cwd, deadline.Token);
                 }
 
                 var prove = new ProcessStartInfo(Environment.ProcessPath!) { WorkingDirectory = work };
@@ -343,8 +370,19 @@ sealed class ProofServer(string root)
                 }
                 if (result.ExitCode is not (0 or 1) || string.IsNullOrWhiteSpace(result.Output))
                     return Error("Prover failed.\n" + result.Errors);
-                var report = JsonSerializer.Deserialize<JsonElement>(result.Output);
-                var content = new List<ContentBlock> { new TextContentBlock { Text = result.Output.Trim() } };
+                JsonElement report;
+                if (!contractsFull && spec == null && discovery == null)
+                {
+                    // The symbol alone cannot tell whether the project intended
+                    // to include contracts. Keep legitimate marker-only checks.
+                    var annotated = JsonNode.Parse(result.Output)!.AsObject();
+                    annotated["buildWarnings"] = new JsonArray(
+                        "Release DefineConstants omits CONTRACTS_FULL. Conditional contracts and specs may be absent. " +
+                        "Check the returned methods and pass properties such as {\"ProofBuild\":\"true\"} if the project requires them.");
+                    report = JsonSerializer.SerializeToElement(annotated);
+                }
+                else report = JsonSerializer.Deserialize<JsonElement>(result.Output);
+                var content = new List<ContentBlock> { new TextContentBlock { Text = report.GetRawText() } };
                 if (!string.IsNullOrWhiteSpace(result.Errors))
                     content.Add(new TextContentBlock { Text = result.Errors.Trim() });
                 return new CallToolResult { StructuredContent = report, Content = content };

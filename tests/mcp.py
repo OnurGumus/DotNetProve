@@ -181,6 +181,22 @@ static class Cycle {
     for description in (info["instructions"], tools["prove_project"]["description"], tools["prove_temporary"]["description"]):
         assert all(marker in description for marker in ("CheckOwnership", "[Owned]", "[return: Owned]", "[Borrowed]", "[BorrowedMut]", "BorrowedFrom", "BorrowedMutFrom", "Interlocked.Exchange", "AsSpan", "ReadOnlySpan<T>", "Slice(start, count)", "MoveNext", "List<T>", "CollectionsMarshal.AsSpan", "Dictionary<TKey,TValue>", "[DefaultComparer]", "HashSet<T>.Add", "Queue<T>", "Stack<T>", "[OwnedElements]", "F# list, Map and Set")), description
     assert "spec" in tools["prove_temporary"]["inputSchema"]["required"]
+    for name in ("prove_project", "mutate_project", "mutate_contracts"):
+        assert "properties" in tools[name]["inputSchema"]["properties"]
+    conditional = "cases/proof-build/Conditional.csproj"
+    enabled = {"ProofBuild": "true"}
+    for invalid in ({"ProofBuild": "true;TargetPath=bad"}, {"Configuration": "Debug"}):
+        assert "MSBuild" in call("prove_project", project=conditional, fail=True, properties=invalid)
+    report = call("prove_project", project=conditional)
+    assert report["expectationsMet"] and [c["method"] for c in report["checks"]] == ["Identity"], report
+    assert "CONTRACTS_FULL" in report["buildWarnings"][0], report
+    report = call("mutate_contracts", project=conditional, method="Identity")
+    assert not report["expectationsMet"] and "CONTRACTS_FULL" in report["errors"][0], report
+    report = call("prove_project", project=conditional, properties=enabled)
+    assert report["expectationsMet"] and not report.get("buildWarnings"), report
+    assert {c["method"] for c in report["checks"]} == {"Identity", "Keeps"}, report
+    report = call("mutate_contracts", project=conditional, method="Identity", properties=enabled)
+    assert report["counts"] == {"required": 1} and not report.get("buildWarnings"), report
     limits = "cases/limits/Limits.csproj"
     small = call("prove_project", project=limits, method="Third", objectLimit=1)
     assert "objectLimit 2" in small["checks"][0]["message"], small
@@ -621,8 +637,9 @@ static class Specs {
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
         ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),
     ], report
+    assert any(c["caller"].startswith("Rules::sendLater(") for c in report["contracts"][1]["uncheckedCallers"]), report
     report = call("mutate_contracts", project=rules, method="eligible")
-    assert not report["expectationsMet"] and not report["contracts"] and "CONTRACTS_FULL" in report["errors"][0], report
+    assert not report["expectationsMet"] and not report["contracts"] and "no Ensures clause" in report["errors"][0] and "CONTRACTS_FULL" not in report["errors"][0], report
     report = call("mutate_project", project=rules, method="Missing")
     assert not report["expectationsMet"] and not report["mutations"] and report["errors"], report
 
@@ -850,6 +867,33 @@ with tempfile.TemporaryDirectory() as tmp:
         target = root / "cases" / path
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(repo / path, target)
+    conditional = root / "cases/proof-build"
+    conditional.mkdir()
+    (conditional / "Conditional.csproj").write_text("""<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+      <TargetFramework>net10.0</TargetFramework>
+      <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+    <PropertyGroup Condition="'$(ProofBuild)' == 'true'">
+      <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup>
+      <Compile Include="../annotations/Prove.cs" />
+      <Compile Include="Rules.cs" />
+      <Compile Include="Extra.cs" Condition="'$(ProofBuild)' == 'true'" />
+    </ItemGroup></Project>""")
+    (conditional / "Rules.cs").write_text("""
+using System.Diagnostics.Contracts;
+static class Rules {
+    [NoThrow] public static int Identity(int value) {
+        Contract.Ensures(Contract.Result<int>() == value);
+        return value;
+    }
+}""")
+    (conditional / "Extra.cs").write_text("""
+static class Extra {
+    [Prove] static bool Keeps(int n) => Rules.Identity(n) == n;
+}""")
     limits = root / "cases/limits"
     limits.mkdir()
     (limits / "Limits.csproj").write_text(project.format('<Compile Include="../annotations/Prove.cs" />'))

@@ -38,6 +38,8 @@ or `mutate_contracts` with the callee method. Start with one method to limit
 cost. Pass `widths: [32,64]` when both matter. If the tools are unavailable,
 use the matching CLI commands in the table. Check `errors` and the returned rows
 even when `expectationsMet` is false. An empty report leaves the question open.
+For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
+These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for either CLI mutation mode. Treat `partial` reports and
 inconclusive rows as unresolved. For static leaf methods returning integers
@@ -126,7 +128,8 @@ integers or enums, use
 [OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#opaque-deterministic-helpers)
 only when purity, totality and repeatable results are justified.
 In F# put `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`
-on the helper after opening `System.Runtime.CompilerServices`. For a
+on the helper after opening `System.Runtime.CompilerServices`. This also
+allows a caller marked only `[<Pure>]` to prove conditionally. For a
 single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`,
 or the same attribute next to `StateMachine` or `Reachable`.
 For a whole proof call use `--opaque Rotation::fingerprint` or pass
