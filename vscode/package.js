@@ -23,9 +23,9 @@ run('dotnet', ['build', 'worker/ProofBuild.csproj', '-c', 'Release', '--artifact
     '-o', tool, '-p:DebugType=None']);
 fs.copyFileSync(path.join(__dirname, 'worker/ProofBuild.proj'), path.join(tool, 'ProofBuild.proj'));
 
-// Ship the same portable CLI, MCP server and agent skill as the .NET tool.
+// Build without the host solver. Only the target platform's files belong in the VSIX.
 run('dotnet', ['build', '../src/DotNetProve', '-c', 'Release', '--artifacts-path', out,
-    '-o', tool, '-p:UseAppHost=false', '-p:RuntimeIdentifiers=', '-p:DebugType=None', '-p:SatelliteResourceLanguages=en']);
+    '-o', tool, '-p:UseAppHost=false', '-p:RuntimeIdentifiers=', '-p:Z3Rid=any', '-p:DebugType=None', '-p:SatelliteResourceLanguages=en']);
 fs.cpSync(z3, path.join(tool, 'z3'), { recursive: true });
 fs.copyFileSync(path.join(__dirname, '../LICENSE'), path.join(__dirname, 'LICENSE'));
 run(process.execPath, [require.resolve('@vscode/vsce/vsce'), 'package', '--no-dependencies',

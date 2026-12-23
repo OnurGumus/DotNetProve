@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.34
+
+- Bundle [DotNetProve 0.1.18](https://github.com/OnurGumus/DotNetProve/tree/v0.1.18), its MCP server and the updated agent skill.
+- Pass project-specific MSBuild properties to saved project and mutation checks through MCP. Read `buildWarnings` to catch a missing `CONTRACTS_FULL` symbol.
+- See why a mutation check found no matching contracts and which direct callers went unchecked, including async callers.
+- Check `Pure` methods that call explicitly opaque helpers. Reports identify the assumption even when a write breaks the purity guarantee.
+
 ## 0.1.33
 
 - Bundle [DotNetProve 0.1.17](https://github.com/OnurGumus/DotNetProve/tree/v0.1.17), its MCP server and the updated agent skill.

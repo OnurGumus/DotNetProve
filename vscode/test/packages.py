@@ -41,7 +41,9 @@ for filename in sys.argv[2:]:
         common = files
         windows = target.startswith("win32")
         arm = target.endswith("arm64")
-        solver = package.getinfo("extension/tool/z3/z3" + (".exe" if windows else ""))
+        binary = "extension/tool/z3/z3"
+        require((binary if windows else binary + ".exe") not in package.namelist(), f"Extra solver in {filename}")
+        solver = package.getinfo(binary + (".exe" if windows else ""))
         data = package.read(solver)
         if windows:
             offset = int.from_bytes(data[60:64], "little")
