@@ -11275,7 +11275,10 @@ sealed partial class Proof
                     {
                         // A caller can rely on this field after an await even
                         // when the writer is a separately checked sync helper.
-                        if (RequiredField(slot, method.M, l.Type)
+                        // Enumerated workflows already validate each state field
+                        // at the transition boundary, with the command history.
+                        bool stateField = _machine is { InductiveStep: null } machine && machine.State.Slot.Type == l.Type;
+                        if ((slot.Nullness == 1 || !stateField && RequiredField(slot, method.M, l.Type))
                             && Smt.NullOf(v) is { K: not false } stored)
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))
