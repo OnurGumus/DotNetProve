@@ -79,6 +79,12 @@ def check(assembly, fs):
             edits = rows('behind')
             assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
             continue
+        helper = ['OpaqueTrials::Hash(Int32)Int32']
+        initialized = rows('LabelLength', contracts=True)
+        assert len(initialized) == 2 and all(r['opaqueAssumptions'] == helper for r in initialized), initialized
+        survivors = rows('Positive')
+        assert {r['status'] for r in survivors} == {'survived'}, survivors
+        assert {r['change'].split()[-1]: r['opaqueAssumptions'] for r in survivors} == {'>=': None, '<': helper}, survivors
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)
