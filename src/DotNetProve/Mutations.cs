@@ -234,7 +234,11 @@ sealed partial class Proof
                 }
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
-                if (UncheckedInitializer(options, solver, type, width) is { } open) return new(open);
+            {
+                var constructors = InitializerTrial(options, solver, type, width);
+                assumed.UnionWith(constructors.Opaque);
+                if (!constructors.Proved) return constructors with { Opaque = [.. assumed] };
+            }
             string result = proof.Check(options);
             // A trial answers what the proof run would report, and that run
             // takes the same helpers as opaque. The answer is conditional.
@@ -299,13 +303,14 @@ sealed partial class Proof
         finally { _dependencyTrials.Remove(method); }
     }
 
-    readonly Dictionary<(string, int), string?> _initializerBaselines = new();
+    readonly Dictionary<(string, int), TrialResult> _initializerBaselines = new();
 
     // What stands in the way of relying on a type's constructors, if anything.
-    string? UncheckedInitializer(Options options, Solver solver, string type, int width)
+    TrialResult InitializerTrial(Options options, Solver solver, string type, int width)
     {
         if (_initializerBaselines.TryGetValue((type, width), out var known)) return known;
-        _initializerBaselines[(type, width)] = "recursive initializer dependency on " + type;
+        _initializerBaselines[(type, width)] = new("recursive initializer dependency on " + type);
+        var assumed = new SortedSet<string>(StringComparer.Ordinal);
         string? problem = null;
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
@@ -322,11 +327,12 @@ sealed partial class Proof
                 break;
             }
             var verified = MutationTrial(options, solver, method, width, anySignature: true);
+            assumed.UnionWith(verified.Opaque);
             if (verified.Proved) continue;
             problem = $"unchecked initializer {method.Key}: {verified.Message}";
             break;
         }
-        return _initializerBaselines[(type, width)] = problem;
+        return _initializerBaselines[(type, width)] = new TrialResult(problem ?? "proved") { Opaque = [.. assumed] };
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
@@ -399,7 +405,8 @@ sealed partial class Proof
                 if (!check.Proved)
                     outcome = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
             }
-            yield return outcome;
+            // A surviving caller may reach a helper only under this edit.
+            yield return outcome with { opaqueAssumptions = assumed.Count == 0 ? null : [.. assumed] };
         }
     }
 

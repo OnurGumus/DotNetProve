@@ -94,6 +94,12 @@ def check(assembly, fs):
         # Even when that dependency itself executes the mutation.
         broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
+        helper = ['OpaqueTrials::Hash(Int32)Int32']
+        initialized = rows('LabelLength', contracts=True)
+        assert len(initialized) == 2 and all(r['opaqueAssumptions'] == helper for r in initialized), initialized
+        survivors = rows('Positive')
+        assert {r['status'] for r in survivors} == {'survived'}, survivors
+        assert {r['change'].split()[-1]: r['opaqueAssumptions'] for r in survivors} == {'>=': None, '<': helper}, survivors
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)
