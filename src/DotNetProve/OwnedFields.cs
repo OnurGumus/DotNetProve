@@ -155,6 +155,32 @@ sealed partial class Proof
             return id;
         }
 
+        // A local or argument whose address is taken. Its key cannot be a pc.
+        public Lifetime Local(int slot) => Site(-1 - slot);
+        public Lifetime LocalViews(int slot) =>
+            sites.TryGetValue(-1 - slot, out var id) ? Expand(id) & ~id : 0;
+
+        // Views of storage inside these objects: scalar fields, and elements
+        // of an array that was reached through a shared view of the object.
+        // Without a token of this module, any of them may be affected.
+        public Lifetime InnerViews(Lifetime owners, int? token = null)
+        {
+            bool known = token is int t && MetadataTokens.EntityHandle(t).Kind == HandleKind.FieldDefinition;
+            Lifetime views = 0;
+            foreach (var (range, bit) in ranges)
+                if ((range.Root & owners) != 0 && (!known || range.Field == token)) views |= bit;
+            return views;
+        }
+
+        // Everything that may name the same storage as these references.
+        public Lifetime SameStorage(Lifetime references)
+        {
+            Lifetime views = 0;
+            foreach (var (range, bit) in ranges)
+                if ((bit & references) != 0) views |= Conflicts(range) & ~range.Ancestors;
+            return views;
+        }
+
         public void RegisterContainer(Lifetime root) => fresh.Add(root & Origins);
         public bool LocalContainer(Lifetime root) => fresh.Contains(root & Origins);
 

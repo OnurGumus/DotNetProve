@@ -6,7 +6,7 @@ description: >-
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership transfers, shared and mutable borrows,
   Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
-  scopes, awaited request helpers, arena lifetimes, use after move and stale
+  scopes, async call-site preconditions, awaited request helpers, arena lifetimes, use after move and stale
   views. Also use for business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
@@ -83,6 +83,7 @@ caller, including saved aliases and any returned view.
 | --- | --- |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
+| Pass a number by `ref`, `out`, `in` or `ref readonly` | No attribute. The modifier gives exclusive or read-only access |
 | Take ownership and invalidate the caller's old aliases | `[Owned]` on the parameter |
 | Give the caller a fresh object or transfer a live owner back | `[return: Owned]` |
 | Return a shared view tied to an input | `[return: BorrowedFrom(nameof(data))]` with `[Borrowed]` |
@@ -95,7 +96,8 @@ enforcement. If sharing is allowed, keep aliases in scope.
 
 Check the marked signatures and add `[CheckOwnership]` to callers without
 ownership markers. For F#, use `[<CheckOwnership>]` and keep ownership
-signatures visible with `MethodImplOptions.NoInlining`. Try using an old
+signatures visible with `MethodImplOptions.NoInlining`. Include helpers taking
+numbers by `byref`, `outref` or `inref`. Try using an old
 alias after a move and a saved view after an edit. Verify bounds,
 exceptions and the values written separately.
 
@@ -150,7 +152,10 @@ Treat `running`, `pendingDependencies` and missing checks as unresolved.
 On the command line, `--budget <ms>` limits the whole run and still reports the
 finished checks. `--timeout` limits only one solver query.
 If a call says the tool was updated, ask the user to reconnect the MCP server.
-When a spec is skipped because it reaches a static method the prover can't
+Mark a managed async method or F# task with `Prove` to check preconditions
+across direct awaits. Recheck mutable fields after suspension. Read
+[async call sites](references/checks.md#trusted-contracts) for the limits.
+When a spec is skipped because it reaches a method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
 `[AssumeContract("Type::Method")]`. Take its clauses from documentation or
 tests and tell the user that the real method was not checked.

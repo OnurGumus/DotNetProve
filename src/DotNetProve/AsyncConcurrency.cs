@@ -10,6 +10,8 @@ sealed partial class Proof
     const string Builder = CompilerServices + "AsyncTaskMethodBuilder";
     const string YieldType = CompilerServices + "YieldAwaitable";
     const string YieldAwaiter = YieldType + "/YieldAwaiter";
+    const string ValueTaskType = "System.Threading.Tasks.ValueTask";
+    const string ValueTaskAwaiter = CompilerServices + "ValueTaskAwaiter";
     const string TaskAwaiter = CompilerServices + "TaskAwaiter";
     const string TaskData = "Microsoft.FSharp.Control.TaskStateMachineData`1<";
 
@@ -44,7 +46,7 @@ sealed partial class Proof
     // IL locals on each resumption but retains these fields and shared memory.
     sealed record AsyncBody(string Type, int Arguments, Dictionary<string, int> Captures);
     sealed record AsyncState(ImmutableDictionary<string, Val> Fields, bool Pending = false,
-        bool Resuming = false, Val? Completed = null);
+        bool Resuming = false, Val? Completed = null, TaskLoopEntry? Loop = null);
     static readonly Val MachineThis = new("async machine", 0, null);
     static readonly Val MachineData = new("async data", 0, null);
     static readonly Val MachineBuilder = new("async builder", 0, null);
@@ -227,10 +229,15 @@ sealed partial class Proof
             worker.Code.Async!.Type, worker.Code.Instructions, get);
     }
 
-    bool DirectAwait(Module m, string machineType, Dictionary<int, Instruction> code, Instruction get)
+    bool DirectAwait(Module m, string machineType, Dictionary<int, Instruction> code, Instruction get, bool valueTask = false)
     {
-        if (get.Call == null ||
-            Short(get.Call) is not (TaskType + "::GetAwaiter" or TaskType + "`1::GetAwaiter")) return false;
+        bool Member(string? key, string method, bool task = false)
+        {
+            if (key == null) return false;
+            string owner = task ? valueTask ? ValueTaskType : TaskType : valueTask ? ValueTaskAwaiter : TaskAwaiter;
+            return Short(key) == owner + "`1::" + method || !valueTask && Short(key) == owner + "::" + method;
+        }
+        if (!Member(get.Call, "GetAwaiter", task: true)) return false;
         var save = code[get.End];
         if (!save.StoresLocal) return false;
         bool AwaiterAddress(Instruction x) =>
@@ -238,8 +245,7 @@ sealed partial class Proof
         var addr = code[save.End];
         if (!AwaiterAddress(addr)) return false;
         var test = code[addr.End];
-        if (test.Call == null || Short(test.Call) is not (TaskAwaiter + "::get_IsCompleted" or TaskAwaiter + "`1::get_IsCompleted"))
-            return false;
+        if (!Member(test.Call, "get_IsCompleted")) return false;
         var branch = code[test.End];
         if (branch.Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s)) return false;
 
@@ -247,8 +253,7 @@ sealed partial class Proof
         // the machine first to store a generic GetResult in a hoisted field.
         var result = code[branch.Target];
         if (result.Argument == 0) result = code[result.End];
-        if (!AwaiterAddress(result) || code[result.End].Call is not { } read ||
-            Short(read) is not (TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult"))
+        if (!AwaiterAddress(result) || !Member(code[result.End].Call, "GetResult"))
             return false;
 
         // A manual IsCompleted probe can branch over an unrelated await.
@@ -318,9 +323,16 @@ sealed partial class Proof
                 if (ReadAwaiter(TakeAsync(st), st, machine) != YieldToken) throw new Unsupported("unknown yield source");
                 st.Stack.Add(YieldReady);
                 return true;
+            case ValueTaskType + "`1::GetAwaiter" when _concurrent == null:
+                var source = ReadAwaiter(TakeAsync(st), st, machine);
+                if (source.Awaited == null) throw new Unsupported("unknown value task source");
+                st.Stack.Add(source);
+                return true;
             case TaskType + "::GetAwaiter": case TaskType + "`1::GetAwaiter":
                 if (st.Stack[^1].Awaited == null) throw new Unsupported("[ConcurrentProve] unknown task source");
                 return true;
+            case ValueTaskAwaiter + "`1::get_IsCompleted" when _concurrent == null:
+            case ValueTaskAwaiter + "`1::GetResult" when _concurrent == null:
             case YieldAwaiter + "::get_IsCompleted": case TaskAwaiter + "::get_IsCompleted": case TaskAwaiter + "`1::get_IsCompleted":
             case YieldAwaiter + "::GetResult": case TaskAwaiter + "::GetResult": case TaskAwaiter + "`1::GetResult":
                 var awaiter = ReadAwaiter(TakeAsync(st), st, machine);

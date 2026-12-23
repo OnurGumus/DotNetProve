@@ -60,7 +60,7 @@ static class ScalarLayout
         Contract.Requires(op >= 0x46 && op <= 0x4d || op >= 0x90 && op <= 0x97);
         Contract.Ensures(Contract.Result<int>() >= IlRules.LoadBits(op, width));
         Contract.Ensures(Contract.Result<int>() == (op == 0x4d || op == 0x97 ? width : op == 0x4c || op == 0x96 ? 64 : 32));
-        Contract.Ensures(Contract.Result<int>() == StackBits(IlRules.LoadBits(op, width), op is 0x4d or 0x97));
+        Contract.Ensures(Contract.Result<int>() == StackBits(IlRules.LoadBits(op, width), op == 0x4d || op == 0x97));
         return IlRules.LoadStackBits(op, width);
     }
 

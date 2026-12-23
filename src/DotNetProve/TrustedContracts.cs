@@ -10,64 +10,118 @@ using System.Reflection.Metadata.Ecma335;
 // not checked, so every result that used it is conditional.
 sealed partial class World
 {
-    // By the target's key. A problem makes every call to the target
-    // unsupported: callers are proved without waiting for the contract's proof.
+    // Keep the real signature (including the closed generic arguments)
+    // distinct from the static witness signature used to prove the clauses.
     readonly Dictionary<string, (Callee Contract, string? Problem)> _trustedContracts = new();
-
+    readonly Dictionary<(Module, MethodDefinitionHandle), string> _targets = new();
+    readonly HashSet<string> _missingTargets = new();
     public bool HasTrustedContracts => _trustedContracts.Count != 0;
+
+    static string TargetKey(Callee call)
+    {
+        if (call.MethodArgs.Length == 0) return call.Key;
+        if (call.MethodArgs.Length != call.Sig.GenericParameterCount)
+            throw new Unsupported("generic argument count in " + call.Key);
+        int at = call.Key.IndexOf('(');
+        // Construct the suffix from metadata so a generic return type keeps
+        // its own arity but the method's trailing arity is not included.
+        string signature = $"({string.Join(",", call.Sig.ParameterTypes)}){call.Sig.ReturnType}";
+        return call.Key[..at] + "<" + string.Join(",", call.MethodArgs) + ">" + Proof.Subst(signature, call.MethodArgs);
+    }
 
     void ReadTrustedContracts()
     {
+        var contracts = new List<(string Name, Callee Witness)>();
         foreach (var m in Modules)
         {
             var names = m.R.TypeReferences.Select(h => m.R.GetTypeReference(h).Name)
                 .Concat(m.R.TypeDefinitions.Select(h => m.R.GetTypeDefinition(h).Name));
             if (!names.Any(n => m.R.StringComparer.Equals(n, "AssumeContractAttribute"))) continue;
             foreach (var h in m.R.MethodDefinitions)
-                if (TrustedTarget(m, h) is { } target)
-                {
-                    var contract = Resolve(m, h);
-                    string? problem = contract.HasThis ? "needs a static method, unlike " + contract.Key : null;
-                    if (!_trustedContracts.TryAdd(target, (contract, problem)))
-                        _trustedContracts[target] = (contract, "found more than one contract for " + target);
-                }
+                if (m.Attribute(h, "AssumeContractAttribute", out string? name) && !string.IsNullOrEmpty(name))
+                    contracts.Add((name, ResolveMethod(m, h)));
+        }
+        if (contracts.Count == 0) return;
+        // SDK targets can be present only as member references. An open
+        // generic definition is never evidence for a particular instantiation.
+        var candidates = contracts.Select(c => c.Name).Distinct().ToDictionary(n => n, _ => new Dictionary<string, Callee>());
+        var ambiguous = new HashSet<string>();
+        var methods = candidates.Keys.Select(n => n.Split("::").Last().Split('<')[0]).ToHashSet();
+        foreach (var m in Modules)
+        {
+            void Consider(EntityHandle h)
+            {
+                Callee call;
+                try { call = ResolveMethod(m, h); }
+                catch (Unsupported) { return; }
+                if (call.TypeArgs.Length != 0 || call.Sig.GenericParameterCount != call.MethodArgs.Length) return;
+                string key = TargetKey(call);
+                if (!candidates.TryGetValue(key[..key.IndexOf('(')], out var matches)) return;
+                // F<T>(T) and F<T>(int) can have the same closed signature.
+                // Repeated references to the same definition are harmless.
+                if (!matches.TryAdd(key, call) && (matches[key].Key != call.Key || matches[key].HasThis != call.HasThis))
+                    ambiguous.Add(key);
+            }
+            foreach (var h in m.R.MethodDefinitions)
+                if (methods.Contains(m.R.GetString(m.R.GetMethodDefinition(h).Name))) Consider(h);
+            foreach (var h in m.R.MemberReferences)
+            {
+                var member = m.R.GetMemberReference(h);
+                if (member.GetKind() == MemberReferenceKind.Method && methods.Contains(m.R.GetString(member.Name))) Consider(h);
+            }
+            if (contracts.Any(c => c.Name.Contains('<')))
+                for (int i = 1; i <= m.R.GetTableRowCount(TableIndex.MethodSpec); i++)
+                    Consider(MetadataTokens.MethodSpecificationHandle(i));
+        }
+
+        foreach (var (name, witness) in contracts)
+        {
+            var self = witness.RequireDefinition();
+            string? problem = witness.HasThis ? "needs a static method, unlike " + witness.Key : null;
+            string target = name + witness.Key[witness.Key.IndexOf('(')..];
+            var matches = new List<(string Key, Callee Contract)>();
+            foreach (var (key, call) in candidates[name])
+            {
+                if (call.Def == self) continue;
+                var parameters = call.Sig.ParameterTypes.Select(t => Proof.Subst(t, call.MethodArgs));
+                if (call.HasThis) parameters = parameters.Prepend(name[..name.IndexOf("::", StringComparison.Ordinal)]);
+                if (!parameters.SequenceEqual(witness.Sig.ParameterTypes)) continue;
+                string result = Proof.Subst(call.Sig.ReturnType, call.MethodArgs);
+                string expected = witness.Sig.ReturnType;
+                bool task = result == $"System.Threading.Tasks.Task`1<{expected}>";
+                bool valueTask = result == $"System.Threading.Tasks.ValueTask`1<{expected}>";
+                if (!task && !valueTask && result != expected) continue;
+                matches.Add((key, witness with { TrustedInstance = call.HasThis, TrustedTask = task || valueTask, TrustedValueTask = valueTask }));
+            }
+            if (matches.Count == 0)
+            {
+                _missingTargets.Add(target);
+                matches.Add((target, witness));
+            }
+            if (matches.Count > 1 || ambiguous.Contains(matches[0].Key)) problem = "ambiguous target " + name;
+            _targets[(self.M, self.H)] = matches[0].Key;
+            foreach (var (key, contract) in matches)
+                if (!_trustedContracts.TryAdd(key, (contract, problem)))
+                    _trustedContracts[key] = (contract, "found more than one contract for " + key);
         }
     }
 
-    // The contract has the same parameters and result as its target.
-    public string? TrustedTarget(Module m, MethodDefinitionHandle h)
-    {
-        if (!m.Attribute(h, "AssumeContractAttribute", out string? name) || string.IsNullOrEmpty(name)) return null;
-        string key = Resolve(m, h).Key;
-        return name + key[key.IndexOf('(')..];
-    }
+    public string? TrustedTarget(Module m, MethodDefinitionHandle h) => _targets.GetValueOrDefault((m, h));
 
-    // A call, or a method made into a function. A method's own definition
-    // resolves to itself, so its own proof still reads its body.
+    // A method's own proof still reads its body.
     public Callee Resolve(Module m, EntityHandle token)
     {
         var callee = ResolveMethod(m, token);
-        if (_trustedContracts.Count == 0 || callee.HasThis || !_trustedContracts.TryGetValue(callee.Key, out var contract)) return callee;
+        if (!HasTrustedContracts || callee.TypeArgs.Length != 0 ||
+            !_trustedContracts.TryGetValue(TargetKey(callee), out var contract) ||
+            contract.Contract.TrustedInstance != callee.HasThis) return callee;
         return contract.Problem is { } problem ? throw new Unsupported("[AssumeContract] " + problem) : contract.Contract;
     }
 
     public Callee Resolve(Module m, MethodDefinitionHandle method) => ResolveMethod(m, method);
-
     public string? TrustedProblem(string target) => _trustedContracts.GetValueOrDefault(target).Problem;
+    public bool MissingTarget(string target) => _missingTargets.Contains(target);
 
-    // Framework methods are usually known only by the calls to them.
-    public bool HasStaticMethod(string key)
-    {
-        if (ByKey(key) is { } own) return !Resolve(own.M, own.H).HasThis;
-        foreach (var m in Modules)
-            foreach (var h in m.R.MemberReferences)
-            {
-                if (m.R.GetMemberReference(h).GetKind() != MemberReferenceKind.Method) continue;
-                try { if (ResolveMethod(m, h) is { HasThis: false } callee && callee.Key == key) return true; }
-                catch (Unsupported) { }
-            }
-        return false;
-    }
 }
 
 sealed partial class Proof
@@ -86,15 +140,18 @@ sealed partial class Proof
             throw new Unsupported("[AssumeContract] needs a method name such as Type::Method");
         if (world.TrustedProblem(target) is { } problem)
             throw new Unsupported("[AssumeContract] " + problem);
-        if (callee.Sig.GenericParameterCount != 0 || !OpaqueValue(callee.Sig.ReturnType) || !callee.Sig.ParameterTypes.All(OpaqueValue))
-            throw new Unsupported("[AssumeContract] cannot model " + target + ". " + OpaqueShape);
+        bool Supported(string type) => OpaqueValue(type) || !OpaqueHelper(self) && !type.EndsWith('&') &&
+            TrySlotOf(type) is { Kind: 'p' or 'V' } or { Kind: 'r', Type: not null and not "array" }
+                or { Kind: 's', Number: NumberKind.Bits, Type: not null };
+        if (callee.Sig.GenericParameterCount != 0 || !Supported(callee.Sig.ReturnType) || !callee.Sig.ParameterTypes.All(Supported))
+            throw new Unsupported("[AssumeContract] cannot model " + target);
         // A throw would meet any Ensures, even an impossible one.
         foreach (string marker in new[] { "Throws", "MustThrow" })
             if (self.M.HasAttribute(self.H, marker + "Attribute"))
                 throw new Unsupported($"[AssumeContract] describes a normal result and conflicts with [{marker}]");
         RequireClauses(self);
-        if (target == self.Key || !world.HasStaticMethod(target))
-            throw new Unsupported("[AssumeContract] cannot find another static method " + target);
+        if (target == self.Key || world.MissingTarget(target))
+            throw new Unsupported("[AssumeContract] cannot find another method " + target);
     }
 
     readonly Dictionary<MethodRef, bool> _clausesStated = new();
@@ -103,7 +160,7 @@ sealed partial class Proof
     // clauses, but a callback or a concurrent worker would run the body.
     void KeepPlaceholderPrivate(MethodRef method, Pass? pass)
     {
-        if (world.HasTrustedContracts && method != _self && pass?.CallSite == null && TrustedContract(method))
+        if (world.HasTrustedContracts && method != _execution?.Method && pass?.CallSite == null && TrustedContract(method))
             throw new Unsupported($"[AssumeContract] cannot use {Short(method.Key)} as a callback");
     }
 

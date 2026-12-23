@@ -40,4 +40,8 @@ ok   StableAnswer (nint 32): proved (all finite histories) (conditional on pure,
 ok   StableAnswer (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Orders::InStock(Int32,Orders/Command)Boolean)
 ok   SkipsInstanceOverload (nint 32): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
 ok   SkipsInstanceOverload (nint 64): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
+ok   DeadOpaqueBranch (nint 32): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
+ok   DeadOpaqueBranch (nint 64): proved (conditional on pure, total, deterministic Postage::Rate(Int32)Int32)
+ok   DeadOpaqueStep (nint 32): proved (all finite histories) (conditional on pure, total, deterministic OpaqueSteps::Cost(Int32)Int32)
+ok   DeadOpaqueStep (nint 64): proved (all finite histories) (conditional on pure, total, deterministic OpaqueSteps::Cost(Int32)Int32)
 exit 0

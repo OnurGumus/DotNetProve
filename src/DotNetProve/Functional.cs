@@ -40,25 +40,25 @@ sealed partial class Proof
         return slot;
     }
 
-    Val FunctionalInput(Slot slot, string name, bool required, bool nonNullElements)
+    Val FunctionalInput(Slot slot, string name, bool required, bool nonNullElements, bool report = true)
     {
         // Keep the three-character prefix used by InputName, but never
         // share SMT names with the in_ symbols of independent parameters.
-        name = "fs_" + name[3..];
+        name = report ? "fs_" + name[3..] : "fsResult_" + name[3..];
         var types = FunctionalTypes(slot.RequireType());
         Val Input(string field, string type)
         {
             field = "$2e$" + field;
             if (Primitive(type) == "String")
             {
-                _stringInputs.Add(name + field);
+                if (report) _stringInputs.Add(name + field);
                 return StringOf(_s.Fresh(name + field, 32));
             }
             Slot s = FunctionalScalar(type);
             int bits = s.Type == "Boolean" ? 1 : s.Bits;
             Val v = _s.Fresh(name + field, bits);
             AssumeTicks(v.Smt, s.Type);
-            _inputs.Add((v.Smt, s, bits));
+            if (report) _inputs.Add((v.Smt, s, bits));
             return ReadScalar(v, s);
         }
         if (slot.Kind == 'l')
@@ -66,10 +66,10 @@ sealed partial class Proof
         if (slot.Kind == 'p')
         {
             var value = Input("Value", types[0]);
-            var nil = NullInput(name);
+            var nil = report ? NullInput(name) : _s.FreshBool(name + "_null");
             var id = _s.Fresh("optionId_" + name, 32);
             _s.Defs.Append($"(assert (= {nil.Smt} (= {id.Smt} (_ bv0 32))))\n");
-            AssumeOptionInput(id, types[0], _s.Resize(value, FunctionalScalar(types[0]).Bits, false));
+            AssumeOptionInput(id, types[0], _s.Resize(value, FunctionalScalar(types[0]).Bits, false), result: !report);
             return new Val("option", 0, null, Null: nil) { Option = new(id, value) };
         }
 
@@ -316,7 +316,7 @@ sealed partial class Proof
             return true;
         }
         if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
-        if (CompareTimeValues(callee, methodArgs, st)) return true;
+        if (CompareTimeValues(callee, methodArgs, st, f, pc)) return true;
         if (CompareStrings(callee, methodArgs, st, f)) return true;
         if (methodArgs is ["Int32"] && GenericComparison(callee) is string comparison)
         {

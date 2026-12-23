@@ -152,7 +152,7 @@ class Trusted
     [AssumeContract("Scoring::Unstated"), ProveFails("skipped: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures")]
     static int Unstated(int n) => 0;
 
-    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another static method Scoring::Scoer(Int32)Int32")]
+    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32")]
     static int Typo(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
 
     [AssumeContract("Scoring::Loose"), ProveFails("skipped: [AssumeContract] cannot model")]
@@ -265,4 +265,193 @@ static class Specs
     // The other overload has no contract, so its body is still read.
     [ProveFails("skipped: the static constructor of Scoring")]
     static bool OtherOverload(string customer) => Scoring.Score(customer) >= 0;
+}
+
+sealed class Client
+{
+    public int Offset = 0;
+    public int Read(int n) => throw new NotImplementedException();
+    public static T Echo<T>(T value) => throw new NotImplementedException();
+    public static System.Threading.Tasks.Task<T> Load<T>(T value) => throw new NotImplementedException();
+    public static System.Threading.Tasks.Task<int> Send(int n) => throw new NotImplementedException();
+    public static System.Threading.Tasks.ValueTask<int> Fetch() => throw new NotImplementedException();
+    public static bool Allow() => throw new NotImplementedException();
+}
+
+static class Service
+{
+    [AssumeContract("Client::Read")]
+    static int Read(Client client, int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == n + client.Offset);
+        return n + client.Offset;
+    }
+
+    [AssumeContract("Client::Echo<Int32>")]
+    static int Echo(int value)
+    {
+        Contract.Ensures(Contract.Result<int>() == value);
+        return value;
+    }
+
+    [AssumeContract("Client::Load<Int32>")]
+    static int Load(int value)
+    {
+        Contract.Ensures(Contract.Result<int>() == value);
+        return value;
+    }
+
+    [Prove]
+    static bool ClosedTask(int value) => Client.Load(value).Result == value;
+
+    [AssumeContract("Client::Send")]
+    static int Send(int n)
+    {
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() >= n);
+        return n;
+    }
+
+    [AssumeContract("Client::Fetch")]
+    static int Fetch()
+    {
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return 1;
+    }
+
+    [AssumeContract("Client::Allow")]
+    static bool Allow()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return true;
+    }
+
+    [Prove]
+    static bool Reads(Client client, int n) => client.Read(n) == n + client.Offset;
+
+    [ProveFails("calls Service::Read")]
+    static bool NullClient(Client? client) => client!.Read(0) == client.Offset;
+
+    [Prove]
+    static bool Closed(int value) => Client.Echo(value) == value;
+
+    [Prove]
+    static bool ReadResult() => Client.Send(2).Result >= 2 && Client.Fetch().Result > 0;
+
+    [ProveFails("skipped: [AssumeContract] await the task directly")]
+    static bool Leaked() => Client.Send(1).IsCompleted;
+
+    enum Stage { Waiting, Sent }
+    enum Command { Send, Wait }
+    static Stage Apply(Stage before, Command command) =>
+        command == Command.Send && Client.Allow() ? Stage.Sent : before;
+
+    [StateMachine(nameof(Apply), nameof(Stage.Waiting))]
+    static bool AlwaysSent(Stage before, Command command, Stage after) => command != Command.Send || after == Stage.Sent;
+
+    [Reachable(nameof(Apply), nameof(Stage.Waiting))]
+    static bool CanSend(Stage state) => state == Stage.Sent;
+}
+
+sealed class Worker
+{
+    int stock;
+
+    static int Record(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return n;
+    }
+
+    static System.Threading.Tasks.Task<int> Outside() => throw new NotImplementedException();
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> Checked()
+    {
+        int n = await Outside();
+        return n <= 0 || Record(n) > 0;
+    }
+
+    [ProveFails("breaks the Requires of Worker::Record")]
+    public async System.Threading.Tasks.Task Stale()
+    {
+        if (stock > 0)
+        {
+            await System.Threading.Tasks.Task.Yield();
+            stock = Record(stock);
+        }
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> TrustedResult()
+    {
+        int n = await Client.Send(1);
+        return Record(n) > 0;
+    }
+
+    [ProveFails("returns false")]
+    public async System.Threading.Tasks.Task<bool> SharedField()
+    {
+        if (stock < 0) return true;
+        int sent = await Client.Send(stock);
+        return sent >= stock;
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> Snapshot()
+    {
+        int saved = stock;
+        return saved < 0 || await Client.Send(saved) >= saved;
+    }
+
+    [ProveFails("breaks the Requires of Service::Send")]
+    public async System.Threading.Tasks.Task BadArgument()
+    {
+        await Client.Send(-1);
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task<bool> TrustedValue()
+    {
+        int n = await Client.Fetch();
+        return Record(n) > 0;
+    }
+}
+
+sealed class Loop
+{
+    int stock = 0;
+    static System.Threading.Tasks.Task<bool> Send() => throw new NotImplementedException();
+
+    static void Save(int n) => Contract.Requires(n > 0);
+
+    [Prove]
+    public async System.Threading.Tasks.Task Recheck()
+    {
+        while (stock > 0)
+        {
+            if (await Send() && stock > 0)
+                Save(stock);
+        }
+    }
+
+    [ProveFails("skipped: changing locals across async loop iterations")]
+    public async System.Threading.Tasks.Task<bool> CarriedCounter()
+    {
+        int count = 0;
+        while (stock > 0)
+            if (await Send()) count++;
+        return count == 0;
+    }
+
+    [ProveFails("breaks the Requires of Loop::Save")]
+    public async System.Threading.Tasks.Task StaleLoop()
+    {
+        while (stock > 0)
+        {
+            if (await Send())
+                Save(stock);
+        }
+    }
 }

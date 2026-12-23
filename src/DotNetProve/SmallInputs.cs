@@ -94,13 +94,23 @@ sealed partial class Proof
             $"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n";
         string? found = null;
         bool answered = false;
+        int unanswered = 0;
+        // Smaller values only make the report easier to read. Where the
+        // solver counts its work, spend no more on them than reaching the
+        // goal did. Each round costs about as much as the one before.
+        long allowance = Math.Max(_goalWork, SmallWork), spent = 0, last = 0;
         // Bound everything at once. If one value has to be large, for example
         // a date, shrink what remains one value at a time.
         if (Try("", bound => string.Concat(_commandInputs.Select(word => AtMost(word, bound)))) != null) return found;
         if (!answered) return null;
         string kept = "";
         foreach (var word in _commandInputs.Take(12))
+        {
+            // Each unanswered check has used its whole work limit. On a
+            // history this hard the remaining values would cost the same.
+            if (unanswered >= SmallUnanswered || _goalWork > 0 && spent + last > allowance) break;
             if (Try(kept, bound => AtMost(word, bound)) is { } bounds) kept += bounds;
+        }
         return found;
 
         // Presentation only, so an unknown or failed answer changes nothing.
@@ -114,9 +124,12 @@ sealed partial class Proof
             var ids = Enumerable.Range(0, bounds.Length).ToList();
             try
             {
+                long before = _solver.Work;
                 var trials = Solve(script.ToString(), ids, null, out string? error, ids.ToHashSet());
+                spent += last = _solver.Work - before;
                 if (error != null) return null;
                 answered |= trials.Values.Any(t => t.Answer != "unknown");
+                unanswered += trials.Values.Count(t => t.Answer == "unknown");
                 foreach (int i in ids)
                     if (trials[i].Answer == "sat")
                     {
@@ -129,5 +142,10 @@ sealed partial class Proof
         }
     }
 
+    // The solver work that the questions about a reachability goal used in
+    // the current check, or zero when it is not counted.
+    long _goalWork;
     const int SmallWork = 10_000_000;
+    // Two rounds of four checks that all ran out of work.
+    const int SmallUnanswered = 8;
 }

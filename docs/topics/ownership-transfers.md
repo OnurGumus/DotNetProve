@@ -122,7 +122,7 @@ These messages appear for the examples on this page:
 | `possible use after move` | A name or view was used after its object was handed over. |
 | `possible use of a borrow after a write or mutable borrow` | A read-only view was used after the data it shows may have changed. |
 | `possible use of an ended mutable loan` | A writable view was used after its loan ended, for example because the owner used, replaced or took out the same data. |
-| `possible alias in a mutable borrow` | One call received the same object twice, and one of the two parameters may write. |
+| `possible alias in a mutable borrow` | One call received the same object or variable twice, and one of the two parameters may write. |
 | `transfer requires an owned reference` | Code tried to hand over something it had only borrowed. |
 | `[return: Owned] requires a live owner on every path` | A method promised to return an owner and returned something else. |
 | `whole object used with a moved or uninitialized field` | An object was passed on while one of its owned fields was empty. |
@@ -599,6 +599,37 @@ These cases are skipped:
 Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the
 [F# tests](../../tests/no-escape-fsharp/Rows.fs).
 
+## Pass a number by reference
+
+`ref`, `out`, `in` and `ref readonly` parameters that hold a number, `bool` or
+`char` need no attribute. The modifier states the access:
+
+| Parameter | What the caller needs |
+| --- | --- |
+| `ref`, `out` (F# `byref`, `outref`) | Exclusive access to the variable, as for `[BorrowedMut]`. |
+| `in`, `ref readonly` (F# `inref`) | Shared access, as for `[Borrowed]`. |
+
+```csharp
+static void Swap(ref int a, ref int b) { int old = a; a = b; b = old; }
+
+static void Exchange([BorrowedMut] Totals t) => Swap(ref t.A, ref t.B); // proves
+static void Twice([BorrowedMut] Totals t) => Swap(ref t.A, ref t.A);    // possible alias
+static void Shared([Borrowed] Totals t) => Swap(ref t.A, ref t.B);      // write through a shared borrow
+```
+
+The variable can be a local, a parameter, a field, an array element or a span element. You can also
+keep it in a `ref` local. A later write to the same variable ends that reference,
+unless the write goes through the reference itself. A copy such as
+`ref int b = ref a` is still the same reference, so you can use both. Taking the
+address again makes a second reference, and writing through one ends the other.
+[The tests](../../tests/no-escape/References.cs) show each case.
+
+`scoped` stops a reference from escaping. It doesn't change the access, so a
+`scoped ref` still needs exclusive access.
+
+These still leave the check open: returning a reference, a reference to an object
+or struct variable, a static field, and framework methods such as `int.TryParse`.
+
 ## Keep F# calls visible
 
 You can skip this section if you write only C#.
@@ -609,7 +640,8 @@ handoff disappears from the compiled code, and the checker skips ownership
 verification.
 
 To prevent that, use `NoInlining` on every function with an ownership parameter or
-return in the assembly. See [the F# callers](../../tests/no-escape-fsharp/Rows.fs).
+return in the assembly. Include helpers that take a number by `byref`, `outref`
+or `inref`, even when they have no ownership attributes. See [the F# callers](../../tests/no-escape-fsharp/Rows.fs).
 
 ```fsharp
 open System.Runtime.CompilerServices
@@ -674,6 +706,7 @@ Read this section before you rely on a proof.
 - The checker doesn't verify that promise for callers it doesn't look at, so check
   callers too. External callers receive no runtime enforcement.
 - Unmarked reference inputs grant no ownership.
+- A `ref` or `out` number also has exclusive access on entry.
 - Nullability, bounds and exceptions are separate questions. Check them separately.
 
 ### Results from unmarked helpers
@@ -691,6 +724,15 @@ unmarked helper allocates for itself, and a source that might be null.
 To fix this, mark the method that creates the object `[return: Owned]` if it really
 hands ownership to its caller, or mark the helper's signature.
 
+### Writes in unmarked helpers
+
+A property setter, or any other helper without ownership attributes, can write
+through its receiver or a parameter. The checker follows the body and then asks
+the caller for exclusive access to that object, as `[BorrowedMut]` would. A setter
+call therefore passes on an object the method just created, owns or borrowed with
+`[BorrowedMut]`. It fails on a `[Borrowed]` one, and it ends earlier views of the
+object.
+
 ### Fields
 
 - Mark the method or its signature to start a check. A field marker alone does not
@@ -698,7 +740,7 @@ hands ownership to its caller, or mark the helper's signature.
 - Moves require a directly resolved local instance field.
 - Simple local constructors can copy arguments into owned fields.
 - Extraction requires the direct `Interlocked.Exchange(ref field, null)` pattern.
-- Custom initialization, indirect field addresses and ambiguous receivers can leave
+- Custom initialization, addresses of fields that hold objects or structs, and ambiguous receivers can leave
   a check open. A receiver is the object whose field is used. It is ambiguous when
   the checker can't tell which object that is.
 

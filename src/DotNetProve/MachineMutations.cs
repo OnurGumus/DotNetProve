@@ -22,15 +22,20 @@ sealed partial class Proof
     {
         try
         {
+            solver.Budget.ThrowIfCancellationRequested();
             var proof = new Proof(world, width) { _mutation = edit };
             proof.RunSpec(spec.M, spec.H, solver);
             if (proof._machine?.Transition != step) return new("different transition overload");
             string result = proof.Check(options);
             if (edit != null && !proof._mutationApplied) return new("branch not executed symbolically");
             if (proof.InterfaceChecks.Count != 0 || proof.AssumesInitialized.Count != 0 ||
-                proof.AssumesInvariant.Count != 0 || proof.OpaqueAssumptions.Count != 0)
+                proof.AssumesInvariant.Count != 0 || proof.Relies.Count != 0 || proof.OpaqueAssumptions.Count != 0)
                 return new("unchecked workflow dependencies");
             return new(result, proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant));
+        }
+        catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
+        {
+            return BudgetEnded(options);
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {

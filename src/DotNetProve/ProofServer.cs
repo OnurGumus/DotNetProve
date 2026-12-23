@@ -17,7 +17,7 @@ sealed class ProofServer(string root)
         "On a deadline inspect partial, checks, running and pendingDependencies. Missing results are unresolved. ";
 
     const string ContractChecks =
-        "For a static method the prover cannot read, mark a method with the same parameters and result [AssumeContract(\"Type::Method\")] and state its Requires and Ensures. " +
+        "For outside calls, mark a static witness (receiver first for instance targets, awaited result for tasks) [AssumeContract(\"Type::Method\")] and state its Requires and Ensures. " +
         "Calls must meet the Requires. Their proofs are conditional, and checks[].assumptions lists each trustedContract. The real method is never checked. ";
 
     const string AssumeChecks =

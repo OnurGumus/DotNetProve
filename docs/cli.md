@@ -165,7 +165,7 @@ before a review. It has [its own page](topics/review-branch.md).
 | Option | Effect |
 | --- | --- |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. One check can ask many queries, so this does not limit the whole run. |
-| `--budget ms` | Set the time limit for the whole run in milliseconds. There is none by default. When it ends, the report keeps every finished result and lists the others as skipped. The assemblies are always read first, usually in under a second. It cannot be combined with `--suggest` or mutation analysis. |
+| `--budget ms` | Set the time limit for the whole run in milliseconds. There is none by default. When it ends, the report keeps every finished result and lists the others as skipped. The assemblies are always read first, usually in under a second. With `--mutate` or `--mutate-contracts`, unfinished trials are `inconclusive` and JSON sets `partial` to true. Use `--suggest-budget` for `--suggest` instead. |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](reference/objects.md#following-object-references). |
 

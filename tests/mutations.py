@@ -33,6 +33,10 @@ def check(assembly, fs):
     summary = report(assembly, contracts=True)
     assert not summary['errors'], summary
     assert not result['errors'], result
+    for contracts, full, key in [(False, result, 'mutations'), (True, summary, 'contracts')]:
+        stopped = report(assembly, '--budget', '1', contracts=contracts)
+        assert not full['partial'] and stopped['partial'] and not stopped['errors'], stopped
+        assert len(stopped[key]) == len(full[key]) and set(stopped['counts']) == {'inconclusive'}, stopped
     for width in (32, 64):
         def rows(name, contracts=False):
             source = summary['contracts'] if contracts else result['mutations']
@@ -60,7 +64,68 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
+            edits = {r['change']: r['status'] for r in rows('isOld')}
+            assert edits['DateTimeOffset <= -> <'] == edits['DateTimeOffset <= -> >='] == 'uncovered', edits
+            # `record` needs only the second clause of `behind`. The spec with
+            # two orders, which can be one object, needs both.
+            clauses = rows('behind', contracts=True)
+            assert [r['status'] for r in clauses] == ['required', 'required'], clauses
+            effects = [{c['caller'].split('(')[0]: c['status'] for c in r['callers']} for r in clauses]
+            assert effects == [{'Rules::record': 'preserved', 'Rules::sameQuantitySameAnswer': 'required'},
+                               {'Rules::record': 'required', 'Rules::sameQuantitySameAnswer': 'required'}], effects
+            assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
+            # The spec of `late` relies on the contract of `onTime`, which
+            # is proved again under each edit and notices it.
+            through = rows('late')
+            assert len(through) >= 3 and all(r['status'] == 'killed' and 'lateOrOnTime' in r['detectedBy'] for r in through), through
+            assert any('breaks its Ensures' in r['failure'] and 'Rules::onTime' in r['failure'] for r in through), through
+            # An opaque helper makes the answers conditional, not unknown.
+            helper = ['Rules::tag(String)Int32']
+            bounds = rows('within')
+            assert {r['status'] for r in bounds} == {'killed', 'survived'}, bounds
+            assert all(r['opaqueAssumptions'] == helper for r in bounds), bounds
+            stamp, = rows('stamp', contracts=True)
+            assert stamp['status'] == 'required' and stamp['opaqueAssumptions'] == helper, stamp
+            assert all(r['opaqueAssumptions'] is None for r in rows('behind', contracts=True))
+            edits = rows('behind')
+            assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
+            assert all('sameQuantitySameAnswer' in ' '.join(r['specs']) for r in edits), edits
             continue
+        assert {r['change']: r['status'] for r in rows('Past')} == {
+            'DateTime >= -> >': 'killed', 'DateTime >= -> <=': 'survived'}
+        assert {r['change'] for r in rows('Late')} == {'TimeSpan > -> >=', 'TimeSpan > -> <'}
+        assert any(r['status'] == 'uncovered' and '> -> >=' in r['change'] for r in rows('Long'))
+        positive, = rows('PositiveAfterAwait', contracts=True)
+        assert positive['status'] == 'required' and 'AfterYield' in positive['callers'][0]['caller'], positive
+        # The first alias case skips Next. Only distinct inputs see the edit.
+        changed, = rows('Next')
+        assert changed['status'] == 'killed' and 'DependencyCases::Distinct' in changed['failure'], changed
+        # A newly reached invalid contract fails without the edit as well.
+        invalid, = [r for r in rows('Enabled') if r['change'].endswith('-> <')]
+        assert invalid['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::Invalid' in invalid['failure'], invalid
+        # Even when that dependency itself executes the mutation.
+        broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
+        assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
+        helper = ['OpaqueTrials::Hash(Int32)Int32']
+        for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
+                             ('MixedTrust', 'depends on [AssumeContract]'),
+                             ('UnsupportedAfterHash', 'skipped:')]:
+            row, = rows(name, contracts=True)
+            assert row['status'] == 'inconclusive' and reason in row['message'], row
+            assert row['opaqueAssumptions'] == helper, row
+        initialized = rows('LabelLength', contracts=True)
+        assert len(initialized) == 2 and all(r['opaqueAssumptions'] == helper for r in initialized), initialized
+        survivors = rows('Positive')
+        assert {r['status'] for r in survivors} == {'survived'}, survivors
+        assert {r['change'].split()[-1]: r['opaqueAssumptions'] for r in survivors} == {'>=': None, '<': helper}, survivors
+        # Only the first guarantee is needed by the caller's input constructor.
+        nonnull, zero = rows('Name', contracts=True)
+        assert nonnull['status'] == 'inconclusive' and 'unchecked initializer GeneratedLabel::.ctor' in nonnull['callers'][0]['message'], nonnull
+        assert zero['status'] == 'preserved', zero
+        valid, = rows('RecordLength', contracts=True)
+        assert valid['status'] == 'required', valid
+        invalid, = rows('BrokenLength', contracts=True)
+        assert invalid['status'] == 'inconclusive' and 'unchecked initializer BrokenLabel::.ctor()' in invalid['message'], invalid
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

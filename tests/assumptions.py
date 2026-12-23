@@ -112,8 +112,10 @@ for name, group in known.items():
     for check in group:
         # The source can't always settle whose clause it is.
         unsettled = name.startswith("unsettled")
-        assert check["status"] == ("conditional" if unsettled else "skipped" if name == "sharedEnsures" else
-            "refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
+        skipped = name in {"sharedEnsures", "countedVerdict", "capturedCount", "oldSingleton"}
+        refuted = name in {"wrongVerdict", "wrongSmallVerdict"} or (name.startswith("copied") and name != "copiedEnsures")
+        assert check["status"] == ("conditional" if unsettled else "skipped" if skipped else
+                                   "refuted" if refuted else "proved"), check
         assert check["expectationMet"] and [a["origin"] for a in check["assumptions"]] == ["unknown"] * unsettled, check
     for check in unknown[name]:
         if name.startswith("copied"):
@@ -140,6 +142,15 @@ for name, group in trusted.items():
         elif name in uses:
             assert [a["contract"].split("(")[0] for a in found] == ["Trusted::" + uses[name]] and found[0]["source"]["line"] > 0, check
             assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check
+        elif name in ("Read", "Echo", "Load", "Send", "Fetch", "Allow"):
+            assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif name in ("Reads", "Closed", "ClosedTask", "Snapshot", "ReadResult", "TrustedResult", "TrustedValue", "AlwaysSent", "CanSend"):
+            assert check["status"] == "conditional" and found, check
+            assert all(a["method"].startswith("Client::") for a in found), check
+            if name == "CanSend":
+                assert "[Send]" in check["witness"], check
+        elif name in ("Record", "Save", "Checked", "Recheck"):
+            assert check["status"] == "proved" and not found, check
         elif name == "Next":
             assert check["status"] == "conditional" and not found, check
         else:

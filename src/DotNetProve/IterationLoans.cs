@@ -59,9 +59,12 @@ sealed partial class Proof
     // The owner and two views of exactly the same range may have different
     // iteration lifetimes. Attach the restriction to each copy on the IL
     // stack, including copies stored in arguments and locals.
+    // Reserved marks a reference to a number that may still be written.
+    // Two values with the same Identity are copies of one such reference.
+    // -1 means that it is not known which reference this is.
     readonly record struct ScopeValue(Lifetime Life, IterationWindow? Window = null, KnownSequence Sequence = KnownSequence.Unknown,
         TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false,
-        bool MaybeNull = false, bool True = false, int Test = 0)
+        bool MaybeNull = false, bool True = false, bool Reserved = false, int Identity = -1, int Test = 0)
     {
         // Null, or zero, on every path so far. It adds nothing to what another
         // path stored except MaybeNull. True is a comparison that holds on
@@ -85,7 +88,8 @@ sealed partial class Proof
                 Sequence == other.Sequence ? Sequence : KnownSequence.Unknown,
                 (TableFacts)OwnershipRules.MeetTableFacts((int)Table, (int)other.Table, returning: false),
                 OwnsElements && other.OwnsElements, Outside.Join(other.Outside),
-                MaybeNull: MaybeNull || other.MaybeNull, True: True && other.True, Test: Test == other.Test ? Test : 0);
+                MaybeNull: MaybeNull || other.MaybeNull, True: True && other.True,
+                Test: Test == other.Test ? Test : 0, Reserved: Reserved && other.Reserved, Identity: Identity == other.Identity ? Identity : -1);
     }
 
     const string SpanEnumerator = "System.Span`1::GetEnumerator()System.Span`1/Enumerator<!0>";
