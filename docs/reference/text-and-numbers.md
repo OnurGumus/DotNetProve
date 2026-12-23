@@ -18,11 +18,13 @@ A string is a value that never changes. These work:
 | Where strings come from | Inputs, fields, literals, `string.Empty` |
 | Reading | `Length`, the indexer, F#'s `String.length`, `string.IsNullOrEmpty` |
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
-| Searching | `IndexOf(char)` and `IndexOf(char, int)` |
-| Building | `Substring`, and `Concat`, which is `+` of two to four strings |
+| Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
+| Searching | `IndexOf(char)`, `IndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
+| Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
+| Building | `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat`, which is `+` of two to four strings |
 
-Other members of `String` are skipped. That includes `StartsWith`, other overloads
-of `IndexOf`, `Format` and interpolation.
+Other members of `String` are skipped. That includes other overloads of `IndexOf`,
+`Split`, `Replace`, `ToLowerInvariant`, `Format` and interpolation.
 
 For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is proved:
 
@@ -41,6 +43,69 @@ See [literals and length limits](#literals-and-length-limits).
   throws.
 - A search inside a quantified predicate is skipped. A quantified predicate is the
   condition you pass to `Contract.ForAll` or `Contract.Exists`.
+
+### Prefixes, suffixes and contained text
+
+`StartsWith(string)` and `EndsWith(string)` follow the culture of the computer they
+run on, so the same call can give different answers. The prover skips them and says
+so. Pass `StringComparison.Ordinal` to compare characters exactly:
+
+```csharp
+[Prove]
+static bool SecureLink(string url)
+{
+    Prove.Assume(url != null && url.StartsWith("https:", StringComparison.Ordinal));
+    return url.Length >= 6 && url[0] == 'h' && url.Contains(':');
+}
+```
+
+- The overloads that take a `char` are always ordinal. So is `Contains(string)`.
+- Every other `StringComparison` is skipped, including `OrdinalIgnoreCase`.
+- The text you pass to `Contains` must be a literal, or another string whose length
+  is a known constant of at most 64. `StartsWith` and `EndsWith` accept any string.
+
+### Blank text and trimming
+
+`IsNullOrWhiteSpace`, `IsWhiteSpace` and `Trim` use .NET's full list of whitespace
+characters, which has 25 entries. `IsDigit` accepts the decimal digits of every
+script, so it accepts more than `0` to `9`:
+
+```csharp
+[ProveFails("returns false")]
+static bool OnlyAsciiDigits(char c) => char.IsDigit(c) == (c >= '0' && c <= '9');
+```
+
+The report gives a digit from another script:
+
+```text
+OnlyAsciiDigits (nint 64): fails, as it must: returns false at FrameworkText::OnlyAsciiDigits when c = 7232 (0x1C40)
+```
+
+`Trim`, `TrimStart` and `TrimEnd` work without an argument or with one `char`. After
+`Trim()` the prover knows that:
+
+- The text neither starts nor ends with whitespace.
+- It is empty exactly when the original was blank.
+- Trimming it again changes nothing.
+
+`Trim` with several characters is skipped, and so is `Trim` inside a quantified
+predicate. A trimmed string counts as a [built string](#comparing-text) when you
+compare or store it.
+
+A [`StateMachine`](../business-rules.md) proof skips `IsNullOrWhiteSpace`, because it
+looks at every character of a text of unknown length. Move that test into an
+[opaque helper](fsharp.md#opaque-deterministic-helpers) of your own if the rule
+doesn't depend on what counts as blank.
+
+### Ordering text
+
+`string.CompareOrdinal` orders text by its UTF-16 code units, and null comes first.
+F#'s `compare`, `<` and the other operators use the same order for strings.
+
+At the first difference, the result is the difference between the two characters.
+When one text starts with the other, .NET versions return different numbers, so the
+prover knows only the sign. Test `CompareOrdinal(a, b) < 0`, and don't compare it
+with `-1`. A call inside a quantified predicate is skipped.
 
 ### Arrays and lists of strings
 

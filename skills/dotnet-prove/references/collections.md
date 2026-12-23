@@ -233,6 +233,32 @@ overlap and empty inputs. Algebra supports up to ten input sets per key
 type. Replay a concrete failure with sets built from literals when a
 reported input count leaves the keys unknown.
 
+## Text, dates and IDs
+
+These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
+so a proof that uses them stays unconditional:
+
+- `IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit`. `IsDigit` accepts
+  digits of every script. Write `c >= '0' && c <= '9'` when only ASCII is meant.
+- `Trim`, `TrimStart` and `TrimEnd` without an argument or with one `char`.
+- `StartsWith` and `EndsWith` with a `char` or with `StringComparison.Ordinal`,
+  and `Contains` with a `char` or a literal. Without `Ordinal`, the string
+  overloads of `StartsWith` and `EndsWith` depend on the culture and are skipped.
+  Ask the user before changing production code to `Ordinal`, because results can
+  differ.
+- `CompareOrdinal` and F#'s string `compare`, `<` and `>`. Test only the sign.
+- `Guid` equality, and `DateTime` and `TimeSpan`
+  [arithmetic](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#calculating-with-time-values).
+  `makes a date out of range` is a real failure: .NET throws there. Limit the
+  date in the spec when the caller guarantees it.
+
+A `StateMachine` skips `IsNullOrWhiteSpace` on a command's text. Put the test in an
+opaque helper with `NoInlining` when the rule doesn't depend on what is blank, and
+report the condition.
+
+`DateTime.UtcNow` and `Guid.NewGuid()` are skipped. Pass the time or ID in as an
+argument, so that the proof covers every value.
+
 ## F# song selection
 
 Keep [time values](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#comparing-time-values)

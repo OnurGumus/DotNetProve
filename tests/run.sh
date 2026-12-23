@@ -810,6 +810,7 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/workflow-discovery.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
+    python3 "$root/tests/framework-calls/check.py" "$work"
     bash "$root/tests/solver.sh" "$work"
     python3 "$root/tests/assumptions.py" "$work"
     python3 "$root/tests/shims.py" "$work/tool/DotNetProve.dll"

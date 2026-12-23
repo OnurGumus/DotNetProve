@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+
 sealed partial class Proof
 {
     // Logical values only. Offset and Kind are unobservable to these operations.
@@ -91,6 +93,20 @@ sealed partial class Proof
             stack.Add(Receiver());
             return true;
         }
+        if (TimeKey(call.Key))
+        {
+            var args = new Val[call.Sig.ParameterTypes.Length];
+            for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
+            if (op == ".ctor")
+            {
+                // C# also constructs straight into a local.
+                var made = Pop().Ref ?? throw new Unsupported("unknown time receiver");
+                Store(st, made, TimeResult(call.Key, args, st, frame, pc), 8, frame, pc, SlotOf(type));
+            }
+            else
+                stack.Add(TimeResult(call.Key, call.HasThis ? [Receiver(), .. args] : args, st, frame, pc));
+            return true;
+        }
         if (!(call.HasThis ? call.Sig.ParameterTypes is [var t] && t == type
             : call.Sig.ParameterTypes is [var a, var b] && a == type && b == type))
             throw new Unsupported("time operation " + key);
@@ -113,5 +129,259 @@ sealed partial class Proof
             stack.Add(_s.FromCond(op == "op_Inequality" ? _s.Not(result) : result));
         }
         return true;
+    }
+
+    const long PerDay = TimeSpan.TicksPerDay, PerHour = TimeSpan.TicksPerHour, PerMinute = TimeSpan.TicksPerMinute,
+        PerSecond = TimeSpan.TicksPerSecond, PerMillisecond = TimeSpan.TicksPerMillisecond;
+
+    // Arithmetic that depends only on the ticks. A DateTime's Kind passes
+    // through it unseen. A DateTimeOffset's own offset decides when most of
+    // its operations go out of range, so only its differences are here.
+    static readonly HashSet<string> _timeKeys =
+    [
+        "System.TimeSpan::.ctor(Int64)", "System.TimeSpan::.ctor(Int32,Int32,Int32)", "System.TimeSpan::FromTicks(Int64)",
+        "System.TimeSpan::op_Addition(System.TimeSpan,System.TimeSpan)", "System.TimeSpan::Add(System.TimeSpan)",
+        "System.TimeSpan::op_Subtraction(System.TimeSpan,System.TimeSpan)", "System.TimeSpan::Subtract(System.TimeSpan)",
+        "System.TimeSpan::op_UnaryNegation(System.TimeSpan)", "System.TimeSpan::Negate()", "System.TimeSpan::Duration()",
+        "System.TimeSpan::FromDays(Double)", "System.TimeSpan::FromHours(Double)", "System.TimeSpan::FromMinutes(Double)",
+        "System.TimeSpan::FromSeconds(Double)", "System.TimeSpan::FromMilliseconds(Double)",
+        "System.TimeSpan::FromDays(Int32)", "System.TimeSpan::FromHours(Int32)", "System.TimeSpan::FromMinutes(Int64)",
+        "System.TimeSpan::FromSeconds(Int64)", "System.TimeSpan::FromMilliseconds(Int64)",
+        "System.TimeSpan::get_Days()", "System.TimeSpan::get_Hours()", "System.TimeSpan::get_Minutes()",
+        "System.TimeSpan::get_Seconds()", "System.TimeSpan::get_Milliseconds()",
+        "System.TimeSpan::get_TotalDays()", "System.TimeSpan::get_TotalHours()", "System.TimeSpan::get_TotalMinutes()",
+        "System.TimeSpan::get_TotalSeconds()", "System.TimeSpan::get_TotalMilliseconds()",
+        "System.DateTime::.ctor(Int64)", "System.DateTime::.ctor(Int32,Int32,Int32)",
+        "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32)",
+        "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.DateTimeKind)",
+        "System.DateTime::op_Addition(System.DateTime,System.TimeSpan)", "System.DateTime::Add(System.TimeSpan)",
+        "System.DateTime::op_Subtraction(System.DateTime,System.TimeSpan)", "System.DateTime::Subtract(System.TimeSpan)",
+        "System.DateTime::op_Subtraction(System.DateTime,System.DateTime)", "System.DateTime::Subtract(System.DateTime)",
+        "System.DateTime::AddTicks(Int64)", "System.DateTime::AddDays(Double)", "System.DateTime::AddHours(Double)",
+        "System.DateTime::AddMinutes(Double)", "System.DateTime::AddSeconds(Double)", "System.DateTime::AddMilliseconds(Double)",
+        "System.DateTime::get_Date()", "System.DateTime::get_TimeOfDay()", "System.DateTime::get_DayOfWeek()",
+        "System.DateTime::get_Hour()", "System.DateTime::get_Minute()", "System.DateTime::get_Second()", "System.DateTime::get_Millisecond()",
+        "System.DateTimeOffset::op_Subtraction(System.DateTimeOffset,System.DateTimeOffset)",
+        "System.DateTimeOffset::Subtract(System.DateTimeOffset)", "System.DateTimeOffset::get_UtcDateTime()"
+    ];
+
+    static bool TimeKey(string key) => _timeKeys.Contains(key[..(key.LastIndexOf(')') + 1)]);
+
+    // A direct .ctor call writes through its receiver. Only newobj
+    // guarantees that the storage belongs to the result alone.
+    bool TimeExpression(Callee call, ILOpCode code) =>
+        ModelledTime(call) && (code == ILOpCode.Newobj || MethodName(call.Key) != ".ctor");
+
+    bool ModelledTime(Callee call) =>
+        (call.Key.StartsWith("System.DateTime", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
+        && TimeKey(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);
+
+    static long TicksPer(string op) =>
+        op.EndsWith("Days", StringComparison.Ordinal) ? PerDay
+        : op.EndsWith("Hours", StringComparison.Ordinal) || op.EndsWith("Hour", StringComparison.Ordinal) ? PerHour
+        : op.EndsWith("Minutes", StringComparison.Ordinal) || op.EndsWith("Minute", StringComparison.Ordinal) ? PerMinute
+        : op.EndsWith("Milliseconds", StringComparison.Ordinal) || op.EndsWith("Millisecond", StringComparison.Ordinal) ? PerMillisecond
+        : PerSecond;
+
+    const string OutOfRange = "System.ArgumentOutOfRangeException", Overflows = "System.OverflowException";
+
+    Val TimeResult(string key, Val[] args, State st, Frame f, int pc)
+    {
+        int at = key.IndexOf("::", StringComparison.Ordinal);
+        string type = key[..at], op = key[(at + 2)..key.IndexOf('(')];
+        Val Long(long v) => Smt.Const((ulong)v, 64);
+        Val Binary(string code, Val a, long b) => _s.Binary(code, a, Long(b));
+        void Check(Cond ok, string what, string exception) => StringThrows(st, ok, what, f, pc, exception);
+
+        // A date outside its years throws, also after the sum wraps around.
+        Val Date(Val ticks)
+        {
+            Check(_s.Compare("bvule", ticks, Long(DateTime.MaxValue.Ticks)), "makes a date out of range", OutOfRange);
+            return ticks;
+        }
+        // The sum leaves the range exactly when both operands have a sign
+        // that the result doesn't.
+        Val Sum(Val a, Val b, bool subtract)
+        {
+            Val sum = _s.Binary(subtract ? "bvsub" : "bvadd", a, b);
+            Cond Negative(Val v) => _s.Compare("bvslt", v, Long(0));
+            Cond differs = _s.Not(_s.Compare("=", _s.FromCond(Negative(a)), _s.FromCond(Negative(sum))));
+            Cond alike = _s.Compare("=", _s.FromCond(Negative(a)), _s.FromCond(Negative(b)));
+            Check(_s.Not(_s.And(subtract ? _s.Not(alike) : alike, differs)), "overflows a TimeSpan", Overflows);
+            return sum;
+        }
+        // One part of a clock: how many whole units, within the next larger one.
+        Val Part(Val ticks, long unit, long within, bool signed)
+        {
+            Val whole = Binary(signed ? "bvsdiv" : "bvudiv", ticks, unit);
+            return _s.Resize(within == 0 ? whole : Binary(signed ? "bvsrem" : "bvurem", whole, within), 32, true);
+        }
+
+        switch (op)
+        {
+            case ".ctor" when args.Length == 1:
+                return type == "System.TimeSpan" ? args[0] : Date(args[0]);
+            case ".ctor" when type == "System.TimeSpan":
+            {
+                Val seconds = _s.Binary("bvadd", _s.Binary("bvadd", Binary("bvmul", _s.Resize(args[0], 64, true), 3600),
+                    Binary("bvmul", _s.Resize(args[1], 64, true), 60)), _s.Resize(args[2], 64, true));
+                return Scaled(seconds, PerSecond);
+            }
+            case ".ctor":
+            {
+                if (!args.All(a => a.K is not null)) throw new Unsupported("a DateTime made from a calendar date that isn't constant");
+                int[] n = args.Select(a => (int)a.K!.Value).ToArray();
+                // Without a Kind of its own, an invalid one still throws.
+                try { return Long(n.Length == 3 ? new DateTime(n[0], n[1], n[2]).Ticks
+                    : new DateTime(n[0], n[1], n[2], n[3], n[4], n[5], n.Length == 7 ? (DateTimeKind)n[6] : DateTimeKind.Unspecified).Ticks); }
+                catch (ArgumentOutOfRangeException) { Check(Cond.False, "makes a date out of range", OutOfRange); return Long(0); }
+                catch (ArgumentException) { Check(Cond.False, "makes a date of an unknown kind", "System.ArgumentException"); return Long(0); }
+            }
+            case "FromTicks" or "get_UtcDateTime":
+                return args[0];
+            case "op_Addition" or "Add" when type == "System.TimeSpan":
+                return Sum(args[0], args[1], false);
+            case "op_Subtraction" or "Subtract" when type == "System.TimeSpan":
+                return Sum(args[0], args[1], true);
+            case "op_UnaryNegation" or "Negate" or "Duration":
+            {
+                Check(_s.Not(_s.Compare("=", args[0], Long(long.MinValue))), "negates TimeSpan.MinValue", Overflows);
+                Val negated = _s.Binary("bvsub", Long(0), args[0]);
+                return op == "Duration" ? _s.Ite(_s.Compare("bvslt", args[0], Long(0)), negated, args[0]) : negated;
+            }
+            // Two dates never lie further apart than a TimeSpan can hold.
+            case "op_Subtraction" or "Subtract" when key.Contains($"({type})") || key.Contains($"({type},{type})"):
+                return _s.Binary("bvsub", args[0], args[1]);
+            case "op_Subtraction" or "Subtract":
+                return Date(_s.Binary("bvsub", args[0], args[1]));
+            case "op_Addition" or "Add" or "AddTicks":
+                return Date(_s.Binary("bvadd", args[0], args[1]));
+            case "AddDays" or "AddHours" or "AddMinutes" or "AddSeconds" or "AddMilliseconds":
+                return Date(_s.Binary("bvadd", args[0], UnitTicks(args[1], TicksPer(op))));
+            case "get_Date":
+                return _s.Binary("bvsub", args[0], Binary("bvurem", args[0], PerDay));
+            case "get_TimeOfDay":
+                return Binary("bvurem", args[0], PerDay);
+            case "get_DayOfWeek":
+                return _s.Resize(Binary("bvurem", Binary("bvadd", Binary("bvudiv", args[0], PerDay), 1), 7), 32, false);
+            case "get_Days":
+                return Part(args[0], PerDay, 0, true);
+            case "get_Hours" or "get_Minutes" or "get_Seconds" or "get_Milliseconds"
+                or "get_Hour" or "get_Minute" or "get_Second" or "get_Millisecond":
+            {
+                long unit = TicksPer(op);
+                return Part(args[0], unit, unit == PerHour ? 24 : unit == PerMillisecond ? 1000 : 60, type == "System.TimeSpan");
+            }
+            case "get_TotalDays" or "get_TotalHours" or "get_TotalMinutes" or "get_TotalSeconds" or "get_TotalMilliseconds":
+                return Total(args[0], TicksPer(op));
+            default:
+                return key.Contains("(Double)") ? Interval(args[0], TicksPer(op)) : Scaled(_s.Resize(args[0], 64, true), TicksPer(op));
+        }
+
+        Val Scaled(Val units, long per)
+        {
+            long most = long.MaxValue / per;
+            Check(_s.And(_s.Compare("bvsle", Long(-most), units), _s.Compare("bvsle", units, Long(most))),
+                "makes a TimeSpan out of range", OutOfRange);
+            return Binary("bvmul", units, per);
+        }
+
+        static string Real(long value) => $"((_ to_fp 11 53) RNE {(value < 0 ? $"(- {-(System.Numerics.BigInteger)value}.0)" : value + ".0")})";
+        // True of every double. Without it Z3 works through the rounding of a
+        // product or quotient only to find its sign.
+        void SameSign(string valid, string number, Val ticks)
+        {
+            if (_indices.Count == 0)
+                _s.Defs.Append($"(assert (=> {valid} (and (=> (fp.geq {number} {Real(0)}) (bvsge {ticks.Smt} (_ bv0 64))) " +
+                    $"(=> (fp.leq {number} {Real(0)}) (bvsle {ticks.Smt} (_ bv0 64))))))\n");
+        }
+        Val Whole(string fp) => _s.Name($"((_ fp.to_sbv 64) RTZ {fp})", 64);
+
+        // TimeSpan.FromMinutes(double) and its like. A converted int needs
+        // no rounding: its product with any of these units fits a double.
+        Val Interval(Val value, long per)
+        {
+            Val limit = Long(long.MaxValue / per);
+            if (value.K is ulong bits)
+            {
+                double x = BitConverter.UInt64BitsToDouble(bits), ticks = x * per;
+                Check(double.IsNaN(x) ? Cond.False : Cond.True, "makes a TimeSpan from NaN", "System.ArgumentException");
+                Check(Math.Abs(ticks) <= 9223372036854775808.0 ? Cond.True : Cond.False, "overflows a TimeSpan", Overflows);
+                return Long(ticks >= 9223372036854775808.0 ? long.MaxValue : (long)ticks);
+            }
+            if (_convertedInts.TryGetValue(value.Smt, out Val? whole))
+            {
+                Val units = _s.Resize(whole, 64, true);
+                Check(_s.And(_s.Compare("bvsle", _s.Binary("bvsub", Long(0), limit), units), _s.Compare("bvsle", units, limit)),
+                    "overflows a TimeSpan", Overflows);
+                return Binary("bvmul", units, per);
+            }
+            string number = FP(value);
+            Check(_s.Name($"(not (fp.isNaN {number}))"), "makes a TimeSpan from NaN", "System.ArgumentException");
+            string scaled = _s.Term("(_ FloatingPoint 11 53)", $"(fp.mul RNE {number} {Real(per)})");
+            string end = $"(fp.neg {Real(long.MinValue)})";
+            Cond held = _s.Name($"(fp.leq (fp.abs {scaled}) {end})");
+            Check(held, "overflows a TimeSpan", Overflows);
+            Val ticks2 = _s.Ite(_s.Name($"(fp.eq {scaled} {end})"), Long(long.MaxValue), Whole(scaled));
+            SameSign(held.Smt, number, ticks2);
+            return ticks2;
+        }
+
+        // The ticks DateTime.AddDays and its like add: the whole units, and
+        // then the rest rounded on its own.
+        Val UnitTicks(Val value, long per)
+        {
+            if (world.ByKey("System.DateTime::AddUnits(Double,Int64,Int64)System.DateTime") is null)
+                throw new Unsupported($"DateTime.{op} before .NET 7, which rounds to milliseconds");
+            const string Far = "adds more than a date can hold";
+            long most = DateTime.MaxValue.Ticks / per;
+            if (value.K is ulong bits)
+            {
+                double x = BitConverter.UInt64BitsToDouble(bits);
+                if (double.IsNaN(x))
+                    return SaturatingCasts ? Long(0) : throw new Unsupported($"DateTime.{op} of NaN before .NET 9");
+                bool far = Math.Abs(x) > most;
+                Check(far ? Cond.False : Cond.True, Far, OutOfRange);
+                double units = far ? 0 : Math.Truncate(x);
+                return Long(far ? 0 : (long)units * per + (long)((x - units) * per));
+            }
+            if (_convertedInts.TryGetValue(value.Smt, out Val? whole))
+            {
+                Val units = _s.Resize(whole, 64, true);
+                Check(_s.And(_s.Compare("bvsle", Long(-most), units), _s.Compare("bvsle", units, Long(most))), Far, OutOfRange);
+                return Binary("bvmul", units, per);
+            }
+            string number = FP(value);
+            // NaN passes .NET's own range check. It adds nothing since .NET 9.
+            // Before that the processor decides, so any amount is possible.
+            Cond nan = _s.Name($"(fp.isNaN {number})");
+            Cond near = _s.Name($"(fp.leq (fp.abs {number}) {Real(most)})");
+            Check(_s.Or(nan, near), Far, OutOfRange);
+            string units2 = _s.Term("(_ FloatingPoint 11 53)", $"(fp.roundToIntegral RTZ {number})");
+            string rest = _s.Term("(_ FloatingPoint 11 53)", $"(fp.mul RNE (fp.sub RNE {number} {units2}) {Real(per)})");
+            Val added = _s.Binary("bvadd", Binary("bvmul", Whole(units2), per), Whole(rest));
+            SameSign(near.Smt, number, added);
+            if (_indices.Count != 0) throw new Unsupported($"DateTime.{op} of a computed number inside a quantified predicate");
+            return _s.Ite(nan, SaturatingCasts ? Long(0) : _s.Fresh($"nan_ticks{_nan++}", 64), added);
+        }
+
+        Val Total(Val ticks, long per)
+        {
+            const double Most = 922337203685477.0;
+            if (ticks.K is ulong k)
+            {
+                double total = (long)k / (double)per;
+                return FloatBits(BitConverter.DoubleToUInt64Bits(per == PerMillisecond ? Math.Clamp(total, -Most, Most) : total), 64);
+            }
+            Val divided = FloatArithmetic("bvsdiv", ToFloat(ticks, 64), FloatBits(BitConverter.DoubleToUInt64Bits(per), 64));
+            // Zero only for no ticks at all.
+            if (_indices.Count == 0)
+                _s.Defs.Append($"(assert (and (= (fp.gt {FP(divided)} {Real(0)}) (bvsgt {ticks.Smt} (_ bv0 64))) " +
+                    $"(= (fp.lt {FP(divided)} {Real(0)}) (bvslt {ticks.Smt} (_ bv0 64)))))\n");
+            if (per != PerMillisecond) return divided;
+            Val top = FloatBits(BitConverter.DoubleToUInt64Bits(Most), 64), bottom = FloatBits(BitConverter.DoubleToUInt64Bits(-Most), 64);
+            return _s.Ite(FloatCompare("bvsgt", divided, top), top, _s.Ite(FloatCompare("bvslt", divided, bottom), bottom, divided))
+                with { Number = NumberKind.Float };
+        }
     }
 }
