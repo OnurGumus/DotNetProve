@@ -51,3 +51,21 @@ let record (order: Order) (stock: Stock) : Stock =
     Contract.Requires(not (behind stock order))
     Contract.Ensures(behind (Contract.Result<Stock>()) order)
     { stock with Last = Some order.Quantity }
+
+// Trials run under an opaque helper like the proofs they stand for, and say so.
+[<OpaqueDeterministic; NoCompilerInlining>]
+let tag (name: string) : int = name.Length * 31
+
+[<NoCompilerInlining>]
+let within (size: int) (limit: int) = size <= limit
+
+[<Prove>]
+let tagWithinItself (name: string) = within (tag name) (tag name)
+
+[<NoCompilerInlining>]
+let stamp (name: string) : int =
+    Contract.Ensures(Contract.Result<int>() = tag name)
+    tag name
+
+[<Prove>]
+let stampIsTag (name: string) = stamp name = tag name

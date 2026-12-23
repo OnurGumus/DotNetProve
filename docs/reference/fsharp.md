@@ -305,9 +305,11 @@ introduces it.
 - Discovery withholds a stronger precondition when checking a caller requires
   this assumption.
 - Inference suppresses verified suggestions that depend on opaque helpers.
-- Contract mutation treats those baselines as inconclusive, including
-  dependencies checked through other contracts. A baseline is the check of the
-  original code, before any mutation.
+- Mutation and contract mutation run their trials under the same assumption as
+  the proofs they stand for. Each affected row lists the helpers in
+  `opaqueAssumptions`, and the text report adds a `conditional on` line. A kill
+  means the proof run would report the failure. It may use a result that the
+  real helper never returns.
 
 ## F# active patterns and Choice
 

@@ -158,7 +158,10 @@ sealed partial class Proof
     sealed record TrialResult(string Message, Finding? Failure = null)
     {
         public bool Proved => Message == "proved";
+        // Helpers the answer takes as pure, total and deterministic.
+        public IReadOnlyList<string> Opaque { get; init; } = [];
     }
+    bool _mutationTrial;
 
     // Only used in fresh, failure-only trials from the loop entry.
     HashSet<(MethodRef Method, int Pc, string? What)>? _loopPrefixSites;
@@ -176,8 +179,9 @@ sealed partial class Proof
             var proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
-                _loopPrefixSites = loopPrefixSites
+                _loopPrefixSites = loopPrefixSites, _mutationTrial = true
             };
+            var assumed = new SortedSet<string>(StringComparer.Ordinal);
             proof.RunSpec(method.M, method.H, solver);
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
@@ -193,20 +197,22 @@ sealed partial class Proof
                 {
                     var verified = ContractBaseline(options, solver, dependency, width);
                     if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
+                    assumed.UnionWith(verified.Opaque);
                 }
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
                 if (UncheckedInitializer(options, solver, type, width) is { } open) return new(open);
             string result = proof.Check(options);
-            if (proof.OpaqueAssumptions.Count != 0)
-                return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
+            // A trial answers what the proof run would report, and that run
+            // takes the same helpers as opaque. The answer is conditional.
+            assumed.UnionWith(proof.OpaqueAssumptions);
             if (proof.TrustedContracts.Any())
                 return new("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
             // never establish that a clause is dispensable.
-            if (loopPrefixSites != null) return new("loop prefix only", failure);
+            if (loopPrefixSites != null) return new("loop prefix only", failure) { Opaque = [.. assumed] };
             if (omit != null && !proof._nestedLoops && failure == null && proof.Found.Count != 0)
             {
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
@@ -221,7 +227,7 @@ sealed partial class Proof
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
                     return new(issue.Message);
             }
-            return new(result, failure);
+            return new(result, failure) { Opaque = [.. assumed] };
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
@@ -261,31 +267,40 @@ sealed partial class Proof
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
         string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null,
-        List<string>? killedBy = null, List<string>? unresolved = null);
+        List<string>? killedBy = null, List<string>? unresolved = null, List<string>? opaqueAssumptions = null);
 
     IEnumerable<MutationRow> AnalyzeTarget(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> callers)
     {
         var inline = Contracts(method).Has ? method : null;
         var names = callers.Select(s => s.Key).ToArray();
+        var original = new SortedSet<string>(StringComparer.Ordinal);
         var baseline = MutationTrial(options, solver, method, width);
+        original.UnionWith(baseline.Opaque);
         foreach (var spec in callers)
         {
             if (!baseline.Proved) break;
             var check = MutationTrial(options, solver, spec, width, inline: inline);
+            original.UnionWith(check.Opaque);
             if (!check.Proved) baseline = new(spec.Key + " " + check.Message);
         }
         foreach (var edit in edits)
         {
+            var assumed = new SortedSet<string>(original, StringComparer.Ordinal);
+            TrialResult Trial(TrialResult trial)
+            {
+                assumed.UnionWith(trial.Opaque);
+                return trial;
+            }
             MutationRow Row(string status, string detail, Finding? witness = null, MethodRef? detector = null, string? failure = null)
                 => new(method.Key, width, $"IL_{edit.Pc:x4}", method.M.SpanAt(method.H, edit.Pc), edit.Change, status, detail,
-                    witness?.Inputs, names, detector?.Key, failure);
+                    witness?.Inputs, names, detector?.Key, failure, opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed]);
             if (!baseline.Proved)
             {
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
                 continue;
             }
-            var comparison = MutationTrial(options, solver, method, width, edit, compare: true);
+            var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
             if (comparison.Proved)
             {
                 yield return Row("equivalent", "same result for every input");
@@ -298,7 +313,7 @@ sealed partial class Proof
             }
             if (inline != null)
             {
-                var own = MutationTrial(options, solver, method, width, edit);
+                var own = Trial(MutationTrial(options, solver, method, width, edit));
                 if (!own.Proved)
                 {
                     yield return own.Failure is { } violation
@@ -310,7 +325,7 @@ sealed partial class Proof
             MutationRow outcome = Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
             foreach (var spec in callers)
             {
-                var check = MutationTrial(options, solver, spec, width, edit, inline: inline);
+                var check = Trial(MutationTrial(options, solver, spec, width, edit, inline: inline));
                 if (check.Failure is { } failure)
                 {
                     outcome = Row("killed", witness.Text, witness, spec, failure.Text);
@@ -414,6 +429,8 @@ sealed partial class Proof
                     foreach (string rule in r.killedBy) Console.WriteLine("    detected by " + rule);
                 else if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
                 if (r.failure != null) Console.WriteLine("    " + r.failure);
+                if (r.opaqueAssumptions != null)
+                    Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", r.opaqueAssumptions));
                 if (r.status == "uncovered") Console.WriteLine("    no direct [Prove] callers in this assembly");
             }
             Console.WriteLine($"{rows.Count} mutations: " + string.Join(", ", counts.Select(c => $"{c.Value} {c.Key}")));

@@ -68,6 +68,14 @@ def check(assembly, fs):
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             # Its body reads a record and an option. The exact contract
             # notices every edit.
+            # An opaque helper makes the answers conditional, not unknown.
+            helper = ['Rules::tag(String)Int32']
+            bounds = rows('within')
+            assert {r['status'] for r in bounds} == {'killed', 'survived'}, bounds
+            assert all(r['opaqueAssumptions'] == helper for r in bounds), bounds
+            stamp, = rows('stamp', contracts=True)
+            assert stamp['status'] == 'required' and stamp['opaqueAssumptions'] == helper, stamp
+            assert all(r['opaqueAssumptions'] is None for r in rows('behind', contracts=True))
             edits = rows('behind')
             assert len(edits) >= 4 and all(r['status'] == 'killed' and 'behind' in r['detectedBy'] for r in edits), edits
             continue

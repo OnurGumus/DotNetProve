@@ -183,7 +183,7 @@ sealed partial class Proof
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
         // A method with contracts can report the assumption too, and the
         // callers that rely on its contract inherit it.
-        if (_indices.Count != 0 || _mutation != null || _omitEnsures != null || !(AllowsOpaque || Stated(_self)))
+        if (_indices.Count != 0 || !(AllowsOpaque || Stated(_self) || _mutationTrial))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers");
         OpaqueAssumptions.Add(name);
         arguments = [.. arguments];
