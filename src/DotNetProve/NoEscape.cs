@@ -52,6 +52,8 @@ sealed partial class Proof
         public readonly HashSet<ArrayRange> ReturnedRanges = new();
         public bool SliceOnly;
         public bool ReturnsOwnedElements = true;
+        public OutsideEffects Effects;
+        public ulong Made; // arguments that the framework made for this program alone
         public TableFacts ReturnedTable = TableFacts.Default | TableFacts.ExactSet;
     }
 
@@ -60,6 +62,7 @@ sealed partial class Proof
         readonly Dictionary<MethodRef, List<ScopeCall>> calls = new();
         readonly Queue<ScopeCall> pending = new();
         readonly HashSet<ScopeCall> queued = new();
+        public bool RequiresScope => requireScope;
         string Marker => requireScope ? "[NoEscape]" : "[Ownership]";
         public bool Opened;
         // Rows were read from a trusted reader, and a value may be of a data
@@ -73,7 +76,7 @@ sealed partial class Proof
             if (queued.Add(call)) pending.Enqueue(call);
         }
 
-        public ScopeCall Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0, bool builderBody = false)
+        public ScopeCall Invoke(MethodRef method, Lifetime ambient, Lifetime[] args, ScopeCall? caller, int pc = 0, bool builderBody = false, ulong made = 0)
         {
             var contract = proof.OwnershipOf(method);
             // A generated Invoke is the lexical body of the checked function.
@@ -84,13 +87,13 @@ sealed partial class Proof
             if (!calls.TryGetValue(method, out var contexts))
                 calls[method] = contexts = new();
             var call = contexts.Find(c => c.BuilderBody == builderBody && c.Contract.Checked == contract.Checked
-                && c.Ambient == ambient && args.AsSpan().SequenceEqual(c.Arguments));
+                && c.Ambient == ambient && c.Made == made && args.AsSpan().SequenceEqual(c.Arguments));
             if (call == null)
             {
                 if (contexts.Count >= 256)
                     throw new Unsupported(Marker + " too many lifetime combinations for " + Short(method.Key));
                 var parent = caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent);
-                contexts.Add(call = new(method, ambient, args, parent, builderBody, contract));
+                contexts.Add(call = new(method, ambient, args, parent, builderBody, contract) { Made = made });
                 Schedule(call);
             }
             if (caller != null) call.Callers.Add(caller);
@@ -110,9 +113,11 @@ sealed partial class Proof
                 int priorRanges = call.ReturnedRanges.Count;
                 var priorTable = call.ReturnedTable;
                 bool priorElements = call.ReturnsOwnedElements;
+                var priorEffects = call.Effects;
                 var result = proof.AnalyzeScopeCall(this, call);
                 if ((result & ~call.Returns) == 0 && priorRanges == call.ReturnedRanges.Count &&
-                    priorTable == call.ReturnedTable && priorElements == call.ReturnsOwnedElements) continue;
+                    priorTable == call.ReturnedTable && priorElements == call.ReturnsOwnedElements &&
+                    priorEffects == call.Effects) continue;
                 call.Returns |= result;
                 foreach (var caller in call.Callers) Schedule(caller);
             }
@@ -218,7 +223,12 @@ sealed partial class Proof
         }
 
         Unsupported Stop(string reason) => new(Diagnostic(reason));
-        PossibleEscape Escape(string reason) => new(Diagnostic(reason));
+        // The framework may hand out a fresh object or one it still holds.
+        // A complaint about such an operand is a gap in the model.
+        bool unknownOperand = false;
+        Exception Escape(string reason) => unknownOperand
+            ? Stop("cannot establish ownership of a framework result")
+            : new PossibleEscape(Diagnostic(reason));
 
         // Verify the handler before replacing leave/finally with a single
         // lifetime transition. No catches can then observe a temporary on
@@ -244,8 +254,23 @@ sealed partial class Proof
             analysis.ReadsRows |= reads;
             if (analysis.ReadsRows && analysis.OtherReader is { } reason) throw Stop(reason);
         }
+        // A cast or a framework call can yield a reader of any class.
+        void AnyReader(string type)
+        {
+            if (!Reader(type)) return;
+            analysis.OtherReader ??= UnknownReader;
+            CheckRows(analysis.ReadsRows);
+        }
         foreach (string type in argumentTypes) CheckReader(type, md);
         var collectionLoops = new List<(int Start, int End)>();
+        // A method that opens an arena scope keeps the stricter rules. Others
+        // can run any finally or catch block, also after an exception.
+        bool general = !analysis.RequiresScope && !call.BuilderBody && call.Ambient == Lifetime.Outer &&
+            !code.Any(i => i.Call is OpenScopeCall or OpenTemporary);
+        var handlers = new List<ExceptionRegion>();
+        var outsideSites = new Dictionary<int, int>();
+        // The program's own Dispose that a using calls through IDisposable.
+        var ownDisposals = new Dictionary<int, MethodRef>();
         foreach (var region in body.ExceptionRegions)
         {
             pc = region.TryOffset;
@@ -255,6 +280,14 @@ sealed partial class Proof
             if (ownership && region.Kind == ExceptionRegionKind.Finally && CollectionFinally(m, code, start, handler))
             {
                 collectionLoops.Add((pc, pc + region.TryLength));
+                continue;
+            }
+            if (general && region.Kind != ExceptionRegionKind.Filter)
+            {
+                if (region.Kind == ExceptionRegionKind.Finally &&
+                    ObjectCleanup(m, code, localTypes, argumentTypes, start, pc + region.TryLength, handler) is { Dispose: { } own } known)
+                    ownDisposals.Add(known.Pc, own);
+                handlers.Add(region);
                 continue;
             }
             if (region.Kind == ExceptionRegionKind.Finally &&
@@ -305,7 +338,7 @@ sealed partial class Proof
             var required = origins.ToRoots(roots) & parameters & ~(contract.Mutable | contract.Spans);
             if (required != 0) throw new NeedsMutable(method, required);
         }
-        var loops = IterationWindow.Find(code);
+        var loops = IterationWindow.Find(code, handlers);
         IterationWindow? iteration = null;
         Lifetime repeatedSites = 0;
         var fields = ImmutableDictionary<Place, FieldFact>.Empty;
@@ -327,19 +360,22 @@ sealed partial class Proof
         // Layout at each program point: locals, arguments, evaluation stack.
         // Merge all incoming lifetimes. Changes can only add bits, including
         // on a back edge, so a loop needs no unrolling bound.
-        var states = new Dictionary<int, ScopeState>();
-        var pending = new Queue<int>();
-        void Merge(int target, List<ScopeValue> values)
+        var states = new Dictionary<(int Pc, HandlerRun? Run), ScopeState>();
+        HandlerRun? active = null;
+        var pending = new Queue<(int Pc, HandlerRun? Run)>();
+        void Merge(int target, List<ScopeValue> values) => MergeIn(target, active, values);
+        void MergeIn(int target, HandlerRun? within, List<ScopeValue> values)
         {
+            var point = (target, within);
             if (values.Count - slots > body.MaxStack || !instructions.ContainsKey(target))
                 throw Stop("invalid stack or branch");
-            if (!states.TryGetValue(target, out var prior))
+            if (!states.TryGetValue(point, out var prior))
             {
                 // Each successor gets its own transition. A conditional
                 // branch can keep a view live on only one of its edges.
                 var incoming = values.ToArray();
                 for (int k = 0; k < incoming.Length; k++) incoming[k] = incoming[k].At(target);
-                states.Add(target, new ScopeState(incoming, fields));
+                states.Add(point, new ScopeState(incoming, fields));
             }
             else
             {
@@ -347,7 +383,7 @@ sealed partial class Proof
                 if (old.Length != values.Count) throw Stop("inconsistent stack heights");
                 var joined = JoinFields(prior.Fields, fields);
                 bool changed = joined != prior.Fields;
-                if (changed) states[target] = prior with { Fields = joined };
+                if (changed) states[point] = prior with { Fields = joined };
                 for (int k = 0; k < old.Length; ++k)
                 {
                     var union = old[k].Join(values[k].At(target));
@@ -357,14 +393,55 @@ sealed partial class Proof
                 }
                 if (!changed) return;
             }
-            pending.Enqueue(target);
+            pending.Enqueue(point);
+        }
+
+        // An exception can stop the method here. Run the nearest finally or
+        // fault block, or continue in any catch block that might match.
+        void Unwind(int from, HandlerRun? within, List<ScopeValue> values)
+        {
+            foreach (var region in Enclosing(handlers, from))
+            {
+                var outer = RunAt(within, region.TryOffset);
+                var saved = values.GetRange(0, slots);
+                if (region.Kind == ExceptionRegionKind.Catch)
+                {
+                    saved.Add(Lifetime.Outer); // the exception object
+                    MergeIn(region.HandlerOffset, outer, saved);
+                    if (m.TypeName(region.CatchType) is "System.Object" or "System.Exception") return;
+                }
+                else
+                {
+                    MergeIn(region.HandlerOffset, new(region, HandlerRun.Unwinding, outer), saved);
+                    return;
+                }
+            }
+        }
+
+        // A leave runs each finally block between its try block and target.
+        void LeaveTo(int from, int target, HandlerRun? within, List<ScopeValue> values)
+        {
+            foreach (var region in Enclosing(handlers, from))
+                if (region.Kind == ExceptionRegionKind.Finally && !InTry(region, target))
+                {
+                    MergeIn(region.HandlerOffset, new(region, target, RunAt(within, region.TryOffset)), values);
+                    return;
+                }
+            MergeIn(target, RunAt(within, target), values);
         }
 
         // A by-value span begins at offset zero in this frame. Rebase
         // returned offsets on the caller's actual range at the call site.
         var entry = new List<ScopeValue>(slots);
-        for (int k = 0; k < locals; k++) entry.Add(Lifetime.Outer);
-        foreach (var arg in call.Arguments) entry.Add(arg);
+        for (int k = 0; k < locals; k++)
+            entry.Add(body.LocalVariablesInitialized ? ScopeValue.NullReference : Lifetime.Outer);
+        for (int k = 0; k < call.Arguments.Length; k++)
+        {
+            string type = argumentTypes[k];
+            bool input = general && type != "String" && !PlainArray(type) && !type.EndsWith('&') && !PrimitiveRules.Scalar(type);
+            entry.Add(new ScopeValue(call.Arguments[k],
+                Outside: new(0, 0, Input: input, Open: input && (k > 63 || (call.Made & 1UL << k) == 0))));
+        }
         for (int k = 0; k < call.Arguments.Length; k++)
         {
             if (contract.NeedsOwnedElements(k))
@@ -379,20 +456,29 @@ sealed partial class Proof
                 Identity: -2 - k);
         }
         Merge(0, entry);
-        while (pending.TryDequeue(out pc))
+        while (pending.TryDequeue(out var next))
         {
+            (pc, active) = next;
+            unknownOperand = false;
             _solver.Budget.ThrowIfCancellationRequested();
             var i = instructions[pc];
             iteration = IterationWindow.At(loops, pc);
             ScopeValue Fresh(Lifetime value) => ownership && (value & (Lifetime.Loan | Lifetime.Shared)) != 0
                 ? new(value, iteration) : new(value);
-            var values = states[pc].Values.ToList();
-            fields = states[pc].Fields;
+            var values = states[next].Values.ToList();
+            fields = states[next].Fields;
             var scope = opens.Values.FirstOrDefault(b => pc >= b.Start && pc < b.End);
             var allocation = scope == null ? call.Ambient : Lifetime.Row;
             bool temporary = scope?.Temporary == true || call.BuilderBody;
+            // A call can take an argument and then throw. Return on the shared
+            // pool only throws for an array that it did not accept.
+            bool unwinds = handlers.Count != 0 && !CannotThrow(i);
+            bool unwindsAfter = unwinds && i.Call != PoolReturn && i.Code is ILOpCode.Call or ILOpCode.Callvirt or
+                ILOpCode.Newobj or ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s;
+            if (unwinds) Unwind(pc, active, values);
             void Next(int target)
             {
+                if (unwindsAfter) Unwind(pc, active, values);
                 if (opens.Values.FirstOrDefault(b => target >= b.Start && target < b.End) != scope)
                     throw Stop("unstructured jump across a scope boundary");
                 Merge(target, values);
@@ -639,6 +725,7 @@ sealed partial class Proof
                 if (values.Count <= slots) throw Stop("empty stack");
                 var value = values[^1];
                 values.RemoveAt(values.Count - 1);
+                unknownOperand |= value.Outside.Known;
                 CheckLive(value);
                 return value;
             }
@@ -972,6 +1059,98 @@ sealed partial class Proof
                     Dispose(block, allocation);
                     values = kept;
                 }
+            void CheckOpen(ScopeValue value)
+            {
+                if (value.Outside.Disposed) throw new PossibleEscape(Diagnostic("possible use after Dispose"));
+                if (value.Outside.Uncertain) throw Stop("a framework object that a helper or another object may have disposed");
+            }
+
+            void Link(OutsideObject operands)
+            {
+                for (int k = 0; k < values.Count; k++)
+                    values[k] = values[k] with { Outside = values[k].Outside.LinkedBy(operands) };
+            }
+
+            void Mark(Func<OutsideObject, bool> affected, Func<OutsideObject, OutsideObject> change)
+            {
+                for (int k = 0; k < values.Count; k++)
+                    if (!values[k].Outside.Plain && affected(values[k].Outside))
+                        values[k] = values[k] with { Outside = change(values[k].Outside) };
+            }
+
+            // Code that this checker does not see can close what it was given
+            // and everything that others can name.
+            void RunOpen(OutsideObject given)
+            {
+                call.Effects = call.Effects with { DisposesInput = true, RunsOpen = true };
+                Mark(v => v.External || v.MayReach(given), v => v with { Uncertain = true });
+            }
+
+            void Share(OutsideObject given)
+            {
+                if (given.Input) call.Effects = call.Effects with { SharesInput = true };
+                Mark(v => v.MayReach(given), v => v with { Shared = true });
+            }
+
+            // A reference obtained elsewhere may name the same object, now or later.
+            void DisposeGiven(OutsideObject given)
+            {
+                if (given.Shared) throw Stop("disposing a framework object that other code may share");
+                if (given.Input) call.Effects = call.Effects with { DisposesInput = true };
+                if (given.Open) RunOpen(given);
+            }
+
+            // One bit for each creating call. In a loop, older references
+            // name an earlier object.
+            ulong OutsideSite()
+            {
+                if (!outsideSites.TryGetValue(pc, out int site))
+                {
+                    if (outsideSites.Count == 64) throw Stop("more than 64 framework objects");
+                    outsideSites.Add(pc, site = outsideSites.Count);
+                }
+                Mark(_ => true, v => v.Renew(1UL << site));
+                return 1UL << site;
+            }
+
+            static bool MadeHere(ScopeValue value) => value.Null || value.Outside.Plain ||
+                value.Outside is { Known: true, Open: false, Input: false };
+
+            // A helper may dispose the objects it gets or store one in
+            // another. Its result may name or hold one of them.
+            OutsideObject AfterHelper(OutsideObject given, OutsideEffects effects)
+            {
+                Link(given);
+                if (effects.SharesInput) Share(given);
+                if (effects.RunsOpen) RunOpen(given);
+                if (effects.DisposesInput)
+                {
+                    DisposeGiven(given);
+                    Mark(v => v.MayReach(given), v => v with { Uncertain = true });
+                }
+                return new(effects.ReturnsKnown ? OutsideSite() : 0, given.Objects | given.Related,
+                    Uncertain: effects.DisposesInput && (given.Known || given.External), Input: given.Input,
+                    Shared: effects.ReturnsShared || given.Shared || effects.SharesInput && given.Known,
+                    Open: effects.ReturnsOpen || given.Open);
+            }
+
+            // Strings are immutable, so a framework member may keep one.
+            int OutsideArguments(Callee callee)
+            {
+                bool receiver = callee.HasThis && i.Code != ILOpCode.Newobj;
+                int count = callee.Sig.ParameterTypes.Length + (receiver ? 1 : 0);
+                if (values.Count - slots < count) return -1;
+                for (int k = 0; k < count; k++)
+                {
+                    var life = values[values.Count - count + k].Life;
+                    int parameter = k - (receiver ? 1 : 0);
+                    bool text = parameter >= 0 ? callee.Sig.ParameterTypes[parameter] == "String"
+                        : callee.Key.StartsWith("System.String::", StringComparison.Ordinal);
+                    if ((life & ~Lifetime.Outer) != 0 && !(text && (life & Lifetime.Row) == 0)) return -1;
+                }
+                return count;
+            }
+
             if (i.Argument >= 0) Load(locals + i.Argument);
             else if (i.LoadsLocal) Load(i.Local);
             else if (i.StoresLocal)
@@ -1130,7 +1309,10 @@ sealed partial class Proof
                         values.Add(Address(origins.Local(slot) | Lifetime.Direct, 0));
                     else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
-                case ILOpCode.Ldnull: case ILOpCode.Ldstr:
+                case ILOpCode.Ldnull:
+                    values.Add(ScopeValue.NullReference);
+                    break;
+                case ILOpCode.Ldstr:
                 case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8:
                     values.Add(Lifetime.Outer);
                     break;
@@ -1282,17 +1464,138 @@ sealed partial class Proof
                             "System.Data.Common.DbDataReader") != false)
                         throw Stop("making a data reader");
                     var made = new Lifetime[plainCtor.Sig.ParameterTypes.Length + 1];
+                    OutsideObject given = default;
+                    ulong madeHere = 0;
                     for (int k = made.Length - 1; k > 0; k--)
                     {
-                        made[k] = Pop();
+                        var value = PopValue();
+                        CheckOpen(value);
+                        if (!value.Outside.Plain) given = given.Join(value.Outside);
+                        made[k] = value.Life;
+                        if (k < 64 && MadeHere(value)) madeHere |= 1UL << k;
                         if ((made[k] & ~(Lifetime.Row | Lifetime.Outer)) != 0)
                             throw Stop("passing a tracked reference to a constructor");
                     }
                     made[0] = allocation | Lifetime.Outer;
-                    if (analysis.Invoke(plain, allocation, made, call, pc).Returns == Lifetime.None)
-                        continue; // wait for a normal return
-                    values.Add(made[0]);
+                    var built = analysis.Invoke(plain, allocation, made, call, pc, made: madeHere);
+                    if (built.Returns == Lifetime.None) continue; // wait for a normal return
+                    values.Add(new ScopeValue(made[0], Outside: AfterHelper(given, built.Effects) with { Open = general }));
                     break;
+                case ILOpCode.Tail when general && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt } last &&
+                    instructions[last.End].Code == ILOpCode.Ret && (PoolSite(last.Call) || OutsideCall(m, last) != null):
+                    break; // the call itself checks its arguments
+                case ILOpCode.Call or ILOpCode.Callvirt when general && PoolSite(i.Call):
+                    try { RequirePool(m, i); }
+                    catch (Unsupported problem) { throw Stop(problem.Message); }
+                    if (i.Call == PoolShared)
+                    {
+                        values.Add(new ScopeValue(Lifetime.Outer, Sequence: KnownSequence.SharedPool));
+                        break;
+                    }
+                    if (!contract.Checked) throw Stop("a pooled array in a helper without ownership marks");
+                    if (i.Call == PoolReturn) Pop(); // clearArray
+                    var pooledValue = PopValue(); // the array, or the length to rent
+                    var pooled = pooledValue.Life;
+                    if (PopValue().Sequence != KnownSequence.SharedPool)
+                        throw Stop("only ArrayPool<T>.Shared is supported");
+                    if (i.Call == PoolRent) { ReleaseOpen = true; values.Add(OwnerAtSite(allocation)); break; }
+                    if (pooledValue.Null) continue; // always throws
+                    Whole(pooled);
+                    if (!contract.AllowsExclusive(pooled, move: true))
+                        throw Escape("returning an array to the pool requires an owned reference");
+                    Invalidate(origins.Expand(pooled), move: true);
+                    break;
+                case ILOpCode.Callvirt when general && ownDisposals.TryGetValue(pc, out var ownDispose):
+                    var ending = PopValue();
+                    if ((ending.Life & ~Lifetime.Outer) != 0) throw Stop("a using of a tracked reference");
+                    AfterHelper(ending.Outside, analysis.Invoke(ownDispose, allocation, [ending.Life], call, pc).Effects);
+                    break;
+                case ILOpCode.Newobj or ILOpCode.Call or ILOpCode.Callvirt when general &&
+                    OutsideCall(m, i) is { } outside && OutsideArguments(outside) is var inputCount and >= 0:
+                    if (Disposal(outside))
+                    {
+                        // Disposing twice is allowed.
+                        var receiver = PopValue();
+                        var closed = receiver.Outside;
+                        if (closed.Objects == 0 && !receiver.Null)
+                        {
+                            var from = targets.Contains(pc) ? null : preceding.GetValueOrDefault(pc);
+                            string? variable = from == null ? null : from.LoadsLocal ? localTypes[from.Local]
+                                : from.Argument >= 0 ? argumentTypes[from.Argument] : null;
+                            if (variable == null || !OutsideVariable(m, variable))
+                                throw Stop("open virtual dispatch to " + Short(outside.Key));
+                        }
+                        bool final = FinalWhenClosed(outside) || MemberName(outside) == "Dispose()Void";
+                        DisposeGiven(closed);
+                        for (int k = 0; k < values.Count; k++)
+                            values[k] = values[k] with { Outside = values[k].Outside.AfterDispose(closed, final) };
+                        break;
+                    }
+                    OutsideObject operands = default;
+                    int linked = 0;
+                    for (int n = 0; n < inputCount; n++)
+                    {
+                        var operand = PopValue();
+                        if (!ReadsAfterDispose(outside))
+                        {
+                            if (operand.Outside.Disposed && !ThrowsWhenClosed(outside))
+                                throw Stop("a member that may work after Dispose");
+                            CheckOpen(operand);
+                        }
+                        if (operand.Outside.Plain) continue;
+                        operands = operands.Join(operand.Outside);
+                        if (operand.Outside.Known || operand.Outside.Input) linked++;
+                    }
+                    if (linked > 1) Link(operands);
+                    if (operands.Open) RunOpen(operands);
+                    bool constructs = i.Code == ILOpCode.Newobj, isStatic = !constructs && !outside.HasThis;
+                    if (isStatic && linked > 0)
+                    {
+                        Share(operands);
+                        operands = operands with { Shared = true };
+                    }
+                    string madeType = constructs ? "" : outside.Sig.ReturnType;
+                    if (madeType == "Void") break;
+                    AnyReader(madeType);
+                    if (madeType == "String" || PrimitiveRules.Scalar(madeType)) { values.Add(Lifetime.Outer); break; }
+                    ReleaseOpen |= Disposable(i.Code == ILOpCode.Newobj
+                        ? outside.Key[..outside.Key.IndexOf("::", StringComparison.Ordinal)] : madeType);
+                    // Any other result may be an object that somebody else set,
+                    // unless it comes from one that was made here.
+                    bool elsewhere = !constructs && !Creates(outside) &&
+                        (isStatic || operands is not { Known: true, External: false, Open: false });
+                    ulong site = OutsideSite();
+                    values.Add(new ScopeValue(Lifetime.Outer,
+                        Outside: PlainArray(madeType) || Constant(outside) ? new(site, 0, Plain: true)
+                            : new(site, operands.Objects | operands.Related, Input: operands.Input,
+                                Shared: operands.Shared || elsewhere, Open: operands.Open || elsewhere)));
+                    break;
+                case >= ILOpCode.Conv_i1 and <= ILOpCode.Conv_u8 when general && values.Count > slots && values[^1].Life == Lifetime.Outer:
+                case ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or ILOpCode.Conv_r_un or ILOpCode.Neg or ILOpCode.Not
+                    when general && values.Count > slots && values[^1].Life == Lifetime.Outer:
+                    Pop();
+                    values.Add(Lifetime.Outer);
+                    break;
+                case >= ILOpCode.Div and <= ILOpCode.Shr_un when general && values.Count > slots + 1 &&
+                    values[^1].Life == Lifetime.Outer && values[^2].Life == Lifetime.Outer:
+                    Pop(); Pop();
+                    values.Add(Lifetime.Outer);
+                    break;
+                case ILOpCode.Isinst or ILOpCode.Castclass when general:
+                    AnyReader(m.TypeName(MetadataTokens.EntityHandle(i.Operand)));
+                    var converted = PopValue(); // the same object, or null
+                    values.Add(i.Code == ILOpCode.Isinst && !converted.Null ? converted with { MaybeNull = true } : converted);
+                    break;
+                case ILOpCode.Throw when general:
+                    // A catch block here or in a caller sees an untracked object.
+                    if ((PopValue().Life & ~Lifetime.Outer) != 0) throw Stop("throwing a tracked reference");
+                    continue;
+                case ILOpCode.Rethrow when general:
+                    continue;
+                case ILOpCode.Endfinally when general && active is { } finished:
+                    if (finished.Target == HandlerRun.Unwinding) Unwind(pc, finished.Outer, values);
+                    else LeaveTo(pc, finished.Target, finished.Outer, values.GetRange(0, slots));
+                    continue;
                 case ILOpCode.Newobj when contract.Checked:
                     // Only a verified local constructor that calls Object()
                     // and copies arguments into owned fields can form a root.
@@ -1452,6 +1755,12 @@ sealed partial class Proof
                     Pop();
                     values.Add(Lifetime.Outer);
                     break;
+                case ILOpCode.Ceq or ILOpCode.Cgt_un when general && !targets.Contains(pc) && values.Count > slots + 1 &&
+                    preceding[pc].Code == ILOpCode.Ldnull && values[^2].Null:
+                    // Unoptimized code stores "x == null" before it branches.
+                    Pop(); Pop();
+                    values.Add(i.Code == ILOpCode.Ceq ? new ScopeValue(Lifetime.Outer, True: true) : ScopeValue.NullReference);
+                    break;
                 case ILOpCode.Add: case ILOpCode.Sub: case ILOpCode.Mul:
                 case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
                     Pop(); Pop();
@@ -1516,10 +1825,15 @@ sealed partial class Proof
                             var permissions = OwnershipOf(helper);
                             bool singleSpan = count == 1 && permissions.ReturnsSpan;
                             var args = new Lifetime[count];
+                            OutsideObject passed = default;
+                            ulong passedMade = 0;
                             var references = new ScopeValue[count];
                             for (int k = count - 1; k >= 0; k--)
                             {
                                 var argumentValue = PopValue();
+                                CheckOpen(argumentValue);
+                                if (k < 64 && MadeHere(argumentValue)) passedMade |= 1UL << k;
+                                if (!argumentValue.Outside.Plain) passed = passed.Join(argumentValue.Outside);
                                 if (permissions.NeedsOwnedElements(k) && !argumentValue.OwnsElements)
                                     throw Stop("cannot establish [OwnedElements] for " + Short(callee.Key));
                                 if (permissions.NeedsDefaultTable(k) && (argumentValue.Table & TableFacts.Default) == 0)
@@ -1544,7 +1858,7 @@ sealed partial class Proof
                                 if (permissions.Names(k) && ((args[k] & Origins) == 0 || (args[k] & Lifetime.Outer) != 0) &&
                                     MutableSource(callee, k))
                                     throw Stop("a borrowed result requires a tracked source for " + Short(callee.Key));
-                            var summary = analysis.Invoke(helper, allocation, args, call, pc);
+                            var summary = analysis.Invoke(helper, allocation, args, call, pc, made: passedMade);
                             if (singleSpan && !summary.SliceOnly) Whole(args[0]);
                             for (int k = 0; k < count; k++)
                             {
@@ -1572,6 +1886,7 @@ sealed partial class Proof
                                 if (references[k].Reserved) EndOtherViews(references[k]);
                                 else if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move);
                             }
+                            var reached = AfterHelper(passed, summary.Effects);
                             if (summary.Returns == Lifetime.None) continue; // wait for a normal return
                             var tableFacts = summary.ReturnedTable;
                             if (permissions.ReturnsSpan)
@@ -1588,11 +1903,19 @@ sealed partial class Proof
                             else if (callee.Sig.ReturnType != "Void")
                             {
                                 var result = CallerLifetime(summary.Returns, args);
-                                values.Add(Fresh(permissions.ReturnsLoan ? ProjectLoan(result) : result) with { Table = tableFacts, OwnsElements = summary.ReturnsOwnedElements });
+                                values.Add(Fresh(permissions.ReturnsLoan ? ProjectLoan(result) : result) with
+                                {
+                                    Table = tableFacts, OwnsElements = summary.ReturnsOwnedElements,
+                                    Outside = result == Lifetime.Outer && callee.Sig.ReturnType != "String" &&
+                                        !PlainArray(callee.Sig.ReturnType) && !PrimitiveRules.Scalar(callee.Sig.ReturnType) ? reached : default
+                                });
                             }
                             break;
                     }
                     break;
+                case ILOpCode.Leave or ILOpCode.Leave_s when general:
+                    LeaveTo(pc, i.Target, active, values.GetRange(0, slots));
+                    continue;
                 case ILOpCode.Leave: case ILOpCode.Leave_s:
                     // Run the finally of each block this leaves, the inner ones
                     // first, on the state of this exit alone.
@@ -1603,22 +1926,41 @@ sealed partial class Proof
                         .OrderByDescending(b => b.Start).ThenBy(b => b.End).ToArray();
                     if (exits.Length == 0) throw Stop("unstructured scope exit");
                     values.RemoveRange(slots, values.Count - slots);
-                    var active = scope;
+                    var inside = scope;
                     foreach (var exit in exits)
                     {
                         if (exit.Cleanup != null)
-                            Dispose(exit.Cleanup, active == null ? call.Ambient : Lifetime.Row);
+                            Dispose(exit.Cleanup, inside == null ? call.Ambient : Lifetime.Row);
                         if (!exit.Scope) continue;
-                        active = null;
+                        inside = null;
                         for (int k = 0; k < slots; k++)
                             if ((values[k].Life & (Lifetime.Row | Lifetime.Scope | Lifetime.ScopeAddress)) != 0)
                                 values[k] = Lifetime.Expired;
                     }
-                    if (opens.Values.FirstOrDefault(b => i.Target >= b.Start && i.Target < b.End) != active)
+                    if (opens.Values.FirstOrDefault(b => i.Target >= b.Start && i.Target < b.End) != inside)
                         throw Stop("unstructured scope exit");
                     Merge(i.Target, values);
                     continue;
                 case >= ILOpCode.Br_s and <= ILOpCode.Blt_un:
+                    if (i.Code is ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s &&
+                        values.Count > slots)
+                    {
+                        bool onNull = i.Code is ILOpCode.Brfalse or ILOpCode.Brfalse_s;
+                        var tested = PopValue();
+                        // Known on every path here, so only one side can run.
+                        if (tested.Null || tested.True)
+                        {
+                            Next(tested.Null == onNull ? i.Target : i.End);
+                            continue;
+                        }
+                        int source = targets.Contains(pc) ? -1 : preceding[pc] is { LoadsLocal: true } local ? local.Local
+                            : preceding[pc].Argument >= 0 ? locals + preceding[pc].Argument : -1;
+                        if (onNull) Next(i.Target);
+                        else Next(i.End);
+                        if (source >= 0) values[source] = values[source] with { MaybeNull = false };
+                        Next(onNull ? i.End : i.Target);
+                        continue;
+                    }
                     for (int n = StackEffect(i.Code).Pops; n > 0; n--) Pop();
                     Next(i.Target);
                     if (i.Code is ILOpCode.Br or ILOpCode.Br_s) continue;
@@ -1629,8 +1971,15 @@ sealed partial class Proof
                         throw Stop("unrecognized temporary callback result");
                     if (scope != null) throw Stop("return without disposal");
                     var output = sig.ReturnType == "Void" ? new ScopeValue(Lifetime.Outer) : PopValue();
+                    CheckOpen(output);
                     if (output.Window != null) throw Escape("borrow escapes its iteration through the return value");
-                    var returned = output.Life;
+                    var returned = output.MaybeNull ? output.Life | Lifetime.Outer : output.Life;
+                    call.Effects = call.Effects with
+                    {
+                        ReturnsKnown = call.Effects.ReturnsKnown || output.Outside.Known,
+                        ReturnsShared = call.Effects.ReturnsShared || output.Outside.Shared,
+                        ReturnsOpen = call.Effects.ReturnsOpen || output.Outside.Open
+                    };
                     if (contract.ReturnsSpan)
                     {
                         returned = origins.ExportRanges(returned, contract.ReturnsLoan, call.ReturnedRanges);

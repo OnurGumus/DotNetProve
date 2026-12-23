@@ -630,6 +630,74 @@ let disposeKeepsRow (arena: Arena) =
     use pooled = new Usings.Pooled()
     ()
 
+// F# compiles use, try/finally and try/with into the same kinds of blocks.
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let poolFinally () =
+    let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
+    try
+        data[0] <- 1uy
+        int data[0]
+    finally
+        System.Buffers.ArrayPool<byte>.Shared.Return data
+
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readAfterPoolReturn () =
+    let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
+    try
+        data[0] <- 1uy
+    finally
+        System.Buffers.ArrayPool<byte>.Shared.Return data
+    int data[0]
+
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let useStream (path: string) =
+    use stream = System.IO.File.OpenRead path
+    stream.ReadByte()
+
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readAfterDispose (path: string) =
+    let stream = System.IO.File.OpenRead path
+    stream.Dispose()
+    stream.ReadByte()
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let moveInFinally ([<Owned>] data: byte[]) =
+    let size = try int data[0] finally consume data |> ignore
+    size + int data[1]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let recoverThenMove ([<Owned>] data: byte[]) =
+    let first = try int data[0] with _ -> 0
+    first + consume data
+
+// A last call gets a tail prefix.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let releaseLast ([<Owned>] data: byte[]) = System.Buffers.ArrayPool<byte>.Shared.Return data
+
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readAfterReleaseLast () =
+    let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
+    releaseLast data
+    int data[0]
+
+// The outer finally starts with a try block of its own.
+[<CheckOwnership>]
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let nestedCleanup (_: int) =
+    let data = System.Buffers.ArrayPool<byte>.Shared.Rent 16
+    try
+        System.Console.WriteLine "work"
+    finally
+        try
+            System.Console.WriteLine "first"
+        finally
+            System.Buffers.ArrayPool<byte>.Shared.Return data
+
 // byref needs exclusive access to the number, and inref only reads it.
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let addTo (total: byref<int>) (n: int) = total <- total + n

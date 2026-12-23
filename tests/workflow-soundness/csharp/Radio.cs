@@ -297,6 +297,18 @@ static class WitnessChecks
     [Reachable(nameof(Split), nameof(Seed))]
     static bool EitherTrack(Player player) => player.Track == 1 || player.Track == 2;
 
+    static Player SplitOnce(Player player, Button button)
+    {
+        if (player.Track != 0) throw new ArgumentException();
+        // Keep two separate goal answers in the first command's solver batch.
+        if (button != Button.Tune) return player;
+        if (Name("fm") == null) return new(1);
+        return new(2);
+    }
+
+    [Reachable(nameof(SplitOnce), nameof(Seed))]
+    static bool FaultAfterSplit(Player player) => player.Track == 1 || player.Track == 2;
+
     [Reachable(nameof(Split), nameof(Seed))]
     static bool FirstTrack(Player player) => player.Track == 1;
 
@@ -308,6 +320,22 @@ static class WitnessChecks
 
     [Reachable(nameof(FaultOrTune), nameof(Seed))]
     static bool UnsafeTune(Player player) => player.Track == 1;
+
+    enum Phase { Ready, Playing, Closed }
+    enum Action { Wait, Pick }
+    static Phase PickOnce(Phase phase, Action command) =>
+        phase != Phase.Ready ? phase :
+        (command == Action.Pick | Name("a") != null) ? Phase.Playing : Phase.Closed;
+
+    [Reachable(nameof(PickOnce), nameof(Phase.Ready))]
+    static bool GuaranteedPick(Phase phase) => phase == Phase.Playing;
+
+    static Player FaultOrConfirm(Player player, Button button) =>
+        button == Button.Stop ? throw new ArgumentException() :
+        Name("fm") == Name("fm") ? new(1) : player;
+
+    [Reachable(nameof(FaultOrConfirm), nameof(Seed))]
+    static bool UnsafeConfirmedTune(Player player) => player.Track == 1;
 
     // The solver checks the path to each helper call while reading this step.
     static Player ScanThenAdvance(Player player, Button button)
@@ -342,6 +370,13 @@ static class WitnessChecks
 
     [Reachable(nameof(Turn), nameof(Off))]
     static bool GuaranteedDial(Power state) => state.On;
+
+    // The goal is transient. A longer history cannot rescue a missed dial value.
+    static Player DialOnce(Player player, Dial command) =>
+        player.Track != 0 ? new(2) : new((command.Value == 2 | Name("fm") != null) ? 1 : 2);
+
+    [Reachable(nameof(DialOnce), nameof(Seed))]
+    static bool SecondDial(Player player) => player.Track == 1;
 
     // Even with many distinct payloads, no command can force this output.
     static Power UncertainTurn(Power state, Dial command) =>

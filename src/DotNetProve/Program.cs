@@ -344,8 +344,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         {
             if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
-            // Set once every instruction has been read, before the solver
-            // decides the obligations.
+            // Inductive workflows also interpret instructions during Check.
             Proof? interpreted = null;
             string Run(Proof candidate)
             {
@@ -368,21 +367,25 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 if (proof.Bound is int b)
                     bounded = ResultPolicy.Bound(bounded.GetValueOrDefault(), bounded.HasValue, b);
             }
+            string RunWithPruning()
+            {
+                try { return Run(proof); }
+                catch (Unsupported) when (proof.DeferredOpaquePath || (interpreted != proof && proof.HasSymbolicAssumption))
+                {
+                    // Restart this pass before pruning. An unsupported instruction
+                    // may have left a partially evaluated frame or constraints.
+                    proof = proof.RetryWithPruning();
+                    return Run(proof);
+                }
+            }
             try
             {
-                try { result = Run(proof); }
-                catch (Unsupported) when (proof.HasSymbolicAssumption && interpreted != proof)
-                {
-                    // Restart before pruning calls. An unsupported instruction
-                    // may have left a partially evaluated frame or constraints.
-                    proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, PruneCalls = true };
-                    result = Run(proof);
-                }
+                result = RunWithPruning();
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
                     opaque.UnionWith(proof.OpaqueAssumptions);
                     proof = replay;
-                    result = Run(proof);
+                    result = RunWithPruning();
                 }
                 if (proof.SafetyAfterWitness() is { } safety)
                 {
@@ -390,7 +393,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     proof = safety;
                     // Safety can refute the workflow even after an inconclusive
                     // candidate. Proving safety alone cannot settle reachability.
-                    string safetyResult = Run(proof);
+                    string safetyResult = RunWithPruning();
                     if (safetyResult != "proved") result = safetyResult;
                 }
             }
@@ -452,7 +455,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness };
+        { InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -735,6 +738,8 @@ static bool ExpectedFailure(ProofResult check)
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
         result += " (deterministic)";
+    if (result.StartsWith("proved") && d.ReleaseOpen)
+        result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
     if (result.StartsWith("proved") && world.TrustedTarget(d.Ref.M, d.Ref.H) is { } trustedFor)
         result += $" (the contract is possible, {trustedFor} is not checked)";
@@ -897,6 +902,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
+    public bool ReleaseOpen { get; init; }
 }
 
 sealed class Unsupported(string message) : Exception(message);
@@ -6798,6 +6804,13 @@ sealed partial class Proof
             || IsCtor(ctor) && FSharpUnion(DeclaringType(ctor)) == DeclaringType(ctor));
     }
 
+    // The getter F# writes for a union case without fields. Every call
+    // returns the same object.
+    bool SingletonCase(Callee callee) =>
+        callee.Def is { } def && !callee.HasThis && callee.Sig.ParameterTypes.Length == 0 &&
+        FSharpUnion(DeclaringType(def)) != null &&
+        def.M.FSharpMapping(def.M.R.GetMethodDefinition(def.H).GetCustomAttributes(), Module.FSharpKind.UnionCase, out _);
+
     // An F# union whose cases any code can make (its NewX public): one made
     // outside what is proved may break its invariant, so the invariant is
     // checked (each NewX is proved, and fails) but never taken on trust.
@@ -6984,6 +6997,10 @@ sealed partial class Proof
         // contract member it calls, the branch targets it has.
         var ins = new List<(int Start, int End, int Pops, int Pushes, string? Contract, int[] Targets)>();
         var throws = new List<int>();
+        // A result is available only at exit. A singleton can be stored
+        // directly, but a call taking it can still read mutable state.
+        var singletons = new HashSet<int>();
+        var leaves = new HashSet<int>();
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -7005,6 +7022,7 @@ sealed partial class Proof
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                     pops = IlRules.CallPops(callee.Sig.ParameterTypes.Length, callee.HasThis, op);
                     pushes = IlRules.CallPushes(callee.Sig.ReturnType == "Void", op);
+                    if (SingletonCase(callee)) singletons.Add(il.Offset);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
                     else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
@@ -7041,6 +7059,7 @@ sealed partial class Proof
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     targets = [InstructionStream.Target(il.Offset, delta, il.Length)];
+                    if (code is ILOpCode.Br or ILOpCode.Br_s) leaves.Add(start);
                 }
                 // A verified delegate initializer has the stack effect of
                 // its leading ldsfld and no user-visible write or pop.
@@ -7079,10 +7098,11 @@ sealed partial class Proof
         }
         // A local set in one part of the block and read outside it would be
         // read where that part didn't run.
+        var reads = new List<(int At, int Local)>();
+        var stores = new List<(int At, int Local)>();
         if (md.RelativeVirtualAddress != 0)
         {
-            var reads = new List<(int At, int Local)>();
-            var stores = new List<(int At, int Local)>();
+            var jumps = new List<(int At, int Target)>();
             bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             while (il.RemainingBytes > 0)
@@ -7114,12 +7134,17 @@ sealed partial class Proof
                 {
                     int count = IlDecoder.ReadSwitch(ref il, out int baseAt);
                     for (int k = 0; k < count; k++)
-                        BackIntoBlock(at, InstructionStream.Target(baseAt, il.ReadInt32(), il.Length));
+                    {
+                        int target = InstructionStream.Target(baseAt, il.ReadInt32(), il.Length);
+                        jumps.Add((at, target));
+                        BackIntoBlock(at, target);
+                    }
                 }
                 else if (code.IsBranch())
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     int target = InstructionStream.Target(il.Offset, delta, il.Length);
+                    jumps.Add((at, target));
                     if (!BlockRules.TailCandidate(op, at, target, blockEnd) || !TailJump(method, at))
                         BackIntoBlock(at, target);
                 }
@@ -7142,8 +7167,78 @@ sealed partial class Proof
                     bounds.Add((at0, x.End, x.Contract!));
                     at0 = x.End;
                 }
+            // No branch leaves [from, to) and none arrives after its start.
+            bool Straight(int from, int to) =>
+                !jumps.Any(j => j.At >= from && j.At < to || j.Target > from && j.Target <= to);
+            // A read that always follows a store in its own statement, or
+            // in the body. The body cannot jump back into the block.
+            bool Follows(int local, int at)
+            {
+                if (at >= blockEnd)
+                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at));
+                var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
+                return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
+                    (Straight(st.At, at) || Straight(own.From, st.At)));
+            }
+            // A value computed from Contract.Result exists after the body
+            // only, so a local that holds one was never meant to keep a
+            // value from entry. Follow the stack through the block, forward
+            // branches included, until no further store qualifies.
+            var late = new HashSet<int>();
+            bool LateLocal(int local) =>
+                stores.Any(st => st.Local == local && st.At < blockEnd) &&
+                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At));
+            for (bool grew = true, lost = false; grew && !lost;)
+            {
+                grew = false;
+                var stack = new List<bool>();
+                var arriving = new Dictionary<int, List<bool>>();
+                bool reached = true;
+                bool Join(List<bool> into, List<bool> other)
+                {
+                    if (into.Count != other.Count) return false;
+                    for (int k = 0; k < into.Count; k++) into[k] &= other[k];
+                    return true;
+                }
+                foreach (var x in ins)
+                {
+                    if (arriving.Remove(x.Start, out var entering))
+                    {
+                        if (!reached) stack = entering;
+                        else if (!Join(stack, entering)) { lost = true; break; }
+                        reached = true;
+                    }
+                    if (!reached || x.Pops < 0 || x.Pushes < 0 || stack.Count < x.Pops) { lost = true; break; }
+                    bool fromResult = false;
+                    for (int k = 0; k < x.Pops; k++)
+                    {
+                        fromResult |= stack[^1];
+                        stack.RemoveAt(stack.Count - 1);
+                    }
+                    if (fromResult && stores.Any(st => st.At == x.Start)) grew |= late.Add(x.Start);
+                    bool value = fromResult || x.Contract == "Result" ||
+                        reads.Any(rd => rd.At == x.Start && LateLocal(rd.Local));
+                    for (int k = 0; k < x.Pushes; k++) stack.Add(value);
+                    foreach (int target in x.Targets)
+                        if (target <= x.Start) lost = true;
+                        else if (!arriving.TryGetValue(target, out var waiting)) arriving[target] = [.. stack];
+                        else if (!Join(waiting, stack)) lost = true;
+                    if (lost) break;
+                    reached = !leaves.Contains(x.Start);
+                }
+                if (lost) late.Clear();
+            }
+            // F# compares a union value through temporaries and may use the
+            // same slots again in the next statement and in the body. In
+            // the block such a local only ever holds a value that is fixed
+            // or comes from the result.
+            bool Temporary(int local) =>
+                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At) ||
+                    singletons.Contains(st.At) && !jumps.Any(j => j.Target == st.At)) &&
+                reads.All(rd => rd.Local != local || Follows(local, rd.At));
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {
+                if (Temporary(l)) continue;
                 var part = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 if (reads.Any(rd => ControlFlow.EscapesClause(l, rd.Local, rd.At, part.From, part.To)))
                     problem ??= $"a contract block that sets local {l} for code outside its statement (IL_{at:x4})";
@@ -7210,6 +7305,14 @@ sealed partial class Proof
                     if (need != 0 || ins.Any(x => ControlFlow.BranchInOperand(x.Start, x.Targets.Length, opFrom, opTo)
                                                   || x.Targets.Any(t => ControlFlow.SkipsEvaluation(t, opFrom, opTo))))
                         problem ??= "a Contract.OldValue of an expression with branches";
+                    // OldValue and the rest of its Ensures run on different
+                    // passes. Even a singleton temporary needs its store on
+                    // the pass where it is read.
+                    bool InOperand(int pc) => pc >= opFrom && pc < opTo;
+                    foreach (var rd in reads.Where(rd => rd.At >= from && rd.At < ins[k].Start))
+                        if (stores.Any(st => st.Local == rd.Local && st.At >= from && st.At < rd.At &&
+                            InOperand(st.At) != InOperand(rd.At)))
+                            problem ??= $"a contract block that shares local {rd.Local} across a Contract.OldValue operand (IL_{rd.At:x4})";
                     operands.Add((opFrom, opTo, ins[j].End));
                 }
                 foreach (var o in operands)
@@ -7375,7 +7478,7 @@ sealed partial class Proof
                         // followed like a call, one on a closed hierarchy by
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
-                        writes = !ModelledStringMember(callee) && !StringListRead(callee) && !ListRead(callee)
+                        writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !StringListRead(callee) && !ListRead(callee)
                             && !DictionaryRead(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
@@ -7398,7 +7501,7 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ModelledStringMember(callee) || TimeExpression(callee, code) || StringListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
@@ -7706,7 +7809,7 @@ sealed partial class Proof
                                 && !callee.Key.Contains("::ForAll(") && !callee.Key.Contains("::Exists(")
                             || callee.Key.StartsWith("System.Diagnostics.Debug::Assert(", StringComparison.Ordinal)
                             || code == ILOpCode.Newobj && IsDelegateCtor(callee.Key, strict: true)
-                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || ReadsFunctionalValue(callee))
+                            || ModelledArgumentGuard(callee) || ModelledStringMember(callee) || TimeExpression(callee, code) || ReadsFunctionalValue(callee))
                             continue;
                         // A complete summary admits only local constructors
                         // that copy arguments into a new object. Its links
@@ -7819,7 +7922,14 @@ sealed partial class Proof
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
     public bool HasSymbolicAssumption { get; private set; }
-    public bool PruneCalls { get; init; }
+    bool PruneCalls { get; init; }
+    public Proof RetryWithPruning() => new Proof(world, nativeWidth)
+    {
+        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true,
+        _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
+        ReachWitness = _safetyOnly ? ReachWitness : null
+    };
+    public bool DeferredOpaquePath { get; private set; }
 
     // An Assume: taken as true. In a callee's contract block run at a call
     // site it is the caller's to show, as a Requires is: nothing runs it
@@ -9999,7 +10109,7 @@ sealed partial class Proof
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
-                if (_machine != null && EmptyGuid(m, token))
+                if (EmptyGuid(m, token))
                 {
                     Push(Smt.Const(0, 128));
                     Next(); return;
@@ -10443,6 +10553,13 @@ sealed partial class Proof
                 {
                     Next(); return;
                 }
+                if (callee.Key.StartsWith("System.", StringComparison.Ordinal) && ModelledTime(callee))
+                {
+                    RequireFrameworkMember(callee);
+                    var parts = new Val[callee.Sig.ParameterTypes.Length];
+                    for (int i = parts.Length - 1; i >= 0; i--) parts[i] = Pop();
+                    Push(TimeResult(callee.Key, parts, st, f, pc)); Next(); return;
+                }
                 if (callee.Key.StartsWith("System.Decimal::.ctor(", StringComparison.Ordinal))
                 {
                     Push(DecimalConstructor(callee, st, f, pc)); Next(); return;
@@ -10582,7 +10699,7 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (TimeCall(callee, st, f, pc)) { Next(); return; }
-                if (_machine != null && GuidComparison(callee, methodArgs))
+                if (GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
                     Val a = callee.HasThis ? Load(st, PopRef(), SlotOf("System.Guid"), f, pc) : Pop();
@@ -10662,7 +10779,14 @@ sealed partial class Proof
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
                 else if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def))
                 {
-                    if (!Feasible(st.Path)) return;
+                    // Only the first call can decide whether the proof takes
+                    // on the assumption. Later ones would ask about a longer
+                    // path each time and change nothing in the report.
+                    // If an unsupported instruction is reached, retry with
+                    // the original pruning at every opaque call.
+                    if (!PruneCalls && OpaqueAssumptions.Contains(callee.Key))
+                        DeferredOpaquePath = true;
+                    else if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
                     var arguments = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
@@ -11635,13 +11759,16 @@ sealed partial class Proof
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
+        if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
+            && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
+            return true;
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
             || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
-        // fsc uses Array.Empty<T>() for [||]. Preserve the shared-empty
-        // identity guard instead of treating this as a fresh allocation.
+        // Array.Empty<T>(), which fsc also uses for [||], returns one shared
+        // array. Preserve its identity guard instead of a fresh allocation.
         if (key == "System.Array::Empty()!!0[]`1" && !callee.HasThis && methodArgs.Length == 1
-            && f.Method.M.IsFSharp && !UsesZeroCore())
+            && !UsesZeroCore())
         {
             RequireFrameworkMember(callee);
             if (f.NoAlloc) throw new Unsupported("initialization of Array.Empty");
@@ -11701,7 +11828,8 @@ sealed partial class Proof
     // they write no memory and reach none but their strings'.
     bool ModelledStringMember(Callee callee)
     {
-        if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32")
+        if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
+            || TextKey(callee.Key) && !UsesZeroCore())
         {
             RequireFrameworkMember(callee);
             return true;
@@ -12211,20 +12339,15 @@ sealed partial class Proof
         if (_machine is { Reach: true, InductiveStep: null } && OpaqueAssumptions.Count != 0)
             return "skipped: [Reachable] requires an opaque history replay";
         string result = CheckMachine(_machine, options);
-        if (!_machine.Reach || !Refuted || Found.Count == 0 ||
-            Found.Any(f => f.Answer != "sat" || f.Failure != ReachGoal || f.UnderInvariant)) return result;
-        // Only a concrete goal witness can discharge an existential check.
-        // Preserve dependency checks before publishing its positive verdict.
-        ReachWitness = Found[0].Inputs!.Single();
-        Found.Clear();
-        Refuted = false;
-        return "proved";
+        // A witness stops exploration. Safety is checked on a fresh machine.
+        return result == ReachGoal ? "proved" : result;
     }
 
     string CheckObligations(Options options)
     {
         if (_obligations.Count == 0)
             return "proved";
+        _goalWork = 0;
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
@@ -12264,8 +12387,21 @@ sealed partial class Proof
         bool quick = _machine != null && dependencies == null && !_s.MixedTheory && !_s.Nested;
         if (quick)
         {
-            answers = Ask(defs, all, "(check-sat)", seconds, inputs, out var error, work: QuickWork);
+            // A reachability goal is the one question meant to have an
+            // answer. Asked after the safety checks in the same solver it
+            // inherits their search state and can use several times the
+            // work it needs alone, enough to pass the limit. Ask it apart.
+            var goals = all.Where(i => _obligations[i].What == ReachGoal).ToList();
+            answers = Ask(defs, all.Except(goals), "(check-sat)", seconds, inputs, out var error, work: QuickWork);
             if (error != null) return error;
+            if (goals.Count != 0)
+            {
+                long before = _solver.Work;
+                var reached = Ask(defs, goals, "(check-sat)", seconds, inputs, out error, work: QuickWork);
+                if (error != null) return error;
+                _goalWork += _solver.Work - before;
+                foreach (var a in reached) answers[a.Key] = a.Value;
+            }
         }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
@@ -12347,8 +12483,10 @@ sealed partial class Proof
                     : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
+                long before = _solver.Work;
                 var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
                 if (error != null) return error;
+                if (remaining.Any(i => _obligations[i].What == ReachGoal)) _goalWork += _solver.Work - before;
                 foreach (var a in shared) answers[a.Key] = a.Value;
             }
         }
@@ -12408,6 +12546,7 @@ sealed partial class Proof
         var problems = new List<string>();
         bool sat = false;
         bool unconfirmedGoal = false;
+        string? confirmedGoal = null;
         int witnessRetries = 3;
         string? uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -12451,11 +12590,16 @@ sealed partial class Proof
         }
         bool showedCallPair = false;
         HashSet<(string What, string Where)>? schedulesShown = _concurrent == null ? null : [];
-        foreach (var (index, (answer, originalModel)) in answers.OrderBy(a => a.Key))
+        // One confirmed history settles the existential goal across all return
+        // paths. Defer unknown goal answers, but always process safety answers.
+        var ordered = _machine is { Reach: true }
+            ? answers.OrderBy(a => a.Value.Answer == "unknown" && _obligations[a.Key].What == ReachGoal).ThenBy(a => a.Key)
+            : answers.OrderBy(a => a.Key);
+        foreach (var (index, (answer, originalModel)) in ordered)
         {
             string model = originalModel;
             var o = _obligations[index];
-            if (answer == "unsat")
+            if (answer == "unsat" || confirmedGoal != null && o.What == ReachGoal)
                 continue;
             if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit)
             {
@@ -12508,12 +12652,16 @@ sealed partial class Proof
                 }
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
-                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 &&
-                    !TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
+                if (o.What == ReachGoal && _machine is { Reach: true } machine)
                 {
-                    // A candidate that depends on the helper is inconclusive.
-                    // Keep checking other witnesses and concrete safety failures.
-                    unconfirmedGoal = true;
+                    // A successful goal is never a safety finding. Finish the
+                    // batch before publishing a witness, regardless of order.
+                    if (sat) continue;
+                    if (OpaqueAssumptions.Count == 0 ||
+                        TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
+                        confirmedGoal = MachineWitness(machine, model, index);
+                    else
+                        unconfirmedGoal = true;
                     continue;
                 }
                 sat = true;
@@ -12539,7 +12687,7 @@ sealed partial class Proof
             }
         }
         Refuted = sat;
-        if (unconfirmedGoal && problems.Count == 0)
+        if (unconfirmedGoal && confirmedGoal == null && problems.Count == 0)
         {
             _inconclusiveWitness = true;
             return UnconfirmedGoal;
@@ -12548,6 +12696,11 @@ sealed partial class Proof
         if (incomplete == 1) throw new Unsupported(uncertain!);
         if (incomplete == 2)
             return "skipped: contracts or loop invariants allow different results for the same arguments";
+        if (confirmedGoal != null && problems.Count == 0)
+        {
+            ReachWitness = confirmedGoal;
+            return ReachGoal;
+        }
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }
 

@@ -200,6 +200,9 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
   [strings, `bool`, `char`, integers or enums](#numbers-enums-and-several-arguments).
 - The spec must be a `Prove`, `ProveFails` or `StateMachine` spec that needs only
   repeatability. [`Reachable`](#reachable-states) checks have extra rules.
+- A method with a `Requires` or `Ensures` can call a helper that carries the
+  marker itself. Its proof is conditional on the helper, and so is the proof of
+  every caller that relies on its contract.
 - The prover rejects `[MustThrow]` on an opaque helper because the model assumes
   normal return.
 
@@ -216,9 +219,9 @@ overloads qualify, give the full signature that the error lists, such as
 `Shipping::Fee(Int32,String)Int32`. A `string -> string` overload is chosen
 without one.
 
-A run-wide override changes only those specs. Other checked methods, such as a
-`[NoThrow]` method or one with contracts, can't report the assumption. The prover
-reads the helper's real code there, including in the helper's own checks. If it
+A run-wide override changes only those specs. In other checked methods, such as
+a `[NoThrow]` method or one with contracts, the prover reads the helper's real
+code, including in the helper's own checks. If it
 can't follow that code, the method is skipped, as it is without the override.
 Adding `[ProveFails]` to such a method doesn't change this.
 
@@ -302,9 +305,11 @@ introduces it.
 - Discovery withholds a stronger precondition when checking a caller requires
   this assumption.
 - Inference suppresses verified suggestions that depend on opaque helpers.
-- Contract mutation treats those baselines as inconclusive, including
-  dependencies checked through other contracts. A baseline is the check of the
-  original code, before any mutation.
+- Mutation and contract mutation run their trials under the same assumption as
+  the proofs they stand for. Each affected row lists the helpers in
+  `opaqueAssumptions`, and the text report adds a `conditional on` line. A kill
+  means the proof run would report the failure. It may use a result that the
+  real helper never returns.
 
 ## F# active patterns and Choice
 
@@ -491,10 +496,52 @@ Dates range from zero through 3155378975999999999 ticks. All signed 64-bit
 durations are allowed. Dates read from array fields, lists, maps and
 dictionaries have the same range as ordinary date arguments.
 
+### Calculating with time values
+
+You can also add, subtract and convert time values. This works the same way in C#
+and F#. The first of these specs from [Framework.fs](../../tests/fsharp/Framework.fs)
+says that a login that is more than 15 minutes old was issued before now. The second
+forgets that .NET has a last date:
+
+```fsharp no-check reason="Excerpt from tests/fsharp/Framework.fs"
+[<Prove>]
+let expiry (now: DateTime) (issued: DateTime) = not (now - issued > TimeSpan.FromMinutes 15.0) || now > issued
+
+[<ProveFails("makes a date out of range")>]
+let nextDay (day: DateTime) = day.AddDays 1.0 > day
+```
+
+`nextDay` fails with a day at the end of the year 9999, where `AddDays` throws. Limit
+the date with `Prove.Assume` or a `Requires` to rule that out.
+
+| Type | Supported |
+| --- | --- |
+| `TimeSpan` | `+`, `-`, negation, `Duration`, `FromDays` to `FromMilliseconds` with one number, `FromTicks`, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, and `new TimeSpan` from ticks or from hours, minutes and seconds |
+| `DateTime` | `+` and `-`, `AddDays` to `AddMilliseconds`, `AddTicks`, `Date`, `TimeOfDay`, `DayOfWeek`, `Hour` to `Millisecond`, and `new DateTime` from ticks or from a constant calendar date |
+| `DateTimeOffset` | The difference between two values, and `UtcDateTime` |
+
+Calculations that .NET rejects fail a proof, in the same way as an index out of
+range:
+
+| The report says | What went wrong |
+| --- | --- |
+| `makes a date out of range` | The date would be before the year 1 or after 9999. |
+| `overflows a TimeSpan` | The duration doesn't fit in 64 bits. |
+| `makes a TimeSpan from NaN` | A `FromMinutes` or similar call got `NaN`. |
+| `negates TimeSpan.MinValue` | `-t`, `Negate` or `Duration` has no result for the smallest duration. |
+
+`AddDays` and similar calls take a `double`. .NET 7 changed how they round, and the
+prover follows .NET 7 and later. For older targets it skips them. `AddTicks` and
+adding a `TimeSpan` work for every target.
+
 ### What the time model leaves out
 
 - The model omits offsets and `Kind`. Operations that need them, time zone
-  conversions, time constructors and clock reads fall outside this model.
+  conversions and constructing a `DateTimeOffset` are skipped.
+- Reading the clock, as in `DateTime.UtcNow`, is skipped. Pass the current time to
+  the method as an argument, and the proof covers every possible time.
+- `Year`, `Month`, `Day`, `AddMonths`, `AddYears`, parsing and formatting are
+  skipped.
 - The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
   The logical tick value describes comparisons and cannot represent the physical
   layout.
