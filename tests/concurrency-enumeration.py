@@ -201,24 +201,42 @@ for project, improved in [
 debug = work / 'concurrency-fsharp-debug'
 subprocess.run(['dotnet', 'build', root / 'tests/concurrency-fsharp', '-c', 'Debug', '-o', debug,
                 '-v', 'quiet'], check=True)
-run = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', debug / 'Specs.dll', '--report', 'text',
-                      '--widths', '32,64'], text=True, capture_output=True)
-assert run.returncode == 1, (run.stdout, run.stderr)
+
+def debug_report(folder):
+    run = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', folder / 'Specs.dll', '--report', 'text',
+                          '--widths', '32,64'], text=True, capture_output=True)
+    assert run.returncode == 1, (run.stdout, run.stderr)
+    return run.stdout
+
+
+report_debug = debug_report(debug)
+# SDK 10 can emit TaskBuilder.Run with closures instead of MoveNext in
+# Debug. Keep the unoptimized lock checks below. For this compiler shape
+# also build with task lowering enabled and check every await and resume.
+tasks = report_debug
+dynamic = 'skipped: [ConcurrentProve] unsupported worker call to Microsoft.FSharp.Control.TaskBuilderModule::get_task'
+if dynamic in report_debug and subprocess.check_output(['dotnet', '--version'], text=True).startswith('10.'):
+    lowered = work / 'concurrency-fsharp-debug-tasks'
+    subprocess.run(['dotnet', 'build', root / 'tests/concurrency-fsharp', '-c', 'Debug', '-p:Optimize=true',
+                    '--artifacts-path', work / 'debug-tasks-build', '-o', lowered, '-v', 'quiet'], check=True)
+    tasks = debug_report(lowered)
+    print('ok   built F# Debug task state machines with optimization enabled')
+
 for width in [32, 64]:
-    assert f'ok   asyncAtomic (nint {width}): proved (all interleavings' in run.stdout, run.stdout
-    assert f'ok   asyncSymbolic (nint {width}): proved (all allowed inputs' in run.stdout, run.stdout
-    line, = [line for line in run.stdout.splitlines() if line.startswith(f'FAIL asyncLostUpdate (nint {width}):')]
+    assert f'ok   asyncAtomic (nint {width}): proved (all interleavings' in tasks, tasks
+    assert f'ok   asyncSymbolic (nint {width}): proved (all allowed inputs' in tasks, tasks
+    line, = [line for line in tasks.splitlines() if line.startswith(f'FAIL asyncLostUpdate (nint {width}):')]
     for worker in 'AB':
         assert re.search(fr'{worker} reads count = 0.*{worker} awaits Task.Yield.*{worker} resumes.*{worker} writes count = 1', line), line
-    assert f'ok   threeClaims (nint {width}): proved (all interleavings, 3 workers' in run.stdout, run.stdout
-    assert f'ok   fourResults (nint {width}): proved (all allowed inputs, all interleavings, 4 workers' in run.stdout, run.stdout
-    assert f'ok   fourAtomic (nint {width}): proved (all interleavings, 4 workers' in run.stdout, run.stdout
-    assert f'FAIL threeCycle (nint {width}): deadlock:' in run.stdout, run.stdout
-    assert f'ok   sharedAtomic (nint {width}): proved (all interleavings' in run.stdout, run.stdout
-    assert f'ok   locked (nint {width}): proved (all interleavings' in run.stdout, run.stdout
-    line, = [line for line in run.stdout.splitlines() if line.startswith(f'FAIL oppositeOrder (nint {width}):')]
+    assert f'ok   threeClaims (nint {width}): proved (all interleavings, 3 workers' in report_debug, report_debug
+    assert f'ok   fourResults (nint {width}): proved (all allowed inputs, all interleavings, 4 workers' in report_debug, report_debug
+    assert f'ok   fourAtomic (nint {width}): proved (all interleavings, 4 workers' in report_debug, report_debug
+    assert f'FAIL threeCycle (nint {width}): deadlock:' in report_debug, report_debug
+    assert f'ok   sharedAtomic (nint {width}): proved (all interleavings' in report_debug, report_debug
+    assert f'ok   locked (nint {width}): proved (all interleavings' in report_debug, report_debug
+    line, = [line for line in report_debug.splitlines() if line.startswith(f'FAIL oppositeOrder (nint {width}):')]
     assert 'deadlock:' in line and 'held by A' in line and 'held by B' in line and 'schedule = [' in line, line
-    assert f'ok   cannotOverdrawLocked (nint {width}): proved (all allowed inputs, all interleavings' in run.stdout, run.stdout
-    line, = [line for line in run.stdout.splitlines() if line.startswith(f'FAIL orderCanChange (nint {width}):')]
+    assert f'ok   cannotOverdrawLocked (nint {width}): proved (all allowed inputs, all interleavings' in report_debug, report_debug
+    line, = [line for line in report_debug.splitlines() if line.startswith(f'FAIL orderCanChange (nint {width}):')]
     assert 'deadlock:' in line and 'when reverse order = true, schedule = [' in line, line
 print('ok   F# debug locks, symbolic withdrawals and deadlock schedules at both widths')
