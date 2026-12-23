@@ -170,7 +170,8 @@ sealed partial class Proof
     // same-named type from a different dependency cannot describe its effects.
     bool DirectHelper(Callee callee) => callee.MethodArgs.Length == 0 && DirectHelperBody(callee);
 
-    bool DirectHelperBody(Callee callee)
+    // scalarRefs: only the lifetime check follows references to numbers.
+    bool DirectHelperBody(Callee callee, bool scalarRefs = false)
     {
         if (callee.Def is not { } def || ReferenceAssembly(def.M)) return false;
         var m = def.M;
@@ -189,7 +190,7 @@ sealed partial class Proof
             return false;
         static bool Indirect(string t) => t.EndsWith('&') || t.EndsWith('*') || t is "TypedReference" or "fnptr";
         return callee.Sig.Header.CallingConvention == SignatureCallingConvention.Default
-            && !Indirect(callee.Sig.ReturnType) && !callee.Sig.ParameterTypes.Any(Indirect)
+            && !Indirect(callee.Sig.ReturnType) && !callee.Sig.ParameterTypes.Any(t => Indirect(t) && !(scalarRefs && ScalarRef(t)))
             && callee.TypeArgs.Length == 0;
     }
 
@@ -297,10 +298,11 @@ sealed partial class Proof
         // to that argument. A write that stays shared after that is an error.
         void RequireWritableReference(Lifetime value)
         {
-            if (contract.Checked || (value & Lifetime.Shared) == 0 || origins.HasRange(value)) return;
+            if (contract.Checked || (value & Lifetime.Shared) == 0) return;
             Lifetime parameters = 0;
             for (int k = 0; k < call.Arguments.Length; k++) parameters |= Origin(k);
-            var required = origins.ToRoots(value) & parameters & ~contract.Mutable;
+            var roots = origins.HasRange(value) ? origins.RangeRoots(value) : value;
+            var required = origins.ToRoots(roots) & parameters & ~(contract.Mutable | contract.Spans);
             if (required != 0) throw new NeedsMutable(method, required);
         }
         var loops = IterationWindow.Find(code);
@@ -371,8 +373,10 @@ sealed partial class Proof
                 entry[locals + k] = new(call.Arguments[k], Table: TableFacts.Default);
             if (!contract.TakesSpan(k)) continue;
             var id = origins.Borrow(new ArrayRange(Origin(k), 0, null), out _);
-            entry[locals + k] = id | (call.Arguments[k] & Lifetime.Row) |
-                (contract.RequiresMutable(k) ? Lifetime.Loan : Lifetime.Shared);
+            bool writable = contract.RequiresMutable(k), number = ScalarRef(argumentTypes[k]);
+            entry[locals + k] = new(id | (call.Arguments[k] & Lifetime.Row) |
+                (writable && !number ? Lifetime.Loan : Lifetime.Shared), Reserved: writable && number,
+                Identity: -2 - k);
         }
         Merge(0, entry);
         while (pending.TryDequeue(out pc))
@@ -470,6 +474,8 @@ sealed partial class Proof
             }
             void EndViews(Lifetime affected)
             {
+                // A reference into a child was possibly reached through its parent.
+                affected |= origins.InnerViews(affected);
                 for (int k = 0; k < values.Count; k++)
                     values[k] = values[k] with { Life = (Lifetime)OwnershipRules.AfterStorageChange(
                         (ulong)values[k].Life, (ulong)affected) };
@@ -553,13 +559,48 @@ sealed partial class Proof
                 EndLoans(children);
                 if (write) Invalidate(children, move: false);
             }
-            Lifetime RangeAddress(bool write = false)
+            Lifetime RangeAddress()
             {
                 var address = Pop();
                 if (!origins.IsRange(address)) throw Stop("indirect access outside a tracked array range");
-                if (write) RequireWritableSpan(address);
-                UseSpan(address, write);
+                UseSpan(address, write: false);
                 return address;
+            }
+            void WriteIndirect()
+            {
+                var address = PopValue();
+                if (!origins.IsRange(address.Life)) throw Stop("indirect access outside a tracked array range");
+                RequireWritableSpan(address.Life);
+                UseSpan(address.Life, write: true);
+                if (address.Reserved) EndOtherViews(address);
+                else Write(address.Life);
+            }
+            // Taking an address does not say whether it will be written, so
+            // it starts as a shared view. The first write, or a call that may
+            // write, turns a reserved one into the only valid view. All
+            // references to one place share a bit, so many sites need few
+            // slots. Their Identity tells a copy from a second address.
+            ScopeValue Address(Lifetime source, int? start, int field = 0)
+            {
+                if ((source & Origins) == 0 || (source & Lifetime.Outer) != 0)
+                    throw Stop("the address of a field in an untracked object");
+                // An owned child projects an exclusive loan of one root.
+                if (!OwnershipRules.SingleRoot((ulong)source) ||
+                    (source & Lifetime.Loan) != 0 && !contract.AllowsExclusive(source, move: false))
+                    throw Stop("an address requires a single direct source");
+                var id = origins.Borrow(new ArrayRange(source & Origins, start, 1, CursorSite: ArrayRange.Reference, Field: field), out _);
+                return Fresh(id | (source & Lifetime.Row) | Lifetime.Shared) with
+                    { Reserved = contract.AllowsExclusive(source, move: false), Identity = NewIdentity() };
+            }
+            void EndOtherViews(ScopeValue reference)
+            {
+                var views = (ulong)origins.SameStorage(reference.Life & Origins);
+                for (int k = 0; k < values.Count; k++)
+                {
+                    if (reference.Identity != -1 && values[k].Identity == reference.Identity) continue;
+                    ulong life = OwnershipRules.EndLoan((ulong)values[k].Life, views);
+                    values[k] = values[k] with { Life = (Lifetime)OwnershipRules.AfterOwnerUse(life, views, false) };
+                }
             }
             void Attach(Lifetime target, Lifetime child, int? token = null, string destination = "an [Owned] field",
                 bool sameScope = false)
@@ -610,7 +651,32 @@ sealed partial class Proof
                         : "possible use after object scope disposal");
                 if (slot == scope?.Slot)
                     throw Stop("copying an object scope");
+                values[slot] = Identified(values[slot]);
                 values.Add(values[slot]);
+            }
+            void Store(int slot, ScopeValue value)
+            {
+                values[slot] = value;
+                Invalidate(origins.LocalViews(slot), move: false);
+            }
+            // A new address is named after this instruction. A value that still
+            // has the name from an earlier iteration may be another reference.
+            int NewIdentity()
+            {
+                for (int k = 0; k < values.Count; k++)
+                    if (values[k].Identity == pc) values[k] = values[k] with { Identity = -1 };
+                return pc;
+            }
+            // Copying a reference renames all its known copies. The names then
+            // agree when a join later mixes the reference being copied.
+            ScopeValue Identified(ScopeValue value)
+            {
+                int old = value.Identity;
+                if (!value.Reserved || old == pc) return value;
+                NewIdentity();
+                for (int k = 0; old != -1 && k < values.Count; k++)
+                    if (values[k].Identity == old) values[k] = values[k] with { Identity = pc };
+                return value with { Identity = pc };
             }
             void LoadSimple(Instruction load)
             {
@@ -911,13 +977,13 @@ sealed partial class Proof
             else if (i.StoresLocal)
             {
                 if (i.Local == scope?.Slot) throw Stop("overwriting the active scope");
-                values[i.Local] = PopValue();
+                Store(i.Local, PopValue());
             }
             else switch (i.Code)
             {
                 case ILOpCode.Nop: break;
                 case ILOpCode.Starg: case ILOpCode.Starg_s:
-                    values[locals + i.Operand] = PopValue();
+                    Store(locals + i.Operand, PopValue());
                     break;
                 case ILOpCode.Ldloca: case ILOpCode.Ldloca_s:
                 case ILOpCode.Ldarga: case ILOpCode.Ldarga_s:
@@ -930,12 +996,15 @@ sealed partial class Proof
                     else if (ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt,
                         Call: QueueTryPeek or StackTryPeek or TryDequeue or TryPop } attempt)
                     {
+                        // The call assigns the variable even when it returns false.
+                        Invalidate(origins.LocalViews(slot), move: false);
                         Next(ApplyQueueStackCall(attempt, slot));
                         continue;
                     }
                     else if (ownership && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt,
                         Call: TryGetDictionaryValue or RemoveDictionaryValue or TryGetSetValue } lookup)
                     {
+                        Invalidate(origins.LocalViews(slot), move: false);
                         Next(ApplyTableCall(lookup, slot));
                         continue;
                     }
@@ -1040,13 +1109,25 @@ sealed partial class Proof
                                     bool item = operationOnSpan.Pc != i.End;
                                     if (item) Pop();
                                     var range = RangeAddress();
-                                    values.Add(Fresh(item ? range : Lifetime.Outer));
+                                    if (!item) values.Add(Lifetime.Outer);
+                                    else
+                                    {
+                                        // Taking the address is shared until its first write.
+                                        // Keep the parent span live and distinguish copied refs
+                                        // from a second lookup of the same element.
+                                        var spanElement = origins.Reborrow(range, LiteralBefore(operationOnSpan.Pc), 1,
+                                            ArrayRange.Reference, out _);
+                                        values.Add(Fresh(spanElement | (range & Lifetime.Row) | Lifetime.Shared) with
+                                            { Reserved = contract.AllowsExclusive(range, move: false), Identity = NewIdentity() });
+                                    }
                                     break;
                             }
                         }
                         Next(operationOnSpan.End);
                         continue;
                     }
+                    else if (ownership && PrimitiveRules.Scalar(argument ? argumentTypes[i.Operand] : localTypes[slot]))
+                        values.Add(Address(origins.Local(slot) | Lifetime.Direct, 0));
                     else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
                 case ILOpCode.Ldnull: case ILOpCode.Ldstr:
@@ -1054,7 +1135,7 @@ sealed partial class Proof
                     values.Add(Lifetime.Outer);
                     break;
                 case ILOpCode.Dup:
-                    var top = PopValue();
+                    var top = Identified(PopValue());
                     values.Add(top);
                     values.Add(top);
                     break;
@@ -1290,6 +1371,13 @@ sealed partial class Proof
                     values.Add(OwnerAtSite(owner));
                     Next(exchange.End);
                     continue;
+                case ILOpCode.Ldflda when ownership && FieldTypeOf(m, i.Operand) is { } number && PrimitiveRules.Scalar(number):
+                    if (MetadataTokens.EntityHandle(i.Operand) is not { Kind: HandleKind.FieldDefinition } numberField ||
+                        (m.R.GetTypeDefinition(m.R.GetFieldDefinition((FieldDefinitionHandle)numberField).GetDeclaringType())
+                            .Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
+                        throw Stop("the address of a field with an unknown or explicit layout");
+                    values.Add(Address(Pop(), null, i.Operand));
+                    break;
                 case ILOpCode.Stfld when ownership && OwnedField(m, i.Operand):
                     var child = Pop();
                     Attach(Pop(), child, i.Operand);
@@ -1298,6 +1386,7 @@ sealed partial class Proof
                     Publish("an instance field");
                     var target = Pop();
                     Write(target);
+                    Invalidate(origins.InnerViews(target, i.Operand), move: false);
                     if ((target & Origins) != 0 && FieldTypeOf(m, i.Operand) is { } stored &&
                         OwnershipReference(stored))
                         throw Stop("replacing a reference field in an exclusive input");
@@ -1309,7 +1398,10 @@ sealed partial class Proof
                     if (!PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand)))))
                         throw Stop("only primitive array element addresses are supported");
                     Pop();
-                    values.Add(Fresh(BorrowRange(Pop(), LiteralBefore(i.Pc), 1, readOnly: false)));
+                    var elements = Pop();
+                    var elementRange = new ArrayRange(elements & Origins, LiteralBefore(i.Pc), 1);
+                    EndLoans(origins.Conflicts(elementRange)); // a writable span of this element
+                    values.Add(Address(elements, elementRange.Start));
                     break;
                 case >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_r8 when ownership:
                 case ILOpCode.Ldobj when ownership:
@@ -1319,7 +1411,7 @@ sealed partial class Proof
                 case >= ILOpCode.Stind_i1 and <= ILOpCode.Stind_r8 when ownership:
                 case ILOpCode.Stind_i or ILOpCode.Stobj when ownership:
                     Publish("an array element");
-                    Write(RangeAddress(write: true));
+                    WriteIndirect();
                     break;
                 case ILOpCode.Ldelem when ownership && OwnershipReference(m.TypeName(MetadataTokens.EntityHandle(i.Operand))):
                 case ILOpCode.Ldelem_ref when ownership:
@@ -1417,13 +1509,14 @@ sealed partial class Proof
                             var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                             if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
                                 throw Stop("open virtual dispatch to " + Short(callee.Key));
-                            if (!DirectHelper(callee))
+                            if (callee.MethodArgs.Length != 0 || !DirectHelperBody(callee, scalarRefs: true))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                             var helper = callee.RequireDefinition();
                             var permissions = OwnershipOf(helper);
                             bool singleSpan = count == 1 && permissions.ReturnsSpan;
                             var args = new Lifetime[count];
+                            var references = new ScopeValue[count];
                             for (int k = count - 1; k >= 0; k--)
                             {
                                 var argumentValue = PopValue();
@@ -1432,9 +1525,12 @@ sealed partial class Proof
                                 if (permissions.NeedsDefaultTable(k) && (argumentValue.Table & TableFacts.Default) == 0)
                                     throw Stop("cannot establish [DefaultComparer] for " + Short(callee.Key));
                                 args[k] = argumentValue.Life;
+                                references[k] = argumentValue;
                                 if (permissions.TakesSpan(k))
                                 {
-                                    if (!origins.IsRange(args[k])) throw Stop("expected a tracked span argument");
+                                    if (!origins.IsRange(args[k]))
+                                        throw Stop(callee.HasThis && k == 0 || !ScalarRef(callee.Sig.ParameterTypes[k - (callee.HasThis ? 1 : 0)])
+                                            ? "expected a tracked span argument" : "expected a tracked reference argument");
                                 }
                                 else if (origins.HasRange(args[k]))
                                     throw Stop("span arguments require [Borrowed], [BorrowedMut] or a supported scoped span helper");
@@ -1461,8 +1557,8 @@ sealed partial class Proof
                                 bool inferred = !permissions.Checked;
                                 if (inferred && (args[k] & (Origins | Lifetime.Shared)) == 0) continue;
                                 if (permissions.TakesSpan(k)) RequireWritableSpan(args[k]);
-                                else if (!move) RequireWritableReference(args[k]);
-                                if (!contract.AllowsExclusive(args[k], move))
+                                if (!move && !references[k].Reserved) RequireWritableReference(args[k]);
+                                if (!references[k].Reserved && !contract.AllowsExclusive(args[k], move))
                                     throw Escape(move ? "transfer requires an owned reference"
                                         : inferred && (args[k] & Lifetime.Shared) != 0
                                             ? "write through a shared borrow by " + Short(callee.Key)
@@ -1473,7 +1569,8 @@ sealed partial class Proof
                                             : "possible alias in a mutable borrow");
                                 // Even a read-only implementation may use its
                                 // permission to write under the declared contract.
-                                if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move);
+                                if (references[k].Reserved) EndOtherViews(references[k]);
+                                else if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move);
                             }
                             if (summary.Returns == Lifetime.None) continue; // wait for a normal return
                             var tableFacts = summary.ReturnedTable;

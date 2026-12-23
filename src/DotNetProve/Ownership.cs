@@ -57,13 +57,17 @@ sealed partial class Module
     {
         if (_inlinableContract is { } known) return known.Length == 0 ? null : known;
         string found = "";
+        // Loading FSharp.Core explicitly (as the proof server does) must
+        // not turn its internal byrefs into user ownership contracts.
+        bool core = AssemblyName == "FSharp.Core" && R.GetAssemblyDefinition().Culture.IsNil &&
+            Convert.ToHexString(R.GetAssemblyDefinition().GetAssemblyName().GetPublicKeyToken() ?? []) == "B03F5F7F11D50A3A";
         if (R.IsAssembly && IsFSharp)
             foreach (var h in R.MethodDefinitions)
             {
                 var md = R.GetMethodDefinition(h);
                 // An abstract slot has no body that a caller could absorb.
-                if (md.RelativeVirtualAddress != 0 && HasOwnershipParameters(h) &&
-                    (md.ImplAttributes & MethodImplAttributes.NoInlining) == 0)
+                if (md.RelativeVirtualAddress != 0 && (md.ImplAttributes & MethodImplAttributes.NoInlining) == 0 &&
+                    (HasOwnershipParameters(h) || !core && md.DecodeSignature(new TypeText(this), null).ParameterTypes.Any(Proof.ScalarRef)))
                 {
                     found = R.GetString(md.Name);
                     break;
@@ -154,6 +158,33 @@ sealed partial class Proof
     bool ScalarSpan(string type) => type.EndsWith('>') &&
         TrySlotOf(type) is { Kind: 'S', Elem: { } element } && PrimitiveRules.Scalar(element);
 
+    // A reference to a number is a span of one element. The modifier states
+    // the access: in and ref readonly only read, ref and out may write.
+    internal static bool ScalarRef(string type) => type.EndsWith('&') && PrimitiveRules.Scalar(type[..^1]);
+
+    static bool ReadOnlyRef(Module m, Parameter p)
+    {
+        var attributes = p.GetCustomAttributes();
+        return m.Has(attributes, "System.Runtime.CompilerServices.IsReadOnlyAttribute", exact: true) ||
+            m.Has(attributes, "System.Runtime.CompilerServices.RequiresLocationAttribute", exact: true);
+    }
+
+    // The scalar references of a method, and those it may only read.
+    static (Lifetime All, Lifetime ReadOnly) ScalarRefs(Module m, MethodDefinition md, MethodSignature<string> sig)
+    {
+        Lifetime all = 0, readOnly = 0;
+        int offset = sig.Header.IsInstance ? 1 : 0;
+        for (int k = 0; k < sig.ParameterTypes.Length; k++)
+            if (ScalarRef(sig.ParameterTypes[k])) all |= Origin(k + offset);
+        if (all == 0) return default;
+        foreach (var h in md.GetParameters())
+        {
+            var p = m.R.GetParameter(h);
+            if (p.SequenceNumber > 0 && ReadOnlyRef(m, p)) readOnly |= Origin(p.SequenceNumber - 1 + offset);
+        }
+        return (all, all & readOnly);
+    }
+
     // Only an unmarked helper can acquire an inferred requirement. A checked
     // entry point must never silently assume exclusive access to an input.
     // ScopedRef selects candidates. We still check the entire executable body.
@@ -162,7 +193,14 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         const string scoped = "System.Runtime.CompilerServices.ScopedRefAttribute";
-        if (!md.Attributes.HasFlag(MethodAttributes.Static)) return default;
+        var sig = md.DecodeSignature(new TypeText(m), null);
+        if (m.HasAttribute(method.H, "NoEscapeAttribute")) return default;
+        var (refs, readOnly) = ScalarRefs(m, md, sig);
+        if (refs != 0 && ErasedBoundary() is { } problem) throw new Unsupported(problem);
+        // The other parameters of a helper with references stay unmarked.
+        var unmarked = refs == 0 ? default : new OwnershipContract
+            { Spans = refs, Borrowed = readOnly, Mutable = refs & ~readOnly };
+        if (!md.Attributes.HasFlag(MethodAttributes.Static)) return unmarked;
         Lifetime spans = 0, writable = 0;
         foreach (var h in md.GetParameters())
         {
@@ -170,8 +208,8 @@ sealed partial class Proof
             if (p.SequenceNumber == 0 || !m.Has(p.GetCustomAttributes(), scoped, exact: true)) continue;
             spans |= Origin(p.SequenceNumber - 1);
         }
-        if (spans == 0 || m.HasAttribute(method.H, "NoEscapeAttribute")) return default;
-        var sig = md.DecodeSignature(new TypeText(m), null);
+        spans &= ~refs; // scoped on a reference says nothing about its access
+        if (spans == 0) return unmarked;
         if (sig.ReturnType != "Void" && !PrimitiveRules.Scalar(sig.ReturnType)) return default;
         for (int k = 0; k < sig.ParameterTypes.Length; k++)
         {
@@ -179,13 +217,14 @@ sealed partial class Proof
             var id = Origin(k);
             if ((spans & id) == 0)
             {
-                if (!PrimitiveRules.Scalar(type)) return default;
+                if (!PrimitiveRules.Scalar(type) && !ScalarRef(type)) return default;
                 continue;
             }
             if (!ScalarSpan(type)) return default;
             if (type.StartsWith("System.Span`1<", StringComparison.Ordinal)) writable |= id;
         }
-        return new OwnershipContract { Checked = true, Borrowed = spans, Spans = spans, InferMutable = writable };
+        return new OwnershipContract { Checked = true, Borrowed = spans | readOnly, Spans = spans | refs,
+            Mutable = refs & ~readOnly, InferMutable = writable };
     }
 
     OwnershipContract OwnershipOf(MethodRef method)
@@ -238,6 +277,12 @@ sealed partial class Proof
                     throw new Unsupported("expected exactly one of [Owned], [BorrowedMut] or [Borrowed] on a reference parameter");
                 var type = sig.ParameterTypes[index];
                 var id = Origin(index + offset);
+                if (ScalarRef(type))
+                {
+                    if (take || edit == ReadOnlyRef(m, p))
+                        throw new Unsupported("a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]");
+                    continue; // the modifier already grants this access
+                }
                 if (ScalarSpan(type))
                 {
                     if (take || edit && !type.StartsWith("System.Span`1<", StringComparison.Ordinal))
@@ -289,11 +334,15 @@ sealed partial class Proof
         // permission would bypass the shared borrow. Only explicitly named
         // borrows are eligible as sources for a dependent return.
         if (offset != 0) borrowed |= Origin(0);
+        var (refs, readOnly) = ScalarRefs(m, md, sig);
+        spans |= refs;
+        borrowed |= readOnly;
+        mutable |= refs & ~readOnly;
         for (int j = 0; j < sig.ParameterTypes.Length; j++)
         {
             var type = sig.ParameterTypes[j];
             if (ScalarSpan(type)) spans |= Origin(j + offset);
-            else if (!ArenaHandle(type) && !OwnershipReference(type)) continue;
+            else if (ScalarRef(type) || !ArenaHandle(type) && !OwnershipReference(type)) continue;
             borrowed |= Origin(j + offset) & ~(owned | mutable);
         }
 

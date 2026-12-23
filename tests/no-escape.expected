@@ -8,10 +8,10 @@ ok   ReadBesideWrite (nint 32): proved
 ok   ReadBesideWrite (nint 64): proved
 ok   Elements (nint 32): proved
 ok   Elements (nint 64): proved
-FAIL SameElement (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameElement IL_000f
-FAIL SameElement (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::SameElement IL_000f
-FAIL Dynamic (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::Dynamic IL_0011
-FAIL Dynamic (nint 64): [Ownership] possible use of an ended mutable loan at ArrayLoans::Dynamic IL_0011
+FAIL SameElement (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::SameElement IL_0012
+FAIL SameElement (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::SameElement IL_0012
+FAIL Dynamic (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::Dynamic IL_0011
+FAIL Dynamic (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::Dynamic IL_0011
 ok   DirectDisjoint (nint 32): proved
 ok   DirectDisjoint (nint 64): proved
 FAIL DirectOverlap (nint 32): [Ownership] possible use of an ended mutable loan at ArrayLoans::DirectOverlap IL_000d
@@ -582,6 +582,142 @@ FAIL UnknownFactory (nint 32): skipped: [Ownership] cannot establish [OwnedEleme
 FAIL UnknownFactory (nint 64): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::UnknownFactory IL_0007
 FAIL EscapingQueue (nint 32): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
 FAIL EscapingQueue (nint 64): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
+ok   TryRead (nint 32): proved
+ok   TryRead (nint 64): proved
+ok   Sum (nint 32): proved
+ok   Sum (nint 64): proved
+ok   Edit (nint 32): proved
+ok   Edit (nint 64): proved
+ok   Take (nint 32): proved
+ok   Take (nint 64): proved
+ok   View (nint 32): proved
+ok   View (nint 64): proved
+ok   Local (nint 32): proved
+ok   Local (nint 64): proved
+ok   Argument (nint 32): proved
+ok   Argument (nint 64): proved
+ok   OutLocal (nint 32): proved
+ok   OutLocal (nint 64): proved
+ok   ReadShared (nint 32): proved
+ok   ReadShared (nint 64): proved
+ok   ReadElement (nint 32): proved
+ok   ReadElement (nint 64): proved
+ok   EditField (nint 32): proved
+ok   EditField (nint 64): proved
+ok   SwapFields (nint 32): proved
+ok   SwapFields (nint 64): proved
+ok   SwapElements (nint 32): proved
+ok   SwapElements (nint 64): proved
+ok   Inferred (nint 32): proved
+ok   Inferred (nint 64): proved
+ok   CollectLocal (nint 32): proved
+ok   CollectLocal (nint 64): proved
+ok   Parameter (nint 32): proved
+ok   Parameter (nint 64): proved
+ok   Marked (nint 32): proved
+ok   Marked (nint 64): proved
+ok   FreshField (nint 32): proved
+ok   FreshField (nint 64): proved
+ok   RefLocal (nint 32): proved
+ok   RefLocal (nint 64): proved
+ok   LoopLocal (nint 32): proved
+ok   LoopLocal (nint 64): proved
+FAIL EditBorrowed (nint 32): [Ownership] write through a shared borrow by References::Add at References::EditBorrowed IL_0007
+FAIL EditBorrowed (nint 64): [Ownership] write through a shared borrow by References::Add at References::EditBorrowed IL_0007
+FAIL OutBorrowed (nint 32): [Ownership] mutable borrow requires exclusive access at References::OutBorrowed IL_0007
+FAIL OutBorrowed (nint 64): [Ownership] mutable borrow requires exclusive access at References::OutBorrowed IL_0007
+FAIL EditBorrowedElement (nint 32): [Ownership] write through a shared borrow by References::Add at References::EditBorrowedElement IL_0008
+FAIL EditBorrowedElement (nint 64): [Ownership] write through a shared borrow by References::Add at References::EditBorrowedElement IL_0008
+FAIL EditView (nint 32): [Ownership] write through a shared borrow by References::Add at References::EditView IL_000c
+FAIL EditView (nint 64): [Ownership] write through a shared borrow by References::Add at References::EditView IL_000c
+FAIL InferredBorrowed (nint 32): [Ownership] write through a shared borrow by References::Bump at References::InferredBorrowed IL_0001
+FAIL InferredBorrowed (nint 64): [Ownership] write through a shared borrow by References::Bump at References::InferredBorrowed IL_0001
+FAIL RefLocalBorrowed (nint 32): [Ownership] write through a shared borrow at References::RefLocalBorrowed IL_0007
+FAIL RefLocalBorrowed (nint 64): [Ownership] write through a shared borrow at References::RefLocalBorrowed IL_0007
+FAIL EditEither (nint 32): [Ownership] write through a shared borrow at References::EditEither IL_0011
+FAIL EditEither (nint 64): [Ownership] write through a shared borrow at References::EditEither IL_0011
+FAIL SameLocal (nint 32): [Ownership] possible alias in a mutable borrow at References::SameLocal IL_000b
+FAIL SameLocal (nint 64): [Ownership] possible alias in a mutable borrow at References::SameLocal IL_000b
+FAIL SameField (nint 32): [Ownership] possible alias in a mutable borrow at References::SameField IL_000c
+FAIL SameField (nint 64): [Ownership] possible alias in a mutable borrow at References::SameField IL_000c
+FAIL ReadAndWrite (nint 32): [Ownership] possible alias in a mutable borrow at References::ReadAndWrite IL_000c
+FAIL ReadAndWrite (nint 64): [Ownership] possible alias in a mutable borrow at References::ReadAndWrite IL_000c
+FAIL FieldOfArgument (nint 32): [Ownership] possible alias in a mutable borrow at References::FieldOfArgument IL_0007
+FAIL FieldOfArgument (nint 64): [Ownership] possible alias in a mutable borrow at References::FieldOfArgument IL_0007
+FAIL OutOfArgument (nint 32): [Ownership] possible alias in a mutable borrow at References::OutOfArgument IL_0007
+FAIL OutOfArgument (nint 64): [Ownership] possible alias in a mutable borrow at References::OutOfArgument IL_0007
+FAIL SameElement (nint 32): [Ownership] possible alias in a mutable borrow at References::SameElement IL_000e
+FAIL SameElement (nint 64): [Ownership] possible alias in a mutable borrow at References::SameElement IL_000e
+FAIL AnyElement (nint 32): [Ownership] possible alias in a mutable borrow at References::AnyElement IL_000e
+FAIL AnyElement (nint 64): [Ownership] possible alias in a mutable borrow at References::AnyElement IL_000e
+FAIL StaleAfterStore (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterStore IL_000d
+FAIL StaleAfterStore (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterStore IL_000d
+FAIL StaleAfterCall (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterCall IL_0012
+FAIL StaleAfterCall (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterCall IL_0012
+FAIL StaleAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterEdit IL_000c
+FAIL StaleAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleAfterEdit IL_000c
+FAIL StaleAfterMove (nint 32): [Ownership] possible use after move at References::StaleAfterMove IL_000c
+FAIL StaleAfterMove (nint 64): [Ownership] possible use after move at References::StaleAfterMove IL_000c
+FAIL StaleView (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleView IL_0012
+FAIL StaleView (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleView IL_0012
+FAIL StaleLocal (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleLocal IL_000b
+FAIL StaleLocal (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleLocal IL_000b
+FAIL StaleSecond (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSecond IL_0010
+FAIL StaleSecond (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSecond IL_0010
+FAIL StaleChild (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleChild IL_001c
+FAIL StaleChild (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleChild IL_001c
+ok   ViewHolder (nint 32): proved
+ok   ViewHolder (nint 64): proved
+ok   ViewBuffer (nint 32): proved
+ok   ViewBuffer (nint 64): proved
+ok   Fill (nint 32): proved
+ok   Fill (nint 64): proved
+ok   CopiedReference (nint 32): proved
+ok   CopiedReference (nint 64): proved
+ok   MixedReference (nint 32): proved
+ok   MixedReference (nint 64): proved
+ok   ReadChildElement (nint 32): proved
+ok   ReadChildElement (nint 64): proved
+ok   ManyElements (nint 32): proved
+ok   ManyElements (nint 64): proved
+FAIL StaleChildElement (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleChildElement IL_001a
+FAIL StaleChildElement (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleChildElement IL_001a
+FAIL StaleReplacedArray (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleReplacedArray IL_0018
+FAIL StaleReplacedArray (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleReplacedArray IL_0018
+FAIL StaleTakenArray (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleTakenArray IL_0022
+FAIL StaleTakenArray (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleTakenArray IL_0022
+FAIL StaleLookup (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleLookup IL_000e
+FAIL StaleLookup (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleLookup IL_000e
+FAIL StaleRemove (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleRemove IL_0012
+FAIL StaleRemove (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleRemove IL_0012
+FAIL StaleDequeue (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleDequeue IL_000d
+FAIL StaleDequeue (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleDequeue IL_000d
+FAIL StalePop (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StalePop IL_0011
+FAIL StalePop (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StalePop IL_0011
+FAIL StaleEither (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleEither IL_0015
+FAIL StaleEither (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleEither IL_0015
+FAIL StaleFromLoop (nint 32): [Ownership] possible use of a borrow after its iteration ended at References::StaleFromLoop IL_001b
+FAIL StaleFromLoop (nint 64): [Ownership] possible use of a borrow after its iteration ended at References::StaleFromLoop IL_001b
+FAIL Overlapping (nint 32): skipped: [Ownership] the address of a field with an unknown or explicit layout at References::Overlapping IL_0001
+FAIL Overlapping (nint 64): skipped: [Ownership] the address of a field with an unknown or explicit layout at References::Overlapping IL_0001
+FAIL SharedRef (nint 32): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
+FAIL SharedRef (nint 64): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
+FAIL LoanedIn (nint 32): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
+FAIL LoanedIn (nint 64): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
+ok   ChildArray (nint 32): proved
+ok   ChildArray (nint 64): proved
+ok   ChildField (nint 32): proved
+ok   ChildField (nint 64): proved
+FAIL SharedChildField (nint 32): [Ownership] write through a shared borrow by References::Add at References::SharedChildField IL_000c
+FAIL SharedChildField (nint 64): [Ownership] write through a shared borrow by References::Add at References::SharedChildField IL_000c
+FAIL StaleSpanRef (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanRef IL_0016
+FAIL StaleSpanRef (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanRef IL_0016
+FAIL StaleSpanWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanWrite IL_0012
+FAIL StaleSpanWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanWrite IL_0012
+ok   SeparateSpanRefs (nint 32): proved
+ok   SeparateSpanRefs (nint 64): proved
+ok   CopiedSpanRef (nint 32): proved
+ok   CopiedSpanRef (nint 64): proved
 ok   Count (nint 32): proved
 ok   Count (nint 64): proved
 ok   KeepCopy (nint 32): proved
