@@ -285,8 +285,14 @@ sealed partial class Proof
         // First try small values without a collision between helper results,
         // then any values without one, then every input the helper allows.
         string distinct = string.Concat(_collisions.Where(c => c.K != false).Select(c => $"(assert (not {c.Smt}))\n"));
+        // Avoid spending the retry budget on unnamed enum values. For
+        // payloads try 0 and 1 before widening to the usual signed bounds.
+        string first = _machine?.Command is { } command && EnumType(command.Slot.RequireType())
+            ? string.Concat(_witnessInputs.Select(v =>
+                $"(assert {command.Contains(_s, new(v.Name, v.Width, null)).Smt})\n"))
+            : string.Concat(_commandInputs.Select(v => AtMost((v.Name, v.Bits, false), 1)));
         string small = string.Concat(_commandInputs.Select(word => AtMost(word, 2)));
-        var preferences = new Queue<string>(new[] { distinct + small, distinct, small, "" }.Distinct());
+        var preferences = new Queue<string>(new[] { distinct + first, distinct + small, distinct, first, small, "" }.Distinct());
         while (true)
         {
             Cond same = Cond.True;

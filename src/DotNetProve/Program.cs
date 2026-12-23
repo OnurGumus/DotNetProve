@@ -12211,14 +12211,8 @@ sealed partial class Proof
         if (_machine is { Reach: true, InductiveStep: null } && OpaqueAssumptions.Count != 0)
             return "skipped: [Reachable] requires an opaque history replay";
         string result = CheckMachine(_machine, options);
-        if (!_machine.Reach || !Refuted || Found.Count == 0 ||
-            Found.Any(f => f.Answer != "sat" || f.Failure != ReachGoal || f.UnderInvariant)) return result;
-        // Only a concrete goal witness can discharge an existential check.
-        // Preserve dependency checks before publishing its positive verdict.
-        ReachWitness = Found[0].Inputs!.Single();
-        Found.Clear();
-        Refuted = false;
-        return "proved";
+        // A witness stops exploration. Safety is checked on a fresh machine.
+        return result == ReachGoal ? "proved" : result;
     }
 
     string CheckObligations(Options options)
@@ -12408,6 +12402,7 @@ sealed partial class Proof
         var problems = new List<string>();
         bool sat = false;
         bool unconfirmedGoal = false;
+        string? confirmedGoal = null;
         int witnessRetries = 3;
         string? uncertain = null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -12451,11 +12446,16 @@ sealed partial class Proof
         }
         bool showedCallPair = false;
         HashSet<(string What, string Where)>? schedulesShown = _concurrent == null ? null : [];
-        foreach (var (index, (answer, originalModel)) in answers.OrderBy(a => a.Key))
+        // One confirmed history settles the existential goal across all return
+        // paths. Defer unknown goal answers, but always process safety answers.
+        var ordered = _machine is { Reach: true }
+            ? answers.OrderBy(a => a.Value.Answer == "unknown" && _obligations[a.Key].What == ReachGoal).ThenBy(a => a.Key)
+            : answers.OrderBy(a => a.Key);
+        foreach (var (index, (answer, originalModel)) in ordered)
         {
             string model = originalModel;
             var o = _obligations[index];
-            if (answer == "unsat")
+            if (answer == "unsat" || confirmedGoal != null && o.What == ReachGoal)
                 continue;
             if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit)
             {
@@ -12508,12 +12508,16 @@ sealed partial class Proof
                 }
                 // Keep a single witness per failure, even if many schedules reach it.
                 if (schedulesShown != null && !schedulesShown.Add((o.What, o.Where))) continue;
-                if (o.What == ReachGoal && OpaqueAssumptions.Count != 0 &&
-                    !TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
+                if (o.What == ReachGoal && _machine is { Reach: true } machine)
                 {
-                    // A candidate that depends on the helper is inconclusive.
-                    // Keep checking other witnesses and concrete safety failures.
-                    unconfirmedGoal = true;
+                    // A successful goal is never a safety finding. Finish the
+                    // batch before publishing a witness, regardless of order.
+                    if (sat) continue;
+                    if (OpaqueAssumptions.Count == 0 ||
+                        TryOpaqueWitness(index, inputs, ref model, ref witnessRetries))
+                        confirmedGoal = MachineWitness(machine, model, index);
+                    else
+                        unconfirmedGoal = true;
                     continue;
                 }
                 sat = true;
@@ -12539,7 +12543,7 @@ sealed partial class Proof
             }
         }
         Refuted = sat;
-        if (unconfirmedGoal && problems.Count == 0)
+        if (unconfirmedGoal && confirmedGoal == null && problems.Count == 0)
         {
             _inconclusiveWitness = true;
             return UnconfirmedGoal;
@@ -12548,6 +12552,11 @@ sealed partial class Proof
         if (incomplete == 1) throw new Unsupported(uncertain!);
         if (incomplete == 2)
             return "skipped: contracts or loop invariants allow different results for the same arguments";
+        if (confirmedGoal != null && problems.Count == 0)
+        {
+            ReachWitness = confirmedGoal;
+            return ReachGoal;
+        }
         return problems.Count == 0 ? "proved" : string.Join("\n       ", problems.Distinct());
     }
 
