@@ -29,3 +29,25 @@ let ignoresWeight first second = fee Zone.Local first "air" = fee Zone.Local sec
 
 [<ProveFails "returns false">]
 let alwaysAllowed country = allowed (country, true)
+
+// A method with contracts can call a marked helper. Its proof and those of
+// the callers that rely on its contract are conditional on the helper.
+type Label = { Zone: Zone; Code: int }
+
+let label (zone: Zone) (grams: int) : Label =
+    System.Diagnostics.Contracts.Contract.Ensures(
+        System.Diagnostics.Contracts.Contract.Result<Label>().Zone = zone)
+    { Zone = zone; Code = fee zone grams "air" }
+
+[<ProveFails "breaks its Ensures">]
+let wrongLabel (zone: Zone) (grams: int) : Label =
+    System.Diagnostics.Contracts.Contract.Ensures(
+        System.Diagnostics.Contracts.Contract.Result<Label>().Code = grams)
+    { Zone = zone; Code = fee zone grams "air" }
+
+[<Prove>]
+let labelKeepsZone grams = (label Zone.Abroad grams).Zone = Zone.Abroad
+
+// Without a contract or a spec there is nowhere to report the assumption.
+[<NoThrow; ProveFails "skipped: [OpaqueDeterministic] requires">]
+let quote (grams: int) = fee Zone.Local grams "air"
