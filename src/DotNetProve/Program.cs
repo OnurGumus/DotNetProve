@@ -10662,7 +10662,10 @@ sealed partial class Proof
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
                 else if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def))
                 {
-                    if (!Feasible(st.Path)) return;
+                    // Only the first call can decide whether the proof takes
+                    // on the assumption. Later ones would ask about a longer
+                    // path each time and change nothing in the report.
+                    if (!OpaqueAssumptions.Contains(callee.Key) && !Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
                     var arguments = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();
@@ -12219,6 +12222,7 @@ sealed partial class Proof
     {
         if (_obligations.Count == 0)
             return "proved";
+        _goalWork = 0;
         // An answer of "unknown" (out of time) fails like a counterexample.
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
@@ -12258,8 +12262,21 @@ sealed partial class Proof
         bool quick = _machine != null && dependencies == null && !_s.MixedTheory && !_s.Nested;
         if (quick)
         {
-            answers = Ask(defs, all, "(check-sat)", seconds, inputs, out var error, work: QuickWork);
+            // A reachability goal is the one question meant to have an
+            // answer. Asked after the safety checks in the same solver it
+            // inherits their search state and can use several times the
+            // work it needs alone, enough to pass the limit. Ask it apart.
+            var goals = all.Where(i => _obligations[i].What == ReachGoal).ToList();
+            answers = Ask(defs, all.Except(goals), "(check-sat)", seconds, inputs, out var error, work: QuickWork);
             if (error != null) return error;
+            if (goals.Count != 0)
+            {
+                long before = _solver.Work;
+                var reached = Ask(defs, goals, "(check-sat)", seconds, inputs, out error, work: QuickWork);
+                if (error != null) return error;
+                _goalWork += _solver.Work - before;
+                foreach (var a in reached) answers[a.Key] = a.Value;
+            }
         }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
@@ -12341,8 +12358,10 @@ sealed partial class Proof
                     : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
+                long before = _solver.Work;
                 var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
                 if (error != null) return error;
+                if (remaining.Any(i => _obligations[i].What == ReachGoal)) _goalWork += _solver.Work - before;
                 foreach (var a in shared) answers[a.Key] = a.Value;
             }
         }

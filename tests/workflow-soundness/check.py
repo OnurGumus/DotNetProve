@@ -71,19 +71,21 @@ if os.name != 'nt':
 
     # Replace one answer in the first command's batch and in any retry of
     # that question. Keep the solver's work counter and the safety pass intact.
+    # The first ask is the one with a work limit. Reachability goals have
+    # a script of their own, apart from the safety checks.
     mixed = wrap('mixed-answers', """if grep -q 'declare-const cmd1 ' "$1" && ! grep -q 'declare-const cmd2 ' "$1" &&
-    grep -q "$TARGET" "$1" && { grep -q "$LAST" "$1" || [ "$(grep -c '(echo' "$1")" = 1 ]; }; then
+    grep -q "(echo \\"$TARGET\\")" "$1"; then
     "$REAL_Z3" "$@" | awk -v target="$TARGET" '
         /^#/ { skip = ($0 == target); print; if (skip) print "unknown"; next }
         !skip || /^[(]:rlimit / { print }'
-    if grep -q "$LAST" "$1" && grep -q '(echo "#0")' "$1"; then echo "$TARGET" >> "$MARKER"; fi
+    if grep -q '(set-option :rlimit 25000000)' "$1"; then echo "$TARGET" >> "$MARKER"; fi
     exit 0
 fi""")
 
-    def unknown_answer(method, last, target, code):
+    def unknown_answer(method, target, code):
         marker = wrappers / f'{method}-{target}'
         result = subprocess.run(['dotnet', tool, cs, '--only', method, '--widths', '32,64', '--report', 'json', '--z3', mixed],
-                                env=env | {'MARKER': str(marker), 'LAST': f'(echo "#{last}")', 'TARGET': f'#{target}'},
+                                env=env | {'MARKER': str(marker), 'TARGET': f'#{target}'},
                                 capture_output=True, text=True, timeout=120)
         assert result.returncode == code and marker.read_text().splitlines() == [f'#{target}'] * 2, result
         rows = json.loads(result.stdout)['checks']
@@ -92,12 +94,12 @@ fi""")
 
     # The final two return paths both reach the goal. Test unknown in either
     # order and check that the second command can still expose an exception.
-    for row in unknown_answer('EitherTrack', 4, 3, 0):
+    for row in unknown_answer('EitherTrack', 3, 0):
         assert row['status'] == 'conditional' and 'history = [Tune]' in row['witness'] and not row['problems'], row
-    for row in unknown_answer('FaultAfterSplit', 5, 5, 1):
+    for row in unknown_answer('FaultAfterSplit', 5, 1):
         assert row['status'] == 'refuted' and 'history = [Tune, ' in row['message'] and len(row['problems']) == 1, row
     # The first obligation in SplitOnce is the throw guard.
-    for row in unknown_answer('FaultAfterSplit', 5, 0, 1):
+    for row in unknown_answer('FaultAfterSplit', 0, 1):
         assert row['status'] == 'unknown' and not row['witness'] and 'throws' in row['message'], row
 
     # Every question of a workflow search respects a short --timeout.
@@ -152,8 +154,9 @@ exit $code""")
 
     # Shrinking a witness's values is for display only. Each of its scripts
     # asks four questions under a work limit. Here the first is answered and
-    # the rest run out of work, so two more scripts must end the attempt
-    # instead of one per command value.
+    # the rest run out of work, so at most two more scripts must end the
+    # attempt instead of one per command value. Shrinking also stops once it
+    # has cost more than finding the witness did.
     shrinking = wrap('unanswered-shrinking', """if grep -q '(set-option :rlimit 10000000)' "$1"; then
     echo >> "$Z3_LOG/shrinking"
     "$REAL_Z3" "$@" | awk '
@@ -165,7 +168,7 @@ fi""")
                              env=env, capture_output=True, text=True, timeout=120)
     row, = json.loads(retried.stdout)['checks']
     assert row['status'] == 'conditional' and 'DropFail' in row['witness'], row
-    assert len((wrappers / 'shrinking').read_text()) == 3, retried
+    assert 1 <= len((wrappers / 'shrinking').read_text()) <= 3, retried
 
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']
