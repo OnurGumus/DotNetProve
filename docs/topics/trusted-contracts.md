@@ -131,9 +131,9 @@ normal resumptions. It allows any result from a directly awaited outside task
 and forgets facts about mutable memory across that call. It also forgets them
 at `Task.Yield()`. A field that cannot hold null, such as one holding an F#
 record, still cannot after the await. Neither the method nor its checked
-helpers may store null in it. A reported violation describes a possible change to shared
-state. Use [concurrency checks](../concurrency.md) to test a specific set of
-writers. A Boolean task must also return true.
+helpers may store null in it. A reported violation describes a possible change
+to shared state. Use [concurrency checks](../concurrency.md) to test a specific
+set of writers. A Boolean task must also return true.
 
 Use a Release build. Supported methods return `Task`, `Task<bool>`,
 `Task<int>` or an F# unit task. Use direct awaits and keep the caller free
