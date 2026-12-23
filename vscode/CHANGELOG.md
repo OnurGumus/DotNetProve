@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.1.33
+
+- Bundle [DotNetProve 0.1.16](https://github.com/OnurGumus/DotNetProve/tree/v0.1.16), its MCP server and the updated agent skill.
+- Check call-site preconditions across supported direct awaits in C# and F# tasks. The checks cover normal resumptions. Faults, cancellation and termination remain open.
+- Use `AssumeContract` for supported instance methods, closed generic calls and awaited results. Proofs that rely on these contracts remain conditional.
+- Track numeric references, pooled arrays and ownership through `using` and `finally`. The checker can flag a read after returning an array to its pool.
+- Check more string, Unicode, `Guid`, `DateTime` and `TimeSpan` operations. The prover also recognizes more F# union comparisons in postconditions.
+- Test guarantees on records and other supported types. Mutation reports account for aliases and identify opaque helpers. Both CLI mutation modes accept `--budget <ms>`.
+
 ## 0.1.32
 
 - Bundle [DotNetProve 0.1.15](https://github.com/OnurGumus/DotNetProve/tree/v0.1.15), its MCP server and the updated agent skill.
