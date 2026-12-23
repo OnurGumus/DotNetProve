@@ -8,4 +8,12 @@ ok   ignoresWeight (nint 32): fails, as it must: returns false at Shipping::igno
 ok   ignoresWeight (nint 64): fails, as it must: returns false at Shipping::ignoresWeight when first = -8388609 (0xFF7FFFFF), second = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 ok   alwaysAllowed (nint 32): fails, as it must: returns false at Shipping::alwaysAllowed when country = null (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
 ok   alwaysAllowed (nint 64): fails, as it must: returns false at Shipping::alwaysAllowed when country = null (conditional on pure, total, deterministic Shipping::allowed(String,Boolean)Boolean)
+ok   label (nint 32): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   label (nint 64): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   wrongLabel (nint 32): fails, as it must: breaks its Ensures (IL_000d) at Shipping::wrongLabel when zone = Local (0), grams = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   wrongLabel (nint 64): fails, as it must: breaks its Ensures (IL_000d) at Shipping::wrongLabel when zone = Local (0), grams = 8388608 (0x800000) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   labelKeepsZone (nint 32): proved (with the contracts of Shipping::label) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   labelKeepsZone (nint 64): proved (with the contracts of Shipping::label) (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   quote (nint 32): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers
+ok   quote (nint 64): skipped, as it must: [OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts, outside quantifiers
 exit 0
