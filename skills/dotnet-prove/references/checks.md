@@ -39,7 +39,9 @@ cost. Pass `widths: [32,64]` when both matter. If the tools are unavailable,
 use the matching CLI commands in the table. Check `errors` and the returned rows
 even when `expectationsMet` is false. An empty report leaves the question open.
 
-For static scalar leaf methods, inspect
+Use `--budget <ms>` for either CLI mutation mode. Treat `partial` reports and
+inconclusive rows as unresolved. For static leaf methods returning integers
+or Booleans, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its direct Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
@@ -90,7 +92,7 @@ checkout or put `MethodImplOptions.NoInlining` on the helper.
 ## Trusted contracts
 
 Use [AssumeContract](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html)
-for a static method the prover can't read, such as a remote call:
+for a method the prover can't read, such as a remote call:
 
 ```csharp
 [AssumeContract("ExternalScoring::Calculate")]
@@ -102,16 +104,19 @@ static int Scoring(int customer)
 }
 ```
 
-Match the target's parameters and result: strings, bools, chars, integers or
-enums. The body must return one result that meets the `Ensures` for every
+Use a static witness. Include the receiver first for instance targets and
+name closed generic calls like `Client::Echo<Int32>`. Supported records,
+unions, options and results can appear in the signature. State a task's
+contract on its awaited value. In a [checked task](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-sites-across-an-await),
+use a direct await and recheck mutable state. The check covers normal
+resumptions, leaving faults, cancellation and termination open. The body must return one result that meets the `Ensures` for every
 allowed input. If it can't, the contract is impossible. Fix the contract and
 never add an `Assume` to its body.
 
 A proof of the contract says nothing about the target. Report each
 `trustedContract` in `checks[].assumptions` and suggest a test of the real
 method. Add `OpaqueDeterministic` only if equal inputs always give equal
-results, and `NoThrow` only if the target never throws. Workflow specs can't
-use these contracts. Keep an F# target in your own code callable with
+results, and `NoThrow` only if the target never throws. A workflow witness is conditional on the trusted model. Keep an F# target in your own code callable with
 `MethodImplOptions.NoInlining`.
 
 ## Opaque calls and workflow mutations

@@ -250,7 +250,7 @@ sealed partial class Proof
         // Check starts, including at each fresh command during replay.
         if (_machine?.InductiveStep != null && _initialMaps.Count != 0)
             ConstrainTableCounts();
-        if (!ProofRules.ConcreteMachine(_staticInputs.Count, Relies.Count, Bound != null,
+        if (!ProofRules.ConcreteMachine(_staticInputs.Count, Relies.Count(r => !TrustedContract(r)), Bound != null,
             _s.Quantifiers.Count, _loopValues.Count, _loopMemory.Count))
             throw new Unsupported("[StateMachine] needs inline code without mutable static inputs, summaries, bounds or quantifiers");
     }

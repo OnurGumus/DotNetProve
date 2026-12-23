@@ -33,6 +33,10 @@ def check(assembly, fs):
     summary = report(assembly, contracts=True)
     assert not summary['errors'], summary
     assert not result['errors'], result
+    for contracts, full, key in [(False, result, 'mutations'), (True, summary, 'contracts')]:
+        stopped = report(assembly, '--budget', '1', contracts=contracts)
+        assert not full['partial'] and stopped['partial'] and not stopped['errors'], stopped
+        assert len(stopped[key]) == len(full[key]) and set(stopped['counts']) == {'inconclusive'}, stopped
     for width in (32, 64):
         def rows(name, contracts=False):
             source = summary['contracts'] if contracts else result['mutations']
@@ -60,7 +64,15 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
+            edits = {r['change']: r['status'] for r in rows('isOld')}
+            assert edits['DateTimeOffset <= -> <'] == edits['DateTimeOffset <= -> >='] == 'uncovered', edits
             continue
+        assert {r['change']: r['status'] for r in rows('Past')} == {
+            'DateTime >= -> >': 'killed', 'DateTime >= -> <=': 'survived'}
+        assert {r['change'] for r in rows('Late')} == {'TimeSpan > -> >=', 'TimeSpan > -> <'}
+        assert any(r['status'] == 'uncovered' and '> -> >=' in r['change'] for r in rows('Long'))
+        positive, = rows('Positive', contracts=True)
+        assert positive['status'] == 'required' and 'AfterYield' in positive['callers'][0]['caller'], positive
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

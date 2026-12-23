@@ -23,7 +23,7 @@ sealed partial class Proof
     // Input fields and parameters may share a wrapper. A shared ID fixes
     // both its closed type and payload (including any child reference ID).
     // The converse would collapse separately allocated Some values.
-    void AssumeOptionInput(Val id, string type, Val payload)
+    void AssumeOptionInput(Val id, string type, Val payload, bool result = false)
     {
         if (_optionTypes.Count == 0)
             _s.Defs.Append("(declare-fun option_data ((_ BitVec 32)) (_ BitVec 96))\n");
@@ -31,7 +31,9 @@ sealed partial class Proof
             _optionTypes[type] = index = _optionTypes.Count;
         var data = _s.Resize(payload, 64, false);
         var present = _s.NonZero(id);
-        _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
+        // A contract result may alias a Some constructed by its caller.
+        ulong limit = result ? NewIds + _madeOptions : NewIds;
+        _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{limit} 32)))\n");
         _s.Defs.Append($"(assert (=> {present.Smt} (= (option_data {id.Smt}) (concat (_ bv{index} 32) {data.Smt}))))\n");
     }
 

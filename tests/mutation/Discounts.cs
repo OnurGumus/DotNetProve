@@ -164,3 +164,27 @@ static class Discounts
         return i >= length;
     }
 }
+
+static class Boundaries
+{
+    static int Positive(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return n;
+    }
+
+    [Prove]
+    static async System.Threading.Tasks.Task<bool> AfterYield(int n)
+    {
+        await System.Threading.Tasks.Task.Yield();
+        return n <= 0 || Positive(n) > 0;
+    }
+
+    static bool Past(System.DateTime when, System.DateTime at) => when >= at;
+    static bool Late(System.TimeSpan elapsed, System.TimeSpan limit) => elapsed > limit;
+    static bool Long(string text) => text != null && text.Length > 3;
+
+    [Prove]
+    static bool AtBoundary(System.DateTime at) => Past(at, at);
+}

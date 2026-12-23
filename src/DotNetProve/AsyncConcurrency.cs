@@ -44,7 +44,7 @@ sealed partial class Proof
     // IL locals on each resumption but retains these fields and shared memory.
     sealed record AsyncBody(string Type, int Arguments, Dictionary<string, int> Captures);
     sealed record AsyncState(ImmutableDictionary<string, Val> Fields, bool Pending = false,
-        bool Resuming = false, Val? Completed = null);
+        bool Resuming = false, Val? Completed = null, TaskLoopEntry? Loop = null);
     static readonly Val MachineThis = new("async machine", 0, null);
     static readonly Val MachineData = new("async data", 0, null);
     static readonly Val MachineBuilder = new("async builder", 0, null);

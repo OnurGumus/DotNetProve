@@ -40,6 +40,7 @@ sealed partial class Proof
         List<CallerEffect> effects = [];
         GuaranteeResult Result(string status, string message) =>
             new(target.Key, width, $"IL_{pc:x4}", target.M.SpanAt(target.H, pc), status, message, effects);
+        if (solver.Budget.IsCancellationRequested) return Result("inconclusive", BudgetEnded(options).Message);
         var original = ContractBaseline(options, solver, target, width);
         if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
         if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
@@ -87,10 +88,10 @@ sealed partial class Proof
         }
         if (rows.Count == 0 && errors.Count == 0)
             errors.Add("No matching Ensures. Build with CONTRACTS_FULL.");
-        bool ok = errors.Count == 0 && rows.All(r => r.status == "required");
+        bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status == "required");
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, errors, counts, contracts = rows }));
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, counts, contracts = rows }));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);

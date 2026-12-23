@@ -32,3 +32,9 @@ let exactDiscount (price: int) =
     Contract.Requires(price >= 0)
     Contract.Ensures(Contract.Result<int>() = price / 10)
     price / 10
+
+[<NoCompilerInlining>]
+let isOld (last: System.DateTimeOffset option) (at: System.DateTimeOffset) =
+    match last with
+    | None -> false
+    | Some l -> at <= l

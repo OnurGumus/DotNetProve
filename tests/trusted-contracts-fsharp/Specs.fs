@@ -38,3 +38,93 @@ let below count = count <= 0 || External.pick count < count
 
 [<ProveFails "returns false">]
 let notNegative count = count <= 0 || External.pick count >= 0
+
+type Order = { Count: int }
+type Answer = Accepted | Rejected
+
+module Client =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let submit (order: Order) : Answer = failwith "external"
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int option) : Result<int,int> = failwith "external"
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let lookup (id: int) : int option = failwith "external"
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let fetch (id: int) : Order = failwith "external"
+
+[<AssumeContract("Orders/Client::submit")>]
+let submitContract (order: Order) : Answer =
+    Contract.Requires(order.Count > 0)
+    Contract.Ensures((match Contract.Result<Answer>() with Accepted -> true | _ -> false))
+    Accepted
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let isOk (value: Result<int,int>) = match value with Ok _ -> true | _ -> false
+
+[<AssumeContract("Orders/Client::read")>]
+let readContract (id: int option) : Result<int,int> =
+    Contract.Requires(id.IsSome)
+    Contract.Ensures((isOk (Contract.Result<Result<int,int>>())))
+    Ok 0
+
+[<AssumeContract("Orders/Client::lookup")>]
+let lookupContract (id: int) : int option =
+    Contract.Ensures((Contract.Result<int option>().IsSome))
+    Some id
+
+[<AssumeContract("Orders/Client::fetch")>]
+let fetchContract (id: int) : Order =
+    Contract.Ensures((Contract.Result<Order>().Count = id))
+    { Count = id }
+
+[<Prove>]
+let positive (order: Order) =
+    order.Count <= 0 || (match Client.submit order with Accepted -> true | _ -> false)
+
+[<Prove>]
+let found id = (Client.lookup id).IsSome
+
+[<Prove>]
+let ok id = isOk (Client.read (Some id))
+
+[<Prove>]
+let fetched id = (Client.fetch id).Count = id
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let record n =
+    Contract.Requires(n > 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    n
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let outside () : System.Threading.Tasks.Task<int> = failwith "external"
+
+type Worker() =
+    let mutable stock = 0
+
+    [<Prove>]
+    member _.Checked() = task {
+        let! n = outside ()
+        return n <= 0 || record n > 0
+    }
+
+    [<ProveFails("breaks the Requires of Orders::record")>]
+    member _.Stale() = task {
+        if stock > 0 then
+            do! System.Threading.Tasks.Task.Yield()
+            stock <- record stock
+    }
+
+    [<Prove>]
+    member _.Recheck() = task {
+        while stock > 0 do
+            let! sent = outside ()
+            if sent > 0 && stock > 0 then stock <- record stock
+    }
+
+    [<ProveFails("breaks the Requires of Orders::record")>]
+    member _.StaleLoop() = task {
+        while stock > 0 do
+            let! sent = outside ()
+            if sent > 0 then stock <- record stock
+    }

@@ -22,15 +22,20 @@ sealed partial class Proof
     {
         try
         {
+            solver.Budget.ThrowIfCancellationRequested();
             var proof = new Proof(world, width) { _mutation = edit };
             proof.RunSpec(spec.M, spec.H, solver);
             if (proof._machine?.Transition != step) return new("different transition overload");
             string result = proof.Check(options);
             if (edit != null && !proof._mutationApplied) return new("branch not executed symbolically");
             if (proof.InterfaceChecks.Count != 0 || proof.AssumesInitialized.Count != 0 ||
-                proof.AssumesInvariant.Count != 0 || proof.OpaqueAssumptions.Count != 0)
+                proof.AssumesInvariant.Count != 0 || proof.Relies.Count != 0 || proof.OpaqueAssumptions.Count != 0)
                 return new("unchecked workflow dependencies");
             return new(result, proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant));
+        }
+        catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
+        {
+            return BudgetEnded(options);
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
@@ -64,7 +69,7 @@ sealed partial class Proof
             }
             // Unchanged verdicts alone do not distinguish an equivalent
             // transition from a change that the rules failed to detect.
-            string status = killed.Count != 0 ? "killed" : unknown.Count != 0 ? "inconclusive" : "undetected";
+            string status = _partialMutations ? "inconclusive" : killed.Count != 0 ? "killed" : unknown.Count != 0 ? "inconclusive" : "undetected";
             yield return new(step.Key, width, $"IL_{edit.Pc:x4}", step.M.SpanAt(step.H, edit.Pc), edit.Change,
                 status, first?.Text ?? (unknown.Count > 0 ? "workflow checks incomplete" : "all rules still prove, equivalence unknown"),
                 first?.Inputs, specs.Select(s => s.Key).ToArray(), killed.FirstOrDefault(), first?.Failure, killed, unknown);

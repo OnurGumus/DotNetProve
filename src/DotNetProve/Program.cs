@@ -250,7 +250,7 @@ catch (Exception e) when (e is Unsupported or BadImageFormatException)
     return 2;
 }
 if (options.Mutate || options.MutateContracts)
-    return probe.AnalyzeMutations(options);
+    return probe.AnalyzeMutations(options, deadline.Token);
 // Select these methods even without a contract. A proof relying on their
 // objects must also check them when --only selects just the consumer.
 var initializers = new Dictionary<string, HashSet<MethodRef>>();
@@ -1753,6 +1753,9 @@ sealed partial class World
 
 sealed record Callee(MethodRef? Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis, string? ReferencedAssembly = null, Module? LocalOwner = null)
 {
+    public bool TrustedInstance { get; init; }
+    public bool TrustedTask { get; init; }
+    public bool TrustedValueTask { get; init; }
     public MethodRef RequireDefinition() => Def ?? throw new Unsupported("unresolved method: " + Key);
 }
 
@@ -2274,6 +2277,7 @@ sealed class State
 // method's type arguments.
 sealed class Frame
 {
+    public int AwaitingContract = -1;
     public ImmutableArray<ExceptionRegion> Regions;
     public bool CatchResults;
     public required MethodRef Method;
@@ -2502,8 +2506,9 @@ sealed partial class Proof
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !noThrow && !TypedThrows && !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool taskSpec = marked && TaskResult(sig.ReturnType) == "Boolean" && (UsesZeroCore() || world.ZeroDotnetDirectory is { Length: > 0 });
-        bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec) && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
+        bool managedTask = marked && TaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
+        bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
+        bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
@@ -2949,10 +2954,10 @@ sealed partial class Proof
                 && checks == BodyChecks.None && !makes && captures.Count == 0 && !ChecksArguments(self))
                 entry = _interfaceDomain;
         }
-        if (taskSpec && (pass != null || instance || interfaces != null || checks != BodyChecks.None || _purity != null
+        if (taskSpec && (pass != null || instance && !managedTask || interfaces != null || checks != BodyChecks.None || _purity != null
             || _rules != null || _equivalentTo != null || _deterministic))
-            throw new Unsupported("use a separate static Boolean task spec for Catch.RunAsync");
-        var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks, root: true)
+            throw new Unsupported("use a separate task spec without other proof markers or contract blocks");
+        var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks, root: true, managed: managedTask)
             : Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
@@ -2972,7 +2977,8 @@ sealed partial class Proof
             pass = null;
         }
         // (A string returned too: one made here has no id to stand for it.)
-        bool objectResult = pass?.Result?.Strings != null || pass?.Result?.Obj is not null || pass?.Result?.Span?.Id is not null || pass?.Result?.List != null;
+        bool objectResult = pass?.Result is { } model && (model.Option != null || model.Case != null ||
+            model.Strings != null || model.Obj != null || model.Span?.Id != null || model.List != null);
         void CheckReceiver(Return exit, bool exceptional)
         {
             if (captured != null && receiver != null)
@@ -7785,6 +7791,8 @@ sealed partial class Proof
             Val id = _s.Fresh($"result{_results++}", 32);
             return ObjectFrom(id, type, id.Smt, made);
         }
+        if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
+            return FunctionalInput(functional, $"out{_results++}", false, false, report: false);
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -8407,7 +8415,7 @@ sealed partial class Proof
     }
 
     // !!0 in a generic method's types, by its type arguments.
-    static string Subst(string type, string[] typeArgs)
+    internal static string Subst(string type, string[] typeArgs)
         => typeArgs.Length == 0 || !type.Contains("!!") ? type
             : System.Text.RegularExpressions.Regex.Replace(type, @"!!(\d+)", mm => typeArgs[int.Parse(mm.Groups[1].Value)]);
 
@@ -9292,7 +9300,7 @@ sealed partial class Proof
         var edit = _mutation is { } mutationSite && pc == mutationSite.Pc && method == mutationSite.Method ? mutationSite : null;
         if (edit != null)
         {
-            if (edit.DecimalOperator == null) _mutationApplied = true;
+            if (edit.ComparisonOperator == null) _mutationApplied = true;
             if (edit.Opcode is { } replacement) op = (int)replacement;
         }
         var code = (ILOpCode)op;
@@ -9886,6 +9894,13 @@ sealed partial class Proof
                     crets = crets.Select(r => r.Value?.Null is Cond n ? r with { Path = _s.And(r.Path, _s.Not(n)) } : r).ToList();
                 if (pass.Result?.Obj is not null && InvariantOf(returns) is { } resultInvariant)
                     crets = crets.Select(r => r.Value is null ? r : r with { Path = RunInvariant(resultInvariant, r.Value, r.Path, r.Mem, null, pass.CallSite) }).ToList();
+                if (_machine != null && TrustedContract(callee.Def))
+                {
+                    // Workflow totality ranges over every allowed result.
+                    // Restrict only fresh results on paths admitted by Requires.
+                    var allowed = crets.Aggregate(Cond.False, (c, ret) => _s.Or(c, ret.Path));
+                    _s.Defs.Append($"(assert (=> {path.Smt} {allowed.Smt}))\n");
+                }
                 if (_mustThrow != null && CheckingThrows(f, pc) && callee.Def.M.HasAttribute(callee.Def.H, "NoThrowAttribute"))
                     ConstrainThrowSummary(st.Path, crets);
             }
@@ -10559,6 +10574,10 @@ sealed partial class Proof
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
+                if (callee.TrustedInstance &&
+                    !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
+                if (callee.TrustedTask && f.AwaitingContract != pc)
+                    r.Offset = ReadTaskResult(f, r.Offset, callee.Sig.ReturnType, callee.TrustedValueTask);
                 if (callee.Key == Utf8Getter && InlineFingerprint(f, pc, out var helper, out var input, out int end))
                 {
                     if (!Feasible(st.Path)) return;

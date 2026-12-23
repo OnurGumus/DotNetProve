@@ -243,9 +243,10 @@ why it can't be checked.
 **Methods it can change.** Start with methods like these:
 
 - static and non-generic
-- parameters that are integers, Booleans or decimals
+- integer, Boolean, decimal, string, time, option or supported record inputs
 - an integer or Boolean result
-- no loops and no calls to other helpers. Decimal operations and conversions
+- no loops or arbitrary helper calls. Supported reads include string length,
+  option values and simple field getters. Decimal operations and conversions
   are supported.
 
 **Specs it can use.** A spec must be:
@@ -259,7 +260,8 @@ assembly, fall outside this check.
 
 **Changes it makes:**
 
-- comparisons
+- comparisons, including the boundary and direction of operators on
+  `decimal`, `DateTime`, `DateTimeOffset` and `TimeSpan`
 - conditional branches
 - integer addition, subtraction and multiplication
 - 32-bit constants outside the range −1 to 1, changed to a nearby value
@@ -269,6 +271,11 @@ The report names compiled operations, which can differ from your source. A
 compiler may implement `<=` by negating `>`, or build a decimal from several
 integer constants. Review the reported location and the input before you change a
 spec.
+
+Use `--budget 30000` to give the whole run 30 seconds. Both mutation modes
+keep finished rows and mark unfinished trials `inconclusive`. Check `partial`
+in JSON before interpreting the counts. The tool can still spend time listing
+the remaining sites after the deadline.
 
 See [mutation reports](../reference/reports.md#mutation-reports) for JSON fields
 and exit codes.
@@ -454,8 +461,9 @@ intended API before removing any guarantee.
 
 This mode considers:
 
-- direct calls in the same assembly, from static, non-generic Boolean specs and
-  from methods with contracts
+- direct calls in the same assembly from static, non-generic Boolean specs,
+  [checked async callers](trusted-contracts.md#check-call-sites-across-an-await)
+  and methods with contracts
 - integer, Boolean, decimal, string and enum parameters, including methods that
   return string arrays
 

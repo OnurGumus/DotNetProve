@@ -201,11 +201,7 @@ sealed partial class Proof
 
     Val DecimalCall(Callee callee, string name, Val? a, Val? b, State st, Frame f, int pc)
     {
-        if (_mutation is { DecimalOperator: { } replacement } edit && edit.Method == f.Method && edit.Pc == pc)
-        {
-            _mutationApplied = true;
-            name = replacement;
-        }
+        name = EditedOperator(f, pc, name);
         var unsupported = new Unsupported("a call to " + callee.Key);
         if (name == "op_Implicit")
             return IntegerDecimal(a ?? throw unsupported, callee.Sig.ParameterTypes[0]);

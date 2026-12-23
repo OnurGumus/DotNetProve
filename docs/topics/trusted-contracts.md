@@ -106,6 +106,57 @@ static class Rates
 }
 ```
 
+## Check call sites across an await
+
+```csharp
+[Prove]
+public async Task Recheck()
+{
+    while (stock > 0)
+    {
+        if (await Send() && stock > 0)
+            Save(stock);
+    }
+}
+```
+
+In the [C# test](../../tests/trusted-contracts/Specs.cs), `Save` requires a
+positive quantity. Another operation could set `stock` to zero while `Send`
+runs. The second test proves the call safe. Remove it and `StaleLoop` reports
+a broken `Requires` in the generated `MoveNext`. See the same check in
+[an F# task expression](../../tests/trusted-contracts-fsharp/Specs.fs).
+
+Mark the async method itself with `[Prove]` or `[<Prove>]`. The check follows
+normal resumptions. It allows any result from a directly awaited outside task
+and forgets facts about mutable memory across that call. It also forgets them
+at `Task.Yield()`. A reported violation describes a possible change to shared
+state. Use [concurrency checks](../concurrency.md) to test a specific set of
+writers. A Boolean task must also return true.
+
+Use a Release build. Supported methods return `Task`, `Task<bool>`,
+`Task<int>` or an F# unit task. Use direct awaits and keep the caller free
+of contract blocks, user exception handlers and mutable static inputs. A
+single while loop can change shared fields when the locals carried into the
+next iteration stay the same. More complex loops and custom awaiters can be
+skipped. The check makes no claim about termination, cancellation or task faults.
+
+## Describe the outside call
+
+```csharp
+[AssumeContract("Client::Send")]
+static int Send(int n)
+{
+    Contract.Requires(n >= 0);
+    Contract.Ensures(Contract.Result<int>() >= n);
+    return n;
+}
+```
+
+Here `Client.Send(1)` returns a `Task<int>`. Its awaited value must be at
+least one, so the [caller](../../tests/trusted-contracts/Specs.cs) can pass
+it to `Record`. The proof depends on the service honoring that promise.
+A call with −1 fails the precondition before the await.
+
 ## Rules for trusted contracts
 
 - **Names.** Use the compiled name, `Type::Method`. Add the namespace if there
@@ -113,8 +164,18 @@ static class Rates
   `Orders/External::score`. A property is its getter, such as
   `System.Environment::get_ProcessorCount`. The parameters and result select
   the overload.
-- **Methods.** The real method must be static and not generic. Parameters and
-  the result must be strings, `bool`, `char`, integers or enums.
+- **Methods.** Write a static, non-generic contract. For an instance call,
+  put the receiver first, as in `Read(Client client, int n)`. For a closed
+  generic method, name the type arguments as in `Client::Echo<Int32>`. The
+  compiled call must be present. Ambiguous matches are skipped.
+- **Types.** In addition to strings, Booleans, characters, integers and enums,
+  use supported records, unions, options and F# results. See the
+  [F# examples](../../tests/trusted-contracts-fsharp/Specs.fs). Keep
+  `OpaqueDeterministic` contracts on scalar inputs and outputs.
+- **Tasks.** State the contract on the result of a directly awaited `Task<T>`.
+  Synchronous specs can immediately read `.Result` or
+  `.GetAwaiter().GetResult()` on `Task<T>` and `ValueTask<T>`. Timing probes
+  such as `IsCompleted` are unsupported.
 - **What else is trusted.** The method is taken to return normally and change
   nothing the spec can see. In a [`NoThrow`](exceptions.md#checking-for-exceptions),
   `NoAlloc` or `NoOverflow` method, the contract needs the same attribute.
@@ -130,7 +191,9 @@ static class Rates
 - **F# inlining.** A Release build copies a small F# function into its callers,
   so there is no call left to match. Put
   `[<MethodImpl(MethodImplOptions.NoInlining)>]` on a target in your own code.
-- **Workflows.** `StateMachine` and `Reachable` specs can't use one yet.
+- **Workflows.** `StateMachine` and `Reachable` can use trusted calls. The
+  verdict is conditional. A witness describes a history permitted by the
+  clauses. A real service may choose different results.
 - **Mutations.** Specs that use a trusted contract are not used as evidence.
 
 Use [`--require-unconditional`](../cli.md#handle-code-the-prover-cant-follow) to fail any proof that relies on a
