@@ -371,7 +371,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             try
             {
                 try { result = Run(proof); }
-                catch (Unsupported) when (proof.HasSymbolicAssumption && interpreted != proof)
+                catch (Unsupported) when ((proof.HasSymbolicAssumption || proof.DeferredOpaquePath) && interpreted != proof)
                 {
                     // Restart before pruning calls. An unsupported instruction
                     // may have left a partially evaluated frame or constraints.
@@ -7820,6 +7820,7 @@ sealed partial class Proof
 
     public bool HasSymbolicAssumption { get; private set; }
     public bool PruneCalls { get; init; }
+    public bool DeferredOpaquePath { get; private set; }
 
     // An Assume: taken as true. In a callee's contract block run at a call
     // site it is the caller's to show, as a Requires is: nothing runs it
@@ -10665,7 +10666,11 @@ sealed partial class Proof
                     // Only the first call can decide whether the proof takes
                     // on the assumption. Later ones would ask about a longer
                     // path each time and change nothing in the report.
-                    if (!OpaqueAssumptions.Contains(callee.Key) && !Feasible(st.Path)) return;
+                    // If an unsupported instruction is reached, retry with
+                    // the original pruning at every opaque call.
+                    if (!PruneCalls && OpaqueAssumptions.Contains(callee.Key))
+                        DeferredOpaquePath = true;
+                    else if (!Feasible(st.Path)) return;
                     CheckOpaqueHelper(callee);
                     var arguments = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = arguments.Length - 1; i >= 0; i--) arguments[i] = Pop();

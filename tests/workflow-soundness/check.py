@@ -152,23 +152,29 @@ exit $code""")
         lengths.append(len(tally.read_text()))
     assert lengths[0] == lengths[1] > 0, lengths
 
-    # Shrinking a witness's values is for display only. Each of its scripts
-    # asks four questions under a work limit. Here the first is answered and
-    # the rest run out of work, so at most two more scripts must end the
-    # attempt instead of one per command value. Shrinking also stops once it
-    # has cost more than finding the witness did.
-    shrinking = wrap('unanswered-shrinking', """if grep -q '(set-option :rlimit 10000000)' "$1"; then
-    echo >> "$Z3_LOG/shrinking"
-    "$REAL_Z3" "$@" | awk '
-        /^#/ { print; print ($0 == "#0" ? "unsat" : "unknown"); skip = 1; next }
-        !skip || /^[(]:rlimit / { print }'
-    exit 0
-fi""")
-    retried = subprocess.run(['dotnet', tool, fs, '--only', 'canRetry', '--widths', '64', '--report', 'json', '--z3', shrinking],
-                             env=env, capture_output=True, text=True, timeout=120)
-    row, = json.loads(retried.stdout)['checks']
-    assert row['status'] == 'conditional' and 'DropFail' in row['witness'], row
-    assert 1 <= len((wrappers / 'shrinking').read_text()) <= 3, retried
+    # Keep the goal work fixed and vary only the cost of shrinking.
+    # Three unanswered questions per round trip the unanswered limit on
+    # round three. An expensive first round consumes the work budget alone.
+    shrinking = wrap('unanswered-shrinking', """work=1000
+if grep -q '(set-option :rlimit 10000000)' "$1"; then
+    echo >> "$Z3_LOG/shrinking-$SHRINK_WORK"
+    work=$SHRINK_WORK
+fi
+"$REAL_Z3" "$@" | awk -v work="$work" -v shrinking="$SHRINK_WORK" '
+    /^[(]:rlimit / { print "(:rlimit " work ")"; next }
+    /^#/ && work == shrinking { print; print ($0 == "#0" ? "unsat" : "unknown"); skip = 1; next }
+    !skip { print }'
+exit 0""")
+    witnesses = []
+    for work_count, rounds in [('100', 3), ('10000000', 1)]:
+        retried = subprocess.run(['dotnet', tool, fs, '--only', 'canRetry', '--widths', '64', '--report', 'json', '--z3', shrinking],
+                                 env=env | {'SHRINK_WORK': work_count, 'DOTNETPROVE_CACHE_FILE': str(work / f'shrink-{work_count}')},
+                                 capture_output=True, text=True, timeout=120, check=True)
+        row, = json.loads(retried.stdout)['checks']
+        assert row['status'] == 'conditional' and 'DropFail' in row['witness'], row
+        assert len((wrappers / f'shrinking-{work_count}').read_text().splitlines()) == rounds, retried
+        witnesses.append(row['witness'])
+    assert witnesses[0] == witnesses[1], witnesses
 
 for method in ('Direct', 'Expected'):
     inferred = run(cs, '--infer', '--only', method, code=0)['checks']

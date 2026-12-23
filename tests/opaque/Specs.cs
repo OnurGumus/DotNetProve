@@ -129,4 +129,15 @@ static class PostageSpecs
 {
     [Prove, OpaqueDeterministic("Postage::Rate")]
     static bool SkipsInstanceOverload(int grams) => Postage.Rate(grams) == Postage.Rate(grams);
+
+    [Prove, OpaqueDeterministic("Postage::Rate")]
+    static bool DeadOpaqueBranch(int grams)
+    {
+        if (Postage.Rate(grams) != Postage.Rate(grams))
+        {
+            _ = Postage.Rate(grams);
+            return Guid.NewGuid() == Guid.Empty;
+        }
+        return true;
+    }
 }
