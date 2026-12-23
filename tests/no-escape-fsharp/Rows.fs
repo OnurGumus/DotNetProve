@@ -629,3 +629,31 @@ let disposeKeepsRow (arena: Arena) =
     use scope = arena.OpenObjectScope()
     use pooled = new Usings.Pooled()
     ()
+
+// byref needs exclusive access to the number, and inref only reads it.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addTo (total: byref<int>) (n: int) = total <- total + n
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readBoth (a: inref<int>) (b: inref<int>) = a + b
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addBoth (total: byref<int>) (n: inref<int>) = total <- total + n
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addToElement ([<BorrowedMut>] data: int[]) = addTo &data[0] 1
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addToLocal ([<Borrowed>] data: int[]) =
+    let mutable total = 1
+    addTo &total data[0]
+    total
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readSharedElement ([<Borrowed>] data: int[]) = readBoth &data[0] &data[0]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addToShared ([<Borrowed>] data: int[]) = addTo &data[0] 1
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let addSameElement ([<BorrowedMut>] data: int[]) = addBoth &data[0] &data[0]
