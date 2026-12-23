@@ -228,3 +228,14 @@ let wrongSmallVerdict (quantity: int) : Verdict =
 let staleQuantity (quantity: int) : int =
     Contract.Ensures(verdict (Contract.Result<int>()) = Stale)
     if quantity > 0 then 0 else quantity
+
+// A fixed argument does not make the value read from memory fixed.
+[<Pure; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let readCount (counter: Counter) (given: Verdict) =
+    if given = Accepted then counter.Count else 0
+
+[<ProveFails("skipped: a contract block that sets local")>]
+let capturedCount (counter: Counter) =
+    let before = readCount counter Accepted
+    Contract.Ensures(counter.Count = before)
+    counter.Count <- counter.Count + 1

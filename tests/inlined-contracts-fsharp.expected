@@ -84,4 +84,8 @@ ok   wrongSmallVerdict (nint 32): fails, as it must: breaks its Ensures (IL_002d
 ok   wrongSmallVerdict (nint 64): fails, as it must: breaks its Ensures (IL_002d) at Orders::wrongSmallVerdict when quantity = 1073741872 (0x40000030)
 ok   staleQuantity (nint 32): proved (with the contracts of Orders::verdict)
 ok   staleQuantity (nint 64): proved (with the contracts of Orders::verdict)
+ok   readCount (nint 32): proved
+ok   readCount (nint 64): proved
+ok   capturedCount (nint 32): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
+ok   capturedCount (nint 64): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
 exit 0

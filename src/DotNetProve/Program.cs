@@ -6798,10 +6798,6 @@ sealed partial class Proof
             || IsCtor(ctor) && FSharpUnion(DeclaringType(ctor)) == DeclaringType(ctor));
     }
 
-    // An F# union whose cases any code can make (its NewX public): one made
-    // outside what is proved may break its invariant, so the invariant is
-    // checked (each NewX is proved, and fails) but never taken on trust.
-    // `type T = private | ...` keeps the cases to the module's own code.
     // The getter F# writes for a union case without fields. Every call
     // returns the same object.
     bool SingletonCase(Callee callee) =>
@@ -6809,6 +6805,10 @@ sealed partial class Proof
         FSharpUnion(DeclaringType(def)) != null &&
         def.M.FSharpMapping(def.M.R.GetMethodDefinition(def.H).GetCustomAttributes(), Module.FSharpKind.UnionCase, out _);
 
+    // An F# union whose cases any code can make (its NewX public): one made
+    // outside what is proved may break its invariant, so the invariant is
+    // checked (each NewX is proved, and fails) but never taken on trust.
+    // `type T = private | ...` keeps the cases to the module's own code.
     bool PublicCases(string type)
         => FSharpUnion(type) == type && world.Types.TryGetValue(type, out var u) && u is var (um, uh)
            && (!FriendsRead(um) || HasFriends(um) || SeenOutside(um, uh) && um.R.GetTypeDefinition(uh).GetMethods().Any(h => um.R.GetMethodDefinition(h) is var nd
@@ -6991,9 +6991,9 @@ sealed partial class Proof
         // contract member it calls, the branch targets it has.
         var ins = new List<(int Start, int End, int Pops, int Pushes, string? Contract, int[] Targets)>();
         var throws = new List<int>();
-        // Where a call ends whose value is the same on entry and after the
-        // body: Contract.Result, or a union case without fields.
-        var fixedValues = new HashSet<int>();
+        // A result is available only at exit. A singleton can be stored
+        // directly, but a call taking it can still read mutable state.
+        var singletons = new HashSet<int>();
         var leaves = new HashSet<int>();
         if (md.RelativeVirtualAddress != 0)
         {
@@ -7016,8 +7016,7 @@ sealed partial class Proof
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                     pops = IlRules.CallPops(callee.Sig.ParameterTypes.Length, callee.HasThis, op);
                     pushes = IlRules.CallPushes(callee.Sig.ReturnType == "Void", op);
-                    if (callee.Key.StartsWith(ContractType + "Result", StringComparison.Ordinal) || SingletonCase(callee))
-                        fixedValues.Add(il.Offset);
+                    if (SingletonCase(callee)) singletons.Add(il.Offset);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
                     else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
@@ -7179,8 +7178,10 @@ sealed partial class Proof
             // only, so a local that holds one was never meant to keep a
             // value from entry. Follow the stack through the block, forward
             // branches included, until no further store qualifies.
-            var late = new HashSet<int>(fixedValues);
-            bool LateLocal(int local) => stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At));
+            var late = new HashSet<int>();
+            bool LateLocal(int local) =>
+                stores.Any(st => st.Local == local && st.At < blockEnd) &&
+                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At));
             for (bool grew = true, lost = false; grew && !lost;)
             {
                 grew = false;
@@ -7209,7 +7210,7 @@ sealed partial class Proof
                         stack.RemoveAt(stack.Count - 1);
                     }
                     if (fromResult && stores.Any(st => st.At == x.Start)) grew |= late.Add(x.Start);
-                    bool value = fromResult || fixedValues.Contains(x.End) ||
+                    bool value = fromResult || x.Contract == "Result" ||
                         reads.Any(rd => rd.At == x.Start && LateLocal(rd.Local));
                     for (int k = 0; k < x.Pushes; k++) stack.Add(value);
                     foreach (int target in x.Targets)
@@ -7219,14 +7220,15 @@ sealed partial class Proof
                     if (lost) break;
                     reached = !leaves.Contains(x.Start);
                 }
-                if (lost) late = new HashSet<int>(fixedValues);
+                if (lost) late.Clear();
             }
             // F# compares a union value through temporaries and may use the
             // same slots again in the next statement and in the body. In
             // the block such a local only ever holds a value that is fixed
             // or comes from the result.
             bool Temporary(int local) =>
-                LateLocal(local) &&
+                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At) ||
+                    singletons.Contains(st.At) && !jumps.Any(j => j.Target == st.At)) &&
                 reads.All(rd => rd.Local != local || Follows(local, rd.At));
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {

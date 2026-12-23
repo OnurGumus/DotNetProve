@@ -112,8 +112,10 @@ for name, group in known.items():
     for check in group:
         # The source can't always settle whose clause it is.
         unsettled = name.startswith("unsettled")
-        assert check["status"] == ("conditional" if unsettled else "skipped" if name == "sharedEnsures" else
-            "refuted" if name.startswith("copied") and name != "copiedEnsures" else "proved"), check
+        skipped = name in {"sharedEnsures", "countedVerdict", "capturedCount"}
+        refuted = name in {"wrongVerdict", "wrongSmallVerdict"} or (name.startswith("copied") and name != "copiedEnsures")
+        assert check["status"] == ("conditional" if unsettled else "skipped" if skipped else
+                                   "refuted" if refuted else "proved"), check
         assert check["expectationMet"] and [a["origin"] for a in check["assumptions"]] == ["unknown"] * unsettled, check
     for check in unknown[name]:
         if name.startswith("copied"):
