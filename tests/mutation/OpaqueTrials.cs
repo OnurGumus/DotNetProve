@@ -21,4 +21,34 @@ static class OpaqueTrials
     [Prove] static bool Valid(Item item) => LabelLength(item) >= 0;
     static bool Positive(int n) => n > 0;
     [Prove] static bool ReachesHash() => Positive(1) || Hash(1) == Hash(1);
+
+    static bool BrokenHash(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return Hash(n) != Hash(n);
+    }
+
+    static bool UsesBrokenHash(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return BrokenHash(n);
+    }
+
+    [AssumeContract("ExternalTrial::Value")]
+    static int TrustedValue(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+
+    static bool MixedTrust(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return Hash(n) == Hash(n) && ExternalTrial.Value(n) >= 0;
+    }
+}
+
+static class ExternalTrial
+{
+    public static int Value(int n) => System.Environment.TickCount;
 }

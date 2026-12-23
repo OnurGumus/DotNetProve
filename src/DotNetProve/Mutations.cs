@@ -171,6 +171,8 @@ sealed partial class Proof
         HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
         bool earlierApplied = false)
     {
+        var assumed = new SortedSet<string>(StringComparer.Ordinal);
+        TrialResult Unresolved(string message) => new(message) { Opaque = [.. assumed] };
         try
         {
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
@@ -182,8 +184,8 @@ sealed partial class Proof
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
             };
-            var assumed = new SortedSet<string>(StringComparer.Ordinal);
             proof.RunSpec(method.M, method.H, solver);
+            assumed.UnionWith(proof.OpaqueAssumptions);
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
             // checked below.
@@ -193,12 +195,11 @@ sealed partial class Proof
             if (proof.Bound != null || compare && proof.AliasCases != 1 || proof.InterfaceChecks.Count != 0
                 || proof.AssumesInvariant.Count != 0
                 || !options.MutateContracts && (compare && proof.Relies.Count != 0 || proof._loopValues.Count != 0 || proof._loopMemory.Count != 0))
-                return new("bounded proof, abstraction or unchecked dependencies");
+                return Unresolved("bounded proof, abstraction or unchecked dependencies");
             // A contract this proof relies on was proved against the original
             // body. Under an edit it counts only while its own method still
             // proves with the same edit. One that no longer does has noticed
             // the change, as the proof run would report.
-            assumed.UnionWith(proof.OpaqueAssumptions);
             bool applied = proof._mutationApplied;
             if (!options.MutateContracts)
                 foreach (var dependency in proof.Relies)
@@ -209,7 +210,7 @@ sealed partial class Proof
                     var original = DependencyTrial(options, solver, dependency, width, null, inline);
                     assumed.UnionWith(original.Opaque);
                     if (!original.Proved)
-                        return new($"unchecked dependency {dependency.Key}: {original.Message}") { Opaque = [.. assumed] };
+                        return Unresolved($"unchecked dependency {dependency.Key}: {original.Message}");
                     if (edit == null) continue;
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
                     if (verified.Message == NotApplied) continue;
@@ -218,7 +219,7 @@ sealed partial class Proof
                     if (verified.Proved) continue;
                     if (verified.Failure is { } broken)
                         return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed] };
-                    return new($"unchecked dependency {dependency.Key}: {verified.Message}") { Opaque = [.. assumed] };
+                    return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
             // A later alias case can still execute this site. Check the
             // unchanged cases too, but never credit their failures to an edit.
@@ -229,8 +230,9 @@ sealed partial class Proof
                 foreach (var dependency in proof.Relies)
                 {
                     var verified = ContractBaseline(options, solver, dependency, width);
-                    if (!verified.Proved) return new($"unchecked dependency {dependency.Key}: {verified.Message}");
                     assumed.UnionWith(verified.Opaque);
+                    if (!verified.Proved)
+                        return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
@@ -244,7 +246,7 @@ sealed partial class Proof
             // takes the same helpers as opaque. The answer is conditional.
             assumed.UnionWith(proof.OpaqueAssumptions);
             if (proof.TrustedContracts.Any())
-                return new("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
+                return Unresolved("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
@@ -262,7 +264,7 @@ sealed partial class Proof
                 var coverage = new ProofCoverage();
                 proof.CheckCoverage(coverage, -1);
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
-                    return new(issue.Message);
+                    return Unresolved(issue.Message);
                 if (aliasCase + 1 < proof.AliasCases)
                 {
                     var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites,
@@ -277,7 +279,7 @@ sealed partial class Proof
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
-            return new("skipped: " + e.Message);
+            return Unresolved("skipped: " + e.Message);
         }
     }
 
