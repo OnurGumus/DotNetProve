@@ -6994,6 +6994,7 @@ sealed partial class Proof
         // Where a call ends whose value is the same on entry and after the
         // body: Contract.Result, or a union case without fields.
         var fixedValues = new HashSet<int>();
+        var leaves = new HashSet<int>();
         if (md.RelativeVirtualAddress != 0)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -7053,6 +7054,7 @@ sealed partial class Proof
                 {
                     int delta = code.GetBranchOperandSize() == 1 ? il.ReadSByte() : il.ReadInt32();
                     targets = [InstructionStream.Target(il.Offset, delta, il.Length)];
+                    if (code is ILOpCode.Br or ILOpCode.Br_s) leaves.Add(start);
                 }
                 // A verified delegate initializer has the stack effect of
                 // its leading ldsfld and no user-visible write or pop.
@@ -7173,11 +7175,58 @@ sealed partial class Proof
                 return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
                     (Straight(st.At, at) || Straight(own.From, st.At)));
             }
+            // A value computed from Contract.Result exists after the body
+            // only, so a local that holds one was never meant to keep a
+            // value from entry. Follow the stack through the block, forward
+            // branches included, until no further store qualifies.
+            var late = new HashSet<int>(fixedValues);
+            bool LateLocal(int local) => stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At));
+            for (bool grew = true, lost = false; grew && !lost;)
+            {
+                grew = false;
+                var stack = new List<bool>();
+                var arriving = new Dictionary<int, List<bool>>();
+                bool reached = true;
+                bool Join(List<bool> into, List<bool> other)
+                {
+                    if (into.Count != other.Count) return false;
+                    for (int k = 0; k < into.Count; k++) into[k] &= other[k];
+                    return true;
+                }
+                foreach (var x in ins)
+                {
+                    if (arriving.Remove(x.Start, out var entering))
+                    {
+                        if (!reached) stack = entering;
+                        else if (!Join(stack, entering)) { lost = true; break; }
+                        reached = true;
+                    }
+                    if (!reached || x.Pops < 0 || x.Pushes < 0 || stack.Count < x.Pops) { lost = true; break; }
+                    bool fromResult = false;
+                    for (int k = 0; k < x.Pops; k++)
+                    {
+                        fromResult |= stack[^1];
+                        stack.RemoveAt(stack.Count - 1);
+                    }
+                    if (fromResult && stores.Any(st => st.At == x.Start)) grew |= late.Add(x.Start);
+                    bool value = fromResult || fixedValues.Contains(x.End) ||
+                        reads.Any(rd => rd.At == x.Start && LateLocal(rd.Local));
+                    for (int k = 0; k < x.Pushes; k++) stack.Add(value);
+                    foreach (int target in x.Targets)
+                        if (target <= x.Start) lost = true;
+                        else if (!arriving.TryGetValue(target, out var waiting)) arriving[target] = [.. stack];
+                        else if (!Join(waiting, stack)) lost = true;
+                    if (lost) break;
+                    reached = !leaves.Contains(x.Start);
+                }
+                if (lost) late = new HashSet<int>(fixedValues);
+            }
             // F# compares a union value through temporaries and may use the
             // same slots again in the next statement and in the body. In
-            // the block such a local only ever holds a fixed value.
+            // the block such a local only ever holds a value that is fixed
+            // or comes from the result.
             bool Temporary(int local) =>
-                stores.All(st => st.Local != local || st.At >= blockEnd || fixedValues.Contains(st.At)) &&
+                LateLocal(local) &&
                 reads.All(rd => rd.Local != local || Follows(local, rd.At));
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {

@@ -207,3 +207,24 @@ let countedVerdict (counter: Counter) : Verdict =
     Contract.Ensures((Contract.Result<Verdict>() = Accepted || counter.Count = before + 1))
     counter.Count <- counter.Count + 1
     Duplicate
+
+[<Pure; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let small (quantity: int) : bool =
+    Contract.Ensures(Contract.Result<bool>() = (quantity < 100))
+    quantity < 100
+
+// Across `&&` the compiler keeps the comparison with the result in a
+// temporary. A value computed from the result exists after the body only.
+let smallVerdict (quantity: int) : Verdict =
+    Contract.Ensures((Contract.Result<Verdict>() = Accepted) = (quantity > 0 && small quantity))
+    if quantity > 0 && small quantity then Accepted else Stale
+
+[<ProveFails("breaks its Ensures")>]
+let wrongSmallVerdict (quantity: int) : Verdict =
+    Contract.Ensures((Contract.Result<Verdict>() = Accepted) = (quantity > 0 && small quantity))
+    if quantity > 0 then Accepted else Stale
+
+// A call on the result, kept in a temporary before the comparison.
+let staleQuantity (quantity: int) : int =
+    Contract.Ensures(verdict (Contract.Result<int>()) = Stale)
+    if quantity > 0 then 0 else quantity
