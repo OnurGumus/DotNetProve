@@ -360,6 +360,18 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
         fi
         echo "ok   missing F# ownership boundary"
 
+        dotnet build "$proj" "${build[@]}" -p:DefineConstants=ALLOW_INLINE_REF \
+            --artifacts-path "$work/inline-ref-build" -o "$work/inline-ref" > "$work/build.log" 2>&1 \
+            || { cat "$work/build.log"; exit 2; }
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/inline-ref/Rows.dll" --only addSameElement --widths 32,64 \
+            --report text > "$work/inline-ref.txt" || code=$?
+        if [ "$code" -ne 1 ] || [ "$(grep -Fc 'skipped: F# ownership contracts require MethodImplOptions.NoInlining on addBoth' "$work/inline-ref.txt")" -ne 2 ]; then
+            cat "$work/inline-ref.txt"
+            exit 1
+        fi
+        echo "ok   missing F# scalar reference boundary"
+
         # The erased helper can also live in another F# assembly. Only that
         # assembly shows the missing attribute, so it has to be read.
         dotnet build "$root/tests/ownership-inline/Caller" "${build[@]}" \

@@ -177,7 +177,7 @@ sealed partial class Proof
         {
             Lifetime views = 0;
             foreach (var (range, bit) in ranges)
-                if ((bit & references) != 0) views |= Conflicts(range);
+                if ((bit & references) != 0) views |= Conflicts(range) & ~range.Ancestors;
             return views;
         }
 

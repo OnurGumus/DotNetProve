@@ -584,7 +584,9 @@ sealed partial class Proof
             {
                 if ((source & Origins) == 0 || (source & Lifetime.Outer) != 0)
                     throw Stop("the address of a field in an untracked object");
-                if (!OwnershipRules.SingleRoot((ulong)source) || (source & Lifetime.Loan) != 0)
+                // An owned child projects an exclusive loan of one root.
+                if (!OwnershipRules.SingleRoot((ulong)source) ||
+                    (source & Lifetime.Loan) != 0 && !contract.AllowsExclusive(source, move: false))
                     throw Stop("an address requires a single direct source");
                 var id = origins.Borrow(new ArrayRange(source & Origins, start, 1, CursorSite: ArrayRange.Reference, Field: field), out _);
                 return Fresh(id | (source & Lifetime.Row) | Lifetime.Shared) with
@@ -1107,7 +1109,17 @@ sealed partial class Proof
                                     bool item = operationOnSpan.Pc != i.End;
                                     if (item) Pop();
                                     var range = RangeAddress();
-                                    values.Add(Fresh(item ? range : Lifetime.Outer));
+                                    if (!item) values.Add(Lifetime.Outer);
+                                    else
+                                    {
+                                        // Taking the address is shared until its first write.
+                                        // Keep the parent span live and distinguish copied refs
+                                        // from a second lookup of the same element.
+                                        var spanElement = origins.Reborrow(range, LiteralBefore(operationOnSpan.Pc), 1,
+                                            ArrayRange.Reference, out _);
+                                        values.Add(Fresh(spanElement | (range & Lifetime.Row) | Lifetime.Shared) with
+                                            { Reserved = contract.AllowsExclusive(range, move: false), Identity = NewIdentity() });
+                                    }
                                     break;
                             }
                         }

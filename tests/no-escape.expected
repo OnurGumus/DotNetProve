@@ -704,6 +704,20 @@ FAIL SharedRef (nint 32): skipped: a ref or out number takes [BorrowedMut], and 
 FAIL SharedRef (nint 64): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
 FAIL LoanedIn (nint 32): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
 FAIL LoanedIn (nint 64): skipped: a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]
+ok   ChildArray (nint 32): proved
+ok   ChildArray (nint 64): proved
+ok   ChildField (nint 32): proved
+ok   ChildField (nint 64): proved
+FAIL SharedChildField (nint 32): [Ownership] write through a shared borrow by References::Add at References::SharedChildField IL_000c
+FAIL SharedChildField (nint 64): [Ownership] write through a shared borrow by References::Add at References::SharedChildField IL_000c
+FAIL StaleSpanRef (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanRef IL_0016
+FAIL StaleSpanRef (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanRef IL_0016
+FAIL StaleSpanWrite (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanWrite IL_0012
+FAIL StaleSpanWrite (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at References::StaleSpanWrite IL_0012
+ok   SeparateSpanRefs (nint 32): proved
+ok   SeparateSpanRefs (nint 64): proved
+ok   CopiedSpanRef (nint 32): proved
+ok   CopiedSpanRef (nint 64): proved
 ok   Count (nint 32): proved
 ok   Count (nint 64): proved
 ok   KeepCopy (nint 32): proved

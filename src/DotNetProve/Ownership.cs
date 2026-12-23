@@ -62,8 +62,8 @@ sealed partial class Module
             {
                 var md = R.GetMethodDefinition(h);
                 // An abstract slot has no body that a caller could absorb.
-                if (md.RelativeVirtualAddress != 0 && HasOwnershipParameters(h) &&
-                    (md.ImplAttributes & MethodImplAttributes.NoInlining) == 0)
+                if (md.RelativeVirtualAddress != 0 && (md.ImplAttributes & MethodImplAttributes.NoInlining) == 0 &&
+                    (HasOwnershipParameters(h) || md.DecodeSignature(new TypeText(this), null).ParameterTypes.Any(Proof.ScalarRef)))
                 {
                     found = R.GetString(md.Name);
                     break;
@@ -156,7 +156,7 @@ sealed partial class Proof
 
     // A reference to a number is a span of one element. The modifier states
     // the access: in and ref readonly only read, ref and out may write.
-    static bool ScalarRef(string type) => type.EndsWith('&') && PrimitiveRules.Scalar(type[..^1]);
+    internal static bool ScalarRef(string type) => type.EndsWith('&') && PrimitiveRules.Scalar(type[..^1]);
 
     static bool ReadOnlyRef(Module m, Parameter p)
     {
@@ -192,6 +192,7 @@ sealed partial class Proof
         var sig = md.DecodeSignature(new TypeText(m), null);
         if (m.HasAttribute(method.H, "NoEscapeAttribute")) return default;
         var (refs, readOnly) = ScalarRefs(m, md, sig);
+        if (refs != 0 && ErasedBoundary() is { } problem) throw new Unsupported(problem);
         // The other parameters of a helper with references stay unmarked.
         var unmarked = refs == 0 ? default : new OwnershipContract
             { Spans = refs, Borrowed = readOnly, Mutable = refs & ~readOnly };

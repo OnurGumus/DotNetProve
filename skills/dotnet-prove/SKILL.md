@@ -96,7 +96,8 @@ enforcement. If sharing is allowed, keep aliases in scope.
 
 Check the marked signatures and add `[CheckOwnership]` to callers without
 ownership markers. For F#, use `[<CheckOwnership>]` and keep ownership
-signatures visible with `MethodImplOptions.NoInlining`. Try using an old
+signatures visible with `MethodImplOptions.NoInlining`. Include helpers taking
+numbers by `byref`, `outref` or `inref`. Try using an old
 alias after a move and a saved view after an edit. Verify bounds,
 exceptions and the values written separately.
 

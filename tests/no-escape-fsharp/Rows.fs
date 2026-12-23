@@ -637,7 +637,9 @@ let addTo (total: byref<int>) (n: int) = total <- total + n
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let readBoth (a: inref<int>) (b: inref<int>) = a + b
 
+#if !ALLOW_INLINE_REF
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+#endif
 let addBoth (total: byref<int>) (n: inref<int>) = total <- total + n
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]

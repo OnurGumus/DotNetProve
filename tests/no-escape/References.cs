@@ -283,4 +283,39 @@ public static class References
     static void Overlapping([BorrowedMut] Overlay o) => Swap(ref o.A, ref o.B);
     static int SharedRef([Borrowed] ref int n) => n;
     static int LoanedIn([BorrowedMut] in int n) => n;
+
+    static void ChildArray([Owned] Buffer b) => Add(ref b.Data[0], 1);
+    static void ChildField([Owned] Holder h) => Add(ref h.Inner.A, 1);
+    static void SharedChildField([Borrowed] Holder h) => Add(ref h.Inner.A, 1);
+
+    static int StaleSpanRef([BorrowedMut] System.Span<int> words)
+    {
+        ref int a = ref words[0];
+        ref int b = ref words[0];
+        Add(ref b, 1);
+        return a;
+    }
+
+    static int StaleSpanWrite([BorrowedMut] System.Span<int> words)
+    {
+        ref int a = ref words[0];
+        words[0] = 1;
+        return a;
+    }
+
+    static int SeparateSpanRefs([BorrowedMut] System.Span<int> words)
+    {
+        ref int a = ref words[0];
+        ref int b = ref words[1];
+        Add(ref b, 1);
+        return a + words[1];
+    }
+
+    static int CopiedSpanRef([BorrowedMut] System.Span<int> words)
+    {
+        ref int a = ref words[0];
+        ref int b = ref a;
+        Add(ref b, 1);
+        return a;
+    }
 }

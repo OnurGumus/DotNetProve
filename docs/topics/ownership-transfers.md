@@ -539,7 +539,7 @@ static void Twice([BorrowedMut] Totals t) => Swap(ref t.A, ref t.A);    // possi
 static void Shared([Borrowed] Totals t) => Swap(ref t.A, ref t.B);      // write through a shared borrow
 ```
 
-The variable can be a local, a parameter, a field or an array element. You can also
+The variable can be a local, a parameter, a field, an array element or a span element. You can also
 keep it in a `ref` local. A later write to the same variable ends that reference,
 unless the write goes through the reference itself. A copy such as
 `ref int b = ref a` is still the same reference, so you can use both. Taking the
@@ -562,7 +562,8 @@ handoff disappears from the compiled code, and the checker skips ownership
 verification.
 
 To prevent that, use `NoInlining` on every function with an ownership parameter or
-return in the assembly. See [the F# callers](../../tests/no-escape-fsharp/Rows.fs).
+return in the assembly. Include helpers that take a number by `byref`, `outref`
+or `inref`, even when they have no ownership attributes. See [the F# callers](../../tests/no-escape-fsharp/Rows.fs).
 
 ```fsharp
 open System.Runtime.CompilerServices
