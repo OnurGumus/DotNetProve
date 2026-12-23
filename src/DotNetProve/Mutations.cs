@@ -172,6 +172,7 @@ sealed partial class Proof
         bool earlierApplied = false)
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
+        Proof? proof = null;
         TrialResult Unresolved(string message) => new(message) { Opaque = [.. assumed] };
         try
         {
@@ -179,7 +180,7 @@ sealed partial class Proof
             if (!anySignature && !MutationSignature(method, spec, options.MutateContracts) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
                 || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
                 return new("requires a supported static contract or Boolean spec");
-            var proof = new Proof(world, width)
+            proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
@@ -213,9 +214,9 @@ sealed partial class Proof
                         return Unresolved($"unchecked dependency {dependency.Key}: {original.Message}");
                     if (edit == null) continue;
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
+                    assumed.UnionWith(verified.Opaque);
                     if (verified.Message == NotApplied) continue;
                     applied = true;
-                    assumed.UnionWith(verified.Opaque);
                     if (verified.Proved) continue;
                     if (verified.Failure is { } broken)
                         return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed] };
@@ -257,7 +258,12 @@ sealed partial class Proof
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
                     .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();
                 if (sites.Count != 0)
-                    failure = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites, aliasCase: aliasCase).Failure;
+                {
+                    var prefix = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites,
+                        anySignature: anySignature, aliasCase: aliasCase);
+                    assumed.UnionWith(prefix.Opaque);
+                    failure = prefix.Failure;
+                }
             }
             if (result == "proved")
             {
@@ -279,6 +285,8 @@ sealed partial class Proof
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape)
         {
+            // RunSpec or Check may have used a helper before stopping.
+            if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
             return Unresolved("skipped: " + e.Message);
         }
     }

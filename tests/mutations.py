@@ -96,7 +96,8 @@ def check(assembly, fs):
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
         helper = ['OpaqueTrials::Hash(Int32)Int32']
         for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
-                             ('MixedTrust', 'depends on [AssumeContract]')]:
+                             ('MixedTrust', 'depends on [AssumeContract]'),
+                             ('UnsupportedAfterHash', 'skipped:')]:
             row, = rows(name, contracts=True)
             assert row['status'] == 'inconclusive' and reason in row['message'], row
             assert row['opaqueAssumptions'] == helper, row

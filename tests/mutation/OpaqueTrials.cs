@@ -22,6 +22,13 @@ static class OpaqueTrials
     static bool Positive(int n) => n > 0;
     [Prove] static bool ReachesHash() => Positive(1) || Hash(1) == Hash(1);
 
+    static bool UnsupportedAfterHash(int n)
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        _ = Hash(n);
+        return System.Guid.NewGuid() == System.Guid.Empty;
+    }
+
     static bool BrokenHash(int n)
     {
         Contract.Ensures(Contract.Result<bool>());
