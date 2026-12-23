@@ -97,3 +97,9 @@ let stamp (name: string) : int =
 
 [<Prove>]
 let stampIsTag (name: string) = stamp name = tag name
+
+// The state machine contains the call, but this task is not a spec.
+let sendLater price = task {
+    do! System.Threading.Tasks.Task.Yield()
+    return exactDiscount price
+}

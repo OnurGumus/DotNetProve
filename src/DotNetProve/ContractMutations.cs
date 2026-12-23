@@ -1,3 +1,5 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Text.Json;
 
 sealed partial class Proof
@@ -28,9 +30,69 @@ sealed partial class Proof
         return guarantees;
     }
 
+    // An empty selection is not evidence of a missing compiler symbol.
+    // Report visible clauses, including ones on unsupported signatures.
+    string MissingGuarantee(MethodRef method, bool assemblyHasClauses)
+    {
+        var clauses = Clauses(method);
+        if (clauses.Any(c => c.Clause == "Ensures"))
+        {
+            if (!MutationSignature(method, false, contracts: true))
+                return "Ensures is present, but contract mutation requires a static, non-generic method on a non-generic type.";
+            if (method.M.IsFSharp && clauses.Where(c => c.Clause == "Ensures").All(c => Copied(method, c.Pc)))
+                return "only inlined Ensures from other methods. Select the original callee.";
+            return "Ensures is present but could not be isolated for mutation.";
+        }
+        return assemblyHasClauses ? "no Ensures clause on this method."
+            : "no Ensures found. If contracts were expected, check that the build defines CONTRACTS_FULL.";
+    }
+
+    sealed record UncheckedCaller(string caller, string reason);
+
+    // Only scan for diagnostic evidence when a guarantee lacks a checked
+    // caller. A direct call is not evidence that omitting the clause matters.
+    Dictionary<string, List<UncheckedCaller>> UncheckedCallers(MethodRef[] methods, HashSet<string> targets)
+    {
+        var found = new Dictionary<string, List<UncheckedCaller>>();
+        if (targets.Count == 0) return found;
+        var machines = new Dictionary<string, MethodRef>();
+        var sites = new HashSet<(MethodRef Caller, string Target)>();
+        foreach (var caller in methods)
+        {
+            var m = caller.M;
+            int rva = m.R.GetMethodDefinition(caller.H).RelativeVirtualAddress;
+            if (rva == 0) continue;
+            foreach (var (call, _) in Calls(m, m.Pe.GetMethodBody(rva).GetILReader()))
+            {
+                if (call == null) continue;
+                // Both Roslyn and F# pass the state machine type to Start.
+                if (call.MethodArgs is [var type] && BuilderCall(call, "Start"))
+                    machines[type] = caller;
+                if (call.Def is { } target && target.M == m && targets.Contains(target.Key))
+                    sites.Add((caller, target.Key));
+            }
+        }
+        foreach (var (caller, target) in sites)
+        {
+            var source = caller;
+            string reason = caller.M.HasAttribute(caller.H, "ProveAttribute") || Contracts(caller).Has
+                ? "caller could not be scanned for contract mutation"
+                : "no [Prove] or method contract";
+            if (MethodName(caller.Key) == "MoveNext" && machines.TryGetValue(DeclaringType(caller), out var kickoff))
+            {
+                source = kickoff;
+                reason = "async state machine, no checked task caller";
+            }
+            if (!found.TryGetValue(target, out var list)) found[target] = list = [];
+            list.Add(new(source.Key, reason));
+        }
+        return found;
+    }
+
     sealed record CallerEffect(string caller, string status, string message);
     sealed record GuaranteeResult(string method, int width, string site, SourceSpan? source,
-        string status, string message, List<CallerEffect> callers, List<string>? opaqueAssumptions = null);
+        string status, string message, List<CallerEffect> callers, List<string>? opaqueAssumptions = null,
+        List<UncheckedCaller>? uncheckedCallers = null);
 
     GuaranteeResult CheckGuarantee(Options options, Solver solver, OmittedEnsures omit, int width,
         List<MethodRef> callers)
@@ -84,6 +146,8 @@ sealed partial class Proof
         Dictionary<MethodRef, List<MethodRef>> callers, List<string> errors)
     {
         List<GuaranteeResult> rows = [];
+        bool? hasClauses = null;
+        bool AssemblyHasClauses() => hasClauses ??= methods.Any(m => Clauses(m).Any(c => c.Clause is "Requires" or "Ensures"));
         foreach (var method in methods)
         {
             if (options.Only is { } only && only != MethodName(method.Key) && only != Short(method.Key) && only != method.Key)
@@ -92,7 +156,7 @@ sealed partial class Proof
             {
                 var guarantees = Guarantees(method);
                 if (guarantees.Count == 0 && options.Only != null)
-                    errors.Add(method.Key + ": no supported Ensures. Build with CONTRACTS_FULL.");
+                    errors.Add(method.Key + ": " + MissingGuarantee(method, AssemblyHasClauses()));
                 foreach (var omit in guarantees)
                     foreach (int width in options.Widths.Distinct())
                         rows.Add(CheckGuarantee(options, solver, omit, width, callers.GetValueOrDefault(method) ?? []));
@@ -100,7 +164,13 @@ sealed partial class Proof
             catch (Unsupported e) { errors.Add(method.Key + ": " + e.Message); }
         }
         if (rows.Count == 0 && errors.Count == 0)
-            errors.Add("No matching Ensures. Build with CONTRACTS_FULL.");
+            errors.Add(options.Only is { } name ? $"No method matching {name}." :
+                AssemblyHasClauses() ? "No supported Ensures on static, non-generic methods. Select a method with --only for details."
+                : "No matching Ensures. If contracts were expected, check that the build defines CONTRACTS_FULL.");
+        var uncheckedSites = UncheckedCallers(methods, rows.Where(r => r.status == "uncovered").Select(r => r.method).ToHashSet());
+        for (int i = 0; i < rows.Count; i++)
+            if (rows[i].status == "uncovered")
+                rows[i] = rows[i] with { uncheckedCallers = uncheckedSites.GetValueOrDefault(rows[i].method) ?? [] };
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status == "required");
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
@@ -115,6 +185,8 @@ sealed partial class Proof
                 Console.WriteLine("    " + row.message);
                 foreach (var effect in row.callers)
                     Console.WriteLine($"    {effect.status}  {effect.caller}  {effect.message}");
+                foreach (var site in row.uncheckedCallers ?? [])
+                    Console.WriteLine($"    unchecked  {site.caller}: {site.reason}");
                 if (row.opaqueAssumptions != null)
                     Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", row.opaqueAssumptions));
             }

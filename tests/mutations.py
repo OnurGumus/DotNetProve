@@ -51,7 +51,13 @@ def check(assembly, fs):
         assert all(r['status'] == 'killed' and 'breaks its Ensures' in r['failure'] for r in exact_edits)
         weak_clause, = rows(weak_discount, contracts=True)
         assert weak_clause['status'] == 'required' and all(c['status'] == 'required' for c in weak_clause['callers'])
-        assert {r['status'] for r in rows(exact_discount, contracts=True)} == {'uncovered'}
+        uncovered, = rows(exact_discount, contracts=True)
+        assert uncovered['status'] == 'uncovered' and not uncovered['callers'], uncovered
+        sites = {c['caller'].split('(')[0]: c['reason'] for c in uncovered['uncheckedCallers']}
+        assert 'async state machine' in sites['Rules::sendLater' if fs else 'Boundaries::SendLater'], sites
+        if not fs:
+            assert 'no [Prove]' in sites['Boundaries::RegularCaller'], sites
+        assert 'unchecked' in run(assembly, '--only', exact_discount, mode='--mutate-contracts')
 
         weak = rows('eligible' if fs else 'Eligible')
         assert Counter(r['status'] for r in weak) == {'survived': 2, 'killed': 2}, weak
@@ -168,7 +174,12 @@ def check(assembly, fs):
             bad = report(assembly, '--only', name)
             assert bad['errors'] and not bad['mutations'], bad
         unsupported = report(assembly, '--only', 'Eligible', contracts=True)
-        assert unsupported['errors'] and not unsupported['contracts']
+        assert not unsupported['contracts'] and 'no Ensures clause' in unsupported['errors'][0], unsupported
+        assert 'CONTRACTS_FULL' not in unsupported['errors'][0]
+        missing = report(assembly, '--only', 'Missing', contracts=True)
+        assert missing['errors'] == ['No method matching Missing.'], missing
+        instance = report(assembly, '--only', 'InstanceGuarantee', contracts=True)
+        assert 'requires a static' in instance['errors'][0] and 'CONTRACTS_FULL' not in instance['errors'][0], instance
         for flag in ['--infer', '--replay', '--suggest', '--fsharp-purity', '--mutate-contracts']:
             run(assembly, flag, code=2)
         run(assembly, '--report', 'msbuild', code=2)
@@ -184,6 +195,12 @@ with tempfile.TemporaryDirectory() as work:
         subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
         check(out / 'Mutation.dll', name == 'mutation-fsharp')
         print(f'ok   {name} at both widths')
+
+    out = Path(work) / 'unsupported'
+    subprocess.run(['dotnet', 'build', tests / 'inlined-contracts-fsharp', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    malformed = report(out / 'Specs.dll', '--only', 'sharedEnsures', contracts=True)
+    assert 'a contract block that sets local' in malformed['errors'][0], malformed
+    assert 'CONTRACTS_FULL' not in malformed['errors'][0], malformed
 
 
 # Check the intended caller, even if another caller already needed that

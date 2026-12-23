@@ -167,6 +167,13 @@ static class Discounts
 
 static class Boundaries
 {
+    static int RegularCaller(int price) => Discounts.ExactDiscount(price);
+    static async System.Threading.Tasks.Task<int> SendLater(int price)
+    {
+        await System.Threading.Tasks.Task.Yield();
+        return Discounts.ExactDiscount(price);
+    }
+
     static int PositiveAfterAwait(int n)
     {
         Contract.Requires(n > 0);
@@ -187,4 +194,13 @@ static class Boundaries
 
     [Prove]
     static bool AtBoundary(System.DateTime at) => Past(at, at);
+}
+
+sealed class InstanceRules
+{
+    public int InstanceGuarantee(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
 }

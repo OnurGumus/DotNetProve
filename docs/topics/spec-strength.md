@@ -454,7 +454,7 @@ the price. DotNetProve withholds one clause at a time:
 | --- | --- |
 | `required` | At least one caller lost its proof under the weaker contract. |
 | `preserved` | The direct callers still prove without this clause. Other clauses may imply it. |
-| `uncovered` | No direct checked caller was found in the assembly. |
+| `uncovered` | No direct checked caller was found in the assembly. Inspect the `unchecked` lines or JSON `uncheckedCallers` for callers outside the analysis. |
 | `inconclusive` | A baseline, dependency or changed proof could not be settled. Inspect individual caller results. (The baseline is the proof with the full contract.) |
 
 `preserved` isn't an instruction to delete the clause. Two guarantees that can

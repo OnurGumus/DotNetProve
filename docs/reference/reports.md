@@ -303,6 +303,12 @@ Read `contracts` for one entry per clause and width, including `site`, `source`,
 a weakened contract describes what that contract allows. The real implementation
 may never produce that behavior.
 
+For an `uncovered` clause, read `uncheckedCallers`. Each entry has the direct
+`caller` found in the assembly and a `reason`, such as an unchecked async
+state machine. The prover reports the source method when it can match the
+generated `MoveNext` to its entry point. An empty list means the scan found
+no such calls. Indirect calls and calls from other assemblies can still exist.
+
 | Exit code | When |
 | --- | --- |
 | 0 | Every selected clause is required by at least one direct caller, and all analyses completed. |
