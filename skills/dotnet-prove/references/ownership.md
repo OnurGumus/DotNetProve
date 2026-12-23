@@ -48,6 +48,20 @@ The checker follows the body and propagates mutable loans through calls.
 A scoped parameter alone selects no check. Keep explicit borrow contracts
 for returned views and for independently checked methods.
 
+## Pools, streams and exception handlers
+
+For [pooled arrays](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#rent-an-array-and-give-it-back),
+use `ArrayPool<T>.Shared` with a primitive element type. Test a read and a
+second `Return` after the first, including in `finally`. The check follows
+`finally` and `catch` after an interrupted `try`, so test a move that is
+followed by a call that can throw. Reading a framework object after
+`Dispose` fails.
+
+A proof that says `does not check that every pooled array or disposable
+object is released` leaves leaks open. Report that limit with the result.
+Passing a tracked array to a framework method such as `Stream.Read` is
+skipped, as are exception filters.
+
 ## Zero temporary scopes
 
 For one synchronous round, start with `using var scope = Temporary.Open();`

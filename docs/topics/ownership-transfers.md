@@ -521,6 +521,81 @@ saved view of the whole array.
 - To narrow an existing view, [pass a span to a helper](../how-to/borrow-spans.md).
 - A borrowed span cannot extend a ZeroCSharp [arena lifetime](arena-lifetimes.md).
 
+## Rent an array and give it back
+
+`ArrayPool<T>.Shared` lends you an array until you return it. After that,
+another caller may be writing to it. The checker treats `Rent` as handing
+you an owner and `Return` as moving it away. This needs a DotNetProve release
+newer than 0.1.15.
+
+```csharp
+[CheckOwnership]
+static int PoolFinally()
+{
+    var b = ArrayPool<byte>.Shared.Rent(16);
+    try
+    {
+        b[0] = 1;
+        return b[0];
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(b);
+    }
+}
+```
+
+This proves. Reading `b` after the `finally` block, or returning it twice,
+fails with `possible use after move`. A span taken from `b` expires too.
+
+The result has a note attached:
+
+```text
+ok   PoolFinally (nint 64): proved (does not check that every pooled array or disposable object is released)
+```
+
+**The check doesn't find leaks.** If you delete the `Return`, the method
+still proves with the same note.
+
+A `finally` or `catch` block can also run after an exception interrupted the
+`try` block. The checker follows that path. Here `MakeBytes` might throw
+after `d` has been handed over, so the write in `finally` fails:
+
+```csharp
+[CheckOwnership]
+static void MovedWhenInterrupted([Owned] byte[] d)
+{
+    try
+    {
+        TakeBytes(d);
+        d = MakeBytes();
+    }
+    finally
+    {
+        d[0] = 1; // Fails here. d may have moved already.
+    }
+}
+```
+
+You can call framework methods, such as `File.OpenRead`, when no argument is
+a tracked object. Strings are fine. Reading a stream or reader after
+`Dispose` or `Close` fails with `possible use after Dispose`. So does returning
+it or passing it to one of your methods.
+
+These cases are skipped:
+
+- passing a tracked array to a framework method, as in `stream.Read(b, 0, n)`
+- disposing an object that other code may share, such as `Console.In`
+- other uses of a framework object after `Dispose`, because some are allowed
+- throwing a tracked object
+- handing over an array that a framework method returned
+- using a stream after disposing a reader that wraps it, or after calling a
+  helper that may dispose it
+- a `catch` with a `when` filter, and pools other than `ArrayPool<T>.Shared`
+
+Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the
+[F# tests](../../tests/no-escape-fsharp/Rows.fs).
+
 ## Keep F# calls visible
 
 You can skip this section if you write only C#.
@@ -655,5 +730,7 @@ frees them together.
   if something is unsafe on one path, it counts as unsafe where the paths meet.
 - Each frame (one method being checked) supports 54 slots across arguments,
   allocation sites, owned results, field views and array ranges.
-- General exception handlers remain outside this model.
+- The checker follows `finally` and `catch` blocks, but not exception filters. In a
+  method that opens an arena scope, it only follows `using` and `foreach`.
+- It doesn't report a missing release, such as a pooled array you never return.
 - A skipped check leaves the claim open.

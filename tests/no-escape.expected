@@ -220,6 +220,144 @@ FAIL StoreRow (nint 32): [Ownership] possible arena escape through an [Owned] fi
 FAIL StoreRow (nint 64): [Ownership] possible arena escape through an [Owned] field at Graphs::StoreRow IL_000f
 FAIL ExpiredLoan (nint 32): [Ownership] possible use after object scope disposal at Graphs::ExpiredLoan IL_001e
 FAIL ExpiredLoan (nint 64): [Ownership] possible use after object scope disposal at Graphs::ExpiredLoan IL_001e
+ok   TakeBytes (nint 32): proved
+ok   TakeBytes (nint 64): proved
+ok   MakeBytes (nint 32): proved
+ok   MakeBytes (nint 64): proved
+ok   PoolFinally (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   PoolFinally (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   PoolNeverReturned (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   PoolNeverReturned (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   PoolMaybeNull (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   PoolMaybeNull (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   PoolReturnedEarly (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   PoolReturnedEarly (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   UsingStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   UsingStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   UsingThenMove (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   UsingThenMove (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   OwnerFromTry (nint 32): proved
+ok   OwnerFromTry (nint 64): proved
+ok   CatchThenMove (nint 32): proved
+ok   CatchThenMove (nint 64): proved
+ok   GuardThenMove (nint 32): proved
+ok   GuardThenMove (nint 64): proved
+ok   PoolPerPass (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   PoolPerPass (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   NestedFinally (nint 32): proved
+ok   NestedFinally (nint 64): proved
+FAIL ReadAfterPoolReturn (nint 32): [Ownership] possible use after move at HandlerLoans::ReadAfterPoolReturn IL_0020
+FAIL ReadAfterPoolReturn (nint 64): [Ownership] possible use after move at HandlerLoans::ReadAfterPoolReturn IL_0020
+FAIL PoolReturnedTwice (nint 32): [Ownership] possible use after move at HandlerLoans::PoolReturnedTwice IL_0020
+FAIL PoolReturnedTwice (nint 64): [Ownership] possible use after move at HandlerLoans::PoolReturnedTwice IL_0020
+FAIL SpanAfterPoolReturn (nint 32): [Ownership] possible use after move at HandlerLoans::SpanAfterPoolReturn IL_0022
+FAIL SpanAfterPoolReturn (nint 64): [Ownership] possible use after move at HandlerLoans::SpanAfterPoolReturn IL_0022
+FAIL MovedWhenInterrupted (nint 32): [Ownership] possible use after move at HandlerLoans::MovedWhenInterrupted IL_0010
+FAIL MovedWhenInterrupted (nint 64): [Ownership] possible use after move at HandlerLoans::MovedWhenInterrupted IL_0010
+FAIL CatchAfterMove (nint 32): [Ownership] possible use after move at HandlerLoans::CatchAfterMove IL_000a
+FAIL CatchAfterMove (nint 64): [Ownership] possible use after move at HandlerLoans::CatchAfterMove IL_000a
+FAIL ReadAfterFinallyMove (nint 32): [Ownership] possible use after move at HandlerLoans::ReadAfterFinallyMove IL_000f
+FAIL ReadAfterFinallyMove (nint 64): [Ownership] possible use after move at HandlerLoans::ReadAfterFinallyMove IL_000f
+FAIL OuterFinallyAfterMove (nint 32): [Ownership] possible use after move at HandlerLoans::OuterFinallyAfterMove IL_000e
+FAIL OuterFinallyAfterMove (nint 64): [Ownership] possible use after move at HandlerLoans::OuterFinallyAfterMove IL_000e
+FAIL FinallyMovesEachPass (nint 32): [Ownership] possible use after move at HandlerLoans::FinallyMovesEachPass IL_000b
+FAIL FinallyMovesEachPass (nint 64): [Ownership] possible use after move at HandlerLoans::FinallyMovesEachPass IL_000b
+FAIL PoolReturnOfBorrow (nint 32): [Ownership] returning an array to the pool requires an owned reference at HandlerLoans::PoolReturnOfBorrow IL_0007
+FAIL PoolReturnOfBorrow (nint 64): [Ownership] returning an array to the pool requires an owned reference at HandlerLoans::PoolReturnOfBorrow IL_0007
+FAIL FinallyPublishes (nint 32): [Ownership] possible reference escape through a static field at HandlerLoans::FinallyPublishes IL_0007
+FAIL FinallyPublishes (nint 64): [Ownership] possible reference escape through a static field at HandlerLoans::FinallyPublishes IL_0007
+FAIL FrameworkArrayMove (nint 32): skipped: [Ownership] cannot establish ownership of a framework result at HandlerLoans::FrameworkArrayMove IL_0006
+FAIL FrameworkArrayMove (nint 64): skipped: [Ownership] cannot establish ownership of a framework result at HandlerLoans::FrameworkArrayMove IL_0006
+FAIL OwnerPassedToFramework (nint 32): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::OwnerPassedToFramework IL_0001
+FAIL OwnerPassedToFramework (nint 64): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::OwnerPassedToFramework IL_0001
+FAIL ExceptionFilter (nint 32): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::ExceptionFilter IL_0000
+FAIL ExceptionFilter (nint 64): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::ExceptionFilter IL_0000
+FAIL DisposedOnOnePath (nint 32): [Ownership] possible use after Dispose at HandlerLoans::DisposedOnOnePath IL_0011
+FAIL DisposedOnOnePath (nint 64): [Ownership] possible use after Dispose at HandlerLoans::DisposedOnOnePath IL_0011
+FAIL DisposedThroughAlias (nint 32): [Ownership] possible use after Dispose at HandlerLoans::DisposedThroughAlias IL_000c
+FAIL DisposedThroughAlias (nint 64): [Ownership] possible use after Dispose at HandlerLoans::DisposedThroughAlias IL_000c
+ok   DisposedTwice (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   DisposedTwice (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   UsingPerPass (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   UsingPerPass (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   MemoryAfterDispose (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   MemoryAfterDispose (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   NestedUsing (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   NestedUsing (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL StreamClosedByReader (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::StreamClosedByReader IL_0011
+FAIL StreamClosedByReader (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::StreamClosedByReader IL_0011
+ok   TryCatchFinally (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   TryCatchFinally (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   UsingBesideArray (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   UsingBesideArray (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   HelperReads (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   HelperReads (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL HelperReadsClosed (nint 32): [Ownership] possible use after Dispose at HandlerLoans::HelperReadsClosed IL_000c
+FAIL HelperReadsClosed (nint 64): [Ownership] possible use after Dispose at HandlerLoans::HelperReadsClosed IL_000c
+FAIL ReadAfterHelperCloses (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadAfterHelperCloses IL_000c
+FAIL ReadAfterHelperCloses (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadAfterHelperCloses IL_000c
+FAIL ReadHelperAlias (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadHelperAlias IL_0013
+FAIL ReadHelperAlias (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadHelperAlias IL_0013
+FAIL SameStreamTwice (nint 32): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::CloseThenRead IL_0007 called from HandlerLoans::SameStreamTwice
+FAIL SameStreamTwice (nint 64): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::CloseThenRead IL_0007 called from HandlerLoans::SameStreamTwice
+ok   TakeProblem (nint 32): proved
+ok   TakeProblem (nint 64): proved
+FAIL ThrowTracked (nint 32): skipped: [Ownership] throwing a tracked reference at HandlerLoans::ThrowTracked IL_0001
+FAIL ThrowTracked (nint 64): skipped: [Ownership] throwing a tracked reference at HandlerLoans::ThrowTracked IL_0001
+FAIL LoopStartsTry (nint 32): [Ownership] possible use of a borrow after its iteration ended at HandlerLoans::LoopStartsTry IL_0021
+FAIL LoopStartsTry (nint 64): [Ownership] possible use of a borrow after its iteration ended at HandlerLoans::LoopStartsTry IL_0021
+FAIL RetryAfterMove (nint 32): [Ownership] possible use after move at HandlerLoans::RetryAfterMove IL_0001
+FAIL RetryAfterMove (nint 64): [Ownership] possible use after move at HandlerLoans::RetryAfterMove IL_0001
+ok   WriterText (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   WriterText (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL PropertyAfterDispose (nint 32): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::PropertyAfterDispose IL_000c
+FAIL PropertyAfterDispose (nint 64): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::PropertyAfterDispose IL_000c
+ok   CopyOutOfUsing (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   CopyOutOfUsing (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL ReadLinked (nint 32): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadLinked IL_001a
+FAIL ReadLinked (nint 64): skipped: [Ownership] a framework object that a helper or another object may have disposed at HandlerLoans::ReadLinked IL_001a
+ok   OwnDispose (nint 32): proved
+ok   OwnDispose (nint 64): proved
+FAIL UnknownDispose (nint 32): skipped: [NoEscape] open virtual dispatch to System.IDisposable::Dispose at HandlerLoans::GiveOpen IL_000a called from HandlerLoans::UnknownDispose
+FAIL UnknownDispose (nint 64): skipped: [NoEscape] open virtual dispatch to System.IDisposable::Dispose at HandlerLoans::GiveOpen IL_000a called from HandlerLoans::UnknownDispose
+FAIL SometimesNull (nint 32): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
+FAIL SometimesNull (nint 64): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::SometimesNull IL_000d
+ok   CastOwner (nint 32): proved
+ok   CastOwner (nint 64): proved
+FAIL AsOwner (nint 32): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::AsOwner IL_0006
+FAIL AsOwner (nint 64): [Ownership] [return: Owned] requires a live owner on every path at HandlerLoans::AsOwner IL_0006
+ok   HelperMakesStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   HelperMakesStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL HelperMakesClosed (nint 32): [Ownership] possible use after Dispose at HandlerLoans::HelperMakesClosed IL_000c
+FAIL HelperMakesClosed (nint 64): [Ownership] possible use after Dispose at HandlerLoans::HelperMakesClosed IL_000c
+FAIL ConsoleTwice (nint 32): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleTwice IL_000c
+FAIL ConsoleTwice (nint 64): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleTwice IL_000c
+FAIL ConsoleInput (nint 32): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleInput IL_0010
+FAIL ConsoleInput (nint 64): skipped: [Ownership] disposing a framework object that other code may share at HandlerLoans::ConsoleInput IL_0010
+FAIL OwnStream (nint 32): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ReadTwice IL_0008 called from HandlerLoans::ReadOwnStream called from HandlerLoans::OwnStream
+FAIL OwnStream (nint 64): skipped: [NoEscape] a framework object that a helper or another object may have disposed at HandlerLoans::ReadTwice IL_0008 called from HandlerLoans::ReadOwnStream called from HandlerLoans::OwnStream
+ok   FrameworkStream (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   FrameworkStream (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL WriterLeavesOpen (nint 32): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::WriterLeavesOpen IL_0017
+FAIL WriterLeavesOpen (nint 64): skipped: [Ownership] a member that may work after Dispose at HandlerLoans::WriterLeavesOpen IL_0017
+ok   NestedCleanup (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   NestedCleanup (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   MadeLate (nint 32): proved
+ok   MadeLate (nint 64): proved
+ok   ReplaceReturned (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   ReplaceReturned (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL StreamInScope (nint 32): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
+FAIL StreamInScope (nint 64): skipped: [Ownership] constructor must only initialize [Owned] fields at HandlerLoans::StreamInScope IL_0008
+FAIL PoolAroundScope (nint 32): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::PoolAroundScope IL_000d
+FAIL PoolAroundScope (nint 64): skipped: [Ownership] unsupported exception handler outside a recognized using or foreach at HandlerLoans::PoolAroundScope IL_000d
+FAIL UsingAroundScope (nint 32): skipped: [Ownership] a using of a tracked reference at HandlerLoans::UsingAroundScope IL_001a
+FAIL UsingAroundScope (nint 64): skipped: [Ownership] a using of a tracked reference at HandlerLoans::UsingAroundScope IL_001a
+FAIL RowOfCastReader (nint 32): skipped: [Ownership] reading rows beside a value of a class that wasn't found (pass its assembly with --ref) at HandlerLoans::FirstRow IL_000a called from HandlerLoans::RowOfCastReader
+FAIL RowOfCastReader (nint 64): skipped: [Ownership] reading rows beside a value of a class that wasn't found (pass its assembly with --ref) at HandlerLoans::FirstRow IL_000a called from HandlerLoans::RowOfCastReader
+ok   RowOfReader (nint 32): proved
+ok   RowOfReader (nint 64): proved
+FAIL MoveAfterArithmetic (nint 32): [Ownership] possible use after move at HandlerLoans::MoveAfterArithmetic IL_000c
+FAIL MoveAfterArithmetic (nint 64): [Ownership] possible use after move at HandlerLoans::MoveAfterArithmetic IL_000c
 ok   KeepDuplicate (nint 32): proved
 ok   KeepDuplicate (nint 64): proved
 FAIL ReuseInserted (nint 32): [Ownership] possible use after move at HashSetLoans::ReuseInserted IL_000b
