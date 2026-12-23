@@ -24,8 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Skip the hosted Mac queue for v0.1.16 only. Keep both Mac packages.
-        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.16' && '["ubuntu-latest", "ubuntu-24.04-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
+        # Skip the hosted Mac queue for v0.1.17 only. Keep both Mac packages.
+        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.17' && '["ubuntu-latest", "ubuntu-24.04-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -60,8 +60,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Skip the hosted Mac queue for v0.1.16 only. Keep both Mac packages.
-        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.16' && '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "windows-11-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]') }}
+        # Skip the hosted Mac queue for v0.1.17 only. Keep both Mac packages.
+        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.17' && '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "windows-11-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:

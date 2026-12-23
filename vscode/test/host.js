@@ -78,7 +78,8 @@ public static class Counter {
         return results.flatMap(h => h.contents.map(c => c.value ?? c)).find(s => s.includes('DotNetProve'));
     }
     const block = await hover();
-    assert.match(block, /Proven/);
+    // The unsaved F# preview cannot rule out a copied precondition.
+    assert.match(block, fsharp ? /Conditional/ : /Proven/);
     assert.match(block, /Requires/);
     assert.match(block, /Ensures/);
     assert.match(block, /violates/);

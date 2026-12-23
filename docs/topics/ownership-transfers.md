@@ -526,7 +526,7 @@ saved view of the whole array.
 `ArrayPool<T>.Shared` lends you an array until you return it. After that,
 another caller may be writing to it. The checker treats `Rent` as handing
 you an owner and `Return` as moving it away. This requires DotNetProve
-0.1.16 or later.
+0.1.17 or later.
 
 ```csharp
 [CheckOwnership]

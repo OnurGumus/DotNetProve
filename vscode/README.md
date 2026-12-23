@@ -235,35 +235,35 @@ the compiled IL. Native targets may terminate the program on a throw.
 
 ### Check algorithms, workflows and ownership
 
-Version 0.1.33 includes DotNetProve 0.1.16. Use the matching
-[C#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/annotations/Prove.cs)
-or [F#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/annotations/Prove.fs) annotations.
+Version 0.1.33 includes DotNetProve 0.1.17. Use the matching
+[C#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/annotations/Prove.cs)
+or [F#](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/annotations/Prove.fs) annotations.
 
-- Explore a [radio playlist](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/tests/radio/Radio.fs) with optional airtimes, a title map and a two-track queue. Use `Reachable` to find a command history that locks a nonempty playlist. Use `mutate_project` to see which rules catch a missing guard.
-- Check [F# list pipelines](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/tests/functions-fsharp/Pipelines.fs) with composed functions and partially applied callbacks. For example, check that a filter removes zero before a map divides by each value.
-- Explore [18 C# algorithms](https://github.com/OnurGumus/DotNetProve/tree/v0.1.16/examples/algorithms) with separate specifications. Run five of them with ZeroCSharp using `python3 examples/algorithms/check.py --zero` from the repository root.
+- Explore a [radio playlist](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/tests/radio/Radio.fs) with optional airtimes, a title map and a two-track queue. Use `Reachable` to find a command history that locks a nonempty playlist. Use `mutate_project` to see which rules catch a missing guard.
+- Check [F# list pipelines](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/tests/functions-fsharp/Pipelines.fs) with composed functions and partially applied callbacks. For example, check that a filter removes zero before a map divides by each value.
+- Explore [18 C# algorithms](https://github.com/OnurGumus/DotNetProve/tree/v0.1.17/examples/algorithms) with separate specifications. Run five of them with ZeroCSharp using `python3 examples/algorithms/check.py --zero` from the repository root.
 - Check F# active patterns and nested `Choice` values. In a counterexample, reuse the same object for matching identity labels such as `#1`.
-- Use `StateMachine` to check a [workflow](https://onurgumus.github.io/DotNetProve/topics/state-machines.html#guards-and-data-carrying-states) across command histories. In the [C# 15 union example](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/tests/histories-data-csharp/Unions.cs), changing the payment guard from `> 0` to `>= 0` lets `Pay(0, true)` followed by `Ship` produce a zero-value shipment.
+- Use `StateMachine` to check a [workflow](https://onurgumus.github.io/DotNetProve/topics/state-machines.html#guards-and-data-carrying-states) across command histories. In the [C# 15 union example](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/tests/histories-data-csharp/Unions.cs), changing the payment guard from `> 0` to `>= 0` lets `Pay(0, true)` followed by `Ship` produce a zero-value shipment.
 - Describe a remote call or native method with [`AssumeContract`](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html) and prove the code around it. The result names each [assumption](https://onurgumus.github.io/DotNetProve/topics/assumptions.html) it depends on.
 - Use `CheckOwnership` on a caller to check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html). This experimental check can flag a saved view used after its buffer moves.
 
 ### Check arena lifetimes with NoEscape
 
-In ZeroCSharp, use `NoEscape` to check [temporary scopes](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/docs/topics/arena-lifetimes.md#temporary-scopes-in-zerocsharp)
+In ZeroCSharp, use `NoEscape` to check [temporary scopes](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/docs/topics/arena-lifetimes.md#temporary-scopes-in-zerocsharp)
 opened with `Temporary.Open()` or F# `temporary { ... }`. Reading an array's length inside
 the scope is safe. Reading it after disposal can trigger a diagnostic. Add `CheckOwnership`
 to catch use after a move. Run the native SDK checks separately, since a retained F# callback
 can allocate a closure before the scope opens.
 
-For [Zero request helpers](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/docs/topics/arena-lifetimes.md#directly-awaited-zero-request-helpers)
+For [Zero request helpers](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/docs/topics/arena-lifetimes.md#directly-awaited-zero-request-helpers)
 that return `Task<int>`, use a direct C# `await` or F# `let!`.
 `NoEscape` flags dropped tasks, deferred waits and references saved in static fields.
 Use the checked Zero SDK with request tracking and test faults and cancellation separately.
 
 A string created inside `arena.OpenObjectScope()` can point to reclaimed memory after disposal.
 Mark the entry method with `[NoEscape]` in C# or `[<NoEscape>]` in F#. If your project lacks the attribute,
-include its definition from [Prove.cs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/annotations/Prove.cs)
-or [Prove.fs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.16/annotations/Prove.fs).
+include its definition from [Prove.cs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/annotations/Prove.cs)
+or [Prove.fs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.17/annotations/Prove.fs).
 Compile the F# definition before its callers.
 
 Use a direct `using` or `use` binding. Returning a row string or storing it in a static field can trigger

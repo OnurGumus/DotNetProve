@@ -2,7 +2,7 @@
 
 ## 0.1.33
 
-- Bundle [DotNetProve 0.1.16](https://github.com/OnurGumus/DotNetProve/tree/v0.1.16), its MCP server and the updated agent skill.
+- Bundle [DotNetProve 0.1.17](https://github.com/OnurGumus/DotNetProve/tree/v0.1.17), its MCP server and the updated agent skill.
 - Check call-site preconditions across supported direct awaits in C# and F# tasks. The checks cover normal resumptions. Faults, cancellation and termination remain open.
 - Use `AssumeContract` for supported instance methods, closed generic calls and awaited results. Proofs that rely on these contracts remain conditional.
 - Track numeric references, pooled arrays and ownership through `using` and `finally`. The checker can flag a read after returning an array to its pool.
