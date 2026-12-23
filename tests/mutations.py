@@ -67,6 +67,10 @@ def check(assembly, fs):
                        for r in clauses), clauses
             assert {r['status'] for r in rows('record', contracts=True)} == {'uncovered'}
             continue
+        valid, = rows('RecordLength', contracts=True)
+        assert valid['status'] == 'required', valid
+        invalid, = rows('BrokenLength', contracts=True)
+        assert invalid['status'] == 'inconclusive' and 'unchecked initializer BrokenLabel::.ctor()' in invalid['message'], invalid
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

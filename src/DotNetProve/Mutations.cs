@@ -193,7 +193,7 @@ sealed partial class Proof
                 }
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
-                if (UncheckedInitializer(options, solver, type, width) is { } open) return new(open);
+                if (UncheckedInitializer(options, solver, type, width, method) is { } open) return new(open);
             string result = proof.Check(options);
             if (proof.OpaqueAssumptions.Count != 0)
                 return new("depends on [OpaqueDeterministic] " + string.Join(", ", proof.OpaqueAssumptions.Order()));
@@ -226,34 +226,29 @@ sealed partial class Proof
         }
     }
 
-    readonly Dictionary<(string, int), string?> _initializerBaselines = new();
+    readonly Dictionary<(MethodRef, int), TrialResult> _initializerBaselines = new();
 
-    // What stands in the way of relying on a type's constructors, if anything.
-    string? UncheckedInitializer(Options options, Solver solver, string type, int width)
+    // A copy constructor may assume that its input was initialized. Like
+    // the proof driver, drop only its own edge and check every other ctor.
+    string? UncheckedInitializer(Options options, Solver solver, string type, int width, MethodRef caller)
     {
-        if (_initializerBaselines.TryGetValue((type, width), out var known)) return known;
-        _initializerBaselines[(type, width)] = "recursive initializer dependency on " + type;
-        string? problem = null;
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
         {
             if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
             var method = world.Resolve(m, h).RequireDefinition();
-            try
+            if (method == caller || !ChecksInitialization(method)) continue;
+            var key = (method, width);
+            if (!_initializerBaselines.TryGetValue(key, out var verified))
             {
-                if (!ChecksInitialization(method)) continue;
+                _initializerBaselines[key] = new("recursive initializer dependency on " + type);
+                verified = MutationTrial(options, solver, method, width, initializer: true);
+                _initializerBaselines[key] = verified;
             }
-            catch (Unsupported e)
-            {
-                problem = $"unchecked initializer {method.Key}: {e.Message}";
-                break;
-            }
-            var verified = MutationTrial(options, solver, method, width, initializer: true);
-            if (verified.Proved) continue;
-            problem = $"unchecked initializer {method.Key}: {verified.Message}";
-            break;
+            if (!verified.Proved)
+                return $"unchecked initializer {method.Key}: {verified.Message}";
         }
-        return _initializerBaselines[(type, width)] = problem;
+        return null;
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
