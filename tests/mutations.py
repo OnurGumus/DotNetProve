@@ -106,6 +106,14 @@ def check(assembly, fs):
         survivors = rows('Positive')
         assert {r['status'] for r in survivors} == {'survived'}, survivors
         assert {r['change'].split()[-1]: r['opaqueAssumptions'] for r in survivors} == {'>=': None, '<': helper}, survivors
+        # Only the first guarantee is needed by the caller's input constructor.
+        nonnull, zero = rows('Name', contracts=True)
+        assert nonnull['status'] == 'inconclusive' and 'unchecked initializer GeneratedLabel::.ctor' in nonnull['callers'][0]['message'], nonnull
+        assert zero['status'] == 'preserved', zero
+        valid, = rows('RecordLength', contracts=True)
+        assert valid['status'] == 'required', valid
+        invalid, = rows('BrokenLength', contracts=True)
+        assert invalid['status'] == 'inconclusive' and 'unchecked initializer BrokenLabel::.ctor()' in invalid['message'], invalid
         clauses = rows('TwoGuarantees', contracts=True)
         assert [r['status'] for r in clauses] == ['preserved', 'required'], clauses
         assert all(len(r['callers']) == 2 and all(c['status'] == r['status'] for c in r['callers']) for r in clauses)

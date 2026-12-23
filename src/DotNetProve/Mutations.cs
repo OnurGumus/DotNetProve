@@ -224,7 +224,8 @@ sealed partial class Proof
                 }
             // A later alias case can still execute this site. Check the
             // unchanged cases too, but never credit their failures to an edit.
-            bool trial = edit != null || omit != null;
+            // A constructor must still prove when it never uses the omitted clause.
+            bool trial = edit != null || (omit != null && !anySignature);
             if (trial && !applied && proof.AliasCases == 1)
                 return new(NotApplied) { Opaque = [.. assumed] };
             if (options.MutateContracts)
@@ -238,7 +239,7 @@ sealed partial class Proof
             // The proof took a type's objects as built by its constructors.
             foreach (string type in proof.AssumesInitialized)
             {
-                var constructors = InitializerTrial(options, solver, type, width);
+                var constructors = InitializerTrial(options, solver, type, width, method, omit);
                 assumed.UnionWith(constructors.Opaque);
                 if (!constructors.Proved) return constructors with { Opaque = [.. assumed] };
             }
@@ -313,36 +314,32 @@ sealed partial class Proof
         finally { _dependencyTrials.Remove(method); }
     }
 
-    readonly Dictionary<(string, int), TrialResult> _initializerBaselines = new();
+    // An initializer may itself depend on the omitted guarantee.
+    readonly Dictionary<(MethodRef, int, OmittedEnsures?), TrialResult> _initializerTrials = new();
 
-    // What stands in the way of relying on a type's constructors, if anything.
-    TrialResult InitializerTrial(Options options, Solver solver, string type, int width)
+    // A copy constructor may assume that its input was initialized. Like
+    // the proof driver, drop only its own edge and check every other ctor.
+    TrialResult InitializerTrial(Options options, Solver solver, string type, int width, MethodRef caller, OmittedEnsures? omit)
     {
-        if (_initializerBaselines.TryGetValue((type, width), out var known)) return known;
-        _initializerBaselines[(type, width)] = new("recursive initializer dependency on " + type);
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
-        string? problem = null;
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
         {
             if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
             var method = world.Resolve(m, h).RequireDefinition();
-            try
+            if (method == caller || !ChecksInitialization(method)) continue;
+            var key = (method, width, omit);
+            if (!_initializerTrials.TryGetValue(key, out var verified))
             {
-                if (!ChecksInitialization(method)) continue;
+                _initializerTrials[key] = new("recursive initializer dependency on " + type);
+                verified = MutationTrial(options, solver, method, width, omit: omit, anySignature: true);
+                _initializerTrials[key] = verified;
             }
-            catch (Unsupported e)
-            {
-                problem = $"unchecked initializer {method.Key}: {e.Message}";
-                break;
-            }
-            var verified = MutationTrial(options, solver, method, width, anySignature: true);
             assumed.UnionWith(verified.Opaque);
-            if (verified.Proved) continue;
-            problem = $"unchecked initializer {method.Key}: {verified.Message}";
-            break;
+            if (!verified.Proved)
+                return new($"unchecked initializer {method.Key}: {verified.Message}") { Opaque = [.. assumed] };
         }
-        return _initializerBaselines[(type, width)] = new TrialResult(problem ?? "proved") { Opaque = [.. assumed] };
+        return new("proved") { Opaque = [.. assumed] };
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
