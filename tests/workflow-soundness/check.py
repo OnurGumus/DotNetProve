@@ -69,6 +69,37 @@ if os.name != 'nt':
     assert scripts and all('(check-sat' in script for script in scripts), len(scripts)
     assert len(scripts) == len(set(scripts)), (len(scripts), len(set(scripts)))
 
+    # Replace one answer in the first command's batch and in any retry of
+    # that question. Keep the solver's work counter and the safety pass intact.
+    mixed = wrap('mixed-answers', """if grep -q 'declare-const cmd1 ' "$1" && ! grep -q 'declare-const cmd2 ' "$1" &&
+    grep -q "$TARGET" "$1" && { grep -q "$LAST" "$1" || [ "$(grep -c '(echo' "$1")" = 1 ]; }; then
+    "$REAL_Z3" "$@" | awk -v target="$TARGET" '
+        /^#/ { skip = ($0 == target); print; if (skip) print "unknown"; next }
+        !skip || /^[(]:rlimit / { print }'
+    if grep -q "$LAST" "$1" && grep -q '(echo "#0")' "$1"; then echo "$TARGET" >> "$MARKER"; fi
+    exit 0
+fi""")
+
+    def unknown_answer(method, last, target, code):
+        marker = wrappers / f'{method}-{target}'
+        result = subprocess.run(['dotnet', tool, cs, '--only', method, '--widths', '32,64', '--report', 'json', '--z3', mixed],
+                                env=env | {'MARKER': str(marker), 'LAST': f'(echo "#{last}")', 'TARGET': f'#{target}'},
+                                capture_output=True, text=True, timeout=120)
+        assert result.returncode == code and marker.read_text().splitlines() == [f'#{target}'] * 2, result
+        rows = json.loads(result.stdout)['checks']
+        assert {row['width'] for row in rows} == {32, 64}, rows
+        return rows
+
+    # The final two return paths both reach the goal. Test unknown in either
+    # order and check that the second command can still expose an exception.
+    for row in unknown_answer('EitherTrack', 4, 3, 0):
+        assert row['status'] == 'conditional' and 'history = [Tune]' in row['witness'] and not row['problems'], row
+    for row in unknown_answer('FaultAfterSplit', 5, 5, 1):
+        assert row['status'] == 'refuted' and 'history = [Tune, ' in row['message'] and len(row['problems']) == 1, row
+    # The first obligation in SplitOnce is the throw guard.
+    for row in unknown_answer('FaultAfterSplit', 5, 0, 1):
+        assert row['status'] == 'unknown' and not row['witness'] and 'throws' in row['message'], row
+
     # Every question of a workflow search respects a short --timeout.
     limited = wrap('limited-solver', r'{ grep -o ":timeout [0-9]*" "$1" || echo none; } >> "$Z3_LOG/limits"')
     subprocess.run(['dotnet', tool, fs, '--only', 'canReplay', '--widths', '64', '--timeout', '1', '--z3', limited],
@@ -140,7 +171,7 @@ for width in (32, 64):
         assert row['status'] == status and all(s in row['message'] for s in details), row
         conditional_witnesses = ('SameStation', 'AnyTrack', 'EitherTrack', 'selected', 'opaqueReuse', 'opaqueDistinct',
                                  'GuaranteedAfterSeed', 'GuaranteedAfterCandidate', 'GuaranteedAfterScan',
-                                 'GuaranteedDial', 'NamedOnReachable', 'canFail', 'canReplay', 'canRetry')
+                                 'GuaranteedPick', 'GuaranteedDial', 'SecondDial', 'NamedOnReachable', 'canFail', 'canReplay', 'canRetry')
         assert bool(row.get('witness')) == (status == 'reachable' or name in conditional_witnesses), row
         return row
 
@@ -202,11 +233,17 @@ for width in (32, 64):
     expect('GuaranteedAfterScan', 'conditional', 'WitnessChecks::Name')
     expect('OnlyOneTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
     expect('FirstTrack', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
-    dial = expect('GuaranteedDial', 'conditional', 'WitnessChecks::Name')
-    assert dial['expectationMet'] and 'history = [Dial(1)]' in dial['witness'], dial
+    for method, command in [('GuaranteedPick', 'Pick'), ('GuaranteedDial', 'Dial(1)'), ('SecondDial', 'Dial(2)')]:
+        row = expect(method, 'conditional', 'WitnessChecks::Name')
+        assert row['expectationMet'] and f'history = [{command}]' in row['witness'], row
     expect('UncertainDial', 'skipped', '[Reachable]', '[OpaqueDeterministic]')
+    expect('FaultAfterSplit', 'refuted', 'throws', 'history = [Tune, ')
     dial_fault = expect('UnsafeDial', 'refuted', 'throws', 'prior state = Power(true)')
     assert re.search(r'history = \[Dial\(-?\d+\), Dial\(-?\d+\)\]', dial_fault['message']), dial_fault
+    confirmed = expect('UnsafeConfirmedTune', 'refuted', 'throws', 'history = [Stop]')
+    assert 'reachability goal holds' not in confirmed['message'], confirmed
+    problem, = confirmed['problems']
+    assert problem['answer'] == 'sat' and 'throws' in problem['message'], problem
     later = expect('FaultAfterCandidate', 'refuted', 'throws', 'prior state = Player(', 'WitnessChecks::Name')
     assert re.search(r'history = \[(Tune|Stop), (Tune|Stop)\]', later['message']), later
     assert len(later['problems']) == 1 and later['problems'][0]['answer'] == 'sat', later

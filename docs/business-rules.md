@@ -329,8 +329,12 @@ result, so sending one request twice is found as a replay for every hash. It the
 tries longer histories, up to six commands, until it has used a fixed amount of
 solver work. That takes about five seconds on a fast machine and longer on a
 slow one, but both stop at the same point. If it finds nothing better, the
-question stays unresolved. It checks for errors separately and without that
-limit, so an exception in a later command still fails the check.
+question stays unresolved.
+
+One confirmed history settles the goal even if the solver can't decide whether
+another history works. Safety is checked separately without that work limit.
+An exception in a later command still fails the check, and an unresolved
+safety check prevents a successful verdict.
 
 For commands built with the F# `Choice` type, the witness also records when two
 commands are the same object. Two commands can hold equal values and still be
