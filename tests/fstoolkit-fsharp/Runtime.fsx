@@ -54,3 +54,15 @@ let checkDeferredAssertion () =
         Contract.ContractFailed.RemoveHandler handler
 
 checkDeferredAssertion ()
+
+for name in [null; ""; "Ada"] do
+    check "nullable name" (Validation.guardedName name && Validation.nullCases name)
+check "null witness" (not (Validation.ignoresNull null))
+let form: Validation.Form =
+    { F1 = "a"; F2 = "b"; F3 = "c"; F4 = "d"; F5 = "e"; F6 = "f"; F7 = "g"; F8 = "h" }
+check "valid form" (Validation.allErrorsOkMeansPresent form && Validation.allErrors form = Ok form)
+let missing = { form with F1 = null; F8 = null }
+check "both errors" (Validation.collectsBothEnds missing)
+match Validation.allErrors missing with
+| Error [first; last] -> check "error order" (first.Field = "f1" && last.Field = "f8")
+| _ -> failwith "Expected two errors"

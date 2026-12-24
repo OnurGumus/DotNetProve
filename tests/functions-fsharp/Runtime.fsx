@@ -77,3 +77,37 @@ check "concrete write" (not (concreteWriter ()))
 check "short-circuit through helper" (stopsEarly ())
 throws "division inside helper" (fun () -> reachesBadItem () |> ignore)
 check "unchecked arithmetic" (increment System.Int32.MaxValue = System.Int32.MinValue)
+
+for b in [true; false] do
+    check "Boolean text" (Interpolation.boolHole b)
+    check "Boolean length witness" (Interpolation.wrongBool b = b)
+    check "mixed holes" (Interpolation.multipleHoles System.UInt64.MaxValue b)
+    check "captured holes" (Interpolation.captured System.UInt32.MaxValue b)
+for n in [System.Int32.MinValue; -1; 0; 9; 10; System.Int32.MaxValue] do
+    check "invariant length" (Interpolation.stringOfIntHole n)
+check "limit" (Interpolation.intHole (String.replicate 128 "a") && Interpolation.intHole (String.replicate 129 "a"))
+check "real lengths" (Interpolation.realHoles System.Decimal.MinValue System.Double.MinValue)
+throws "division in a hole" (fun () -> Interpolation.unsafeHole 0 |> ignore)
+
+for flag in [true; false] do
+    for n in [0u; System.UInt32.MaxValue] do
+        check "conditional hole" (Interpolation.conditionalHole flag n)
+        check "five components" (Interpolation.fiveComponents n)
+
+// A culture component fits a 16-bit string on its own. Adding even a
+// single digit can exceed the model's 32,767-character limit.
+let originalCulture = System.Globalization.CultureInfo.CurrentCulture
+try
+    let custom = originalCulture.Clone() :?> System.Globalization.CultureInfo
+    custom.NumberFormat.NegativeSign <- String.replicate 32767 "-"
+    custom.NumberFormat.NumberDecimalSeparator <- String.replicate 32767 "."
+    System.Globalization.CultureInfo.CurrentCulture <- custom
+    let formattedLength value =
+        let text = sprintf (PrintfFormat<string, unit, string, string, 'T>(
+            "%P()", [| box (value: 'T) |], Unchecked.defaultof<_>))
+        text.Length
+    check "oversized negative sign" (formattedLength -1 = 32768)
+    check "oversized decimal separator" (formattedLength 1.5M = 32769)
+    check "oversized double separator" (formattedLength 1.5 = 32769)
+finally
+    System.Globalization.CultureInfo.CurrentCulture <- originalCulture

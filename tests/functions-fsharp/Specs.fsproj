@@ -10,5 +10,6 @@
     <Compile Include="HigherOrder.fs" />
     <Compile Include="Pipelines.fs" />
     <Compile Include="InferredPurity.fs" />
+    <Compile Include="Interpolation.fs" />
   </ItemGroup>
 </Project>

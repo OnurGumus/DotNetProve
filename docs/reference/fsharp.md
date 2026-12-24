@@ -123,6 +123,13 @@ defines `DEBUG`.
 | `taskResult`, `TaskResult.ofResult`, `TaskResult.map`, `TaskResult.bind` | A directly awaited task returns the transformed value or the first error. |
 | `asyncResult`, `AsyncResult.ofResult`, `AsyncResult.map`, `AsyncResult.bind` | Each run executes the delayed computation. An error skips the success callback. |
 
+For a form that collects errors with `and!`, check the success and error cases
+separately. In the [eight-field example](../../tests/fstoolkit-fsharp/Validation.fs),
+`allErrorsOkMeansPresent` checks every field on success. `collectsBothEnds`
+checks that two missing fields produce at least two errors. The solver can
+reuse the shared string constraints across these checks within a spec.
+The error list remains available to inspect.
+
 To check `taskResult`, await it directly inside a `[<Prove>]` function that
 returns `Task<bool>`. You can also await a local F# helper that returns
 `TaskResult.ofResult` directly. For example, `taskInput` checks both cases
@@ -386,6 +393,15 @@ The spec tests the low bit instead of repeating `%`. The remainder of a negative
 odd integer can be `-1`, so checking the low bit gives an independent parity
 test. Changing the test in the pattern to `n % 2 = 1` sends zero to `Odd` and
 breaks the spec.
+
+### Null and NonNull
+
+For a `string | null` input, match `Null` or use a guarded `NonNull` case.
+The [name validator](../../tests/fstoolkit-fsharp/Validation.fs) accepts
+`NonNull text when text.Length > 0`. Both null and the empty string must
+produce an error. The compiler represents the pattern as
+`Choice<unit, string>`. The prover follows both cases even when a library
+such as FsToolkit references an older version of FSharp.Core.
 
 ### Partial and parameterised patterns
 

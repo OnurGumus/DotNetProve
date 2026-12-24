@@ -1,3 +1,37 @@
+ok   intHole (nint 32): proved
+ok   intHole (nint 64): proved
+ok   stringOfIntHole (nint 32): proved
+ok   stringOfIntHole (nint 64): proved
+ok   boolHole (nint 32): proved
+ok   boolHole (nint 64): proved
+ok   multipleHoles (nint 32): proved
+ok   multipleHoles (nint 64): proved
+ok   wrongBool (nint 32): fails, as it must: returns false at Interpolation::wrongBool when b = false
+ok   wrongBool (nint 64): fails, as it must: returns false at Interpolation::wrongBool when b = false
+ok   unsafeHole (nint 32): fails, as it must: divides by zero at Interpolation::divide IL_0002 when n = 0 (0x0)
+ok   unsafeHole (nint 64): fails, as it must: divides by zero at Interpolation::divide IL_0002 when n = 0 (0x0)
+ok   conditionalHole (nint 32): proved
+ok   conditionalHole (nint 64): proved
+ok   fiveComponents (nint 32): proved
+ok   fiveComponents (nint 64): proved
+ok   realHoles (nint 32): proved
+ok   realHoles (nint 64): proved
+ok   captured (nint 32): proved
+ok   captured (nint 64): proved
+ok   allocatingHole (nint 32): fails, as it must: allocates: new array at Interpolation::allocatingHole IL_0006 when n = 0 (0x0)
+ok   allocatingHole (nint 64): fails, as it must: allocates: new array at Interpolation::allocatingHole IL_0006 when n = 0 (0x0)
+ok   padded (nint 32): skipped, as it must: a format specifier in an F# interpolated string
+ok   padded (nint 64): skipped, as it must: a format specifier in an F# interpolated string
+ok   longSign (nint 32): fails, as it must: formats a number longer than .NET allows at Interpolation::longSign IL_0019
+ok   longSign (nint 64): fails, as it must: formats a number longer than .NET allows at Interpolation::longSign IL_0019
+ok   longDecimalSeparator (nint 32): fails, as it must: formats a number longer than .NET allows at Interpolation::longDecimalSeparator IL_0023
+ok   longDecimalSeparator (nint 64): fails, as it must: formats a number longer than .NET allows at Interpolation::longDecimalSeparator IL_0023
+ok   longDoubleSeparator (nint 32): fails, as it must: formats a number longer than .NET allows at Interpolation::longDoubleSeparator IL_0021
+ok   longDoubleSeparator (nint 64): fails, as it must: formats a number longer than .NET allows at Interpolation::longDoubleSeparator IL_0021
+ok   arrayComponents (nint 32): proved
+ok   arrayComponents (nint 64): proved
+ok   escapedCapture (nint 32): skipped, as it must: an F# interpolation capture used outside its initializer
+ok   escapedCapture (nint 64): skipped, as it must: an F# interpolation capture used outside its initializer
 ok   listScore (nint 32): proved
 ok   listScore (nint 64): proved
 ok   arrayScore (nint 32): proved
