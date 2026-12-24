@@ -6,6 +6,7 @@ and unions.
 | Question | Section |
 | --- | --- |
 | Do I need to state that a parameter isn't null? | [Nullable annotations](#nullable-annotations) |
+| How do I check an optional number or date? | [Nullable value types](#nullable-value-types) |
 | Can an array contain null? | [Elements and fields](#elements-and-fields) |
 | How do I set up `Prove` and contract helpers in F#? | [F# compiler and type rules](#f-compiler-and-type-rules) |
 | Where do contracts go in an F# class? | [F# classes and records](#f-classes-and-records) |
@@ -102,6 +103,36 @@ A **non-null field** that holds an object, string or array must be set by the ti
 - **With `--only`.** When you select one proof, the prover includes the constructors it relies on in the same assembly.
 - **Code outside the proof** can still break an annotation. It might store `null!` in a method that isn't checked, or
   share `this` before construction finishes.
+
+## Nullable value types
+
+An optional quantity can be missing, zero or any other valid number. This
+[F# check](../../tests/fsharp/Nullable.fs) keeps all three cases in the input domain.
+
+```fsharp
+type Order = { Name: string; Count: System.Nullable<int> }
+
+[<Prove>]
+let countValue (o: Order) =
+    not o.Count.HasValue || o.Count.Value = o.Count.GetValueOrDefault()
+```
+
+When `Count` is missing, the first condition is true and the code skips
+`Value`. When `Count` is zero, `HasValue` is true and both reads return zero.
+Reading `Value` without a guard can throw `InvalidOperationException`.
+`GetValueOrDefault()` returns the underlying type's default when empty.
+`GetValueOrDefault(fallback)` returns the supplied fallback instead.
+For `NoOverflow`, arithmetic on either accessor's result follows the
+underlying integer type and its normal promotions. Subtracting one from
+a defaulted `int?` zero is valid. Subtracting one from a defaulted
+`uint?` zero underflows.
+
+Use `Nullable<T>` in fields, parameters and locals, including
+[C# declarations such as `int?`](../../tests/csharp/Nullable.cs).
+The underlying type can be a supported primitive number, Boolean, character,
+enum, decimal, GUID, `DateTime`, `DateTimeOffset` or `TimeSpan`.
+The usual [time comparison rules](fsharp.md#comparing-time-values) apply.
+Custom structs and boxing a nullable value remain unsupported.
 
 ## F# compiler and type rules
 

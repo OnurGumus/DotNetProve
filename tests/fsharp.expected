@@ -278,6 +278,48 @@ ok   makesSome (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.C
 ok   makesValueSome (nint 64): proved
 ok   allocatesReverse (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse at Functional::allocatesReverse IL_0003 when xs = [0; 0]
 ok   emptyTryHead (nint 64): proved
+ok   errorList (nint 64): proved
+ok   inspectErrors (nint 64): proved
+ok   okOption (nint 64): proved
+ok   resultArms (nint 64): proved
+ok   wrongError (nint 64): fails, as it must: returns false at Functional::wrongError when b = false
+ok   copyValidation (nint 64): proved
+ok   validationField (nint 64): proved
+ok   nestedValues (nint 64): proved
+ok   missingError (nint 64): fails, as it must: returns false at Functional::missingError when r = Error list of length 1
+ok   missingSome (nint 64): fails, as it must: returns false at Functional::missingSome when r = Ok (Some 42)
+ok   stringErrors (nint 64): proved
+ok   distinctOptions (nint 64): fails, as it must: returns false at Functional::distinctOptions when r = Ok None
+ok   nestedListNull (nint 64): fails, as it must: returns false at Functional::nestedListNull when r = Error null
+ok   arrayListNull (nint 64): fails, as it must: returns false at Functional::arrayListNull when r = Error null
+ok   nestedListNonNull (nint 64): proved
+ok   customOptionEquality (nint 64): skipped, as it must: structural equality of type Functional/Modulo
+ok   customListEquality (nint 64): skipped, as it must: structural equality of type Functional/Modulo
+ok   listReflexive (nint 64): proved
+ok   resultReversed (nint 64): proved
+ok   resultForall (nint 64): proved
+ok   accountScan (nint 64): proved
+ok   wrapString (nint 64): proved
+ok   readWrappedString (nint 64): proved (with the contracts of Functional::wrapString)
+ok   optionalText (nint 64): proved
+ok   readOptionalText (nint 64): proved (with the contracts of Functional::optionalText)
+ok   nullableText (nint 64): proved
+ok   missingText (nint 64): fails, as it must: returns false at Functional::missingText
+ok   invalidSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidSome
+ok   invalidValueSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidValueSome
+ok   stringFailure (nint 64): proved
+ok   readStringFailure (nint 64): proved (with the contracts of Functional::stringFailure)
+ok   checkedLists (nint 64): proved
+ok   readCheckedLists (nint 64): proved (with the contracts of Functional::checkedLists)
+ok   nullableMessages (nint 64): proved
+ok   missingMessage (nint 64): fails, as it must: returns false at Functional::missingMessage
+ok   invalidMessages (nint 64): fails, as it must: returns a Result list with a null element at Functional::invalidMessages
+ok   invalidList (nint 64): fails, as it must: returns a null Result list at Functional::invalidList
+ok   invalidAccount (nint 64): fails, as it must: returns a Result list with a null element at Functional::invalidAccount
+ok   scanBatchField (nint 64): proved
+ok   scanBatchAfterWrite (nint 64): proved
+ok   replacedBatch (nint 64): fails, as it must: returns false at Functional::replacedBatch when items = Ok list of length 65793, batch = { Items = Ok list of length 0, Revision = 0 } (when other is batch)
+ok   changedEntry (nint 64): fails, as it must: returns false at Functional::changedEntry when items = Error list of length 1073741824, batch = { Items = Ok list of length 0, Revision = 0 }
 ok   isSmall (nint 64): proved
 ok   makesArray (nint 64): fails, as it must: allocates: new array at AllocationChecks::makesArray IL_000b when n = 1073741824 (0x40000000)
 ok   mapRoundTrip (nint 64): proved
@@ -561,6 +603,14 @@ ok   nullIsZero (nint 64): proved
 ok   checkedFirst (nint 64): proved
 ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null
 ok   fieldMayBeNull (nint 64): fails, as it must: returns false at Nullable::fieldMayBeNull when r = { B = null }
+ok   unusedCount (nint 64): proved
+ok   countValue (nint 64): proved
+ok   unusedTime (nint 64): proved
+ok   nullableTime (nint 64): proved
+ok   dateDefaults (nint 64): proved
+ok   makeOrder (nint 64): proved
+ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
+ok   emptyCount (nint 64): proved
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   post (nint 64): proved

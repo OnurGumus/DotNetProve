@@ -3078,6 +3078,8 @@ sealed partial class Proof
             if (ret.Value is { Choice: not null } result && IsChoiceType(sig.ReturnType))
                 _obligations.Add(new(ret.Path, ValidChoice(result, self, 0),
                     "returns a null choice payload", where, self, -1, Trace: ret.Trace));
+            if (ContractResultSlot(self, sig.ReturnType)?.Cases is { } cases)
+                CheckResultPayloads(self, ret, cases, where);
             // Invoke assumes the declared result type's invariant, even
             // for a field or a private helper returning an unfinished this.
             // A receiver check covers it only if unconditional and at least as strong.
@@ -4487,6 +4489,9 @@ sealed partial class Proof
                 Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
                     new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
                 AssumeCaseInput(bits, cases);
+                foreach (var (part, at, error) in RecordListArms(cases))
+                    InitialListField(region, fn, (ulong)(offset + at / 8), FieldShown(name) + (error ? ".Error" : ".Ok"),
+                        part, CaseBits(bits, at, part.Bits));
             }
             else if (slot.Kind == 'a')
             {
@@ -7970,7 +7975,7 @@ sealed partial class Proof
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
-    Val? FreshResult(string type, Val[]? passed = null)
+    Val? FreshResult(string type, Val[]? passed = null, Slot? declaredResult = null)
     {
         if (type == "String[]")
         {
@@ -7999,7 +8004,7 @@ sealed partial class Proof
             return ObjectFrom(id, type, id.Smt, made);
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
-            return FunctionalInput(functional, $"out{_results++}", false, false, report: false);
+            return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false);
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -8944,6 +8949,8 @@ sealed partial class Proof
         // its own memory (ListMember).
         if (ListElem(type) is not null)
             return _layouts[type] = new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
+        if (type.StartsWith(NullableType + "<", StringComparison.Ordinal) && type.EndsWith('>'))
+            return _layouts[type] = NullableLayout(type);
         if (!world.Types.TryGetValue(type, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
@@ -9977,7 +9984,7 @@ sealed partial class Proof
                     if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
                         && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
                     {
-                        Oblige(st, ValidCase(arg, cases), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
+                        Oblige(st, ValidCase(arg, cases, st, method, pc), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
                         foreach (var (inv, payload) in CaseInvariants(arg, cases))
                         {
                             argumentInvariants.Add((inv, payload));
@@ -10054,7 +10061,8 @@ sealed partial class Proof
                 PublishedEffects? effects = null;
                 var reference = TrustedContract(callee.Def) ? null : InferCallEffects(callee, returns, cargs, st.Mem, out allocated, out effects);
                 var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
-                    Result = reference ?? FreshResult(returns, cargs) };
+                    Result = reference ?? FreshResult(returns, cargs,
+                        returns == callee.Sig.ReturnType ? ContractResultSlot(callee.Def, returns) : null) };
                 if (TrustedContract(callee.Def) && OpaqueHelper(callee.Def))
                     SameResults(callee, world.TrustedTarget(callee.Def.M, callee.Def.H)!, cargs, pass.Result!, st, f);
                 if (pass.Result is null && returns != "Void")
@@ -10675,6 +10683,11 @@ sealed partial class Proof
             {
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (callee.Key == NullableCtor && callee.TypeArgs is [var underlying])
+                {
+                    Push(NewNullable(callee, Subst(underlying, f.TypeArgs), Pop()));
+                    Next(); return;
+                }
                 if (callee.Key == TokenCtor && CancellationMember(callee))
                 {
                     Push(FixedToken(_s.NonZero(Pop())));
@@ -10851,7 +10864,7 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (TimeCall(callee, st, f, pc)) { Next(); return; }
+                if (NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc)) { Next(); return; }
                 if (GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
@@ -11137,7 +11150,7 @@ sealed partial class Proof
                 // Only a runtime type test sees a boxed X as Nullable<X>.
                 // Signature primitives have short names, which may also name
                 // unrelated user types. Don't guess in that case.
-                const string nullable = "System.Nullable`1<";
+                const string nullable = NullableType + "<";
                 if (target.StartsWith(nullable, StringComparison.Ordinal) && target.EndsWith('>'))
                 {
                     target = target[nullable.Length..^1];
@@ -11250,12 +11263,14 @@ sealed partial class Proof
                         OneField(field, bytes, null);
                         Oblige(st, InBounds(field, bytes), "reads outside its memory", method, pc);
                         string version = MemoryVersion(st.Mem, field.Mem);
-                        Push(ReadCase(LoadMem(st.Mem, field, bytes), slot, $"{version} {field.Offset.Smt}"));
+                        Push(ReadCase(LoadMem(st.Mem, field, bytes), slot, $"{version} {field.Offset.Smt}",
+                            storage: (field, version)));
                     }
                     else
                     {
-                        Oblige(st, ValidCase(v, cases), $"stores a null payload in {Short(FieldName(m, fieldToken))}", method, pc);
+                        Oblige(st, ValidCase(v, cases, st, method, pc), $"stores a null payload in {Short(FieldName(m, fieldToken))}", method, pc);
                         Store(st, field, PackCase(v, cases, st.Path), bytes, f, pc);
+                        StoredCaseLists(field, st.Mem[field.Mem], cases, v);
                     }
                     Next(); return;
                 }
@@ -13320,6 +13335,8 @@ sealed partial class Proof
     {
         if (slot.Kind == 'u') return "()";
         if (slot.Cases is { } cases) return ShowCase(v, slot.Kind, cases);
+        if (slot.Type?.StartsWith(NullableType + "<", StringComparison.Ordinal) == true)
+            return ShowNullable(v, slot.Type);
         if (slot.Number == NumberKind.Float)
             return ShowFloat((ulong)v, slot.Bits);
         if (slot.Number == NumberKind.Decimal)
