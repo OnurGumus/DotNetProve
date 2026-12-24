@@ -108,6 +108,7 @@ DotNetProve follows the compiled builder and module functions. The
 [FsToolkit.ErrorHandling tests](../../tests/fstoolkit-fsharp/Specs.fs) use package version
 5.2.0. Build in Release and set `CopyLocalLockFileAssemblies` to `true` in
 your proof project so the prover can read the package DLL beside your assembly.
+Use `open FsToolkit.ErrorHandling` to bring the builders into scope.
 The VS Code extension builds a separate Release copy for saved files and
 unsaved edits. You can keep debugging your application in Debug. Code
 inside `#if DEBUG` is absent from the proof unless the proof build also
@@ -127,7 +128,7 @@ returns `Task<bool>`. You can also await a local F# helper that returns
 `TaskResult.ofResult` directly. For example, `taskInput` checks both cases
 of an arbitrary result, including the original error string.
 
-```fsharp
+```fsharp no-check reason="Excerpt from tests/fstoolkit-fsharp/Specs.fs"
 [<Prove>]
 let taskInput (input: Result<int,string>) = task {
     let! actual = taskResult {
