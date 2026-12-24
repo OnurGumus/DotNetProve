@@ -78,8 +78,53 @@ sealed partial class Proof
             if (flag == 0 && part.Kind == 'o' && NeverNullInFSharp(m, type)) flag = 1;
             return part with { Nullness = flag };
         }
-        var cases = new CaseStorage(types.Length == 2 ? Payload(types[0]) : null, Payload(types[^1]),
-            slot.Kind == 'p' ? types[0] : null);
+        // Even a list used only for its length can have a compound element.
+        // Consume its entire annotation tree before visiting the other arm.
+        byte ElementAnnotation(string type)
+        {
+            if (type.EndsWith("[]", StringComparison.Ordinal))
+            {
+                byte flag = annotation(index++);
+                ElementAnnotation(type[..^2]);
+                return flag;
+            }
+            if (OpenName(type) is ListType or OptionType or ValueOptionType or ResultType)
+            {
+                byte flag = annotation(index++);
+                foreach (string arg in FunctionalTypes(type)) ElementAnnotation(arg);
+                return flag;
+            }
+            if (OpenName(type) != type)
+                throw new Unsupported("nullable metadata for list element " + type);
+            return SlotOf(type).Kind == 's' ? (byte)0 : annotation(index++);
+        }
+        Slot Arm(string type, string arm)
+        {
+            try
+            {
+                if (OpenName(type) is OptionType or ValueOptionType)
+                {
+                    index++; // The wrapper consumes one metadata position, even for None.
+                    string element = FunctionalTypes(type)[0];
+                    var inner = new CaseStorage(null, Payload(element), OpenName(type) == OptionType ? element : null);
+                    return SlotOf(type) with { Bits = inner.Bits, Cases = inner };
+                }
+                if (OpenName(type) == ListType)
+                {
+                    byte flag = annotation(index++);
+                    if (flag == 0 && m.IsFSharp) flag = 1;
+                    string element = FunctionalTypes(type)[0];
+                    CheckElementName(element);
+                    byte item = ElementAnnotation(element);
+                    return ListSlot(SlotOf(type), m, item) with { Bits = 64, Nullness = flag };
+                }
+                return Payload(type);
+            }
+            catch (Unsupported e) { throw new Unsupported($"{arm} payload of type {type}: {e.Message}"); }
+        }
+        var cases = types.Length == 2
+            ? new CaseStorage(Arm(types[0], "Ok"), Arm(types[1], "Error"), null)
+            : new CaseStorage(null, Payload(types[0]), slot.Kind == 'p' ? types[0] : null);
         return slot with { Bits = cases.Bits, Cases = cases };
     }
 
@@ -98,9 +143,34 @@ sealed partial class Proof
         }
         if (_valueInputs && slot.Kind == 'p' && OpenName(FunctionalTypes(slot.RequireType())[0]) == OptionType)
             return Pack(slot, 0);
-        if (!FunctionalTypes(slot.RequireType()).Any(t => TrySlotOf(t)?.Kind is 'r' or 't' or 'u'
-            || slot.Kind == 'V' && OpenName(t) == OptionType)) return null;
+        var types = FunctionalTypes(slot.RequireType());
+        if (!types.Any(t => TrySlotOf(t)?.Kind is 'r' or 't' or 'u' ||
+            slot.Kind == 'V' && OpenName(t) == OptionType ||
+            types.Length == 2 && OpenName(t) is ListType or ValueOptionType)) return null;
         return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i), parameter: true);
+    }
+
+    // Decode the same return metadata for the method's obligations and its
+    // callers. Only the selected arm and present option payloads are live.
+    Slot? ContractResultSlot(MethodRef method, string type) =>
+        type.StartsWith(ResultType + "<", StringComparison.Ordinal) && type.EndsWith('>')
+            ? CaseParameter(method, 0, SlotOf(type)) : null;
+
+    void CheckResultPayloads(MethodRef method, Return ret, CaseStorage cases, string where)
+    {
+        foreach (var (active, part, value) in CaseParts(ret.RequireValue(), cases, Cond.True))
+        {
+            Cond path = _s.And(ret.Path, active);
+            if (part.Nullness == 1 && Smt.NullOf(value) is { K: not false } nil)
+            {
+                string message = part.Kind == 'l' ? "returns a null Result list" : "returns a null Result payload";
+                _obligations.Add(new(path, _s.Not(nil), message, where, method, -1, Trace: ret.Trace));
+            }
+            if (part.Kind != 'l') continue;
+            Cond present = ListElementsPresent(value, part, Cond.True);
+            if (present.K != true)
+                _obligations.Add(new(path, present, "returns a Result list with a null element", where, method, -1, Trace: ret.Trace));
+        }
     }
 
     Val CaseBits(Val bits, int at, int width) =>
@@ -111,23 +181,26 @@ sealed partial class Proof
         var bits = _s.Fresh("fs_" + name[3..], slot.Bits);
         _inputs.Add((bits.Smt, slot, slot.Bits));
         AssumeCaseInput(bits, slot.Cases!);
-        return ReadCase(bits, slot, bits.Smt);
+        return ReadCase(bits, slot, bits.Smt, initial: true);
     }
 
-    Cond ValidCaseBits(Val bits, CaseStorage cases)
+    Cond ValidCaseBits(Val bits, CaseStorage cases, bool recursive = true)
     {
         Cond second = _s.NonZero(CaseBits(bits, 0, cases.TagBits));
-        Cond valid = Cond.True;
-        if (cases.First?.Nullness == 1)
-            valid = _s.Or(second, _s.NonZero(CaseBits(bits, 8, 32)));
-        if (cases.Other.Nullness == 1)
-            valid = _s.And(valid, _s.Or(_s.Not(second), _s.NonZero(CaseBits(bits, cases.OtherAt, 32))));
-        return valid;
+        Cond Valid(Slot part, int at)
+        {
+            if (recursive && part.Cases is { } inner) return ValidCaseBits(CaseBits(bits, at, part.Bits), inner);
+            return part.Nullness == 1 ? _s.NonZero(CaseBits(bits, at, part.Bits)) : Cond.True;
+        }
+        Cond valid = cases.First is { } first ? _s.Or(second, Valid(first, 8)) : Cond.True;
+        Cond other = Valid(cases.Other, cases.OtherAt);
+        return other.K == true ? valid : _s.And(valid, _s.Or(_s.Not(second), other));
     }
 
     void AssumeCaseInput(Val bits, CaseStorage cases)
     {
-        Cond valid = ValidCaseBits(bits, cases);
+        // Each nested input is validated below along with its own identity.
+        Cond valid = ValidCaseBits(bits, cases, recursive: false);
         if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
         if (cases.OptionElement is string type)
         {
@@ -152,6 +225,8 @@ sealed partial class Proof
                 AssumeCaseInput(raw, nested);
                 return;
             }
+            if (part.Kind == 'l')
+                _s.Defs.Append($"(assert (bvult ((_ extract 63 32) {raw.Smt}) (_ bv{NewIds} 32)))\n");
             if (part.Kind == 'u')
                 _s.Defs.Append($"(assert (= {raw.Smt} #x00))\n");
             AssumeTicks(raw.Smt, part.Type);
@@ -164,7 +239,31 @@ sealed partial class Proof
         Assume(cases.Other, cases.OtherAt);
     }
 
-    Val ReadCase(Val bits, Slot slot, string where)
+    // A Result stores each list descriptor at its own byte offset. Reuse
+    // ordinary list-field tracking so a sibling write preserves observations,
+    // while an overlapping store or an unknown memory version drops them.
+    IEnumerable<(Slot Part, int At, bool Error)> RecordListArms(CaseStorage cases)
+    {
+        bool Records(Slot part) => part.Kind == 'l' && part.NonNullElements &&
+            ReferenceListElement(FunctionalTypes(part.RequireType())[0]);
+        if (cases.First is not { } first) yield break;
+        if (Records(first)) yield return (first, cases.TagBits, false);
+        if (Records(cases.Other)) yield return (cases.Other, cases.OtherAt, true);
+    }
+
+    void StoredCaseLists(RefV field, string version, CaseStorage cases, Val value)
+    {
+        if (field.Offset.K is not ulong offset || value.Case is not { } v) return;
+        foreach (var (part, at, error) in RecordListArms(cases))
+        {
+            if (v.Second.K is bool activeError && activeError != error) continue;
+            if ((error ? v.Other : v.RequireFirst()).List is { } list)
+                StoredListField(new(field.Mem, Smt.Const(offset + (ulong)(at / 8), 64)), version, part, list);
+        }
+    }
+
+    Val ReadCase(Val bits, Slot slot, string where, bool initial = false,
+        (RefV Field, string Version)? storage = null)
     {
         CaseStorage cases = slot.Cases!;
         Val tag = CaseBits(bits, 0, cases.TagBits);
@@ -175,7 +274,10 @@ sealed partial class Proof
             return part.Kind switch
             {
                 'u' => NullLiteral,
-                'p' => ReadCase(raw, part, where),
+                'p' or 'V' => ReadCase(raw, part, $"{where} {at}", initial),
+                'l' => ListValue((storage is { } s ? KnownListField(s.Field, s.Version, part, at / 8) : null)
+                    ?? DecodeListField(raw, part, $"{where} {at}", null, "", initial))
+                    with { Null = _s.Not(_s.NonZero(raw)) },
                 'o' => ObjectFrom(raw, part.RequireType(), $"case {where} {at}"),
                 'z' => StringOf(raw),
                 _ => ReadScalar(raw, part)
@@ -190,37 +292,56 @@ sealed partial class Proof
     CaseV CaseValue(Val v) => v.Case ?? new CaseV(
         _s.Not(Smt.NullOf(v)), null, v.Some ?? NullLiteral);
 
-    bool HasArgumentInvariant(string type) => ArgumentInvariant(type) != null
-        || (type.StartsWith(OptionType + "<", StringComparison.Ordinal)
-            || type.StartsWith(ValueOptionType + "<", StringComparison.Ordinal)
-            || type.StartsWith(ResultType + "<", StringComparison.Ordinal))
-        && type.EndsWith('>') && FunctionalTypes(type).Any(t => ArgumentInvariant(t) != null);
-
-    // RunInvariant ignores null. Treat the inactive arm as absent only for
-    // this check, so its arbitrary storage cannot constrain a live alias.
-    IEnumerable<(MethodRef Invariant, Val Arg)> CaseInvariants(Val value, CaseStorage cases)
+    IEnumerable<MethodRef> ArgumentInvariants(string type)
     {
-        var v = CaseValue(value);
-        Val Active(Val arg, Cond absent) => arg with { Null = _s.Or(absent, Smt.NullOf(arg)) };
-        if (cases.First is { Kind: 'o' } first && v.Second.K != true && ArgumentInvariant(first.Type) is { } ok)
-            yield return (ok, Active(v.RequireFirst(), v.Second));
-        if (cases.Other.Kind == 'o' && v.Second.K != false && ArgumentInvariant(cases.Other.Type) is { } other)
-            yield return (other, Active(v.Other, _s.Not(v.Second)));
-        if (cases.Other.Cases is { } inner && v.Second.K != false)
-            foreach (var item in CaseInvariants(Active(v.Other, _s.Not(v.Second)), inner))
-                yield return item;
+        if (ArgumentInvariant(type) is { } inv) yield return inv;
+        else if (OpenName(type) is OptionType or ValueOptionType or ResultType && type.EndsWith('>'))
+            foreach (var payload in FunctionalTypes(type))
+                foreach (var nested in ArgumentInvariants(payload))
+                    yield return nested;
     }
 
-    Cond ValidCase(Val value, CaseStorage cases)
+    bool HasArgumentInvariant(string type) => ArgumentInvariants(type).Any();
+
+    // Carry the active path through both tags. Inactive storage must never
+    // constrain a live reference, even when the inner tag says Some.
+    IEnumerable<(Cond Active, Slot Part, Val Value)> CaseParts(Val value, CaseStorage cases, Cond active)
     {
-        CaseV v = CaseValue(value);
+        var v = CaseValue(value);
+        if (cases.First is { } first && v.Second.K != true)
+            foreach (var item in Parts(first, v.RequireFirst(), _s.And(active, _s.Not(v.Second))))
+                yield return item;
+        if (v.Second.K != false)
+            foreach (var item in Parts(cases.Other, v.Other, _s.And(active, v.Second)))
+                yield return item;
+
+        IEnumerable<(Cond, Slot, Val)> Parts(Slot part, Val payload, Cond live)
+        {
+            if (part.Cases is { } inner)
+            {
+                foreach (var item in CaseParts(payload, inner, live)) yield return item;
+            }
+            else yield return (live, part, payload);
+        }
+    }
+
+    IEnumerable<(MethodRef Invariant, Val Arg)> CaseInvariants(Val value, CaseStorage cases)
+    {
+        foreach (var (active, part, payload) in CaseParts(value, cases, Cond.True))
+            if (part.Kind == 'o' && ArgumentInvariant(part.Type) is { } inv)
+                yield return (inv, payload with { Null = _s.Or(_s.Not(active), Smt.NullOf(payload)) });
+    }
+
+    Cond ValidCase(Val value, CaseStorage cases, State st, MethodRef method, int pc)
+    {
         Cond valid = Cond.True;
-        if (cases.First?.Nullness == 1)
-            valid = _s.Or(v.Second, _s.Not(Smt.NullOf(v.RequireFirst())));
-        if (cases.Other.Nullness == 1)
-            valid = _s.And(valid, _s.Or(_s.Not(v.Second), _s.Not(Smt.NullOf(v.Other))));
-        if (cases.Other.Cases is { } inner && v.Second.K != false)
-            valid = _s.And(valid, _s.Or(_s.Not(v.Second), ValidCase(v.Other, inner)));
+        foreach (var (active, part, payload) in CaseParts(value, cases, Cond.True))
+        {
+            if (part.Nullness == 1)
+                valid = _s.And(valid, _s.Or(_s.Not(active), _s.Not(Smt.NullOf(payload))));
+            if (part.Kind == 'l')
+                CheckListElements(st, payload, part, "a Result list payload with a null element", method, pc, active);
+        }
         return valid;
     }
 
@@ -231,6 +352,8 @@ sealed partial class Proof
         {
             if (active.K == false) return Smt.Const(0, part.Bits);
             Val item = StoreTo(payload, part);
+            if (part.Cases is { } inner) return PackCase(item, inner, _s.And(path, active));
+            if (part.Kind == 'l') return PackListField(item, part);
             if (part.Kind == 'u') return Smt.Const(0, part.Bits);
             if (part.Kind == 'z') return StringIdToStore(item, _s.And(path, active));
             if (part.Kind == 'o')
@@ -258,6 +381,7 @@ sealed partial class Proof
         var part = second ? cases.Other : cases.First!;
         var value = (bits >> (second ? cases.OtherAt : 8)) & ((BigInteger.One << part.Bits) - 1);
         string payload = Shown(value, part);
-        return label + " " + (part.Cases != null && payload.StartsWith("Some ") ? "(" + payload + ")" : payload);
+        bool nested = part.Cases != null && (payload.StartsWith("Some ") || payload.StartsWith("ValueSome "));
+        return label + " " + (nested ? "(" + payload + ")" : payload);
     }
 }

@@ -38,16 +38,21 @@ sealed partial class Proof
     // The callee models a non-null element at every valid position. Look
     // for a counterexample at a fresh, unrestricted index before allowing
     // this assumption to cross a contract or a field store.
-    void CheckListElements(State st, Val value, Slot slot, string message, MethodRef method, int pc)
+    void CheckListElements(State st, Val value, Slot slot, string message, MethodRef method, int pc, Cond? active = null)
+        => Oblige(st, ListElementsPresent(value, slot, active ?? Cond.True), message, method, pc);
+
+    Cond ListElementsPresent(Val value, Slot slot, Cond active)
     {
-        if (!slot.NonNullElements || value.IsNullLiteral) return;
+        if (!slot.NonNullElements || value.IsNullLiteral) return Cond.True;
         string item = FunctionalTypes(slot.RequireType())[0];
-        if (!ReferenceListElement(item)) return;
+        bool text = Primitive(item) == "String";
+        if (!text && !ReferenceListElement(item)) return Cond.True;
         var list = Indexed(value.List);
-        if (list.Length.K == 0 || list.Records?.Type == item) return;
+        if (list.Length.K == 0 || list.Records?.Type == item) return Cond.True;
         var index = list.Length.K == 1 ? ZeroIndex : _s.Fresh($"listCheck{_listChecks++}", 32);
         var present = _s.And(_s.Not(Smt.NullOf(value)), _s.Compare("bvult", index, list.Length));
-        Oblige(st, _s.Or(_s.Not(present), _s.Not(ListElementNull(list, index))), message, method, pc);
+        Cond nil = text ? Smt.NullOf(list.At(index)) : ListElementNull(list, index);
+        return _s.Or(_s.Not(_s.And(active, present)), _s.Not(nil));
     }
 
     // Read a record lazily, using the same object pool as an ordinary
@@ -165,17 +170,19 @@ sealed partial class Proof
         if (!remaining.IsEmpty) _listFields[(region, next)] = remaining;
     }
 
+    ListV? KnownListField(RefV field, string version, Slot slot, int displacement = 0) =>
+        field.Offset.K is ulong offset && _listFields.TryGetValue((field.Mem, version), out var fields) &&
+        fields.TryGetValue(offset + (ulong)displacement, out var known) && known.Type == slot.RequireType()
+            ? known.List : null;
+
     Val ReadListField(Val bits, Slot slot, string version, RefV field, string fieldName)
     {
-        var list = field.Offset.K is ulong offset &&
-            _listFields.TryGetValue((field.Mem, version), out var fields) &&
-            fields.TryGetValue(offset, out var known) && known.Type == slot.RequireType()
-            ? known.List : DecodeListField(bits, slot, version, field,
-                fieldName[(fieldName.LastIndexOf("::", StringComparison.Ordinal) + 2)..], initial: false);
+        var list = KnownListField(field, version, slot) ??
+            DecodeListField(bits, slot, version, field, fieldName[(fieldName.LastIndexOf("::", StringComparison.Ordinal) + 2)..], initial: false);
         return ListValue(list) with { Null = _s.Not(_s.NonZero(bits)) };
     }
 
-    ListV DecodeListField(Val bits, Slot slot, string version, RefV field, string fieldName, bool initial)
+    ListV DecodeListField(Val bits, Slot slot, string version, RefV? field, string fieldName, bool initial)
     {
         string type = slot.RequireType();
         string item = FunctionalTypes(type)[0];
@@ -184,28 +191,39 @@ sealed partial class Proof
         // Snapshot the alternatives now. A later store of this very list
         // must never become an alternative inside its own index function.
         int count = initial ? 0 : _storedLists.Count;
-        var reads = initial && slot.NonNullElements && ReferenceListElement(item) ? new RecordReads(item) : null;
+        // Declaring the accessor on the first read is too late when that
+        // read belongs to a quantified predicate. Only the index is bound.
+        CheckElementName(item);
+        bool record = ReferenceListElement(item);
+        bool text = Primitive(item) == "String";
+        if (text) StringFns();
+        // A tag or length check does not need to inspect an unsupported
+        // element. Preserve the descriptor and reject an actual read.
+        Slot? scalar = record || text ? null : TrySlotOf(item);
+        if (!record && !text && (scalar == null || !FunctionalBits(item, scalar)))
+            return new(length, _ => throw new Unsupported("functional collection element of type " + item))
+                { Field = (key, slot.NonNullElements) };
+        int width = scalar?.Type == "Boolean" ? 1 : scalar?.Bits ?? 32;
+        if (!_listFunctions.TryGetValue(item, out var function))
+        {
+            function = "listAt" + _listFunctions.Count;
+            _listFunctions.Add(item, function);
+            _s.Defs.Append($"(declare-fun {function} ((_ BitVec 32) (_ BitVec 32)) (_ BitVec {width}))\n");
+        }
+        var reads = initial && slot.NonNullElements && record ? new RecordReads(item) : null;
         Val At(Val index)
         {
-            bool record = ReferenceListElement(item);
-            Slot? scalar = record ? null : FunctionalScalar(item);
-            int width = scalar?.Type == "Boolean" ? 1 : scalar?.Bits ?? 32;
-            if (!_listFunctions.TryGetValue(item, out var function))
-            {
-                function = "listAt" + _listFunctions.Count;
-                _listFunctions.Add(item, function);
-                _s.Defs.Append($"(declare-fun {function} ((_ BitVec 32) (_ BitVec 32)) (_ BitVec {width}))\n");
-            }
             Val raw = _s.Name($"({function} {key.Smt} {index.Smt})", width);
-            Val value = scalar != null ? ReadScalar(raw, scalar) :
-                RecordAt(raw, item, $"{version} {field.Offset.Smt} {index.Smt}",
+            Val value = text ? StringOf(slot.NonNullElements ? _s.Ite(_s.NonZero(raw), raw, OneIndex) : raw)
+                : scalar != null ? ReadScalar(raw, scalar) :
+                RecordAt(raw, item, $"{version} {field?.Offset.Smt} {index.Smt}",
                     initial ? Cond.True : _s.Compare("bvult", key, Smt.Const(NewIds, 32)), slot.NonNullElements);
             for (int i = 0; i < count; i++)
                 if (_storedLists[i].Type == type)
                     value = _s.Ite(_s.Compare("=", key, Smt.Const(NewIds + (ulong)i, 32)),
                         StoredElement(i, index, record), value);
-            string owner = _regions[field.Mem].Name;
-            if (record && owner.StartsWith("in_", StringComparison.Ordinal) && version == owner + "_mem")
+            if (record && field != null && _regions[field.Mem].Name is string owner
+                && owner.StartsWith("in_", StringComparison.Ordinal) && version == owner + "_mem")
                 NoteListRead(owner, "." + FieldShown(fieldName), item, length, index, value);
             reads?.Observe(index, value);
             return value;
