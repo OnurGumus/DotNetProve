@@ -135,8 +135,21 @@ helpers may store null in it. A reported violation describes a possible change
 to shared state. Use [concurrency checks](../concurrency.md) to test a specific
 set of writers. A Boolean task must also return true.
 
-Use a Release build. Supported methods return `Task`, `Task<bool>`,
-`Task<int>` or an F# unit task. Use direct awaits and keep the caller free
+A class may hold a field the prover has no model for, such as a `Queue<T>`,
+a client or an F# function. Methods that leave it alone are checked as usual.
+An async method marked for this check can also call `Enqueue`, `Dequeue` and
+`Count` on a queue field and assign through a dictionary field's indexer. The
+contents stay unknown, so `Dequeue` can return any element. This includes null
+for an F# field of type `Queue<Stock | null>`. In C#, `Dequeue` needs a queue
+of value types.
+
+The proof is conditional on calls such as `Dequeue` and dictionary assignment
+returning normally. A dictionary comparer can change shared state even on
+success. Recheck mutable fields after assigning through the indexer. An
+awaited result can also refer to an object passed to the call.
+
+Use a Release build. The method returns `Task` or `Task<T>`. Only the result
+of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
 single while loop can change shared fields when the locals carried into the
 next iteration stay the same. Loops that create new heap objects, more complex

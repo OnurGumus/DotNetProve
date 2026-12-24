@@ -107,3 +107,17 @@ let writeInClosure (replace: bool) =
 let cellAllocates () =
     let mutable value = 1
     read (fun () -> value <- value + 1; value)
+
+// Queue<Ledger> and Queue<Ledger | null> have the same IL call signatures.
+type Pending() =
+    let waiting = System.Collections.Generic.Queue<Ledger | null>()
+
+    [<Prove>]
+    member _.EnqueueMissing() = task { waiting.Enqueue(null) }
+
+    [<ProveFails("returns false")>]
+    member _.AssumePresent() = task {
+        let alias = waiting
+        let next = alias.Dequeue()
+        return not (isNull next)
+    }

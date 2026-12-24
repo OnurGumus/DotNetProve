@@ -111,7 +111,12 @@ name closed generic calls like `Client::Echo<Int32>`. Supported records,
 unions, options and results can appear in the signature. State a task's
 contract on its awaited value. In a [checked task](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-sites-across-an-await),
 use a direct await and recheck mutable state. The check covers normal
-resumptions, leaving faults, cancellation and termination open. The body must return one result that meets the `Ensures` for every
+resumptions, leaving faults, cancellation and termination open. For a
+`normalReturn` assumption, report which collection call must succeed. Recheck
+mutable state after a dictionary assignment because its comparer may run
+user code.
+
+The contract body must return one result that meets the `Ensures` for every
 allowed input. If it can't, the contract is impossible. Fix the contract and
 never add an `Assume` to its body.
 

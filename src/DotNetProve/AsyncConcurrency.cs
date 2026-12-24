@@ -24,6 +24,11 @@ sealed partial class Proof
         _ => null
     };
 
+    // A call-site check follows the calls and leaves the task's value alone,
+    // so any type will do.
+    static string? AnyTaskResult(string type) => TaskResult(type) ??
+        (type.StartsWith(TaskType + "`1<", StringComparison.Ordinal) && type.EndsWith('>') ? type[(TaskType.Length + 3)..^1] : null);
+
     bool TaskRuntime(Callee call) =>
         call.ReferencedAssembly is "System.Runtime" or "System.Threading.Tasks" or "System.Private.CoreLib" or "mscorlib" or "netstandard"
         && DefinedBy(call, "System.Private.CoreLib")

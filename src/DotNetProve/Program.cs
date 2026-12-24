@@ -263,16 +263,16 @@ bool hasInvariants = modules.Any(m => m.R.MethodDefinitions.Any(h => m.HasAttrib
 foreach (var h in specs.R.MethodDefinitions)
 {
     var method = world.Resolve(specs, h).RequireDefinition();
-    void Register(Dictionary<string, HashSet<MethodRef>> checks, string type)
+    void Register(Dictionary<string, HashSet<MethodRef>> checks, string type, bool always = true)
     {
         if (!checks.TryGetValue(type, out var set)) checks[type] = set = new();
         set.Add(method);
-        boundaries.Add(h);
+        if (always) boundaries.Add(h);
     }
     try
     {
-        if (probe.ChecksInitialization(method))
-            Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()));
+        if (probe.ChecksInitialization(method, out bool requested))
+            Register(initializers, specs.TypeName(specs.R.GetMethodDefinition(h).GetDeclaringType()), requested);
         if (hasInvariants)
         {
             foreach (var type in probe.CapturedWriters(method, out _)) Register(writers, type);
@@ -1437,6 +1437,8 @@ sealed partial class World
     // Instance fields some method other than their class's constructors
     // stores to ("Type::field"): a C# init accessor sets a readonly one.
     public readonly HashSet<string> StoredOutsideCtors = new();
+    // Fields some store gives anything but an object made just before it.
+    public readonly HashSet<string> StoredExisting = new();
     // Sole non-constructor write is the compiler's auto-init accessor.
     public readonly HashSet<string> AutoInitFields = new();
     // Types exposed through raw pointers, Unsafe or MemoryMarshal:
@@ -1616,6 +1618,7 @@ sealed partial class World
                     if (!cctor || type != self && !(type.StartsWith(self + "/", StringComparison.Ordinal) && type.IndexOf('/', self.Length + 1) < 0))
                         MadeOutsideCctors.Add(type);
                 bool ctor = m.R.GetString(md0.Name) == ".ctor";
+                StoredExisting.UnionWith(Proof.StoredFields(m, il, existing: true));
                 foreach (string field in Proof.StoredFields(m, il))
                     if (!(ctor && field.StartsWith(own, StringComparison.Ordinal) && field.IndexOf("::", own.Length, StringComparison.Ordinal) < 0))
                     {
@@ -1851,7 +1854,7 @@ sealed record RefV(int Mem, Val Offset);
 // id it was told apart by.
 // Type: the declared type it was read as (a class derived from it, or one
 // that implements it, at run time).
-sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null);
+sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -1893,6 +1896,8 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     public byte Nullness { get; init; }
     public CaseStorage? Cases { get; init; }
     public bool NonNullElements { get; init; }
+    // A field of a class no model describes (OpaqueFields.cs).
+    public bool Opaque { get; init; }
 }
 
 // A struct's or a class's fields: each at its byte offset, as the slot it
@@ -2533,7 +2538,7 @@ sealed partial class Proof
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !noThrow && !TypedThrows && !wantsDeterminism && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
-        bool managedTask = marked && TaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
+        bool managedTask = marked && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
@@ -2565,6 +2570,7 @@ sealed partial class Proof
         for (int i = 0; i < args.Length; i++)
         {
             slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner }
+                : IsCtor(self) ? ConstructorSlot(self, sig.ParameterTypes[i - 1])
                 : ParameterSlot(sig.ParameterTypes[i - (instance ? 1 : 0)], captured != null);
             // In SMT the inputs are in_<name>: a spec's parameter could be called
             // t0 (a name made here) or "and".
@@ -4271,7 +4277,7 @@ sealed partial class Proof
         FirstIds(region, fn);
         if (exact && replayConstructor)
             Constructed(region, fn);
-        _shownObjects.Add(region);
+        if (!_opaqueTypes.Contains(type)) _shownObjects.Add(region);
         return region;
     }
 
@@ -4455,7 +4461,7 @@ sealed partial class Proof
         // whose nullable annotation says never null isn't (every store into
         // one is checked, see Stfld); one that says `| null` may be.
         var layout = _regions[region].RequireLayout();
-        if (!layout.IsValueType && layout.Fields.Any(field => RequiredField(field.Slot, _code, layout.Type)))
+        if (!layout.IsValueType && layout.Fields.Any(field => !field.Slot.Opaque && RequiredField(field.Slot, _code, layout.Type)))
             AssumesInitialized.Add(layout.Type);
         foreach (var (name, offset, slot) in layout.Fields)
             if (slot.Cases is { } cases)
@@ -4477,6 +4483,8 @@ sealed partial class Proof
             {
                 Val id = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn), new(region, Smt.Const((ulong)offset, 64)), 4);
                 _s.Defs.Append($"(assert (bvult {id.Smt} (_ bv{NewIds} 32)))\n");
+                // Constrain only fresh memory. An opaque field's constructor
+                // dependency is recorded lazily when the field is read.
                 if (RequiredField(slot, _code, layout.Type))
                     _s.Defs.Append($"(assert (not (= {id.Smt} (_ bv0 32))))\n");
             }
@@ -4523,7 +4531,7 @@ sealed partial class Proof
             bool required = RequiredField(slot, _code, layout.Type);
             if (!required && slot.Cases == null)
                 continue;
-            if (required)
+            if (required && !slot.Opaque)
                 AssumesInitialized.Add(layout.Type);
             Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
                 new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
@@ -4658,6 +4666,8 @@ sealed partial class Proof
         }
         Region r = _regions[region];
         string own = r.RequireLayout().Type;
+        if (OpaqueCanBe(own, type) is bool opaque)
+            return opaque;
         if (IsA(own, type, cases: cases) != false)
             return true;
         if (!r.Exact && Related(own, type))
@@ -5410,9 +5420,11 @@ sealed partial class Proof
 
     // The instance fields a method stores to (stfld, or ldflda: its address
     // may be written through), "Type::field".
-    public static List<string> StoredFields(Module m, BlobReader il)
+    // With `existing`, leave out `field = new T(..)`.
+    public static List<string> StoredFields(Module m, BlobReader il, bool existing = false)
     {
         var found = new List<string>();
+        var last = ILOpCode.Nop;
         while (il.RemainingBytes > 0)
         {
             int op = il.ReadByte();
@@ -5420,13 +5432,18 @@ sealed partial class Proof
                 op = 0xFE00 | il.ReadByte();
             var code = (ILOpCode)op;
             if (InstructionEffects.FieldMutation((int)code))
-                found.Add(FieldName(m, il.ReadInt32()));
+            {
+                string field = FieldName(m, il.ReadInt32());
+                if (!existing || code != ILOpCode.Stfld || last != ILOpCode.Newobj)
+                    found.Add(field);
+            }
             else if (code == ILOpCode.Switch)
             {
                 IlDecoder.SkipSwitch(ref il);
             }
             else
                 il.Offset += code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? 1 : code is ILOpCode.Ldarga or ILOpCode.Ldloca ? 2 : OperandSize(code);
+            last = code;
         }
         return found;
     }
@@ -8894,6 +8911,7 @@ sealed partial class Proof
     Layout LayoutOf(string type)
     {
         if (FrameworkTime(type)) throw new Unsupported("physical layout of " + type);
+        if (_opaqueTypes.Contains(type)) return new(type, 0, false, []);
         if (_layouts.TryGetValue(type, out Layout? known))
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
         // A List<T> of numbers: its Count here, its elements after it in
@@ -8969,6 +8987,10 @@ sealed partial class Proof
                     slot = ListSlot(slot, m, m.FieldNullness(fh, 1)) with { Bits = 64, Nullness = m.FieldNullness(fh) };
                 else if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
                     throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
+            }
+            catch (Unsupported) when (!isValue && OpaqueField(m, fh, type) is { } opaque)
+            {
+                slot = opaque;
             }
             catch (Unsupported e) when (RecordState(type))
             {
@@ -9254,6 +9276,9 @@ sealed partial class Proof
 
     Slot SlotOf(string type)
     {
+        // Only a field or a constructor's parameter holds an opaque object.
+        if (_opaqueTypes.Contains(type))
+            return _keptParameters.Contains(type) ? new(0, 0, false, 'r') { Type = type } : throw new Unsupported("a value of type " + type);
         if (type == "Char[][]" && _grid != null)
             return new(0, 0, false, 'G') { Type = type };
         if (type.EndsWith('&'))
@@ -10630,7 +10655,7 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (TableConstructor(callee, st, f, pc))
+                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
                 }
@@ -10759,6 +10784,11 @@ sealed partial class Proof
                 var callee = world.Resolve(m, target);
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
+                if (OpaqueCollectionCall(callee, st, f, pc, NotNull))
+                {
+                    if (st.Path.K == false) return;
+                    Next(); return;
+                }
                 if (callee.TrustedTask && !awaitingContract)
                     r.Offset = ReadTaskResult(f, r.Offset, callee.Sig.ReturnType, callee.TrustedValueTask);
                 if (callee.Key == Utf8Getter && InlineFingerprint(f, pc, out var helper, out var input, out int end))
@@ -11262,7 +11292,12 @@ sealed partial class Proof
                     if (v is null)
                     {
                         Oblige(st, InBounds(field, 4), "reads outside its memory", method, pc);
-                        Push(FieldObject(st, field, slot.RequireType(), Where(method, pc)));
+                        Val held = FieldObject(st, field, slot.RequireType(), Where(method, pc));
+                        if (slot.Opaque && slot.Nullness == 1 && _initializing < 0)
+                            AssumesInitialized.Add(l.Type);
+                        if (slot.NonNullElements && held.Obj is { } obj)
+                            held = held with { Obj = obj with { NonNullElements = true } };
+                        Push(held);
                     }
                     else
                     {
@@ -12978,6 +13013,8 @@ sealed partial class Proof
     {
         if (id.IsZero)
             return "null";
+        if (_opaqueTypes.Contains(type))
+            return unknown;
         for (int k = 0; k < _regions.Count; k++)
             if (_regions[k].IsObject && IdOf(k).K == (ulong)id && (type is null || IsA(_regions[k].RequireLayout().Type, type) != false))
             {

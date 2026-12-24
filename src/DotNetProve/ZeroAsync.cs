@@ -157,7 +157,7 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var signature = md.DecodeSignature(new TypeText(m), null);
-        if (signature.GenericParameterCount != 0 || !continuation && TaskResult(signature.ReturnType) == null
+        if (signature.GenericParameterCount != 0 || !continuation && (managed ? AnyTaskResult(signature.ReturnType) : TaskResult(signature.ReturnType)) == null
             || Contracts(method).Has || PreservedInvariant(method) != null || _loopMethods.Contains(method))
             throw new Unsupported("Catch.RunAsync needs an inline task body");
         var frame = CreateFrame(method, [], mem, closureParameter: continuation);
@@ -272,7 +272,7 @@ sealed partial class Proof
                         continue;
                     }
                     var after = code.Instructions[x.End];
-                    if (managed && (call.TrustedTask || TaskResult(call.Sig.ReturnType) != null))
+                    if (managed && (call.TrustedTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
                         if (!OutsideAwait(worker, after, call.TrustedValueTask))
                             throw new Unsupported("await the outside call directly");
@@ -300,10 +300,13 @@ sealed partial class Proof
                                 if (x.Code == ILOpCode.Callvirt)
                                     Oblige(st, _s.Not(Smt.NullOf(receiver)), "calls " + Short(call.Key) + " of null", frame.Method, x.Pc);
                             }
-                            string item = TaskResult(call.Sig.ReturnType)!;
+                            // The task may return a caller-created object, including
+                            // an argument or its receiver. Make those aliases available
+                            // before FreshResult chooses the possible objects.
+                            st.Mem = AwaitHavoc(st.Mem);
+                            string item = AnyTaskResult(call.Sig.ReturnType)!;
                             var value = item is "Void" or FSharpUnit ? NullLiteral : FreshResult(item)
                                 ?? throw new Unsupported("unknown task result " + item);
-                            st.Mem = AwaitHavoc(st.Mem);
                             st.Stack.Add(CompletedTask(value));
                             Next();
                         }

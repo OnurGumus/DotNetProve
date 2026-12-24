@@ -146,4 +146,32 @@ ok   CarriedCounter (nint 32): skipped, as it must: changing locals across async
 ok   CarriedCounter (nint 64): skipped, as it must: changing locals across async loop iterations
 ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
 ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
+ok   Save (nint 32): proved
+ok   Save (nint 64): proved
+ok   Unused (nint 32): proved (with the contracts of Depot::Save)
+ok   Unused (nint 64): proved (with the contracts of Depot::Save)
+ok   Next (nint 32): proved (with the contracts of Depot::Save) (conditional on the normal return of System.Collections.Generic.Queue`1::Dequeue in Depot/<Next>d__9::MoveNext IL_0018)
+ok   Next (nint 64): proved (with the contracts of Depot::Save) (conditional on the normal return of System.Collections.Generic.Queue`1::Dequeue in Depot/<Next>d__9::MoveNext IL_0018)
+ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Depot::Save at Depot/<UncheckedNext>d__10::MoveNext IL_0080 when this = { stock = 0, waiting = an object not modelled, names = an object not modelled, client = an object not modelled }
+ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Depot::Save at Depot/<UncheckedNext>d__10::MoveNext IL_0080 when this = { stock = 0, waiting = an object not modelled, names = an object not modelled, client = an object not modelled }
+ok   NextName (nint 32): skipped, as it must: an element of a queue of String, which may be null
+ok   NextName (nint 64): skipped, as it must: an element of a queue of String, which may be null
+ok   ReadAfterNull (nint 32): fails, as it must: stores null in QueueOwner::waiting, which its type says can't be at QueueOwner::ReadAfterNull IL_0002 when this = { waiting = an object not modelled }
+       returns false at QueueOwner::ReadAfterNull when this = { waiting = an object not modelled }
+ok   ReadAfterNull (nint 64): fails, as it must: stores null in QueueOwner::waiting, which its type says can't be at QueueOwner::ReadAfterNull IL_0002 when this = { waiting = an object not modelled }
+       returns false at QueueOwner::ReadAfterNull when this = { waiting = an object not modelled }
+ok   ReturnedAlias (nint 32): fails, as it must: returns false at AsyncBox::ReturnedAlias
+ok   ReturnedAlias (nint 64): fails, as it must: returns false at AsyncBox::ReturnedAlias
+ok   Save (nint 32): proved
+ok   Save (nint 64): proved
+ok   StaleAfterInsert (nint 32): fails, as it must: breaks the Requires of StockIndex::Save at StockIndex/<StaleAfterInsert>d__3::MoveNext IL_008f when this = { States = an object not modelled, Stock = 0 }
+ok   StaleAfterInsert (nint 64): fails, as it must: breaks the Requires of StockIndex::Save at StockIndex/<StaleAfterInsert>d__3::MoveNext IL_008f when this = { States = an object not modelled, Stock = 0 }
+ok   RecheckAfterInsert (nint 32): proved (with the contracts of StockIndex::Save) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in StockIndex/<RecheckAfterInsert>d__4::MoveNext IL_007b)
+ok   RecheckAfterInsert (nint 64): proved (with the contracts of StockIndex::Save) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in StockIndex/<RecheckAfterInsert>d__4::MoveNext IL_007b)
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 exit 0

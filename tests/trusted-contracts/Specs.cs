@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using System.Threading.Tasks;
 
 enum Tier { Basic, Gold }
 
@@ -453,5 +454,102 @@ sealed class Loop
             if (await Send())
                 Save(stock);
         }
+    }
+}
+
+sealed class Depot(System.Net.Http.HttpClient client)
+{
+    int stock;
+    readonly Queue<int> waiting = new();
+    readonly Queue<string> names = new();
+    readonly System.Net.Http.HttpClient client = client;
+
+    public void Add(int n) { waiting.Enqueue(n); names.Enqueue(client.ToString()!); stock = n; }
+    static Task<int> Outside() => throw new NotImplementedException();
+    static void Save(int n) => Contract.Requires(n > 0);
+
+    [Prove]
+    public bool Unused() { if (stock > 0) Save(stock); return true; }
+
+    [Prove]
+    public async Task<string> Next()
+    {
+        int next = waiting.Dequeue();
+        int sent = await Outside();
+        if (sent > 0 && next > 0) Save(next);
+        return "done";
+    }
+
+    [ProveFails("breaks the Requires of Depot::Save")]
+    public async Task UncheckedNext()
+    {
+        int next = waiting.Dequeue();
+        await Outside();
+        Save(next);
+    }
+
+    [ProveFails("skipped: an element of a queue of String, which may be null")]
+    public async Task NextName()
+    {
+        string name = names.Dequeue();
+        await Outside();
+        Save(name.Length + 1);
+    }
+}
+
+sealed class QueueOwner
+{
+    Queue<int> waiting = new();
+
+    // A read must not assume away this method's own store.
+    [ProveFails("stores null in QueueOwner::waiting|returns false")]
+    public bool ReadAfterNull()
+    {
+        waiting = null!;
+        return waiting != null;
+    }
+}
+
+sealed class AsyncBox
+{
+    public int Value;
+    static Task<AsyncBox> Echo(AsyncBox box) => Task.FromResult(box);
+
+    [ProveFails("returns false")]
+    public static async Task<bool> ReturnedAlias()
+    {
+        var box = new AsyncBox();
+        var other = await Echo(box);
+        if (other == null) return true;
+        box.Value = 1;
+        other.Value = 2;
+        return box.Value == 1;
+    }
+}
+
+sealed class StockIndex
+{
+    public Dictionary<string, string> States = new();
+    public int Stock = 1;
+    static void Save(int n) => Contract.Requires(n > 0);
+
+    // Even a successful insertion can run a comparer that changes Stock.
+    [ProveFails("breaks the Requires of StockIndex::Save")]
+    public async Task StaleAfterInsert()
+    {
+        await Task.Yield();
+        if (Stock > 0)
+        {
+            States["order"] = "sent";
+            Save(Stock);
+        }
+    }
+
+    [Prove]
+    public async Task RecheckAfterInsert()
+    {
+        await Task.Yield();
+        States["order"] = "sent";
+        if (Stock > 0) Save(Stock);
     }
 }
