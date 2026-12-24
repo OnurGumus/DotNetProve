@@ -162,8 +162,8 @@ DotNetProve tries `total / 10` in place of `total / 5` inside `Discount`. It doe
 this during symbolic execution, in its own model of the code. It leaves
 `DiscountRoundsDown`, your source and the DLL unchanged.
 
-If a mutation **survived**, the behavior changed and the direct specs, those that
-call the method themselves, still proved. Check whether the reported input belongs
+If a mutation **survived**, the behavior changed and the specs that reach the
+method, including through helpers, still proved. Check whether the reported input belongs
 to your intended domain, the inputs you care about. See
 [how a weak spec misses an income cutoff](../topics/spec-strength.md#checking-spec-strength-with-mutations).
 

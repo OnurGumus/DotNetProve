@@ -242,4 +242,18 @@ fully qualified contract and fails its precondition at `n = 0`.
 - **Mutations.** Specs that use a trusted contract are not used as evidence.
 
 Use [`--require-unconditional`](../cli.md#handle-code-the-prover-cant-follow) to fail any proof that relies on a
-trusted contract.
+trusted contract. To accept just the reviewed witnesses in a CI run, name
+each one as it appears in the report. For example, this command allows
+`Trusted::Pick` through a chain of calls in the
+[trusted contract tests](../../tests/trusted-contracts/Specs.cs).
+
+```sh
+dotnet prove Specs.dll --only ThroughContract --require-unconditional --allow-assumption Trusted::Pick
+```
+
+Use the witness name, including its namespace, without the parameter list.
+The name covers all overloads with that name. Repeat the flag to allow another
+witness. A proof that relies only on allowed contracts still has status
+`conditional` and retains its assumptions in JSON. Another trusted contract,
+an unverified `Assume`, an opaque helper or a shim still fails the check.
+Unused names produce a warning on standard error.

@@ -145,7 +145,14 @@ shutil.rmtree(bare, ignore_errors=True)
 shutil.copytree(work / "inlined-contracts-fsharp", bare, ignore=shutil.ignore_patterns("*.pdb"))
 known = checks("inlined-contracts-fsharp")
 unknown = checks("inlined-contracts-bare", "--require-unconditional", code=1, cwd=bare)
-assert known.keys() == unknown.keys()
+# With source, copiedPlain has no contract of its own and only runs with
+# --check-callers. Without a PDB its Requires has an unknown origin, so the
+# ordinary run includes the method and must disclose the assumption.
+assert "copiedPlain" not in known and unknown.keys() == known.keys() | {"copiedPlain"}
+for check in unknown["copiedPlain"]:
+    assert check["status"] == "conditional" and not check["expectationMet"], check
+    assumption, = check["assumptions"]
+    assert (assumption["kind"], assumption["origin"]) == ("requires", "unknown"), check
 for name, group in known.items():
     for check in group:
         # The source can't always settle whose clause it is.
@@ -175,6 +182,17 @@ for row in caller["Caller"]:
 # that it is possible, so that stays proved.
 trusted = checks("trusted-contracts")
 strict = checks("trusted-contracts", "--require-unconditional", code=1)
+allowed = ("--require-unconditional", "--allow-assumption", "Trusted::Pick")
+for c in checks("trusted-contracts", "--only", "ThroughContract", *allowed)["ThroughContract"]:
+    assert c["status"] == "conditional" and c["expectationMet"] and c["assumptions"], c
+run("trusted-contracts", "--only", "InRange", *allowed, code=1)
+run("trusted-contracts", "--only", "InRange", *allowed, "--allow-assumption", "Trusted::Score")
+run("assumptions", "--only", "HiddenInput", *allowed, "--allow-assumption", "Scores::Trusted", code=1)
+run("trusted-contracts", "--allow-assumption", "Trusted::Pick", code=2)
+run("trusted-contracts", "--require-unconditional", "--allow-assumption", "Pick", code=2)
+unused = subprocess.run(["dotnet", tool, work / "trusted-contracts/Specs.dll", "--only", "Score",
+                         *allowed, "--report", "json"], capture_output=True, text=True, check=True)
+assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and json.loads(unused.stdout)["expectationsMet"]
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
     "Record", "Save", "Checked", "Recheck", "Unused", ".ctor",

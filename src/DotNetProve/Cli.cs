@@ -17,13 +17,14 @@
 //   --z3 <path>        the z3 binary (default: $Z3, then the one the tool's
 //                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
-//   --mutate           compare implementation changes and check direct [Prove] callers
+//   --mutate           compare implementation changes and check reachable [Prove] callers
 //   --mutate-contracts remove one Ensures at a time from direct caller proofs
 //   --suggest          discover contracts and attributes without changing source
 //   --suggest-null-checks  include standalone null checks in discovery
 //   --suggest-initial <state>  start workflow discovery from this state name
 //   --suggest-specs    print copy-only state machine specs
 //   --suggest-budget <ms>  per-method discovery budget (default 1000)
+//   --check-callers    include direct callers of methods with Contract.Requires
 //   --infer            suggest verified Requires and Ensures for supported methods
 //   --fsharp-purity    check eligible F# functions for side effects
 //   --widths <32,64>   native int widths to prove for (default: this
@@ -51,8 +52,10 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public const int DefaultObjectLimit = 4;
     public int ObjectLimit { get; init; } = DefaultObjectLimit;
     public IReadOnlyList<string> Opaque { get; init; } = [];
+    public IReadOnlySet<string> AllowedAssumptions { get; init; } = new HashSet<string>();
     public bool RequireUnconditional { get; init; }
     public int? BudgetMs { get; init; }
+    public bool CheckCallers { get; init; }
     public bool Mutate { get; init; }
     public bool MutateContracts { get; init; }
     public IReadOnlyList<Shim> Shims { get; init; } = [];
@@ -60,7 +63,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -93,11 +96,12 @@ static class Cli
         var refs = new List<string>();
         var shims = new List<Shim>();
         var opaque = new List<string>();
+        var allowed = new HashSet<string>(StringComparer.Ordinal);
         int? budget = null, runBudget = null;
         int objectLimit = Options.DefaultObjectLimit;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false;
         string? initial = null;
-        bool neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
+        bool checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -108,6 +112,13 @@ static class Cli
             {
                 case "--mutate-contracts": mutateContracts = true; break;
                 case "--mutate": mutate = true; break;
+                case "--allow-assumption":
+                    string witness = Next();
+                    if (witness.Split("::") is not [var owner, var method] || string.IsNullOrWhiteSpace(owner)
+                        || string.IsNullOrWhiteSpace(method) || witness.StartsWith('-') || witness.Contains('('))
+                        return Fail("--allow-assumption needs a trusted contract name Type::Method");
+                    allowed.Add(witness);
+                    break;
                 case "--require-unconditional": requireUnconditional = true; break;
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
@@ -120,6 +131,7 @@ static class Cli
                     if (!int.TryParse(Next(), out int ms) || ms <= 0) return Fail("--suggest-budget needs positive milliseconds");
                     budget = ms;
                     break;
+                case "--check-callers": checkCallers = true; break;
                 case "--infer": infer = true; break;
                 case "--replay": replay = true; break;
                 case "--fsharp-purity": fsharpPurity = true; break;
@@ -176,6 +188,9 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (checkCallers && (mutate || mutateContracts || suggest))
+            return Fail("--check-callers cannot be combined with mutation analysis or --suggest");
+        if (allowed.Count != 0 && !requireUnconditional) return Fail("--allow-assumption requires --require-unconditional");
         if (mutate && mutateContracts) return Fail("choose either --mutate or --mutate-contracts");
         if (requireUnconditional && (mutate || mutateContracts))
             return Fail("--require-unconditional cannot be combined with mutation analysis");
@@ -240,7 +255,7 @@ static class Cli
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
-            SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional, BudgetMs = runBudget, Mutate = mutate, MutateContracts = mutateContracts };
+            SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, Mutate = mutate, MutateContracts = mutateContracts };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current

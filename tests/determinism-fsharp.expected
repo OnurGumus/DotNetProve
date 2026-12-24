@@ -42,7 +42,7 @@ ok   nativeOption (nint 64): proved (deterministic)
 ok   nativeMap (nint 64): proved (deterministic)
 ok   changedDecision (nint 64): fails, as it must: different results for the same arguments at Stable::changedDecision when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1), x = { Decision = New }
 ok   changedFlag (nint 64): fails, as it must: different results for the same arguments (first call returned true, second call returned false) at Stable::changedFlag when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1), x = { Flag = true }
-ok   changedInstant (nint 64): fails, as it must: different results for the same arguments at Stable::changedInstant when m.Count = 1, first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   changedInstant (nint 64): fails, as it must: different results for the same arguments at Stable::changedInstant when m = map [(0, 1); ...], first call Stable::offset = 0 (0x0), second call Stable::offset = -2147483648 (0x80000000)
 ok   stablePayload (nint 64): proved (deterministic)
 ok   forwardedNested (nint 64): fails, as it must: different results for the same arguments at Stable::forwardedNested when x = None, first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
 ok   nestedPayload (nint 64): proved (deterministic)
@@ -62,4 +62,21 @@ ok   savedTick (nint 64): proved (deterministic)
 ok   twoTicks (nint 64): fails, as it must: different results for the same arguments (first call returned 0, second call returned 1) at Stable::twoTicks when first call Environment.TickCount = 0 (0x0), first call Environment.TickCount #2 = 0 (0x0), second call Environment.TickCount = 1 (0x1), second call Environment.TickCount #2 = 0 (0x0)
 ok   advance (nint 64): proved (deterministic)
 ok   advancingKeepsOld (nint 64): proved (with the contracts of Stable::advance)
+ok   fromResult (nint 64): proved (deterministic)
+ok   resultOutput (nint 64): proved (deterministic)
+ok   resultStrings (nint 64): proved (deterministic)
+ok   changedCase (nint 64): fails, as it must: different results for the same arguments at Stable::changedCase when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   changedOk (nint 64): fails, as it must: different results for the same arguments at Stable::changedOk when first call Stable::offset = 1 (0x1), second call Stable::offset = 0 (0x0)
+ok   changedError (nint 64): fails, as it must: different results for the same arguments at Stable::changedError when first call Stable::offset = -2147483648 (0x80000000), second call Stable::offset = 0 (0x0)
+ok   mutableError (nint 64): skipped, as it must: [Deterministic] unsupported or mutable type Microsoft.FSharp.Core.FSharpResult`2<Int32,Stable/Mutable>
+ok   isOlder (nint 64): proved (deterministic)
+ok   ticksAgree (nint 64): proved
+ok   take (nint 64): proved (deterministic)
+ok   okEquality (nint 64): proved
+ok   errorEquality (nint 64): proved
+ok   wrongUnion (nint 64): fails, as it must: returns false at Stable::wrongUnion when n = -2147483648 (0x80000000)
+ok   stableResult (nint 64): proved (deterministic)
+ok   resultField (nint 64): proved (deterministic)
+ok   response (nint 64): proved (deterministic)
+ok   allOutcomes (nint 64): proved
 exit 1

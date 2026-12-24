@@ -48,7 +48,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp immutability immutability-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -74,12 +74,12 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = validation-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         assumptions|assumptions-fsharp|inlined-contracts-fsharp|opaque|opaque-fsharp|trusted-contracts|trusted-contracts-fsharp) options=(--report msbuild --widths 32,64) ;;
-        histories-data-fsharp|histories-data-csharp|node-traversal) options+=(--widths 32,64) ;;
+        histories-data-fsharp|histories-data-csharp|node-traversal|map-contracts-fsharp) options+=(--widths 32,64) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = no-escape-fsharp ] && options+=(--ref "$out/FSharp.Core.dll")
@@ -107,6 +107,26 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     else
         echo "FAIL $name"
         status=1
+    fi
+    if [ "$name" = inlined-contracts-fsharp ]; then
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?
+        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 8 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )MoveNext ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "FAIL plain (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
+            grep -Fq "FAIL copiedPlain (nint $width): breaks a Requires inlined" "$work/plain.txt"
+            grep -Fq "FAIL outside (nint $width): breaks the Requires of Orders::letter" "$work/plain.txt"
+            grep -Fq "ok   safePlain (nint $width): proved" "$work/plain.txt"
+            grep -Fq "ok   markedTask (nint $width): proved" "$work/plain.txt"
+            grep -Fq "ok   safeTask (nint $width): proved" "$work/plain.txt"
+            grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
+        done
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --only plainTask --widths 32,64 --report text > "$work/filtered.txt" || code=$?
+        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/filtered.txt")" = 2 ] || { cat "$work/filtered.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
+        done
     fi
     if [ "$name" = choice-ambiguity ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"

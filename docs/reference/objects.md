@@ -119,9 +119,10 @@ can change. It checks three things.
    Compiler-generated C# `init` accessors qualify. Calling an initializer
    still counts as a write.
 3. **Contents.** Primitive values, strings and enums qualify. For F#
-   options, value options, results and lists, the payloads (the values they carry)
-   must qualify too. An array, writable field or unknown implementation blocks
-   inference.
+   options, value options, results, lists and maps, the payloads and keys
+   must qualify too. A deeply immutable F# record keeps its fields even when
+   the prover cannot determine which other objects a contracted call writes.
+   An array, writable field or unknown implementation blocks inference.
 
 A type can refer to itself, as a linked node does. The prover visits such recursive
 types once per traversal and checks every branch before accepting a cycle. The

@@ -79,12 +79,17 @@ throws "division inside helper" (fun () -> reachesBadItem () |> ignore)
 check "unchecked arithmetic" (increment System.Int32.MaxValue = System.Int32.MinValue)
 
 for b in [true; false] do
+    check "generic Boolean text" (Interpolation.genericBoolean b)
     check "Boolean text" (Interpolation.boolHole b)
     check "Boolean length witness" (Interpolation.wrongBool b = b)
     check "mixed holes" (Interpolation.multipleHoles System.UInt64.MaxValue b)
     check "captured holes" (Interpolation.captured System.UInt32.MaxValue b)
 for n in [System.Int32.MinValue; -1; 0; 9; 10; System.Int32.MaxValue] do
+    check "generic label" (Interpolation.positive n)
     check "invariant length" (Interpolation.stringOfIntHole n)
+check "generic capture" (Interpolation.genericCapture ())
+check "wrong generic label" (not (Interpolation.wrongLabel ()))
+check "generic number" (Interpolation.genericNumber 0u && Interpolation.genericNumber System.UInt32.MaxValue)
 check "limit" (Interpolation.intHole (String.replicate 128 "a") && Interpolation.intHole (String.replicate 129 "a"))
 check "real lengths" (Interpolation.realHoles System.Decimal.MinValue System.Double.MinValue)
 throws "division in a hole" (fun () -> Interpolation.unsafeHole 0 |> ignore)

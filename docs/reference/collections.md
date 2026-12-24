@@ -206,7 +206,7 @@ static bool Unique(long x, long y)
 | --- | --- |
 | Dictionary | `Count`, `ContainsKey`, indexer get/set, `Add`, `TryAdd`, `TryGetValue`, `Remove`, `Clear` |
 | HashSet | `Count`, `Contains`, `Add`, `Remove`, `Clear`, [set algebra and comparisons](#hashset-algebra) |
-| F# Map | count, isEmpty, containsKey, add, remove, find, indexer and tryFind |
+| F# Map | count, isEmpty, containsKey, add, remove, find, indexer, tryFind, equality and forall |
 | F# Set | count, isEmpty, contains, add, remove, union, intersect, difference, subset and superset checks, structural equality |
 
 Key and value types:
@@ -320,8 +320,49 @@ The [radio example](../../tests/radio/Radio.fs) has two specs with such a map:
   map retains its contents.
 - `registered` checks the value after a command.
 
-A map field in a printed report omits its entries. Use the command history or a concrete
-example to recover the values you need.
+For integer or string keys and values, use `=` to compare all bindings.
+For example, put the comparison in a helper and pass it the result
+from `Ensures`. This also keeps F# compiler temporaries local to the helper.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Entry = { Key: string; Value: string }
+type Book = { Count: int; Items: Map<string, string> }
+
+let updated (e: Entry) (b: Book) (after: Book) =
+    after.Items = Map.add e.Key e.Value b.Items
+
+let update (e: Entry) (b: Book) =
+    Contract.Ensures(updated e b (Contract.Result<Book>()))
+    { b with Items = Map.add e.Key e.Value b.Items }
+```
+
+The postcondition promises the new binding and preserves every other key.
+Use `Map.forall` with a read-only two-argument predicate to check only
+the bindings present in one map. An empty map satisfies every predicate.
+Make the predicate safe on every entry. The prover can check an entry even
+if an earlier one would have stopped the scan.
+
+For Boolean, byte and signed byte keys, the prover counts every present key.
+For larger domains, `Map.forall` requires a distinct present key for each
+entry in `Count`. For example, if every integer key equals zero, the map
+has at most one entry. A counterexample can display only some of the keys.
+
+Under `NoAlloc`, the prover treats map equality as a potential allocation.
+The prover skips equality for maps with floating-point values. A map
+containing `Double.NaN` can compare unequal to itself.
+
+The [map tests](../../tests/map-contracts-fsharp/Specs.fs) show both forms
+in contracts. `copy` also checks `obj.ReferenceEquals` for an unchanged map
+field copied between records. Equality by reference can be skipped after
+a map update.
+
+A counterexample can show bindings looked up in an input or record field.
+For example, `smallValues` fails when the value at `"a"` is at least 10.
+In `map [(-1, -7); ...]` the dots stand for additional entries. A lookup
+after an update still shows the original input binding. When there is no
+observed binding, the report can show only the count or omit the entries.
 
 ### HashSet ownership
 

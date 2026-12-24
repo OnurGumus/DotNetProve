@@ -57,29 +57,15 @@ sealed partial class Proof
         if (targets.Count == 0) return found;
         var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
         var sites = new HashSet<(MethodRef Caller, string Target)>();
-        foreach (var caller in methods)
-        {
-            var m = caller.M;
-            int rva = m.R.GetMethodDefinition(caller.H).RelativeVirtualAddress;
-            if (rva == 0) continue;
-            foreach (var (call, _) in Calls(m, m.Pe.GetMethodBody(rva).GetILReader()))
-            {
-                if (call == null) continue;
-                // Both Roslyn and F# pass the state machine type to Start.
-                if (call.MethodArgs is [var type] && BuilderCall(call, "Start") &&
-                    world.Types.TryGetValue(OpenName(type), out var machine) && machine is var (module, handle) && module == m)
-                    machines[handle] = caller;
-                if (call.Def is { } target && target.M == m && targets.Contains(target.Key))
-                    sites.Add((caller, target.Key));
-            }
-        }
+        foreach (var (caller, call, _) in CallerSites(methods, machines))
+            if (call.Def is { } target && target.M == caller.M && targets.Contains(target.Key))
+                sites.Add((caller, target.Key));
         var reported = new HashSet<(MethodRef Source, string Target)>();
         foreach (var (caller, target) in sites)
         {
             var source = caller;
             string reason;
-            var owner = caller.M.R.GetMethodDefinition(caller.H).GetDeclaringType();
-            if (MethodName(caller.Key) == "MoveNext" && machines.TryGetValue(owner, out var kickoff))
+            if (TaskKickoff(caller, machines) is { } kickoff)
             {
                 source = kickoff;
                 reason = "async state machine, no checked task caller";

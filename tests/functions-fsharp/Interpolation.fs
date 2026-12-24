@@ -127,3 +127,41 @@ let singletonConcat (value: string | null) =
     let saved = save text
     let expected: string | null = if isNull value then "" else value
     obj.ReferenceEquals(text, expected) && obj.ReferenceEquals(saved.Text, expected)
+
+let label field n = if n > 0 then Ok n else Error $"{field} must be positive."
+
+[<Prove>]
+let positive (n: int) =
+    match label "count" n with
+    | Ok k -> k = n && n > 0
+    | Error text -> n <= 0 && text = "count must be positive."
+
+[<ProveFails "returns false">]
+let wrongLabel () = label "count" 0 = Error "amount must be positive."
+
+[<ProveFails "skipped: F# interpolation of field">]
+let unknownLabel () = label { Text = "count" } 0 = Error ""
+
+// Keep the older capture-array lowering covered on newer compilers.
+[<NoCompilerInlining>]
+let capturedLabel field =
+    sprintf (PrintfFormat<string, unit, string, string, _>(
+        "%P()!", [| box field |], Unchecked.defaultof<_>))
+
+[<Prove>]
+let genericCapture () = capturedLabel "count" = "count!"
+
+[<Prove>]
+let genericBoolean (flag: bool) =
+    match label flag 0 with
+    | Error text -> text = (if flag then "True must be positive." else "False must be positive.")
+    | _ -> false
+
+[<Prove>]
+let genericNumber (n: uint32) =
+    match label n 0 with
+    | Error text -> text.Length >= 19 && text.Length <= 28
+    | _ -> false
+
+[<ProveFails "skipped: generic parameter field">]
+let openLabel field = $"{field} must be positive." <> ""

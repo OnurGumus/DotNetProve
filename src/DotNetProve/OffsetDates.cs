@@ -1,0 +1,107 @@
+sealed partial class Proof
+{
+    const string OffsetType = "System.DateTimeOffset";
+    const string OffsetCalendar = OffsetType + "::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)";
+    const string OffsetFromTicks = OffsetType + "::.ctor(Int64,System.TimeSpan)";
+
+    // UTC ticks still suffice for comparison, including F# structural
+    // comparison. Carry the offset separately through scalar stores. If
+    // packed storage loses it, allow every offset valid for these UTC ticks.
+    readonly Dictionary<string, (Val Address, Val Offset)> _storedOffsets = new();
+    readonly Dictionary<string, Val> _inputOffsets = new(), _secondOffsets = new();
+    int _offsets;
+    Val OffsetOf(Val date)
+    {
+        if (date.OffsetTicks is { } known) return known;
+        RequireExactWitness("an unknown date offset");
+        if (_indices.Count > 0 || _mapping != 0)
+            throw new Unsupported("an unknown date offset inside a quantified predicate");
+        return AnyOffset(date);
+    }
+
+    Val AnyOffset(Val utc)
+    {
+        // The CLR stores whole minutes between -14:00 and +14:00.
+        // Decode invalid combinations as zero instead of constraining a
+        // caller's path (a value may exist only on one branch).
+        Val minutes = _s.Fresh($"offsetMinutes{_offsets++}", 12);
+        Val ticks = _s.Binary("bvmul", _s.Resize(minutes, 64, true), Smt.Const(PerMinute, 64));
+        Cond valid = _s.And(_s.Compare("bvule", _s.Binary("bvadd", minutes, Smt.Const(840, 12)), Smt.Const(1680, 12)),
+            _s.Compare("bvule", _s.Binary("bvadd", utc, ticks), Smt.Const((ulong)DateTime.MaxValue.Ticks, 64)));
+        return _s.Ite(valid, ticks, Smt.Const(0, 64));
+    }
+
+    static Val OffsetConstant(DateTimeOffset value) =>
+        Smt.Const((ulong)value.UtcTicks, 64) with { OffsetTicks = Smt.Const((ulong)value.Offset.Ticks, 64) };
+
+    static DateTimeOffset CalendarOffset(Val[] args)
+    {
+        if (args.Any(a => a.K == null))
+            throw new Unsupported("a DateTimeOffset made from nonconstant components");
+        int Part(int i) => (int)args[i].K!.Value;
+        var offset = new TimeSpan((long)args[^1].K!.Value);
+        return args.Length == 2 ? new DateTimeOffset((long)args[0].K!.Value, offset)
+            : new DateTimeOffset(Part(0), Part(1), Part(2), Part(3), Part(4), Part(5), offset);
+    }
+
+    // Count full Gregorian cycles since 0001-01-01. The last leap day
+    // of a cycle belongs to its last year, not to a new century/year.
+    Val CalendarYear(Val local)
+    {
+        if (local.K is ulong k && k <= (ulong)DateTime.MaxValue.Ticks)
+            return Smt.Const((ulong)new DateTime((long)k).Year, 32);
+        Val days = _s.Resize(_s.Binary("bvudiv", local, Smt.Const(PerDay, 64)), 32, false);
+        Val year = OneIndex;
+        void Cycle(uint length, uint years, bool cap)
+        {
+            Val size = Smt.Const(length, 32);
+            Val count = _s.Binary("bvudiv", days, size);
+            if (cap)
+                count = _s.Ite(_s.Compare("bvugt", count, Smt.Const(3, 32)), Smt.Const(3, 32), count);
+            days = _s.Binary("bvsub", days, _s.Binary("bvmul", count, size));
+            year = _s.Binary("bvadd", year, _s.Binary("bvmul", count, Smt.Const(years, 32)));
+        }
+        Cycle(146097, 400, false);
+        Cycle(36524, 100, true);
+        Cycle(1461, 4, false);
+        Cycle(365, 1, true);
+        return year;
+    }
+
+    const string ParseOffset = OffsetType + "::TryParseExact(String,String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset&)Boolean";
+    const string InvariantCulture = "System.Globalization.CultureInfo::get_InvariantCulture()System.Globalization.CultureInfo";
+    // Only the exact framework getter can supply this opaque provider.
+    static readonly Val InvariantProvider = Smt.Mixed with { Null = Cond.False };
+    int _parseResults;
+
+    bool ParseTime(Callee c, State st, Frame f, int pc)
+    {
+        if (c.Key is not (InvariantCulture or ParseOffset) || UsesZeroCore()) return false;
+        if (c.Key == InvariantCulture)
+        {
+            RequireFrameworkMember(c);
+            if (f.NoAlloc) throw new Unsupported("initialization of CultureInfo.InvariantCulture");
+            st.Stack.Add(InvariantProvider);
+            return true;
+        }
+        if (!FrameworkTime(OffsetType)) return false;
+        RequireFrameworkMember(c);
+        var address = PopNumber(st).Ref ?? throw new Unsupported("unknown TryParseExact result address");
+        Val styles = PopNumber(st), provider = PopNumber(st), format = PopNumber(st), input = PopNumber(st);
+        if (!ReferenceEquals(provider, InvariantProvider) || styles.K != 0 ||
+            LiteralText(format) != "yyyy-MM-dd'T'HH:mm:sszzz")
+            throw new Unsupported("TryParseExact outside the invariant offset format with DateTimeStyles.None");
+        if (f.NoAlloc || _indices.Count > 0 || _mapping != 0 || _constructing != 0)
+            throw new Unsupported("TryParseExact in an allocation check, predicate or constructor replay");
+        RequireExactWitness("date parsing");
+        int n = _parseResults++;
+        Cond ok = _s.And(_s.Not(Smt.NullOf(input)), _s.FreshBool($"parsed{n}"));
+        // Every valid result is possible on success. Failure clears the
+        // caller's out parameter, including any previous nonzero offset.
+        Slot slot = SlotOf(OffsetType);
+        Val result = _s.Ite(ok, FreshScalar($"parsedUtc{n}", slot), ZeroScalar(slot));
+        Store(st, address, result, 8, f, pc, slot);
+        st.Stack.Add(_s.FromCond(ok));
+        return true;
+    }
+}

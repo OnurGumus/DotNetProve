@@ -277,14 +277,14 @@ to check the rest of the assembly.
 
 Read `mutations` in this report. Each entry gives the method signature,
 native width, IL site (the position in the compiled code), source span when
-available, change, status and direct specs. These are the statuses:
+available, change, status and specs that reach the method. These are the statuses:
 
 | Status | Meaning |
 | --- | --- |
 | `killed` | A spec or contract caught the change. |
-| `survived` | The behavior differs and the direct specs still prove. |
+| `survived` | The behavior differs and the selected specs still prove. |
 | `equivalent` | The change makes no difference for any modeled input. |
-| `uncovered` | The behavior differs and no direct `[Prove]` caller was found. |
+| `uncovered` | The behavior differs and no compiled call path from a `[Prove]` spec was found. |
 | `inconclusive` | The comparison or a required check could not be settled. |
 
 See [reading a mutation result](../topics/spec-strength.md#reading-a-mutation-result)

@@ -38,6 +38,20 @@ ok   cachedBoolean (nint 32): proved
 ok   cachedBoolean (nint 64): proved
 ok   singletonConcat (nint 32): proved
 ok   singletonConcat (nint 64): proved
+ok   positive (nint 32): proved
+ok   positive (nint 64): proved
+ok   wrongLabel (nint 32): fails, as it must: returns false at Interpolation::wrongLabel
+ok   wrongLabel (nint 64): fails, as it must: returns false at Interpolation::wrongLabel
+ok   unknownLabel (nint 32): skipped, as it must: F# interpolation of field (Interpolation/Message) in Interpolation::label. Add a type annotation such as (field: string) or pass a supported primitive
+ok   unknownLabel (nint 64): skipped, as it must: F# interpolation of field (Interpolation/Message) in Interpolation::label. Add a type annotation such as (field: string) or pass a supported primitive
+ok   genericCapture (nint 32): proved
+ok   genericCapture (nint 64): proved
+ok   genericBoolean (nint 32): proved
+ok   genericBoolean (nint 64): proved
+ok   genericNumber (nint 32): proved
+ok   genericNumber (nint 64): proved
+ok   openLabel (nint 32): skipped, as it must: generic parameter field in Interpolation::openLabel. Add a concrete type annotation or call it from a specialized spec
+ok   openLabel (nint 64): skipped, as it must: generic parameter field in Interpolation::openLabel. Add a concrete type annotation or call it from a specialized spec
 ok   listScore (nint 32): proved
 ok   listScore (nint 64): proved
 ok   arrayScore (nint 32): proved

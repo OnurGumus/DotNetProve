@@ -38,10 +38,15 @@ match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
 
+For fieldless unions with generated equality, compare `Ok` and `Error` values
+directly with `=` or `<>`. Both the case and active payload must match.
+
 For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#options-and-results-in-fields),
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
-For a contracted return, check the list and its elements separately.
+For a record payload, pass `Contract.Result<Result<Order,string>>()` to
+a helper that matches both arms. Test the promised field at a caller.
+For a contracted list return, check the list and its elements separately.
 Use `(string | null) list` if a missing message is valid.
 Use field predicates for record lists. For a mutable `Result` field,
 check both replacement of the list through an alias and changes to a
@@ -291,8 +296,22 @@ so a proof that uses them stays unconditional:
   `makes a date out of range` is a real failure: .NET throws there. Limit the
   date in the spec when the caller guarantees it.
 
+Use `Seq.forall` or `Seq.exists` directly over an inclusive F# integer
+range or [runes](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#unicode-categories-and-runes).
+Check an empty range and the last index. Distinguish a UTF-16 `char` category
+from a scalar's `Rune.Value`. Include paired and unpaired surrogates.
+
+For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
+the UTC ticks and the offset in minutes. For `Deterministic`, equal instants
+can have different offsets. Use `UtcTicks` for an instant. Module-level
+constant dates and durations can be used directly. For [invariant parsing](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#checking-rules-after-parsing),
+check rules on the success path. The model allows any valid result there.
+Confirm a parsing counterexample on the runtime before changing the rule.
+
 For [F# interpolated messages](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#f-interpolated-validation-messages),
-check the validation decision even when an error includes a number. Boolean
+use a supported concrete type at the call to a generic helper. If a hole
+is skipped, check the named parameter and consider an explicit type annotation.
+Check the validation decision even when an error includes a number. Boolean
 text is exact. Numeric characters are unknown and current-culture formatting
 can give conservative length failures. Replay failures that depend on the
 message text before changing the rule.
@@ -310,7 +329,13 @@ checks, pass the time or ID as an argument so the proof covers every value.
 Keep [time values](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#comparing-time-values)
 in records and options for comparisons. Compare `DateTimeOffset` by UTC
 instant, `DateTime` by ticks and `TimeSpan` by signed duration. Check equality
-at the last airtime. For `Map<string,string>` check replacement and a
-distinct key, and guard indexer reads. Use partial active patterns directly,
+at the last airtime. For [F# maps](https://onurgumus.github.io/DotNetProve/reference/collections.html#f-map-and-set)
+with string or integer entries, use equality against `Map.add k v before`
+in a helper called from `Ensures` to guarantee all other keys survive. Use a read-only `Map.forall` predicate
+for individual bindings. A predicate that allows just one key implies
+`Count <= 1` because every entry needs a distinct key.
+Map equality can allocate. The prover skips equality for floating-point
+values, even when comparing a map to itself. Guard indexer reads. Map
+witnesses show observed input entries and can omit other keys. Use partial active patterns directly,
 including Boolean and parameterised forms. On a skip, follow the field path
 and check the operations in each pattern.

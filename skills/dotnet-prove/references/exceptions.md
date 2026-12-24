@@ -12,7 +12,9 @@ For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/topics/exceptions.h
 
 For [Zero Catch.RunAsync](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#awaiting-zero-catch.runasync), await the call directly in a static `Task<bool>` spec. Check a factory throw and a fault after `Task.Yield()` separately. WebAssembly can consume a completed task but cannot suspend. Use a synchronous wrapper to check a rethrow with exception attributes. A sequential proof leaves scheduling open.
 
-For [cancellation](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-cancellation), use a Boolean input to check both fixed token states. Zero can inspect a returned `Task.FromCanceled` on WebAssembly. Awaiting it inside the callback throws `TaskCanceledException`, and a requested token's `ThrowIfCancellationRequested()` throws `OperationCanceledException`. Both require recovery support on WebAssembly. Use the exact escaping type for `Throws` and `MustThrow`. Leave live sources, timers and registrations open.
+For [cancellation](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-cancellation), use a Boolean input to check both fixed token states. Leave a forwarded
+`CancellationToken` parameter unconstrained. Reading its live state remains
+unresolved. Zero can inspect a returned `Task.FromCanceled` on WebAssembly. Awaiting it inside the callback throws `TaskCanceledException`, and a requested token's `ThrowIfCancellationRequested()` throws `OperationCanceledException`. Both require recovery support on WebAssembly. Use the exact escaping type for `Throws` and `MustThrow`. Leave live sources, timers and registrations open.
 
 ## Discover and verify exception contracts
 

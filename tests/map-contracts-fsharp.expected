@@ -1,0 +1,117 @@
+ok   add (nint 32): proved
+ok   add (nint 64): proved
+ok   recordUnchanged (nint 32): proved (with the contracts of Rules::add)
+ok   recordUnchanged (nint 64): proved (with the contracts of Rules::add)
+ok   change (nint 32): proved
+ok   change (nint 64): proved
+ok   mutableMayChange (nint 32): fails, as it must: returns false at Rules::mutableMayChange when c = { N = 255 }, e = { Key = string #1, Value = string #2 }, b = { Count = 0, Items = map (entries not displayed) }
+ok   mutableMayChange (nint 64): fails, as it must: returns false at Rules::mutableMayChange when c = { N = 255 }, e = { Key = string #1, Value = string #2 }, b = { Count = 0, Items = map (entries not displayed) }
+ok   mapEquality (nint 32): proved
+ok   mapEquality (nint 64): proved
+ok   mapForall (nint 32): proved
+ok   mapForall (nint 64): proved
+ok   differentValues (nint 32): fails, as it must: returns false at Rules::differentValues when k = 0 (0x0)
+ok   differentValues (nint 64): fails, as it must: returns false at Rules::differentValues when k = 0 (0x0)
+ok   negativeValue (nint 32): fails, as it must: returns false at Rules::negativeValue when k = -2147483648 (0x80000000)
+ok   negativeValue (nint 64): fails, as it must: returns false at Rules::negativeValue when k = -2147483648 (0x80000000)
+ok   update (nint 32): proved
+ok   update (nint 64): proved
+ok   keepsOtherKey (nint 32): proved (with the contracts of Rules::update)
+ok   keepsOtherKey (nint 64): proved (with the contracts of Rules::update)
+ok   parse (nint 32): proved
+ok   parse (nint 64): proved
+ok   wrongCode (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Rules::wrongCode when code = "" (0 chars)
+ok   wrongCode (nint 64): fails, as it must: breaks its Ensures (IL_000a) at Rules::wrongCode when code = "" (0 chars)
+ok   parsedCode (nint 32): proved (with the contracts of Rules::parse)
+ok   parsedCode (nint 64): proved (with the contracts of Rules::parse)
+ok   unspecifiedName (nint 32): fails, as it must: returns false at Rules::unspecifiedName when code = "" (0 chars)
+ok   unspecifiedName (nint 64): fails, as it must: returns false at Rules::unspecifiedName when code = null
+ok   token (nint 32): proved
+ok   token (nint 64): proved
+ok   positive (nint 32): proved
+ok   positive (nint 64): proved
+ok   passToken (nint 32): proved (with the contracts of Rules::positive)
+ok   passToken (nint 64): proved (with the contracts of Rules::positive)
+ok   badTokenCall (nint 32): fails, as it must: breaks the Requires of Rules::positive at Rules::badTokenCall IL_0002
+ok   badTokenCall (nint 64): fails, as it must: breaks the Requires of Rules::positive at Rules::badTokenCall IL_0002
+ok   smallValues (nint 32): fails, as it must: returns false at Rules::smallValues when m = map [("a", 1073741830)]
+ok   smallValues (nint 64): fails, as it must: returns false at Rules::smallValues when m = map [("a", 1073741830)]
+ok   missingKey (nint 32): fails, as it must: returns false at Rules::missingKey when b = { Count = 0, Items = map [("a", "a")] }
+ok   missingKey (nint 64): fails, as it must: returns false at Rules::missingKey when b = { Count = 0, Items = map [("a", "a")] }
+ok   equalityImpliesLookup (nint 32): proved
+ok   equalityImpliesLookup (nint 64): proved
+ok   forallImpliesLookup (nint 32): proved
+ok   forallImpliesLookup (nint 64): proved
+ok   emptyExactly (nint 32): proved
+ok   emptyExactly (nint 64): proved
+ok   includesMaxKey (nint 32): proved
+ok   includesMaxKey (nint 64): proved
+ok   incomparableKeys (nint 32): fails, as it must: returns false at Rules::incomparableKeys
+ok   incomparableKeys (nint 64): fails, as it must: returns false at Rules::incomparableKeys
+ok   mapNotEqual (nint 32): fails, as it must: returns false at Rules::mapNotEqual when a.Count = 0
+ok   mapNotEqual (nint 64): fails, as it must: returns false at Rules::mapNotEqual when a.Count = 0
+ok   oldBinding (nint 32): fails, as it must: returns false at Rules::oldBinding when m = map [(-1, -7); ...]
+ok   oldBinding (nint 64): fails, as it must: returns false at Rules::oldBinding when m = map [(-1, -7); ...]
+ok   liveToken (nint 32): skipped, as it must: unknown cancellation token state
+ok   liveToken (nint 64): skipped, as it must: unknown cancellation token state
+ok   asyncToken (nint 32): proved (with the contracts of Rules::positive)
+ok   asyncToken (nint 64): proved (with the contracts of Rules::positive)
+ok   parseContract (nint 32): proved (the contract is possible, Rules::externalParse(String)Microsoft.FSharp.Core.FSharpResult`2<Rules/Order,String> is not checked)
+ok   parseContract (nint 64): proved (the contract is possible, Rules::externalParse(String)Microsoft.FSharp.Core.FSharpResult`2<Rules/Order,String> is not checked)
+ok   trustedParse (nint 32): proved (conditional on the trusted contract Rules::parseContract for Rules::externalParse(String)Microsoft.FSharp.Core.FSharpResult`2<Rules/Order,String>)
+ok   trustedParse (nint 64): proved (conditional on the trusted contract Rules::parseContract for Rules::externalParse(String)Microsoft.FSharp.Core.FSharpResult`2<Rules/Order,String>)
+ok   recount (nint 32): proved
+ok   recount (nint 64): proved
+ok   preservesLookup (nint 32): proved (with the contracts of Rules::recount)
+ok   preservesLookup (nint 64): proved (with the contracts of Rules::recount)
+ok   copy (nint 32): proved
+ok   copy (nint 64): proved
+ok   copiedLookup (nint 32): proved (with the contracts of Rules::copy)
+ok   copiedLookup (nint 64): proved (with the contracts of Rules::copy)
+ok   equalMaps (nint 32): fails, as it must: allocates: calls Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic at Rules::equalMaps IL_0004 when a.Count = 0, b.Count = 0
+ok   equalMaps (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic at Rules::equalMaps IL_0004 when a.Count = 0, b.Count = 0
+ok   computedKey (nint 32): proved
+ok   computedKey (nint 64): proved
+ok   bothKeys (nint 32): proved
+ok   bothKeys (nint 64): proved
+ok   oneKey (nint 32): fails, as it must: returns false at Rules::oneKey when m.Count = 1
+ok   oneKey (nint 64): fails, as it must: returns false at Rules::oneKey when m.Count = 1
+ok   byteKeys (nint 32): proved
+ok   byteKeys (nint 64): proved
+ok   negativeByteKey (nint 32): fails, as it must: returns false at Rules::negativeByteKey
+ok   negativeByteKey (nint 64): fails, as it must: returns false at Rules::negativeByteKey
+ok   floatMap (nint 32): skipped, as it must: map comparison needs integral or string values
+ok   floatMap (nint 64): skipped, as it must: map comparison needs integral or string values
+ok   onlyKnownKey (nint 32): proved
+ok   onlyKnownKey (nint 64): proved
+ok   removeOnlyKey (nint 32): proved
+ok   removeOnlyKey (nint 64): proved
+ok   onlyKnownLongKey (nint 32): proved
+ok   onlyKnownLongKey (nint 64): proved
+ok   mayHaveAnotherKey (nint 32): fails, as it must: returns false at Rules::mayHaveAnotherKey when a = map [(1, 0); ...]
+ok   mayHaveAnotherKey (nint 64): fails, as it must: returns false at Rules::mayHaveAnotherKey when a = map [(1, 0); ...]
+ok   singleIntKey (nint 32): proved
+ok   singleIntKey (nint 64): proved
+ok   twoShortKeys (nint 32): proved
+ok   twoShortKeys (nint 64): proved
+ok   twoLongKeys (nint 32): fails, as it must: returns false at Rules::twoLongKeys when m.Count = 2
+ok   twoLongKeys (nint 64): fails, as it must: returns false at Rules::twoLongKeys when m.Count = 2
+ok   singleKeyAlternative (nint 32): proved
+ok   singleKeyAlternative (nint 64): proved
+ok   safeKnownDivisor (nint 32): proved
+ok   safeKnownDivisor (nint 64): proved
+ok   unsafeDivisor (nint 32): fails, as it must: divides by zero at Rules/unsafeDivisor@241::Invoke IL_0002 when a = map [(0, 0); ...]
+ok   unsafeDivisor (nint 64): fails, as it must: divides by zero at Rules/unsafeDivisor@241::Invoke IL_0002 when a = map [(0, 0); ...]
+ok   singleStringKey (nint 32): proved
+ok   singleStringKey (nint 64): proved
+ok   threeIntKeys (nint 32): proved
+ok   threeIntKeys (nint 64): proved
+ok   fourIntKeys (nint 32): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
+ok   fourIntKeys (nint 64): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
+ok   threeStringKeys (nint 32): proved
+ok   threeStringKeys (nint 64): proved
+ok   fourStringKeys (nint 32): fails, as it must: returns false at Rules::fourStringKeys when m.Count = 4
+ok   fourStringKeys (nint 64): fails, as it must: returns false at Rules::fourStringKeys when m.Count = 4
+ok   fourStringBound (nint 32): proved
+ok   fourStringBound (nint 64): proved
+exit 0

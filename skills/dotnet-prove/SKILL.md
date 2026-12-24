@@ -53,6 +53,9 @@ at the relevant method and leave the source unchanged.
    contracts is checked directly. At a checked call site the caller must
    establish the preconditions and can rely on the postconditions.
    Verify each side, including helpers whose promises the proof uses.
+   Use `--check-callers` to include unannotated direct callers of emitted
+   `Contract.Requires` clauses. With `--only`, select the caller by its
+   source name, including for calls after an await.
    If a valid call fails, investigate the code and contract. Preserve the
    intended domain when fixing either one.
 
@@ -170,6 +173,9 @@ Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in
 `checks[].assumptions`, and pass `requireUnconditional: true` or
 `--require-unconditional` when the user needs a proof without them.
+For CI that permits specific [trusted witnesses](references/checks.md#trusted-contracts),
+repeat `--allow-assumption Type::Method` for each approved name. The proofs
+remain conditional.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.

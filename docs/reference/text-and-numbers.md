@@ -21,6 +21,7 @@ A string is a value that never changes. These work:
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
+| Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
 | Building | `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf`,
@@ -36,6 +37,19 @@ For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is prove
 The assumption is there because `a + b` could otherwise be longer than .NET allows.
 See [literals and length limits](#literals-and-length-limits).
 
+### Unicode categories and runes
+
+`Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode
+table of the runtime running the prover. A surrogate has category
+`Surrogate`, even when it belongs to a pair.
+
+For a whole Unicode scalar, pass `s.EnumerateRunes()` to `Seq.exists` or
+`Seq.forall` and read `r.Value` in the callback. For example, the
+[runePair check](../../tests/validation-fsharp/Specs.fs) sees one value
+`0x1F600` for the two code units of 😀. An unpaired surrogate produces
+`0xFFFD`. Calling the method on a null string throws. Other uses of the
+enumerator, including manual iteration, are outside this model.
+
 ### F# interpolated validation messages
 
 In the [interpolation examples](../../tests/functions-fsharp/Interpolation.fs),
@@ -47,6 +61,10 @@ With a limit of 128, `intHole` proves that an error means there are at least
 - Plain holes can contain strings, Booleans, signed and unsigned integers
   through 64 bits, `single`, `double` and `decimal`. Boolean text is exactly
   `True` or `False`.
+- A generic hole can use the concrete type supplied at the call. For example,
+  `label "count" 0` formats `field` as a string in `$"{field} must be positive."`.
+  If the formatter is unknown, give the parameter a supported type annotation
+  such as `(field: string)` when that matches the API.
 - Numeric characters are unknown. The prover counts decimal digits for integers
   and includes the minus sign for invariant formatting such as `{string limit}`.
   For floating point and decimal values it uses length bounds. A check of

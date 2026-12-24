@@ -357,7 +357,10 @@ On .NET and in ZeroCSharp, the prover follows:
 - `ThrowIfCancellationRequested()`, which throws `OperationCanceledException` if
   cancellation was requested
 
-The token's state is fixed for the whole check. A live `CancellationTokenSource`,
+Those tokens have a fixed state for the whole check. A checked method can
+also take a `CancellationToken` parameter and forward it, including after an
+await. Reading that parameter's state leaves the check unresolved because
+the source could cancel between reads. A live `CancellationTokenSource`,
 registrations, timers and changes made by other tasks are outside the model.
 
 ## Exceptions in ZeroCSharp projects

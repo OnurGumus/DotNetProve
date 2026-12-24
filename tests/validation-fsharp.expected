@@ -1,0 +1,95 @@
+ok   invalidDateIsRejected (nint 32): skipped, as it must: the static constructor of <StartupCode$Validation>.$Invalid (invalid arguments to System.DateTimeOffset::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)Void)
+ok   invalidDateIsRejected (nint 64): skipped, as it must: the static constructor of <StartupCode$Validation>.$Invalid (invalid arguments to System.DateTimeOffset::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)Void)
+ok   unrelated (nint 32): proved
+ok   unrelated (nint 64): proved
+ok   usesFormats (nint 32): skipped, as it must: reading a collection initialized in F# startup code: <StartupCode$Validation>.$Rules::formats@7
+ok   usesFormats (nint 64): skipped, as it must: reading a collection initialized in F# startup code: <StartupCode$Validation>.$Rules::formats@7
+ok   readsInt64 (nint 32): proved
+ok   readsInt64 (nint 64): proved
+ok   readsTimeSpan (nint 32): proved
+ok   readsTimeSpan (nint 64): proved
+ok   readsEpoch (nint 32): proved
+ok   readsEpoch (nint 64): proved
+ok   skewIsNotZero (nint 32): fails, as it must: returns false at Times::skewIsNotZero
+ok   skewIsNotZero (nint 64): fails, as it must: returns false at Times::skewIsNotZero
+ok   atEpoch (nint 32): proved
+ok   atEpoch (nint 64): proved
+ok   everyIndexIsSmaller (nint 32): proved
+ok   everyIndexIsSmaller (nint 64): proved
+ok   hasEnd (nint 32): proved
+ok   hasEnd (nint 64): proved
+ok   category (nint 32): proved
+ok   category (nint 64): proved
+ok   emptyTextHasNoRunes (nint 32): proved
+ok   emptyTextHasNoRunes (nint 64): proved
+ok   parses (nint 32): proved
+ok   parses (nint 64): proved
+ok   addOffset (nint 32): proved
+ok   addOffset (nint 64): proved
+ok   descendingStep (nint 32): proved
+ok   descendingStep (nint 64): proved
+ok   stopsBeforeDivision (nint 32): proved
+ok   stopsBeforeDivision (nint 64): proved
+ok   inclusiveEnd (nint 32): fails, as it must: returns false at Validation::inclusiveEnd
+ok   inclusiveEnd (nint 64): fails, as it must: returns false at Validation::inclusiveEnd
+ok   runePair (nint 32): proved
+ok   runePair (nint 64): proved
+ok   loneSurrogate (nint 32): proved
+ok   loneSurrogate (nint 64): proved
+ok   missesZeroWidthSpace (nint 32): fails, as it must: returns false at Validation::missesZeroWidthSpace
+ok   missesZeroWidthSpace (nint 64): fails, as it must: returns false at Validation::missesZeroWidthSpace
+ok   incorrectCategory (nint 32): fails, as it must: returns false at Validation::incorrectCategory when c = 65 (0x41)
+ok   incorrectCategory (nint 64): fails, as it must: returns false at Validation::incorrectCategory when c = 65 (0x41)
+ok   indexText (nint 32): proved
+ok   indexText (nint 64): proved
+ok   oneTooMany (nint 32): fails, as it must: indexes a string out of range at Validation/oneTooMany@67::Invoke IL_0007 when s = "" (0 chars)
+ok   oneTooMany (nint 64): fails, as it must: indexes a string out of range at Validation/oneTooMany@67::Invoke IL_0007 when s = "" (0 chars)
+ok   subtractOffset (nint 32): proved
+ok   subtractOffset (nint 64): proved
+ok   addingMinutes (nint 32): proved
+ok   addingMinutes (nint 64): proved
+ok   localYear (nint 32): proved
+ok   localYear (nint 64): proved
+ok   validYear (nint 32): proved
+ok   validYear (nint 64): proved
+ok   localOverflow (nint 32): fails, as it must: makes a date out of range at Validation::localOverflow IL_001c
+ok   localOverflow (nint 64): fails, as it must: makes a date out of range at Validation::localOverflow IL_001c
+ok   utcOverflow (nint 32): fails, as it must: makes a date out of range at Validation::utcOverflow IL_001c
+ok   utcOverflow (nint 64): fails, as it must: makes a date out of range at Validation::utcOverflow IL_001c
+ok   parserCanSucceed (nint 32): fails, as it must: returns false at Validation::parserCanSucceed
+ok   parserCanSucceed (nint 64): fails, as it must: returns false at Validation::parserCanSucceed
+ok   failedParseClearsResult (nint 32): proved
+ok   failedParseClearsResult (nint 64): proved
+ok   steppedRange (nint 32): proved
+ok   steppedRange (nint 64): proved
+ok   zeroStep (nint 32): fails, as it must: an integer range with zero step at Validation::zeroStep IL_0008
+ok   zeroStep (nint 64): fails, as it must: an integer range with zero step at Validation::zeroStep IL_0008
+ok   nonemptyHasRune (nint 32): proved
+ok   nonemptyHasRune (nint 64): proved
+ok   parserCanFail (nint 32): fails, as it must: returns false at Validation::parserCanFail
+ok   parserCanFail (nint 64): fails, as it must: returns false at Validation::parserCanFail
+ok   unchangedOffset (nint 32): proved
+ok   unchangedOffset (nint 64): proved
+ok   utcDoesNotDetermineYear (nint 32): fails, as it must: returns false at Validation::utcDoesNotDetermineYear
+ok   utcDoesNotDetermineYear (nint 64): fails, as it must: returns false at Validation::utcDoesNotDetermineYear
+ok   ignoresTrailingLow (nint 32): proved
+ok   ignoresTrailingLow (nint 64): proved
+ok   inputOffset (nint 32): fails, as it must: different results for the same arguments (first call returned 600000000, second call returned -129600000000) at Validation::inputOffset when d = 135108220583084544 UTC ticks (first offset 1 min, second offset -216 min)
+ok   inputOffset (nint 64): fails, as it must: different results for the same arguments (first call returned 600000000, second call returned -129600000000) at Validation::inputOffset when d = 135108220583084544 UTC ticks (first offset 1 min, second offset -216 min)
+ok   inputInstant (nint 32): proved (deterministic)
+ok   inputInstant (nint 64): proved (deterministic)
+ok   clockOffset (nint 32): proved (deterministic)
+ok   clockOffset (nint 64): proved (deterministic)
+ok   sameInstantDifferentOffsets (nint 32): fails, as it must: returns false at Validation::sameInstantDifferentOffsets when a = 3155378975999999998 UTC ticks (offset -282 min), b = 3155378975999999998 UTC ticks (offset -838 min)
+ok   sameInstantDifferentOffsets (nint 64): fails, as it must: returns false at Validation::sameInstantDifferentOffsets when a = 3155378975999999998 UTC ticks (offset -282 min), b = 3155378975999999998 UTC ticks (offset -838 min)
+ok   minimumOffset (nint 32): proved
+ok   minimumOffset (nint 64): proved
+ok   returnedOffset (nint 32): proved
+ok   returnedOffset (nint 64): proved
+ok   wrongOffset (nint 32): fails, as it must: breaks its Ensures (IL_0017) at Validation::wrongOffset
+ok   wrongOffset (nint 64): fails, as it must: breaks its Ensures (IL_0017) at Validation::wrongOffset
+ok   nonnegativeOffset (nint 32): fails, as it must: returns false at Validation::nonnegativeOffset when a = 2305843328870252544 UTC ticks (offset -666 min)
+ok   nonnegativeOffset (nint 64): fails, as it must: returns false at Validation::nonnegativeOffset when a = 2305843328870252544 UTC ticks (offset -666 min)
+ok   rangeAllocates (nint 32): fails, as it must: allocates: creates an integer range at Validation::rangeAllocates IL_0008 when n = 0 (0x0)
+ok   rangeAllocates (nint 64): fails, as it must: allocates: creates an integer range at Validation::rangeAllocates IL_0008 when n = 0 (0x0)
+exit 0

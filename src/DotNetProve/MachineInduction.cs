@@ -460,7 +460,13 @@ sealed partial class Proof
         {
             string symbol = Save(bits, depth == 0);
             if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
-                _commandInputs.Add((symbol, slot.Bits, slot.Signed));
+            {
+                // Date and instant ticks are nonnegative. Avoid asking the
+                // history shrinker to try the negative half of each bound
+                // for every timestamp. TimeSpan still needs both signs.
+                bool signed = slot.Signed && slot.Type is not ("System.DateTime" or "System.DateTimeOffset");
+                _commandInputs.Add((symbol, slot.Bits, signed));
+            }
             if (slot.Type == "System.Guid" && FrameworkGuid())
                 return model => Shown(StateValue(model, symbol), slot);
             if (slot.Kind == 'z')

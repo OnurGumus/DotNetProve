@@ -544,7 +544,7 @@ ok   LaterMinute (nint 64): proved
 ok   LaterMinuteIsLater (nint 64): proved
 ok   SignedQuotients (nint 64): proved
 ok   UnsignedQuotients (nint 64): proved
-ok   SameMinute (nint 64): fails, as it must: returns false at FrameworkTime::SameMinute when a = 3060443281533769244, b = 3060443281567280407
+ok   SameMinute (nint 64): fails, as it must: returns false at FrameworkTime::SameMinute when a = 3060443281533769244 UTC ticks (offset 0 min), b = 3060443281567280407 UTC ticks (offset 0 min)
 ok   StrictQuotients (nint 64): fails, as it must: returns false at FrameworkTime::StrictQuotients when a = -2594073385562537984 (0xDBFFFFFFF4400000), b = -2594073385307734016 (0xDC00000003700000)
 ok   QuotientsInScan (nint 64): proved
 ok   CountsComponents (nint 64): proved

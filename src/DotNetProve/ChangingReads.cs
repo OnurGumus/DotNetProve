@@ -11,7 +11,7 @@ sealed partial class Proof
         string label = $"{(_secondCall ? "second" : "first")} call {source}";
         string name = "rd_" + SmtName(n == 1 ? label : $"{label} #{n}");
         if (path.K != true) _readPaths.Add(name, path);
-        return ScalarInput(name, SlotOf(type));
+        return ScalarInput(name, SlotOf(type), utcClock: source == "DateTimeOffset.UtcNow");
     }
 
     // An opaque non-null receiver. Only the exact value from the framework

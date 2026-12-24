@@ -216,9 +216,9 @@ and select `Eligible` or `Exact` in that project's `Mutation.dll`.
 | Result | What it means | What to do |
 | --- | --- | --- |
 | **killed** | The change breaks the method's own contract or a previously proved spec. | Nothing. Your specs caught it. |
-| **survived** | Z3, the solver, found an input where the two versions behave differently, and the specs that call the method directly still prove. | Look at that input. If your method should handle it, add a requirement. A spec may deliberately exclude it. |
+| **survived** | Z3, the solver, found an input where the two versions behave differently, and the specs that reach the method still prove. | Look at that input. If your method should handle it, add a requirement. A spec may deliberately exclude it. |
 | **equivalent** | Both versions give the same result for every modeled input. | Nothing. There is no wrong result to catch. |
-| **uncovered** | The behavior differs, and no `[Prove]` spec that calls the method directly was found in the compiled assembly. | Write a spec that calls it. In F#, a small function can be inlined into its spec. Keep the call visible with `[<NoCompilerInlining>]`. |
+| **uncovered** | The behavior differs, and no compiled call path from a `[Prove]` spec was found in the assembly. | Write a spec that calls it. In F#, a small function can be inlined into its spec. Keep the call visible with `[<NoCompilerInlining>]`. |
 | **inconclusive** | The run could not settle the comparison or a required check. | Check whether a spec already fails before mutation, or whether its assumptions contradict each other. |
 
 An example of an equivalent change is `x < y ? y : x` becoming
@@ -230,7 +230,7 @@ possible.
 
 ### Scope
 
-DotNetProve checks the original implementation and its direct specs
+DotNetProve checks the original implementation and the specs that reach it
 before trying any mutations. For each mutation, every call to the
 selected method in a spec uses the same modified body.
 
@@ -245,29 +245,48 @@ why it can't be checked.
 - static and non-generic
 - parameters of any type the prover can model, such as integers, decimals,
   records and options
-- an integer or Boolean result
+- an integer, Boolean, immutable F# reference record or `Result` with
+  supported immutable payloads
 - no loops or arbitrary helper calls. Supported reads include string length,
   option values and simple field getters. Decimal operations and conversions
   are supported.
+
+For [F# examples](../../tests/mutation-fsharp/Specs.fs), see `bump` and
+`judge`. A change to `bump` affects the returned record's `Version`. A change
+to `judge` can change which case it returns. The comparison checks the case
+and its active payload. You can select a method marked `Deterministic`.
+Run the ordinary proof separately to check determinism.
 
 **Specs it can use.** A spec must be:
 
 - a static `[Prove]` method that returns a Boolean
 - one whose parameters the prover can model
-- in the same assembly as the method, and calling it directly
+- in the same assembly as the method, with a compiled call path to it
+
+The report lists excluded specs separately under `excludedSpecs` in JSON.
+For example, a unit-returning assertion cannot serve as a Boolean detector.
+The prover still follows calls through it to find eligible specs.
 
 A spec may also rely on the contracts of other methods. Each of those methods
 is proved again with the same change. If one no longer keeps its contract, the
 change counts as detected, as it would be in a proof run.
 
-Specs that reach the method only through another method, and specs in a separate
-test assembly, fall outside this check.
+For example, [`smallHasSizeOne`](../../tests/mutation-fsharp/Specs.fs) calls
+`size`, which calls `isSmall`. Changing `n < 10` to `n <= 10` breaks that spec
+at 10. Direct specs run first. If they miss the change, the prover also tries
+specs that call through helpers. It follows resolved calls within this assembly.
+If F# inlines `isSmall`, changing its compiled body leaves the copied code in
+`size` unchanged. Mark the helper with `[<NoCompilerInlining>]` or rebuild the
+proof project with `dotnet build -c Release --no-incremental -p:Optimize=false`
+to keep ordinary calls visible. Delegate targets and specs in separate assemblies
+can fall outside the search.
 
 **Changes it makes:**
 
 - comparisons, including the boundary and direction of operators on
   `decimal`, `DateTime`, `DateTimeOffset` and `TimeSpan`
 - conditional branches
+- `Ok` and `Error` swapped when both arms take the same payload type
 - integer addition, subtraction and multiplication
 - 32-bit constants outside the range −1 to 1, changed to a nearby value
 - a constant divisor, which can also double when the new value fits
@@ -405,7 +424,7 @@ How this analysis treats contracts:
 - It compares the two versions only on inputs that the original `Requires`
   allows.
 - It checks the changed method against its own contract.
-- Inside direct specs, it then follows the method's **body**, and checks its
+- Inside the selected specs, it then follows the method's **body**, and checks its
   preconditions at each call. This lets a spec detect differences that a weak
   contract would hide.
 

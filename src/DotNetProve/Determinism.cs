@@ -16,10 +16,10 @@ sealed partial class Proof
             type == "System.Guid" && FrameworkGuid()) return;
         if (!active.Add(type))
             throw new Unsupported("[Deterministic] recursive record " + type);
-        if (OpenName(type) is OptionType or MapType && ImmutableGraph(type))
+        if (OpenName(type) is OptionType or ResultType or MapType && ImmutableGraph(type))
         {
             var parts = FunctionalTypes(type);
-            if (parts.Length == 2) CheckTableTypes(parts);
+            if (OpenName(type) == MapType) CheckTableTypes(parts);
             foreach (var part in parts) CheckDeterministicType(part, active);
         }
         else if (RecordState(type) && ImmutableGraph(type))
@@ -46,6 +46,12 @@ sealed partial class Proof
             {
                 active = _s.And(active, _s.NonZero(value));
                 value = payload;
+            }
+            if (value.Case is { } result)
+            {
+                if (result.Second.K != true) Visit(_s.And(active, _s.Not(result.Second)), result.RequireFirst());
+                if (result.Second.K != false) Visit(_s.And(active, result.Second), result.Other);
+                return;
             }
             if (value.Obj == null && value.Ref == null) return;
             // Never exclude a possible object beyond the pool. Reading one
@@ -75,6 +81,9 @@ sealed partial class Proof
         if (slot.Kind == 's')
             return _s.Compare("=", _s.Resize(a, slot.Bits, false), _s.Resize(b, slot.Bits, false));
         if (slot.Kind == 't') return StringsEqual(a, b, left.SetItems(right), path);
+        if (slot.Kind == 'V' && a.Case is { } firstCase && b.Case is { } secondCase)
+            return SameCase(firstCase, secondCase, FunctionalTypes(type),
+                (u, v, part, active) => SameResult(u, v, part, left, right, _s.And(path, active)));
         Cond nil = _s.And(Smt.NullOf(a), Smt.NullOf(b));
         Cond live = _s.And(_s.NonZero(a), _s.NonZero(b));
         if (live.K == false) return nil;
@@ -105,7 +114,7 @@ sealed partial class Proof
                     {
                         's' => raw,
                         'z' => StringOf(raw),
-                        'p' => ReadCase(raw, field, raw.Smt),
+                        'p' or 'V' => ReadCase(raw, field, raw.Smt),
                         'D' => ReadMapField(raw, field),
                         'o' => ObjectFrom(raw, field.RequireType(), raw.Smt),
                         _ => throw new Unsupported("[Deterministic] result field of " + type)
@@ -132,17 +141,11 @@ sealed partial class Proof
         var value = SlotOf(types[1]);
         Val raw = _s.Fresh("compareKey" + _mapComparisons++,
             key.Kind == 't' ? 32 : TableRules.EntryBits(key.Type == "Boolean", key.Bits));
-        Val k = TableKey(key.Kind == 't' ? StringOf(raw) : ReadScalar(raw, key), types[0],
+        Val k = MapKey(key.Kind == 't' ? StringOf(raw) : ReadScalar(raw, key), types[0],
             new State { Path = path, Mem = left.SetItems(right), Stack = [] });
         _observedKeys.TryAdd((types[0], k.Smt), k);
-        string x = $"({a} {k.Smt})", y = $"({b} {k.Smt})";
-        Cond p = ContainsEntry(x), q = ContainsEntry(y);
-        Val u = ReadTableValue(x, value), v = ReadTableValue(y, value);
-        var same = value.Kind == 't'
-            ? StringsEqual(u, v, left.SetItems(right), _s.And(path, _s.And(p, q)))
-            : _s.Compare("=", u, v);
-        return _s.And(_s.Compare("=", TableCount(a), TableCount(b)),
-            _s.Or(_s.And(_s.Not(p), _s.Not(q)), _s.And(_s.And(p, q), same)));
+        var same = SameBinding(a, b, k.Smt, value, left.SetItems(right), path);
+        return _s.And(_s.Compare("=", TableCount(a), TableCount(b)), same);
     }
 
     // F# stores module variables in a generated startup type. Preserve
@@ -168,7 +171,16 @@ sealed partial class Proof
         _measuredWhen = Cond.False;
         var pass = contracted ? new Pass { Where = Short(_self.Key), Result = FreshResult(resultType) } : null;
         int prior = _obligations.Count;
-        var second = Run(_self, args, [], entry, mem, pass);
+        // DateTimeOffset equality fixes only the UTC instant. Local observations
+        // can differ, but repeated reads within one call share the same offset.
+        Val SecondArgument(Val arg)
+        {
+            if (arg.OffsetTicks == null) return arg;
+            Val offset = AnyOffset(arg);
+            _secondOffsets.Add(arg.Smt, offset);
+            return arg with { OffsetTicks = offset };
+        }
+        var second = Run(_self, args.Select(SecondArgument).ToArray(), [], entry, mem, pass);
         // The first call already checks safety for every possible snapshot.
         // Keep the second call's guards, but don't report each fault twice.
         var defined = DefinedExecution();

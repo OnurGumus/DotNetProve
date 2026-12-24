@@ -43,7 +43,7 @@ sealed partial class Proof
         return slot;
     }
 
-    Val FunctionalInput(Slot slot, string name, bool required, bool nonNullElements, bool report = true)
+    Val FunctionalInput(Slot slot, string name, bool required, bool nonNullElements, bool report = true, Val[]? passed = null)
     {
         // Keep the three-character prefix used by InputName, but never
         // share SMT names with the in_ symbols of independent parameters.
@@ -94,6 +94,8 @@ sealed partial class Proof
                         required: part.Nullness == 1, nonNullElements: part.NonNullElements)
                         : FunctionalInput(part, symbol, false, false, report: false);
                 }
+                if (!report && RecordState(type) && CasePayload(type).Kind == 'o')
+                    return FreshResult(type, passed, declared) ?? throw new Unsupported("unknown record result");
                 return Input(arm, type, declared);
             }
             catch (Unsupported e) { throw new Unsupported($"{arm} payload of type {type}: {e.Message}"); }
@@ -227,6 +229,19 @@ sealed partial class Proof
         return new(length, i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
     }
 
+    // Tags must agree. An inactive arm can contain arbitrary storage, even
+    // an invalid reference, and contributes nothing to the comparison.
+    Cond SameCase(CaseV x, CaseV y, string[] types, Func<Val, Val, string, Cond, Cond> same)
+    {
+        if (types.Length != (x.First == null ? 1 : 2) || (x.First == null) != (y.First == null))
+            throw new Unsupported("unknown result or value option equality type");
+        Cond first = _s.And(_s.Not(x.Second), _s.Not(y.Second));
+        if (first.K != false && x.First != null)
+            first = _s.And(first, same(x.First, y.RequireFirst(), types[0], first));
+        Cond second = _s.And(x.Second, y.Second);
+        return second.K == false ? first : _s.Or(first, _s.And(second, same(x.Other, y.Other, types[^1], second)));
+    }
+
     Cond FunctionalEqual(Val a, Val b, string[] payloadTypes, State st, Frame f)
     {
         // A struct and an integer can have identical solver representations.
@@ -250,6 +265,8 @@ sealed partial class Proof
                 CheckElementName(type);
                 return StringsEqual(x, y, st.Mem, st.Path);
             }
+            if (SingletonUnion(type) && ObjectId(x) is { } aId && ObjectId(y) is { } bId)
+                return _s.Compare("=", aId, bId);
             FunctionalScalar(type, "structural equality");
             if (x.Width <= 0 || x.Width != y.Width || x.Number != NumberKind.Bits || y.Number != NumberKind.Bits)
                 throw new Unsupported("structural equality of non-integral elements");
@@ -258,14 +275,7 @@ sealed partial class Proof
         if (a.IsNullLiteral || b.IsNullLiteral)
             return _s.And(Smt.NullOf(a), Smt.NullOf(b));
         if (a.Case is { } x && b.Case is { } y)
-        {
-            if (payloadTypes.Length != (x.First == null ? 1 : 2))
-                throw new Unsupported("unknown result or value option equality type");
-            Cond first = _s.And(_s.Not(x.Second), _s.Not(y.Second));
-            if (first.K != false && x.First != null) first = _s.And(first, Same(x.First, y.RequireFirst(), payloadTypes[0]));
-            Cond second = _s.And(x.Second, y.Second);
-            return second.K == false ? first : _s.Or(first, _s.And(second, Same(x.Other, y.Other, payloadTypes[^1])));
-        }
+            return SameCase(x, y, payloadTypes, (u, v, type, _) => Same(u, v, type));
         Cond bothNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
         Cond both = _s.And(_s.NonZero(a), _s.NonZero(b));
         Cond equal;
@@ -400,6 +410,15 @@ sealed partial class Proof
             stack.Add(new("generic equality", 0, null));
             return true;
         }
+        if (methodArgs is [var mapType] && OpenName(mapType) == MapType && GenericComparison(callee) == "=")
+        {
+            Val b = Pop(), a = Pop();
+            if (Allocates(st, "calls " + key, f, pc))
+                st.Path = Cond.False;
+            else
+                PushBool(MapEqual(a, b, FunctionalTypes(mapType), st, f));
+            return true;
+        }
         if (key.EndsWith("::GenericEqualityIntrinsic", StringComparison.Ordinal) &&
             methodArgs.Length == 1 && TrySlotOf(methodArgs[0])?.Kind is 'l' or 'p' or 'V' or 'J' &&
             callee.ReferencedAssembly == "FSharp.Core")
@@ -477,6 +496,8 @@ sealed partial class Proof
                     throw new Unsupported($"{(i == 0 ? "Ok" : "Error")} payload of type {typeArgs[i]}: {e.Message}");
                 }
             }
+            if (_mutation is { SwapResult: true } edit && f.Method == edit.Method && pc == edit.Pc)
+                op = op == "NewOk" ? "NewError" : "NewOk";
             switch (op)
             {
                 case "NewOk": stack.Add(Case(Cond.False, Pop(), ZeroAt(1))); break;
