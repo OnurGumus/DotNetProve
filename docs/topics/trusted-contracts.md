@@ -186,6 +186,21 @@ snapshot. As the tests `Snapshot` and `SharedField` show, the promise covers
 the quantity passed to the service. A field read again after the await may
 have changed.
 
+### Include the namespace
+
+If `Client` is in `Shop.Orders`, write
+`[AssumeContract("Shop.Orders.Client::Send")]` even when the contract is
+in the same namespace. For a method returning `Task<bool>`, the contract
+method returns `bool`.
+
+If you write `Client::Send` and only the namespaced method matches, the
+prover suggests the full name and skips the contract. A caller can still
+prove without checking the contract's `Requires`. Look for warning
+`PROVE012` at the call, even with `--only Caller`. Check the suggested name,
+correct the attribute and rerun both checks. In the
+[C# tests](../../tests/trusted-contracts/Specs.cs), `CheckedCaller` uses a
+fully qualified contract and fails its precondition at `n = 0`.
+
 ## Rules for trusted contracts
 
 - **Names.** Use the compiled name, `Type::Method`. Add the namespace if there

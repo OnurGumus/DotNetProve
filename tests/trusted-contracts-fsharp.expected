@@ -34,6 +34,8 @@ ok   carriesRecord (nint 32): skipped, as it must: a record in an F# reference c
 ok   carriesRecord (nint 64): skipped, as it must: a record in an F# reference cell across async loop iterations
 ok   nullRecordCell (nint 32): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
 ok   nullRecordCell (nint 64): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
+ok   save (nint 32): proved
+ok   save (nint 64): proved
 ok   Checked (nint 32): proved (with the contracts of Orders::record)
 ok   Checked (nint 64): proved (with the contracts of Orders::record)
 ok   Stale (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }
@@ -82,6 +84,18 @@ ok   UnknownCount (nint 32): fails, as it must: returns false at Orders/Depot::U
 ok   UnknownCount (nint 64): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
 ok   Unmodelled (nint 32): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
 ok   Unmodelled (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   SaveBefore (nint 32): proved (with the contracts of Orders::save)
+ok   SaveBefore (nint 64): proved (with the contracts of Orders::save)
+ok   SaveStale (nint 32): fails, as it must: breaks the Requires of Orders::save at Orders/SaveStale@348::MoveNext IL_00da when this = { state = State#1 }, State#1 = { Id = 0, Stock = an object not modelled }
+ok   SaveStale (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/SaveStale@348::MoveNext IL_00da when this = { state = State#1 }, State#1 = { Id = 0, Stock = an object not modelled }
+ok   RepeatedReads (nint 32): proved (with the contracts of Orders::save)
+ok   RepeatedReads (nint 64): proved (with the contracts of Orders::save)
+ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
+ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
+ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 exit 0

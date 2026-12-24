@@ -26,6 +26,8 @@ ok   SomeSmallKey (nint 32): proved
 ok   SomeSmallKey (nint 64): proved
 ok   ChangedComparison (nint 32): fails, as it must: preorder [-2147483648,2147483647,_,_,_], argument -2147483648: wrong tree aggregate (expected True, returned False) at TraversalChecks::Below IL_0026
 ok   ChangedComparison (nint 64): fails, as it must: preorder [-2147483648,2147483647,_,_,_], argument -2147483648: wrong tree aggregate (expected True, returned False) at TraversalChecks::Below IL_0026
+ok   ThresholdDependentEmpty (nint 32): fails, as it must: preorder [_], argument -2147483648: wrong tree aggregate (expected False, returned True) at TraversalChecks::BadEmpty IL_000b
+ok   ThresholdDependentEmpty (nint 64): fails, as it must: preorder [_], argument -2147483648: wrong tree aggregate (expected False, returned True) at TraversalChecks::BadEmpty IL_000b
 ok   Smallest (nint 32): proved
 ok   Smallest (nint 64): proved
 ok   WrongEmptyValue (nint 32): fails, as it must: preorder [_]: wrong tree aggregate (expected 0, returned 2147483647) at TraversalChecks::Minimum IL_002f

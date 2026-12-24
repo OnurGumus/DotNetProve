@@ -14,7 +14,8 @@ sealed partial class World
     // distinct from the static witness signature used to prove the clauses.
     readonly Dictionary<string, (Callee Contract, string? Problem)> _trustedContracts = new();
     readonly Dictionary<(Module, MethodDefinitionHandle), string> _targets = new();
-    readonly HashSet<string> _missingTargets = new();
+    readonly Dictionary<string, string> _missingTargets = new();
+    readonly Dictionary<string, string> _unmatchedCalls = new();
     public bool HasTrustedContracts => _trustedContracts.Count != 0;
 
     static string TargetKey(Callee call)
@@ -56,11 +57,21 @@ sealed partial class World
                 catch (Unsupported) { return; }
                 if (call.TypeArgs.Length != 0 || call.Sig.GenericParameterCount != call.MethodArgs.Length) return;
                 string key = TargetKey(call);
-                if (!candidates.TryGetValue(key[..key.IndexOf('(')], out var matches)) return;
-                // F<T>(T) and F<T>(int) can have the same closed signature.
-                // Repeated references to the same definition are harmless.
-                if (!matches.TryAdd(key, call) && (matches[key].Key != call.Key || matches[key].HasThis != call.HasThis))
-                    ambiguous.Add(key);
+                string full = key[..key.IndexOf('(')];
+                void Include(string name)
+                {
+                    if (!candidates.TryGetValue(name, out var matches)) return;
+                    // F<T>(T) and F<T>(int) can have the same closed signature.
+                    // Repeated references to the same definition are harmless.
+                    if (!matches.TryAdd(key, call) && (matches[key].Key != call.Key || matches[key].HasThis != call.HasThis))
+                        ambiguous.Add(key);
+                }
+                Include(full);
+                // Only strip the declaring namespace. Closed generic arguments
+                // can have namespaces of their own.
+                int ownerEnd = full.IndexOf("::", StringComparison.Ordinal);
+                int dot = ownerEnd > 0 ? full.LastIndexOf('.', ownerEnd) : -1;
+                if (dot >= 0) Include(full[(dot + 1)..]);
             }
             foreach (var h in m.R.MethodDefinitions)
                 if (methods.Contains(m.R.GetString(m.R.GetMethodDefinition(h).Name))) Consider(h);
@@ -80,22 +91,40 @@ sealed partial class World
             string? problem = witness.HasThis ? "needs a static method, unlike " + witness.Key : null;
             string target = name + witness.Key[witness.Key.IndexOf('(')..];
             var matches = new List<(string Key, Callee Contract)>();
+            var alternatives = new Dictionary<string, string>();
             foreach (var (key, call) in candidates[name])
             {
                 if (call.Def == self) continue;
+                string full = key[..key.IndexOf('(')];
                 var parameters = call.Sig.ParameterTypes.Select(t => Proof.Subst(t, call.MethodArgs));
-                if (call.HasThis) parameters = parameters.Prepend(name[..name.IndexOf("::", StringComparison.Ordinal)]);
+                if (call.HasThis) parameters = parameters.Prepend(full[..full.IndexOf("::", StringComparison.Ordinal)]);
                 if (!parameters.SequenceEqual(witness.Sig.ParameterTypes)) continue;
                 string result = Proof.Subst(call.Sig.ReturnType, call.MethodArgs);
                 string expected = witness.Sig.ReturnType;
                 bool task = result == $"System.Threading.Tasks.Task`1<{expected}>";
                 bool valueTask = result == $"System.Threading.Tasks.ValueTask`1<{expected}>";
                 if (!task && !valueTask && result != expected) continue;
+                if (full != name)
+                {
+                    if (!ambiguous.Contains(key)) alternatives.Add(key, full);
+                    continue;
+                }
                 matches.Add((key, witness with { TrustedInstance = call.HasThis, TrustedTask = task || valueTask, TrustedValueTask = valueTask }));
             }
             if (matches.Count == 0)
             {
-                _missingTargets.Add(target);
+                // Never apply a contract on the strength of a short name.
+                // In particular, the witness returns T where the target may
+                // return Task<T>, so don't present its signature as the target.
+                string[] names = alternatives.Values.Distinct().Order(StringComparer.Ordinal).ToArray();
+                _missingTargets[target] = names.Length switch
+                {
+                    0 => $"cannot find another method {name} matching {witness.Key}",
+                    1 => $"cannot match {name} without its namespace. Did you mean {names[0]}?",
+                    _ => $"cannot find {name}. Include the namespace to choose from {string.Join(", ", names)}"
+                };
+                foreach (var (key, full) in alternatives)
+                    _unmatchedCalls[key] = $"[AssumeContract] for {name} was not applied to {full}. Include the namespace in the target";
                 matches.Add((target, witness));
             }
             if (matches.Count > 1 || ambiguous.Contains(matches[0].Key)) problem = "ambiguous target " + name;
@@ -120,13 +149,23 @@ sealed partial class World
 
     public Callee Resolve(Module m, MethodDefinitionHandle method) => ResolveMethod(m, method);
     public string? TrustedProblem(string target) => _trustedContracts.GetValueOrDefault(target).Problem;
-    public bool MissingTarget(string target) => _missingTargets.Contains(target);
+    public string? MissingTarget(string target) => _missingTargets.GetValueOrDefault(target);
+    public string? UnmatchedContract(Callee call) =>
+        _unmatchedCalls.Count == 0 || call.TypeArgs.Length != 0 ? null : _unmatchedCalls.GetValueOrDefault(TargetKey(call));
 
 }
 
 sealed partial class Proof
 {
     static bool TrustedContract(MethodRef method) => method.M.HasAttribute(method.H, "AssumeContractAttribute");
+
+    public readonly HashSet<ProofDiagnostic> ContractWarnings = new();
+
+    void CheckContractName(Callee call, MethodRef method, int pc)
+    {
+        if (world.UnmatchedContract(call) is { } message)
+            ContractWarnings.Add(new("PROVE012", pc, message, method));
+    }
 
     public IEnumerable<MethodRef> TrustedContracts => Relies.Where(TrustedContract);
 
@@ -150,7 +189,9 @@ sealed partial class Proof
             if (self.M.HasAttribute(self.H, marker + "Attribute"))
                 throw new Unsupported($"[AssumeContract] describes a normal result and conflicts with [{marker}]");
         RequireClauses(self);
-        if (target == self.Key || world.MissingTarget(target))
+        if (world.MissingTarget(target) is { } missing)
+            throw new Unsupported("[AssumeContract] " + missing);
+        if (target == self.Key)
             throw new Unsupported("[AssumeContract] cannot find another method " + target);
     }
 

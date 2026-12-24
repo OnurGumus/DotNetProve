@@ -322,3 +322,59 @@ let nullRecordCell () = task {
         stock.contents <- Unchecked.defaultof<Stock>
         more <- next > stock.contents.Count
 }
+
+type State = { Id: int; Stock: Stock }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let save (count: int) =
+    Contract.Requires(count > 0)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let send () : System.Threading.Tasks.Task<bool> = failwith "external"
+
+type Inventory(first: State) =
+    let mutable state = first
+    member _.Set value = state <- value
+
+    [<Prove>]
+    member _.SaveBefore() = task {
+        state <- { state with Stock = { Count = 1 } }
+        save state.Stock.Count
+        let! _ = send ()
+        if state.Stock.Count > 0 then save state.Stock.Count
+    }
+
+    [<ProveFails("breaks the Requires of Orders::save")>]
+    member _.SaveStale() = task {
+        state <- { state with Stock = { Count = 1 } }
+        save state.Stock.Count
+        let! _ = send ()
+        save state.Stock.Count
+    }
+
+    [<Prove>]
+    member _.RepeatedReads() = task {
+        state <- { state with Stock = { Count = 1 } }
+        let! _ = send ()
+        if state.Stock.Count > 0 then
+            save state.Stock.Count
+            save state.Stock.Count
+            save state.Stock.Count
+    }
+
+    [<ProveFails("breaks the Requires of Orders::save")>]
+    member _.ReplacedAgain() = task {
+        let! _ = send ()
+        if state.Stock.Count > 0 then
+            state <- { state with Stock = { Count = 0 } }
+            save state.Stock.Count
+    }
+
+type PendingOrders() =
+    let mutable pending = System.Collections.Generic.Queue<Stock>()
+
+    [<ProveFails("enqueues null")>]
+    member _.ReplaceAndEnqueueNull() = task {
+        pending <- System.Collections.Generic.Queue<Stock>()
+        pending.Enqueue Unchecked.defaultof<Stock>
+    }

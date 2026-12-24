@@ -336,6 +336,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var relies = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
     var assumed = new TrustedAssumes();
+    var contractWarnings = new HashSet<ProofDiagnostic>();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
@@ -365,6 +366,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 opaque.UnionWith(proof.OpaqueAssumptions);
                 relies.UnionWith(proof.Relies);
+                contractWarnings.UnionWith(proof.ContractWarnings);
                 checks.UnionWith(proof.InterfaceChecks);
                 foreach (string type in proof.AssumesInitialized)
                     if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
@@ -464,6 +466,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // An unsupported instruction can interrupt a trial after an opaque
     // call but before its dependencies were collected.
     opaque.UnionWith(proof.OpaqueAssumptions);
+    contractWarnings.UnionWith(proof.ContractWarnings);
+    diagnostics.AddRange(contractWarnings);
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var suggested = ProofRules.CanInfer(infer, result, proof.Refuted, proof.Found.Any(f => f.Answer == "unknown"))
         ? proof.SuggestContracts(result == "proved", !options.Suggest || options.SuggestNullChecks) : null;
@@ -845,7 +849,8 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
     foreach (var issue in d.Diagnostics)
     {
         bool error = issue.IsError;
-        if (error == ok) continue;
+        // A missed contract also affects how to interpret a counterexample.
+        if (error == ok && issue.Code != "PROVE012") continue;
         reported |= error;
         string message = $"{d.Name} (nint {d.Width}): {issue.Message} (IL_{issue.Pc:x4})";
         if (options.Msbuild)
@@ -2313,6 +2318,9 @@ sealed class State
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
+    // The async interpreter follows paths separately. A new load of the
+    // same symbolic id on one path must select the same region (or null).
+    public ImmutableDictionary<string, int?>? ResolvedIds;
     // What the static constructor under proof stored in its own fields on
     // this path (null: paths that stored differently met).
     public ImmutableDictionary<string, Val>? CctorStores = ImmutableDictionary<string, Val>.Empty;
@@ -2320,7 +2328,7 @@ sealed class State
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
-        FreshArrays = FreshArrays, Caught = Caught,
+        FreshArrays = FreshArrays, Caught = Caught, ResolvedIds = ResolvedIds,
         LoopReads = LoopReads,
         CctorStores = CctorStores, Trace = Trace,
     };
@@ -8727,6 +8735,7 @@ sealed partial class Proof
             r.Mem = MergeMem(c, o.Mem, r.Mem);
             if (r.FreshArrays != o.FreshArrays)
                 MergeArrayUses(r, o);
+            if (o.ResolvedIds != r.ResolvedIds) r.ResolvedIds = null;
             if (o.CctorStores != r.CctorStores)
                 r.CctorStores = null;
             if (r.Trace != o.Trace)
@@ -10876,6 +10885,7 @@ sealed partial class Proof
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
+                CheckContractName(callee, method, pc);
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
                 if (OpaqueCollectionCall(callee, st, f, pc, NotNull))
@@ -11415,7 +11425,19 @@ sealed partial class Proof
                         foreach (int k in ObjectRegions(v))
                             if (!_regions[k].PreExisting)
                                 _escaped.Add(k);
-                        Store(st, field, ObjectId(v) ?? throw new Unsupported("unmodelled object reference in field store"), 4, f, pc);
+                        var storedId = ObjectId(v) ?? throw new Unsupported("unmodelled object reference in field store");
+                        Store(st, field, storedId, 4, f, pc);
+                        // Reading a known object back from this exact memory version
+                        // needs neither a pool slot nor a split. A write or await
+                        // creates a new version and invalidates the lookup.
+                        if (_awaits && storedId.K is > 0 && v.Ref is { } storedRef)
+                        {
+                            // Field reads attach element nullability to the descriptor.
+                            // Use the concrete id so distinct references stay distinct at joins.
+                            string type = slot.RequireType();
+                            _loaded[ObjectKey(FieldLocation(st.Mem, field), type)] =
+                                new(storedId.Smt, 0, null, Ref: storedRef, Null: Cond.False, Obj: new([storedRef.Mem], Type: type));
+                        }
                     }
                     Next(); return;
                 }
@@ -11441,7 +11463,10 @@ sealed partial class Proof
         Cond any = Cond.False;
         void Fork(Cond c, int? region)
         {
+            if (st.ResolvedIds != null && st.ResolvedIds.TryGetValue(o.Smt, out var known) && known != region)
+                return;
             State s = st.Fork(st.Pc, _s.And(st.Path, c));
+            s.ResolvedIds = st.ResolvedIds?.SetItem(o.Smt, region);
             Val Swap(Val v)
             {
                 if (v is not { Obj: not null, Ref: null } || v.Smt != o.Smt)
@@ -12904,12 +12929,15 @@ sealed partial class Proof
             {
                 if (index >= unprovedGridExit) continue;
                 bool usesOrderScan = reachesOrderScan?.Invoke(o) == true;
-                if (usesOrderScan && o.What == "loop measure does not decrease")
+                // A later explicit Decreases can depend on the scan's exit.
+                // Retry it from entry like any other dependent assertion.
+                bool scanMeasure = _inferredOrderMeasures.Contains((o.AtMethod, o.AtPc));
+                if (scanMeasure && o.What == "loop measure does not decrease")
                     SearchShortArrays();
                 // A guessed invariant can be too strong on entry or too weak
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
-                    usesOrderScan && o.What is "negative loop measure" or "loop measure does not decrease" ||
+                    scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {

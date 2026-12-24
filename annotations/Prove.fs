@@ -90,7 +90,7 @@ type OpaqueDeterministicAttribute(helper: string | null) =
     inherit Attribute()
     new() = OpaqueDeterministicAttribute(null)
 
-/// <summary>Trust this function's Requires and Ensures for "Module::function", with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+/// <summary>Trust this function's Requires and Ensures for "Module::function" (include the namespace if present), with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type AssumeContractAttribute(target: string) =
     inherit Attribute()

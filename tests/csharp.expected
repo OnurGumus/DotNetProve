@@ -1073,6 +1073,7 @@ ok   BoundedChanges (nint 64): fails, as it must: returns false at OrderedScanCh
 ok   AssumedChanges (nint 64): proved
 ok   ScanFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
 ok   MeasureFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
+ok   MeasureAfterScan (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when a = 1073741792 items [FE FF FF 7F FE 01 00 80 00 02 00 00 00 00 00 00 ...]
 ok   CombinedFlags (nint 64): proved
 ok   SharedFlags (nint 64): proved
 ok   SameHighBits (nint 64): proved

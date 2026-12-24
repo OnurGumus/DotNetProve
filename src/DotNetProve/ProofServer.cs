@@ -22,7 +22,7 @@ sealed class ProofServer(string root)
         "Inspect buildWarnings for missing CONTRACTS_FULL in the selected build.";
 
     const string ContractChecks =
-        "For outside calls, mark a static witness (receiver first for instance targets, awaited result for tasks) [AssumeContract(\"Type::Method\")] and state its Requires and Ensures. " +
+        "For outside calls, mark a static witness (receiver first for instance targets, awaited result for tasks) [AssumeContract(\"Type::Method\")] including any namespace and state its Requires and Ensures. " +
         "Calls must meet the Requires. Their proofs are conditional, and checks[].assumptions lists each trustedContract. The real method is never checked. ";
 
     const string AssumeChecks =

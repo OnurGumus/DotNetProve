@@ -161,7 +161,10 @@ loop test, even when the loop never awaits. See
 [async loops and queue counts](references/checks.md#async-loops-and-queue-counts).
 When a spec is skipped because it reaches a method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
-`[AssumeContract("Type::Method")]`. Take its clauses from documentation or
+`[AssumeContract("Shop.Orders.Client::Send")]`. Include the target's namespace
+even when the contract is in the same namespace. A `PROVE012` warning means
+the caller was checked without that contract. Correct the name and rerun
+both checks. Take the clauses from documentation or
 tests and tell the user that the real method was not checked.
 Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in
