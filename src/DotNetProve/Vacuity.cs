@@ -161,7 +161,6 @@ sealed partial class Proof
         // instance-only approximation used to discharge universal claims.
         int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         bool quantified = _s.Quantifiers.Count != 0;
-        bool sampled = false;
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
@@ -179,15 +178,20 @@ sealed partial class Proof
         // stalls, ask only that question in a clean default solver with the
         // remaining budget. Never interpret unknown as a witness or proof.
         var indices = Enumerable.Range(0, batch.Length).ToList();
-        // Decimal arrays admit many encodings of the same amount. First try
-        // small amounts with two decimal places. A witness in that subset
-        // establishes reachability. Every other answer needs the full domain.
-        int trialBudget = QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
+        // Try empty arrays for quantified scans and small two-place
+        // amounts for decimal loads. Only sat with the actual predicates
+        // establishes reachability. Retry every miss on the full domain.
+        bool emptyArrays = quantified && _inferredOrderState.Count != 0 &&
+            _inputArrays.Count != 0 && (budget == 0 || budget > 250);
+        int trialBudget = emptyArrays ? SolverProtocol.TrialMilliseconds :
+            QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         if (trialBudget != 0)
         {
-            string amounts = string.Concat(_decimalLoads.Select(bits =>
-                $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
-            string trial = Script(indices, trialBudget, "(check-sat)", amounts);
+            string sample = emptyArrays
+                ? string.Concat(_inputArrays.Select(r => $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv0 32)))\n"))
+                : string.Concat(_decimalLoads.Select(bits =>
+                    $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
+            string trial = Script(indices, trialBudget, "(check-sat)", sample);
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
@@ -195,16 +199,17 @@ sealed partial class Proof
                     foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
                 indices.RemoveAll(i => QueryRules.TrialWitness(witnesses[i].Answer));
                 if (indices.Count == 0) return;
-                sampled = true;
             }
         }
-        int firstPass = QueryPlan.CoverageBudget(budget, quantified, sampled);
+        // Quantified probes split the remaining time across two attempts.
+        int available = emptyArrays ? SolverProtocol.AfterTrial(budget) : budget;
+        int firstPass = QueryPlan.CoverageBudget(available, quantified, sampled: trialBudget != 0);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            int retryBudget = quantified ? QueryPlan.RetryBudget(answers[i].Answer, budget, firstPass) : 0;
+            int retryBudget = quantified ? QueryPlan.RetryBudget(answers[i].Answer, available, firstPass) : 0;
             if (retryBudget > 0)
             {
                 var retry = Solve(Script([i], retryBudget, "(check-sat)"), [i], null, out failure);

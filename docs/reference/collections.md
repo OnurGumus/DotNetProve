@@ -39,6 +39,13 @@ Two references can point to the same list. A write through either one changes wh
 both observe. It must also respect `Prove.Modifies`, which declares
 [which memory a method may write](../topics/arrays.md#array-frame-conditions).
 
+A [quantified predicate](../../tests/csharp/PredicateReads.cs) can read
+`Count` and `values[i]` directly on a numeric `List<T>`. For example,
+`Contract.Exists(0, values.Count, i => values[i] == x)` asks whether
+the list contains `x`. The prover checks each index against the current
+count. Writes inside the predicate and calls through an interface that
+could dispatch to user code can leave the check unresolved.
+
 #### Read-only views
 
 The prover follows `Count` and indexed reads through these views:

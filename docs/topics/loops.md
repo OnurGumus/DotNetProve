@@ -675,6 +675,183 @@ The prover matches the compiled instructions of the loop and of the predicates (
 true-or-false conditions). Equivalent code that branches in a different way can need
 explicit annotations.
 
+## Read-only array searches
+
+For optimized C# code, try a separate Boolean spec before adding loop
+annotations. For example, suppose `Minimum` returns the first index of a
+minimum value, or `-1` for an empty array. This spec covers ties and every
+non-null input length.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool EarliestMinimum(int[] a)
+{
+    int i = Minimum(a);
+    if (a.Length == 0) return i == -1;
+    return i >= 0 && i < a.Length &&
+        Contract.ForAll(0, a.Length, k => k < i ? a[i] < a[k] : a[i] <= a[k]);
+}
+```
+
+The [complete example](../../tests/csharp/OrderedScans.cs) enables nullable
+reference types. The prover infers which comparison wins a tie from the
+branch that updates the selected index. Changing `>` to `>=` in that update
+would select the second index for `[1, 1]`.
+
+For a single read-only loop over non-null `int[]` inputs, the prover first
+checks whether the current path bounds the array length below the loop
+visit limit. If it can establish that bound, for example from
+`Prove.UpTo(a.Length, 4)` or `Prove.Assume(a.Length <= 4)`, it executes
+the loop directly. This preserves counters and other local state.
+For a symbolic length without such a bound, it tries the following
+invariants.
+
+| Loop | Candidate facts |
+| --- | --- |
+| A forward scan stops when an element test fails | Every element in the processed prefix passed that test. |
+| A backward scan starts at the last element | Every element after the cursor passed the test. |
+| One cursor compares two arrays, counting from either end of each | The cursor fits both lengths and every earlier comparison held. Each reverse index uses its own array length. |
+| Two cursors advance from opposite ends | The right index is the last index minus the left index. All earlier pairs passed the comparison. |
+| A cursor starts at one and tests adjacent elements until an early return | All preceding pairs passed the test. |
+| A cursor checks both neighbors of each interior element | At every earlier interior index, at least one comparison ruled out the early return. |
+| A cursor starts at one and compares each element with a selection | The selection belongs to the processed prefix and beats every other element under the tie rule. |
+| Two indices shrink an interval using adjacent comparisons | The comparisons just outside the interval hold in opposite directions, except at the array boundaries. |
+| Two indices shrink an interval by comparing an element with an integer argument or its own index | The predicate holds before the low index and fails from the high index onward. |
+
+For the last pattern, use a quantified input condition when justified,
+such as nondecreasing order in the [lower bound spec](../../examples/algorithms/Validation/Proof.cs).
+The prover checks the predicate at each nonempty boundary and proves the
+step from one element to its neighbor. A quantified condition alone does
+not establish that step.
+
+For example, if the integer elements increase strictly, then
+`a[i] > i` implies `a[i + 1] > i + 1` wherever both indices exist.
+The [partition example](../../tests/csharp/PredicateReads.cs) uses this
+fact to find the first element greater than its index. It returns the
+array length if no such element exists.
+
+The [scan examples](../../tests/csharp/ScanPredicates.cs) use an early
+return or a comparison in the loop test. A backward search for the last
+element below a limit needs no ordering assumption. If the result is
+`k`, every position from `k + 1` to the end must be at least the limit.
+When `k == -1` this covers the entire array. The same inference handles
+a constant bit mask in a `foreach` test and comparisons between two
+arrays, including when both references denote the same array.
+
+For adjacent elements, the loop can combine `a[i - 1]` and `a[i]` with
+bitwise AND, OR or XOR and compare the result with an integer constant.
+For example, `(a[i - 1] ^ a[i]) < 0` says the signs differ. The
+[alternating signs spec](../../examples/algorithms/Transfer/Proof.cs)
+expresses this independently with `(a[i - 1] < 0) != (a[i] < 0)`.
+The inferred invariant covers pairs ending at indices from one through
+`i - 1`. Empty and singleton arrays have no pairs. The
+[ordered scan tests](../../tests/csharp/OrderedScans.cs) also exercise
+reversed operands, nonzero constants and unsigned comparisons.
+
+The compiled loop must have one back edge. Only integer locals may change.
+The body can use forward branches, arithmetic, array reads and returns.
+Calls, stores to the array and address-taken locals fall outside
+this inference. The prover checks the original loop body, including
+bounds, progress and preservation of the proposed facts. An inconclusive
+induction leaves the check open. For a possible failure under an inferred
+invariant, the prover tries a short execution from entry. This can confirm
+a counterexample but cannot prove correctness. A failure on a separate
+branch that uses none of the inferred loop state needs no such retry.
+
+### Nested searches over pairs
+
+For optimized C# over non-null `int[]` inputs, the prover can also infer
+facts for two nested read-only loops with an early return. The inner
+loop compares the current element with either every earlier element of
+the same array or every element of another array. The latter includes
+nested `foreach` loops and allows both inputs to refer to one array.
+
+The [inversion example](../../tests/csharp/PairScans.cs) returns true if
+an element is smaller than an earlier one. Its implementation visits
+each later index `i` first and scans `0 <= j < i`. Its spec chooses the
+earlier index first.
+
+```csharp
+Contract.Exists(0, a.Length, j =>
+    Contract.Exists(j + 1, a.Length, i => a[j] > a[i]))
+```
+
+At the outer loop head, every completed row passed the comparison that
+continues the search. At the inner loop head, the same fact holds for
+the visited part of the current row. The prover checks both facts and
+progress in both loops. Empty and singleton arrays have no inversions.
+
+To compare these facts with the spec, the solver tries index pairs in
+both orders. A matching column can depend on its row. This first pass
+can prove an obligation, but any proposed counterexample still needs
+confirmation with the original predicates. An unresolved obligation
+leaves the claim open.
+
+### Minimum and maximum window sums
+
+The prover can infer facts for a read-only C# scan that computes the
+minimum or maximum sum of consecutive elements of a non-null `int[]`.
+Use a constant width from one through eight, a `long` accumulator and
+a `long` result. This limit applies to the inner loop. The array length
+can remain symbolic.
+
+The [minimum example](../../tests/csharp/WindowScans.cs) sums pairs
+at positions `i` and `i + 1`. For an array shorter than two elements,
+the result is the initial value `long.MaxValue`. Otherwise, two checks
+describe the result `r` using the last index of each pair.
+
+```csharp
+Contract.ForAll(1, a.Length, k => (long)a[k - 1] + a[k] >= r) &&
+Contract.Exists(1, a.Length, k => (long)a[k - 1] + a[k] == r)
+```
+
+The first predicate excludes any smaller sum. The second requires
+an actual pair with that sum. The cast widens the addition before it
+can overflow an `int`.
+
+In optimized code, the outer loop advances over window starts. The
+inner loop starts at zero, increments by one and stops at the fixed
+width. The prover executes the inner loop directly and checks the
+extremum over completed windows by induction. It checks the last
+window separately from the earlier ones. Either the previous winning
+window or the new one can supply the required equality, including ties.
+
+### Short array counterexamples
+
+When unrolling a C# loop reaches its first pruning checkpoint and the
+path is still feasible, the prover can try the same Boolean spec from
+entry with arrays of at most three elements. It can also try this before
+checking a window sum or retrying a possible false return from an
+inferred scan with the full quantified predicates.
+This search applies to
+static specs taking `int[]` and optional `int` parameters. It preserves
+the current alias assignment, native integer width and input conditions.
+Explicitly bounded `Prove.UpTo` scans keep their ordinary execution.
+
+The search can report a false return or a reachable repeating state.
+If an inferred measure fails to decrease, the prover can start this
+search to check whether the suspected stall is reachable. For example,
+a loop starting at `i = 0` with `while (i < a.Length && a[i] == 7) i += 0;`
+enters its body twice in exactly the same state on `[7]`. Every later
+iteration makes the same decision. The report says
+`repeats a loop state without progress`. The `--replay` option skips
+this finding to avoid executing an infinite loop.
+
+This check applies to deterministic, read-only scans with one back edge.
+It requires an empty evaluation stack, unchanged memory and equal values
+for every local written by the loop on two consecutive visits to the
+same body entry. Only writes to `int` locals are supported. A stationary
+cursor can coexist with a [changing exit counter](../../tests/csharp/ScanCycles.cs).
+A failed inferred measure, a visit limit or a timeout alone cannot
+establish nontermination.
+
+Passing the short cases cannot establish the original property.
+If the search finds no witness or uses
+its one-second allowance, execution continues from the original state
+with the remaining run budget. The [regression cases](../../tests/csharp/ScanPredicates.cs)
+include a failure that occurs only at length 16 and a spec whose input
+conditions exclude all short arrays.
+
 ## Compiler settings and limits
 
 Prefer Release builds. The prover also recognizes a C# Debug loop when the compiler

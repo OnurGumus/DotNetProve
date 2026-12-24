@@ -80,6 +80,12 @@ run = start("--budget", "8000", "--report", "json")
 text, _ = run.communicate(timeout=60)
 report = json.loads(text)
 assert not report["expectationsMet"] and statuses(report) == {"first": "proved", "stuck": "skipped", "last": "proved", "wrong": "refuted"}, report
+profiles = {c["method"]: c["profile"] for c in report["checks"]}
+assert {name for name, profile in profiles.items() if profile["budgetExpired"]} == {"stuck"}, profiles
+assert profiles["stuck"]["solverCalls"] > 0 and profiles["stuck"]["solverMs"] > 0, profiles
+for c in report["checks"]:
+    p = c["profile"]
+    assert 0 <= p["symbolicMs"] + p["loopInferenceMs"] + p["solverMs"] < c["elapsedMs"] + 2, c
 solvers_stopped()
 for bad in (["--budget", "0"], ["--budget", "x"], ["--budget", "5", "--suggest"]):
     p = start(*bad)

@@ -56,8 +56,8 @@ sealed class Solver(string path) : IDisposable
     readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
     bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
     Process? process;
-    // Only speculative discovery sets a deadline. One method can issue
-    // hundreds of queries, even if each respects the normal Z3 timeout.
+    public CheckProfile? Profile { get; set; }
+    // One method can issue hundreds of queries, even if each respects the normal Z3 timeout.
     public CancellationToken Budget { get; set; }
 
     // Exact input only, including the timeout, tactics, hints and model terms.
@@ -80,6 +80,7 @@ sealed class Solver(string path) : IDisposable
 
     public (string Output, string Errors, bool Clean) Run(string script)
     {
+        using var measurement = Profile?.Measure(CheckProfile.Phase.Solver);
         if (!CountWork) return RunBudgeted(script);
         var result = RunBudgeted(script + "\n(get-info :rlimit)\n");
         var count = WorkLine.Match(result.Output);

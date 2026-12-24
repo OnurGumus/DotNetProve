@@ -1,0 +1,168 @@
+using System.Reflection.Metadata;
+using static System.Reflection.Metadata.ILOpCode;
+
+sealed partial class Proof
+{
+    // A conditional branch in the body can bypass an early return.
+    // Alternatively, the last comparison in a short-circuit test can
+    // take the back edge. In both cases try the taken condition over
+    // the visited range. These are proposals, never trusted summaries.
+    Inference? ScanPredicate(Frame f, Loop loop, List<Instruction> code, int t, int b)
+    {
+        int cursor = code[t].Local;
+        int p = t - loop.Body.Count;
+        bool IsArray(Instruction x) =>
+            x.Argument >= 0 && f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
+            x.LoadsLocal && f.LocalSlots[x.Local] is { Type: "array", Elem: "Int32" };
+        static Val Source(State st, Instruction x) =>
+            x.LoadsLocal ? st.Locals[x.Local] : st.Args[x.Argument];
+
+        // A sequence of length guards before an element predicate.
+        bool inTest = code.FindIndex(t, b - t, x => x.Code == Ldelem_i4) >= 0;
+        if (inTest)
+        {
+            p = t;
+            while (p + 5 < b && code[p].LoadsLocal && code[p].Local == cursor &&
+                IsArray(code[p + 1]) && code[p + 2].Code == Ldlen && code[p + 3].Code == Conv_i4 &&
+                code[p + 4].Code is Bge or Bge_s) p += 5;
+            if (p == t) return null;
+        }
+
+        // Allow a postincrement or postdecrement inside a subscript.
+        // ProveLoop executes the stores and checks that the actual new
+        // indices preserve every range fact and decrease the measure.
+        int end = inTest ? b + 1 : t;
+        bool Element(out Instruction array, out int index, out bool fromEnd)
+        {
+            array = code[p];
+            index = -1;
+            fromEnd = false;
+            if (p + 2 >= end || !IsArray(array)) return false;
+            // A shared cursor can count from the end of each array.
+            // Keep each length attached to its own element load.
+            if (inTest && p + 8 < end && IsArray(code[p + 1]) &&
+                (array.Argument >= 0 ? code[p + 1].Argument == array.Argument :
+                    code[p + 1].LoadsLocal && code[p + 1].Local == array.Local) &&
+                code[p + 2].Code == Ldlen && code[p + 3].Code == Conv_i4 && code[p + 4].Code == Ldc_i4_1 &&
+                code[p + 5].Code is Sub or Sub_ovf && code[p + 6].LoadsLocal &&
+                code[p + 7].Code is Sub or Sub_ovf && code[p + 8].Code == Ldelem_i4)
+            {
+                index = code[p + 6].Local;
+                fromEnd = true;
+                p += 9;
+                return true;
+            }
+            if (!code[p + 1].LoadsLocal) return false;
+            index = code[p + 1].Local;
+            p += 2;
+            if (p + 4 < end && code[p].Code == Dup && code[p + 1].Code == Ldc_i4_1 &&
+                code[p + 2].Code is Add or Add_ovf or Sub or Sub_ovf &&
+                code[p + 3].StoresLocal && code[p + 3].Local == index) p += 4;
+            return code[p++].Code == Ldelem_i4;
+        }
+
+        if (!Element(out var first, out int i, out bool reverseFirst) || i != cursor || p >= end) return null;
+        int? mask = null;
+        if (p + 2 < end && IntLiteral(code[p]) is int bits && code[p + 1].Code == And)
+        {
+            mask = bits;
+            p += 2;
+        }
+        Instruction? second = null;
+        bool reverseSecond = false;
+        int j = i, parameter = -1;
+        int? constant = null;
+        if (!ExecutionRules.TruthBranch((int)code[p].Code))
+        {
+            if (IntLiteral(code[p]) is int k) { constant = k; p++; }
+            else if (code[p].Argument is >= 0 and var arg && f.ArgSlots[arg] == ScalarSlot("Int32"))
+            {
+                parameter = arg;
+                p++;
+            }
+            else if (Element(out var other, out j, out reverseSecond)) second = other;
+            else return null;
+        }
+        if (p >= end || code[p].Code is not (>= Brfalse_s and <= Blt_un_s or >= Brfalse and <= Blt_un))
+            return null;
+        var branch = code[p];
+        if (inTest ? p != b : branch.Target <= branch.Pc ||
+            !code.Skip(p + 1).TakeWhile(x => x.Pc < branch.Target).Any(x => x.Code == Ret)) return null;
+
+        bool paired = i != j;
+        bool backward = !inTest && !paired && b - t == 2 && code[t + 1].Code == Ldc_i4_0 &&
+            code[b].Code is Bge or Bge_s or Bgt or Bgt_s;
+        if (!inTest && !backward)
+        {
+            if (code[b].Code is not (Blt or Blt_s)) return null;
+            if (paired)
+            {
+                if (!loop.Modified.Contains((false, j)) ||
+                    !code[b - 1].LoadsLocal || code[b - 1].Local != j) return null;
+            }
+            else if (b - t != 4 || !IsArray(code[t + 1]) ||
+                code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4) return null;
+        }
+        if (paired && inTest || loop.Modified.Count != (paired ? 2 : 1)) return null;
+
+        bool Applicable(State st)
+        {
+            if (!ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) ||
+                !backward && st.Locals[i].K != 0 ||
+                (backward || paired) && st.Locals[j].K != null) return false;
+            bool Eligible(Val v) => v.Span is { ElemBytes: 4, Length.K: null } a &&
+                WholeArray(v) != null && Smt.NullOf(v).K == false && !BoundedScan(st, a.Length);
+            var source = Source(st, first);
+            if (!Eligible(source)) return false;
+            if (second == null) return true;
+            var other = Source(st, second);
+            return source == other || Eligible(other);
+        }
+
+        Val Generate(LoopFacts facts)
+        {
+            var head = facts.Head;
+            var a = Source(head, first).Span!;
+            var other = second == null ? null : Source(head, second).Span!;
+            Val zero = Smt.Const(0, 32), one = Smt.Const(1, 32);
+            Val AddOne(Val x) => _s.Binary("bvadd", x, one);
+            Val Minus(Val x, Val y) => _s.Binary("bvsub", x, y);
+            Val Mirror(Val k) => Minus(Minus(a.Length, one), k);
+            Cond Continue(Val k, Val l)
+            {
+                Val x = facts.At(head, a, reverseFirst ? Mirror(k) : k);
+                if (mask is int m) x = _s.Binary("bvand", x, Smt.Const(unchecked((uint)m), 32));
+                int op = (int)branch.Code;
+                Cond test;
+                if (ExecutionRules.TruthBranch(op)) test = _s.NonZero(x);
+                else
+                {
+                    Val y = other != null ? facts.At(head, other, reverseSecond ? Minus(Minus(other.Length, one), l) : l) :
+                        parameter >= 0 ? head.Args[parameter] : Smt.Const(unchecked((uint)constant!.Value), 32);
+                    test = _s.Compare(InstructionSemantics.BranchOperator(op), x, y);
+                }
+                return InstructionSemantics.NegatesTest(op) ? _s.Not(test) : test;
+            }
+
+            Val position = head.Locals[i];
+            Val boundary = backward ? AddOne(position) : position;
+            facts.Add(_s.Compare("bvule", boundary, a.Length));
+            if (other != null) facts.Add(_s.Compare("bvule", boundary, other.Length));
+            if (paired)
+            {
+                // A witness in the suffix also supplies its mirrored
+                // index as an instance of the prefix predicate.
+                Val right = head.Locals[j];
+                facts.Add(_s.Compare("=", right, Mirror(position)));
+                facts.Add(_s.Compare("bvule", position, AddOne(right)));
+                facts.Add(facts.All(zero, position, k => Continue(k, Mirror(k))));
+            }
+            else if (backward)
+                facts.Add(facts.All(boundary, a.Length, k => Continue(k, k)));
+            else
+                facts.Add(facts.All(zero, position, k => Continue(k, k)));
+            return _s.Resize(backward ? boundary : Minus(a.Length, position), 64, true);
+        }
+        return new(Generate, Applicable: Applicable);
+    }
+}

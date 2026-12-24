@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
@@ -10,9 +11,11 @@ sealed partial class Proof
         // any subset of the intervening integers.
         record TreeContents(Cond Contains) : HeapSummary;
         sealed record TreePart(Val Min, Val Max, Cond Contains) : TreeContents(Contains);
+        sealed record FreshLeaf : HeapSummary;
+        KeyOperation keyOperation;
         Val treeProbe = Nil;
         static Val Extreme => Id(4);
-        bool followLeft;
+        bool followLeft, negateQuery;
 
         // Summarize a repeated descent along one link. Verify the guard,
         // assignment and back edge, with no entry into the middle. Each
@@ -20,11 +23,15 @@ sealed partial class Proof
         void ReadDescent()
         {
             ReadLoopCut();
-            if (header < 0) return;
+            if (header >= 0) ValidateDescent();
+        }
+
+        void ValidateDescent()
+        {
             jump = header - 1;
             exit = condition + 1;
             if (jump < 0 || exit >= code.Count || code[jump].Code is not (Br or Br_s) ||
-                test != header + 3 || condition != test + 2 || code[condition].Code is not (Brtrue or Brtrue_s) ||
+                test != header + 3 || code[jump].Target != code[test].Pc || condition != test + 2 || code[condition].Code is not (Brtrue or Brtrue_s) ||
                 Load(code[header]) is not int slot || Store(code[header + 2]) != slot || Load(code[test]) != slot ||
                 code[header + 1] is not { Code: Ldfld } step || code[test + 1] is not { Code: Ldfld } guard ||
                 step.Operand != guard.Operand || step.Operand != link && step.Operand != rightLink ||
@@ -67,6 +74,66 @@ sealed partial class Proof
             st.Slots[cursor] = Extreme;
         }
 
+        void ValidateLeaves(string node)
+        {
+            foreach (var x in code.Where(x => x.Code == Newobj))
+            {
+                var ctor = proof.world.Resolve(method.M, MetadataTokens.EntityHandle(x.Operand));
+                if (ctor.Def is not { } def || def.M != method.M || !IsCtor(def) ||
+                    DeclaringType(def) != node || !ctor.Sig.ParameterTypes.IsEmpty) throw Bad(code.IndexOf(x));
+                proof.RequireEmptyConstructor(def);
+            }
+        }
+
+        void TreeSetCall(Path st, int at)
+        {
+            var key = st.Pop();
+            var child = st.Pop();
+            if (instance) st.Pop(receiver: true);
+            if (example != null) SampleTreeCall(st, child, key, at);
+            else if (booleanQuery)
+            {
+                // Read-only calls preserve both children, even if visited
+                // twice. Reuse only the summary for the original probe.
+                var part = st.Frame!.Summary(child) as TreePart;
+                if (root == Nil || child != Nil && part == null)
+                {
+                    RequireStep(st, Cond.False, at, "recursive query must descend to a child");
+                    return;
+                }
+                RequireStep(st, Eq(key, treeProbe), at, "recursive query key changed");
+                var contains = part?.Contains ?? Cond.False;
+                st.Stack.Add(S.FromCond(negateQuery ? S.Not(contains) : contains));
+            }
+            else if (keyOperation == KeyOperation.Add)
+            {
+                // Insertion can grow a subtree. A previous result need
+                // not be smaller than the caller, even if it is live.
+                const string invalid = "insertion must descend to an original child";
+                if (root == Nil) RequireStep(st, Cond.False, at, invalid);
+                else if (child == Nil)
+                {
+                    st.Frame = st.Frame!.Fresh(new TreeContents(Eq(treeProbe, key)), out var result);
+                    st.Stack.Add(result);
+                }
+                else if (st.Frame!.Summary(child) is TreePart before)
+                    ApplySummary(st, [child], new TreeContents(S.Or(before.Contains, Eq(treeProbe, key))), at, invalid);
+                else RequireStep(st, Cond.False, at, invalid);
+            }
+            else
+            {
+                const string invalid = "tree update must descend to a live child or its result";
+                if (child == Nil)
+                    ApplySummary(st, [], null, at, invalid);
+                else if (st.Frame!.Summary(child) is TreeContents before)
+                {
+                    var after = S.And(before.Contains, S.Not(Eq(treeProbe, key)));
+                    ApplySummary(st, [child], new TreeContents(after), at, invalid, nullable: true);
+                }
+                else RequireStep(st, Cond.False, at, invalid);
+            }
+        }
+
         bool TreeSetOp(Path st, Instruction x)
         {
             if (instance && x.Code == Ldarg_0)
@@ -79,24 +146,25 @@ sealed partial class Proof
                 st.Stack.Add(Smt.Const((uint)literal, 32));
                 return true;
             }
-            if (SelfCall(x))
+            if (x.Code == Newobj && keyOperation == KeyOperation.Add)
             {
-                var remove = st.Pop();
-                var child = st.Pop();
-                if (instance) st.Pop(receiver: true);
-                if (example != null) SampleTreeCall(st, child, remove, code.IndexOf(x));
+                // The constructor was checked before any execution. The new
+                // node has null children and a zero key until its initializer.
+                Val fresh;
+                if (example != null) fresh = SampleLeaf();
                 else
                 {
-                    const string invalid = "tree update must descend to a live child or its result";
-                    if (child == Nil)
-                        ApplySummary(st, [], null, code.IndexOf(x), invalid);
-                    else if (st.Frame!.Summary(child) is TreeContents before)
-                    {
-                        var after = S.And(before.Contains, S.Not(Eq(treeProbe, remove)));
-                        ApplySummary(st, [child], new TreeContents(after), code.IndexOf(x), invalid, nullable: true);
-                    }
-                    else RequireStep(st, Cond.False, code.IndexOf(x), invalid);
+                    st.Frame = st.Frame!.Fresh(new FreshLeaf(), out fresh);
+                    st.Keys = st.Keys!.Write(fresh, Smt.Const(0, 32));
+                    st.Heap = st.Heap.Write(fresh, Nil);
+                    st.Right = st.Right!.Write(fresh, Nil);
                 }
+                st.Stack.Add(fresh);
+                return true;
+            }
+            if (SelfCall(x))
+            {
+                TreeSetCall(st, code.IndexOf(x));
                 return true;
             }
             // An extremum cursor can alias its starting node.
@@ -120,7 +188,12 @@ sealed partial class Proof
                 st.Guard = Cond.False;
                 return true;
             }
-            if (example == null && id != root)
+            if (example == null && st.Frame!.Summary(id) is FreshLeaf)
+            {
+                if (value != null && x.Operand != keyField)
+                    throw new Unsupported("only the key of a fresh tree leaf may be initialized");
+            }
+            else if (example == null && id != root)
             {
                 if (id == Extreme && value == null && x.Operand == keyField &&
                     st.Extreme is { } cursor && !st.Frame!.Stale(cursor.Owner))
@@ -149,12 +222,14 @@ sealed partial class Proof
             Cond Contains(Val id)
             {
                 if (id == Nil) return Cond.False;
-                if (!used.Add(id) || st.Frame!.Summary(id) is not TreeContents tree)
+                if (used.Add(id))
                 {
-                    Check(st.Guard, Cond.False, st.ReturnedAt, "shared, cyclic or stale subtree");
-                    return Cond.False;
+                    var summary = st.Frame!.Summary(id);
+                    if (summary is TreeContents tree) return tree.Contains;
+                    if (summary is FreshLeaf) return Eq(probe, st.Keys!.Read(id));
                 }
-                return tree.Contains;
+                Check(st.Guard, Cond.False, st.ReturnedAt, "shared, cyclic or stale subtree");
+                return Cond.False;
             }
             Cond actual;
             if (root != Nil && st.Result == root)
@@ -170,19 +245,74 @@ sealed partial class Proof
             Check(st.Guard, Eq(S.FromCond(actual), S.FromCond(expected)), st.ReturnedAt, "wrong tree key set");
         }
 
-        public void VerifyTreeSet(int other, int key)
+        // The loop may stop early or move to either child. Its compiled
+        // branches must preserve membership of the same requested key.
+        // Check the step on an arbitrary subtree, without entry-only facts.
+        void CheckMembership(Path entry, Cond contains, bool negate)
         {
-            paired = recursive = true;
+            Cond expected = negate ? S.Not(contains) : contains;
+            foreach (var start in WalkEntry(entry.Copy(entry.Guard), TreeSetOp))
+            {
+                if (start.Result != null) CheckOrder([start], expected);
+                else Check(start.Guard, S.And(Eq(start.Get(cursor), root), Eq(start.Get(Second), treeProbe)),
+                    test, "tree query must start at the root with the requested key");
+            }
+            if (header < 0) return;
+            entry.Slots = new() { [cursor] = root, [Second] = treeProbe };
+            foreach (var step in WalkBlock(entry, test, TreeSetOp))
+            {
+                if (step.Result != null)
+                {
+                    CheckOrder([step], expected);
+                    continue;
+                }
+                var next = step.Get(cursor);
+                var child = step.Frame!.Summary(next) as TreePart;
+                if (root == Nil || next != Nil && child == null)
+                {
+                    Check(step.Guard, Cond.False, test, "tree query must descend to a child");
+                    continue;
+                }
+                Cond remaining = child?.Contains ?? Cond.False;
+                Check(step.Guard, Eq(step.Get(Second), treeProbe), test, "query key changed");
+                Check(step.Guard, Eq(S.FromCond(remaining), S.FromCond(contains)), test,
+                    "descent changes key membership");
+            }
+        }
+
+        public void VerifyTreeSet(string node, int other, int key, KeyOperation operation, bool negate, bool ordered)
+        {
+            paired = true;
+            keyOperation = operation;
             rightLink = other;
             keyField = key;
-            ReadDescent();
-            SampleTreeSets();
+            booleanQuery = operation == KeyOperation.Contains;
+            recursive = !booleanQuery || code.Any(SelfCall);
+            if (booleanQuery)
+            {
+                negateQuery = negate;
+                if (code.Any(x => x.Code == Stfld || x.Code is ILOpCode.Call or Callvirt && !SelfCall(x)))
+                    throw new Unsupported("tree queries require read-only operations and direct recursion");
+                ReadLoopCut();
+                if (recursive && header >= 0) throw new Unsupported("combine a tree query with either a walk or recursion");
+                if (header >= 0)
+                {
+                    cursor = Load(code[test]) ?? throw Bad(test);
+                    if (cursor == Second) throw Bad(test);
+                }
+            }
+            else
+            {
+                ReadDescent();
+                if (operation == KeyOperation.Add) ValidateLeaves(node);
+            }
+            SampleTreeSets(negate, ordered);
             if (failed) return;
             example = null;
 
             var value = S.Fresh("root_key", 32);
-            var remove = S.Fresh("remove_key", 32);
-            var probe = treeProbe = S.Fresh("probe_key", 32);
+            var requested = S.Fresh("requested_key", 32);
+            var probe = treeProbe = booleanQuery ? requested : S.Fresh("probe_key", 32);
             TreePart Unknown(string name) => new(S.Fresh(name + "_min", 32),
                 S.Fresh(name + "_max", 32), S.FreshBool(name + "_contains"));
             var l = Unknown("left");
@@ -196,7 +326,9 @@ sealed partial class Proof
                 return S.And(S.And(Ordered(part.Min, part.Max), bounds),
                     S.And(S.Or(S.Not(part.Contains), inside), S.Or(S.Not(endpoint), part.Contains)));
             }
-            foreach (var shape in Unfold<TreePart>([l, r], ValidChild))
+            // Without an ordering assumption either child can contain
+            // the probe, regardless of its sibling and the root key.
+            foreach (var shape in Unfold<TreePart>([l, r], ordered ? ValidChild : null))
             {
                 root = shape.Root;
                 var guard = shape.Guard;
@@ -204,14 +336,20 @@ sealed partial class Proof
                 foreach (var part in shape.Parts.Values) before = S.Or(before, part.Contains);
                 var left = shape.Children[0];
                 var right = shape.Children[1];
-                var expected = S.And(before, S.Not(Eq(probe, remove)));
                 var entry = new Path(guard, new(S, _ => left))
                 {
                     Frame = shape.Open(),
                     Right = new(S, _ => right), Keys = new(S, _ => value),
-                    Slots = new() { [Input] = root, [Second] = remove }
+                    Slots = new() { [Input] = root, [Second] = requested }
                 };
                 proof._bodyPaths.Add(guard);
+                if (booleanQuery)
+                {
+                    CheckMembership(entry, before, negate);
+                    continue;
+                }
+                var matches = Eq(probe, requested);
+                var expected = operation == KeyOperation.Add ? S.Or(before, matches) : S.And(before, S.Not(matches));
                 foreach (var path in UpdatePaths(entry)) CheckTreeSet(path, probe, expected);
             }
         }
