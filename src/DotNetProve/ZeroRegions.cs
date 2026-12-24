@@ -7,7 +7,9 @@ using static System.Reflection.Metadata.ILOpCode;
 // A generated region shares the method's stack frame with its outlined
 // callbacks. Keep the values path-local, including writes before a throw.
 // This is a logical frame. No pointer arithmetic or physical layout is assumed.
-sealed record ZeroFrame(string Type, ImmutableDictionary<int, Val> Fields, ZeroResources? Resources = null);
+// The same invocation owns every version of this frame, including its
+// outlined callbacks. A separate helper has its own locals and resources.
+sealed record ZeroFrame(Frame Owner, string Type, ImmutableDictionary<int, Val> Fields, ZeroResources? Resources = null);
 sealed class ZeroCall(ZeroFrame initial)
 {
     // Last instruction of this callback, even while a deeper callee runs.
@@ -204,7 +206,7 @@ sealed partial class Proof
             || !m.Pe.GetMethodBody(m.R.GetMethodDefinition(f.Method.H).RelativeVirtualAddress).LocalVariablesInitialized
             || st.Zero != null || _loopMethods.Contains(f.Method) || _concurrent != null)
             throw new Unsupported("an unrecognized Zero exception frame");
-        st.Zero = new(type, ImmutableDictionary<int, Val>.Empty);
+        st.Zero = new(f, type, ImmutableDictionary<int, Val>.Empty);
         f.CatchResults = true;
         return true;
     }

@@ -30,9 +30,20 @@ for width in [32, 64]:
     assert {a['contract'] for a in result['assumptions'] if a['kind'] == 'nativeRuntime'} == {
         'Zero temporary cleanup contract', 'Zero scratch contract', 'Zero lock contract',
         'Zero monitor contract', 'single Zero fiber contract'}
-    for name in ['WrongHandler', 'WrongScratch', 'WrongDepth', 'WrongCount']:
+    premises = {
+        'WrongHandler': {'Zero temporary cleanup contract'},
+        'WrongScratch': {'Zero scratch contract'},
+        'WrongDepth': {'Zero lock contract'},
+        'WrongCount': {'Zero lock contract', 'single Zero fiber contract'},
+    }
+    for name, expected in premises.items():
         c = results[name]
-        assert c['expectationMet'] and 'returns false' in c['message'], c
+        assert c['expectationMet'] and c['status'] == 'refuted' and 'returns false' in c['message'], c
+        assert {a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'} == expected, c
+        assert all(contract in c['message'] for contract in expected), c
+    for name in ['WrongHelper', 'WrongScratchLock', 'WrongNestedScratch']:
+        c = results[name]
+        assert c['expectationMet'] and c['status'] == 'skipped', c
     print(f'ok   native cleanup assumptions and counterexamples (nint {width})')
 PY
 reject() {
@@ -53,4 +64,14 @@ for mutation in tracker scratch locks; do
         "$here/BreakHook.fsx" "$ref/BflatLib.dll" "$mutation/BflatLib.dll" "$mutation"
     reject 'skipped: missing Zero' --ref "$mutation/BflatLib.dll"
     echo "ok   rejected altered $mutation hook at both widths"
+done
+
+# Run only the prover on this copy. The SDK rejects the captured delegate
+# in source, but a verifier must also handle the corresponding IL safely.
+dotnet fsi --reference:"$ref/../tools/zero-bitcode/Mono.Cecil.dll" --exec \
+    "$here/Capture.fsx" "${assembly[0]}" Captured.dll
+assembly=(Captured.dll)
+prove --ref "$ref/BflatLib.dll" --only WrongTemporaryLock > captured
+for width in 32 64; do
+    grep -F "ok   WrongTemporaryLock (nint $width): skipped, as it must: cross-frame Zero resource" captured
 done

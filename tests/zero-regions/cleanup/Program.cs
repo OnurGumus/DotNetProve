@@ -11,7 +11,9 @@ sealed class ProveFailsAttribute : Attribute
 static class RegionChecks
 {
     public static int Main() => Recovery() && BoundsHandler(42) && !WrongHandler(42) &&
-        !WrongScratch() && !WrongDepth() && !WrongCount() ? 0 : 1;
+        !WrongScratch() && !WrongDepth() && !WrongCount() &&
+        !WrongHelper() && !WrongTemporaryLock() && !WrongScratchLock() &&
+        (Arena.PageProtection != PageProtection.None || !WrongNestedScratch()) ? 0 : 1;
     static nint ScratchStart()
     {
         nint start = 0;
@@ -107,5 +109,80 @@ static class RegionChecks
         Fiber.Spawn(0, _ => count = dictionary.Count);
         Fiber.Run();
         return count == 1;
+    }
+
+    static bool Held(Lock gate)
+    {
+        try { return gate.IsHeldByCurrentThread; }
+        catch (ArgumentException) { return false; }
+    }
+
+    [ProveFails("skipped: cross-frame Zero resource")]
+    static bool WrongHelper()
+    {
+        var gate = new Lock();
+        try { gate.Enter(); }
+        catch (ArgumentException) { return false; }
+        bool wrong = !Held(gate);
+        gate.Exit();
+        return wrong;
+    }
+
+    // Capture.fsx substitutes Temporary.Run<int> only in the proof input.
+    static int Invoke(Func<int> callback) => callback();
+
+    static bool WrongTemporaryLock()
+    {
+        var gate = new Lock();
+        try
+        {
+            Invoke(() =>
+            {
+                try { gate.Enter(); return 1; }
+                catch (ArgumentException) { return 0; }
+            });
+        }
+        catch (ArgumentException) { return false; }
+        if (!gate.IsHeldByCurrentThread) return true;
+        gate.Exit();
+        return false;
+    }
+
+    static void Enter(Lock gate)
+    {
+        try { gate.Enter(); }
+        catch (ArgumentException) { }
+    }
+
+    [ProveFails("skipped: cross-frame Zero resource")]
+    static bool WrongScratchLock()
+    {
+        var gate = new Lock();
+        try
+        {
+            Arena.Scratch(s => Enter(gate));
+        }
+        catch (ArgumentException) { return false; }
+        if (!gate.IsHeldByCurrentThread) return true;
+        gate.Exit();
+        return false;
+    }
+
+    [ProveFails("skipped: nested Zero scratch address probe")]
+    static bool WrongNestedScratch()
+    {
+        Temporary.Run(static () => 0);
+        if (Arena.PageProtection != PageProtection.None) return true;
+        nint start = ScratchStart();
+        try
+        {
+            Arena.Scratch(s =>
+            {
+                s.AllocSpan<byte>(32);
+                if (ScratchStart() != start) throw new ArgumentException();
+            });
+        }
+        catch (ArgumentException) { return false; }
+        return true;
     }
 }

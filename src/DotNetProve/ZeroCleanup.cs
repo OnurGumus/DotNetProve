@@ -86,6 +86,7 @@ sealed partial class Proof
         if (_catchSite?.Region is { } active && ReferenceEquals(active.Current, st.Zero)) active.Current = frame;
         foreach (var ret in Run(d.Fn, DelegateArgs(d), [], st.Path, st.Mem, checks: f.ChecksAt(st.Pc), inline: true))
         {
+            CheckCallbackResources(ret.Zero);
             var resume = st.Fork(next, ret.Path);
             resume.Mem = ret.Mem;
             resume.Zero = frame;
@@ -97,6 +98,7 @@ sealed partial class Proof
     static readonly Val ScratchToken = new("scratch scope", 0, null);
     readonly Dictionary<int, Val> _scratchBases = [];
     int _scratchSamples;
+    int _scratchDepth;
 
     void RunScratch(Callee c, DelegateV d, Frame f, State st, int next, Action<State> add)
     {
@@ -125,6 +127,10 @@ sealed partial class Proof
             "Sufficient space, one thread, no interference. Scratch restores cursor, depth and buffer. Equal unguarded rounds reuse the same first allocation.");
         if (probe)
         {
+            // A nested call starts at the live cursor, possibly in a stack
+            // buffer. Only outermost probes can use the round's base.
+            if (_scratchDepth != 0)
+                throw new Unsupported("nested Zero scratch address probe");
             // Observe only the first byte allocation and a constant in-range offset.
             // The base is symbolic and need not repeat when guard pages are on.
             if (st.Stack[^1].Ref is not { } address || CleanupBody(d.Fn) is not [
@@ -147,12 +153,29 @@ sealed partial class Proof
             add(st);
             return;
         }
-        foreach (var ret in Run(d.Fn, DelegateArgs(d, ScratchToken), [], st.Path, st.Mem, checks: f.ChecksAt(st.Pc), inline: true))
+        // Run explores the synchronous callback and its helpers before
+        // returning. Restore the depth on throws and unsupported paths too.
+        _scratchDepth++;
+        try
         {
-            var resume = st.Fork(next, ret.Path);
-            resume.Mem = ret.Mem;
-            add(resume);
+            foreach (var ret in Run(d.Fn, DelegateArgs(d, ScratchToken), [], st.Path, st.Mem, checks: f.ChecksAt(st.Pc), inline: true))
+            {
+                CheckCallbackResources(ret.Zero);
+                var resume = st.Fork(next, ret.Path);
+                resume.Mem = ret.Mem;
+                add(resume);
+            }
         }
+        finally { _scratchDepth--; }
+    }
+
+    static void CheckCallbackResources(ZeroFrame? frame)
+    {
+        // Restoring caller locals must never discard effects of a private
+        // callback frame. A callback without a frame has no such effects.
+        if (frame?.Resources is { } resources &&
+            (resources.Locks.Count != 0 || resources.Writes.Count != 0 || resources.Returned))
+            throw new Unsupported("Zero cleanup callback changed native resources");
     }
 
     bool ByteAllocation(MethodRef method, Instruction x)
@@ -282,7 +305,7 @@ sealed partial class Proof
 
     const string NativeLock = "System.Threading.Lock";
     const string EmptyMap = "System.Collections.Concurrent.ConcurrentDictionary`2";
-    readonly Dictionary<int, string> _zeroObjects = [];
+    readonly Dictionary<int, (string Type, Frame Owner)> _zeroObjects = [];
 
     Val NativeObject(string type, State st)
     {
@@ -290,13 +313,21 @@ sealed partial class Proof
         _regions.Add(new(type, Smt.Const(0, 64), IsObject: true, Logical: true,
             Fields: new(type, 0, false, []), Exact: true));
         st.Mem = st.Mem.SetItem(id, ZeroMem());
-        _zeroObjects.Add(id, type);
+        _zeroObjects.Add(id, (type, st.Zero!.Owner));
         return new("object", 0, null, Ref: new(id, Smt.Const(0, 64)));
     }
 
-    int ResourceId(Val value, string type) =>
-        value.Ref is { Offset.K: 0 } r && _zeroObjects.GetValueOrDefault(r.Mem) == type
-            ? r.Mem : throw new Unsupported("unknown Zero resource " + type);
+    int ResourceId(State st, Val value, string type)
+    {
+        if (value.Ref is not { Offset.K: 0 } r || !_zeroObjects.TryGetValue(r.Mem, out var resource) || resource.Type != type)
+            throw new Unsupported("unknown Zero resource " + type);
+        // Ordinary helpers and cleanup callbacks can receive a reference
+        // without receiving its lock history. Missing history cannot show
+        // that a lock is free. Reject reads and writes across that boundary.
+        if (resource.Owner != st.Zero!.Owner)
+            throw new Unsupported("cross-frame Zero resource " + type);
+        return r.Mem;
+    }
 
     // Each entry belongs to the recovery point that acquired it, including
     // a recursive entry on an object that was already held by the caller.
@@ -348,7 +379,7 @@ sealed partial class Proof
             NativeLock + "::get_IsHeldByCurrentThread()Boolean" or "System.Threading.Monitor::Exit(Object)Void")
         {
             bool monitor = !c.HasThis;
-            int id = ResourceId(stack[^1], monitor ? "System.Object" : NativeLock);
+            int id = ResourceId(st, stack[^1], monitor ? "System.Object" : NativeLock);
             stack.RemoveAt(stack.Count - 1);
             if (c.Key == NativeLock + "::get_IsHeldByCurrentThread()Boolean")
                 stack.Add(Smt.Const(st.Zero!.Resources?.Locks.Any(l => l.Id == id) == true ? 1UL : 0UL, 32));
@@ -358,7 +389,7 @@ sealed partial class Proof
         if (c.TypeArgs is not ["Int32", "Int32"]) return false;
         if (c.Key == EmptyMap + "::get_Item(!0)!1")
         {
-            int id = ResourceId(stack[^2], EmptyMap);
+            int id = ResourceId(st, stack[^2], EmptyMap);
             ChangeLock(st, id, true);
             ExceptionCheck(st, Cond.False, "System.Collections.Generic.KeyNotFoundException",
                 "looks up a missing key", f, st.Pc);
@@ -366,7 +397,7 @@ sealed partial class Proof
         }
         if (c.Key == EmptyMap + "::get_Count()Int32")
         {
-            int id = ResourceId(stack[^1], EmptyMap);
+            int id = ResourceId(st, stack[^1], EmptyMap);
             if (st.Zero!.Resources?.Locks.Any(l => l.Id == id) == true)
                 throw new Unsupported("unreleased native dictionary lock");
             stack[^1] = Smt.Const(0, 32);
@@ -386,7 +417,7 @@ sealed partial class Proof
         if (st.Zero!.Fields.GetValueOrDefault(token)?.K != 0)
             throw new Unsupported("Monitor.Enter requires a clear flag");
         NativeContract(f, st, "Zero monitor contract", "An uncontended monitor sets the flag and records the acquisition.");
-        ChangeLock(st, ResourceId(st.Stack[^2], "System.Object"), true);
+        ChangeLock(st, ResourceId(st, st.Stack[^2], "System.Object"), true);
         st.Zero = st.Zero with { Fields = st.Zero.Fields.SetItem(token, Smt.Const(1, 32)) };
         st.Stack.RemoveRange(st.Stack.Count - 2, 2);
         il = peek;

@@ -116,6 +116,10 @@ The `assumptions` array lists each opaque helper, each
 [trusted contract](../topics/trusted-contracts.md). [Shims](../topics/shims.md)
 stay in the top-level `shims` array.
 
+A `refuted` check can include `nativeRuntime` entries. These contracts supply
+the modeled behavior behind the counterexample. Ordinary assumptions still
+appear only on proofs.
+
 | Field | Contents |
 | --- | --- |
 | `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `opaqueDeterministic` or `trustedContract`. A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |

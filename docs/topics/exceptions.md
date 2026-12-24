@@ -415,6 +415,16 @@ Use `--require-unconditional` to reject results that rely on them.
 | Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh empty `ConcurrentDictionary<int, int>`. |
 | One `Fiber.Spawn` immediately followed by `Fiber.Run` | An empty scheduler can start the worker and drain it once. The worker can read the dictionary count and write a captured integer. |
 
+Counterexamples also list the native contracts that the check relied on.
+For example, a wrong recursion count is refuted under the lock contract.
+Check that the runtime satisfies that contract before relying on the result.
+
+An outlined handler shares its caller's lock history. A helper with its own
+generated frame has a separate history. The prover skips access to a lock
+or dictionary from a different frame and callbacks that would lose resource
+changes on return. It also skips address probes inside a live scratch round.
+The outer allocation can move the cursor or switch the backing buffer.
+
 The model checks the handler's logic under those conditions. It cannot
 establish memory safety, prove the native allocator implements its contract,
 or explore competing fiber schedules. Run the native executable separately.

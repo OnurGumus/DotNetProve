@@ -423,6 +423,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 proof.CollectAssumes(assumed);
                 if (thrown != null) proof.CollectThrows(thrown);
             }
+            else if (proof.Refuted)
+                proof.CollectAssumes(assumed, nativeOnly: true);
             CollectDependencies();
             if (result != "proved" && proof.AliasNote is string note)
                 result += $" (when {note})";
@@ -933,9 +935,10 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public HashSet<MethodRef> Trusted { get; init; } = [];
     public HashSet<TrustedAssume> Assumed { get; init; } = [];
     public HashSet<TrustedAssume> HiddenAssumes { get; init; } = [];
-    // An execution that breaks an Assume is never part of a counterexample.
-    // Only a proof depends on the executions it left out.
-    public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal) ? Assumed : [];
+    // Ordinary assumptions exclude executions. Native contracts also
+    // determine the behavior of the execution witnessing a counterexample.
+    public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal)
+        ? Assumed : Refuted ? Assumed.Where(a => a.Native).ToArray() : [];
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
