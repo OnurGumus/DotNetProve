@@ -23,7 +23,9 @@ sealed partial class Proof
     sealed record NodeNegation(NodeValue Operand) : NodeValue;
 
     enum NodeDomain { Chain, SharedChains, DisjointChains, Tree, TreeKeys, Forest }
-    sealed record NodeFormula(Callee Target, MethodRef? Constructor, NodeValue Claim, string? OrderedBy);
+    enum KeyOperation { None, Contains, Add, Remove, Preserve }
+    sealed record NodeFormula(Callee Target, MethodRef? Constructor, NodeValue Claim, string? OrderedBy,
+        KeyOperation Keys);
 
     static Unsupported BadNodeSpec() =>
         new("expected a node snapshot, one transformation and a comparison in a standalone spec");
@@ -45,14 +47,16 @@ sealed partial class Proof
     // Interpret the straight-line part after the input assumptions. Every
     // instruction runs in source order, even when its result is overwritten.
     // The only supported branch is the false exit of an ordered-set check.
-    NodeFormula ReadNodeFormula(Module m, List<Instruction> code, int pos, string node, int arity,
-        NodeDomain domain, string? inputKey, PredicateInput? initial)
+    NodeFormula ReadNodeFormula(MethodRef spec, List<Instruction> code, int pos, string node, int arity,
+        NodeDomain domain, string? inputKey, PredicateInput? initial, NodeCapture? capture)
     {
+        var m = spec.M;
         bool chain = domain is NodeDomain.Chain or NodeDomain.SharedChains or NodeDomain.DisjointChains;
         bool keyed = domain == NodeDomain.TreeKeys;
         bool shared = domain == NodeDomain.SharedChains;
         var stack = new Stack<NodeValue>();
         var locals = new Dictionary<int, NodeValue>();
+        if (capture != null) locals[0] = capture;
         if (initial != null) stack.Push(initial);
         NodeValue Pop() => stack.TryPop(out var value) ? value : throw BadNodeSpec();
         Instruction Take() => pos < code.Count ? code[pos++] : throw BadNodeSpec();
@@ -61,7 +65,8 @@ sealed partial class Proof
         MethodRef? ctor = null;
         OrderCheck? order = null;
         int? falseExit = null;
-        KeySnapshot? removed = null;
+        KeySnapshot? edited = null;
+        var keys = KeyOperation.None;
 
         NodeValue Marker(string key, NodeValue[] args)
         {
@@ -103,6 +108,16 @@ sealed partial class Proof
             var args = new NodeValue[op.Sig.ParameterTypes.Length + (op.HasThis ? 1 : 0)];
             for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
 
+            if (capture != null && !op.HasThis && op.ReferencedAssembly == "System.Linq")
+            {
+                if (op.Key == ArraySnapshot && op.MethodArgs is [var item] && item == node &&
+                    args is [ChainImage or StableGroups] && transform == null)
+                    stack.Push(new FrozenNodes(args[0]));
+                else if (args is [var source, NodeSelector(var fn)] && (source is FrozenNodes || transform == null))
+                    stack.Push(SelectNodes(op, source, fn, capture, node));
+                else throw BadNodeSpec();
+                return;
+            }
             if (!op.HasThis && op.MethodArgs is [var type] && type == node)
             {
                 // Zero ships Enumerable in zerocore. Only accept projections
@@ -110,7 +125,7 @@ sealed partial class Proof
                 bool zeroLinq = op.ReferencedAssembly == "System.Private.CoreLib" &&
                     op.Def != null && UsesZeroCore() && op.Def.M == world.Types["System.Object"]?.M;
                 stack.Push(op.ReferencedAssembly == "System.Linq" || zeroLinq
-                    ? ProjectNodes(op.Key, args, domain) : Marker(op.Key, args));
+                    ? ProjectNodes(op.Key, args, domain, x.Pc) : Marker(op.Key, args));
                 return;
             }
             const string comparer = "System.Collections.Generic.ReferenceEqualityComparer";
@@ -123,18 +138,31 @@ sealed partial class Proof
             if (keyed && op is { HasThis: true, TypeArgs: ["Int32"], MethodArgs: [] })
             {
                 RequireFrameworkMember(op);
-                // Two snapshots of the same keys are distinct mutable sets.
-                // SetEquals must use the particular set edited by Remove.
-                if (op.Key == HashSetType + "::Remove(!0)Boolean" && transform == null &&
-                    removed == null && args is [KeySnapshot(false) before, NodeInput(1)] &&
-                    Take().Code == ILOpCode.Pop)
+                if (transform == null && keys == KeyOperation.None &&
+                    args is [KeySnapshot(false) before, NodeInput(1)])
                 {
-                    removed = before;
+                    keys = op.Key switch
+                    {
+                        HashSetType + "::Contains(!0)Boolean" => KeyOperation.Contains,
+                        HashSetType + "::Add(!0)Boolean" => KeyOperation.Add,
+                        HashSetType + "::Remove(!0)Boolean" => KeyOperation.Remove,
+                        _ => throw BadNodeSpec()
+                    };
+                    if (keys == KeyOperation.Contains) stack.Push(new PredicateInput());
+                    else
+                    {
+                        if (Take().Code != ILOpCode.Pop) throw BadNodeSpec();
+                        edited = before;
+                    }
                     return;
                 }
+                // Equal snapshots are distinct mutable sets. Compare the
+                // particular instance edited by Add or Remove.
                 if (op.Key != HashSetType + "::SetEquals(System.Collections.Generic.IEnumerable`1<!0>)Boolean" ||
-                    args is not [KeySnapshot(false) expected, KeySnapshot(true)] || !ReferenceEquals(expected, removed))
+                    args is not [KeySnapshot(false) expected, KeySnapshot(true)])
                     throw BadNodeSpec();
+                if (arity == 1 && keys == KeyOperation.None) keys = KeyOperation.Preserve;
+                else if (!ReferenceEquals(expected, edited)) throw BadNodeSpec();
                 stack.Push(new NodeCheck(TreeKeysMarker, args));
                 return;
             }
@@ -157,6 +185,21 @@ sealed partial class Proof
             else if (IntLiteral(x) is int n) stack.Push(new NodeNumber(n));
             else switch (x.Code)
             {
+                case Stfld when capture != null && x.Operand == capture.Field && capture.Value == null:
+                    if (Pop() is not FrozenNodes snapshot || !ReferenceEquals(Pop(), capture)) throw BadNodeSpec();
+                    capture.Value = snapshot;
+                    break;
+                case Ldfld when capture != null && x.Operand == capture.Field && ReferenceEquals(Pop(), capture):
+                    stack.Push(capture.Value ?? throw BadNodeSpec());
+                    break;
+                case Ldftn when capture != null && ReferenceEquals(Pop(), capture):
+                    stack.Push(ReadSelector(m, node, capture, x, Take()));
+                    break;
+                case Ldsfld when domain == NodeDomain.Chain:
+                    if (Pop() is not ChainImage(0, 0, false)) throw BadNodeSpec();
+                    pos--; // Read the entire initializer, including this cache load.
+                    stack.Push(ReadStride(ReadNodePredicate(spec, node, code, ref pos, indexed: true)));
+                    break;
                 case Ldstr: stack.Push(new NodeName(Name(x))); break;
                 case Newarr:
                     if (Pop() is not NodeNumber(var count)) throw BadNodeSpec();
@@ -187,7 +230,7 @@ sealed partial class Proof
                     if (falseExit != null && (Take() is not { Code: Ldc_i4_0 } zero ||
                         zero.Pc != falseExit || Take().Code != Ret)) throw BadNodeSpec();
                     if (pos != code.Count) throw BadNodeSpec();
-                    return new(transform, ctor, Pop(), order?.Key);
+                    return new(transform, ctor, Pop(), order?.Key, keys);
                 default: throw BadNodeSpec();
             }
         }

@@ -9,27 +9,6 @@ sealed partial class Proof
 
     const string IndexMap = DictionaryType + "<Int32,Int32>";
     readonly HashSet<string> _inferredIndexState = new();
-    HashSet<(MethodRef Method, int Pc, string? What)>? _indexScanSites;
-
-    // A model at an arbitrary header can contain unreachable keys or counts.
-    // Retry the same sites from entry, using the short loop prefix also used
-    // for mutation checks. Only a failure can replace the original result.
-    public (Proof Proof, string Result)? ConfirmIndexFailure(Func<Proof, string> run)
-    {
-        if (_indexScanSites == null || _nestedLoops || _machine != null || Found.Count != 0) return null;
-        var prefix = new Proof(world, nativeWidth)
-        {
-            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _indexScanSites
-        };
-        try
-        {
-            string result = run(prefix);
-            if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
-                return (prefix, result);
-        }
-        catch (Exception e) when (e is Unsupported or PossibleEscape) { }
-        return null;
-    }
 
     Dictionary<int, Loop>? IndexScans(Frame f)
     {

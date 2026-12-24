@@ -53,7 +53,8 @@ sealed partial class Proof
     // Roslyn caches a non-capturing lambda or a static method group.
     // Every store must use a fixed target. Recognize the entire
     // initializer, including the use, without allowing general static writes.
-    bool CachedDelegate(MethodRef method, int pc, int token, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? predicate)
+    bool CachedDelegate(MethodRef method, int pc, int token, ref BlobReader rest, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Val? predicate,
+        string? extraConsumer = null)
     {
         predicate = null;
         Module m = method.M;
@@ -87,7 +88,8 @@ sealed partial class Proof
         else consumer = r;
         if (consumer.RemainingBytes < 5 || consumer.ReadByte() != (byte)ILOpCode.Call) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
-        if (!(ZeroRun(call) && address == (call.Key == CatchFunc) || !address && UsesLinqDelegate(call))
+        if (!(ZeroRun(call) && address == (call.Key == CatchFunc) ||
+            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))
             return false;

@@ -1,23 +1,23 @@
 # Case results
 
-Each pair shows 32-bit then 64-bit verdicts. A wall timeout leaves both unresolved. Runtime counts are independent of proof verdicts.
+Each pair shows 32-bit then 64-bit verdicts. An expired budget or missing width leaves that check unresolved. Runtime counts are independent of proof verdicts.
 
 ## Verdicts
 
 | Case | Original | Faulty | Runtime checks | Faulty failures | First runtime witness |
 | --- | --- | --- | ---: | ---: | --- |
 | Middle | proved / proved | refuted / refuted | 3283 | 820 | `[-1,-1]` |
-| SwapPairs | skipped / skipped | skipped / skipped | 3283 | 3241 | `[-1,-1,-1,-1]` |
-| Partition | skipped / skipped | skipped / skipped | 9849 | 8498 | `[0,-1], pivot=-1` |
+| SwapPairs | proved / proved | refuted / refuted | 3283 | 3241 | `[-1,-1,-1,-1]` |
+| Partition | proved / proved | refuted / refuted | 9849 | 8498 | `[0,-1], pivot=-1` |
 | RotateOne | proved / proved | refuted / refuted | 3283 | 3279 | `[-1,-1]` |
 | InsertionSort | proved / proved | refuted / refuted | 3283 | 3261 | `[-1,0]` |
-| Search | skipped / skipped | skipped / skipped | 10040 | 1275 | `x.., key=0` |
-| Insert | skipped / skipped | skipped / skipped | 10040 | 4081 | `x.., key=0` |
-| Flatten | skipped / skipped | skipped / skipped | 626 | 498 | `xx.x...` |
-| FirstDescent | wall timeout | wall timeout | 3283 | 1496 | `[-1,-1]` |
-| RightmostMax | wall timeout | wall timeout | 3283 | 2482 | `[-1,-1]` |
-| LowerBound | wall timeout | wall timeout | 610 | 257 | `[-1], key=-1` |
-| Peak | wall timeout | wall timeout | 3283 | 2807 | `[-1,0]` |
+| Search | proved / proved | refuted / refuted | 10040 | 1275 | `x.., key=0` |
+| Insert | proved / proved | refuted / refuted | 10040 | 4081 | `x.., key=0` |
+| Flatten | proved / proved | refuted / refuted | 626 | 498 | `xx.x...` |
+| FirstDescent | proved / proved | refuted / refuted | 3283 | 1496 | `[-1,-1]` |
+| RightmostMax | proved / proved | refuted / refuted | 3283 | 2482 | `[-1,-1]` |
+| LowerBound | proved / proved | refuted / refuted | 610 | 257 | `[-1], key=-1` |
+| Peak | proved / proved | refuted / refuted | 3283 | 2807 | `[-1,0]` |
 | Median | proved / proved | refuted / refuted | 729 | 204 | `-2147483647, -2147483647, -2147483648` |
 | SaturatingAdd | proved / proved | refuted / refuted | 81 | 20 | `-2147483648, -2147483648` |
 | Reverse (control) | proved / proved | refuted / refuted | 3283 | 3279 | `[-1,-1]` |
@@ -29,10 +29,10 @@ Each pair shows 32-bit then 64-bit verdicts. A wall timeout leaves both unresolv
 
 | Case | Original | Faulty | Runtime checks | Faulty failures | First runtime witness |
 | --- | --- | --- | ---: | ---: | --- |
-| FirstDescent | proved / proved | refuted / refuted | — | — | — |
+| FirstDescent | proved / proved | unconfirmed / unconfirmed | — | — | — |
 | RightmostMax | skipped / skipped | skipped / skipped | — | — | — |
 | LowerBound | unknown / unknown | unknown / unknown | — | — | — |
-| Peak | proved / proved | refuted / refuted | — | — | — |
+| Peak | proved / proved | unconfirmed / unconfirmed | — | — | — |
 
 ## Syntax
 

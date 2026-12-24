@@ -48,7 +48,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp immutability immutability-fsharp functions-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -79,7 +79,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         assumptions|assumptions-fsharp|inlined-contracts-fsharp|opaque|opaque-fsharp|trusted-contracts|trusted-contracts-fsharp) options=(--report msbuild --widths 32,64) ;;
-        histories-data-fsharp|histories-data-csharp) options+=(--widths 32,64) ;;
+        histories-data-fsharp|histories-data-csharp|node-traversal) options+=(--widths 32,64) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = no-escape-fsharp ] && options+=(--ref "$out/FSharp.Core.dll")
@@ -829,6 +829,7 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/workflow-discovery.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
+    python3 "$root/examples/algorithms/Validation/test_reporting.py"
     python3 "$root/tests/framework-calls/check.py" "$work"
     bash "$root/tests/solver.sh" "$work"
     python3 "$root/tests/assumptions.py" "$work"

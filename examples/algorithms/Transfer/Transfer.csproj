@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Optimize>true</Optimize>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../annotations/Prove.cs" Link="Prove.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'FaultA' or '$(Configuration)' == 'FaultB'">
+    <Compile Remove="Algorithms.cs" />
+    <Compile Include="obj/$(Configuration).cs" />
+  </ItemGroup>
+</Project>

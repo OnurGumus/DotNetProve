@@ -196,6 +196,13 @@ use the real builder. Check the result on both success and failure. A
 continuation. A failure in a generated `Invoke` can point to this assertion.
 Supply a concrete callback whose compiled body is available.
 
+## Numeric lists
+
+In C# `Contract.ForAll` and `Contract.Exists`, read `Count` and the indexer
+directly on a [numeric list](https://onurgumus.github.io/DotNetProve/reference/collections.html#numeric-lists).
+Use the current count as the exclusive upper bound and check empty lists.
+A write or a getter through an interface can leave the predicate unresolved.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),

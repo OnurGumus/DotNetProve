@@ -23,7 +23,7 @@ sealed partial class Proof
 
     // Projections consume frozen snapshots, never the current contents of
     // the heap. Their meaning is independent of the local or stack slot.
-    static NodeValue ProjectNodes(string key, NodeValue[] args, NodeDomain domain)
+    NodeValue ProjectNodes(string key, NodeValue[] args, NodeDomain domain, int pc)
     {
         const string unary = "(" + LinqSource + ")" + LinqSource + "`1";
         const string count = "(" + LinqSource + ",Int32)" + LinqSource + "`1";
@@ -56,7 +56,7 @@ sealed partial class Proof
                     Linq + "Take" + count => new ChainSlice(source, n.Value, true, false),
                     Linq + "SkipLast" + count => new ChainSlice(source, n.Value, false, true),
                     Linq + "TakeLast" + count => new ChainSlice(source, n.Value, true, true),
-                    _ => throw new Unsupported("unsupported node snapshot projection " + Short(key))
+                    _ => throw new Unsupported($"unsupported node snapshot projection {Short(key)} at {Where(_self, pc)}")
                 };
             case (Linq + "Concat(" + LinqSource + "," + LinqSource + ")" + LinqSource + "`1", _):
                 if (domain == NodeDomain.Chain && args is [ChainOrder lhs, ChainOrder rhs])
@@ -78,7 +78,7 @@ sealed partial class Proof
                 });
             default:
                 if (args.Any(a => a is Runs)) throw BadProjection();
-                throw new Unsupported("unsupported node snapshot projection " + Short(key));
+                throw new Unsupported($"unsupported node snapshot projection {Short(key)} at {Where(_self, pc)}");
         }
     }
 }

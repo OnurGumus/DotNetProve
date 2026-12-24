@@ -1,0 +1,67 @@
+ok   ReversePrefix (nint 32): proved
+ok   ReversePrefix (nint 64): proved
+ok   WrongPrefixLength (nint 32): fails, as it must: chain of length 4: wrong node identity or order at ChainWalks::Flip IL_002e
+ok   WrongPrefixLength (nint 64): fails, as it must: chain of length 4: wrong node identity or order at ChainWalks::Flip IL_002e
+ok   SkipPrefix (nint 32): proved
+ok   SkipPrefix (nint 64): proved
+ok   LongPrefixMismatch (nint 32): fails, as it must: wrong result head at ChainWalks::LoseLast IL_0029 when prefixLength = 12
+ok   LongPrefixMismatch (nint 64): fails, as it must: wrong result head at ChainWalks::LoseLast IL_0029 when prefixLength = 12
+ok   CounterLimit (nint 32): skipped, as it must: unfinished counted chain walk
+ok   CounterLimit (nint 64): skipped, as it must: unfinished counted chain walk
+ok   EveryThird (nint 32): proved
+ok   EveryThird (nint 64): proved
+ok   SecondThenAlternate (nint 32): proved
+ok   SecondThenAlternate (nint 64): proved
+ok   WrongResidue (nint 32): fails, as it must: chain of length 1: wrong node identity or order at ChainWalks::Seconds IL_0038
+ok   WrongResidue (nint 64): fails, as it must: chain of length 1: wrong node identity or order at ChainWalks::Seconds IL_0038
+ok   PredicateReadsNode (nint 32): skipped, as it must: expected a snapshot index modulo a positive constant compared with a residue
+ok   PredicateReadsNode (nint 64): skipped, as it must: expected a snapshot index modulo a positive constant compared with a residue
+ok   PreservesTraversal (nint 32): proved
+ok   PreservesTraversal (nint 64): proved
+ok   MissingSibling (nint 32): fails, as it must: preorder [x,x,_,_,x,_,_]: wrong node identity or preorder at TraversalChecks::LoseSibling IL_0044
+ok   MissingSibling (nint 64): fails, as it must: preorder [x,x,_,_,x,_,_]: wrong node identity or preorder at TraversalChecks::LoseSibling IL_0044
+ok   WrongTraversal (nint 32): skipped, as it must: expected a recursive iterator yielding the root, then both children in order
+ok   WrongTraversal (nint 64): skipped, as it must: expected a recursive iterator yielding the root, then both children in order
+ok   SomeSmallKey (nint 32): proved
+ok   SomeSmallKey (nint 64): proved
+ok   ChangedComparison (nint 32): fails, as it must: preorder [-2147483648,2147483647,_,_,_], argument -2147483648: wrong tree aggregate (expected True, returned False) at TraversalChecks::Below IL_0026
+ok   ChangedComparison (nint 64): fails, as it must: preorder [-2147483648,2147483647,_,_,_], argument -2147483648: wrong tree aggregate (expected True, returned False) at TraversalChecks::Below IL_0026
+ok   Smallest (nint 32): proved
+ok   Smallest (nint 64): proved
+ok   WrongEmptyValue (nint 32): fails, as it must: preorder [_]: wrong tree aggregate (expected 0, returned 2147483647) at TraversalChecks::Minimum IL_002f
+ok   WrongEmptyValue (nint 64): fails, as it must: preorder [_]: wrong tree aggregate (expected 0, returned 2147483647) at TraversalChecks::Minimum IL_002f
+ok   CountForks (nint 32): proved
+ok   CountForks (nint 64): proved
+ok   CountLeavesInstead (nint 32): fails, as it must: preorder [-1,_,_]: wrong tree aggregate (expected 1, returned 0) at TraversalChecks::Forks IL_0035
+ok   CountLeavesInstead (nint 64): fails, as it must: preorder [-1,_,_]: wrong tree aggregate (expected 1, returned 0) at TraversalChecks::Forks IL_0035
+ok   UnverifiedWalk (nint 32): skipped, as it must: expected a recursive iterator yielding the root, then both children in order
+ok   UnverifiedWalk (nint 64): skipped, as it must: expected a recursive iterator yielding the root, then both children in order
+ok   SinglePath (nint 32): proved
+ok   SinglePath (nint 64): proved
+ok   RepeatedRoot (nint 32): skipped, as it must: a recursive tree aggregate must descend to a child
+ok   RepeatedRoot (nint 64): skipped, as it must: a recursive tree aggregate must descend to a child
+ok   ChangedLimit (nint 32): skipped, as it must: a recursive tree aggregate changes the query argument
+ok   ChangedLimit (nint 64): skipped, as it must: a recursive tree aggregate changes the query argument
+ok   UnconfirmedMinimum (nint 32): skipped, as it must: node induction: wrong tree aggregate at TraversalChecks::SometimesWrong IL_0019
+ok   UnconfirmedMinimum (nint 64): skipped, as it must: node induction: wrong tree aggregate at TraversalChecks::SometimesWrong IL_0019
+ok   WritesInQuery (nint 32): skipped, as it must: unsupported link operation in TraversalChecks::ChangeLinks at IL_0015
+ok   WritesInQuery (nint 64): skipped, as it must: unsupported link operation in TraversalChecks::ChangeLinks at IL_0015
+ok   RotateRight (nint 32): proved
+ok   RotateRight (nint 64): proved
+ok   RotateLeftRight (nint 32): proved
+ok   RotateLeftRight (nint 64): proved
+ok   OverwritesSubtree (nint 32): fails, as it must: preorder [2,0,_,1,_,_,_]: expected [0,1,2], returned [0,2] in order at TreeRewrites::DropMiddle IL_0024
+ok   OverwritesSubtree (nint 64): fails, as it must: preorder [2,0,_,1,_,_,_]: expected [0,1,2], returned [0,2] in order at TreeRewrites::DropMiddle IL_0024
+ok   RetainsBackEdge (nint 32): fails, as it must: preorder [1,0,_,_,_]: shared or cyclic result at TreeRewrites::Cycle IL_0022
+ok   RetainsBackEdge (nint 64): fails, as it must: preorder [1,0,_,_,_]: shared or cyclic result at TreeRewrites::Cycle IL_0022
+ok   SameKeysWrongOrder (nint 32): fails, as it must: preorder [0,_,1,_,_]: expected [0,1], returned [1,0] in order at TreeRewrites::Exchange IL_0022
+ok   SameKeysWrongOrder (nint 64): fails, as it must: preorder [0,_,1,_,_]: expected [0,1], returned [1,0] in order at TreeRewrites::Exchange IL_0022
+ok   CannotUseRanksForKeyWrites (nint 32): skipped, as it must: unsupported link operation in TreeRewrites::ChangeKey at IL_0005
+ok   CannotUseRanksForKeyWrites (nint 64): skipped, as it must: unsupported link operation in TreeRewrites::ChangeKey at IL_0005
+ok   ComparesOldRoot (nint 32): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   ComparesOldRoot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   CannotBranchOnRanks (nint 32): skipped, as it must: unsupported link operation in TreeRewrites::InspectKey at IL_0004
+ok   CannotBranchOnRanks (nint 64): skipped, as it must: unsupported link operation in TreeRewrites::InspectKey at IL_0004
+ok   UnfinishedSplit (nint 32): skipped, as it must: too many tree rewrite cases
+ok   UnfinishedSplit (nint 64): skipped, as it must: too many tree rewrite cases
+exit 0

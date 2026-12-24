@@ -1,0 +1,18 @@
+{
+  "FirstRepeat": ["a[i] == a[i - 1]", "a[i] <= a[i - 1]"],
+  "LastMin": ["a[i] <= a[best]", "a[i] < a[best]"],
+  "DescendingCut": ["a[mid] > key", "a[mid] >= key"],
+  "Valley": ["a[mid] > a[mid + 1]", "a[mid] < a[mid + 1]"],
+  "LastZero": ["i >= 0", "i > 0"],
+  "Palindrome": ["while (i < j)", "while (i + 1 < j)"],
+  "CommonPrefix": ["a[i] == b[i]", "a[i] <= b[i]"],
+  "AllEven": ["(x & 1)", "(x & 2)"],
+  "RotateLeft": ["tail.Next = head", "tail.Next = null"],
+  "ReverseTail": ["head.Next = prev", "head.Next = null"],
+  "RemoveFirst": ["return rest", "return head"],
+  "ContainsTree": ["ContainsTree(root.Right, key)", "ContainsTree(root.Left, key)"],
+  "FloorMean": ["(a & b)", "(a | b)"],
+  "UnsignedDistance": ["(uint)((long)b - a)", "(uint)((long)a - b)"],
+  "Overlap": ["start < end", "start <= end"],
+  "ClampEitherOrder": ["x > b ? b : x", "x > b ? a : x"]
+}

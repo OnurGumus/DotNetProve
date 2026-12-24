@@ -71,6 +71,8 @@ Each entry in `checks`:
 | `contractStatus` | The separate contract verdict when [determinism](../topics/side-effects.md#checking-determinism) was skipped. A caller can use a proved contract even when the method's overall status is `skipped`. |
 | `dependencies` | Other checks that this one relies on. |
 | `source` | The source position, when available. |
+| `elapsedMs` | Total elapsed time for this check, in milliseconds. |
+| `profile` | [Time spent and repeated instructions](#investigating-slow-checks) for this method and width, when available. |
 | `problems` | Counterexample values, histories and source locations. |
 | `diagnostics` | Warnings, including unreachable assertions. |
 | `witness` | For a [reachability check](../business-rules.md#finding-a-reachable-state), the history that reaches the state. |
@@ -82,6 +84,30 @@ Each entry in `checks`:
 A problem marked `underInvariant` may describe a loop state that is unreachable.
 The prover starts such a check from any state the loop's invariant allows, and
 the real loop may never get there.
+
+### Investigating slow checks
+
+For a skipped check, `profile.budgetExpired` tells you whether the overall
+`--budget` interrupted the check. Other skips have a reason in `message`.
+A solver answer of `unknown` can have several causes, including a per-query
+timeout. All three outcomes leave the claim unresolved.
+
+The profile reports elapsed milliseconds in three separate phases. The
+totals can be lower than `elapsedMs` because setup and other work are excluded.
+
+- `symbolicMs` covers the initial symbolic execution of the spec, excluding
+  the two phases below.
+- `loopInferenceMs` covers the search for inferred C# loops.
+- `solverMs` covers calls to the solver, including process and communication
+  time. `solverCalls` counts requests, including an interrupted request.
+  A request can contain several queries.
+
+For the sequential interpreter, `mostVisited` names the method, IL offset
+and visit count of the most frequently revisited instruction within a
+single invocation. It is null when no instruction was revisited.
+`peakStates` is the largest number of states handled together at one
+instruction after merging. A high visit count can help locate loop
+unrolling. It does not establish nontermination.
 
 ### Assumptions
 

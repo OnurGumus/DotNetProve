@@ -805,6 +805,14 @@ ok   ComparesOldHead (nint 64): skipped, as it must: expected a node snapshot, o
 ok   ExtraTransformation (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
 ok   SkipAfterReverse (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::Swap IL_0022
 ok   UneditedKeySnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   ReverseAfterTwo (nint 64): proved
+ok   WrongJoin (nint 64): fails, as it must: chain of length 3: wrong node identity or order at NodeInduction::KeepTwo IL_003f
+ok   TruncatedJoin (nint 64): skipped, as it must: node induction: wrong successor or non-null tail at NodeInduction::KeepTwo IL_003f
+ok   RightBeforeLeft (nint 64): proved
+ok   OrderedPruning (nint 64): proved
+ok   UnjustifiedPruning (nint 64): fails, as it must: preorder [0,1,_,_,-1,_,_], contains 1: wrong tree predicate (expected True, returned False) at NodeInduction::Prune IL_002d
+ok   ReplacedQuery (nint 64): skipped, as it must: node induction: recursive query key changed at NodeInduction::ChangeKey IL_0011
+ok   SameRootQuery (nint 64): skipped, as it must: node induction: recursive query must descend to a child at NodeInduction::Repeat IL_000c
 ok   PreservesOrderedNodes (nint 64): proved
 ok   EitherTieOrder (nint 64): proved
 ok   WrongKeyOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at OrderedLinks::LargerFirst IL_0057
@@ -814,6 +822,11 @@ ok   RareKeyLoss (nint 64): fails, as it must: keys [42], [0]: missing, repeated
 ok   DetachedTailCandidate (nint 64): skipped, as it must: node induction: missing, repeated or foreign node at OrderedLinks::UnreachableExit IL_0017
 ok   MissingDisjointness (nint 64): skipped, as it must: sorted input chains may share nodes. Use Disjoint before Sorted only if justified
 ok   WrongSnapshot (nint 64): skipped, as it must: snapshot both input chains in order
+ok   AdjacentNodes (nint 64): proved
+ok   DifferentSelector (nint 64): skipped, as it must: unrecognized guarded index in a node projection
+ok   StableAtMost (nint 64): proved
+ok   StrictBoundary (nint 64): fails, as it must: chain [0,-1], pivot 0: wrong node identity or order at NodeSelections::AtMostFirst IL_0053
+ok   OnlySampledPivot (nint 64): skipped, as it must: node induction: must advance to the original successor at NodeSelections::SkipAtSeven IL_003e
 ok   InvertsSubtrees (nint 64): proved
 ok   VisitPreservesTree (nint 64): proved
 ok   OnlySwapsRoot (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null), node 2 children [0,4]: node 2 expected [4,0], got [0,4] at TreeOperations::Shallow IL_0022
@@ -1033,6 +1046,24 @@ ok   InvalidOwnerLayout (nint 64): skipped, as it must: the static constructor o
 ok   InvalidOwnerField (nint 64): skipped, as it must: the static constructor of EmbeddedOwner
 ok   InvalidStaticField (nint 64): skipped, as it must: the static constructor of InvalidStaticSentinel
 ok   InvalidNestedSize (nint 64): skipped, as it must: the static constructor of OversizedSentinel
+ok   NonIncreasingPrefix (nint 64): proved
+ok   EarliestMinimum (nint 64): proved
+ok   PartitionAfterEquals (nint 64): proved
+ok   UnorderedThreshold (nint 64): skipped, as it must: inferred loop invariant fails on entry at OrderedScanChecks::FirstGreater IL_001e
+ok   ForgetsOtherWrites (nint 64): fails, as it must: returns false at OrderedScanChecks::ForgetsOtherWrites when a = 3 items [00 00 00 00 01 00 00 00 00 01 01 01]
+ok   UnreachableLocal (nint 64): skipped, as it must: inferred array order inconclusive: returns false at OrderedScanChecks::UnreachableLocal
+ok   StalledInterval (nint 64): fails, as it must: repeats a loop state without progress at OrderedScanChecks::StalledInterval IL_0010 when a = 2 items [01 00 00 90 00 00 00 94]
+       repeats a loop state without progress at OrderedScanChecks::StalledInterval IL_0010 when a = 3 items [02 00 00 C0 01 00 00 E0 00 00 00 80]
+ok   BoundedChanges (nint 64): fails, as it must: returns false at OrderedScanChecks::BoundedChanges when a = 4 items [00 00 00 00 80 00 80 80 80 00 00 00 00 00 00 00]
+ok   AssumedChanges (nint 64): proved
+ok   ScanFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
+ok   MeasureFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
+ok   CombinedFlags (nint 64): proved
+ok   SharedFlags (nint 64): proved
+ok   SameHighBits (nint 64): proved
+ok   MissesSignBit (nint 64): fails, as it must: returns false at OrderedScanChecks::MissesSignBit when a = 3 items [00 00 00 00 00 00 00 80 00 00 00 00]
+ok   BoundedBitPairs (nint 64): fails, as it must: returns false at OrderedScanChecks::BoundedBitPairs when a = 4 items [00 00 00 00 00 00 00 80 80 00 00 80 00 00 00 00]
+ok   AssumedBitPairs (nint 64): proved
 ok   OnlyPaidShips (nint 64): proved
 ok   CancelledStaysCancelled (nint 64): proved
 ok   CannotShipWithoutPayment (nint 64): proved
@@ -1048,6 +1079,11 @@ ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::Unn
 ok   SparseStates (nint 64): proved
 ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   InlineCommands (nint 64): proved
+ok   EarlierLarger (nint 64): proved
+ok   Separated (nint 64): proved
+ok   SharedSource (nint 64): proved
+ok   DifferentColumns (nint 64): fails, as it must: returns false at PairScanChecks::DifferentColumns when a = 2 items [00 00 00 00 01 00 00 00]
+ok   LastPair (nint 64): fails, as it must: returns false at PairScanChecks::LastPair when a = 4 items [00 00 00 00 01 00 00 00 03 00 00 00 02 00 00 00]
 ok   SortedPermutation (nint 64): proved
 ok   UnevenParts (nint 64): proved
 ok   BrokenMiddle (nint 64): fails, as it must: keys [1,0]: repeats a recursive call without progress at PartitionChecks::OffByOne IL_0000
@@ -1066,6 +1102,15 @@ ok   SynchronizedSteps (nint 64): fails, as it must: chain of length 2: wrong Bo
 ok   NeverReturnsOnCycle (nint 64): fails, as it must: prefix 0, cycle length 1: repeats a loop state without terminating at WalkQueries::Spins IL_000a
 ok   FailsOnSeven (nint 64): fails, as it must: wrong Boolean result at WalkQueries::OnlyShort IL_0055 when prefixLength = 7
 ok   ChangesShape (nint 64): skipped, as it must: node predicates require a read-only pointer walk
+ok   LastIndexOfList (nint 64): proved
+ok   ContainsNewItem (nint 64): proved
+ok   IndexPastCount (nint 64): fails, as it must: indexes a list out of range at PredicateReads/<>c__DisplayClass2_0::<IndexPastCount>b__0 IL_0009
+ok   WritesInPredicate (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
+ok   OppositeDirections (nint 64): proved
+ok   NoLocalMinimum (nint 64): proved
+ok   BoundedValley (nint 64): fails, as it must: returns false at PredicateReads::BoundedValley when a = 4 items [00 00 00 00 05 00 00 00 00 00 00 00 01 00 00 00]
+ok   IndexPartition (nint 64): proved
+ok   NonemptyPartition (nint 64): proved
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
@@ -1205,6 +1250,21 @@ ok   DistinctPrefix (nint 64): proved
 ok   StrictCompaction (nint 64): proved
 ok   IncorrectCount (nint 64): fails, as it must: returns false at Compaction::IncorrectCount when loop IL_001e local 1 = 1 (under invariant), loop IL_001e local 0 = 1 (under invariant), loop IL_001e memory (under invariant)
 ok   CopiesDuplicates (nint 64): skipped, as it must: inferred loop invariant is not preserved at Compaction::CopyEqual IL_001e
+ok   RepeatedGuard (nint 64): fails, as it must: repeats a loop state without progress at ScanCycles::EndOfSevens IL_0004 when a = 1 items [07 00 00 00]
+ok   CannotEnter (nint 64): proved
+ok   OutsideSearch (nint 64): skipped, as it must: loop measure does not decrease at ScanCycles::EndOfSevens IL_0002
+ok   ChangingLocal (nint 64): skipped, as it must: loop measure does not decrease at ScanCycles::ChangingLocal IL_0004
+ok   SuffixAboveLimit (nint 64): proved
+ok   NeitherFlag (nint 64): proved
+ok   MissingFlag (nint 64): fails, as it must: returns false at ScanPredicateChecks::MissingFlag when a = 1 items [02 04 04 04]
+ok   StopsAtTieOrReversal (nint 64): proved
+ok   SameArrayStopsImmediately (nint 64): proved
+ok   PrefixAfterThree (nint 64): fails, as it must: returns false at ScanPredicateChecks::PrefixAfterThree when a = 4 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00], b = 1073741792 items [01 00 00 00 01 00 00 00 01 00 00 00 00 00 00 00 ...]
+ok   OppositeEndpoints (nint 64): proved
+ok   SkipsAlternate (nint 64): skipped, as it must: inferred loop invariant is not preserved at ScanPredicateChecks::Strided IL_0010
+ok   AliasedPair (nint 64): fails, as it must: returns false at ScanPredicateChecks::AliasedPair when a = 2 items [07 00 00 00 08 00 00 00] (when b is a)
+ok   BeyondShortSearch (nint 64): fails, as it must: returns false at ScanPredicateChecks::BeyondShortSearch when a = 16 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   NoShortInput (nint 64): proved
 ok   FirstCommonIdentity (nint 64): proved
 ok   ReorderedCursors (nint 64): proved
 ok   FinalNode (nint 64): proved
@@ -1456,6 +1516,14 @@ ok   MustThrowConflict (nint 64): skipped, as it must: check [Throws] separately
 ok   InvalidSecondType (nint 64): skipped, as it must: [Throws] needs a supported framework exception type, got System.Int32
 ok   AbortIsNotAllowed (nint 64): fails, as it must: calls FailFast at AllowedExceptions::AbortIsNotAllowed IL_0005
 ok   .ctor (nint 64): proved
+ok   LookupByCursor (nint 64): proved
+ok   WrongDescent (nint 64): fails, as it must: preorder [-1,_,0,_,_], contains 0: wrong tree predicate (expected True, returned False) at TreeLookups::OnlyLeft IL_0019
+ok   NonDescendingLookup (nint 64): skipped, as it must: node induction: tree query must descend to a child at TreeLookups::Stuck IL_002b
+ok   InsertByValue (nint 64): proved
+ok   DuplicateLeaf (nint 64): fails, as it must: preorder [0,_,_], add 0: expected [0], returned [0,0] in order at TreeLookups::Duplicate IL_0040
+ok   ReinsertResult (nint 64): skipped, as it must: node induction: insertion must descend to an original child at TreeLookups::Twice IL_0027
+ok   UneditedInsertion (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   NonEmptyConstructor (nint 64): skipped, as it must: expected an empty constructor on TreeLookups/WithCycle in a node proof
 ok   MatchesInOrder (nint 64): proved
 ok   ReorderedTreeChecks (nint 64): proved
 ok   DetectsUnorderedTree (nint 64): proved
@@ -1559,6 +1627,9 @@ ok   BadgePair (nint 64): proved
 ok   BadgePresent (nint 64): fails, as it must: returns false at DirectInputs::BadgePresent when b = null
 ok   DirectLabel (nint 64): fails, as it must: returns false at DirectInputs::DirectLabel when l = { Level = 0 }
 ok   DirectAssumed (nint 64): fails, as it must: returns false at DirectInputs::DirectAssumed when a = { V = 0 }
+ok   MinimumIsAttained (nint 64): proved
+ok   LastPairCanWin (nint 64): fails, as it must: returns false at WindowScanChecks::LastPairCanWin when a = 4 items [00 00 00 00 01 00 00 00 00 00 00 00 FF FF FF FF]
+ok   MustCoverFirstPair (nint 64): fails, as it must: returns false at WindowScanChecks::MustCoverFirstPair when a = 2 items [00 00 00 00 01 00 00 00]
 ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved

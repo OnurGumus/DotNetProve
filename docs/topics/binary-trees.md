@@ -12,8 +12,12 @@ check their order. It covers:
   [list of children](#trees-with-array-or-list-children)
 - [inserting, removing and replacing children](#editing-child-collections), and
   [moving a subtree](#moving-a-subtree)
+- [flattening a tree in preorder](#flattening-a-tree-in-preorder)
+- [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
 - [checking the key order](#strict-in-order-tree-keys) of a binary search tree
-- [removing a key](#removing-a-key-from-a-binary-search-tree) from one
+- [preserving keys during a rotation](#preserving-keys-during-a-rotation)
+- [searching for and inserting keys](#searching-and-inserting-keys) in an ordered tree
+- [removing a key](#removing-a-key-from-a-binary-search-tree)
 
 Read the next two sections and the mirroring example first. After that, go to
 the kind of method you have. The exact code shapes the prover accepts are in the
@@ -465,6 +469,93 @@ that would create a cycle. It still permits reordering under one parent.
 See the [positive and negative tests](../../tests/csharp/ChildMoves.cs)
 and [support limits](../reference/linked-structures.md#subtree-moves).
 
+## Flattening a tree in preorder
+
+Preorder visits the root, then the left subtree, then the right subtree.
+Flattening should leave a single chain along right links. Every left
+link should be null, and the chain must end after the final original node.
+
+```csharp
+static IEnumerable<Tree> Preorder(Tree? node)
+{
+    if (node == null) yield break;
+    yield return node;
+    foreach (var n in Preorder(node.Left)) yield return n;
+    foreach (var n in Preorder(node.Right)) yield return n;
+}
+
+[Prove, NoThrow]
+static bool CheckFlatten(Tree? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.Left), nameof(Tree.Right)));
+    var before = Preorder(root).ToArray();
+    Flatten(root);
+    foreach (var node in before)
+    {
+        if (root != node || node.Left != null) return false;
+        root = node.Right;
+    }
+    return root == null;
+}
+```
+
+The [loop](../../examples/algorithms/Validation/Algorithms.cs) follows
+right links from the left child to find a free link. Attaching the
+original right subtree there puts it after every node of the left
+subtree in preorder. Writing directly to the left child's right link
+would lose a grandchild already there.
+
+The prover checks the iterator's yield order and the comparison loop.
+For each step of the implementation it checks that the current root
+has a null left link and the rest of the tree has the required preorder.
+The remaining tree has one fewer node. The proof treats the saved
+traversal as a mathematical snapshot and assumes sufficient stack and
+successful allocation. See [supported code shapes](../reference/linked-structures.md#preorder-chains).
+
+## Read-only tree aggregates
+
+Suppose two different leaves both have key 7. A leaf count must include
+both. A set of keys contains 7 only once, so count nodes by traversing
+the tree. Here `Walk` is the [preorder iterator](#flattening-a-tree-in-preorder)
+with child fields `L` and `R`.
+
+```csharp
+[Prove, NoThrow]
+public static bool CheckLeafCount(Tree? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.L), nameof(Tree.R)));
+    return LeafCount(root) == Walk(root).LongCount(p => p.L == null && p.R == null);
+}
+```
+
+An empty tree has zero leaves. At a node with no children the answer is
+one. Otherwise the answer is the sum of the two subtree counts. A method
+that counts a node as a leaf whenever *either* child is null fails on a
+root whose only child has two leaves. It returns one when the answer is two.
+
+For a maximum, repeated keys make no difference. Save a set of keys before
+the call and specify the value the method should return on an empty tree.
+
+```csharp
+[Prove, NoThrow]
+public static bool CheckLargestKey(Tree? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.L), nameof(Tree.R)));
+    var keys = Prove.TreeKeys(root, nameof(Tree.Key));
+    return LargestKey(root) == keys.DefaultIfEmpty(int.MinValue).Max();
+}
+```
+
+The prover checks the empty case and each combination of present children.
+For each present child it assumes the query returns the specified result
+on that smaller tree. It executes the compiled method to check the result
+at the parent. This covers every finite depth with sufficient call stack.
+No key ordering is assumed. An inconclusive induction step leaves the
+claim open. A counterexample lists keys in preorder with `_` for null.
+
+See the [specs](../../examples/algorithms/Transfer/Proof.cs) for threshold and
+branch predicates and the [supported operations](../reference/linked-structures.md#read-only-tree-aggregates).
+
 ## Strict in-order tree keys
 
 In a binary search tree, smaller keys are on the left and larger keys are on the
@@ -555,6 +646,128 @@ The proof assumes sufficient call stack and has no fixed depth limit.
 
 See the [working and faulty implementations](../../tests/csharp/TreeOrder.cs)
 and [supported tree predicates](../reference/linked-structures.md#tree-order-predicates).
+
+## Searching an unordered tree
+
+A read-only search can visit both children in either order. Compare its
+answer with membership in the original set of keys. This
+[spec](../../examples/algorithms/Holdout/Proof.cs) allows an empty tree,
+duplicate values and any arrangement of keys.
+
+```csharp
+[Prove, NoThrow]
+static bool CheckContainsTree(Tree? root, int key)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.Left), nameof(Tree.Right)));
+    var expected = Prove.TreeKeys(root, nameof(Tree.Key)).Contains(key);
+    return ContainsTree(root, key) == expected;
+}
+```
+
+For a nonempty tree, the key occurs at the root or in at least one child
+subtree. Each direct recursive call has to descend to a child and keep
+the requested key. The prover checks that the actual branches combine
+the two child answers and the root comparison correctly. It assumes
+sufficient stack space.
+
+The [pruning example](../../tests/csharp/NodeInduction.cs) shows why
+ordering matters. When the root is 0 and its left child is 1, a search
+for 1 that only visits the right subtree can miss it.
+
+## Preserving keys during a rotation
+
+A left rotation promotes the right child. Its former left subtree belongs
+between the two nodes in key order, so it becomes the old root's right
+subtree. The smallest example that exposes a lost middle subtree has
+three nodes.
+
+```text
+    0                  2
+     \                /
+      2      -->     0
+     /                \
+    1                  1
+```
+
+Both traversals must yield `0, 1, 2` in order. If the method clears the old
+root's right link, the result still looks sorted but key 1 is missing.
+The [spec](../../examples/algorithms/Transfer/Proof.cs) checks both strict
+order and equality with the original key set.
+
+```csharp
+[Prove, NoThrow]
+public static bool CheckPromoteRight(Tree? root)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.L), nameof(Tree.R)));
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(Tree.Key)));
+    var before = Prove.TreeKeys(root, nameof(Tree.Key));
+    var result = PromoteRight(root);
+    return Prove.StrictlyIncreasingInOrder(result, nameof(Tree.Key))
+        && before.SetEquals(Prove.TreeKeys(result, nameof(Tree.Key)));
+}
+```
+
+The claim covers empty trees and every finite input with strictly increasing
+keys. It allows any resulting shape with those keys in order. Returning the
+input unchanged would pass, so a caller that needs a specific new root or
+a height guarantee needs a separate check.
+
+The prover follows the compiled link reads and writes. An untouched
+subtree stands for its entire sequence of keys. The first access to one
+of its child fields splits the proof into the four combinations of absent
+and present children. This also applies to a write that overwrites a
+link without reading it. See the [supported code](../reference/linked-structures.md#ordered-tree-rotations)
+and [single and double rotation tests](../../tests/node-traversal/TreeRewrites.cs).
+
+## Searching and inserting keys
+
+A one-node tree with key `0` tests two easy mistakes. Searching for `0`
+must succeed even though both children are null. Inserting `0` must leave
+just one occurrence. A set comparison alone would accept two copies.
+
+The following [specs](../../examples/algorithms/Validation/Proof.cs) check the
+[implementations](../../examples/algorithms/Validation/Algorithms.cs) on every
+finite tree with strictly increasing in-order keys, including the empty tree.
+They accept any signed 32-bit key.
+
+```csharp
+[Prove, NoThrow]
+static bool CheckSearch(Tree? root, int key)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.Left), nameof(Tree.Right)));
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(Tree.Key)));
+    var expected = Prove.TreeKeys(root, nameof(Tree.Key)).Contains(key);
+    return Search(root, key) == expected;
+}
+
+[Prove, NoThrow]
+static bool CheckInsert(Tree? root, int key)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(Tree.Left), nameof(Tree.Right)));
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(Tree.Key)));
+    var expected = Prove.TreeKeys(root, nameof(Tree.Key));
+    expected.Add(key);
+    var result = Insert(root, key);
+    return Prove.StrictlyIncreasingInOrder(result, nameof(Tree.Key))
+        && expected.SetEquals(Prove.TreeKeys(result, nameof(Tree.Key)));
+}
+```
+
+For search, each iteration must either give the right answer or enter a
+smaller subtree that contains the requested key exactly when the current
+tree does. A branch can discard the right subtree when the key is smaller
+than the root because all keys on the right are greater than the root.
+
+For insertion, the prover checks the empty tree first. A fresh leaf starts
+with null children and a zero key. The prover follows the assignments in
+the object initializer. For a nonempty tree, induction lets each recursive
+call on an original child add the requested key to that child's set.
+The prover checks strict order across both child links and checks membership
+of an arbitrary integer in the entire result. The proof assumes sufficient
+stack and successful allocation.
+
+See the [supported code shapes](../reference/linked-structures.md#ordered-tree-updates)
+and [additional examples](../../tests/csharp/TreeLookups.cs).
 
 ## Removing a key from a binary search tree
 

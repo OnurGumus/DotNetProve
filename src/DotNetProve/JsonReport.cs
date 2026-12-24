@@ -41,7 +41,7 @@ static class JsonReport
         {
             marker = c.Marker, workers = c.Workers, memoryModel = "sequential consistency"
         } : null,
-        source = Source(d.Ref, 0), elapsedMs = d.Ms,
+        source = Source(d.Ref, 0), elapsedMs = d.Ms, profile = d.Profile?.Report(),
         dependencies = d.Relies.Union(d.Boundaries).Select(r => r.Key).Order(),
         problems = d.Found.Select(f => new
         {
