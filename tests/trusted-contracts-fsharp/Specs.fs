@@ -369,3 +369,12 @@ type Inventory(first: State) =
             state <- { state with Stock = { Count = 0 } }
             save state.Stock.Count
     }
+
+type PendingOrders() =
+    let mutable pending = System.Collections.Generic.Queue<Stock>()
+
+    [<ProveFails("enqueues null")>]
+    member _.ReplaceAndEnqueueNull() = task {
+        pending <- System.Collections.Generic.Queue<Stock>()
+        pending.Enqueue Unchecked.defaultof<Stock>
+    }

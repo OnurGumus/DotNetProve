@@ -855,3 +855,23 @@ static class Quotes
     [Prove]
     static bool QuoteCaller(int n) => North.Price.Quote(n) == n;
 }
+
+static class UnmatchedCalls
+{
+    [ProveFails("fails a Contract.Assert")]
+    static async Task FailedCaller(int n)
+    {
+        await Shop.Orders.Client.Send(n);
+        Contract.Assert(n > 0);
+    }
+
+    [AssumeContract("Task::FromResult<Boolean>"), ProveFails("skipped: Did you mean System.Threading.Tasks.Task::FromResult<Boolean>?")]
+    static bool CompletedContract(bool value)
+    {
+        Contract.Requires(value);
+        return true;
+    }
+
+    [Prove]
+    static async Task<bool> AwaitCompleted() => await Task.FromResult(true);
+}

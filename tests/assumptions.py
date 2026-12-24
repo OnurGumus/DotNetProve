@@ -201,8 +201,9 @@ for name, group in trusted.items():
             assert all(a["method"].startswith("Client::") for a in found), check
             if name == "CanSend":
                 assert "[Send]" in check["witness"], check
-        elif name in ("Caller", "QuoteCaller", "OtherSendOverload"):
-            assert check["status"] == "proved" and not found, check
+        elif name in ("Caller", "QuoteCaller", "OtherSendOverload", "FailedCaller", "AwaitCompleted"):
+            expected_status = "refuted" if name == "FailedCaller" else "proved"
+            assert check["status"] == expected_status and not found, check
             assert [d["code"] for d in check["diagnostics"]] == ([] if name == "OtherSendOverload" else ["PROVE012"]), check
         elif name in unconditional:
             assert check["status"] == "proved" and not check["assumptions"], check

@@ -94,6 +94,8 @@ ok   RepeatedReads (nint 32): proved (with the contracts of Orders::save)
 ok   RepeatedReads (nint 64): proved (with the contracts of Orders::save)
 ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
 ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
+ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 exit 0

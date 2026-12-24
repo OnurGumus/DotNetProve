@@ -433,7 +433,6 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (proof.CoverageMethod is { } site)
                 diagnostics = diagnostics.ConvertAll(d => d with { Site = site });
             diagnostics.AddRange(assumed.Diagnostics());
-            diagnostics.AddRange(contractWarnings);
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
@@ -467,6 +466,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // An unsupported instruction can interrupt a trial after an opaque
     // call but before its dependencies were collected.
     opaque.UnionWith(proof.OpaqueAssumptions);
+    contractWarnings.UnionWith(proof.ContractWarnings);
+    diagnostics.AddRange(contractWarnings);
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var suggested = ProofRules.CanInfer(infer, result, proof.Refuted, proof.Found.Any(f => f.Answer == "unknown"))
         ? proof.SuggestContracts(result == "proved", !options.Suggest || options.SuggestNullChecks) : null;
@@ -848,7 +849,8 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
     foreach (var issue in d.Diagnostics)
     {
         bool error = issue.IsError;
-        if (error == ok) continue;
+        // A missed contract also affects how to interpret a counterexample.
+        if (error == ok && issue.Code != "PROVE012") continue;
         reported |= error;
         string message = $"{d.Name} (nint {d.Width}): {issue.Message} (IL_{issue.Pc:x4})";
         if (options.Msbuild)
@@ -11429,7 +11431,13 @@ sealed partial class Proof
                         // needs neither a pool slot nor a split. A write or await
                         // creates a new version and invalidates the lookup.
                         if (_awaits && storedId.K is > 0 && v.Ref is { } storedRef)
-                            _loaded[ObjectKey(FieldLocation(st.Mem, field), slot.RequireType())] = new("object", 0, null, Ref: storedRef);
+                        {
+                            // Field reads attach element nullability to the descriptor.
+                            // Use the concrete id so distinct references stay distinct at joins.
+                            string type = slot.RequireType();
+                            _loaded[ObjectKey(FieldLocation(st.Mem, field), type)] =
+                                new(storedId.Smt, 0, null, Ref: storedRef, Null: Cond.False, Obj: new([storedRef.Mem], Type: type));
+                        }
                     }
                     Next(); return;
                 }

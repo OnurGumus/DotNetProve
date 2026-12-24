@@ -222,6 +222,16 @@ ok   QuoteCaller (nint 32): proved
 tests/trusted-contracts/Specs.cs(856,39): warning PROVE012: QuoteCaller (nint 32): [AssumeContract] for Price::Quote was not applied to North.Price::Quote. Include the namespace in the target (IL_0001)
 ok   QuoteCaller (nint 64): proved
 tests/trusted-contracts/Specs.cs(856,39): warning PROVE012: QuoteCaller (nint 64): [AssumeContract] for Price::Quote was not applied to North.Price::Quote. Include the namespace in the target (IL_0001)
+ok   FailedCaller (nint 32): fails, as it must: fails a Contract.Assert at UnmatchedCalls/<FailedCaller>d__0::MoveNext IL_0071 when n = 0 (0x0)
+tests/trusted-contracts/Specs.cs(864,9): warning PROVE012: FailedCaller (nint 32): [AssumeContract] for Client::Send was not applied to Shop.Orders.Client::Send. Include the namespace in the target (IL_0010)
+ok   FailedCaller (nint 64): fails, as it must: fails a Contract.Assert at UnmatchedCalls/<FailedCaller>d__0::MoveNext IL_0071 when n = 0 (0x0)
+tests/trusted-contracts/Specs.cs(864,9): warning PROVE012: FailedCaller (nint 64): [AssumeContract] for Client::Send was not applied to Shop.Orders.Client::Send. Include the namespace in the target (IL_0010)
+ok   CompletedContract (nint 32): skipped, as it must: [AssumeContract] cannot match Task::FromResult<Boolean> without its namespace. Did you mean System.Threading.Tasks.Task::FromResult<Boolean>?
+ok   CompletedContract (nint 64): skipped, as it must: [AssumeContract] cannot match Task::FromResult<Boolean> without its namespace. Did you mean System.Threading.Tasks.Task::FromResult<Boolean>?
+ok   AwaitCompleted (nint 32): proved
+tests/trusted-contracts/Specs.cs(876,49): warning PROVE012: AwaitCompleted (nint 32): [AssumeContract] for Task::FromResult<Boolean> was not applied to System.Threading.Tasks.Task::FromResult<Boolean>. Include the namespace in the target (IL_000b)
+ok   AwaitCompleted (nint 64): proved
+tests/trusted-contracts/Specs.cs(876,49): warning PROVE012: AwaitCompleted (nint 64): [AssumeContract] for Task::FromResult<Boolean> was not applied to System.Threading.Tasks.Task::FromResult<Boolean>. Include the namespace in the target (IL_000b)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

@@ -298,6 +298,7 @@ sealed partial class Proof
                 if (x.Code is ILOpCode.Call or ILOpCode.Callvirt)
                 {
                     var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+                    CheckContractName(call, frame.Method, x.Pc);
                     if (worker.Machine is { } active && ReadsToken(call) && CancellationMember(call))
                         st.Stack[^1] = ReadAsyncValue(st.Stack[^1], st, active);
                     // Pattern matching a captured Result takes the address of
@@ -350,7 +351,6 @@ sealed partial class Proof
                     }
                     if (managed && (call.TrustedTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
-                        CheckContractName(call, frame.Method, x.Pc);
                         if (!call.TrustedTask && m.IsFSharp && call.Def is { } helper && helper.M == m &&
                             !call.HasThis && IsResultTask(call.Sig.ReturnType) && call.MethodArgs.Length == 0 &&
                             call.TypeArgs.Length == 0 && (FSharpTaskAwait(worker, after) || resultFactory && after.Code == ILOpCode.Ret))
