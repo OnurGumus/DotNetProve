@@ -77,17 +77,18 @@ sealed partial class Proof
             return new Val("option", 0, null, Null: nil) { Option = new(id, value) };
         }
 
-        Val Arm(string arm, string type)
+        Val Arm(string arm, string type, Slot? declared)
         {
             try
             {
                 // Parameters use CaseInput for nested arms. A contract call
-                // instead needs a fresh result with no input assumptions.
+                // instead needs a fresh result with the checked return annotations.
                 if (!report && OpenName(type) is ListType or OptionType or ValueOptionType)
                 {
-                    var part = SlotOf(type);
+                    var part = declared ?? SlotOf(type);
                     string symbol = name + "$2e$" + arm;
-                    return part.Kind == 'l' ? SymbolicList(part, symbol, input: false, required: false)
+                    return part.Kind == 'l' ? SymbolicList(part, symbol, input: false,
+                        required: part.Nullness == 1, nonNullElements: part.NonNullElements)
                         : FunctionalInput(part, symbol, false, false, report: false);
                 }
                 return Input(arm, type);
@@ -97,7 +98,7 @@ sealed partial class Proof
         Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
             ? Case(second, null, Input("Value", types[0]))
-            : Case(second, Arm("Ok", types[0]), Arm("Error", types[1]));
+            : Case(second, Arm("Ok", types[0], slot.Cases?.First), Arm("Error", types[1], slot.Cases?.Other));
     }
 
     Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
@@ -106,12 +107,19 @@ sealed partial class Proof
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
+        Val ElementId(Val i)
+        {
+            Val id = _s.Name($"({name}_at {i.Smt})", 32);
+            // Returned elements can also refer to objects allocated by
+            // the caller. Exclude only zero, preserving every other ID.
+            return !input && nonNullElements ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
+        }
         if (!input && Primitive(item) == "String")
         {
             CheckElementName(item);
             StringFns();
             _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
-            Val Text(Val i) => StringOf(_s.Name($"({name}_at {i.Smt})", 32));
+            Val Text(Val i) => StringOf(ElementId(i));
             return ListValue(new(length, Text)) with { Null = required ? null : _s.FreshBool(name + "_null") };
         }
         if (!ReferenceListElement(item))
@@ -126,7 +134,7 @@ sealed partial class Proof
         _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
         Val At(Val i)
         {
-            Val raw = _s.Name($"({name}_at {i.Smt})", 32);
+            Val raw = ElementId(i);
             // A fresh wrapper may reference a caller allocation. The pool
             // only supplies pre-call children. Length alone is still safe.
             if (!input && !NumbersOnly(item))

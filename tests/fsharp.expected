@@ -303,6 +303,13 @@ ok   wrapString (nint 64): proved
 ok   readWrappedString (nint 64): proved (with the contracts of Functional::wrapString)
 ok   stringFailure (nint 64): proved
 ok   readStringFailure (nint 64): proved (with the contracts of Functional::stringFailure)
+ok   checkedLists (nint 64): proved
+ok   readCheckedLists (nint 64): proved (with the contracts of Functional::checkedLists)
+ok   nullableMessages (nint 64): proved
+ok   missingMessage (nint 64): fails, as it must: returns false at Functional::missingMessage
+ok   invalidMessages (nint 64): fails, as it must: returns a Result list with a null element at Functional::invalidMessages
+ok   invalidList (nint 64): fails, as it must: returns a null Result list at Functional::invalidList
+ok   invalidAccount (nint 64): fails, as it must: returns a Result list with a null element at Functional::invalidAccount
 ok   scanBatchField (nint 64): proved
 ok   scanBatchAfterWrite (nint 64): proved
 ok   replacedBatch (nint 64): fails, as it must: returns false at Functional::replacedBatch when items = Ok list of length 65793, batch = { Items = Ok list of length 0, Revision = 0 } (when other is batch)

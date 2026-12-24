@@ -349,6 +349,46 @@ let stringFailure (x: string) : Result<int, string list> =
 [<Prove>]
 let readStringFailure (x: string) = hasMessage x (stringFailure x)
 
+// The contract only specifies the tag. The declared element types must
+// still be checked on return and preserved when callers read either arm.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let checkedLists ok : Result<Account list, string list> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<Account list, string list>>()) = ok)
+    if ok then Ok [{ Balance = 0 }] else Error ["missing"]
+
+[<Prove>]
+let readCheckedLists ok =
+    match checkedLists ok with
+    | Ok (a::_) -> not (obj.ReferenceEquals(a, null))
+    | Error (s::_) -> s.Length >= 0
+    | _ -> true
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let nullableMessages (s: string | null) : Result<int, (string | null) list> =
+    Contract.Ensures(Result.isError (Contract.Result<Result<int, (string | null) list>>()))
+    Error [s]
+
+[<ProveFails("returns false")>]
+let missingMessage () =
+    match nullableMessages null with
+    | Error (s::_) -> not (isNull s)
+    | _ -> true
+
+[<ProveFails("null element")>]
+let invalidMessages () : Result<int, string list> =
+    Contract.Ensures(Result.isError (Contract.Result<Result<int, string list>>()))
+    Error ["first"; Unchecked.defaultof<string>]
+
+[<ProveFails("null Result list")>]
+let invalidList () : Result<Account list, int> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<Account list, int>>()))
+    Ok Unchecked.defaultof<Account list>
+
+[<ProveFails("null element")>]
+let invalidAccount () : Result<Account list, int> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<Account list, int>>()))
+    Ok [Unchecked.defaultof<Account>]
+
 // Both arms have the same element type. Their observations must follow
 // the descriptor in the selected arm and the current memory version.
 type Entry = { mutable Amount: int }

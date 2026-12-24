@@ -438,6 +438,9 @@ Supported:
 - A contract can describe a returned `Result<string option, int>` or
   `Result<int, string list>`. The tests `wrapString` and `stringFailure`
   use helper predicates to specify the returned text as well as the tag.
+  With nullable checking enabled, the prover checks the selected arm on
+  return. A caller can read a `string list` element without a null check.
+  An element of a `(string | null) list` can still be null.
 
 Watch for:
 

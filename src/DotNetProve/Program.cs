@@ -3060,6 +3060,8 @@ sealed partial class Proof
             if (ret.Value is { Choice: not null } result && IsChoiceType(sig.ReturnType))
                 _obligations.Add(new(ret.Path, ValidChoice(result, self, 0),
                     "returns a null choice payload", where, self, -1, Trace: ret.Trace));
+            if (ContractListResult(self, sig.ReturnType)?.Cases is { } cases)
+                CheckResultLists(self, ret, cases, where);
             // Invoke assumes the declared result type's invariant, even
             // for a field or a private helper returning an unfinished this.
             // A receiver check covers it only if unconditional and at least as strong.
@@ -7947,7 +7949,7 @@ sealed partial class Proof
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
-    Val? FreshResult(string type, Val[]? passed = null)
+    Val? FreshResult(string type, Val[]? passed = null, Slot? declaredResult = null)
     {
         if (type == "String[]")
         {
@@ -7976,7 +7978,7 @@ sealed partial class Proof
             return ObjectFrom(id, type, id.Smt, made);
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
-            return FunctionalInput(functional, $"out{_results++}", false, false, report: false);
+            return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false);
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -10026,7 +10028,8 @@ sealed partial class Proof
                 PublishedEffects? effects = null;
                 var reference = TrustedContract(callee.Def) ? null : InferCallEffects(callee, returns, cargs, st.Mem, out allocated, out effects);
                 var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
-                    Result = reference ?? FreshResult(returns, cargs) };
+                    Result = reference ?? FreshResult(returns, cargs,
+                        returns == callee.Sig.ReturnType ? ContractListResult(callee.Def, returns) : null) };
                 if (TrustedContract(callee.Def) && OpaqueHelper(callee.Def))
                     SameResults(callee, world.TrustedTarget(callee.Def.M, callee.Def.H)!, cargs, pass.Result!, st, f);
                 if (pass.Result is null && returns != "Void")

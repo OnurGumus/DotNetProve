@@ -39,6 +39,8 @@ direct relationship leaves longer cycles open.
 For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#options-and-results-in-fields),
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
+For a contracted return, check the list and its elements separately.
+Use `(string | null) list` if a missing message is valid.
 Use field predicates for record lists. For a mutable `Result` field,
 check both replacement of the list through an alias and changes to a
 shared record in the list. A skipped comparison of nested

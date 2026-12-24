@@ -39,18 +39,20 @@ sealed partial class Proof
     // for a counterexample at a fresh, unrestricted index before allowing
     // this assumption to cross a contract or a field store.
     void CheckListElements(State st, Val value, Slot slot, string message, MethodRef method, int pc, Cond? active = null)
+        => Oblige(st, ListElementsPresent(value, slot, active ?? Cond.True), message, method, pc);
+
+    Cond ListElementsPresent(Val value, Slot slot, Cond active)
     {
-        if (!slot.NonNullElements || value.IsNullLiteral) return;
+        if (!slot.NonNullElements || value.IsNullLiteral) return Cond.True;
         string item = FunctionalTypes(slot.RequireType())[0];
         bool text = Primitive(item) == "String";
-        if (!text && !ReferenceListElement(item)) return;
+        if (!text && !ReferenceListElement(item)) return Cond.True;
         var list = Indexed(value.List);
-        if (list.Length.K == 0 || list.Records?.Type == item) return;
+        if (list.Length.K == 0 || list.Records?.Type == item) return Cond.True;
         var index = list.Length.K == 1 ? ZeroIndex : _s.Fresh($"listCheck{_listChecks++}", 32);
         var present = _s.And(_s.Not(Smt.NullOf(value)), _s.Compare("bvult", index, list.Length));
-        if (active != null) present = _s.And(active, present);
         Cond nil = text ? Smt.NullOf(list.At(index)) : ListElementNull(list, index);
-        Oblige(st, _s.Or(_s.Not(present), _s.Not(nil)), message, method, pc);
+        return _s.Or(_s.Not(_s.And(active, present)), _s.Not(nil));
     }
 
     // Read a record lazily, using the same object pool as an ordinary
