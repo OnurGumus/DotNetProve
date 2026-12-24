@@ -688,6 +688,19 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     fi
     if [ "$name" = fstoolkit-fsharp ]; then
         dotnet fsi --reference:"$out/FsToolkit.ErrorHandling.dll" --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
+        # Guard the query shape rather than wall-clock time. Repeating
+        # ackermannize_bv per obligation made an eight-field form take seconds.
+        mkdir "$work/validation-queries"
+        TMPDIR="$work/validation-queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" \
+            --only allErrorsOkMeansPresent --widths 64 --report text > "$work/validation.txt" 2>&1 \
+            || { cat "$work/validation.txt"; exit 1; }
+        if ! grep -Fqx '(check-sat)' "$work/validation-queries"/*.smt2 ||
+            grep -Fq 'ackermannize_bv' "$work/validation-queries"/*.smt2; then
+            cat "$work/validation.txt"
+            echo "Expected incremental checks for multi-field validation"
+            exit 1
+        fi
+        echo "ok   multi-field validation reuses string constraints"
         # Release inlines the option builder. Debug exercises its base constructor.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-fstoolkit" -v quiet -nologo \
             > "$work/debug-fstoolkit.log" 2>&1 || { cat "$work/debug-fstoolkit.log"; exit 2; }
@@ -700,6 +713,21 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     fi
     if [ "$name" = functions-fsharp ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
+        # A 65,534-byte array and the one-reference capture need 65,536 bytes.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only liveCapture --widths 16 --report text \
+            > "$work/live-capture.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq "FAIL liveCapture (nint 16): keeps arrays live beyond the target address space" "$work/live-capture.txt"; then
+            cat "$work/live-capture.txt"
+            exit 1
+        fi
+        # A single culture component can occupy the whole 16-bit string.
+        for spec in longSign longDecimalSeparator longDoubleSeparator; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 16 --report text \
+                > "$work/format-length.txt" || { cat "$work/format-length.txt"; exit 1; }
+            grep -Fq "ok   $spec (nint 16): fails, as it must: formats a number longer than .NET allows" \
+                "$work/format-length.txt" || { cat "$work/format-length.txt"; exit 1; }
+        done
         # Let Release inline ordinary helpers. Debug keeps the calls and
         # the pair temporary used by a match.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-functions" -v quiet -nologo \

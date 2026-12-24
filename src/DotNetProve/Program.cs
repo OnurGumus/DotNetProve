@@ -1569,8 +1569,15 @@ sealed partial class World
                 {
                     var assembly = target.GetAssemblyDefinition();
                     string targetName = target.GetString(assembly.Name);
+                    // Libraries such as FsToolkit can reference an older FSharp.Core
+                    // than the application. The model uses the same Choice tags and
+                    // unit representation across those versions.
+                    bool choice = source == "FSharp.Core" && token == "B03F5F7F11D50A3A"
+                        && reference.Culture.IsNil && reference.Version < assembly.Version
+                        && (name == "Microsoft.FSharp.Core.Unit" ||
+                            name.StartsWith("Microsoft.FSharp.Core.FSharpChoice`", StringComparison.Ordinal));
                     if (source == targetName && token == tokens[def.M]
-                        && (framework || reference.Version == assembly.Version)
+                        && (framework || choice || reference.Version == assembly.Version)
                         && m.R.GetString(reference.Culture) == target.GetString(assembly.Culture))
                         continue;
                     // Framework facades can forward types to CoreLib.
@@ -1830,6 +1837,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public Cond? Cancellation { get; init; }
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
+    public Interpolation? Format { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
     public CaseV? Case { get; init; }
@@ -2096,6 +2104,8 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Format != null || b.Format != null)
+            throw new Unsupported("different F# interpolation captures meet");
         if (a.IsAsyncMarker || b.IsAsyncMarker)
             throw new Unsupported("different F# async markers meet");
         if (a.Workflow != null || b.Workflow != null)
@@ -9600,6 +9610,16 @@ sealed partial class Proof
         }
         var code = (ILOpCode)op;
         var stack = st.Stack;
+        // The interpolation model has no general object[] storage. Keep
+        // the capture on the stack until the printer consumes it.
+        if (stack.Count > 0 && stack[^1].Format is { } capture)
+        {
+            bool duplicated = stack.Count > 1 && ReferenceEquals(stack[^1], stack[^2]);
+            bool complete = capture.Holes.Length + 1 == capture.Literals.Length;
+            if (duplicated ? code is not (>= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4)
+                : code != (complete ? ILOpCode.Ldnull : ILOpCode.Dup))
+                throw new Unsupported("an F# interpolation capture used outside its initializer");
+        }
         if (st.Zero != null && RegionInstruction(m, f, st, code, ref r, add))
         {
             if (code != ILOpCode.Call) Next();
@@ -10284,6 +10304,8 @@ sealed partial class Proof
         switch (code)
         {
             case ILOpCode.Nop: case ILOpCode.Volatile: case ILOpCode.Tail: Next(); return;
+            case ILOpCode.Constrained when FSharpToString(m, st, f, pc, ref r):
+                Next(); return;
             case ILOpCode.Ldsfld when InCctorUnderProof(m, method)
                 && UnionFile(m, _cctorOf) is { } trigger && pc == trigger.Load:
                 // The value is immediately popped. Verify the file too.
@@ -10419,6 +10441,9 @@ sealed partial class Proof
                 Push(LoadSlot(false, IlDecoder.ReadLocal(op, ref r))); Next(); return;
             case >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3:
             case ILOpCode.Stloc_s: case ILOpCode.Stloc:
+                if (m.IsFSharp && stack.Count >= 3 && ReferenceEquals(stack[^2], stack[^3]) &&
+                    (stack[^2].Format != null || stack[^2].Strings is { Length: not null, Region: >= 0 }) &&
+                    CaptureSpill(f, pc, stack, ref r)) { Next(); return; }
                 StoreSlot(false, IlDecoder.ReadLocal(op, ref r), Pop()); Next(); return;
             case ILOpCode.Ldarga_s: Push(AddressOf(true, r.ReadByte())); Next(); return;
             case ILOpCode.Ldarga: Push(AddressOf(true, r.ReadUInt16())); Next(); return;
@@ -10451,8 +10476,11 @@ sealed partial class Proof
             }
             case ILOpCode.Ldelem_ref when stack[^2].Strings != null:
             case ILOpCode.Stelem_ref when stack[^3].Strings != null:
+            case ILOpCode.Stelem when stack[^3].Strings != null:
             {
-                Val? value = code == ILOpCode.Stelem_ref ? Pop() : null;
+                if (code == ILOpCode.Stelem && !FrameworkType(m, MetadataTokens.EntityHandle(r.ReadInt32()), "System.String"))
+                    throw new Unsupported("a string array store with a different element type");
+                Val? value = code == ILOpCode.Ldelem_ref ? null : Pop();
                 Val index = Pop(), array = Pop();
                 if (!NotNull(array, value is null ? "reads an element" : "writes an element")) return;
                 UseArray(st, array.Strings!.Region, method, pc);
@@ -10463,6 +10491,7 @@ sealed partial class Proof
             {
                 if (Allocates(st, "new array", f, pc)) return;
                 var element = MetadataTokens.EntityHandle(r.ReadInt32());
+                if (StartInterpolation(m, element, st, method, pc)) { Next(); return; }
                 Val array = NewArray(st, Subst(m.TypeName(element), f.TypeArgs), Pop(), method, pc);
                 InitializeArrayData(m, f, st, pc, element, array, ref r);
                 Push(array);
@@ -10752,6 +10781,7 @@ sealed partial class Proof
             {
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (FinishInterpolation(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.Key == NullableCtor && callee.TypeArgs is [var underlying])
                 {
                     Push(NewNullable(callee, Subst(underlying, f.TypeArgs), Pop()));
@@ -10898,6 +10928,7 @@ sealed partial class Proof
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
                 CheckContractName(callee, method, pc);
+                if (InvariantNumber(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
                 if (OpaqueCollectionCall(callee, st, f, pc, NotNull))
@@ -11122,7 +11153,9 @@ sealed partial class Proof
                 // A struct boxed: a new object holding its bytes. A reference
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
-                string type = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                var boxed = MetadataTokens.EntityHandle(r.ReadInt32());
+                if (CaptureHole(m, boxed, st, method, pc, ref r)) { Next(); return; }
+                string type = Subst(m.TypeName(boxed), f.TypeArgs);
                 if (BoxPreservesReference(type))
                 {
                     Next(); return;
@@ -12169,6 +12202,31 @@ sealed partial class Proof
                     stack.Add(_s.FromCond(StringsEqual(a, b, st.Mem, st.Path)));
                 return true;
             }
+            case "System.String::Concat(String[])String" when !UsesZeroCore():
+            {
+                RequireFrameworkMember(callee);
+                Val array = Pop();
+                if (array.Strings is not { Region: >= 0, Length.K: <= 64 } seq || Smt.NullOf(array).K != false)
+                    throw new Unsupported("String.Concat requires a fresh string array of known length up to 64");
+                UseArray(st, seq.Region, method, pc);
+                if (seq.Length.K == 1)
+                {
+                    // A singleton preserves even a non-interned empty string.
+                    var at = new RefV(seq.Region, StringOffset(Smt.Const(0, 32)));
+                    Val id = LoadMem(st.Mem, at, StringIdBytes);
+                    Val empty = StringIdOf(LiteralString(""))!;
+                    stack.Add(StringOf(_s.Ite(_s.NonZero(id), id, empty)) with { Null = null });
+                    return true;
+                }
+                var parts = new Val[seq.Length.K.Value];
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    var at = new RefV(seq.Region, StringOffset(Smt.Const((ulong)i, 32)));
+                    parts[i] = StringOf(LoadMem(st.Mem, at, StringIdBytes));
+                }
+                stack.Add(Concat(parts, st, f, pc, interpolation: true));
+                return true;
+            }
             case "System.String::Concat(String,String)String" or "System.String::Concat(String,String,String)String"
                 or "System.String::Concat(String,String,String,String)String":
             {
@@ -12340,7 +12398,7 @@ sealed partial class Proof
     // A string made of others, one after another (null as empty): memory of
     // its own, read from theirs. (.NET throws OutOfMemoryException past its
     // longest string: reported.)
-    Val Concat(Val[] parts, State st, Frame f, int pc)
+    Val Concat(Val[] parts, State st, Frame f, int pc, bool interpolation = false)
     {
         // Even an empty operand can allocate on zerocore.
         Allocates(st, "calls System.String::Concat", f, pc);
@@ -12350,7 +12408,7 @@ sealed partial class Proof
         var rest = parts.Where(p => !Empty(p)).ToList();
         if (rest.Count == 0)
             return LiteralString("");
-        if (rest.Count == 1 && Smt.NullOf(rest[0]).K == false && ItselfOrEmpty(rest[0]) is { } itself)
+        if (!interpolation && rest.Count == 1 && Smt.NullOf(rest[0]).K == false && ItselfOrEmpty(rest[0]) is { } itself)
             return itself;
         Val total = Smt.Const(0, 64);
         string body = "#x00";
@@ -12665,7 +12723,12 @@ sealed partial class Proof
         // hold for simple reasons. Z3's default solver settles those much faster
         // than bit-blasting each one. Limit its work, not its time, so that
         // every machine leaves the same questions to the usual tactic.
-        bool quick = _machine != null && dependencies == null && !_s.MixedTheory && !_s.Nested;
+        // Multi-field validation also generates many checks over shared
+        // string functions. Rebuilding their pairwise congruence constraints
+        // for each bit-blast dominates large batches. Reuse the incremental
+        // solver first, with the same fallback for unanswered questions.
+        bool stringBatch = _stringsOf.Count >= 16 && answers.Count >= 8;
+        bool quick = (_machine != null || stringBatch) && dependencies == null && !_s.MixedTheory && !_s.Nested;
         if (quick)
         {
             // A reachability goal is the one question meant to have an

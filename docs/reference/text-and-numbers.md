@@ -21,10 +21,11 @@ A string is a value that never changes. These work:
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
-| Building | `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat`, which is `+` of two to four strings |
+| Building | `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf`,
-`Split`, `Replace`, `ToLowerInvariant`, `Format` and interpolation.
+`Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
+see [validation messages](#f-interpolated-validation-messages).
 
 For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is proved:
 
@@ -34,6 +35,33 @@ For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is prove
 
 The assumption is there because `a + b` could otherwise be longer than .NET allows.
 See [literals and length limits](#literals-and-length-limits).
+
+### F# interpolated validation messages
+
+In the [interpolation examples](../../tests/functions-fsharp/Interpolation.fs),
+`within` returns `Error $"must be at most {limit} characters."` for long text.
+With a limit of 128, `intHole` proves that an error means there are at least
+129 characters. Each expression in braces still runs. For example,
+`unsafeHole` fails when the divisor is zero.
+
+- Plain holes can contain strings, Booleans, signed and unsigned integers
+  through 64 bits, `single`, `double` and `decimal`. Boolean text is exactly
+  `True` or `False`.
+- Numeric characters are unknown. The prover counts decimal digits for integers
+  and includes the minus sign for invariant formatting such as `{string limit}`.
+  For floating point and decimal values it uses length bounds. A check of
+  the actual digits can give a false failure.
+- When the compiler uses the current culture, a negative sign, a decimal
+  separator or a special floating-point value can have custom text. The prover
+  checks the size of each formatted number before checking the whole message.
+  For example, a 32,767-character minus sign and one digit exceed the 16-bit
+  string limit. Conservative bounds can produce false failures. Invariant
+  formatting avoids that uncertainty when it matches the intended behavior.
+- Conditional holes evaluate the selected branch, including any exceptions.
+  When the compiler uses `String.Concat(string[])`, the prover supports fresh
+  arrays of known length up to 64 components, including the literal pieces.
+- Explicit formats, alignment and user-defined formatters are outside this
+  model. A skipped check leaves the claim open.
 
 ### Searching for a character
 
