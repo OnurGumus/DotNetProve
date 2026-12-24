@@ -3245,6 +3245,7 @@ sealed partial class Proof
         var locals = InitialLocals(f);
         foreach (var (isArg, index) in AddressTaken(f.Il))
         {
+            if (isArg && ReferenceEquals(args[index], ScratchToken)) continue;
             Slot slot = isArg ? f.ArgSlots[index] : f.LocalSlots[index];
             if (slot.Kind != 's' || (isArg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
                 continue; // a span's address is only the receiver of its own members
@@ -3299,8 +3300,11 @@ sealed partial class Proof
         // A copy: starg changes this run's arguments, not the caller's array,
         // which a contract's pass after the body reads again (an Ensures
         // speaks of the arguments as passed, as its callers see them).
-        Add(new State { Pc = 0, Trace = trace, Zero = regionCall?.Current, Path = entry,
-            Args = (Val[])args.Clone(), Locals = locals, Stack = new(), Mem = mem });
+        var initial = new State { Pc = 0, Trace = trace, Zero = regionCall?.Current, Path = entry,
+            Args = (Val[])args.Clone(), Locals = locals, Stack = new(), Mem = mem };
+        // A constructor may run before the first field assignment in the frame.
+        if (initial.Zero == null && f.LocalSlots.Length != 0) RegionLocal(f, initial, 0, f.LocalSlots[0]);
+        Add(initial);
 
         while (pending.Count > 0)
         {
@@ -9626,7 +9630,7 @@ sealed partial class Proof
         }
         if (st.Zero != null && RegionInstruction(m, f, st, code, ref r, add))
         {
-            if (code != ILOpCode.Call) Next();
+            if (code is not (ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)) Next();
             return;
         }
         if ((st.Caught != null || f.CatchResults) && stack.Any(v => v.CaughtType != null) && ExceptionInstruction(m, st, code, ref r))
@@ -9905,6 +9909,7 @@ sealed partial class Proof
             Slot slot = isArg ? argSlots[i] : locals[i];
             Val value = region < 0 ? (isArg ? st.Args[i] : Use(st.Locals[i]))
                 : LoadScalar(st.Mem, new(region, Smt.Const(0, 64)), slot);
+            if (ReferenceEquals(value, ScratchToken)) throw new Unsupported("a scratch scope used as a value");
             if (value.CaughtType != null && st.Caught == null && !f.CatchResults)
                 throw new Unsupported("an exception object used outside its handler");
             return f.NoOverflow ? TypedInteger(value, slot) : value;
@@ -10449,7 +10454,13 @@ sealed partial class Proof
                     (stack[^2].Format != null || stack[^2].Strings is { Length: not null, Region: >= 0 }) &&
                     CaptureSpill(f, pc, stack, ref r)) { Next(); return; }
                 StoreSlot(false, IlDecoder.ReadLocal(op, ref r), Pop()); Next(); return;
-            case ILOpCode.Ldarga_s: Push(AddressOf(true, r.ReadByte())); Next(); return;
+            case ILOpCode.Ldarga_s:
+            {
+                int arg = r.ReadByte();
+                if (ReferenceEquals(st.Args[arg], ScratchToken)) r.Offset = ScratchDiscard(method, pc);
+                else Push(AddressOf(true, arg));
+                Next(); return;
+            }
             case ILOpCode.Ldarga: Push(AddressOf(true, r.ReadUInt16())); Next(); return;
             case ILOpCode.Ldloca_s: case ILOpCode.Ldloca:
                 Push(AddressOf(false, IlDecoder.ReadLocal(op, ref r))); Next(); return;
@@ -11000,6 +11011,11 @@ sealed partial class Proof
                 if (TokenCall(callee, st, f, pc))
                 {
                     Next(); return;
+                }
+                if (CleanupCallback(callee))
+                {
+                    RunCleanup(callee, f, st, r.Offset, add);
+                    return;
                 }
                 if (ZeroRun(callee))
                 {

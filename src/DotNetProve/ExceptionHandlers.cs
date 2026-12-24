@@ -18,7 +18,7 @@ sealed partial class Proof
     // Each protected instruction supplies the continuation in its own frame.
     // An inline call retains it until all paths through the callee finish.
     sealed record CatchSite(Handler[] Handlers, State State, Action<State> Resume, CatchSite? Parent,
-        Action<State, Cond, string>? Recover = null);
+        Action<State, Cond, string>? Recover = null, ZeroCall? Region = null);
     CatchSite? _catchSite;
 
     static Type ExceptionType(string name)

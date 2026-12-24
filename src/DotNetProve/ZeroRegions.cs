@@ -7,7 +7,7 @@ using static System.Reflection.Metadata.ILOpCode;
 // A generated region shares the method's stack frame with its outlined
 // callbacks. Keep the values path-local, including writes before a throw.
 // This is a logical frame. No pointer arithmetic or physical layout is assumed.
-sealed record ZeroFrame(string Type, ImmutableDictionary<int, Val> Fields);
+sealed record ZeroFrame(string Type, ImmutableDictionary<int, Val> Fields, ZeroResources? Resources = null);
 sealed class ZeroCall(ZeroFrame initial)
 {
     // Last instruction of this callback, even while a deeper callee runs.
@@ -155,9 +155,17 @@ sealed partial class Proof
     // of references and caught exceptions, even when their printed values agree.
     readonly Dictionary<Val, int> _frameValues = new(ReferenceEqualityComparer.Instance);
 
+    readonly Dictionary<ZeroResources, int> _resourceKeys = new(ReferenceEqualityComparer.Instance);
+
     string RegionKey(ZeroFrame frame)
     {
         var key = new System.Text.StringBuilder("|").Append(frame.Type);
+        if (frame.Resources is { } resources)
+        {
+            if (!_resourceKeys.TryGetValue(resources, out int id))
+                _resourceKeys.Add(resources, id = _resourceKeys.Count);
+            key.Append("|resources").Append(id);
+        }
         foreach (var (token, v) in frame.Fields.OrderBy(pair => pair.Key))
         {
             key.Append('|').Append(token).Append(':');
@@ -215,6 +223,23 @@ sealed partial class Proof
     {
         var stack = st.Stack;
         var frame = st.Zero!;
+        if (WorkerField(m, st, code, ref il)) return true;
+        if (code is Call or Callvirt or Newobj)
+        {
+            var peek = il;
+            var target = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
+            if (code == Call && target.Key == SpawnOne && ZeroLibrary(target))
+            {
+                DrainWorker(target, f, st, peek, add);
+                return true;
+            }
+            if (CleanupInstruction(target, f, st, code, ref peek))
+            {
+                st.Pc = peek.Offset;
+                add(st);
+                return true;
+            }
+        }
         if (code == ILOpCode.Conv_u && stack.Count >= 2 && ReferenceEquals(stack[^1], FrameAddress)
             && stack[^2].Del != null)
             return true;
@@ -246,10 +271,14 @@ sealed partial class Proof
         if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.FieldDefinition } h)
             throw new Unsupported("indirect Zero exception frame field");
         var field = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
-        if (m.TypeName(field.GetDeclaringType()) != frame.Type || (field.Attributes & FieldAttributes.Static) != 0
-            || code == ILOpCode.Ldflda)
+        if (m.TypeName(field.GetDeclaringType()) != frame.Type || (field.Attributes & FieldAttributes.Static) != 0)
             throw new Unsupported("aliased Zero exception frame field");
         string type = field.DecodeSignature(new TypeText(m), null);
+        if (code == Ldflda)
+        {
+            if (type == "Boolean" && EnterNativeMonitor(m, f, st, token, ref il)) return true;
+            throw new Unsupported("aliased Zero exception frame field");
+        }
         if (code == ILOpCode.Stfld)
         {
             var value = stack[^1];

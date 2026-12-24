@@ -83,3 +83,4 @@ END
         done
     fi
 done
+bash "$here/cleanup/check.sh" "$work"

@@ -97,6 +97,8 @@ sealed partial class Proof
         bool result = call.Key == CatchFunc, state = call.Key == CatchState;
         if (types.Length != (state || result ? 1 : 0)) throw new Unsupported("Catch.Run type arguments");
         int start = st.Stack.Count - call.Sig.ParameterTypes.Length;
+        bool cleanup = region != null && st.Stack[^1].K == 1;
+        var parent = _catchSite?.Region;
         Val body = st.Stack[start + (state ? 1 : 0)];
         Val? address = state ? st.Stack[start] : result ? st.Stack[start + 1] : null;
         st.Stack.RemoveRange(start, call.Sig.ParameterTypes.Length);
@@ -128,7 +130,9 @@ sealed partial class Proof
             if (path.K == false) return;
             var resume = st.Fork(next, path);
             resume.Mem = memory;
-            if (region != null) resume.Zero = frame ?? throw new Unsupported("missing Zero frame");
+            if (region != null)
+                resume.Zero = UnwindLocks(frame ?? throw new Unsupported("missing Zero frame"), region, parent,
+                    error != null && !cleanup);
             if (result)
                 Store(resume, address!.Ref!, value ?? ZeroScalar(slot!), slot!.Bits / 8, f, pc, slot);
             var outcome = error == null ? NullLiteral with { CaughtType = "" }
@@ -152,7 +156,7 @@ sealed partial class Proof
         }
 
         var previous = _catchSite;
-        _catchSite = new([], st, add, previous, Recover);
+        _catchSite = new([], st, add, previous, Recover, region);
         try
         {
             Val[] args = region != null ? [FrameAddress] : state ? DelegateArgs(d, address!) : DelegateArgs(d);

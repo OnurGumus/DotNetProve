@@ -2,6 +2,7 @@
 // too when nobody can tell whether the spec states it or F# copied it.
 sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrigin Origin = ClauseOrigin.Written, string Clause = "Assume")
 {
+    public bool Native { get; init; }
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
         ClauseOrigin.Inlined => " inlined from a helper",
