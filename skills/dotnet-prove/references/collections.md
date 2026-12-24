@@ -36,6 +36,17 @@ match every case. Compare stable IDs when distinct objects can represent
 the same person. Keep rejection cases in the proof domain. A check of a
 direct relationship leaves longer cycles open.
 
+For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#options-and-results-in-fields),
+check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
+error list, check its shape and the relevant fields of each record.
+Use field predicates for record lists. For a mutable `Result` field,
+check both replacement of the list through an alias and changes to a
+shared record in the list. A skipped comparison of nested
+payloads with custom equality leaves the property unresolved.
+For [nullable value types](https://onurgumus.github.io/DotNetProve/reference/types-and-nullability.html#nullable-value-types),
+include both missing and present default values. Guard `Value` with
+`HasValue` or check the expected `InvalidOperationException`.
+
 Use `obj.ReferenceEquals(before.Next, after.Current)` to check that a
 transition transfers the same F# `option` object. Two `None` values match.
 Wrapping the same payload in a new `Some` changes identity. To check the

@@ -163,3 +163,231 @@ let allocatesReverse (xs:int list) = List.rev xs
 let emptyTryHead (xs:int list) =
     Prove.Assume(List.isEmpty xs)
     List.tryHead xs
+
+type Color = Red | Green
+type FieldError = { Field: string; Code: string }
+
+let parseList (s: string) : Result<Color, FieldError list> =
+    match s with
+    | "Red" -> Ok Red
+    | "Green" -> Ok Green
+    | _ -> Error [ { Field = "color"; Code = "INVALID" } ]
+
+[<Prove>]
+let errorList (s: string) =
+    match parseList s with
+    | Ok Red -> s = "Red"
+    | Ok Green -> s = "Green"
+    | Error _ -> s <> "Red" && s <> "Green"
+
+[<Prove>]
+let inspectErrors (s: string) =
+    match parseList s with
+    | Ok _ -> true
+    | Error [e] -> e.Field = "color" && e.Code = "INVALID"
+    | Error _ -> false
+
+let parseOption (s: string | null) : Result<Color option, string> =
+    match s with
+    | null -> Ok None
+    | "Red" -> Ok(Some Red)
+    | "Green" -> Ok(Some Green)
+    | _ -> Error "INVALID"
+
+[<Prove>]
+let okOption (s: string | null) =
+    match parseOption s with
+    | Ok None -> isNull s
+    | Ok(Some Red) -> s = "Red"
+    | Ok(Some Green) -> s = "Green"
+    | Error _ -> not (isNull s) && s <> "Red" && s <> "Green"
+
+[<Prove>]
+let resultArms (ok: bool) (n: int) =
+    let result = if ok then Ok [n] else Error (ValueSome n)
+    match result with
+    | Ok [x] -> ok && x = n
+    | Error (ValueSome x) -> not ok && x = n
+    | _ -> false
+
+[<ProveFails("returns false")>]
+let wrongError (b: bool) =
+    let result = if b then Ok (Some 1) else Error ["INVALID"]
+    match result with
+    | Ok _ -> true
+    | Error errors -> errors.Head = "OTHER"
+
+type Validation = { Outcome: Result<int option, FieldError list> }
+
+[<Prove>]
+let copyValidation (r: Result<int option, FieldError list>) =
+    let copy = { Outcome = r }
+    match r, copy.Outcome with
+    | Ok x, Ok y -> x = y && obj.ReferenceEquals(x, y)
+    | Error [], Error [] -> true
+    | Error (x::_), Error (y::_) -> obj.ReferenceEquals(x, y) && x.Code = y.Code
+    | _ -> false
+
+[<Prove>]
+let validationField (v: Validation) =
+    match v.Outcome with
+    | Ok None -> true
+    | Ok (Some n) -> v.Outcome = Ok (Some n)
+    | Error errors -> List.isEmpty errors = (errors.Length = 0)
+
+[<Prove>]
+let nestedValues (r: Result<int voption, string option>) =
+    match r with
+    | Ok ValueNone -> r = Ok ValueNone
+    | Ok (ValueSome x) -> r = Ok (ValueSome x)
+    | Error e -> r = Error e
+
+[<ProveFails("returns false")>]
+let missingError (r: Result<int option, string list>) =
+    match r with
+    | Error [_] -> false
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let missingSome (r: Result<int option, string list>) =
+    match r with
+    | Ok (Some 42) -> false
+    | _ -> true
+
+[<Prove>]
+let stringErrors (r: Result<Color voption, string list>) =
+    match r with
+    | Ok ValueNone -> true
+    | Ok (ValueSome c) -> c = Red || c = Green
+    | Error (message::_) -> message.Length >= 0
+    | Error [] -> true
+
+[<ProveFails("returns false")>]
+let distinctOptions (r: Result<int option, int>) =
+    match r with
+    | Ok None -> r = Ok (Some 0)
+    | _ -> true
+
+[<ProveFails("r = Error null")>]
+let nestedListNull (r: Result<string list list, string | null>) =
+    match r with Ok _ -> true | Error e -> not (isNull e)
+
+[<ProveFails("r = Error null")>]
+let arrayListNull (r: Result<string array list, string | null>) =
+    match r with Ok _ -> true | Error e -> not (isNull e)
+
+[<Prove>]
+let nestedListNonNull (r: Result<string list list, string>) =
+    match r with Ok _ -> true | Error e -> e.Length >= 0
+
+[<Struct; CustomEquality; NoComparison>]
+type Modulo =
+    { Value: int }
+    override x.Equals(o) =
+        match o with
+        | :? Modulo as y -> x.Value % 10 = y.Value % 10
+        | _ -> false
+    override x.GetHashCode() = x.Value % 10
+
+[<ProveFails("skipped: functional collection element")>]
+let customOptionEquality () =
+    let x : Result<Modulo option, int> = Ok (Some { Value = 1 })
+    x <> Ok (Some { Value = 11 })
+
+[<ProveFails("skipped: functional collection element")>]
+let customListEquality () =
+    let x : Result<Modulo list, int> = Ok [{ Value = 1 }]
+    x <> Ok [{ Value = 11 }]
+
+[<Prove>]
+let listReflexive (r: Result<int list, int>) = r = r
+
+[<Prove>]
+let resultReversed (r: Result<int list, int>) =
+    match r with Ok xs -> List.rev (List.rev xs) = xs | Error _ -> true
+
+[<Prove>]
+let resultForall (r: Result<int list, int>) =
+    match r with
+    | Ok xs -> List.forall (fun x -> x >= 0) xs = not (List.exists (fun x -> x < 0) xs)
+    | Error _ -> true
+
+type Account = { Balance: int }
+
+[<Prove>]
+let accountScan (r: Result<Account list, int>) =
+    match r with
+    | Ok xs -> List.forall (fun a -> a.Balance >= 0) xs = not (List.exists (fun a -> a.Balance < 0) xs)
+    | Error _ -> true
+
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let hasText x (r: Result<string option, int>) =
+    match r with Ok (Some y) -> x = y | _ -> false
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let wrapString (x: string) : Result<string option, int> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<string option, int>>()))
+    Contract.Ensures(hasText x (Contract.Result<Result<string option, int>>()))
+    Ok (Some x)
+
+[<Prove>]
+let readWrappedString (x: string) = hasText x (wrapString x)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let hasMessage x (r: Result<int, string list>) =
+    match r with Error [y] -> x = y | _ -> false
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let stringFailure (x: string) : Result<int, string list> =
+    Contract.Ensures(Result.isError (Contract.Result<Result<int, string list>>()))
+    Contract.Ensures(hasMessage x (Contract.Result<Result<int, string list>>()))
+    Error [x]
+
+[<Prove>]
+let readStringFailure (x: string) = hasMessage x (stringFailure x)
+
+// Both arms have the same element type. Their observations must follow
+// the descriptor in the selected arm and the current memory version.
+type Entry = { mutable Amount: int }
+type Batch = { mutable Items: Result<Entry list, Entry list>; mutable Revision: int }
+
+[<Prove>]
+let scanBatchField (batch: Batch) =
+    batch.Revision <- 1
+    match batch.Items with
+    | Ok xs | Error xs ->
+        List.forall (fun x -> x.Amount >= 0) xs = not (List.exists (fun x -> x.Amount < 0) xs)
+
+[<Prove>]
+let scanBatchAfterWrite (batch: Batch) (items: Result<Entry list, Entry list>) replace =
+    if replace then batch.Items <- items
+    match batch.Items with
+    | Error xs ->
+        List.forall (fun x -> x.Amount >= 0) xs = not (List.exists (fun x -> x.Amount < 0) xs)
+    | Ok _ -> true
+
+// The second argument may refer to the same batch. A write through it
+// can replace the entire list seen through the first argument.
+[<ProveFails("returns false")>]
+let replacedBatch (batch: Batch) (other: Batch) (items: Result<Entry list, Entry list>) =
+    match batch.Items with
+    | Ok xs ->
+        let allZero = List.forall (fun x -> x.Amount = 0) xs
+        other.Items <- items
+        match batch.Items with
+        | Ok ys -> not allZero || List.forall (fun x -> x.Amount = 0) ys
+        | Error _ -> true
+    | Error _ -> true
+
+[<ProveFails("returns false")>]
+let changedEntry (batch: Batch) (items: Result<Entry list, Entry list>) =
+    batch.Items <- items
+    match batch.Items with
+    | Error (h::_ as xs) ->
+        let allZero = List.forall (fun x -> x.Amount = 0) xs
+        h.Amount <- 1
+        not allZero || List.forall (fun x -> x.Amount = 0) xs
+    | _ -> true

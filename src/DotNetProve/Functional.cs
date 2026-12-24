@@ -31,11 +31,14 @@ sealed partial class Proof
     static Val OneIndex => Smt.Const(1, 32);
     static string[] FunctionalTypes(string type) => World.SplitArgs(type[(type.IndexOf('<') + 1)..^1]);
 
+    bool FunctionalBits(string type, Slot slot) =>
+        slot.Kind == 's' && !IsStruct(slot) && slot.Number == NumberKind.Bits && slot.Bits <= 64 && !type.EndsWith('*');
+
     Slot FunctionalScalar(string type)
     {
         CheckElementName(type);
         Slot slot = SlotOf(type);
-        if (slot.Kind != 's' || IsStruct(slot) || slot.Number != NumberKind.Bits || slot.Bits > 64 || type.EndsWith('*'))
+        if (!FunctionalBits(type, slot))
             throw new Unsupported("functional collection element of type " + type);
         return slot;
     }
@@ -69,14 +72,32 @@ sealed partial class Proof
             var nil = report ? NullInput(name) : _s.FreshBool(name + "_null");
             var id = _s.Fresh("optionId_" + name, 32);
             _s.Defs.Append($"(assert (= {nil.Smt} (= {id.Smt} (_ bv0 32))))\n");
-            AssumeOptionInput(id, types[0], _s.Resize(value, FunctionalScalar(types[0]).Bits, false), result: !report);
+            Val data = value.Span?.Id ?? _s.Resize(value, FunctionalScalar(types[0]).Bits, false);
+            AssumeOptionInput(id, types[0], data, result: !report);
             return new Val("option", 0, null, Null: nil) { Option = new(id, value) };
         }
 
+        Val Arm(string arm, string type)
+        {
+            try
+            {
+                // Parameters use CaseInput for nested arms. A contract call
+                // instead needs a fresh result with no input assumptions.
+                if (!report && OpenName(type) is ListType or OptionType or ValueOptionType)
+                {
+                    var part = SlotOf(type);
+                    string symbol = name + "$2e$" + arm;
+                    return part.Kind == 'l' ? SymbolicList(part, symbol, input: false, required: false)
+                        : FunctionalInput(part, symbol, false, false, report: false);
+                }
+                return Input(arm, type);
+            }
+            catch (Unsupported e) { throw new Unsupported($"{arm} payload of type {type}: {e.Message}"); }
+        }
         Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
             ? Case(second, null, Input("Value", types[0]))
-            : Case(second, Input("Ok", types[0]), Input("Error", types[1]));
+            : Case(second, Arm("Ok", types[0]), Arm("Error", types[1]));
     }
 
     Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
@@ -85,6 +106,14 @@ sealed partial class Proof
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
+        if (!input && Primitive(item) == "String")
+        {
+            CheckElementName(item);
+            StringFns();
+            _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
+            Val Text(Val i) => StringOf(_s.Name($"({name}_at {i.Smt})", 32));
+            return ListValue(new(length, Text)) with { Null = required ? null : _s.FreshBool(name + "_null") };
+        }
         if (!ReferenceListElement(item))
         {
             var list = new ListV(length, ListElement(item, name, nonNullElements));
@@ -113,7 +142,14 @@ sealed partial class Proof
 
     static Val Case(Cond second, Val? first, Val other) => new Val("case", 0, null) { Case = new(second, first, other) };
 
-    Val CaseZero(string type) => CasePayload(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral;
+    // An inactive Result arm has the CLR default of its payload. Lists and
+    // options are references, whereas a value option has its own tag.
+    Val CaseZero(string type) => OpenName(type) switch
+    {
+        ListType or OptionType => NullLiteral,
+        ValueOptionType => DefaultCase(type),
+        _ => CasePayload(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral
+    };
 
     Val ListDefault(string type) => SlotOf(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral;
 
@@ -180,14 +216,19 @@ sealed partial class Proof
         return new(length, i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
     }
 
-    Cond FunctionalEqual(Val a, Val b, State st, Frame f)
+    Cond FunctionalEqual(Val a, Val b, State st, Frame f, string[] arguments)
     {
-        Cond Same(Val x, Val y)
+        Cond Same(Val x, Val y, string type)
         {
-            if (x.IsNullLiteral || y.IsNullLiteral || x.Span != null || y.Span != null)
+            if (OpenName(type) is OptionType or ValueOptionType or ResultType or ListType)
+                return FunctionalEqual(x, y, st, f, FunctionalTypes(type));
+            if (Primitive(type) == "String")
                 return StringsEqual(x, y, st.Mem, st.Path);
             if (x.Width <= 0 || x.Width != y.Width || x.Number != NumberKind.Bits || y.Number != NumberKind.Bits)
                 throw new Unsupported("structural equality of non-integral elements");
+            // A locally constructed struct can have integer storage and
+            // user-defined equality. Only scalar leaves admit bit equality.
+            FunctionalScalar(type);
             return _s.Compare("=", x, y);
         }
         if (a.IsNullLiteral || b.IsNullLiteral)
@@ -195,8 +236,8 @@ sealed partial class Proof
         if (a.Case is { } x && b.Case is { } y)
         {
             Cond first = _s.And(_s.Not(x.Second), _s.Not(y.Second));
-            if (x.First != null) first = _s.And(first, Same(x.First, y.RequireFirst()));
-            return _s.Or(first, _s.And(_s.And(x.Second, y.Second), Same(x.Other, y.Other)));
+            if (x.First != null) first = _s.And(first, Same(x.First, y.RequireFirst(), arguments[0]));
+            return _s.Or(first, _s.And(_s.And(x.Second, y.Second), Same(x.Other, y.Other, arguments[^1])));
         }
         Cond bothNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
         Cond both = _s.And(_s.NonZero(a), _s.NonZero(b));
@@ -204,27 +245,27 @@ sealed partial class Proof
         if (a.Choice is { } leftChoice && b.Choice is { } rightChoice && leftChoice.Type == rightChoice.Type)
         {
             var types = FunctionalTypes(leftChoice.Type);
-            equal = Same(leftChoice.Tag, rightChoice.Tag);
+            equal = _s.Compare("=", leftChoice.Tag, rightChoice.Tag);
             for (int i = 0; i < types.Length && equal.K != false; i++)
             {
                 Cond active = _s.Compare("=", leftChoice.Tag, Smt.Const((ulong)i, 32));
                 if (active.K == false) continue;
                 Val left = leftChoice.Payloads[i], right = rightChoice.Payloads[i];
                 Cond same = left.IsNullLiteral || right.IsNullLiteral ? _s.And(Smt.NullOf(left), Smt.NullOf(right))
-                    : IsChoiceType(types[i]) ? FunctionalEqual(left, right, st, f)
+                    : IsChoiceType(types[i]) ? FunctionalEqual(left, right, st, f, FunctionalTypes(types[i]))
                     : RecordState(types[i]) ? ChoiceRecordEqual(left, right, types[i], st)
-                    : Same(left, right);
+                    : Same(left, right, types[i]);
                 equal = _s.And(equal, _s.Or(_s.Not(active), same));
             }
         }
         else if (a.Some != null && b.Some != null)
-            equal = Same(a.Some, b.Some);
+            equal = Same(a.Some, b.Some, arguments[0]);
         else
         {
             ListV left = Indexed(a.List), right = Indexed(b.List);
-            Cond lengths = Same(left.Length, right.Length);
+            Cond lengths = _s.Compare("=", left.Length, right.Length);
             equal = _s.And(lengths, Quantify(ZeroIndex, left.Length, st, f, false, false,
-                (i, _) => Same(left.At(i), right.At(i))));
+                (i, _) => Same(left.At(i), right.At(i), arguments[0])));
         }
         return _s.Or(bothNull, _s.And(both, equal));
     }
@@ -335,7 +376,7 @@ sealed partial class Proof
             callee.ReferencedAssembly == "FSharp.Core")
         {
             Val b = Pop(), a = Pop();
-            PushBool(FunctionalEqual(a, b, st, f));
+            PushBool(FunctionalEqual(a, b, st, f, FunctionalTypes(methodArgs[0])));
             return true;
         }
         int sep = key.IndexOf("::", StringComparison.Ordinal);
@@ -371,7 +412,7 @@ sealed partial class Proof
             if (Pop().Smt != "generic equality") throw new Unsupported("custom structural comparer");
             Val other = Pop(), receiver = Receiver();
             Guard(_s.Not(Smt.NullOf(receiver)), "calls Equals of null");
-            PushBool(FunctionalEqual(receiver, other, st, f));
+            PushBool(FunctionalEqual(receiver, other, st, f, typeArgs));
             return true;
         }
         if (choice)
@@ -399,7 +440,14 @@ sealed partial class Proof
         }
         if (owner is ValueOptionType or ResultType)
         {
-            Val ZeroAt(int i) => CaseZero(typeArgs[i]);
+            Val ZeroAt(int i)
+            {
+                try { return CaseZero(typeArgs[i]); }
+                catch (Unsupported e) when (owner == ResultType)
+                {
+                    throw new Unsupported($"{(i == 0 ? "Ok" : "Error")} payload of type {typeArgs[i]}: {e.Message}");
+                }
+            }
             switch (op)
             {
                 case "NewOk": stack.Add(Case(Cond.False, Pop(), ZeroAt(1))); break;

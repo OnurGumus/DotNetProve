@@ -126,3 +126,59 @@ public sealed class MustInitialize
     }
 #pragma warning restore CS8618
 }
+
+public sealed class OptionalCount
+{
+    public int? Count;
+    [Prove] static bool ReadCount(OptionalCount item, int fallback) =>
+        item.Count.GetValueOrDefault(fallback) == (item.Count.HasValue ? item.Count.Value : fallback);
+
+    [Prove] static bool WriteCount(OptionalCount item, int n)
+    {
+        item.Count = n;
+        if (!item.Count.HasValue || item.Count.Value != n) return false;
+        item.Count = null;
+        return !item.Count.HasValue && item.Count.GetValueOrDefault() == 0;
+    }
+
+    [Prove] static bool ShortValue(short? x) => x.HasValue ? x.Value == x.GetValueOrDefault() : x.GetValueOrDefault() == 0;
+    [ProveFails("returns false")] static bool AlwaysPresent(int? x) => x.HasValue;
+    [ProveFails("returns false")] static bool AlwaysMissing(int? x) => !x.HasValue;
+}
+
+public static class OptionalValues
+{
+    [Prove] static bool BooleanDefault(bool? x) => (x ?? false) == (x.HasValue && x.Value);
+    [Prove] static bool DecimalDefault(decimal? x) => x.HasValue ? x.GetValueOrDefault() == x.Value : x.GetValueOrDefault() == 0m;
+    [Prove] static bool MixedValues(int n, bool present)
+    {
+        int? value = present ? new int?(n) : null;
+        return (value ?? 7) == (present ? n : 7);
+    }
+}
+
+public static class OptionalIdentifiers
+{
+    [Prove] static bool IdDefault(Guid? id) =>
+        id.HasValue ? id.GetValueOrDefault() == id.Value : id.GetValueOrDefault() == Guid.Empty;
+
+    [NoThrow, ProveFails("empty Nullable")] static int ReadUnchecked(int? n) => n!.Value;
+}
+
+public static class NullableOverflow
+{
+    [NoOverflow] static bool SignedValue(int? x) =>
+        x.HasValue && x.Value >= 0 && x.Value - 1 < 0;
+
+    [NoOverflow] static bool SignedDefault(int? x) =>
+        x.GetValueOrDefault() >= 0 && x.GetValueOrDefault() - 1 < 0;
+
+    [NoOverflow] static bool UnsignedFallback(uint? x) =>
+        x.GetValueOrDefault(int.MaxValue) < uint.MaxValue && x.GetValueOrDefault(int.MaxValue) + 1 > 0;
+
+    [NoOverflow] static bool UnsignedDefault(uint? x) =>
+        x.GetValueOrDefault() < uint.MaxValue && x.GetValueOrDefault() + 1 > 0;
+
+    [NoOverflow, ProveFails("unchecked sub, UInt32")] static uint RealUnderflow(uint? x) =>
+        x.GetValueOrDefault() - 1;
+}

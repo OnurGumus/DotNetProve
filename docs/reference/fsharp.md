@@ -422,13 +422,34 @@ Supported:
 - These cases in fields of reference records and classes.
 - Arguments and fields that carry a sealed reference type, including the
   containing F# record. Both arms of a `Result` can carry records.
+- Either arm of a `Result` can hold a list, an `option` or a `voption`.
+  For example, `Result<int option, FieldError list>` can distinguish a
+  missing field (`Ok None`), a valid zero (`Ok (Some 0)`) and invalid input
+  (`Error [error]`). In the [F# tests](../../tests/fsharp/Functional.fs),
+  `okOption` checks a parser and `inspectErrors` checks the field and error
+  code in a singleton list. The usual [list limits](fsharp-lists.md) apply.
+- An integral list in a `Result` parameter supports structural equality,
+  reversal and quantified predicates. For a list of non-null records,
+  `accountScan` checks a field predicate with `List.forall` and `List.exists`.
+  These predicates also work on record lists in either arm of a `Result`
+  field when the prover can track the list through the field's writes.
+  In `replacedBatch`, two arguments can refer to the same batch. Writing
+  through one can replace the list read through the other.
+- A contract can describe a returned `Result<string option, int>` or
+  `Result<int, string list>`. The tests `wrapString` and `stringFailure`
+  use helper predicates to specify the returned text as well as the tag.
 
 Watch for:
 
 - Reading the value of `None` or `ValueNone` fails a proof.
 - For record payloads, pattern match and compare the relevant fields explicitly.
-  Structural equality of record payloads and nested wrappers such as
-  `Result<Employee option, string>` are unsupported.
+  For example, match `Ok (Some employee)` and check `employee.Id` directly.
+  Structural equality of record payloads remains unsupported. This includes
+  structs with custom equality inside options and lists. A skipped comparison
+  leaves the claim open.
+- A tag or length check can work even when the prover cannot read a nested
+  list element. For example, `Result<string list list, string | null>`
+  admits `Error null` regardless of the element annotations in `Ok`.
 - With nullable checking, `Some null` in an `(Employee | null) option` is
   distinct from `None`.
 
