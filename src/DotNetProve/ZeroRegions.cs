@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using static System.Reflection.Metadata.ILOpCode;
 
 // A generated region shares the method's stack frame with its outlined
 // callbacks. Keep the values path-local, including writes before a throw.
@@ -45,8 +46,109 @@ sealed partial class Proof
         var call = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
         if (call.HasThis || call.Def is not { } target || target.M != m) return false;
         return resume ? target.Key == "System.Runtime.CatchFrames::Resume(System.Exception)Void"
-            : target.Key == "Catch::Recover(fnptr,Void*,Boolean,Boolean)System.Exception"
-                && CallsRuntime(target, "System.Runtime.CatchFrames::Run");
+            : ForwardsRecovery(target);
+    }
+
+    const string RunFrame = "System.Runtime.CatchFrames::Run(System.Runtime.CatchFrame*,fnptr,Void*)Void";
+
+    // Recover is not a transparent wrapper. Run writes the exception to the
+    // mark. Cleanup can promote it, so the failure path must reload that field.
+    bool ForwardsRecovery(MethodRef method)
+    {
+        if (method.Key != "Catch::Recover(fnptr,Void*,Boolean,Boolean)System.Exception") return false;
+        var m = method.M;
+        int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
+        if (rva == 0) return false;
+        var body = m.Pe.GetMethodBody(rva);
+        if (body.ExceptionRegions.Length != 0 ||
+            Instructions(new Frame { Method = method, Il = body.GetILReader() }, false) is not { } code)
+            return false;
+
+        // Require Run(&mark, body, state), followed immediately by mark.Exception.
+        int run = code.FindIndex(x => x.Code == Call &&
+            world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Key == RunFrame);
+        if (run < 4 || run + 8 >= code.Count ||
+            code[run - 4] is not { Code: Ldloca_s, Operand: 0 } || code[run - 3].Code != Conv_u ||
+            code[run - 2].Code != Ldarg_0 || code[run - 1].Code != Ldarg_1 ||
+            world.Resolve(m, MetadataTokens.EntityHandle(code[run].Operand)) is not { HasThis: false, Def: { } fn } ||
+            fn.M != world.Types.GetValueOrDefault("System.Object")?.M ||
+            code[run + 1].Code != Ldloc_0 || code[run + 2].Code != Ldfld ||
+            FieldName(m, code[run + 2].Operand) != "System.Runtime.CatchFrame::Exception" ||
+            code[^3].Code != Ldloc_0 || code[^2].Code != Ldfld ||
+            code[^2].Operand != code[run + 2].Operand || code[^1].Code != Ret)
+            return false;
+
+        int region = code.FindIndex(x => x.Code == Stfld &&
+            FieldName(m, x.Operand) == "System.Runtime.CatchFrame::Region");
+        if (region < 2 || region >= run - 4 || code[region - 2] is not { Code: Ldloca_s, Operand: 0 } ||
+            code[region - 1].Code != Ldarg_2 || !Section(0, region - 2) || !Section(region + 1, run - 4))
+            return false;
+
+        // The SDK saves the result across lock cleanup. Without cleanup
+        // Roslyn can branch directly on the field load.
+        int test = run + 3;
+        if (code[test].StoresLocal)
+        {
+            int error = code[test].Local;
+            int store = test;
+            while (++test < code.Count && !(code[test].Code is Brtrue_s or Brtrue &&
+                code[test - 1].LoadsLocal && code[test - 1].Local == error)) { }
+            if (error == 0 || test == code.Count || !Section(store + 1, test - 1, error)) return false;
+        }
+        if (code[test].Code is not (Brtrue_s or Brtrue)) return false;
+        int failure = code.FindIndex(x => x.Pc == code[test].Target);
+        return failure >= test + 3 && failure <= code.Count - 3 &&
+            code[failure - 2].Code == Ldnull && code[failure - 1].Code == Ret &&
+            Section(test + 1, failure - 2, handles: Ldc_i4_0) &&
+            Section(failure, code.Count - 3, handles: Ldc_i4_1);
+
+        // Setup and cleanup may branch internally, but may never bypass the
+        // call, overwrite the saved result, or cross into another exit path.
+        bool Section(int start, int end, int saved = -1, ILOpCode? handles = null)
+        {
+            for (int i = start; i < end; i++)
+            {
+                var x = code[i];
+                if (x.LoadsLocal) continue;
+                if (x.StoresLocal && x.Local != 0 && x.Local != saved) continue;
+                switch (x.Code)
+                {
+                    // Once Run returns, only the SDK handle hook may take
+                    // the mark's address. It can promote a temporary exception.
+                    case Ldloca_s when x.Local == 0 && i > run:
+                        if (i < start + 2 || i + 4 >= end || code[i - 2].Code != Ldsfld ||
+                            FieldName(m, code[i - 2].Operand) != "Catch::s_handlesAfter" ||
+                            !code[i - 1].StoresLocal || code[i + 1].Code != Conv_u || code[i + 2].Code != handles ||
+                            !code[i + 3].LoadsLocal || code[i + 3].Local != code[i - 1].Local ||
+                            code[i + 4].Code != Calli) return false;
+                        i += 4;
+                        break;
+                    case Ldloca_s when x.Local != saved:
+                    case Ldarg_3 or Ldc_i4_0 or Ldc_i4_1 or Ldnull or Conv_u or Ceq or Ldfld or Ldsfld:
+                    case Initobj when i < run && i > start && code[i - 1] is { Code: Ldloca_s, Operand: > 0 }:
+                    case Stsfld when i < run && FieldName(m, x.Operand) == "Catch/Tracker::s_instance":
+                    case Calli when saved >= 0 && i > start && code[i - 1].LoadsLocal:
+                        break;
+                    case Stfld when i < region && FieldName(m, x.Operand) is
+                        "System.Runtime.CatchFrame::Saved" or "System.Runtime.CatchFrame::Handles" or
+                        "System.Runtime.CatchFrame::Inner":
+                    case Stfld when i < run && FieldName(m, x.Operand) == "System.Runtime.CatchFrame::Locks":
+                        break;
+                    case Call or Callvirt when Short(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Key) is
+                        "System.Runtime.CatchFrames::get_InInterrupt" or "System.Runtime.ObjectAllocator::Get" or
+                        "System.Runtime.ObjectAllocator::Set" or "System.Runtime.ObjectAllocator/HeapGuard::get_Enabled" or
+                        "System.Runtime.ObjectAllocator/HeapGuard::get_Active" or "System.Runtime.ObjectAllocator/HeapGuard::set_Active" or
+                        "ScratchForCatch::Before" or "ScratchForCatch::After":
+                        break;
+                    case Br_s or Brtrue_s or Brfalse_s or Beq_s or Bne_un_s
+                        when x.Target > x.Pc && x.Target <= code[end].Pc && code.Exists(t => t.Pc == x.Target):
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return true;
+        }
     }
 
     // Only join frames with the same initialized fields. Preserve the identity

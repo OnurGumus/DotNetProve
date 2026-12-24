@@ -65,18 +65,21 @@ END
         done
     done
     if [ "$lang" = cs ]; then
-        # The same property must stay open when ProtectRegion swallows throws.
-        mkdir altered
-        dotnet fsi --reference:"$ref/../tools/zero-bitcode/Mono.Cecil.dll" --exec \
-            "$here/DiscardResult.fsx" "$ref/BflatLib.dll" altered/BflatLib.dll
-        code=0
-        dotnet "$work/tool/DotNetProve.dll" "${assembly[0]}" --no-neighbours \
-            --corelib "$ref/System.Private.CoreLib.dll" --ref altered/BflatLib.dll \
-            --widths 32,64 --only WriteBeforeThrow > altered/results || code=$?
-        test "$code" = 1
-        for width in 32 64; do
-            grep -Fq "FAIL WriteBeforeThrow (nint $width): skipped: unrecognized Zero exception callback Catch::ProtectRegion" altered/results
+        # Keep the real Run call. Either layer swallowing its result must
+        # leave the property open, even when the other layer is unchanged.
+        for method in ProtectRegion Recover; do
+            mkdir "$method"
+            dotnet fsi --reference:"$ref/../tools/zero-bitcode/Mono.Cecil.dll" --exec \
+                "$here/DiscardResult.fsx" "$ref/BflatLib.dll" "$method/BflatLib.dll" "$method"
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "${assembly[0]}" --no-neighbours \
+                --corelib "$ref/System.Private.CoreLib.dll" --ref "$method/BflatLib.dll" \
+                --widths 32,64 --only WriteBeforeThrow > "$method/results" || code=$?
+            test "$code" = 1
+            for width in 32 64; do
+                grep -Fq "FAIL WriteBeforeThrow (nint $width): skipped: unrecognized Zero exception callback Catch::ProtectRegion" "$method/results"
+            done
+            echo "ok   rejected changed $method at both widths"
         done
-        echo "ok   rejected changed ProtectRegion at both widths"
     fi
 done

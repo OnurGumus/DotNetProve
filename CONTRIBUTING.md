@@ -12,6 +12,12 @@ tests/run.sh            # build and compare the reports for tests and examples
 tests/run.sh --update   # after an intended change to the reports
 ```
 
+The Zero tests include a portable example of the IL generated for exception
+handlers. To check the actual C# and F# rewrite too, run
+`tests/zero-regions/check.sh /path/to/ZeroCSharp.Sdk.<version>.nupkg`
+with a local SDK that supports `ZeroExceptionHandling`. Keep the matching
+compiler package for the host in the same feed.
+
 Counterexamples depend on the Z3 version. CI pins `z3-solver==5.5.0.0`.
 
 ## Documentation

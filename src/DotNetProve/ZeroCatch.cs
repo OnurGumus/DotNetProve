@@ -49,7 +49,8 @@ sealed partial class Proof
         int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
         return rva != 0 && Calls(m, m.Pe.GetMethodBody(rva).GetILReader()).Any(c =>
             c.Target != null && (Short(c.Target.Key) == target || throughRecover && c.Target.Def is { } recover
-                && recover.M == m && Short(recover.Key) == "Catch::Recover" && CallsRuntime(recover, target)));
+                && recover.M == m && Short(recover.Key) == "Catch::Recover"
+                && (UsesZeroCore() ? ForwardsRecovery(recover) : CallsRuntime(recover, target))));
     }
 
     // WASI and several native targets all use 32-bit words. Read the

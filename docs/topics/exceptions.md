@@ -388,8 +388,10 @@ under `obj/Release/zero03/<target>/reflection/`, the target's
 clauses, which the prover skips on ZeroCore.
 
 The prover checks the generated instructions for each path, including type
-tests, writes before a throw, rethrows and finally blocks. It models the
-runtime recovery call. A proof of a handler's result does not establish
+tests, writes before a throw, rethrows and finally blocks. It checks that
+the SDK forwards the callback and state to the native recovery call and
+returns the exception from the same frame. Unrecognized wrapper code
+leaves the check open. A proof of a handler's result does not establish
 native stack layout, lock release or arena cleanup. Treat checks that need
 the address of a frame field or an unsupported callback as unresolved.
 
