@@ -168,6 +168,12 @@ for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThr
 trusted = checks("trusted-contracts")
 strict = checks("trusted-contracts", "--require-unconditional", code=1)
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
+unconditional = {
+    "Record", "Save", "Checked", "Recheck", "Unused", ".ctor",
+    "CountsSends", "ReplacesBatch", "RequiredChild",
+    "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
+}
+assert unconditional <= trusted.keys(), unconditional - trusted.keys()
 uses = {"InRange": "Score", "RatesAgree": "Rate", "CodeHasTwoLetters": "Code", "Framework": "Processors", "PickSafely": "Pick",
         "Discount": "Pick", "ThroughContract": "Pick", "InLoop": "Pick", "EmptyCustomer": "Score", "TooStrong": "Pick",
         "PlaceholderStaysPrivate": "Leaky"}
@@ -187,7 +193,7 @@ for name, group in trusted.items():
             assert all(a["method"].startswith("Client::") for a in found), check
             if name == "CanSend":
                 assert "[Send]" in check["witness"], check
-        elif name in ("Record", "Save", "Checked", "Recheck", "Unused", ".ctor"):
+        elif name in unconditional:
             assert check["status"] == "proved" and not check["assumptions"], check
         elif name == "RecheckAfterInsert" or check["signature"].startswith("Depot::Next("):
             assert check["status"] == "conditional", check
@@ -200,6 +206,8 @@ for name, group in trusted.items():
         else:
             assert check["status"] in ("refuted", "skipped", "dependency_unproved"), check
         same, = (c for c in strict[name] if (c["signature"], c["width"]) == (check["signature"], check["width"]))
+        if name in unconditional:
+            assert same["status"] == "proved" and not same["assumptions"], same
         assert same["expectationMet"] == (check["status"] != "conditional"), same
 # A placeholder's body is no evidence about the real method.
 suggested = run("trusted-contracts", "--suggest")

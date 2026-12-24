@@ -4532,6 +4532,12 @@ sealed partial class Proof
     // null. The method's own stores are checked against that too (Stfld).
     ImmutableDictionary<int, string> AwaitHavoc(ImmutableDictionary<int, string> mem)
     {
+        // A restarted loop uses an earlier snapshot, but ObjectFrom can
+        // select objects allocated since then, even on another path. Give
+        // those objects arbitrary memory with the same required fields.
+        for (int k = 0; k < _regions.Count; k++)
+            if (_regions[k] is { IsObject: true, PreExisting: false } && !mem.ContainsKey(k))
+                mem = mem.Add(k, Initial(k));
         var after = Havoc(mem);
         foreach (var (region, fn) in after)
             if (mem.GetValueOrDefault(region) != fn && _regions[region].IsObject)
@@ -4684,6 +4690,8 @@ sealed partial class Proof
         }
         Region r = _regions[region];
         string own = r.RequireLayout().Type;
+        if (CellApart(own, type))
+            return false;
         if (OpaqueCanBe(own, type) is bool opaque)
             return opaque;
         if (IsA(own, type, cases: cases) != false)
@@ -8929,7 +8937,7 @@ sealed partial class Proof
     Layout LayoutOf(string type)
     {
         if (FrameworkTime(type)) throw new Unsupported("physical layout of " + type);
-        if (_opaqueTypes.Contains(type)) return new(type, 0, false, []);
+        if (_opaqueTypes.Contains(type)) return OpaqueLayout(type);
         if (_layouts.TryGetValue(type, out Layout? known))
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
         // A List<T> of numbers: its Count here, its elements after it in

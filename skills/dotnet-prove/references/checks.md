@@ -109,12 +109,7 @@ static int Scoring(int customer)
 Use a static witness. Include the receiver first for instance targets and
 name closed generic calls like `Client::Echo<Int32>`. Supported records,
 unions, options and results can appear in the signature. State a task's
-contract on its awaited value. In a [checked task](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-sites-across-an-await),
-use a direct await and recheck mutable state. The check covers normal
-resumptions, leaving faults, cancellation and termination open. For a
-`normalReturn` assumption, report which collection call must succeed. Recheck
-mutable state after a dictionary assignment because its comparer may run
-user code.
+contract on its awaited value. See [async loops and queue counts](#async-loops-and-queue-counts).
 
 The contract body must return one result that meets the `Ensures` for every
 allowed input. If it can't, the contract is impossible. Fix the contract and
@@ -125,6 +120,27 @@ A proof of the contract says nothing about the target. Report each
 method. Add `OpaqueDeterministic` only if equal inputs always give equal
 results, and `NoThrow` only if the target never throws. A workflow witness is conditional on the trusted model. Keep an F# target in your own code callable with
 `MethodImplOptions.NoInlining`.
+
+## Async loops and queue counts
+
+In a [checked task](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-sites-across-an-await),
+use direct awaits and recheck mutable state after each one. The check covers
+normal resumptions, leaving faults, cancellation and termination open.
+
+- Test `Queue<T>.Count` in the loop condition or body. The prover forgets
+  earlier reads at every loop test, including the first, even without an
+  await. Recheck after `Enqueue`, `Dequeue` or any other call that may change
+  the queue, including through another reference.
+- Recheck mutable state after a dictionary assignment because its comparer
+  may run user code. For a `normalReturn` assumption, report which collection
+  call must succeed.
+- A single `while` loop can allocate objects. A changing Boolean, `int`,
+  `uint`, `long` or `ulong` can take any value of its type at the next test. If a
+  counterexample depends on that value, check whether a real iteration can
+  reach it before reporting a runtime bug.
+- Treat skipped loops as unresolved. These include loops carrying a changing
+  object or an F# reference cell holding a record, and loops allocating
+  arrays or F# choices.
 
 ## Opaque calls and workflow mutations
 
