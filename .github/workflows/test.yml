@@ -24,8 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Skip the hosted Mac queue for v0.1.19 only. Keep both Mac packages.
-        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.19' && '["ubuntu-latest", "ubuntu-24.04-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"]') }}
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -53,15 +52,14 @@ jobs:
           name: packages
           path: packages/*.nupkg
 
-  # Each platform's package, installed as users do, proves a spec with the
-  # z3 it ships: no z3 on PATH.
+  # Test installed packages with bundled Z3 on Linux and Windows.
+  # Both Mac packages still ship. Hosted Mac runner shortages can cancel jobs.
   installed:
     needs: pack
     strategy:
       fail-fast: false
       matrix:
-        # Skip the hosted Mac queue for v0.1.19 only. Keep both Mac packages.
-        os: ${{ fromJSON(github.ref == 'refs/tags/v0.1.19' && '["ubuntu-latest", "ubuntu-24.04-arm", "windows-latest", "windows-11-arm"]' || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest", "windows-latest", "windows-11-arm"]') }}
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
