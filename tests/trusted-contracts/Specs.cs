@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 enum Tier { Basic, Gold }
@@ -153,7 +154,7 @@ class Trusted
     [AssumeContract("Scoring::Unstated"), ProveFails("skipped: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures")]
     static int Unstated(int n) => 0;
 
-    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32")]
+    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another method Scoring::Scoer matching Trusted::Typo(Int32)Int32")]
     static int Typo(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
 
     [AssumeContract("Scoring::Loose"), ProveFails("skipped: [AssumeContract] cannot model")]
@@ -437,13 +438,73 @@ sealed class Loop
         }
     }
 
-    [ProveFails("skipped: changing locals across async loop iterations")]
+    [ProveFails("returns false")]
     public async System.Threading.Tasks.Task<bool> CarriedCounter()
     {
         int count = 0;
         while (stock > 0)
             if (await Send()) count++;
         return count == 0;
+    }
+
+    sealed record Batch(int Size);
+    Batch batch = new(1);
+
+    // The counter is any number when an iteration starts.
+    [Prove]
+    public async System.Threading.Tasks.Task CountsSends()
+    {
+        int count = 0;
+        while (stock > 0)
+        {
+            if (await Send()) count++;
+            if (count > 0) Save(count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Loop::Save")]
+    public async System.Threading.Tasks.Task SecondIteration()
+    {
+        int left = 1;
+        while (stock > 0)
+        {
+            Save(left);
+            left = 0;
+            await Send();
+        }
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task ReplacesBatch()
+    {
+        while (await Send())
+        {
+            if (batch.Size > 0) Save(batch.Size);
+            batch = new Batch(0);
+        }
+    }
+
+    // The next iteration can find the object this one made.
+    [ProveFails("breaks the Requires of Loop::Save")]
+    public async System.Threading.Tasks.Task MeetsItsOwnBatch()
+    {
+        batch = new Batch(1);
+        while (await Send())
+        {
+            Save(batch.Size);
+            batch = new Batch(0);
+        }
+    }
+
+    [ProveFails("skipped: changing locals across async loop iterations")]
+    public async System.Threading.Tasks.Task CarriesAnObject()
+    {
+        var next = new Batch(1);
+        while (await Send())
+        {
+            Save(next.Size);
+            next = new Batch(0);
+        }
     }
 
     [ProveFails("breaks the Requires of Loop::Save")]
@@ -494,6 +555,141 @@ sealed class Depot(System.Net.Http.HttpClient client)
         string name = names.Dequeue();
         await Outside();
         Save(name.Length + 1);
+    }
+}
+
+// A queue's count stays the same until an await or a call that may change it.
+sealed class Counted
+{
+    readonly Queue<int> waiting = new();
+    readonly Queue<int> other = new();
+    readonly Dictionary<string, string> states = new();
+    Queue<int> current = new();
+    int stock;
+
+    static Task<int> Outside() => throw new NotImplementedException();
+    static void Close(int left) => Contract.Requires(left == 0);
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void Refill() { waiting.Enqueue(1); stock = 1; }
+
+    [Prove]
+    public async Task CloseEmpty()
+    {
+        await Outside();
+        stock = 2;
+        if (waiting.Count == 0) Close(waiting.Count);
+    }
+
+    [Prove]
+    public async Task CloseEmptyLoop()
+    {
+        while (waiting.Count == 0)
+        {
+            int woke = await Outside();
+            if (woke == 0 && waiting.Count == 0) Close(waiting.Count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task StaleAfterAwait()
+    {
+        if (waiting.Count != 0) return;
+        await Outside();
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task StaleLoop()
+    {
+        while (waiting.Count == 0)
+        {
+            await Outside();
+            Close(waiting.Count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterEnqueue()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        waiting.Enqueue(1);
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::OneLeft")]
+    public async Task AfterDequeue()
+    {
+        await Outside();
+        if (waiting.Count != 1) return;
+        waiting.Dequeue();
+        OneLeft(waiting.Count);
+    }
+
+    // Two fields may hold the same queue.
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterAliasEnqueue()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        current.Enqueue(1);
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task OtherQueue()
+    {
+        await Outside();
+        if (waiting.Count == 0) Close(other.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterReplace()
+    {
+        await Outside();
+        if (current.Count != 0) return;
+        current = other;
+        Close(current.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterHelper()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        Refill();
+        Close(waiting.Count);
+    }
+
+    // The dictionary's comparer can add to the queue.
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterDictionaryWrite()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        states["order"] = "sent";
+        if (waiting != null) Close(waiting.Count);
+    }
+
+    static void OneLeft(int left) => Contract.Requires(left == 1);
+
+    [Prove]
+    public async Task ReplaceAndEnqueue()
+    {
+        await Outside();
+        current = new Queue<int>();
+        Close(current.Count);
+        current.Enqueue(1);
+    }
+
+    [Prove]
+    public async Task ReplaceInLoop()
+    {
+        while (await Outside() > 0)
+        {
+            current = new Queue<int>();
+            current.Enqueue(1);
+        }
     }
 }
 
@@ -552,4 +748,130 @@ sealed class StockIndex
         States["order"] = "sent";
         if (Stock > 0) Save(Stock);
     }
+}
+
+sealed class BatchLoop
+{
+    sealed class Item { }
+    sealed class Batch
+    {
+        public Item Child = new();
+        public Item? Optional = null;
+    }
+
+    Batch batch = new();
+    static Task Pause() => Task.CompletedTask;
+
+    [Prove]
+    public async Task<bool> RequiredChild(int limit)
+    {
+        int sent = 0;
+        while (sent < limit)
+        {
+            batch = new Batch();
+            sent++;
+            await Pause();
+        }
+        return batch.Child != null;
+    }
+
+    [ProveFails("returns false")]
+    public async Task<bool> OptionalChild(int limit)
+    {
+        int sent = 0;
+        while (sent < limit)
+        {
+            batch = new Batch();
+            sent++;
+            await Pause();
+        }
+        return limit <= 0 || batch.Optional != null;
+    }
+}
+
+namespace Shop.Orders
+{
+    static class Client
+    {
+        public static Task<bool> Send(int n) => throw new NotImplementedException();
+        public static Task<bool> Send(string order) => throw new NotImplementedException();
+        public static Task<bool> Confirm(int n) => throw new NotImplementedException();
+    }
+
+    static class Specs
+    {
+        // The global Client.Send returns Task<int>. Only the namespaced
+        // overload matches the witness, and a hint must never bind it.
+        [AssumeContract("Client::Send"), ProveFails("skipped: Did you mean Shop.Orders.Client::Send?")]
+        static bool SendContract(int n)
+        {
+            Contract.Requires(n > 0);
+            return true;
+        }
+
+        [Prove]
+        public static async Task Caller(int n) { await Client.Send(n); }
+
+        [Prove]
+        public static async Task OtherSendOverload() { await Client.Send("order"); }
+
+        [AssumeContract("Shop.Orders.Client::Confirm")]
+        static bool ConfirmContract(int n)
+        {
+            Contract.Requires(n > 0);
+            return true;
+        }
+
+        [ProveFails("breaks the Requires of Shop.Orders.Specs::ConfirmContract")]
+        public static async Task CheckedCaller(int n) { await Client.Confirm(n); }
+    }
+}
+
+namespace North
+{
+    static class Price
+    {
+        public static int Quote(int n) => n;
+    }
+}
+
+namespace South
+{
+    static class Price
+    {
+        public static int Quote(int n) => n;
+    }
+}
+
+static class Quotes
+{
+    [AssumeContract("Price::Quote"), ProveFails("skipped: choose from North.Price::Quote, South.Price::Quote")]
+    static int QuoteContract(int n)
+    {
+        Contract.Requires(n > 0);
+        return n;
+    }
+
+    [Prove]
+    static bool QuoteCaller(int n) => North.Price.Quote(n) == n;
+}
+
+static class UnmatchedCalls
+{
+    [ProveFails("fails a Contract.Assert")]
+    static async Task FailedCaller(int n)
+    {
+        await Shop.Orders.Client.Send(n);
+        Contract.Assert(n > 0);
+    }
+
+    [AssumeContract("Task::FromResult<Boolean>"), ProveFails("skipped: Did you mean System.Threading.Tasks.Task::FromResult<Boolean>?")]
+    static bool CompletedContract(bool value)
+    {
+        Contract.Requires(value);
+        return true;
+    }
+
+    [Prove]
+    static async Task<bool> AwaitCompleted() => await Task.FromResult(true);
 }

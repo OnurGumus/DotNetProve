@@ -1,20 +1,19 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with DotNetProve. Express API guarantees,
-  check callers, prove properties or find counterexamples. Use for Code Contracts, Requires, Ensures, object
+  Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
+  Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
-  determinism, allocation, ownership transfers, shared and mutable borrows,
+  determinism, allocation, ownership,
   Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
-  scopes, async call-site preconditions, awaited request helpers, arena lifetimes, use after move and stale
-  views. Also use for business rules, decision tables, workflow histories, C# 15 unions,
+  scopes, async loops, queue counts, async preconditions, awaited request helpers,
+  arena lifetimes, use after move, stale views, business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
-  linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
-  composition, partial application, list pipelines, folds,
-  closures and computation expressions including FsToolkit.ErrorHandling
-  taskResult and asyncResult. Use for contract discovery and
-  inference, equivalence, workflow reachability, opaque deterministic calls, mutation testing, MCP or diagnosing a failed,
-  missing or skipped dotnet prove check.
+  linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity,
+  composition, partial application, list pipelines, folds, closures,
+  computation expressions, FsToolkit.ErrorHandling taskResult and asyncResult,
+  contract discovery and inference, equivalence, workflow reachability,
+  opaque deterministic calls, mutation testing, MCP and failed, missing or skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -157,11 +156,15 @@ On the command line, `--budget <ms>` limits the whole run and still reports the
 finished checks. `--timeout` limits only one solver query.
 If a call says the tool was updated, ask the user to reconnect the MCP server.
 Mark a managed async method or F# task with `Prove` to check preconditions
-across direct awaits. Recheck mutable fields after suspension. Read
-[async call sites](references/checks.md#trusted-contracts) for the limits.
+across direct awaits. Recheck mutable fields after suspension and at each
+loop test, even when the loop never awaits. See
+[async loops and queue counts](references/checks.md#async-loops-and-queue-counts).
 When a spec is skipped because it reaches a method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
-`[AssumeContract("Type::Method")]`. Take its clauses from documentation or
+`[AssumeContract("Shop.Orders.Client::Send")]`. Include the target's namespace
+even when the contract is in the same namespace. A `PROVE012` warning means
+the caller was checked without that contract. Correct the name and rerun
+both checks. Take the clauses from documentation or
 tests and tell the user that the real method was not checked.
 Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in

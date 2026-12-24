@@ -21,3 +21,38 @@ type Slot = { B: Box | null }
 
 [<ProveFails("returns false")>]
 let fieldMayBeNull (r: Slot) = match r.B with null -> false | _ -> true
+
+open System
+
+type Order = { Name: string; Count: Nullable<int> }
+type Shipment = { Name: string; ShippedAt: Nullable<DateTimeOffset>; Due: Nullable<DateTime> }
+
+[<Prove>]
+let unusedCount (o: Order) = o.Name = o.Name
+
+[<Prove>]
+let countValue (o: Order) =
+    not o.Count.HasValue || o.Count.Value = o.Count.GetValueOrDefault()
+
+[<Prove>]
+let unusedTime (s: Shipment) = s.Name = s.Name
+
+[<Prove>]
+let nullableTime (x: Nullable<DateTimeOffset>) = x.HasValue || not x.HasValue
+
+[<Prove>]
+let dateDefaults (s: Shipment) =
+    (if s.ShippedAt.HasValue then s.ShippedAt.Value.UtcTicks >= 0L
+     else s.ShippedAt.GetValueOrDefault() = DateTimeOffset.MinValue)
+    && (s.Due.HasValue || s.Due.GetValueOrDefault() = DateTime.MinValue)
+
+[<Prove>]
+let makeOrder present n =
+    let order = { Name = "order"; Count = if present then Nullable n else Nullable() }
+    order.Count.HasValue = present && order.Count.GetValueOrDefault(42) = (if present then n else 42)
+
+[<ProveFails("empty Nullable")>]
+let unsafeCount (o: Order) = o.Count.Value
+
+[<MustThrow(typeof<InvalidOperationException>)>]
+let emptyCount () = Nullable<int>().Value

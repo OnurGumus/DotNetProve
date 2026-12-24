@@ -336,6 +336,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var relies = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
     var assumed = new TrustedAssumes();
+    var contractWarnings = new HashSet<ProofDiagnostic>();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
@@ -365,6 +366,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 opaque.UnionWith(proof.OpaqueAssumptions);
                 relies.UnionWith(proof.Relies);
+                contractWarnings.UnionWith(proof.ContractWarnings);
                 checks.UnionWith(proof.InterfaceChecks);
                 foreach (string type in proof.AssumesInitialized)
                     if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
@@ -464,6 +466,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // An unsupported instruction can interrupt a trial after an opaque
     // call but before its dependencies were collected.
     opaque.UnionWith(proof.OpaqueAssumptions);
+    contractWarnings.UnionWith(proof.ContractWarnings);
+    diagnostics.AddRange(contractWarnings);
     string name = m.R.GetString(m.R.GetMethodDefinition(h).Name);
     var suggested = ProofRules.CanInfer(infer, result, proof.Refuted, proof.Found.Any(f => f.Answer == "unknown"))
         ? proof.SuggestContracts(result == "proved", !options.Suggest || options.SuggestNullChecks) : null;
@@ -845,7 +849,8 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
     foreach (var issue in d.Diagnostics)
     {
         bool error = issue.IsError;
-        if (error == ok) continue;
+        // A missed contract also affects how to interpret a counterexample.
+        if (error == ok && issue.Code != "PROVE012") continue;
         reported |= error;
         string message = $"{d.Name} (nint {d.Width}): {issue.Message} (IL_{issue.Pc:x4})";
         if (options.Msbuild)
@@ -2314,6 +2319,9 @@ sealed class State
     // One of the paths a reference that is one of several objects split
     // into, before the instruction that needed it runs: not merged back.
     public bool Resolved;
+    // The async interpreter follows paths separately. A new load of the
+    // same symbolic id on one path must select the same region (or null).
+    public ImmutableDictionary<string, int?>? ResolvedIds;
     // What the static constructor under proof stored in its own fields on
     // this path (null: paths that stored differently met).
     public ImmutableDictionary<string, Val>? CctorStores = ImmutableDictionary<string, Val>.Empty;
@@ -2322,7 +2330,7 @@ sealed class State
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
         FreshArrays = FreshArrays, Caught = Caught, Zero = Zero,
-        LoopReads = LoopReads,
+        ResolvedIds = ResolvedIds, LoopReads = LoopReads,
         CctorStores = CctorStores, Trace = Trace,
     };
 }
@@ -3098,6 +3106,8 @@ sealed partial class Proof
             if (ret.Value is { Choice: not null } result && IsChoiceType(sig.ReturnType))
                 _obligations.Add(new(ret.Path, ValidChoice(result, self, 0),
                     "returns a null choice payload", where, self, -1, Trace: ret.Trace));
+            if (ContractResultSlot(self, sig.ReturnType)?.Cases is { } cases)
+                CheckResultPayloads(self, ret, cases, where);
             // Invoke assumes the declared result type's invariant, even
             // for a field or a private helper returning an unfinished this.
             // A receiver check covers it only if unconditional and at least as strong.
@@ -4534,6 +4544,9 @@ sealed partial class Proof
                 Val bits = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
                     new(region, Smt.Const((ulong)offset, 64)), slot.Bits / 8);
                 AssumeCaseInput(bits, cases);
+                foreach (var (part, at, error) in RecordListArms(cases))
+                    InitialListField(region, fn, (ulong)(offset + at / 8), FieldShown(name) + (error ? ".Error" : ".Ok"),
+                        part, CaseBits(bits, at, part.Bits));
             }
             else if (slot.Kind == 'a')
             {
@@ -4579,6 +4592,12 @@ sealed partial class Proof
     // null. The method's own stores are checked against that too (Stfld).
     ImmutableDictionary<int, string> AwaitHavoc(ImmutableDictionary<int, string> mem)
     {
+        // A restarted loop uses an earlier snapshot, but ObjectFrom can
+        // select objects allocated since then, even on another path. Give
+        // those objects arbitrary memory with the same required fields.
+        for (int k = 0; k < _regions.Count; k++)
+            if (_regions[k] is { IsObject: true, PreExisting: false } && !mem.ContainsKey(k))
+                mem = mem.Add(k, Initial(k));
         var after = Havoc(mem);
         foreach (var (region, fn) in after)
             if (mem.GetValueOrDefault(region) != fn && _regions[region].IsObject)
@@ -4731,6 +4750,8 @@ sealed partial class Proof
         }
         Region r = _regions[region];
         string own = r.RequireLayout().Type;
+        if (CellApart(own, type))
+            return false;
         if (OpaqueCanBe(own, type) is bool opaque)
             return opaque;
         if (IsA(own, type, cases: cases) != false)
@@ -8009,7 +8030,7 @@ sealed partial class Proof
     // A value for Contract.Result<T>(), or null for a method that returns
     // nothing or something Result can't stand for.
     int _results;
-    Val? FreshResult(string type, Val[]? passed = null)
+    Val? FreshResult(string type, Val[]? passed = null, Slot? declaredResult = null)
     {
         if (type == "String[]")
         {
@@ -8038,7 +8059,7 @@ sealed partial class Proof
             return ObjectFrom(id, type, id.Smt, made);
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
-            return FunctionalInput(functional, $"out{_results++}", false, false, report: false);
+            return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false);
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -8720,6 +8741,7 @@ sealed partial class Proof
             r.Mem = MergeMem(c, o.Mem, r.Mem);
             if (r.FreshArrays != o.FreshArrays)
                 MergeArrayUses(r, o);
+            if (o.ResolvedIds != r.ResolvedIds) r.ResolvedIds = null;
             if (o.CctorStores != r.CctorStores)
                 r.CctorStores = null;
             if (r.Trace != o.Trace)
@@ -8983,13 +9005,15 @@ sealed partial class Proof
     Layout LayoutOf(string type)
     {
         if (FrameworkTime(type)) throw new Unsupported("physical layout of " + type);
-        if (_opaqueTypes.Contains(type)) return new(type, 0, false, []);
+        if (_opaqueTypes.Contains(type)) return OpaqueLayout(type);
         if (_layouts.TryGetValue(type, out Layout? known))
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
         // A List<T> of numbers: its Count here, its elements after it in
         // its own memory (ListMember).
         if (ListElem(type) is not null)
             return _layouts[type] = new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
+        if (type.StartsWith(NullableType + "<", StringComparison.Ordinal) && type.EndsWith('>'))
+            return _layouts[type] = NullableLayout(type);
         if (!world.Types.TryGetValue(type, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
@@ -10029,7 +10053,7 @@ sealed partial class Proof
                     if ((arg.Some != null || arg.Case != null) && TrySlotOf(pt) is { Kind: 'p' or 'V' } union
                         && CaseParameter(callee.Def, p + 1, union)?.Cases is { } cases)
                     {
-                        Oblige(st, ValidCase(arg, cases), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
+                        Oblige(st, ValidCase(arg, cases, st, method, pc), $"passes a null payload to {Short(callee.Def.Key)}", method, pc);
                         foreach (var (inv, payload) in CaseInvariants(arg, cases))
                         {
                             argumentInvariants.Add((inv, payload));
@@ -10106,7 +10130,8 @@ sealed partial class Proof
                 PublishedEffects? effects = null;
                 var reference = TrustedContract(callee.Def) ? null : InferCallEffects(callee, returns, cargs, st.Mem, out allocated, out effects);
                 var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
-                    Result = reference ?? FreshResult(returns, cargs) };
+                    Result = reference ?? FreshResult(returns, cargs,
+                        returns == callee.Sig.ReturnType ? ContractResultSlot(callee.Def, returns) : null) };
                 if (TrustedContract(callee.Def) && OpaqueHelper(callee.Def))
                     SameResults(callee, world.TrustedTarget(callee.Def.M, callee.Def.H)!, cargs, pass.Result!, st, f);
                 if (pass.Result is null && returns != "Void")
@@ -10727,6 +10752,11 @@ sealed partial class Proof
             {
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (callee.Key == NullableCtor && callee.TypeArgs is [var underlying])
+                {
+                    Push(NewNullable(callee, Subst(underlying, f.TypeArgs), Pop()));
+                    Next(); return;
+                }
                 if (callee.Key == TokenCtor && CancellationMember(callee))
                 {
                     Push(FixedToken(_s.NonZero(Pop())));
@@ -10867,6 +10897,7 @@ sealed partial class Proof
                 if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
+                CheckContractName(callee, method, pc);
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
                 if (OpaqueCollectionCall(callee, st, f, pc, NotNull))
@@ -10903,7 +10934,7 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (TimeCall(callee, st, f, pc)) { Next(); return; }
+                if (NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc)) { Next(); return; }
                 if (GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
@@ -11189,7 +11220,7 @@ sealed partial class Proof
                 // Only a runtime type test sees a boxed X as Nullable<X>.
                 // Signature primitives have short names, which may also name
                 // unrelated user types. Don't guess in that case.
-                const string nullable = "System.Nullable`1<";
+                const string nullable = NullableType + "<";
                 if (target.StartsWith(nullable, StringComparison.Ordinal) && target.EndsWith('>'))
                 {
                     target = target[nullable.Length..^1];
@@ -11302,12 +11333,14 @@ sealed partial class Proof
                         OneField(field, bytes, null);
                         Oblige(st, InBounds(field, bytes), "reads outside its memory", method, pc);
                         string version = MemoryVersion(st.Mem, field.Mem);
-                        Push(ReadCase(LoadMem(st.Mem, field, bytes), slot, $"{version} {field.Offset.Smt}"));
+                        Push(ReadCase(LoadMem(st.Mem, field, bytes), slot, $"{version} {field.Offset.Smt}",
+                            storage: (field, version)));
                     }
                     else
                     {
-                        Oblige(st, ValidCase(v, cases), $"stores a null payload in {Short(FieldName(m, fieldToken))}", method, pc);
+                        Oblige(st, ValidCase(v, cases, st, method, pc), $"stores a null payload in {Short(FieldName(m, fieldToken))}", method, pc);
                         Store(st, field, PackCase(v, cases, st.Path), bytes, f, pc);
+                        StoredCaseLists(field, st.Mem[field.Mem], cases, v);
                     }
                     Next(); return;
                 }
@@ -11404,7 +11437,19 @@ sealed partial class Proof
                         foreach (int k in ObjectRegions(v))
                             if (!_regions[k].PreExisting)
                                 _escaped.Add(k);
-                        Store(st, field, ObjectId(v) ?? throw new Unsupported("unmodelled object reference in field store"), 4, f, pc);
+                        var storedId = ObjectId(v) ?? throw new Unsupported("unmodelled object reference in field store");
+                        Store(st, field, storedId, 4, f, pc);
+                        // Reading a known object back from this exact memory version
+                        // needs neither a pool slot nor a split. A write or await
+                        // creates a new version and invalidates the lookup.
+                        if (_awaits && storedId.K is > 0 && v.Ref is { } storedRef)
+                        {
+                            // Field reads attach element nullability to the descriptor.
+                            // Use the concrete id so distinct references stay distinct at joins.
+                            string type = slot.RequireType();
+                            _loaded[ObjectKey(FieldLocation(st.Mem, field), type)] =
+                                new(storedId.Smt, 0, null, Ref: storedRef, Null: Cond.False, Obj: new([storedRef.Mem], Type: type));
+                        }
                     }
                     Next(); return;
                 }
@@ -11430,7 +11475,10 @@ sealed partial class Proof
         Cond any = Cond.False;
         void Fork(Cond c, int? region)
         {
+            if (st.ResolvedIds != null && st.ResolvedIds.TryGetValue(o.Smt, out var known) && known != region)
+                return;
             State s = st.Fork(st.Pc, _s.And(st.Path, c));
+            s.ResolvedIds = st.ResolvedIds?.SetItem(o.Smt, region);
             Val Swap(Val v)
             {
                 if (v is not { Obj: not null, Ref: null } || v.Smt != o.Smt)
@@ -12893,12 +12941,15 @@ sealed partial class Proof
             {
                 if (index >= unprovedGridExit) continue;
                 bool usesOrderScan = reachesOrderScan?.Invoke(o) == true;
-                if (usesOrderScan && o.What == "loop measure does not decrease")
+                // A later explicit Decreases can depend on the scan's exit.
+                // Retry it from entry like any other dependent assertion.
+                bool scanMeasure = _inferredOrderMeasures.Contains((o.AtMethod, o.AtPc));
+                if (scanMeasure && o.What == "loop measure does not decrease")
                     SearchShortArrays();
                 // A guessed invariant can be too strong on entry or too weak
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
-                    usesOrderScan && o.What is "negative loop measure" or "loop measure does not decrease" ||
+                    scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {
@@ -13453,6 +13504,8 @@ sealed partial class Proof
     {
         if (slot.Kind == 'u') return "()";
         if (slot.Cases is { } cases) return ShowCase(v, slot.Kind, cases);
+        if (slot.Type?.StartsWith(NullableType + "<", StringComparison.Ordinal) == true)
+            return ShowNullable(v, slot.Type);
         if (slot.Number == NumberKind.Float)
             return ShowFloat((ulong)v, slot.Bits);
         if (slot.Number == NumberKind.Decimal)

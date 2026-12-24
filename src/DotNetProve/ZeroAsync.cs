@@ -178,7 +178,7 @@ sealed partial class Proof
         bool resultFactory = nested && body == null && m.IsFSharp && IsResultTask(resultType);
         if (managed && body == null && !(resultFactory && frame.Regions.Length == 0))
             throw new Unsupported("expected a compiler-generated async method or task expression");
-        var loop = managed && body != null ? TaskLoop(instructions) : null;
+        var loop = managed && body != null ? TaskLoop(frame.Method, body.Type, instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || (!managed || resultFactory) && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
@@ -204,7 +204,8 @@ sealed partial class Proof
         var pending = new Stack<Activation>();
         var returns = new List<Return>();
         State Start(Cond entry, ImmutableDictionary<int, string> memory) =>
-            new() { Args = body == null ? args : [MachineThis], Locals = InitialLocals(frame), Path = entry, Mem = memory, Stack = [] };
+            new() { Args = body == null ? args : [MachineThis], Locals = InitialLocals(frame), Path = entry, Mem = memory, Stack = [],
+                ResolvedIds = managed ? ImmutableDictionary<string, int?>.Empty : null };
         pending.Push(new(code, Start(path, mem), Machine: body == null ? null : StartMachine(body, args)));
         _calls.Push(method.Key);
         int steps = 0;
@@ -213,11 +214,20 @@ sealed partial class Proof
             while (pending.TryPop(out var current))
             {
                 _solver.Budget.ThrowIfCancellationRequested();
-                if (++steps > MaxConcurrentSteps) throw new Unsupported("too many steps in Catch.RunAsync");
+                if (++steps > MaxConcurrentSteps)
+                {
+                    if (!managed) throw new Unsupported("too many steps in Catch.RunAsync");
+                    string hint = _loaded.Count == 0 ? "" : ". If you read a field repeatedly, try saving its value in a local after the await";
+                    throw new Unsupported($"too many steps in {Short(method.Key)}{hint}");
+                }
                 var worker = current;
                 var st = worker.Local;
                 var x = worker.Next;
-                if (loop != null && x.Pc == loop.Test && CloseTaskLoop(ref worker, loop)) continue;
+                if (loop != null && x.Pc == loop.Test)
+                {
+                    if (CloseTaskLoop(ref worker, loop)) continue;
+                    st = worker.Local;
+                }
                 if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
                     throw new Unsupported("async loop entered outside its condition");
                 void Add(State next)
@@ -288,6 +298,7 @@ sealed partial class Proof
                 if (x.Code is ILOpCode.Call or ILOpCode.Callvirt)
                 {
                     var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+                    CheckContractName(call, frame.Method, x.Pc);
                     if (worker.Machine is { } active && ReadsToken(call) && CancellationMember(call))
                         st.Stack[^1] = ReadAsyncValue(st.Stack[^1], st, active);
                     // Pattern matching a captured Result takes the address of

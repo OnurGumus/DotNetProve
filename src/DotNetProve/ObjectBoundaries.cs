@@ -27,11 +27,8 @@ sealed partial class Proof
         foreach (string type in md.DecodeSignature(new TypeText(m), null).ParameterTypes)
         {
             if (!HasArgumentInvariant(type) || !WritesMemory(method)) continue;
-            if (ArgumentInvariant(type) is { } inv)
-                foreach (var owner in Owners(inv)) yield return owner;
-            else
-                foreach (string payload in FunctionalTypes(type))
-                    foreach (var owner in Owners(ArgumentInvariant(payload))) yield return owner;
+            foreach (var invariant in ArgumentInvariants(type))
+                foreach (var owner in Owners(invariant)) yield return owner;
         }
     }
 

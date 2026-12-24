@@ -162,12 +162,12 @@ sealed partial class Proof
         var field = new RefV(region, Smt.Const((ulong)offset, 64));
         if (slot.Kind == 'o')
             yield return (Cond.True, slot, LoadObjectReference(memory, field, slot.RequireType()));
-        else if (slot.Cases is { } cases && (cases.First?.Kind == 'o' || cases.Other.Kind == 'o'))
+        else if (slot.Cases is { } cases && (cases.First?.Kind == 'o' || cases.Other.Kind == 'o'
+            || cases.First?.Cases != null || cases.Other.Cases != null))
         {
-            var value = CaseValue(ReadCase(DataField(region, offset, slot, memory), slot, FieldLocation(memory, field)));
-            if (cases.First is { Kind: 'o' } first)
-                yield return (_s.Not(value.Second), first, value.RequireFirst());
-            if (cases.Other.Kind == 'o') yield return (value.Second, cases.Other, value.Other);
+            var value = ReadCase(DataField(region, offset, slot, memory), slot, FieldLocation(memory, field));
+            foreach (var part in CaseParts(value, cases, Cond.True))
+                if (part.Part.Kind == 'o') yield return part;
         }
     }
 

@@ -907,6 +907,21 @@ ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 64): fails, as it must: leaves non-null field MustInitialize::_item null at MustInitialize::.ctor when this = { _item = null, _items = null, _label = null, _optional = null }, items = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], label = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   .ctor (nint 64): fails, as it must: leaves non-null field MustInitialize::_items null at MustInitialize::.ctor when this = { _item = null, _items = null, _label = null, _optional = null }, item = { V = 0 }, label = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   ReadCount (nint 64): proved
+ok   WriteCount (nint 64): proved
+ok   ShortValue (nint 64): proved
+ok   AlwaysPresent (nint 64): fails, as it must: returns false at OptionalCount::AlwaysPresent when x = null
+ok   AlwaysMissing (nint 64): fails, as it must: returns false at OptionalCount::AlwaysMissing when x = 0
+ok   BooleanDefault (nint 64): proved
+ok   DecimalDefault (nint 64): proved
+ok   MixedValues (nint 64): proved
+ok   IdDefault (nint 64): proved
+ok   ReadUnchecked (nint 64): fails, as it must: reads the value of an empty Nullable at OptionalIdentifiers::ReadUnchecked IL_0002 when n = null
+ok   SignedValue (nint 64): proved
+ok   SignedDefault (nint 64): proved
+ok   UnsignedFallback (nint 64): proved
+ok   UnsignedDefault (nint 64): proved
+ok   RealUnderflow (nint 64): fails, as it must: overflows (unchecked sub, UInt32) at NullableOverflow::RealUnderflow IL_0008 when x = null
 ok   Ordered (nint 64): proved
 ok   DoubleEquality (nint 64): proved
 ok   SignedZero (nint 64): proved
@@ -1058,6 +1073,7 @@ ok   BoundedChanges (nint 64): fails, as it must: returns false at OrderedScanCh
 ok   AssumedChanges (nint 64): proved
 ok   ScanFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
 ok   MeasureFirst (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when scan = false, loop IL_0022 local 0 = 0 (under invariant), a = 0 items []
+ok   MeasureAfterScan (nint 64): fails, as it must: loop measure does not decrease at OrderedScanChecks::BadProgress IL_0019 when a = 1073741792 items [FE FF FF 7F FE 01 00 80 00 02 00 00 00 00 00 00 ...]
 ok   CombinedFlags (nint 64): proved
 ok   SharedFlags (nint 64): proved
 ok   SameHighBits (nint 64): proved

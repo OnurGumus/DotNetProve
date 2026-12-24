@@ -139,9 +139,15 @@ A class may hold a field the prover has no model for, such as a `Queue<T>`,
 a client or an F# function. Methods that leave it alone are checked as usual.
 An async method marked for this check can also call `Enqueue`, `Dequeue` and
 `Count` on a queue field and assign through a dictionary field's indexer. The
-contents stay unknown, so `Dequeue` can return any element. This includes null
+contents stay unknown, so `Dequeue` can return any element, including null
 for an F# field of type `Queue<Stock | null>`. In C#, `Dequeue` needs a queue
 of value types.
+
+Repeated reads of the same queue's `Count` agree until an await or a call
+that may change the queue. This includes `Enqueue` and `Dequeue` through
+another reference to the same queue. The prover also forgets `Count` at
+every loop test, including the first, even without an await.
+Check `Count` in the loop condition or inside the body before relying on it.
 
 The proof is conditional on calls such as `Dequeue` and dictionary assignment
 returning normally. A dictionary comparer can change shared state even on
@@ -151,9 +157,14 @@ awaited result can also refer to an object passed to the call.
 Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
-single while loop can change shared fields when the locals carried into the
-next iteration stay the same. Loops that create new heap objects, more complex
-control flow and custom awaiters can be skipped. The check makes no claim about termination, cancellation or task faults.
+single while loop can change shared fields, create objects and carry a
+Boolean, `int`, `uint`, `long` or `ulong` into the next iteration. If the
+value changes, the prover allows any value of its type at the next test.
+Check it again before relying on it. The prover skips a loop if it carries
+a changing object or an F# reference cell holding a
+record, creates arrays or F# choices, or has more complex control flow.
+Custom awaiters can be skipped too. The check makes no claim about
+termination, cancellation or task faults.
 
 ## Describe the outside call
 
@@ -174,6 +185,21 @@ A call with −1 fails the precondition before the await. The argument is a
 snapshot. As the tests `Snapshot` and `SharedField` show, the promise covers
 the quantity passed to the service. A field read again after the await may
 have changed.
+
+### Include the namespace
+
+If `Client` is in `Shop.Orders`, write
+`[AssumeContract("Shop.Orders.Client::Send")]` even when the contract is
+in the same namespace. For a method returning `Task<bool>`, the contract
+method returns `bool`.
+
+If you write `Client::Send` and only the namespaced method matches, the
+prover suggests the full name and skips the contract. A caller can still
+prove without checking the contract's `Requires`. Look for warning
+`PROVE012` at the call, even with `--only Caller`. Check the suggested name,
+correct the attribute and rerun both checks. In the
+[C# tests](../../tests/trusted-contracts/Specs.cs), `CheckedCaller` uses a
+fully qualified contract and fails its precondition at `n = 0`.
 
 ## Rules for trusted contracts
 

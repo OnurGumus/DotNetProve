@@ -30,6 +30,12 @@ ok   record (nint 32): proved
 ok   record (nint 64): proved
 ok   take (nint 32): proved
 ok   take (nint 64): proved
+ok   carriesRecord (nint 32): skipped, as it must: a record in an F# reference cell across async loop iterations
+ok   carriesRecord (nint 64): skipped, as it must: a record in an F# reference cell across async loop iterations
+ok   nullRecordCell (nint 32): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
+ok   nullRecordCell (nint 64): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
+ok   save (nint 32): proved
+ok   save (nint 64): proved
 ok   Checked (nint 32): proved (with the contracts of Orders::record)
 ok   Checked (nint 64): proved (with the contracts of Orders::record)
 ok   Stale (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }
@@ -40,18 +46,24 @@ ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Orders::reco
 ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Orders::record at Orders/StaleLoop@126::MoveNext IL_009f when this = { stock = 0 }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
+ok   Drain (nint 32): proved (with the contracts of Orders::record)
+ok   Drain (nint 64): proved (with the contracts of Orders::record)
+ok   ChecksFirstOnly (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/ChecksFirstOnly@156::MoveNext IL_00ea when this = { stock = an object not modelled }
+ok   ChecksFirstOnly (nint 64): fails, as it must: breaks the Requires of Orders::record at Orders/ChecksFirstOnly@156::MoveNext IL_00ea when this = { stock = an object not modelled }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 ok   RecheckRecord (nint 32): proved (with the contracts of Orders::take)
 ok   RecheckRecord (nint 64): proved (with the contracts of Orders::take)
 ok   RecheckOption (nint 32): proved (with the contracts of Orders::take)
 ok   RecheckOption (nint 64): proved (with the contracts of Orders::take)
 ok   RecheckLoop (nint 32): proved (with the contracts of Orders::take)
 ok   RecheckLoop (nint 64): proved (with the contracts of Orders::take)
-ok   StaleRecord (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@175::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
-ok   StaleRecord (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@175::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
-ok   StoresNull (nint 32): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@182::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
-ok   StoresNull (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@182::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
-ok   NullAllowed (nint 32): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
-ok   NullAllowed (nint 64): fails, as it must: uses a field of null at Orders/NullAllowed@189::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
+ok   StaleRecord (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@212::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
+ok   StaleRecord (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/StaleRecord@212::MoveNext IL_00b0 when this = { shelf = Shelf#1, label = null }, Shelf#1 = { Front = Stock#1, Back = None }, Stock#1 = { Count = 1073741824 }
+ok   StoresNull (nint 32): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@219::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
+ok   StoresNull (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/StoresNull@219::MoveNext IL_0034 when this = { shelf = an object not modelled, label = null }
+ok   NullAllowed (nint 32): fails, as it must: uses a field of null at Orders/NullAllowed@226::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
+ok   NullAllowed (nint 64): fails, as it must: uses a field of null at Orders/NullAllowed@226::MoveNext IL_0095 when this = { shelf = an object not modelled, label = null }
 ok   Clear (nint 32): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/Store::Clear IL_000b when n = 1073741824 (0x40000000), this = { shelf = an object not modelled, label = null }
 ok   Clear (nint 64): fails, as it must: stores null in Orders/Store::shelf, which its type says can't be at Orders/Store::Clear IL_000b when n = 1073741824 (0x40000000), this = { shelf = an object not modelled, label = null }
 ok   ClearBeforeAwait (nint 32): fails, as it must: relies on the contract of Orders/Store::Clear, which is not proved
@@ -60,18 +72,30 @@ ok   Unused (nint 32): proved (with the contracts of Orders::take)
 ok   Unused (nint 64): proved (with the contracts of Orders::take)
 ok   UnusedAsync (nint 32): proved (with the contracts of Orders::take)
 ok   UnusedAsync (nint 64): proved (with the contracts of Orders::take)
-ok   Next (nint 32): proved (with the contracts of Orders::take) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in Orders/Next@232::MoveNext IL_00e2, the normal return of System.Collections.Generic.Queue`1::Dequeue in Orders/Next@232::MoveNext IL_0038)
-ok   Next (nint 64): proved (with the contracts of Orders::take) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in Orders/Next@232::MoveNext IL_00e2, the normal return of System.Collections.Generic.Queue`1::Dequeue in Orders/Next@232::MoveNext IL_0038)
+ok   Next (nint 32): proved (with the contracts of Orders::take) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in Orders/Next@269::MoveNext IL_00e2, the normal return of System.Collections.Generic.Queue`1::Dequeue in Orders/Next@269::MoveNext IL_0038)
+ok   Next (nint 64): proved (with the contracts of Orders::take) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in Orders/Next@269::MoveNext IL_00e2, the normal return of System.Collections.Generic.Queue`1::Dequeue in Orders/Next@269::MoveNext IL_0038)
 ok   Requeue (nint 32): proved
 ok   Requeue (nint 64): proved
-ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
-ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@248::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
-ok   EnqueuesNull (nint 32): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
-ok   EnqueuesNull (nint 64): fails, as it must: enqueues null at Orders/EnqueuesNull@255::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@285::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Orders::take at Orders/UncheckedNext@285::MoveNext IL_00a1 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   EnqueuesNull (nint 32): fails, as it must: enqueues null at Orders/EnqueuesNull@292::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
+ok   EnqueuesNull (nint 64): fails, as it must: enqueues null at Orders/EnqueuesNull@292::MoveNext IL_0015 when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
 ok   UnknownCount (nint 32): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
 ok   UnknownCount (nint 64): fails, as it must: returns false at Orders/Depot::UnknownCount when this = { notify = null, stock = an object not modelled, waiting = an object not modelled, states = an object not modelled }
 ok   Unmodelled (nint 32): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
 ok   Unmodelled (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.Queue`1::Clear
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   SaveBefore (nint 32): proved (with the contracts of Orders::save)
+ok   SaveBefore (nint 64): proved (with the contracts of Orders::save)
+ok   SaveStale (nint 32): fails, as it must: breaks the Requires of Orders::save at Orders/SaveStale@348::MoveNext IL_00da when this = { state = State#1 }, State#1 = { Id = 0, Stock = an object not modelled }
+ok   SaveStale (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/SaveStale@348::MoveNext IL_00da when this = { state = State#1 }, State#1 = { Id = 0, Stock = an object not modelled }
+ok   RepeatedReads (nint 32): proved (with the contracts of Orders::save)
+ok   RepeatedReads (nint 64): proved (with the contracts of Orders::save)
+ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
+ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
+ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 exit 0

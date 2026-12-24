@@ -118,6 +118,23 @@ public static class TraversalChecks
         return Below(p, limit) == keys.Any(k => k <= limit);
     }
 
+    // At MinValue the empty tree returns true, so a singleton returns
+    // false. Substituting Any's identity for the left child reverses it.
+    static bool BadEmpty(BranchNode? p, int limit)
+    {
+        if (p == null) return limit == int.MinValue;
+        if (limit == int.MinValue) return !BadEmpty(p.A, limit);
+        return p.Key < limit || BadEmpty(p.A, limit) || BadEmpty(p.B, limit);
+    }
+
+    [ProveFails("preorder [_], argument -2147483648: wrong tree aggregate (expected False, returned True)")]
+    static bool ThresholdDependentEmpty(BranchNode? p, int limit)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(BranchNode.A), nameof(BranchNode.B)));
+        var keys = Prove.TreeKeys(p, nameof(BranchNode.Key));
+        return BadEmpty(p, limit) == keys.Any(k => k < limit);
+    }
+
     static int Minimum(BranchNode? p) => p == null ? int.MaxValue :
         System.Math.Min(Minimum(p.B), System.Math.Min(p.Key, Minimum(p.A)));
 
