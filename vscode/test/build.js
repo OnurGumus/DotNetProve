@@ -531,6 +531,40 @@ let ignored () = 2`;
     assert.deepEqual((await check(project, { fsharpPurity: true, snapshots })).counts, { proved: 2 });
 });
 
+test('F# purity leaves opaque helpers out and reports deterministic callers and clock reads', async t => {
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'App.fsproj');
+    await fs.copyFile(path.resolve(extension, '../annotations/Prove.fs'), path.join(dir, 'Prove.fs'));
+    await fs.writeFile(project, `<Project Sdk="Microsoft.NET.Sdk">
+        <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+        <ItemGroup><Compile Include="Prove.fs" /><Compile Include="App.fs" /></ItemGroup>
+    </Project>`);
+    await fs.writeFile(path.join(dir, 'App.fs'), `module App
+open System
+open System.Runtime.CompilerServices
+[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let normalize (text: string) = text.ToUpperInvariant()
+[<Deterministic>]
+let matches text stored = normalize text = stored
+[<Deterministic>]
+let ticks () = DateTime.UtcNow.Ticks
+[<Deterministic>]
+let uptime () = Environment.TickCount64 >= 0L
+[<Deterministic>]
+let discard () =
+    Random.Shared.Next(10) |> ignore
+    0
+let identity (n: int) = n`);
+    const { counts, methods, issues } = await check(project, { fsharpPurity: true });
+    assert.deepEqual(counts, { conditional: 1, failed: 2, proved: 2 });
+    assert.equal(methods.some(m => m.name === 'normalize'), false);
+    assert.match(methods.find(m => m.name === 'matches').result, /conditional on .*App::normalize/);
+    assert.equal(issues.length, 2);
+    assert.ok(issues.every(issue => !issue.warning));
+    assert.ok(issues.some(issue => /different results .*first call DateTime\.UtcNow .*second call DateTime\.UtcNow/.test(issue.message)));
+    assert.ok(issues.some(issue => /violates \[Deterministic\] purity: advances Random\.Shared state/.test(issue.message)));
+});
+
 test('Pure reports the write inside the C# helper and keeps its caller', async t => {
     const { dir, check } = await fixture(t);
     const project = path.join(dir, 'App.csproj'), file = path.join(dir, 'App.cs');

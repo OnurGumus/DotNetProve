@@ -132,7 +132,7 @@
         "dotnetProve.fsharpPurity": {
           "type": "boolean",
           "default": false,
-          "description": "Check F# functions and methods for side effects even without [<Pure>]. A record receiver counts as an input. Skips other parameterless methods, unit inputs and unit, Task, ValueTask or Async results. Explicit [<Pure>] always requests a check."
+          "description": "Check F# functions and methods for side effects even without [<Pure>]. A record receiver counts as an input. Skips helpers marked [<OpaqueDeterministic>], other parameterless methods, unit inputs and unit, Task, ValueTask or Async results. Explicit [<Pure>] always requests a check."
         },
         "dotnetProve.contractHover": {
           "type": "boolean",
