@@ -3,7 +3,7 @@
 Include `annotations/Prove.fs` once before files that use the markers.
 Keep its `namespace global` and `NoInlining` declarations. Use the matching
 checkout or run `dotnet prove annotations fsharp` in the project directory.
-For CLI 0.1.19 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.19/annotations/Prove.fs).
+For CLI 0.1.21 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.21/annotations/Prove.fs).
 Append `CONTRACTS_FULL` only in the proof build, as shown in the
 [contract setup](https://onurgumus.github.io/DotNetProve/how-to/specs.html#set-up-contracts).
 
