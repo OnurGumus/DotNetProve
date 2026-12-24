@@ -267,12 +267,14 @@ sealed partial class Proof
                 return Date(_s.Binary("bvadd", args[0], args[1]));
             case "AddDays" or "AddHours" or "AddMinutes" or "AddSeconds" or "AddMilliseconds":
                 return Date(_s.Binary("bvadd", args[0], UnitTicks(args[1], TicksPer(op))));
+            // Valid date ticks are nonnegative. Match the signed operations
+            // emitted for Ticks / TicksPerDay and Ticks % TicksPerDay.
             case "get_Date":
-                return _s.Binary("bvsub", args[0], Binary("bvurem", args[0], PerDay));
+                return _s.Binary("bvsub", args[0], Binary("bvsrem", args[0], PerDay));
             case "get_TimeOfDay":
-                return Binary("bvurem", args[0], PerDay);
+                return Binary("bvsrem", args[0], PerDay);
             case "get_DayOfWeek":
-                return _s.Resize(Binary("bvurem", Binary("bvadd", Binary("bvudiv", args[0], PerDay), 1), 7), 32, false);
+                return _s.Resize(Binary("bvsrem", Binary("bvadd", Binary("bvsdiv", args[0], PerDay), 1), 7), 32, false);
             case "get_Days":
                 return Part(args[0], PerDay, 0, true);
             case "get_Hours" or "get_Minutes" or "get_Seconds" or "get_Milliseconds"

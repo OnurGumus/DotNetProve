@@ -2286,8 +2286,9 @@ sealed partial class Smt
             case ZeroFold.Left: return a;
             case ZeroFold.Right: return b;
         }
-        RelateDivision(op, a, b);
-        return Name($"({op} {a.Smt} {b.Smt})", w);
+        var result = Name($"({op} {a.Smt} {b.Smt})", w);
+        RelateDivision(op, a, b, result);
+        return result;
     }
 
     public Cond Compare(string op, Val a, Val b)

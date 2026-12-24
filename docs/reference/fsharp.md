@@ -600,6 +600,18 @@ let nextDay (day: DateTime) = day.AddDays 1.0 > day
 `nextDay` fails with a day at the end of the year 9999, where `AddDays` throws. Limit
 the date with `Prove.Assume` or a `Requires` to rule that out.
 
+To compare calendar days, you can divide each tick count by the same positive
+constant. The `byDay` spec checks that this gives the same order as `Date`.
+
+```fsharp no-check reason="Excerpt from tests/fsharp/Framework.fs"
+[<Prove>]
+let byDay (a: DateTime) (b: DateTime) =
+    (a.Ticks / TimeSpan.TicksPerDay < b.Ticks / TimeSpan.TicksPerDay) = (a.Date < b.Date)
+```
+
+Two times on the same day have equal quotients. For example, ticks 2 and 3
+both fall on the first day, so a later time need not mean a later day.
+
 | Type | Supported |
 | --- | --- |
 | `TimeSpan` | `+`, `-`, negation, `Duration`, `FromDays` to `FromMilliseconds` with one number, `FromTicks`, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, and `new TimeSpan` from ticks or from hours, minutes and seconds |

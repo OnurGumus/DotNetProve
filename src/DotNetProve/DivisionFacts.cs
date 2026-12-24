@@ -2,61 +2,92 @@ using System.Numerics;
 
 sealed partial class Smt
 {
-    // A wide division by a constant is a circuit Z3 can't compare with
-    // another one: x / 600000000 < y / 600000000 times out at 64 bits.
-    // State facts for each pair of values divided by the same positive
-    // constant k. They hold for every x and y, whatever the path:
-    //   x <= y  implies  x / k <= y / k  (and x = y implies equal quotients)
-    // Once a remainder by k is taken too, relate it to the quotient:
-    //   x / k < y / k  exactly when  x - x % k < y - y % k  (and so for =)
-    // Here x - x % k is x / k * k without a multiplication, so it can't wrap.
+    // Comparing two 64-bit divisions by 600000000 can time out in Z3.
+    // For positive k both x / k and x - x % k are nondecreasing in x.
+    // The latter is (x / k) * k, which cannot wrap even for negative x.
     const int MaxDivisionPartners = 8;
 
     sealed class DivisionsBy
     {
-        public readonly List<(string Of, string Quotient, string Multiple)> Values = [];
-        public bool Remainder;
+        public readonly List<(string Of, string Result)> Quotients = [];
+        public readonly List<(string Of, string Result)> Multiples = [];
+        public int Remainders;
     }
 
     readonly Dictionary<(bool Signed, int Width, ulong By), DivisionsBy> _divisions = new();
+    readonly Dictionary<string, (string Of, string Kind, DivisionsBy Group)> _remainders = new();
 
     // A quantifier's body is re-read as a function of its index, where a
     // fact about one value can't be stated.
     public bool StateDivisionFacts = true;
 
-    void RelateDivision(string op, Val x, Val by)
+    void RelateDivision(string op, Val x, Val by, Val result)
     {
+        if (!StateDivisionFacts) return;
+        if (op == "bvsub")
+        {
+            // Only x - (x % k) is monotone. A plain remainder needs no
+            // quotient, and y - (x % k) has no such order guarantee.
+            if (_remainders.Count != 0 && _remainders.TryGetValue(by.Smt, out var rem) && rem.Of == x.Smt)
+                RelateOrder(rem.Kind, rem.Group.Multiples, x.Smt, result.Smt);
+            return;
+        }
         bool signed = op is "bvsdiv" or "bvsrem";
-        if (!StateDivisionFacts || !signed && op is not ("bvudiv" or "bvurem")) return;
+        if (!signed && op is not ("bvudiv" or "bvurem")) return;
         int w = x.Width;
         // A power of two only moves bits. A negative divisor turns the order round.
         if (w is not (32 or 64) || x.K != null || by.K is not ulong k || k < 2 || BitOperations.IsPow2(k) ||
             signed && k >> (w - 1) != 0) return;
         if (!_divisions.TryGetValue((signed, w, k), out var known)) _divisions[(signed, w, k)] = known = new();
         string kind = signed ? "bvs" : "bvu";
-        var values = known.Values;
-        if (op is "bvsrem" or "bvurem" && !known.Remainder)
+        // A cast of nonnegative ticks to ulong can mix unsigned division
+        // with signed remainder. Both interpretations of k must be positive.
+        string otherKind = signed ? "bvu" : "bvs";
+        var other = k >> (w - 1) == 0 ? _divisions.GetValueOrDefault((!signed, w, k)) : null;
+        var values = known.Quotients;
+        if (op is "bvsrem" or "bvurem")
         {
-            known.Remainder = true;
-            for (int i = 1; i < values.Count; i++)
+            if (known.Remainders == MaxDivisionPartners || !_remainders.TryAdd(result.Smt, (x.Smt, kind, known))) return;
+            if (++known.Remainders == 1)
+            {
+                RelatePairs(values, kind, kind, 1);
+                if (other != null) RelatePairs(other.Quotients, otherKind, kind, 1);
+            }
+            return;
+        }
+        if (!RelateOrder(kind, values, x.Smt, result.Smt)) return;
+        if (known.Remainders > 0) RelatePairs(values, kind, kind, values.Count - 1);
+        if (other?.Remainders > 0) RelatePairs(values, kind, otherKind, values.Count - 1);
+
+        // On the first remainder, visit all existing pairs. On each new
+        // division, visit just the pairs containing the new quotient.
+        void RelatePairs(List<(string Of, string Result)> terms, string div, string rem, int start)
+        {
+            string Multiple(string t) => $"(bvsub {t} ({rem}rem {t} {by.Smt}))";
+            for (int i = start; i < terms.Count; i++)
                 for (int j = 0; j < i; j++)
-                    RelateMultiples(kind, values[i], values[j]);
+                {
+                    var (a, q) = terms[j];
+                    var (b, r) = terms[i];
+                    string m = Multiple(a), n = Multiple(b);
+                    string facts = $"(and (= ({div}lt {q} {r}) ({rem}lt {m} {n})) (= (= {q} {r}) (= {m} {n})))";
+                    if (div != rem)
+                        facts = $"(=> (and (bvsge {a} (_ bv0 {w})) (bvsge {b} (_ bv0 {w}))) {facts})";
+                    Defs.Append($"(assert {facts})\n");
+                }
         }
-        if (values.Count == MaxDivisionPartners || values.Any(v => v.Of == x.Smt)) return;
-        string sort = $"(_ BitVec {w})";
-        var added = (Of: x.Smt, Quotient: Define("t", sort, "()", $"({kind}div {x.Smt} {by.Smt})"),
-            Multiple: Define("t", sort, "()", $"(bvsub {x.Smt} ({kind}rem {x.Smt} {by.Smt}))"));
-        foreach (var v in values)
-        {
-            Defs.Append($"(assert (=> (= {added.Of} {v.Of}) (= {added.Quotient} {v.Quotient})))\n")
-                .Append($"(assert (=> ({kind}le {added.Of} {v.Of}) ({kind}le {added.Quotient} {v.Quotient})))\n")
-                .Append($"(assert (=> ({kind}le {v.Of} {added.Of}) ({kind}le {v.Quotient} {added.Quotient})))\n");
-            if (known.Remainder) RelateMultiples(kind, added, v);
-        }
-        values.Add(added);
     }
 
-    void RelateMultiples(string kind, (string Of, string Quotient, string Multiple) x, (string Of, string Quotient, string Multiple) y) =>
-        Defs.Append($"(assert (= ({kind}lt {x.Quotient} {y.Quotient}) ({kind}lt {x.Multiple} {y.Multiple})))\n")
-            .Append($"(assert (= (= {x.Quotient} {y.Quotient}) (= {x.Multiple} {y.Multiple})))\n");
+    bool RelateOrder(string kind, List<(string Of, string Result)> values, string x, string result)
+    {
+        if (values.Count == MaxDivisionPartners || values.Any(v => v.Of == x)) return false;
+        foreach (var v in values)
+        {
+            Defs.Append($"(assert (=> (= {x} {v.Of}) (= {result} {v.Result})))\n")
+                .Append($"(assert (=> ({kind}le {v.Of} {x}) ({kind}le {v.Result} {result})))\n")
+                .Append($"(assert (=> ({kind}le {x} {v.Of}) ({kind}le {result} {v.Result})))\n");
+        }
+        values.Add((x, result));
+        return true;
+    }
 }

@@ -71,6 +71,12 @@ static class FrameworkTime
     [Prove] static bool HourOfDay(DateTime a) => a.Hour >= 0 && a.Hour < 24;
     [Prove] static bool Weekday(DateTime a) => (int)a.DayOfWeek < 7;
     [Prove] static bool DateAndTime(DateTime a) => a.Date <= a && a.Date + a.TimeOfDay == a;
+    [Prove] static bool DayParts(DateTime a) =>
+        a.TimeOfDay.Ticks == a.Ticks % TimeSpan.TicksPerDay &&
+        (int)a.DayOfWeek == (a.Ticks / TimeSpan.TicksPerDay + 1) % 7;
+    [Prove] static bool DateOrder(DateTime a, DateTime b) => a > b || a.Date <= b.Date;
+    [Prove] static bool UnsignedDays(DateTime a, DateTime b) =>
+        ((ulong)a.Ticks / TimeSpan.TicksPerDay < (ulong)b.Ticks / TimeSpan.TicksPerDay) == (a.Date < b.Date);
     [Prove] static bool Calendar() => new DateTime(2024, 2, 29).AddDays(1) == new DateTime(2024, 3, 1) && new DateTime(2026, 12, 23).DayOfWeek == DayOfWeek.Wednesday;
     [ProveFails("makes a date out of range")] static bool NoSuchDate() => new DateTime(2023, 2, 29) > DateTime.MinValue;
     [Prove] static bool Constructed(int h)
@@ -92,5 +98,5 @@ static class FrameworkTime
     [ProveFails("returns false")] static bool StrictQuotients(long a, long b) => a >= b || a / 600000000 < b / 600000000;
     // No fact is stated about a value that depends on a quantifier's index.
     [Prove] static bool QuotientsInScan(int[] a) => a == null ||
-        System.Diagnostics.Contracts.Contract.ForAll(0, a.Length, i => a[i] / 1000 <= 2147483 && a[i] % 1000 < 1000);
+        System.Diagnostics.Contracts.Contract.ForAll(0, a.Length, i => i / 1000 >= 0 && a[i] / 1000 <= 2147483 && a[i] % 1000 < 1000);
 }
