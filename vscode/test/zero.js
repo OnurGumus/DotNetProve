@@ -378,7 +378,7 @@ let reawait () =
 });
 
 test('Zero F# task entry conditions determine whether the spec has any inputs', async t => {
-    const { check } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
+    const { check, messages } = await fixture(t, 'fs', 'Library', '<ZeroTargets>linux-x64;dotnet</ZeroTargets>',
         `namespace global
 open System
 open System.Threading.Tasks
@@ -399,7 +399,11 @@ module Cases =
         return n > 0
     }`);
     const { counts, issues } = await check();
-    assert.deepEqual(counts, { proved: 2, failed: 2 });
+    // The generated task closure leaves the origin of Assume uncertain on both targets.
+    assert.deepEqual(counts, { conditional: 2, failed: 2 });
+    const conditional = messages.join('\n').match(/^ok\s+possible .*conditional on the Assume .*possibly inlined from a helper/gm);
+    assert.equal(conditional?.length, 2);
+    assert.equal(issues.length, 2);
     assert.ok(issues.every(i => i.code === 'PROVE004' && /impossible .*contradictory preconditions/.test(i.message)));
 });
 
