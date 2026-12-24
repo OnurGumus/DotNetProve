@@ -384,6 +384,13 @@ ok   ChooseSnapshot (nint 64): proved
 ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
 ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
 ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
+ok   SignedDivision32 (nint 64): proved
+ok   SignedDivision64 (nint 64): proved
+ok   UnsignedDivision32 (nint 64): proved
+ok   UnsignedDivision64 (nint 64): proved
+ok   MixedDivision (nint 64): fails, as it must: returns false at Division::MixedDivision when a = 2046 (0x7FE), b = -2147483522 (0x8000007E)
+ok   CrossedRemainders (nint 64): fails, as it must: returns false at Division::CrossedRemainders when a = 1610612736 (0x60000000), b = 2147483647 (0x7FFFFFFF)
+ok   RemaindersOnly (nint 64): proved
 ok   UndefinedPostcondition (nint 64): fails, as it must: divides by zero at ExceptionExits::UndefinedPostcondition IL_0006
 ok   UsesUndefinedPostcondition (nint 64): fails, as it must: relies on the contract of ExceptionExits::UndefinedPostcondition, which is not proved
 ok   GuardBeforeEnsures (nint 64): proved
@@ -503,7 +510,7 @@ ok   NeverEmptyId (nint 64): fails, as it must: returns false at FrameworkText::
 ok   ResetClock (nint 64): proved
 ok   ResetKeepsTicks (nint 64): fails, as it must: returns false at FrameworkTime::ResetKeepsTicks
 ok   Difference (nint 64): proved
-ok   PastTheLastDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::PastTheLastDate IL_0002 when a = 1430482176771031040, t = 1727139296309723136
+ok   PastTheLastDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::PastTheLastDate IL_0002 when a = 3149354245182996447, t = 1453324573989650465
 ok   NextDay (nint 64): proved
 ok   Days (nint 64): proved
 ok   Caught (nint 64): proved
@@ -521,10 +528,25 @@ ok   Sign (nint 64): proved
 ok   HourOfDay (nint 64): proved
 ok   Weekday (nint 64): proved
 ok   DateAndTime (nint 64): proved
+ok   DateTicksRoundTrip (nint 64): proved
+ok   DayParts (nint 64): proved
+ok   DateOrder (nint 64): proved
+ok   UnsignedDays (nint 64): proved
+ok   UnsignedTime (nint 64): proved
+ok   UnsignedDate (nint 64): proved
+ok   UnsignedWeekday (nint 64): proved
 ok   Calendar (nint 64): proved
 ok   NoSuchDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::NoSuchDate IL_0008
 ok   Constructed (nint 64): proved
 ok   Offsets (nint 64): proved
+ok   TrimOrder (nint 64): proved
+ok   LaterMinute (nint 64): proved
+ok   LaterMinuteIsLater (nint 64): proved
+ok   SignedQuotients (nint 64): proved
+ok   UnsignedQuotients (nint 64): proved
+ok   SameMinute (nint 64): fails, as it must: returns false at FrameworkTime::SameMinute when a = 3060443281533769244, b = 3060443281567280407
+ok   StrictQuotients (nint 64): fails, as it must: returns false at FrameworkTime::StrictQuotients when a = -2594073385562537984 (0xDBFFFFFFF4400000), b = -2594073385307734016 (0xDC00000003700000)
+ok   QuotientsInScan (nint 64): proved
 ok   CountsComponents (nint 64): proved
 ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent

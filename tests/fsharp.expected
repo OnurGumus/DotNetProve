@@ -4,8 +4,10 @@ ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alw
 ok   created (nint 64): proved
 ok   longEmail (nint 64): fails, as it must: returns false at Framework::longEmail when s = "@" (1 char)
 ok   expiry (nint 64): proved
-ok   nextDay (nint 64): fails, as it must: makes a date out of range at Framework::nextDay IL_000b when day = 3155378292622622720
+ok   nextDay (nint 64): fails, as it must: makes a date out of range at Framework::nextDay IL_000b when day = 3155378455660888064
 ok   quarterHour (nint 64): proved
+ok   byDay (nint 64): proved
+ok   byMinute (nint 64): proved
 ok   ids (nint 64): proved
 ok   titled (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Framework::blank(String)Boolean)
 ok   seenLater (nint 64): proved (all finite histories) (conditional on pure, total, deterministic Framework::blank(String)Boolean)

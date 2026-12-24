@@ -34,6 +34,15 @@ let nextDay (day: DateTime) = day.AddDays 1.0 > day
 let quarterHour (issued: DateTime) =
     issued > DateTime.MaxValue.AddDays -1.0 || issued.AddMinutes 15.0 - issued = TimeSpan.FromMinutes 15.0
 [<Prove>]
+let byDay (a: DateTime) (b: DateTime) =
+    (a.Ticks / TimeSpan.TicksPerDay < b.Ticks / TimeSpan.TicksPerDay) = (a.Date < b.Date)
+
+let private minute (t: DateTimeOffset) = t.UtcTicks / TimeSpan.TicksPerMinute
+let private truncate (t: DateTimeOffset) = t.UtcTicks - t.UtcTicks % TimeSpan.TicksPerMinute
+[<Prove>]
+let byMinute (a: DateTimeOffset) (b: DateTimeOffset) = (minute a < minute b) = (truncate a < truncate b)
+
+[<Prove>]
 let ids (a: Guid) (b: Guid) = (a = b) = (b = a) && (a = Guid.Empty || a <> Guid.Empty)
 
 // Without NoInlining a Release build copies the helper into the workflow,

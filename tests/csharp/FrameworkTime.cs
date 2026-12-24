@@ -71,6 +71,23 @@ static class FrameworkTime
     [Prove] static bool HourOfDay(DateTime a) => a.Hour >= 0 && a.Hour < 24;
     [Prove] static bool Weekday(DateTime a) => (int)a.DayOfWeek < 7;
     [Prove] static bool DateAndTime(DateTime a) => a.Date <= a && a.Date + a.TimeOfDay == a;
+    [Prove] static bool DateTicksRoundTrip(long ticks)
+    {
+        Prove.Assume(ticks >= 0 && ticks <= Last);
+        return new DateTime(ticks).Ticks == ticks;
+    }
+    [Prove] static bool DayParts(DateTime a) =>
+        a.TimeOfDay.Ticks == a.Ticks % TimeSpan.TicksPerDay &&
+        (int)a.DayOfWeek == (a.Ticks / TimeSpan.TicksPerDay + 1) % 7;
+    [Prove] static bool DateOrder(DateTime a, DateTime b) => a > b || a.Date <= b.Date;
+    [Prove] static bool UnsignedDays(DateTime a, DateTime b) =>
+        ((ulong)a.Ticks / TimeSpan.TicksPerDay < (ulong)b.Ticks / TimeSpan.TicksPerDay) == (a.Date < b.Date);
+    [Prove] static bool UnsignedTime(DateTime a) =>
+        (ulong)a.TimeOfDay.Ticks == (ulong)a.Ticks % TimeSpan.TicksPerDay;
+    [Prove] static bool UnsignedDate(DateTime a) =>
+        (ulong)a.Date.Ticks == (ulong)a.Ticks - (ulong)a.Ticks % TimeSpan.TicksPerDay;
+    [Prove] static bool UnsignedWeekday(DateTime a) =>
+        (ulong)a.DayOfWeek == ((ulong)a.Ticks / TimeSpan.TicksPerDay + 1) % 7;
     [Prove] static bool Calendar() => new DateTime(2024, 2, 29).AddDays(1) == new DateTime(2024, 3, 1) && new DateTime(2026, 12, 23).DayOfWeek == DayOfWeek.Wednesday;
     [ProveFails("makes a date out of range")] static bool NoSuchDate() => new DateTime(2023, 2, 29) > DateTime.MinValue;
     [Prove] static bool Constructed(int h)
@@ -80,4 +97,19 @@ static class FrameworkTime
         return t == TimeSpan.FromHours(h);
     }
     [Prove] static bool Offsets(DateTimeOffset a, DateTimeOffset b) => a > b == a - b > TimeSpan.Zero && a.UtcDateTime.Ticks == a.UtcTicks;
+
+    // Two divisions by the same constant, compared.
+    static long Minute(DateTimeOffset a) => a.UtcTicks / TimeSpan.TicksPerMinute;
+    static long WithoutSeconds(DateTimeOffset a) => a.UtcTicks - a.UtcTicks % TimeSpan.TicksPerMinute;
+    [Prove] static bool TrimOrder(DateTimeOffset a, DateTimeOffset b) =>
+        a > b || WithoutSeconds(a) <= WithoutSeconds(b);
+    [Prove] static bool LaterMinute(DateTimeOffset a, DateTimeOffset b) => Minute(a) < Minute(b) == WithoutSeconds(a) < WithoutSeconds(b);
+    [Prove] static bool LaterMinuteIsLater(DateTimeOffset a, DateTimeOffset b) => Minute(a) >= Minute(b) || a < b;
+    [Prove] static bool SignedQuotients(long a, long b) => a > b || a / 600000000 <= b / 600000000;
+    [Prove] static bool UnsignedQuotients(ulong a, ulong b) => a > b || a / 600000000 <= b / 600000000;
+    [ProveFails("returns false")] static bool SameMinute(DateTimeOffset a, DateTimeOffset b) => a >= b || Minute(a) < Minute(b);
+    [ProveFails("returns false")] static bool StrictQuotients(long a, long b) => a >= b || a / 600000000 < b / 600000000;
+    // No fact is stated about a value that depends on a quantifier's index.
+    [Prove] static bool QuotientsInScan(int[] a) => a == null ||
+        System.Diagnostics.Contracts.Contract.ForAll(0, a.Length, i => i / 1000 >= 0 && a[i] / 1000 <= 2147483 && a[i] % 1000 < 1000);
 }
