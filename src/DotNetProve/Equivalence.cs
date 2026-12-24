@@ -70,7 +70,8 @@ sealed partial class Proof
         // solver's value for a division by zero as a .NET return value.
         Cond defined = Cond.True;
         foreach (var check in _obligations)
-            defined = _s.And(defined, _s.Or(_s.Not(check.Path), check.Prop));
+            if (check.BlocksComparison)
+                defined = _s.And(defined, _s.Or(_s.Not(check.Path), check.Prop));
         return defined;
     }
 

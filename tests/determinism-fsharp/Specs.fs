@@ -211,3 +211,57 @@ let recordMap (m: Map<int, Request>) = m
 
 [<Deterministic; ProveFails "skipped: collection value of type">]
 let optionMap (m: Map<int, int option>) = m
+
+type Deadlines = { Last: DateTimeOffset option }
+
+[<Pure; Deterministic; ProveFails "different results for the same arguments">]
+let isPast (limits: Deadlines) =
+    match limits.Last with
+    | None -> false
+    | Some last -> DateTimeOffset.UtcNow > last
+
+[<Pure; Deterministic>]
+let ticks () = DateTime.UtcNow.Ticks
+
+[<Pure; Deterministic; ProveFails "Random.Shared.Next has an invalid range|advances Random.Shared state|different results for the same arguments">]
+let roll (sides: int) = Random.Shared.Next sides
+
+[<Pure; Deterministic; ProveFails "different results for the same arguments">]
+let tick () = Environment.TickCount
+
+[<Pure; Deterministic>]
+let fresh () = Guid.NewGuid() = Guid.Empty
+
+[<Deterministic>]
+let ignoresClock (n: int) =
+    DateTimeOffset.UtcNow |> ignore
+    n
+
+[<Deterministic>]
+let savedTick () =
+    let t = Environment.TickCount
+    t - t
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let twoTicks () = Environment.TickCount - Environment.TickCount
+
+// The postcondition relates the result to the original limits. A caller
+// also needs to know that the call preserves the input record.
+[<Deterministic>]
+let advance (version: int) (limits: Limits) : Limits =
+    Contract.Ensures(
+        limits.Last.IsNone
+        || (Contract.Result<Limits>().Last.IsSome
+            && Contract.Result<Limits>().Last.Value >= limits.Last.Value))
+    match limits.Last with
+    | Some last when version <= last -> limits
+    | _ -> { limits with Last = Some version }
+
+let wasSeen (limits: Limits) version =
+    match limits.Last with
+    | None -> false
+    | Some last -> version <= last
+
+[<Prove>]
+let advancingKeepsOld (limits: Limits) version next =
+    not (wasSeen limits version) || wasSeen (advance next limits) version

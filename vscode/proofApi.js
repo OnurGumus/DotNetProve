@@ -37,8 +37,11 @@ const reference = {
             + 'This also checks intermediate values in unchecked builds.',
         'Use [EquivalentTo(nameof(Reference))] or [<EquivalentTo(nameof reference)>] to compare pure static integer functions '
             + 'in the same type or module on all inputs allowed by the annotated function.',
-        'Use [Deterministic] or [<Deterministic>] to check that pure static integer functions return the same result '
-            + 'for the same arguments across calls with different mutable static field values.',
+        'Use [Deterministic] or [<Deterministic>] to check purity and equal results for equal arguments. '
+            + 'Mutable static fields may change between calls. Each supported clock or generator read can vary within a call. '
+            + 'A successful Random.Shared.Next draw violates purity even if discarded.',
+        'A helper marked [<OpaqueDeterministic>] is excluded from the F# purity convention. '
+            + 'Callers assume purity, normal return and repeatable results. Add [<Pure>] to check the helper for writes.',
         'Use the optional definitions in annotations/Prove.cs or annotations/Prove.fs from DotNetProve '
             + 'when the project lacks them. Compile Prove.fs first. Keep Prove in the global namespace.',
         'A [Prove] static bool method or [<Prove>] F# function returning bool must hold for all allowed inputs. '

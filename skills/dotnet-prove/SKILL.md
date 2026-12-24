@@ -1,17 +1,18 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with DotNetProve. Check callers and find
-  counterexamples. Use for Code Contracts, Requires, Ensures, object
+  Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
+  Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
-  determinism, allocation, ownership transfers, borrowing,
+  determinism, allocation, ownership,
   Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
   scopes, async loops, queue counts, async preconditions, awaited request helpers,
   arena lifetimes, use after move, stale views, business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity,
-  composition, partial application, list pipelines, folds,
-  closures, computation expressions, contract discovery and inference, equivalence, workflow reachability,
+  composition, partial application, list pipelines, folds, closures,
+  computation expressions, FsToolkit.ErrorHandling taskResult and asyncResult,
+  contract discovery and inference, equivalence, workflow reachability,
   opaque deterministic calls, mutation testing, MCP and failed, missing or skipped proofs.
 ---
 

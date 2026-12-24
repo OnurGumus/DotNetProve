@@ -89,7 +89,7 @@ sealed class ThrowsAttribute : Attribute
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor)]
 sealed class NoOverflowAttribute : Attribute;
 
-/// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
+/// <summary>The same arguments give the same result even when mutable static fields, clock readings or generated values change.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class DeterministicAttribute : Attribute;
 
