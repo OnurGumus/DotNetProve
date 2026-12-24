@@ -66,6 +66,34 @@ example, `old.TakeLast(1).Concat(old.SkipLast(1))`.
   limits the expanded expression to 128 nodes after simplification. This limit
   applies to the spec expression and doesn't depend on the length of the list.
 
+A separate [indexed filter](../topics/linked-lists.md#short-prefixes-and-regularly-spaced-nodes)
+can use `old.Where((_, i) => i % step == offset)` directly on the input
+snapshot. Use a noncapturing lambda, a positive integer constant for
+`step`, and a constant from zero through `step - 1` for `offset`.
+Indices start at zero and are mathematical integers in the proof.
+This describes a sequence of identities. It gives no overflow guarantee
+for an executable LINQ iterator.
+
+### Captured node selectors
+
+The [adjacent exchange and stable grouping specs](../topics/linked-lists.md#adjacent-nodes-and-stable-groups)
+use optimized C# and one captured value. The prover checks the captured
+field and the selector body. Other closure layouts can leave the claim open.
+
+- For indexed `Select`, snapshot the input with `Nodes(head).ToArray()`.
+  Select `before[i ^ 1]` if `(i ^ 1) < before.Length`, otherwise the
+  current node. Use the same snapshot for the length, index and source.
+- For stable grouping, pass an additional signed integer pivot. Use
+  `OrderBy` on a Boolean comparison of an integer node field with the
+  pivot and materialize it before the call. The implementation may
+  allocate two sentinels using empty parameterless constructors. It
+  must advance the head argument and maintain distinct tail cursors.
+  Internal links of completed groups must stay unchanged.
+
+These proof snapshots have mathematical lengths. The ordinary restrictions
+below on payload operations and allocation have the grouping exception
+described here.
+
 ### Local variables in the spec
 
 After the leading shape assumptions, the prover tracks these through local
@@ -88,6 +116,9 @@ the selected field. The method must have one of these forms:
 | Form | Requirements |
 | --- | --- |
 | One loop | The loop is guarded by a cursor that isn't null. |
+| Counted prefix | The prover executes a short loop with a concrete signed integer counter and an arbitrary chain length. It supports integer literals, addition within range and signed comparisons. If any path remains open after 32 loop blocks across all paths, the check skips. |
+| Indexed filter | The cursor starts at the first selected node, advances by the specified step and maintains the final links of earlier selected nodes. Links outside that processed selection stay unchanged. |
+| Reverse a suffix and rejoin a prefix | Start with unchanged links and a null previous node. Each iteration reverses one link and advances the cursor to its original successor. The exit must establish the requested node order. |
 | One read-only loop, then link edits | For expected sequences that combine segments. The prover must establish each cursor's stride and that each dereference is safe. |
 | Recursion | One direct self-call per path, on a strict suffix, before any link writes. The result must be a permutation of the whole input. Sufficient stack space is assumed. |
 
@@ -300,6 +331,28 @@ the payload, shared subtrees and cycles.
 A failed structural induction, meaning induction over the size of the tree, is
 unresolved.
 
+### Preorder chains
+
+For [in-place flattening](../topics/binary-trees.md#flattening-a-tree-in-preorder),
+assume `IsTree` and save a recursive iterator with `ToArray()`. The supported
+Release iterator yields the root, then enumerates each child recursively
+in the order named by `IsTree`. The proof checks the generated iterator
+state machine and can skip other compiler layouts.
+
+Call a static void method, then use an array `foreach` to compare each
+saved reference with the current node, check that its first link is
+null and advance by the second link. Return whether the final node is
+null. The implementation may walk the second links of the first subtree
+to find its final free link. Only that link and the current root's fields
+are exposed for updates. The proof assumes sufficient stack and successful
+allocation for the snapshot.
+
+In assemblies with object invariants, the general callback checker can
+flag a generated iterator's `MoveNext` and cleanup methods as possible
+writers through an interface. This can leave unrelated object contracts
+open. The [traversal fixture](../../tests/node-traversal/Traversal.cs)
+uses a separate proof assembly.
+
 ### Trees with several child fields
 
 The [child order proof](../topics/binary-trees.md#rearranging-children-at-every-node)
@@ -456,30 +509,83 @@ The proof assumes sufficient stack space.
 **Unsupported:** mutations, shared descendants, cycles, and field reads inside a child
 subtree, which the prover sees only as a summary.
 
+### Read-only tree aggregates
+
+For [queries over an unordered binary tree](../topics/binary-trees.md#read-only-tree-aggregates),
+assume `IsTree` on two nullable links. Compare the result of a static
+method directly with one of these expressions in an optimized C# spec.
+
+| Input | Expression | Meaning |
+| --- | --- | --- |
+| Saved `TreeKeys` | `keys.All(k => k >= x)` or `keys.Any(k => k < x)` | Compare signed keys with the same captured `int` passed to the method. |
+| Saved `TreeKeys` | `keys.DefaultIfEmpty(c).Min()` or `.Max()` | Use the integer constant `c` only if the entire tree is empty. |
+| Recursive preorder iterator | `Walk(root).All(test)`, `.Any(test)` or `.LongCount(test)` | Apply an inline, noncapturing predicate to each node's two links. |
+
+The iterator must yield the current node, then recursively visit each
+child in the order declared by `IsTree`. The prover checks its compiled
+body and the lambda. A link predicate can test for null or compare link
+identities. A set of keys cannot supply node counts because keys may repeat.
+
+The method can branch, read the current node, use signed `int` comparisons
+and `Math.Min` or `Math.Max`, and add `long` counts. Each direct recursive
+call must descend to a child and keep any threshold unchanged. Writes,
+reads through a child, arbitrary helper calls, checked addition and
+`[NoOverflow]` specs are unsupported. The proof assumes sufficient stack
+and successful allocation. A node count fits `long` because each distinct
+node occupies at least two reference slots in the address space.
+
+### Tree membership
+
+For an [unordered binary tree](../topics/binary-trees.md#searching-an-unordered-tree),
+assume `IsTree` and compare a read-only Boolean query to
+`TreeKeys(root, nameof(Node.Key)).Contains(key)` computed before the call.
+The input may be null. Keys are signed integers and may repeat. Both
+children can independently contain the same key. A direct recursive call
+must use the same key and a strict child subtree. A search that discards
+a subtree must justify that choice. Combining recursion and a loop in the
+same query is unsupported. Recursive proofs assume sufficient stack.
+
+### Ordered tree rotations
+
+For [preservation during a rotation](../topics/binary-trees.md#preserving-keys-during-a-rotation),
+take one nullable root. Assume `IsTree` and `StrictlyIncreasingInOrder`,
+then save `TreeKeys` before calling the method. Leave the snapshot unchanged.
+Check strict order on the returned root and use `SetEquals` to compare
+the snapshot with its keys. Use the same signed integer field throughout.
+
+The method may branch on references, retain aliases, and read and write
+the two named links. The prover compares the in-order sequences of node
+identities and untouched subtrees. It rejects shared or cyclic results.
+A counterexample assigns consecutive keys in input order and shows the
+tree in preorder with `_` for null.
+
+Reading or changing keys, allocating nodes, helper calls, recursion and
+loops are unsupported in this check. The prover explores at most 128 cases,
+including intermediate splits. Exceeding that limit leaves the claim open.
+A successful proof covers arbitrary finite tree depths.
+
 ### Ordered tree updates
 
-This is for [removing a key from a binary search tree](../topics/binary-trees.md#removing-a-key-from-a-binary-search-tree).
+For [search and insertion](../topics/binary-trees.md#searching-and-inserting-keys)
+and [removal](../topics/binary-trees.md#removing-a-key-from-a-binary-search-tree),
+write a standalone Boolean spec taking a nullable root and an `int` key.
+Assume `IsTree` and `StrictlyIncreasingInOrder` on the input. Name the
+same signed integer field throughout. Take a `TreeKeys` snapshot before
+calling the method on the original root and key.
 
-**The spec** is a standalone Boolean method with a nullable root and an `int` key:
+| Operation | Spec | Supported implementation |
+| --- | --- | --- |
+| Search | Compare the Boolean result with the snapshot's `Contains(key)` computed before the call. | A read-only loop can return early or move its cursor to a child. It must preserve the requested key and membership. |
+| Insert | Call `Add(key)` on the snapshot before insertion. | Recurse on original children. Allocate leaves using an empty parameterless constructor and assign the key. |
+| Remove | Call `Remove(key)` on the snapshot before deletion. | Recurse on children or earlier results. A loop may follow one child field to a minimum or maximum. |
 
-1. Assume `IsTree` and `StrictlyIncreasingInOrder`.
-2. Take a `TreeKeys` snapshot and call `Remove` on it with the input key.
-3. Invoke the method on the original root and key.
-4. Check strict ordering on the returned tree. Then compare the snapshot with its
-   `TreeKeys` using `SetEquals`.
-
-Name the same signed integer field throughout. The snapshot is a proof marker for a
-mathematical set.
-
-**The implementation** can:
-
-- update the current root's key and child links
-- make direct recursive calls on either child or on a previous result
-- use a loop that follows one child field to a minimum or maximum
-
-A call on one child preserves the other child's links and keys. The minimum or maximum
-key can be read while its subtree remains unchanged. Recursion assumes enough stack
-space.
+For both updates, ignore the return value of the snapshot edit. Check
+`StrictlyIncreasingInOrder` on the result and compare the edited snapshot
+with the result's `TreeKeys` using `SetEquals`. Both updates may change the
+current root's key and links. A call on one child preserves the other
+child's links and keys. The proof assumes enough stack and successful
+allocation. Insertion may grow a child, so calling insertion again on its
+result requires a separate termination argument and leaves the check open.
 
 **Unsupported:**
 

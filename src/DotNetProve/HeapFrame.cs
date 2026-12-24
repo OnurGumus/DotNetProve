@@ -9,7 +9,8 @@ sealed partial class Proof
         // Each original region stands for a disjoint, nonempty set of
         // nodes. Only the shape-specific proof can establish this initial
         // decomposition. Results may rearrange or discard nodes, never
-        // introduce nodes from outside the supplied regions.
+        // borrow nodes outside the supplied regions. A verified allocation
+        // introduces a disjoint region with no original input footprint.
         abstract record HeapSummary;
         sealed record Region(ImmutableHashSet<Val> Origins, HeapSummary Summary, bool Result, bool Nullable);
 
@@ -77,6 +78,15 @@ sealed partial class Proof
                 result = Id(ulong.MaxValue - (ulong)history.Count);
                 var output = new Region(origins, summary, true, nullable);
                 return new(live.Add(result, output), history.Add(result, output), originalCount);
+            }
+
+            // A fresh region carries no evidence of a smaller input. The
+            // insertion rule permits recursive calls only on original children.
+            public HeapFrame Fresh(HeapSummary summary, out Val id)
+            {
+                id = Id(ulong.MaxValue - (ulong)history.Count);
+                var region = new Region([], summary, true, false);
+                return new(Live.Add(id, region), history.Add(id, region), originalCount);
             }
 
             public void CheckBranch(ILOpCode op, List<Val> stack)

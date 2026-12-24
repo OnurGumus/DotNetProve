@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -63,4 +64,15 @@ public sealed class HiddenWriter : Marker, IMarker, System.ComponentModel.INotif
     }
 
     [Prove] public static bool TrustHiddenWriter(HiddenWriter item) => item.value >= 0;
+}
+
+public static class ListCallback
+{
+    // A subclass can implement an interface getter with arbitrary effects.
+    [ProveFails("skipped: lambda writes memory")]
+    static bool InterfaceGetter(List<int> values)
+    {
+        IReadOnlyList<int> view = values;
+        return Contract.ForAll(0, values.Count, i => view[i] == values[i]);
+    }
 }

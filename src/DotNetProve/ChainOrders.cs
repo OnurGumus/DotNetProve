@@ -79,30 +79,52 @@ sealed partial class Proof
             }
         }
 
+        Func<Val, (Val Head, Val Next, Cond Included, Cond Unique)> MapOrder(ChainOrder order, string lo, string hi)
+        {
+            if (order is ChainStride(var step, var offset))
+            {
+                Val Selected(string i) => Identity($"(ite (< {i} {hi}) {i} 0)");
+                return id => (Selected($"(+ {lo} {offset})"), Selected($"(+ {id.Smt} {step})"),
+                    S.Name($"(and (<= {lo} {id.Smt}) (< {id.Smt} {hi}) (= (mod (- {id.Smt} {lo}) {step}) {offset}))"),
+                    Cond.True);
+            }
+            if (order is not AdjacentExchange) return new OrderMap(this, Intervals(order, lo, hi)).At;
+            // Adjacent exchange is an involution on [lo,hi). Apply the
+            // same map to find an identity's position and its successor.
+            string At(string i) => S.Term("Int", $"(ite (>= {i} {hi}) 0 " +
+                $"(ite (= (mod (- {i} {lo}) 2) 1) (- {i} 1) (ite (< (+ {i} 1) {hi}) (+ {i} 1) {i})))");
+            return id =>
+            {
+                var position = At(id.Smt);
+                return (Identity(At(lo)), Identity(At($"(+ {position} 1)")),
+                    S.Name($"(and (<= {lo} {id.Smt}) (< {id.Smt} {hi}))"), Cond.True);
+            };
+        }
+
         public void VerifyOrder(ChainOrder order)
         {
             recursive = code.Any(SelfCall);
-            if (!recursive && order is ChainImage(0, var skip, var backwards))
+            bool increments = code.Any(x => x.Code is Add or Add_ovf);
+            if (!recursive && !increments && order is ChainImage(0, var skip, var backwards))
             {
                 VerifyLinear(skip, backwards);
                 return;
             }
             ReadLoopCut();
             if (recursive && header >= 0) throw new Unsupported("combine a chain projection with either a walk or recursion");
+            countedWalk = header >= 0 && increments;
             // Bound the size of the formula before expanding shared
             // subexpressions for concrete witness search.
             const string n = "in_prefixLength";
             S.Defs.Append("(declare-const in_prefixLength Int)\n(declare-const walk_step Int)\n(declare-const chain_probe Int)\n");
-            var intervals = Intervals(order, "1", "(+ in_prefixLength 1)");
+            var map = MapOrder(order, "1", "(+ in_prefixLength 1)");
             var live = new Dictionary<int, int>();
             SampleOrder(order, live);
             if (failed) return;
-            if (header >= 0 && code.Take(condition + 1).Any(x => x.Code == Stfld))
-                throw new Unsupported("expected a read-only walk before rearranging chain segments");
             example = null;
             nullId = Identity("0");
             var probe = Identity("chain_probe");
-            var expected = new OrderMap(this, intervals).At(probe);
+            var expected = map(probe);
             var domain = S.Name($"(and (>= {n} 0) (<= 1 chain_probe {n}))");
             Check(domain, expected.Unique, 0, "a snapshot node occurs more than once");
             if (recursive)
@@ -113,6 +135,7 @@ sealed partial class Proof
             bool Execute(Path st, Instruction x)
             {
                 int at = code.IndexOf(x);
+                if (countedWalk && CounterOperation(st, x)) return true;
                 if (instance && x.Code == Ldarg_0) st.Stack.Add(Receiver);
                 else if (SelfCall(x))
                 {
@@ -122,12 +145,12 @@ sealed partial class Proof
                     RequireStep(st, S.Name($"(and (> {n} 0) (or (= {child.Smt} 0) (and (< 1 {child.Smt}) (<= {child.Smt} {n}))))"),
                         at, "self-call must receive a strict suffix");
                     string start = S.Term("Int", $"(ite (= {child.Smt} 0) (+ {n} 1) {child.Smt})");
-                    var suffix = new OrderMap(this, Intervals(order, start, $"(+ {n} 1)"));
+                    var suffix = MapOrder(order, start, $"(+ {n} 1)");
                     // A complete permutation of the suffix fixes all its
                     // outgoing links. Earlier identities retain their links.
-                    st.Heap = new(S, id => Identity($"(ite (< {id.Smt} {start}) {Original(id).Smt} {suffix.At(id).Next.Smt})"));
+                    st.Heap = new(S, id => Identity($"(ite (< {id.Smt} {start}) {Original(id).Smt} {suffix(id).Next.Smt})"));
                     st.Written = true;
-                    st.Stack.Add(suffix.At(child).Head);
+                    st.Stack.Add(suffix(child).Head);
                 }
                 else if (x.Code is Ldfld or Stfld && x.Operand == link)
                 {
@@ -147,12 +170,125 @@ sealed partial class Proof
                 return true;
             }
 
-            VerifyDistances(false, Execute, (st, exact) =>
+            void PostOrder(Path st, bool exact)
             {
                 Check(st.Guard, Eq(st.Result!, expected.Head), st.ReturnedAt, "wrong result head");
                 Check(S.And(st.Guard, expected.Included), Eq(Read(st, probe), expected.Next),
                     st.ReturnedAt, "wrong successor or non-null tail");
-            }, liveLengths: live);
+            }
+
+            if (countedWalk) VerifyCountedWalk(Original, Execute, PostOrder);
+            else if (header >= 0 && code.Take(condition + 1).Any(x => x.Code == Stfld))
+                VerifyChangingWalk(probe, domain, Original, Execute, PostOrder, order as ChainStride);
+            else VerifyDistances(false, Execute, PostOrder, liveLengths: live);
+        }
+
+        // Unroll only the counter, never the input length. Every path
+        // must return with the required links, including the untouched tail.
+        bool countedWalk;
+        bool CounterOperation(Path st, Instruction x)
+        {
+            if (IntLiteral(x) is int literal) st.Stack.Add(Smt.Const(unchecked((uint)literal), 32));
+            else if (x.Code is Add or Add_ovf)
+            {
+                if (st.Pop() is not { Width: 32, K: ulong b } || st.Pop() is not { Width: 32, K: ulong a })
+                    throw Bad(code.IndexOf(x));
+                long sum = (long)unchecked((int)a) + unchecked((int)b);
+                if (sum is < int.MinValue or > int.MaxValue)
+                    throw new Unsupported("overflow in a counted chain walk");
+                st.Stack.Add(Smt.Const(unchecked((uint)sum), 32));
+            }
+            else return false;
+            return true;
+        }
+
+        void VerifyCountedWalk(Func<Val, Val> original, Func<Path, Instruction, bool> execute, Action<Path, bool> post)
+        {
+            proof._inputs.Add(("in_prefixLength", new Slot(64, 64, false), 64));
+            var domain = S.Name("(>= in_prefixLength 0)");
+            proof._bodyPaths.Add(domain);
+            var input = new Path(domain, new(S, original)) { Slots = { [Input] = original(nullId) } };
+            var pending = new Queue<Path>(WalkEntry(input, execute));
+            int blocks = 0;
+            while (pending.TryDequeue(out var path))
+            {
+                if (path.Result != null) post(path, true);
+                else
+                {
+                    if (++blocks > 32) throw new Unsupported("unfinished counted chain walk");
+                    foreach (var next in WalkBlock(path, test, execute)) pending.Enqueue(next);
+                }
+            }
+        }
+
+        // Reversal detaches [first, position). Filtering instead gives
+        // each retained node before position its final successor. Other
+        // links remain original, including those in the unread suffix.
+        void VerifyChangingWalk(Val probe, Cond inHeap, Func<Val, Val> original,
+            Func<Path, Instruction, bool> execute, Action<Path, bool> post, ChainStride? filter)
+        {
+            if (filter == null) ReadLoop();
+            if (code.Take(header).Any(x => x.Code == Stfld))
+                throw new Unsupported("expected unchanged links before the reversing walk");
+            const string n = "in_prefixLength", position = "walk_step";
+            var domain = S.Name($"(>= {n} 0)");
+            proof._bodyPaths.Add(domain);
+            var input = new Path(domain, new(S, original)) { Slots = new() { [Input] = original(nullId) } };
+            var modified = code.GetRange(header, condition - header + 1).Select(Store).OfType<int>().ToHashSet();
+            int step = filter?.Step ?? 1;
+            var selected = filter == null ? null : MapOrder(filter, "1", $"(+ {n} 1)");
+            foreach (var entry in WalkEntry(input, execute))
+            {
+                if (entry.Result != null)
+                {
+                    post(entry, true);
+                    continue;
+                }
+                string first = filter != null ? (1 + filter.Offset).ToString() :
+                    S.Term("Int", $"(ite (= {entry.Get(cursor).Smt} 0) (+ {n} 1) {entry.Get(cursor).Smt})");
+                Val Reference(int slot, string at)
+                {
+                    if (filter == null && slot == cursor || filter != null && modified.Contains(slot))
+                        return Identity($"(ite (<= {at} {n}) {at} 0)");
+                    return modified.Contains(slot) ? Identity($"(ite (= {at} {first}) 0 (- {at} 1))") : entry.Get(slot);
+                }
+                Val Link(Val id, string at)
+                {
+                    var old = original(id);
+                    if (selected != null)
+                    {
+                        var item = selected(id);
+                        return Identity($"(ite (and {item.Included.Smt} (< {id.Smt} {at})) {item.Next.Smt} {old.Smt})");
+                    }
+                    return Identity($"(ite (and (<= {first} {id.Smt}) (< {id.Smt} {at})) " +
+                        $"(ite (= {id.Smt} {first}) 0 (- {id.Smt} 1)) {old.Smt})");
+                }
+
+                void Invariant(Path st, string at)
+                {
+                    foreach (int slot in entry.Slots.Keys)
+                        Check(st.Guard, Eq(st.Get(slot), Reference(slot, at)), test, "node cursor or saved alias");
+                    Check(S.And(st.Guard, inHeap), Eq(st.Heap.Read(probe), Link(probe, at)), test, "link frame");
+                }
+                Check(entry.Guard, S.Name($"(<= 1 {first} (+ {n} {step}))"), test, "invalid walk start");
+                Invariant(entry, first);
+                var range = S.Name($"(<= 1 {first} {position} (+ {n} {step}))");
+                if (step > 1) range = S.And(range, S.Name($"(= (mod (- {position} {first}) {step}) 0)"));
+                var head = new Path(S.And(entry.Guard, range), new(S, id => Link(id, position)))
+                {
+                    Written = true,
+                    Slots = entry.Slots.Keys.ToDictionary(slot => slot, slot => Reference(slot, position))
+                };
+                foreach (var after in WalkBlock(head, test, execute))
+                {
+                    if (after.Result != null) post(after, false);
+                    else
+                    {
+                        Check(after.Guard, S.Name($"(<= {position} {n})"), test, "remaining suffix must shrink");
+                        Invariant(after, $"(+ {position} {step})");
+                    }
+                }
+            }
         }
 
         // Ordinary LINQ over a concrete chain is independent of the
@@ -163,6 +299,8 @@ sealed partial class Proof
             IEnumerable<Val> Expected(ChainOrder value) => value switch
             {
                 ChainImage(0, var skip, var reverse) => reverse ? input.Skip(skip).Reverse() : input.Skip(skip),
+                ChainStride(var step, var offset) => input.Where((_, i) => i % step == offset),
+                AdjacentExchange => input.Select((item, i) => (i ^ 1) < size ? Id((uint)(1 + (i ^ 1))) : item),
                 ChainReverse(var source) => Expected(source).Reverse(),
                 ChainJoin(var a, var b) => Expected(a).Concat(Expected(b)),
                 ChainSlice(var source, var count, true, true) => Expected(source).TakeLast(count),
@@ -185,6 +323,7 @@ sealed partial class Proof
                     if (++calls > 32) return null;
                     bool Execute(Path st, Instruction x)
                     {
+                        if (countedWalk && CounterOperation(st, x)) return true;
                         if (instance && x.Code == Ldarg_0) st.Stack.Add(Receiver);
                         else if (SelfCall(x))
                         {

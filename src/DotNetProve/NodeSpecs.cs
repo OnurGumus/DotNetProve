@@ -46,6 +46,25 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var il = body.GetILReader();
+        // Optimized C# may allocate a display class before the first
+        // marker. Recognize only the two initialization sequences whose
+        // field and constructor are checked by ReadCapture below.
+        int start = 0;
+        if (il.RemainingBytes >= 17 && il.ReadByte() == (byte)Newobj && !moving && !addedChild)
+        {
+            il.Offset = 5;
+            if (il.ReadByte() != (byte)Stloc_0) return false;
+            start = 2;
+            if (secondType == "Int32")
+            {
+                if (il.RemainingBytes < 18 || il.ReadByte() != (byte)Ldloc_0 ||
+                    il.ReadByte() != (byte)Ldarg_1 || il.ReadByte() != (byte)Stfld) return false;
+                il.ReadInt32();
+                start = 5;
+            }
+            else if (secondType != null) return false;
+        }
+        else il.Offset = 0;
         if (il.RemainingBytes < 11 || il.ReadByte() != (byte)Ldarg_0 ||
             moving && il.ReadByte() != (byte)Ldarg_2 || il.ReadByte() != (byte)Ldstr)
             return false;
@@ -57,7 +76,7 @@ sealed partial class Proof
             right = m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(il.ReadInt32())));
             opCode = il.ReadByte();
         }
-        if (moving && right != null) return false;
+        if ((moving || start == 2) && right != null) return false;
         bool tree = right != null;
         bool hasIndexOrKey = secondType == "Int32";
         bool pair = secondType != null && !hasIndexOrKey;
@@ -70,15 +89,15 @@ sealed partial class Proof
         {
             if (opCode != (byte)ILOpCode.Call) return false;
             var actual = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key;
-            if (!tree && !pair && actual == (moving ? ForestMarker : ChildCollectionMarker))
+            if (start == 0 && !tree && !pair && actual == (moving ? ForestMarker : ChildCollectionMarker))
             {
                 collection = tree = true;
                 marker = actual;
             }
-            else if (actual != marker || hasIndexOrKey && !tree) return false;
+            else if (actual != marker || hasIndexOrKey && !tree && start == 0) return false;
         }
         bool editing = collection && hasIndexOrKey;
-        bool keyed = !collection && hasIndexOrKey;
+        bool keyed = tree && !collection && hasIndexOrKey;
         var code = NodeBody(spec);
         if (many)
         {
@@ -93,7 +112,8 @@ sealed partial class Proof
             throw new Unsupported("use a separate Boolean node spec with a nullable input");
         if (pair && (tree || DeclaredNonNull(spec, 2, node) || m.HasAttribute(spec.H, "SeparateInputsAttribute")))
             throw new Unsupported("use two nullable chain inputs without SeparateInputs");
-        int pos = 0;
+        var capture = start == 0 ? null : ReadCapture(m, code, start, node);
+        int pos = start;
         Instruction Take() => pos < code.Count ? code[pos++] : throw BadNodeSpec();
         Callee Target(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
         void Marker(string key)
@@ -172,11 +192,29 @@ sealed partial class Proof
             Marker(property);
             return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(key.Operand)));
         }
-        if (keyed)
+        bool orderedKeys = false;
+        var aggregate = right != null && !many && (!keyed || capture != null)
+            ? TreeAggregateSpec(spec, code, pos, node, capture) : null;
+        var query = aggregate?.Claim as TreeAggregate;
+        if (tree && capture != null && query == null) throw BadNodeSpec();
+        if (query != null) sortKey = query.Key;
+        else if (keyed)
         {
-            if (Take().Argument != 0) throw BadNodeSpec();
-            sortKey = ReadKey(InOrderMarker);
-            Assume();
+            if (pos + 2 >= code.Count || code[pos].Argument != 0 || code[pos + 1] is not { Code: Ldstr } fieldName ||
+                code[pos + 2].Code != ILOpCode.Call) throw BadNodeSpec();
+            if (Target(code[pos + 2]).Key == InOrderMarker)
+            {
+                pos++;
+                sortKey = ReadKey(InOrderMarker);
+                Assume();
+                orderedKeys = true;
+            }
+            else
+            {
+                // Leave this snapshot on the spec path. ReadNodeFormula
+                // verifies the marker, field, requested key and comparison.
+                sortKey = m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(fieldName.Operand)));
+            }
         }
         else if (pair)
         {
@@ -205,31 +243,43 @@ sealed partial class Proof
             if (many) throw new Unsupported("in-order traversal requires two links");
             pos++;
             sortKey = ReadKey(InOrderMarker);
-            predicate = true;
-            negate = Negation();
+            if (pos < code.Count && code[pos].Code == ILOpCode.Call &&
+                Target(code[pos]).Key == "Prove::Assume(Boolean)Void")
+            {
+                Assume();
+                keyed = orderedKeys = true;
+            }
+            else
+            {
+                predicate = true;
+                negate = Negation();
+            }
         }
 
         bool shared = pair && sortKey == null;
         var expectation = predicate ? new PredicateInput() : null;
         var domain = moving ? NodeDomain.Forest : keyed ? NodeDomain.TreeKeys : tree ? NodeDomain.Tree :
             shared ? NodeDomain.SharedChains : pair ? NodeDomain.DisjointChains : NodeDomain.Chain;
-        var formula = ReadNodeFormula(m, code, pos, node, arity, domain, sortKey, expectation);
-        var ctor = formula.Constructor;
-        if (ctor != null)
+        var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
+            ? TraversalSpec(m, code, pos, node) : null;
+        var formula = aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
+        if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
+            throw new Unsupported("tree updates require strictly increasing input keys");
+        if (formula.Keys == KeyOperation.Contains)
         {
-            if (NodeBody(ctor) is not [{ Argument: 0 }, { Code: ILOpCode.Call } init, { Code: Ret }])
-                throw BadNodeSpec();
-            var parent = world.Resolve(ctor.M, MetadataTokens.EntityHandle(init.Operand));
-            if (parent.Key != "System.Object::.ctor()Void") throw BadNodeSpec();
-            RequireFrameworkMember(parent);
+            predicate = true;
+            expectation = new PredicateInput();
         }
+        var ctor = formula.Constructor;
+        if (ctor != null) RequireEmptyConstructor(ctor);
         if (formula.Target is not { Def: { } method, TypeArgs: [], MethodArgs: [] } target ||
             target.Sig.ParameterTypes.Length != arity || target.Sig.ParameterTypes[0] != node ||
             secondType != null && target.Sig.ParameterTypes[1] != secondType ||
             (addedChild || moving) && target.Sig.ParameterTypes[2] != node ||
             moving && (target.Sig.ParameterTypes[3] != "Int32" || target.Sig.ReturnType != "Void") ||
             target.HasThis != (ctor != null) ||
-            target.Sig.ReturnType != (predicate ? "Boolean" : node) && !(editing && target.Sig.ReturnType == "Void") ||
+            target.Sig.ReturnType != (query?.ResultType ?? (predicate ? "Boolean" : node)) &&
+                !((editing || traversal != null) && target.Sig.ReturnType == "Void") ||
             ctor != null && DeclaringType(ctor) != DeclaringType(method))
             throw BadNodeSpec();
         var owner = method.M.R.GetMethodDefinition(method.H).GetDeclaringType();
@@ -245,13 +295,27 @@ sealed partial class Proof
         var edit = ChildEdit.None;
         int[]? order = null;
         bool reverse = false;
+        StableGroups? groups = null;
         ChainOrder? sequence = null;
         ChainLookup? lookup = null;
         var claim = formula.Claim;
 
         // Match the actual returned value. An earlier comparison stored in
         // a dead local must never replace the property returned by the spec.
-        if (formula.OrderedBy != null)
+        if (query != null)
+        {
+            if (m.HasAttribute(spec.H, "NoOverflowAttribute"))
+                throw new Unsupported("overflow checking in a recursive tree aggregate");
+        }
+        else if (start == 5)
+        {
+            if (formula.OrderedBy != null ||
+                claim is not NodeCheck(SameNodesMarker, [NodeResult, FrozenNodes { Source: StableGroups grouping }]))
+                throw BadNodeSpec();
+            groups = grouping;
+            sortKey = groups.Field;
+        }
+        else if (formula.OrderedBy != null)
         {
             if (orderedChain) sortKey = formula.OrderedBy;
             if (formula.OrderedBy != sortKey || predicate) throw BadNodeSpec();
@@ -264,7 +328,7 @@ sealed partial class Proof
             };
             if (!correctSet) throw BadNodeSpec();
         }
-        else if (keyed || pair && !shared) throw BadNodeSpec();
+        else if (keyed && !predicate || pair && !shared) throw BadNodeSpec();
         else if (predicate || shared)
         {
             NodeValue Operand(NodeValue value)
@@ -306,7 +370,7 @@ sealed partial class Proof
                 (position == InsertSlotMarker) != (edit == ChildEdit.Insert)))
                 throw new Unsupported("the child position assumption must match the root edit");
         }
-        else if (tree)
+        else if (tree && traversal == null)
         {
             if (claim is NodeCheck(PermutationMarker, [NodeResult, TreeSnapshot, NodeNames(var sources)]))
             {
@@ -328,7 +392,7 @@ sealed partial class Proof
             sequence = expected;
         else if (claim is NodeEquality(NodeResult, ChainLookup rhsIndex)) lookup = rhsIndex;
         else if (claim is NodeEquality(ChainLookup lhsIndex, NodeResult)) lookup = lhsIndex;
-        else throw BadNodeSpec();
+        else if (traversal == null) throw BadNodeSpec();
 
         if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != method.M)
             throw new Unsupported("node and transformation must be in the same assembly");
@@ -373,10 +437,27 @@ sealed partial class Proof
             if (keys is not [var key] || nm.R.GetFieldDefinition(key).Attributes.HasFlag(FieldAttributes.Static) ||
                 nm.R.GetFieldDefinition(key).DecodeSignature(new TypeText(nm), null) != "Int32")
                 throw new Unsupported("ordering requires an Int32 instance field");
-            if (keyed) program.VerifyTreeSet(FieldToken(right!), MetadataTokens.GetToken(key));
+            if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
+            else if (groups != null) program.VerifyStableGroups(node, MetadataTokens.GetToken(key), groups);
+            else if (formula.Keys == KeyOperation.Preserve) program.VerifyKeyPreservation(FieldToken(right!));
+            else if (keyed) program.VerifyTreeSet(node, FieldToken(right!), MetadataTokens.GetToken(key), formula.Keys, negate, orderedKeys);
             else if (right != null) program.VerifyInOrder(node, FieldToken(right), MetadataTokens.GetToken(key), negate);
             else if (orderedChain) program.VerifySortedChain(node, MetadataTokens.GetToken(key));
             else program.VerifySegments(node, MetadataTokens.GetToken(key));
+        }
+        else if (query?.Iterator is { } iterator)
+        {
+            int second = FieldToken(right!);
+            ReadPreorder(iterator, node, first, second);
+            program.VerifyAggregate(query, second, null);
+        }
+        else if (claim is Traversal walk)
+        {
+            int second = FieldToken(right!);
+            if (walk.Cleared != first || walk.Successor != second)
+                throw new Unsupported("expected a recursive iterator yielding the root, then both children in order");
+            ReadPreorder(walk.Iterator, node, first, second);
+            program.VerifyTraversal(second);
         }
         else if (predicate) program.VerifyWalk(negate);
         else if (projection != null) program.VerifyShared(projection);
@@ -384,6 +465,15 @@ sealed partial class Proof
         else if (lookup != null) program.VerifyLookup(lookup);
         else program.VerifyTree(links.Select(FieldToken).ToArray(), order!);
         return true;
+    }
+
+    void RequireEmptyConstructor(MethodRef ctor)
+    {
+        if (NodeBody(ctor) is not [{ Argument: 0 }, { Code: ILOpCode.Call } init, { Code: Ret }])
+            throw new Unsupported($"expected an empty constructor on {DeclaringType(ctor)} in a node proof");
+        var parent = world.Resolve(ctor.M, MetadataTokens.EntityHandle(init.Operand));
+        if (parent.Key != "System.Object::.ctor()Void") throw BadNodeSpec();
+        RequireFrameworkMember(parent);
     }
 
     List<Instruction> NodeBody(MethodRef method, bool validateEnumerator = false)

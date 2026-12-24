@@ -244,7 +244,11 @@ dotnet prove bin/proof/Specs.dll
   unreachable assertions produce warnings. Check that representative legal inputs reach
   the claim. Never exclude a counterexample solely to make a proof pass.
 - **Skipped, timed out or no checks found** — Report the claim as unresolved.
-  Check the DLL, filter, markers and build constants. For unsupported code,
+  Check the DLL, filter, markers and build constants. In JSON, inspect
+  `message` and the [check profile](https://onurgumus.github.io/DotNetProve/reference/reports.html#investigating-slow-checks)
+  when available. `profile.budgetExpired` identifies an interrupted check.
+  Compare solver time and repeated instruction visits before retrying.
+  For unsupported code,
   consult the [supported model](https://onurgumus.github.io/DotNetProve/reference/support.html).
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were

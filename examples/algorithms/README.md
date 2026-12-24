@@ -2,6 +2,8 @@
 
 These 18 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. No solution contains a loop invariant or a proof marker.
 
+For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
+
 From the repository root, use Python 3.9+, the .NET 10 SDK or newer and Z3 on PATH or in `Z3`. The runner builds this checkout, executes the runtime checks and requires every named spec to prove at 32 and 64 bits.
 
 ```sh

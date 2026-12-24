@@ -121,7 +121,8 @@ sealed partial class Proof
                 failed = true;
                 why = example + ": " + why;
             }
-            else if (!exact && (header >= 0 || recursive || rightLink != null || booleanQuery))
+            // Counted walks execute every iteration from the real entry.
+            else if (!exact && (header >= 0 && !countedWalk || recursive || rightLink != null || booleanQuery))
                 why = "node induction: " + why;
             proof.Oblige(new State { Path = path, Stack = [] }, holds, why, method, code[at].Pc);
         }
@@ -194,7 +195,7 @@ sealed partial class Proof
                         case Beq or Beq_s or Bne_un or Bne_un_s when paired || booleanQuery:
                         case Bgt_un or Bgt_un_s or Bge_un or Bge_un_s or Blt_un or Blt_un_s or Ble_un or Ble_un_s
                             when childEdit != ChildEdit.None:
-                        case Bgt or Bgt_s or Bge or Bge_s or Blt or Blt_s or Ble or Ble_s when paired || treeQuery:
+                        case Bgt or Bgt_s or Bge or Bge_s or Blt or Blt_s or Ble or Ble_s when paired || treeQuery || countedWalk:
                         case Br or Br_s or Brtrue or Brtrue_s or Brfalse or Brfalse_s:
                         {
                             int target = code.FindIndex(y => y.Pc == x.Target);

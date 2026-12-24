@@ -20,6 +20,7 @@ sealed partial class Proof
     {
         if (_machine != null) return "skipped (state machine history)";
         if (_concurrent != null) return "skipped (concurrent schedule)";
+        if (problem == RepeatedScan) return "skipped (repeating loop state)";
         if (underInvariant)
             return "skipped (loop state may be unreachable)";
         if (nativeWidth != IntPtr.Size * 8)

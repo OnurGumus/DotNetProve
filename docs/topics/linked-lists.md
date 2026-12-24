@@ -9,6 +9,8 @@ This page shows how to write specs that follow the nodes themselves. It covers:
 
 - [reversing a list](#linked-node-identity-and-order), and
   [moving parts of it around](#reordering-chain-segments)
+- [reversing a prefix or keeping every other node](#short-prefixes-and-regularly-spaced-nodes)
+- [exchanging adjacent nodes and grouping by key](#adjacent-nodes-and-stable-groups)
 - [finding a node by position](#selecting-a-node-by-position), such as the middle
 - [detecting a cycle](#detecting-cycles-in-linked-lists)
 - [finding where two lists join](#shared-tails-in-linked-lists)
@@ -296,7 +298,64 @@ The proof doesn't need a maximum list length:
   strictly shorter suffix. The prover applies the requested order to that suffix
   and keeps earlier links unchanged until the caller edits them.
 
-See [both implementations and negative tests](../../tests/csharp/ChainSegments.cs).
+A loop can also reverse a suffix while keeping the first few nodes in place.
+For example, keeping the first two nodes turns A, B, C, D into A, B, D, C.
+The [suffix tests](../../tests/csharp/NodeInduction.cs) specify the result
+with `nodes.Take(2).Concat(nodes.Skip(2).Reverse())` on the original snapshot.
+This includes chains of length zero, one and two.
+
+The cursor at loop entry determines where reversal starts. At each step
+the prover checks that the processed suffix nodes link back toward the
+first one, that the first one points to null, and that all other links
+are unchanged. After the loop it checks the assignment joining the
+retained prefix to the reversed part. Omitting that assignment can
+lose nodes even when the loop itself is correct.
+
+See [more implementations and negative tests](../../tests/csharp/ChainSegments.cs).
+
+### Short prefixes and regularly spaced nodes
+
+Reversing just the first three nodes turns A → B → C → D into C → B → A → D.
+A three-node test can catch a method that stops after two nodes. To catch
+a missing link from A to D, include a fourth node.
+
+```csharp
+[Prove, NoThrow]
+public static bool CheckReverseThree(Link? h)
+{
+    Prove.Assume(Prove.Acyclic(h, nameof(Link.Next)));
+    var old = Prove.Nodes(h);
+    return Prove.SameNodes(ReverseThree(h), old.Take(3).Reverse().Concat(old.Skip(3)));
+}
+```
+
+The prover follows the short counter loop with an arbitrary input length.
+It checks the guard on each pass, so empty lists and lists shorter than
+three are included. It also checks the links in the remaining suffix.
+
+Keeping every other node turns the same input into A → C. In an indexed
+`Where`, the first node has index zero. The odd **positions** therefore
+correspond to even **indices**.
+
+```csharp
+[Prove, NoThrow]
+public static bool CheckOddPositions(Link? h)
+{
+    Prove.Assume(Prove.Acyclic(h, nameof(Link.Next)));
+    var old = Prove.Nodes(h);
+    return Prove.SameNodes(OddPositions(h), old.Where((_, i) => i % 2 == 0));
+}
+```
+
+Here the loop can run arbitrarily many times. The prover checks that
+each retained node before the cursor already points to its final successor.
+The unread suffix still has its original links. Each iteration must
+advance the cursor by the specified number of positions and preserve
+these facts. At the end the last retained node must point to null.
+
+See the [implementations](../../examples/algorithms/Transfer/Algorithms.cs),
+[tests with other counts and offsets](../../tests/node-traversal/ChainWalks.cs)
+and [supported loop forms](../reference/linked-structures.md#supported-implementations).
 
 ### Selecting a node by position
 
@@ -353,6 +412,52 @@ or 2t + 1. Both give the slow cursor's index t.
 See [other strides and snapshot queries](../../tests/csharp/ChainLookups.cs), where
 a stride is the number of links a cursor moves at a time, and the
 [supported index expressions](../reference/linked-structures.md#indexed-queries-on-one-chain).
+
+## Adjacent nodes and stable groups
+
+On `A → B → C → D → E`, exchanging neighbors should give
+`B → A → D → C → E`. At index `i`, flipping the low bit with `i ^ 1`
+selects the other member of the pair. Keep the original node when the
+partner would be past the end. A method that exchanges only the first
+pair fails on four nodes.
+
+For a stable partition, label each node by whether its key is at least
+the pivot. LINQ's stable `OrderBy` places false before true and keeps
+the original order within each group. Take this snapshot before the
+method can change any links.
+
+```csharp
+[Prove, NoThrow]
+static bool CheckSwapPairs(Link? head)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(Link.Next)));
+    var before = Prove.Nodes(head).ToArray();
+    var result = SwapPairs(head);
+    return Prove.SameNodes(result, before.Select((node, i) =>
+        (i ^ 1) < before.Length ? before[i ^ 1] : node));
+}
+
+[Prove, NoThrow]
+static bool CheckPartition(Link? head, int pivot)
+{
+    Prove.Assume(Prove.Acyclic(head, nameof(Link.Next)));
+    var expected = Prove.Nodes(head).OrderBy(n => n.Key >= pivot).ToArray();
+    return Prove.SameNodes(Partition(head, pivot), expected);
+}
+```
+
+The [implementations](../../examples/algorithms/Validation/Algorithms.cs)
+use different proof arguments. A recursive exchange must act on a
+strict suffix. Its result fixes every link in that suffix. A grouping
+loop must consume exactly one input node and append it to the appropriate
+output tail at each step. The prover checks the final join and the null
+end of the result, including when either group is empty.
+
+The snapshots describe mathematical sequences of node identities.
+The proof assumes sufficient stack and successful allocation. It
+doesn't establish that a runtime LINQ array of arbitrary length can
+be allocated. See the [supported projections](../reference/linked-structures.md#captured-node-selectors)
+and [additional checks](../../tests/csharp/NodeSelections.cs).
 
 ## Detecting cycles in linked lists
 
