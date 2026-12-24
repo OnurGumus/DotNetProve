@@ -1928,7 +1928,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
 // is kept in. A struct's value is its bytes (Size of them) as one number.
 sealed record Layout(string Type, int Size, bool IsValueType, List<(string Name, int Offset, Slot Slot)> Fields);
 
-sealed class Smt
+sealed partial class Smt
 {
     public readonly StringBuilder Defs = new();
     // Each ForAll/Exists: its name, variable, bounds. QuantifierHints gives
@@ -2286,6 +2286,7 @@ sealed class Smt
             case ZeroFold.Left: return a;
             case ZeroFold.Right: return b;
         }
+        RelateDivision(op, a, b);
         return Name($"({op} {a.Smt} {b.Smt})", w);
     }
 
@@ -8278,9 +8279,11 @@ sealed partial class Proof
         _indices.Push(q);
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
+        bool relates = _s.StateDivisionFacts;
+        _s.StateDivisionFacts = false;
         Cond body;
         try { body = predicate(qv, range); }
-        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; }
+        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; _s.StateDivisionFacts = relates; }
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         // A numeric guard cuts the throwing path out of the predicate's

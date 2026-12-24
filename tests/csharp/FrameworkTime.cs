@@ -80,4 +80,17 @@ static class FrameworkTime
         return t == TimeSpan.FromHours(h);
     }
     [Prove] static bool Offsets(DateTimeOffset a, DateTimeOffset b) => a > b == a - b > TimeSpan.Zero && a.UtcDateTime.Ticks == a.UtcTicks;
+
+    // Two divisions by the same constant, compared.
+    static long Minute(DateTimeOffset a) => a.UtcTicks / TimeSpan.TicksPerMinute;
+    static long WithoutSeconds(DateTimeOffset a) => a.UtcTicks - a.UtcTicks % TimeSpan.TicksPerMinute;
+    [Prove] static bool LaterMinute(DateTimeOffset a, DateTimeOffset b) => Minute(a) < Minute(b) == WithoutSeconds(a) < WithoutSeconds(b);
+    [Prove] static bool LaterMinuteIsLater(DateTimeOffset a, DateTimeOffset b) => Minute(a) >= Minute(b) || a < b;
+    [Prove] static bool SignedQuotients(long a, long b) => a > b || a / 600000000 <= b / 600000000;
+    [Prove] static bool UnsignedQuotients(ulong a, ulong b) => a > b || a / 600000000 <= b / 600000000;
+    [ProveFails("returns false")] static bool SameMinute(DateTimeOffset a, DateTimeOffset b) => a >= b || Minute(a) < Minute(b);
+    [ProveFails("returns false")] static bool StrictQuotients(long a, long b) => a >= b || a / 600000000 < b / 600000000;
+    // No fact is stated about a value that depends on a quantifier's index.
+    [Prove] static bool QuotientsInScan(int[] a) => a == null ||
+        System.Diagnostics.Contracts.Contract.ForAll(0, a.Length, i => a[i] / 1000 <= 2147483 && a[i] % 1000 < 1000);
 }

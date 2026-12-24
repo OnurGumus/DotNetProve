@@ -525,6 +525,13 @@ ok   Calendar (nint 64): proved
 ok   NoSuchDate (nint 64): fails, as it must: makes a date out of range at FrameworkTime::NoSuchDate IL_0008
 ok   Constructed (nint 64): proved
 ok   Offsets (nint 64): proved
+ok   LaterMinute (nint 64): proved
+ok   LaterMinuteIsLater (nint 64): proved
+ok   SignedQuotients (nint 64): proved
+ok   UnsignedQuotients (nint 64): proved
+ok   SameMinute (nint 64): fails, as it must: returns false at FrameworkTime::SameMinute when a = 2, b = 3
+ok   StrictQuotients (nint 64): fails, as it must: returns false at FrameworkTime::StrictQuotients when a = -5372918784154902527 (0xB56F8ED52F6C6001), b = -5372918784153616384 (0xB56F8ED52F800000)
+ok   QuotientsInScan (nint 64): proved
 ok   CountsComponents (nint 64): proved
 ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
